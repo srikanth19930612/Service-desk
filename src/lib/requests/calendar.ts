@@ -1,10 +1,11 @@
+import { appTimeZone } from "@/lib/time";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import type { BusinessCalendar } from "./business-hours";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
-const DEFAULT_TZ = "Asia/Kolkata";
+const DEFAULT_TZ = appTimeZone();
 const FALLBACK_DAYS = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
   weekday,
   isWorkingDay: weekday >= 1 && weekday <= 5,

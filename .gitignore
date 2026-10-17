@@ -33,6 +33,7 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example
+!.env.deploy.example
 
 # vercel
 .vercel
@@ -49,3 +50,6 @@ next-env.d.ts
 
 # uploaded files (local storage)
 /storage/
+
+# Backups made by scripts/backup.sh
+/backups/

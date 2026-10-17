@@ -4,7 +4,7 @@
 import type { CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
-import { daysAgo } from "@/lib/time";
+import { daysAgo, appTimeZone } from "@/lib/time";
 import { bucketize } from "./buckets";
 import { PERIODS, type ReportConfig } from "./config";
 import { DATASETS, type Dataset, type GroupDef, type Row, type RunContext } from "./datasets";
@@ -74,7 +74,7 @@ export async function runReport(config: ReportConfig, user: CurrentUser): Promis
     getSetting("itsm"),
     db.site.findFirst({ orderBy: { createdAt: "asc" }, select: { timeZone: true } }),
   ]);
-  const ctx: RunContext = { requests, itsm, zone: site?.timeZone ?? "Asia/Kolkata" };
+  const ctx: RunContext = { requests, itsm, zone: site?.timeZone ?? appTimeZone() };
   const periodLabel = `${date.label}: ${days === null ? "any time" : `last ${days} days`}`;
   const model = ds.delegate();
   const done = (result: ReportResult): RunOutcome => ({ ok: true, dataset: ds, result, zone: ctx.zone, periodLabel });

@@ -1,3 +1,4 @@
+import { appTimeZone } from "@/lib/time";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -42,7 +43,7 @@ export default async function SiteEdit({ params }: PageProps<"/admin/sites/[id]"
           <Textarea name="description" defaultValue={site?.description ?? undefined} />
         </Field>
         <Field label="Time zone" name="timeZone">
-          <Select name="timeZone" options={timeZones} defaultValue={site?.timeZone ?? "Asia/Kolkata"} />
+          <Select name="timeZone" options={timeZones} defaultValue={site?.timeZone ?? appTimeZone()} />
           <FieldError name="timeZone" />
         </Field>
         <Field label="Region" name="regionId">

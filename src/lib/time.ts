@@ -19,7 +19,7 @@ export function formatDuration(totalMinutes: number) {
   return sign + parts.join(" ");
 }
 
-export function formatDateTime(date: Date | null | undefined, timeZone = "Asia/Kolkata") {
+export function formatDateTime(date: Date | null | undefined, timeZone = appTimeZone()) {
   if (!date) return "—";
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(date);
 }
@@ -27,4 +27,13 @@ export function formatDateTime(date: Date | null | undefined, timeZone = "Asia/K
 /** A Date `days` days before now. */
 export function daysAgo(days: number) {
   return new Date(Date.now() - days * 86_400_000);
+}
+
+/**
+ * The organisation's working time zone: APP_TIME_ZONE, else the server's TZ, else India. Sites
+ * carry their own zones; this is the default where no site applies. Keep TZ the same as this
+ * on the web server and worker: date-and-time form fields are read in the server's zone.
+ */
+export function appTimeZone() {
+  return process.env.APP_TIME_ZONE || process.env.TZ || "Asia/Kolkata";
 }

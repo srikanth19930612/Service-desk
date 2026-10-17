@@ -1,5 +1,6 @@
 "use server";
 
+import { appTimeZone } from "@/lib/time";
 import { revalidatePath } from "next/cache";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
@@ -27,7 +28,7 @@ export async function addScheduleAction(reportId: string, _: FormState, formData
   if (!recipients.length) return { fieldErrors: { recipientIds: ["Choose at least one person."] } };
   const site = await db.site.findFirst({ orderBy: { createdAt: "asc" }, select: { timeZone: true } });
   try {
-    const s = await createSchedule(reportId, { ...t.data, timeZone: site?.timeZone ?? "Asia/Kolkata" }, recipients, user.id);
+    const s = await createSchedule(reportId, { ...t.data, timeZone: site?.timeZone ?? appTimeZone() }, recipients, user.id);
     await audit({ actorId: user.id, action: "create", entityType: "ReportSchedule", entityId: s.id, changes: { reportId, ...t.data, recipients: recipients.length } });
   } catch (err) {
     if (err instanceof ScheduleError) return { error: err.message };

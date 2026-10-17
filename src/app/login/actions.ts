@@ -6,7 +6,9 @@ import { redirect } from "next/navigation";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { createSession, destroySession } from "@/lib/auth/session";
+import { clientIp, isThrottled, recordAttempt } from "@/lib/auth/throttle";
 import { db } from "@/lib/db";
+import { safeLocalPath } from "@/lib/safe-redirect";
 
 const LoginSchema = z.object({
   email: z.email({ error: "Enter a valid email address." }).trim().toLowerCase(),
@@ -32,7 +34,10 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
 
   const { email, password, next } = parsed.data;
   const user = await db.user.findUnique({ where: { email } });
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const ip = clientIp((await headers()).get("x-forwarded-for"));
+  if (await isThrottled("login", ip)) {
+    return { error: "Too many failed sign-ins from your network. Wait a few minutes and try again." };
+  }
 
   if (user?.lockedUntil && user.lockedUntil > new Date()) {
     return { error: "This account is temporarily locked. Try again later." };
@@ -40,6 +45,7 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
 
   const ok = await bcrypt.compare(password, user?.passwordHash ?? getDummyHash());
   if (!user || !ok || !user.isActive || !user.loginEnabled || !user.passwordHash) {
+    await recordAttempt("login", ip);
     if (user) {
       const failed = user.failedLoginCount + 1;
       await db.user.update({
@@ -61,8 +67,8 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
   await createSession(user.id);
   await audit({ actorId: user.id, action: "login", entityType: "User", entityId: user.id, ipAddress: ip });
 
-  // Only allow same-site relative redirects.
-  const target = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+  // Only same-site paths: "//host", "/\host" and similar tricks would leave the site.
+  const target = safeLocalPath(next);
   redirect(target ?? (user.userType === "TECHNICIAN" ? "/" : "/portal"));
 }
 

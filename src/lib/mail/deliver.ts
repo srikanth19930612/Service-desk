@@ -4,7 +4,8 @@ import { db } from "@/lib/db";
 const MAX_ATTEMPTS = 5;
 let transporter: Transporter | null | undefined;
 
-function getTransport(): Transporter | null {
+/** The SMTP transport, or null when SMTP_HOST is not set. */
+export function getTransport(): Transporter | null {
   if (transporter !== undefined) return transporter;
   const host = process.env.SMTP_HOST;
   if (!host) {

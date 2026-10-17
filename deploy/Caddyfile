@@ -1,0 +1,15 @@
+# TLS certificates are obtained automatically for DOMAIN (set it in .env.production).
+# Caddy forwards X-Forwarded-For, X-Forwarded-Proto and X-Forwarded-Host, which the app needs
+# for sign-in throttling and for the server-action origin check.
+{$DOMAIN} {
+	encode zstd gzip
+	# Attachments are limited to 25 MB per request by the app; leave a little room.
+	request_body {
+		max_size 30MB
+	}
+	reverse_proxy web:3000
+	log {
+		output stdout
+		format console
+	}
+}

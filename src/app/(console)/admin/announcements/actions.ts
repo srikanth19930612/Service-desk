@@ -1,5 +1,6 @@
 "use server";
 
+import { appTimeZone } from "@/lib/time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { DateTime } from "luxon";
@@ -9,7 +10,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { parseForm, zCheckbox, type FormState } from "@/lib/form";
 
-const ZONE = process.env.APP_TIME_ZONE || "Asia/Kolkata";
+const ZONE = appTimeZone();
 const localDate = (optional: boolean) =>
   z
     .string()

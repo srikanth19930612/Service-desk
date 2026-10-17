@@ -1,4 +1,5 @@
 // List queries for the technician console (views, filters, sorting).
+import { appTimeZone } from "@/lib/time";
 import { DateTime } from "luxon";
 import type { Prisma } from "@/generated/prisma/client";
 import { requestWhereFor, type ScopedUser } from "./scope";
@@ -57,7 +58,7 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
   };
 }
 
-const ZONE = process.env.APP_TIME_ZONE || "Asia/Kolkata";
+const ZONE = appTimeZone();
 const inProgress = { status: { statusType: "IN_PROGRESS" as const } };
 
 /** Combines access scope, view and filters. Returns null when the user may not list requests. */

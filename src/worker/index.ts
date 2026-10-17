@@ -2,12 +2,14 @@
 // Scheduled jobs go through pg-boss, so with several workers each cron run executes once.
 import "dotenv/config";
 import { PgBoss } from "pg-boss";
+import { assertEnvironment } from "@/lib/env-check";
 import { deliverQueuedEmails } from "@/lib/mail/deliver";
 import { JOBS } from "./jobs";
 
 const EMAIL_INTERVAL_MS = 15_000;
 
 async function main() {
+  assertEnvironment("worker");
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is not set");
 

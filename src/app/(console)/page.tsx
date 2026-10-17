@@ -6,9 +6,9 @@ import { db } from "@/lib/db";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, appTimeZone } from "@/lib/time";
 
-const ZONE = process.env.APP_TIME_ZONE || "Asia/Kolkata";
+const ZONE = appTimeZone();
 
 function Tile({ label, value, href, tone }: { label: string; value: number; href: string; tone?: "alert" }) {
   return (

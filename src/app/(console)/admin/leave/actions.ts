@@ -1,5 +1,6 @@
 "use server";
 
+import { appTimeZone } from "@/lib/time";
 import { revalidatePath } from "next/cache";
 import { DateTime } from "luxon";
 import * as z from "zod";
@@ -9,7 +10,7 @@ import { db } from "@/lib/db";
 import { parseForm, zOptionalText, type FormState } from "@/lib/form";
 
 // datetime-local values carry no zone: read them in the service desk's zone.
-const ZONE = process.env.APP_TIME_ZONE || "Asia/Kolkata";
+const ZONE = appTimeZone();
 const localDate = z
   .string()
   .min(1, { error: "Required." })

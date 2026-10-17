@@ -1,7 +1,7 @@
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Card, Field, Input, Select } from "@/components/ui";
 import { db } from "@/lib/db";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, appTimeZone } from "@/lib/time";
 import { addScheduleAction, deleteScheduleAction } from "../schedule-actions";
 
 const WEEKDAYS = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -49,7 +49,7 @@ export async function SchedulePanel({ reportId }: { reportId: string }) {
           <Input name="day" id="sched-day" type="number" min={1} max={28} defaultValue={1} />
           <FieldError name="day" />
         </Field>
-        <Field label="Hour (0-23)" name="hour" id="sched-hour" hint={`In ${site?.timeZone ?? "Asia/Kolkata"}.`}>
+        <Field label="Hour (0-23)" name="hour" id="sched-hour" hint={`In ${site?.timeZone ?? appTimeZone()}.`}>
           <Input name="hour" id="sched-hour" type="number" min={0} max={23} defaultValue={8} />
           <FieldError name="hour" />
         </Field>

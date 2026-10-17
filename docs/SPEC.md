@@ -321,6 +321,28 @@ Not built in Phase 7: conditions on additional fields in form rules and business
 reports grouped by additional fields, additional fields on problems, changes and assets,
 versioned attachments.
 
+## Go-live (built; see docs/DEPLOYMENT.md)
+- Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
+  stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for
+  the database and attachments, health checks, and Caddy for automatic TLS. Tried end to
+  end on a local stack, including a form submitted through the proxy.
+- Configuration: the web server and worker check their settings at start (database, app
+  URL, time zones, proxy count, mail) and refuse to start on errors. One time zone setting
+  (`APP_TIME_ZONE`, else `TZ`) replaces the scattered defaults. The unused `SESSION_SECRET`
+  was removed from the examples.
+- Security: same-site-only sign-in redirects (the old prefix check let `/\host` through);
+  per-address throttling of failed sign-ins and reset emails, using the client address the
+  trusted proxy saw; nonce-based Content Security Policy on every page, HSTS over https;
+  a sweep of every server action and route handler for authentication and record scope
+  (all authenticate except sign-in, sign-out, password reset, survey and health, which are
+  public by design); `npm audit` of production dependencies (no findings, 2026-10-18).
+- Operations: backup and restore scripts (database dump plus attachments, verified,
+  retention; restore into a fresh database then swap, keeping the previous one; tried on
+  the local stack, including a table created after the backup), `npm run mail:check`.
+- Not done: off-site copy of backups (site-specific), monitoring beyond the health endpoint,
+  a smaller image (the image carries full runtime dependencies so one image fits all three
+  roles).
+
 ## Out of scope unless requested
 Network discovery probes / SCCM, AI chatbot & predictive features, custom-function
 scripting / marketplace, telephony, sandbox. These need separate decisions.

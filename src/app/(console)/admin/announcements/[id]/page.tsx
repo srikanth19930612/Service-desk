@@ -1,3 +1,4 @@
+import { appTimeZone } from "@/lib/time";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DateTime } from "luxon";
@@ -7,7 +8,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { deleteAnnouncement, saveAnnouncement } from "../actions";
 
-const ZONE = process.env.APP_TIME_ZONE || "Asia/Kolkata";
+const ZONE = appTimeZone();
 const local = (d: Date | null | undefined) => (d ? DateTime.fromJSDate(d, { zone: ZONE }).toFormat("yyyy-LL-dd'T'HH:mm") : "");
 
 export default async function AnnouncementEdit({ params }: PageProps<"/admin/announcements/[id]">) {

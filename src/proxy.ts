@@ -3,17 +3,53 @@ import { NextResponse, type NextRequest } from "next/server";
 // Optimistic check only: real session validation happens in getCurrentUser().
 const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/survey"];
 
+/**
+ * Content Security Policy with a fresh nonce per request. Next.js adds the nonce to its own
+ * scripts during rendering, and every page renders per request (see the root layout), so no
+ * inline script runs without it. Styles allow inline: React style attributes (badge colours,
+ * charts) cannot carry a nonce, and style injection is far less dangerous than script.
+ */
+function contentSecurityPolicy(nonce: string, https: boolean) {
+  const dev = process.env.NODE_ENV === "development";
+  return [
+    "default-src 'self'",
+    // Development needs eval for React's error overlays; production never does.
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    ...(https ? ["upgrade-insecure-requests"] : []),
+  ].join("; ");
+}
+
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
-    return NextResponse.next();
-  }
-  if (!request.cookies.has("sd_session")) {
+  const https = (process.env.APP_URL ?? "").startsWith("https://");
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const csp = contentSecurityPolicy(nonce, https);
+
+  const secure = (response: NextResponse) => {
+    response.headers.set("Content-Security-Policy", csp);
+    // Only over TLS: HSTS on plain http would lock browsers out of a site without a certificate.
+    if (https) response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    return response;
+  };
+
+  const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  if (!isPublic && !request.cookies.has("sd_session")) {
     const url = new URL("/login", request.url);
     url.searchParams.set("next", pathname + search);
-    return NextResponse.redirect(url);
+    return secure(NextResponse.redirect(url));
   }
-  return NextResponse.next();
+  const headers = new Headers(request.headers);
+  headers.set("x-nonce", nonce);
+  headers.set("Content-Security-Policy", csp);
+  return secure(NextResponse.next({ request: { headers } }));
 }
 
 export const config = {

@@ -2600,3 +2600,19 @@ model FormRule {
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
 }
+
+// ---------------------------------------------------------------------------
+// Go-live: per-IP throttling of sign-in and password reset requests
+// ---------------------------------------------------------------------------
+
+/// One failed sign-in or one password reset request from an IP address. Rows older than a
+/// day are purged by the worker.
+model AuthAttempt {
+  id        String   @id @default(cuid())
+  /// "login" (failed sign-ins only) or "reset".
+  kind      String
+  ip        String
+  createdAt DateTime @default(now())
+
+  @@index([kind, ip, createdAt])
+}

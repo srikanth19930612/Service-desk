@@ -1,4 +1,5 @@
 // Option lists for the maintenance schedule form.
+import { appTimeZone } from "@/lib/time";
 import { db } from "@/lib/db";
 
 export async function loadMaintenanceOptions() {
@@ -17,6 +18,6 @@ export async function loadMaintenanceOptions() {
     technician: opt(technician),
     priority: opt(priority),
     changeType: opt(changeType),
-    zones: [...new Set([...sites.map((s) => s.timeZone), "Asia/Kolkata", "UTC"])],
+    zones: [...new Set([...sites.map((s) => s.timeZone), appTimeZone(), "UTC"])],
   };
 }

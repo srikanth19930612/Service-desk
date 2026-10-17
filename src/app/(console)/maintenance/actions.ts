@@ -1,5 +1,6 @@
 "use server";
 
+import { appTimeZone } from "@/lib/time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { DateTime } from "luxon";
@@ -13,7 +14,7 @@ export async function saveMaintenanceAction(id: string | null, _: FormState, for
   if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
   const raw = formToObject(formData);
   const s = (k: string) => (String(raw[k] ?? "").trim() === "" ? null : String(raw[k]).trim());
-  const zone = s("timeZone") ?? "Asia/Kolkata";
+  const zone = s("timeZone") ?? appTimeZone();
   // Dates in the form are wall-clock times in the schedule's own zone.
   const local = (v: string | null, endOfDay = false) => {
     if (!v) return null;

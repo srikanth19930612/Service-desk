@@ -1,3 +1,4 @@
+import { purgeAttempts } from "@/lib/auth/throttle";
 import { db } from "@/lib/db";
 import { pollMailbox } from "@/lib/mail/inbound";
 import { processInboundEmails } from "@/lib/requests/inbound";
@@ -24,7 +25,7 @@ export const JOBS: ScheduledJob[] = [
       const tokens = await db.passwordResetToken.deleteMany({
         where: { OR: [{ expiresAt: { lt: now } }, { usedAt: { not: null } }] },
       });
-      return { sessions: sessions.count, resetTokens: tokens.count };
+      return { sessions: sessions.count, resetTokens: tokens.count, authAttempts: await purgeAttempts(now) };
     },
   },
   {

@@ -12,7 +12,7 @@ a CMDB, reports, contracts, purchase orders, projects and preventive maintenance
 ## First-time setup
 ```bash
 npm install
-cp .env.example .env          # then set SESSION_SECRET and SEED_ADMIN_* values
+cp .env.example .env          # then set SEED_ADMIN_* values (and APP_TIME_ZONE / TZ)
 npm run db:up                 # starts PostgreSQL on localhost:5433
 npm run db:deploy             # applies migrations
 npm run db:seed               # roles, default site/hours/holidays, groups, first admin
@@ -73,6 +73,14 @@ maintenance windows carry their own zone.
   of the token is stored. Sessions end after 12 h of inactivity and at most 7 days after
   sign-in.
 - Every sign-in and failed attempt is written to the audit log.
+- Per-address throttling of failed sign-ins and password reset requests (stored in the
+  database, so it holds across processes); a nonce-based Content Security Policy; HSTS over
+  https; sign-in redirects stay on this site.
+
+## Production
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): Docker Compose stack (PostgreSQL, migrations,
+web, worker, Caddy for TLS), upgrades, email setup and `npm run mail:check`, backups with
+`scripts/backup.sh` and restores with `scripts/restore.sh`.
 
 ## Testing safety
 `npm run test:int` and `npm run test:e2e` create and delete records in whatever database

@@ -1,3 +1,4 @@
+import { appTimeZone } from "@/lib/time";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DateTime } from "luxon";
@@ -27,8 +28,8 @@ export default async function WindowEdit({ params }: PageProps<"/admin/change-wi
     db.site.findMany({ select: { timeZone: true } }),
   ]);
   if (!isNew && !w) notFound();
-  const zones = [...new Set(["Asia/Kolkata", "UTC", ...sites.map((s) => s.timeZone), ...(w ? [w.timeZone] : [])])];
-  const zone = w?.timeZone ?? sites[0]?.timeZone ?? "Asia/Kolkata";
+  const zones = [...new Set([appTimeZone(), "UTC", ...sites.map((s) => s.timeZone), ...(w ? [w.timeZone] : [])])];
+  const zone = w?.timeZone ?? sites[0]?.timeZone ?? appTimeZone();
   const start = w ? DateTime.fromJSDate(w.startsAt, { zone }).toFormat("yyyy-LL-dd'T'HH:mm") : "";
   const until = w?.until ? DateTime.fromJSDate(w.until, { zone }).toFormat("yyyy-LL-dd") : "";
 

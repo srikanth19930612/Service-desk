@@ -7,7 +7,7 @@ import { changeWhereFor } from "@/lib/changes/scope";
 import { occurrences } from "@/lib/changes/windows";
 import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
-import { daysAgo } from "@/lib/time";
+import { daysAgo, appTimeZone } from "@/lib/time";
 
 const SPANS = { 14: "2 weeks", 30: "30 days", 90: "90 days" } as const;
 
@@ -29,7 +29,7 @@ export default async function ChangeCalendarPage({ searchParams }: PageProps<"/c
     getSetting("itsm"),
     db.site.findFirst({ select: { timeZone: true }, orderBy: { createdAt: "asc" } }),
   ]);
-  const zone = site?.timeZone ?? "Asia/Kolkata";
+  const zone = site?.timeZone ?? appTimeZone();
   type Entry = { start: Date; end: Date; kind: "change" | "FREEZE" | "MAINTENANCE"; title: string; href?: string; color?: string | null; note?: string };
   const entries: Entry[] = [
     ...changes.map((c) => ({

@@ -1,6 +1,8 @@
 import { db } from "@/lib/db";
 import { pollMailbox } from "@/lib/mail/inbound";
 import { processInboundEmails } from "@/lib/requests/inbound";
+import { sendContractReminders } from "@/lib/contracts/service";
+import { runDueMaintenance } from "@/lib/maintenance/service";
 import { runDueSchedules } from "@/lib/reports/schedules";
 import { autoCloseResolved, checkSlaBreaches } from "@/lib/requests/jobs";
 
@@ -44,5 +46,15 @@ export const JOBS: ScheduledJob[] = [
     name: "reports.scheduled",
     cron: "*/5 * * * *",
     run: () => runDueSchedules(),
+  },
+  {
+    name: "contracts.reminders",
+    cron: "0 3 * * *",
+    run: () => sendContractReminders(),
+  },
+  {
+    name: "maintenance.run",
+    cron: "*/5 * * * *",
+    run: () => runDueMaintenance(),
   },
 ];

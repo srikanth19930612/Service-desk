@@ -4,11 +4,13 @@
 import { assetWhereFor } from "@/lib/assets/scope";
 import type { CurrentUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
+import { contractWhereFor } from "@/lib/contracts/service";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
 import { scopeFor } from "@/lib/permissions";
 import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
+import { PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
 import { formatRef } from "@/lib/requests/ref";
@@ -394,7 +396,81 @@ const solutions: Dataset = {
   href: (r) => `/solutions/${r.number}`,
 };
 
-export const DATASETS: Record<string, Dataset> = Object.fromEntries([requests, problems, changes, releases, assets, surveys, solutions].map((d) => [d.key, d]));
+// Contracts and purchase orders -------------------------------------------------------------
+
+const contracts: Dataset = {
+  key: "contracts",
+  label: "Contracts",
+  description: "Vendor contracts by type, vendor and end date.",
+  module: "contracts",
+  delegate: () => db.contract as unknown as Delegate,
+  scope: (u) => contractWhereFor(u, "view"),
+  dates: [
+    { key: "endDate", label: "Ends" },
+    { key: "startDate", label: "Starts" },
+    { key: "createdAt", label: "Added" },
+  ],
+  groups: [
+    { key: "type", label: "Contract type", column: "contractTypeId", labels: names("contractType"), empty: "No type" },
+    { key: "vendor", label: "Vendor", column: "vendorId", labels: names("vendor"), empty: "No vendor" },
+    { key: "owner", label: "Owner", column: "ownerId", labels: names("user"), empty: "No owner" },
+  ],
+  measures: [{ key: "value", label: "Total contract value", select: { value: true }, read: (r) => (r.value == null ? null : Number(r.value)), agg: "sum", format: fmtMoney }],
+  columns: [
+    { key: "ref", label: "Contract", select: { number: true }, read: (r) => `#${r.number}` },
+    { key: "name", label: "Name", select: { name: true }, read: (r) => r.name as string },
+    { key: "vendor", label: "Vendor", select: { vendor: { select: { name: true } } }, read: (r) => name(r.vendor) },
+    { key: "endDate", label: "Ends", select: { endDate: true }, read: (r) => r.endDate as Date },
+    { key: "value", label: "Value", select: { value: true }, read: (r) => (r.value == null ? null : Number(r.value)) },
+  ],
+  defaultColumns: ["ref", "name", "vendor", "endDate", "value"],
+  filters: [{ key: "type", label: "Contract type", options: options("contractType"), where: inIds("contractTypeId") }],
+  hrefSelect: { id: true },
+  href: (r) => `/contracts/${r.id}`,
+};
+
+const purchases: Dataset = {
+  key: "purchases",
+  label: "Purchase orders",
+  description: "Orders by status, vendor and cost centre.",
+  module: "purchases",
+  delegate: () => db.purchaseOrder as unknown as Delegate,
+  scope: (u) => purchaseWhereFor(u, "view"),
+  dates: [
+    { key: "createdAt", label: "Raised" },
+    { key: "decidedAt", label: "Approved or rejected" },
+    { key: "orderedAt", label: "Ordered" },
+  ],
+  groups: [
+    { key: "status", label: "Status", column: "status", labels: () => new Map(Object.entries(PURCHASE_STATUS_LABEL).map(([k, v]) => [k, v.label])) },
+    { key: "vendor", label: "Vendor", column: "vendorId", labels: names("vendor"), empty: "No vendor" },
+    { key: "costCenter", label: "Cost centre", column: "costCenterId", labels: names("costCenter"), empty: "No cost centre" },
+    { key: "requester", label: "Raised by", column: "requestedById", labels: names("user") },
+  ],
+  measures: [
+    {
+      key: "total",
+      label: "Total ordered value",
+      select: { lines: { select: { quantity: true, unitPrice: true } } },
+      read: (r) => ((r.lines as { quantity: number; unitPrice: unknown }[]) ?? []).reduce((s, l) => s + l.quantity * Number(l.unitPrice), 0),
+      agg: "sum",
+      format: fmtMoney,
+    },
+  ],
+  columns: [
+    { key: "ref", label: "Order", select: { number: true }, read: (r) => `#${r.number}` },
+    { key: "title", label: "Title", select: { title: true }, read: (r) => r.title as string },
+    { key: "status", label: "Status", select: { status: true }, read: (r) => PURCHASE_STATUS_LABEL[r.status as keyof typeof PURCHASE_STATUS_LABEL]?.label ?? null },
+    { key: "vendor", label: "Vendor", select: { vendor: { select: { name: true } } }, read: (r) => name(r.vendor) },
+    { key: "createdAt", label: "Raised", select: { createdAt: true }, read: (r) => r.createdAt as Date },
+  ],
+  defaultColumns: ["ref", "title", "status", "vendor", "createdAt"],
+  filters: [{ key: "status", label: "Status", options: Object.entries(PURCHASE_STATUS_LABEL).map(([value, v]) => ({ value, label: v.label })), where: (v) => ({ status: { in: v } }) }],
+  hrefSelect: { id: true },
+  href: (r) => `/purchases/${r.id}`,
+};
+
+export const DATASETS: Record<string, Dataset> = Object.fromEntries([requests, problems, changes, releases, assets, surveys, solutions, contracts, purchases].map((d) => [d.key, d]));
 
 export function availableDatasets(user: CurrentUser) {
   return Object.values(DATASETS).filter((d) => d.scope(user) !== null);

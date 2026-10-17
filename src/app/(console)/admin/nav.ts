@@ -75,6 +75,10 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/lookups/software", label: "Software titles" },
       { href: "/admin/lookups/ci-types", label: "CI types" },
       { href: "/admin/lookups/relationship-types", label: "Relationship types" },
+      { href: "/admin/lookups/contract-types", label: "Contract types" },
+      { href: "/admin/lookups/cost-centers", label: "Cost centres" },
+      { href: "/admin/lookups/gl-codes", label: "GL codes" },
+      { href: "/admin/operations-settings", label: "Contract, purchase and project numbers" },
     ],
   },
   {

@@ -9,6 +9,10 @@ export const MODULES = {
   solutions: ["view", "create", "edit", "delete", "approve"],
   assets: ["view", "create", "edit", "delete"],
   reports: ["view", "create", "edit", "delete"],
+  contracts: ["view", "create", "edit", "delete"],
+  purchases: ["view", "create", "edit", "delete", "approve"],
+  projects: ["view", "create", "edit", "delete"],
+  maintenance: ["view", "edit"],
   "admin.organization": ["manage"],
   "admin.users": ["manage"],
   "admin.helpdesk": ["manage"],
@@ -66,6 +70,15 @@ export const SYSTEM_ROLES: {
       // Reports never widen access: every dataset is scoped by its own module.
       { module: "reports", action: "view", scope: "ALL" },
       { module: "reports", action: "create", scope: "ALL" },
+      // Operations: read contracts and maintenance plans, raise purchase orders (not approve
+      // them), and work on projects they are members of.
+      { module: "contracts", action: "view", scope: "ALL" },
+      { module: "purchases", action: "view", scope: "ALL" },
+      { module: "purchases", action: "create", scope: "ALL" },
+      { module: "projects", action: "view", scope: "ALL" },
+      { module: "projects", action: "create", scope: "ALL" },
+      { module: "projects", action: "edit", scope: "OWN" },
+      { module: "maintenance", action: "view", scope: "ALL" },
     ],
   },
   {

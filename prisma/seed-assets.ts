@@ -55,6 +55,26 @@ export async function seedAssets(db: PrismaClient) {
     await db.software.upsert({ where: { name: s.name }, update: {}, create: s });
   }
 
+  // Operations lookups.
+  for (const [i, c] of [
+    { name: "Support and maintenance", description: "Help and fixes from a supplier" },
+    { name: "Lease", description: "Equipment you rent rather than own" },
+    { name: "Software subscription", description: "Software paid for by period" },
+    { name: "Service", description: "Work done for you, such as cleaning or security" },
+  ].entries()) {
+    await db.contractType.upsert({ where: { name: c.name }, update: {}, create: { ...c, sortOrder: i } });
+  }
+  for (const [i, c] of [{ name: "IT operations" }, { name: "Facilities" }, { name: "Projects" }].entries()) {
+    await db.costCenter.upsert({ where: { name: c.name }, update: {}, create: { ...c, sortOrder: i } });
+  }
+  for (const [i, c] of [
+    { name: "6100 Hardware", description: "Computers and devices" },
+    { name: "6200 Software", description: "Licences and subscriptions" },
+    { name: "6300 Services", description: "Outside work" },
+  ].entries()) {
+    await db.glCode.upsert({ where: { name: c.name }, update: {}, create: { ...c, sortOrder: i } });
+  }
+
   // CMDB: a small type tree and the common relationship types.
   const root = await db.ciType.upsert({ where: { name: "Infrastructure" }, update: {}, create: { name: "Infrastructure", description: "Things services run on" } });
   for (const name of ["Server", "Network device", "Database", "Storage"]) {

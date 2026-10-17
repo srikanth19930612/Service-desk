@@ -1,0 +1,89 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { assetWhereFor } from "@/lib/assets/scope";
+import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { ContractError, contractWhereFor, linkAsset, renewContract, saveContract, trashContract, type Actor } from "@/lib/contracts/service";
+import { db } from "@/lib/db";
+import { formToObject, type FormState } from "@/lib/form";
+
+const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
+function fail(err: unknown): FormState {
+  if (err instanceof ContractError) return { error: err.message, fieldErrors: err.fieldErrors };
+  throw err;
+}
+
+async function guard(user: CurrentUser, id: string, action: string) {
+  const scope = contractWhereFor(user, action);
+  return scope ? db.contract.findFirst({ where: { AND: [scope, { id }] }, select: { id: true } }) : null;
+}
+
+export async function saveContractAction(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (id ? !(await guard(user, id, "edit")) : !can(user, "contracts", "create")) return { error: "You cannot change contracts." };
+  const raw = formToObject(formData);
+  const s = (k: string) => (String(raw[k] ?? "").trim() === "" ? null : String(raw[k]).trim());
+  let contractId: string;
+  try {
+    contractId = (
+      await saveContract(
+        id,
+        {
+          name: s("name") ?? "",
+          description: s("description"),
+          contractTypeId: s("contractTypeId"),
+          vendorId: s("vendorId"),
+          ownerId: s("ownerId"),
+          startDate: s("startDate") as never,
+          endDate: s("endDate") as never,
+          value: s("value"),
+          notifyDaysBefore: s("notifyDaysBefore") ?? 30,
+          notifyUserIds: formData.getAll("notifyUserIds").map(String).filter(Boolean),
+        },
+        actorOf(user),
+      )
+    ).id;
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/contracts");
+  redirect(`/contracts/${contractId}`);
+}
+
+export async function renewAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "edit")) || !can(user, "contracts", "create")) return { error: "You cannot renew this contract." };
+  const end = String(formData.get("endDate") ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return { fieldErrors: { endDate: ["Pick the new end date."] } };
+  let renewedId: string;
+  try {
+    renewedId = (await renewContract(id, new Date(`${end}T00:00:00Z`), actorOf(user))).id;
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/contracts");
+  redirect(`/contracts/${renewedId}`);
+}
+
+export async function trashContractAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "delete"))) return { error: "You cannot delete this contract." };
+  await trashContract(id, actorOf(user));
+  revalidatePath("/contracts");
+  redirect("/contracts");
+}
+
+/** Link or unlink an asset; the asset must be one the user can see. */
+export async function contractAssetAction(id: string, link: boolean, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "edit"))) return { error: "You cannot change this contract." };
+  const scope = assetWhereFor(user, "view");
+  const assetId = String(formData.get("assetId") ?? "");
+  const tag = String(formData.get("assetTag") ?? "").trim();
+  const asset = scope && (assetId || tag) ? await db.asset.findFirst({ where: { AND: [scope, assetId ? { id: assetId } : { tag }] }, select: { id: true } }) : null;
+  if (!asset) return { fieldErrors: { assetTag: ["No asset with that tag that you can see."] } };
+  await linkAsset(id, asset.id, actorOf(user), link);
+  revalidatePath(`/contracts/${id}`);
+  return { ok: true, message: link ? "Asset linked." : "Asset unlinked." };
+}

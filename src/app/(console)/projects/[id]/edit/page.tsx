@@ -1,0 +1,25 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { PageHeader } from "@/components/ui";
+import { requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { projectWhereFor } from "@/lib/projects/service";
+import { saveProjectAction } from "../../actions";
+import { ProjectForm } from "../../project-form";
+
+export default async function EditProjectPage({ params }: PageProps<"/projects/[id]/edit">) {
+  const user = await requireUser();
+  const { id } = await params;
+  const scope = projectWhereFor(user, "edit");
+  const p = scope ? await db.project.findFirst({ where: { AND: [scope, { id }] }, include: { owner: { select: { id: true, name: true, email: true } } } }) : null;
+  if (!p) notFound();
+  return (
+    <div>
+      <Link href={`/projects/${id}`} className="text-sm text-indigo-700 hover:underline">
+        ← {p.title}
+      </Link>
+      <PageHeader title={`Edit ${p.title}`} />
+      <ProjectForm action={saveProjectAction.bind(null, id)} values={p} owner={p.owner} submitLabel="Save changes" />
+    </div>
+  );
+}

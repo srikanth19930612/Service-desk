@@ -2,7 +2,7 @@
 
 IT service management portal (incidents, service requests, SLAs, self-service portal,
 knowledge base, problems, changes with CAB approval, releases, assets, software licences
-and a CMDB) built with Next.js 16, PostgreSQL and Prisma 7. The feature plan is in
+a CMDB, reports, contracts, purchase orders, projects and preventive maintenance) built with Next.js 16, PostgreSQL and Prisma 7. The feature plan is in
 [docs/SPEC.md](docs/SPEC.md); the reference audit notes are in [docs/audit/](docs/audit/).
 
 ## Requirements
@@ -35,7 +35,7 @@ maintenance windows carry their own zone.
 | `npm run db:migrate` | Create and apply a new migration (development) |
 | `npm run db:deploy` | Apply pending migrations (production) |
 | `npm run db:seed` | Idempotent seed |
-| `npm run worker` | Background worker: email outbox, inbound mail, SLA checks, auto-close |
+| `npm run worker` | Background worker: email outbox, inbound mail, SLA checks, auto-close, scheduled reports, contract reminders, preventive maintenance |
 | `npm test` | Unit tests (no database) |
 | `npm run test:int` | Integration tests against the dev database |
 | `npm run test:e2e` | Browser tests against a production build on port 3200 (Playwright; creates and removes throwaway users). `E2E_DEV=1` targets `next dev` instead |
@@ -61,6 +61,9 @@ maintenance windows carry their own zone.
 - `src/lib/work/` - notes, tasks and time entries shared by problems, changes and releases
 - `src/lib/assets/` - asset service (assignment, loans, acknowledgements), CSV import,
   licences and compliance; `src/lib/cmdb/` - CIs, relationships, impact analysis
+- `src/lib/reports/` - report datasets (each scoped by its module), engine, library, schedules
+- `src/lib/contracts/`, `src/lib/purchases/`, `src/lib/projects/`, `src/lib/maintenance/` -
+  Stage 6 operations modules
 - `src/worker/` - background worker and scheduled jobs
 - `storage/` - uploaded attachments (outside the web root, served only through `/attachments/[id]`)
 
@@ -74,3 +77,6 @@ maintenance windows carry their own zone.
 ## Testing safety
 `npm run test:int` and `npm run test:e2e` create and delete records in whatever database
 `DATABASE_URL` points at. Run them only against a development database, never production.
+The integration tests also run the contract-reminder and preventive-maintenance jobs over the
+whole database, so any real data there would get reminder emails queued and due maintenance
+records raised.

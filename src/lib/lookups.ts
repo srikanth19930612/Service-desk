@@ -232,6 +232,9 @@ LOOKUPS.software = assetList("Software", "software title", "Software you track f
 LOOKUPS["ci-types"] = assetList("CI types", "CI type", "Kinds of configuration items, as a tree.", db.ciType, [
   { name: "parentId", label: "Parent type", type: "ref", load: async () => named(await db.ciType.findMany({ orderBy: { name: "asc" } })) },
 ]);
+LOOKUPS["contract-types"] = assetList("Contract types", "contract type", "Kinds of vendor contract, such as support or lease.", db.contractType);
+LOOKUPS["cost-centers"] = assetList("Cost centres", "cost centre", "Who pays for a purchase.", db.costCenter);
+LOOKUPS["gl-codes"] = assetList("GL codes", "GL code", "General ledger accounts for purchases.", db.glCode);
 LOOKUPS["relationship-types"] = assetList(
   "Relationship types",
   "relationship type",

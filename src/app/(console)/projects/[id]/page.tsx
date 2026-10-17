@@ -1,0 +1,261 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { Gantt } from "@/components/gantt";
+import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td } from "@/components/ui";
+import { UserPicker } from "@/components/user-picker";
+import { HistoryTab, NotesTab, TimeTab } from "@/components/work-tabs";
+import { requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { canManagePeople, PROJECT_STATUS_LABEL, projectProgress, projectWhereFor } from "@/lib/projects/service";
+import { getSetting } from "@/lib/settings";
+import { daysAgo } from "@/lib/time";
+import { deleteTaskAction, memberAction, milestoneAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
+
+const TABS = [
+  ["plan", "Plan"],
+  ["tasks", "Tasks"],
+  ["members", "Members"],
+  ["notes", "Notes"],
+  ["time", "Time spent"],
+  ["history", "History"],
+] as const;
+const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+const ROLE = { MANAGER: "Project manager", MEMBER: "Member", STAKEHOLDER: "Stakeholder" } as const;
+const HISTORY = {
+  "project.created": "Project created",
+  "project.updated": "Updated",
+  "project.member_set": "Member added or changed",
+  "project.member_removed": "Member removed",
+  "project.milestone_added": "Milestone added",
+  "project.milestone_done": "Milestone reached",
+  "project.milestone_reopened": "Milestone reopened",
+  "project.task_added": "Task added",
+  "project.task_updated": "Task updated",
+  "project.task_deleted": "Task deleted",
+  "project.deleted": "Deleted",
+};
+
+export default async function ProjectPage({ params, searchParams }: PageProps<"/projects/[id]">) {
+  const user = await requireUser();
+  const { id } = await params;
+  const tab = String((await searchParams).tab ?? "plan");
+  const scope = projectWhereFor(user, "view");
+  const p = scope
+    ? await db.project.findFirst({
+        where: { AND: [scope, { id }] },
+        include: {
+          owner: { select: { name: true } },
+          milestones: { orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }] },
+          tasks: { orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }], include: { owner: { select: { name: true } }, milestone: { select: { title: true } } } },
+          members: { include: { user: { select: { id: true, name: true, email: true } } }, orderBy: { role: "asc" } },
+        },
+      })
+    : null;
+  if (!p) notFound();
+  const editScope = projectWhereFor(user, "edit");
+  const deleteScope = projectWhereFor(user, "delete");
+  const [canEdit, canDelete, settings, managesPeople, worklogTypes] = await Promise.all([
+    editScope ? db.project.count({ where: { AND: [editScope, { id }] } }).then(Boolean) : false,
+    deleteScope ? db.project.count({ where: { AND: [deleteScope, { id }] } }).then(Boolean) : false,
+    getSetting("operations"),
+    canManagePeople(user, id),
+    db.worklogType.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
+  ]);
+  const owner = { kind: "project" as const, id };
+  const progress = projectProgress(p.tasks);
+  const memberOpts = p.members.map((m) => ({ value: m.user.id, label: m.user.name }));
+  const milestoneOpts = p.milestones.map((m) => ({ value: m.id, label: m.title }));
+  const today = daysAgo(0);
+
+  return (
+    <div className="space-y-4">
+      <Link href="/projects" className="text-sm text-indigo-700 hover:underline">
+        ← Projects
+      </Link>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+            <span className="font-medium">
+              {settings.projectPrefix}
+              {p.number}
+            </span>
+            <Badge color={PROJECT_STATUS_LABEL[p.status].color}>{PROJECT_STATUS_LABEL[p.status].label}</Badge>
+            <span>{progress}% done</span>
+          </div>
+          <h1 className="mt-1 text-xl font-semibold text-slate-900">{p.title}</h1>
+          <p className="text-sm text-slate-500">
+            Manager {p.owner?.name ?? "not set"} · {day(p.startDate)} to {day(p.endDate)}
+            {p.estimatedHours ? ` · ${p.estimatedHours} h estimated` : ""}
+          </p>
+          {p.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{p.description}</p> : null}
+        </div>
+        <div className="flex gap-2">
+          {canEdit ? (
+            <ButtonLink href={`/projects/${id}/edit`} variant="secondary">
+              Edit
+            </ButtonLink>
+          ) : null}
+          {canDelete ? <ConfirmButton action={trashProjectAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this project?" /> : null}
+        </div>
+      </div>
+
+      <nav className="flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="Project sections">
+        {TABS.map(([key, label]) => (
+          <Link key={key} href={`/projects/${id}?tab=${key}`} className={`-mb-px border-b-2 px-3 py-2 ${tab === key ? "border-indigo-600 font-medium text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}>
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      {tab === "tasks" ? (
+        <div className="space-y-4">
+          {p.tasks.map((t) => (
+            <details key={t.id} className="rounded-lg border border-slate-200 bg-white p-3">
+              <summary className="flex cursor-pointer flex-wrap items-center gap-3 text-sm">
+                <span className="font-medium">{t.title}</span>
+                <span className="text-xs text-slate-500">
+                  {t.owner?.name ?? "No owner"} · {day(t.startDate)} → {day(t.dueDate)} · {t.percent}%{t.milestone ? ` · ${t.milestone.title}` : ""}
+                </span>
+              </summary>
+              {canEdit ? (
+                <div className="mt-3 space-y-2">
+                  <TaskFields action={taskAction.bind(null, id, t.id)} idp={`t-${t.id}-`} values={t} members={memberOpts} milestones={milestoneOpts} submitLabel="Save task" />
+                  <ConfirmButton action={deleteTaskAction.bind(null, id, t.id)} label="Delete task" variant="ghost" confirm="Delete this task?" />
+                </div>
+              ) : null}
+            </details>
+          ))}
+          {!p.tasks.length ? <p className="text-sm text-slate-500">No tasks yet.</p> : null}
+          {canEdit ? (
+            <Card className="p-4">
+              <h3 className="mb-2 text-sm font-semibold">Add a task</h3>
+              <TaskFields action={taskAction.bind(null, id, null)} idp="new-" values={null} members={memberOpts} milestones={milestoneOpts} submitLabel="Add task" />
+            </Card>
+          ) : null}
+        </div>
+      ) : tab === "members" ? (
+        <div className="space-y-4">
+          <Table head={["Person", "Role", ""]}>
+            {p.members.map((m) => (
+              <tr key={m.userId}>
+                <Td>
+                  {m.user.name} <span className="text-xs text-slate-500">{m.user.email}</span>
+                </Td>
+                <Td>{ROLE[m.role]}</Td>
+                <Td className="text-right">{managesPeople ? <ConfirmButton action={removeMemberAction.bind(null, id, m.userId)} label="Remove" variant="ghost" /> : null}</Td>
+              </tr>
+            ))}
+          </Table>
+          {managesPeople ? (
+            <Card className="p-4">
+              <ActionForm action={memberAction.bind(null, id)} submitLabel="Add or change member" className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <span className="block text-sm font-medium text-slate-700">Person</span>
+                  <UserPicker name="userId" label="Person" />
+                  <FieldError name="userId" />
+                </div>
+                <Field label="Role" name="role" id="member-role">
+                  <Select name="role" id="member-role" options={Object.entries(ROLE).map(([value, label]) => ({ value, label }))} defaultValue="MEMBER" />
+                </Field>
+              </ActionForm>
+            </Card>
+          ) : null}
+        </div>
+      ) : tab === "notes" ? (
+        <NotesTab owner={owner} userId={user.id} canEdit={canEdit} />
+      ) : tab === "time" ? (
+        <TimeTab owner={owner} userId={user.id} canEdit={canEdit} types={worklogTypes.map((t) => ({ value: t.id, label: t.name }))} />
+      ) : tab === "history" ? (
+        <HistoryTab entity={{ type: "Project", id }} labels={HISTORY} />
+      ) : (
+        <div className="space-y-4">
+          <Card className="overflow-x-auto p-3">
+            <Gantt tasks={p.tasks} milestones={p.milestones} today={today} />
+          </Card>
+          <Table head={["Task", "Owner", "Starts", "Due", "Done"]} empty="No tasks yet.">
+            {p.tasks.map((t) => (
+              <tr key={t.id}>
+                <Td>{t.title}</Td>
+                <Td>{t.owner?.name ?? "—"}</Td>
+                <Td>{day(t.startDate)}</Td>
+                <Td className={t.dueDate && t.dueDate < today && t.percent < 100 ? "text-red-700" : ""}>{day(t.dueDate)}</Td>
+                <Td className="tabular-nums">{t.percent}%</Td>
+              </tr>
+            ))}
+          </Table>
+          <section className="space-y-2">
+            <h2 className="font-semibold">Milestones</h2>
+            <ul className="space-y-1 text-sm">
+              {p.milestones.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center gap-2">
+                  <span className={m.done ? "text-slate-400 line-through" : ""}>{m.title}</span>
+                  <span className="text-xs text-slate-500">{day(m.dueDate)}</span>
+                  {canEdit ? <ConfirmButton action={toggleMilestoneAction.bind(null, id, m.id)} label={m.done ? "Reopen" : "Mark reached"} variant="ghost" /> : null}
+                </li>
+              ))}
+              {!p.milestones.length ? <li className="text-slate-500">No milestones yet.</li> : null}
+            </ul>
+            {canEdit ? (
+              <ActionForm action={milestoneAction.bind(null, id)} submitLabel="Add milestone" className="flex flex-wrap items-end gap-3">
+                <Field label="Milestone" name="title" id="ms-title">
+                  <Input name="title" id="ms-title" className="w-64" />
+                  <FieldError name="title" />
+                </Field>
+                <Field label="Due" name="dueDate" id="ms-due">
+                  <Input name="dueDate" id="ms-due" type="date" />
+                </Field>
+              </ActionForm>
+            ) : null}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TaskFields({
+  action,
+  idp,
+  values,
+  members,
+  milestones,
+  submitLabel,
+}: {
+  action: Parameters<typeof ActionForm>[0]["action"];
+  idp: string;
+  values: { title: string; ownerId: string | null; milestoneId: string | null; startDate: Date | null; dueDate: Date | null; percent: number; estimatedHours: number | null } | null;
+  members: { value: string; label: string }[];
+  milestones: { value: string; label: string }[];
+  submitLabel: string;
+}) {
+  const d = (x: Date | null | undefined) => (x ? x.toISOString().slice(0, 10) : "");
+  return (
+    <ActionForm action={action} submitLabel={submitLabel} className="grid gap-3 sm:grid-cols-4">
+      <Field label="Task" name="title" id={`${idp}title`}>
+        <Input name="title" id={`${idp}title`} defaultValue={values?.title ?? ""} />
+        <FieldError name="title" />
+      </Field>
+      <Field label="Owner" name="ownerId" id={`${idp}owner`}>
+        <Select name="ownerId" id={`${idp}owner`} options={members} placeholder="— Nobody —" defaultValue={values?.ownerId ?? ""} />
+      </Field>
+      <Field label="Milestone" name="milestoneId" id={`${idp}ms`}>
+        <Select name="milestoneId" id={`${idp}ms`} options={milestones} placeholder="— None —" defaultValue={values?.milestoneId ?? ""} />
+      </Field>
+      <Field label="Done (%)" name="percent" id={`${idp}pct`}>
+        <Input name="percent" id={`${idp}pct`} type="number" min={0} max={100} defaultValue={values?.percent ?? 0} />
+        <FieldError name="percent" />
+      </Field>
+      <Field label="Starts" name="startDate" id={`${idp}start`}>
+        <Input name="startDate" id={`${idp}start`} type="date" defaultValue={d(values?.startDate)} />
+      </Field>
+      <Field label="Due" name="dueDate" id={`${idp}due`}>
+        <Input name="dueDate" id={`${idp}due`} type="date" defaultValue={d(values?.dueDate)} />
+        <FieldError name="dueDate" />
+      </Field>
+      <Field label="Estimated hours" name="estimatedHours" id={`${idp}est`}>
+        <Input name="estimatedHours" id={`${idp}est`} type="number" min={0} defaultValue={values?.estimatedHours ?? ""} />
+      </Field>
+    </ActionForm>
+  );
+}

@@ -1,0 +1,153 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { Badge, ButtonLink, Card, Field, Input, Table, Td } from "@/components/ui";
+import { HistoryTab } from "@/components/work-tabs";
+import { assetWhereFor } from "@/lib/assets/scope";
+import { can, requireUser } from "@/lib/auth/session";
+import { CONTRACT_STATE_LABEL, contractState, contractWhereFor } from "@/lib/contracts/service";
+import { db } from "@/lib/db";
+import { getSetting } from "@/lib/settings";
+import { contractAssetAction, renewAction, trashContractAction } from "../actions";
+
+const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+const HISTORY = {
+  "contract.created": "Contract added",
+  "contract.updated": "Updated",
+  "contract.renewed": "Renewed",
+  "contract.deleted": "Deleted",
+  "contract.asset_linked": "Asset linked",
+  "contract.asset_unlinked": "Asset unlinked",
+};
+
+export default async function ContractPage({ params }: PageProps<"/contracts/[id]">) {
+  const user = await requireUser();
+  const { id } = await params;
+  const scope = contractWhereFor(user, "view");
+  const c = scope
+    ? await db.contract.findFirst({
+        where: { AND: [scope, { id }] },
+        include: {
+          vendor: { select: { name: true } },
+          contractType: { select: { name: true } },
+          owner: { select: { name: true } },
+          renewedFrom: { select: { id: true, number: true } },
+          renewedBy: { select: { id: true, number: true } },
+        },
+      })
+    : null;
+  if (!c) notFound();
+  const editScope = contractWhereFor(user, "edit");
+  const deleteScope = contractWhereFor(user, "delete");
+  const assetScope = assetWhereFor(user, "view");
+  const [canEdit, canDelete, settings, assets, notifyUsers] = await Promise.all([
+    editScope ? db.contract.count({ where: { AND: [editScope, { id }] } }).then(Boolean) : false,
+    deleteScope ? db.contract.count({ where: { AND: [deleteScope, { id }] } }).then(Boolean) : false,
+    getSetting("operations"),
+    assetScope ? db.contractAsset.findMany({ where: { contractId: id, asset: assetScope }, include: { asset: { include: { state: true } } } }) : [],
+    db.user.findMany({ where: { id: { in: c.notifyUserIds } }, select: { name: true } }),
+  ]);
+  const state = contractState(c);
+  const ref = (n: number) => `${settings.contractPrefix}${n}`;
+
+  return (
+    <div className="space-y-4">
+      <Link href="/contracts" className="text-sm text-indigo-700 hover:underline">
+        ← Contracts
+      </Link>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+            <span className="font-medium">{ref(c.number)}</span>
+            <Badge color={CONTRACT_STATE_LABEL[state].color}>{CONTRACT_STATE_LABEL[state].label}</Badge>
+            {c.contractType ? <Badge>{c.contractType.name}</Badge> : null}
+          </div>
+          <h1 className="mt-1 text-xl font-semibold text-slate-900">{c.name}</h1>
+          <p className="text-sm text-slate-500">
+            {c.vendor?.name ?? "No vendor"} · {day(c.startDate)} to {day(c.endDate)}
+            {c.value !== null ? ` · value ${Number(c.value).toLocaleString("en-IN", { minimumFractionDigits: 2 })}` : ""}
+          </p>
+          <p className="text-sm text-slate-500">
+            Reminder {c.notifyDaysBefore} days before the end to {[c.owner?.name, ...notifyUsers.map((u) => u.name)].filter(Boolean).join(", ") || "nobody"}
+          </p>
+          {c.renewedFrom ? (
+            <p className="text-sm">
+              Renewal of{" "}
+              <Link href={`/contracts/${c.renewedFrom.id}`} className="text-indigo-700 hover:underline">
+                {ref(c.renewedFrom.number)}
+              </Link>
+            </p>
+          ) : null}
+          {c.renewedBy ? (
+            <p className="text-sm">
+              Renewed as{" "}
+              <Link href={`/contracts/${c.renewedBy.id}`} className="text-indigo-700 hover:underline">
+                {ref(c.renewedBy.number)}
+              </Link>
+            </p>
+          ) : null}
+          {c.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{c.description}</p> : null}
+        </div>
+        <div className="flex gap-2">
+          {canEdit ? (
+            <ButtonLink href={`/contracts/${id}/edit`} variant="secondary">
+              Edit
+            </ButtonLink>
+          ) : null}
+          {canDelete ? <ConfirmButton action={trashContractAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this contract?" /> : null}
+        </div>
+      </div>
+
+      {canEdit && !c.renewedBy && can(user, "contracts", "create") ? (
+        <Card className="p-4">
+          <h2 className="mb-2 text-sm font-semibold">Renew</h2>
+          <ActionForm action={renewAction.bind(null, id)} submitLabel="Renew" className="flex flex-wrap items-end gap-3">
+            <Field label="New end date" name="endDate" id="renew-end">
+              <Input name="endDate" id="renew-end" type="date" />
+              <FieldError name="endDate" />
+            </Field>
+          </ActionForm>
+          <p className="mt-1 text-xs text-slate-500">Creates a new contract starting the day after this one ends, with the same assets.</p>
+        </Card>
+      ) : null}
+
+      <section className="space-y-2">
+        <h2 className="font-semibold">Covered assets</h2>
+        <Table head={["Tag", "Name", "State", ""]} empty="No assets linked.">
+          {assets.map((a) => (
+            <tr key={a.assetId}>
+              <Td>{a.asset.tag}</Td>
+              <Td>
+                <Link href={`/assets/${a.assetId}`} className="text-indigo-700 hover:underline">
+                  {a.asset.name}
+                </Link>
+              </Td>
+              <Td>
+                <Badge color={a.asset.state.color}>{a.asset.state.name}</Badge>
+              </Td>
+              <Td className="text-right">
+                {canEdit ? (
+                  <ActionForm action={contractAssetAction.bind(null, id, false)} submitLabel="Unlink" className="inline">
+                    <input type="hidden" name="assetId" value={a.assetId} />
+                  </ActionForm>
+                ) : null}
+              </Td>
+            </tr>
+          ))}
+        </Table>
+        {canEdit ? (
+          <ActionForm action={contractAssetAction.bind(null, id, true)} submitLabel="Link asset" className="flex flex-wrap items-end gap-3">
+            <Field label="Asset tag" name="assetTag" id="contract-asset-tag">
+              <Input name="assetTag" id="contract-asset-tag" placeholder="AST-12" className="w-40" />
+              <FieldError name="assetTag" />
+            </Field>
+          </ActionForm>
+        ) : null}
+      </section>
+      <section>
+        <h2 className="mb-2 font-semibold">History</h2>
+        <HistoryTab entity={{ type: "Contract", id }} labels={HISTORY} />
+      </section>
+    </div>
+  );
+}

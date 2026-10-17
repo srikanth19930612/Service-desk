@@ -28,6 +28,10 @@ export const LIBRARY: LibraryReport[] = [
   r("assets-by-state", "Assets by state", "In store, in use, in repair and more.", { dataset: "assets", type: "summary", groupBy: "state", period: "all" }),
   r("assets-by-type", "Assets by product type", "What kinds of things you own.", { dataset: "assets", type: "summary", groupBy: "productType", period: "all" }),
   r("asset-cost-by-site", "Asset purchase cost by site", "Total purchase cost recorded per site.", { dataset: "assets", type: "summary", groupBy: "site", measure: "purchaseCost", period: "all" }),
+  r("contracts-by-end", "Contracts by end date", "Every contract, latest end date first.", { dataset: "contracts", type: "tabular", dateField: "endDate", period: "all", columns: ["ref", "name", "vendor", "endDate", "value"] }),
+  r("contract-value-by-vendor", "Contract value by vendor", "What you pay each supplier under contract.", { dataset: "contracts", type: "summary", groupBy: "vendor", measure: "value", period: "all" }),
+  r("purchases-by-status", "Purchase orders by status", "Where orders are stuck.", { dataset: "purchases", type: "summary", groupBy: "status", period: "365d" }),
+  r("spend-by-cost-centre", "Spend by cost centre", "Ordered value per cost centre (last 12 months).", { dataset: "purchases", type: "summary", groupBy: "costCenter", measure: "total", period: "365d" }),
   r("solutions-by-views", "Most viewed solutions by topic", "Total views per topic.", { dataset: "solutions", type: "summary", groupBy: "topic", measure: "views", period: "all" }),
 ];
 

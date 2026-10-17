@@ -14,6 +14,7 @@ const NAV = [
   { href: "/assets", label: "Assets", module: "assets" },
   { href: "/cmdb", label: "CMDB", module: "assets" },
   { href: "/reports", label: "Reports", module: "reports" },
+  { href: "/operations", label: "Operations", module: ["contracts", "purchases", "projects", "maintenance"] },
 ] as const;
 
 export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
@@ -29,7 +30,7 @@ export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
             SVNT Service Desk
           </Link>
           <nav className="flex flex-1 gap-1 overflow-x-auto text-sm">
-            {NAV.filter((n) => !n.module || can(user, n.module, "view")).map((n) => (
+            {NAV.filter((n) => !n.module || (Array.isArray(n.module) ? n.module.some((m) => can(user, m, "view")) : can(user, n.module as string, "view"))).map((n) => (
               <Link key={n.href} href={n.href} className="rounded-md px-3 py-1.5 hover:bg-slate-100">
                 {n.label}
               </Link>

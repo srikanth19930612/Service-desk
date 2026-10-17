@@ -205,7 +205,7 @@ Not built in Stage 5: discovery and scanning, physical audits, consumables and r
 asset groups, purchase-order links, depreciation other than straight line, expiry reminder
 emails, barcode / QR labels, CI attributes per type.
 
-## Stage 6 — Reports & analytics, Projects, Purchases, Contracts, Maintenance (in progress)
+## Stage 6 — Reports & analytics, Projects, Purchases, Contracts, Maintenance (built; see status below)
 - Report library + custom report builder, charts, scheduled reports.
 - Projects/milestones/tasks; purchase orders; contracts with renewal reminders;
   preventive maintenance schedules.
@@ -230,8 +230,35 @@ Built and tested (unit, integration and browser tests):
 - Scheduled report emails (daily, weekly, monthly): recipients must be active technicians
   who can see the data; each gets the report as they would see it, as a short summary with
   a sign-in link; each run is claimed once even with several workers.
-Not built yet in Stage 6: contracts, purchase orders, preventive maintenance, projects.
-Not planned: SQL / query reports, drill-down beyond opening the listed records.
+- Contracts (CT-n): type, vendor, owner, dates, value, covered assets; status from the dates
+  (not started, active, ending soon, ended); one reminder email per end date to the owner and
+  chosen technicians (changing the end date re-arms it); renewal creates a linked contract
+  starting the day after.
+- Purchase orders (PO-n): lines with optional products, cost centres and GL codes; draft,
+  approval (never by the person who raised it; rejecting needs a reason), ordered, received.
+  Receiving never exceeds the ordered quantity, cannot happen twice for the same items, and
+  turns product lines into in-store assets linked to the order line.
+- Preventive maintenance: schedules that raise a request (optionally from a template) or a
+  change (workflow from its change type) daily, weekly on chosen days, monthly or once, in a
+  stated time zone. Records go through the normal services (SLA, rules, auto-assign). After
+  downtime a schedule raises one record, then moves to its next future run; runs are claimed
+  once.
+- Projects (PRJ-n): status, manager, members with roles, milestones, tasks with dates,
+  owner, estimate and percent done; progress weighted by estimate; notes and time spent;
+  a Gantt timeline with a table next to it. Stakeholders can only read; members can edit
+  plans and tasks; only the manager (or someone with projects edit at ALL) changes the
+  manager or the members.
+- Reports cover contracts and purchase orders too (22 library reports).
+- Navigation: one "Operations" entry for contracts, purchases, projects and maintenance.
+- Permissions: contracts, purchases (with approve), projects and maintenance modules.
+  Technicians read contracts and maintenance plans, raise purchase orders (not approve), and
+  create projects and edit those they belong to. Contracts, purchases and projects have no
+  group, so narrower grants mean "own" (owner, requester or member); purchases with SITE use
+  the delivery site.
+Purchase order forms hold up to 8 lines at a time (edit the order again to replace them).
+Not built in Stage 6: project templates and timesheets, purchase order templates and
+approval chains, contract templates, consumables, maintenance for tasks (only requests and
+changes), report drill-down beyond opening the listed records, SQL / query reports.
 
 ## Out of scope unless requested
 Network discovery probes / SCCM, AI chatbot & predictive features, custom-function

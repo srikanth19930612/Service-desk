@@ -32,6 +32,21 @@ async function cleanup() {
   await db.emailMessage.deleteMany({ where: { entityType: "Release", entityId: { in: releaseIds } } });
   await db.release.deleteMany({ where: { id: { in: releaseIds } } });
   await db.changeWindow.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  const pos = await db.purchaseOrder.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
+  const contracts = await db.contract.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
+  const projects = await db.project.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
+  const schedules = await db.maintenanceSchedule.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
+  const ops = [...pos, ...contracts, ...projects, ...schedules].map((r) => r.id);
+  // Assets received on test orders carry product names, so find them through the order.
+  const received = await db.asset.findMany({ where: { purchaseLine: { orderId: { in: pos.map((p) => p.id) } } }, select: { id: true } });
+  await db.auditLog.deleteMany({ where: { entityId: { in: [...ops, ...received.map((a) => a.id)] } } });
+  await db.emailMessage.deleteMany({ where: { entityId: { in: [...ops, ...received.map((a) => a.id)] } } });
+  await db.asset.deleteMany({ where: { id: { in: received.map((a) => a.id) } } });
+  await db.purchaseOrder.deleteMany({ where: { id: { in: pos.map((p) => p.id) } } });
+  await db.contract.updateMany({ where: { id: { in: contracts.map((c) => c.id) } }, data: { renewedFromId: null } });
+  await db.contract.deleteMany({ where: { id: { in: contracts.map((c) => c.id) } } });
+  await db.project.deleteMany({ where: { id: { in: projects.map((p) => p.id) } } });
+  await db.maintenanceSchedule.deleteMany({ where: { id: { in: schedules.map((s) => s.id) } } });
   const reports = await db.report.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
   await db.emailMessage.deleteMany({ where: { entityType: "Report", entityId: { in: reports.map((r) => r.id) } } });
   await db.report.deleteMany({ where: { id: { in: reports.map((r) => r.id) } } });

@@ -1,0 +1,244 @@
+// Purchase orders: draft -> pending approval -> approved -> ordered -> received.
+// Approvers need purchases.approve and can never approve their own order. Receiving creates
+// in-store assets for lines with a product, once, inside the same transaction.
+// Purchase orders have no group; SITE uses the order's site; GROUP is treated like OWN.
+import * as z from "zod";
+import { Prisma } from "@/generated/prisma/client";
+import { createAsset } from "@/lib/assets/service";
+import { db } from "@/lib/db";
+import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { scopeFor } from "@/lib/permissions";
+import type { ScopedUser } from "@/lib/requests/scope";
+import { getSetting } from "@/lib/settings";
+
+type Tx = Prisma.TransactionClient;
+export type Actor = { id: string; name: string; type: "user" };
+
+export class PurchaseError extends Error {
+  constructor(
+    message: string,
+    public fieldErrors?: Record<string, string[]>,
+  ) {
+    super(message);
+  }
+}
+
+export function purchaseWhereFor(user: ScopedUser, action: string): Prisma.PurchaseOrderWhereInput | null {
+  const scope = scopeFor(user.grants, "purchases", action);
+  switch (scope) {
+    case "ALL":
+      return {};
+    case "SITE":
+      return { OR: [{ requestedById: user.id }, { siteId: { in: user.siteIds } }] };
+    case "GROUP":
+    case "OWN":
+      return { requestedById: user.id };
+    default:
+      return null;
+  }
+}
+
+export const PURCHASE_STATUS_LABEL = {
+  DRAFT: { label: "Draft", color: "#94a3b8" },
+  PENDING_APPROVAL: { label: "Waiting for approval", color: "#d97706" },
+  APPROVED: { label: "Approved", color: "#16a34a" },
+  REJECTED: { label: "Rejected", color: "#dc2626" },
+  ORDERED: { label: "Ordered", color: "#2563eb" },
+  PARTLY_RECEIVED: { label: "Partly received", color: "#7c3aed" },
+  RECEIVED: { label: "Received", color: "#475569" },
+  CANCELLED: { label: "Cancelled", color: "#94a3b8" },
+} as const;
+
+const LineSchema = z.object({
+  productId: z.string().min(1).nullish(),
+  description: z.string().trim().min(1, { error: "Describe each line." }).max(300),
+  quantity: z.coerce.number().int().min(1, { error: "At least 1." }).max(10_000),
+  unitPrice: z.coerce.number().min(0, { error: "Not negative." }).max(100_000_000),
+});
+export const PurchaseSchema = z.object({
+  title: z.string().trim().min(1, { error: "Enter a title." }).max(200),
+  vendorId: z.string().min(1).nullish(),
+  costCenterId: z.string().min(1).nullish(),
+  glCodeId: z.string().min(1).nullish(),
+  siteId: z.string().min(1).nullish(),
+  expectedAt: z.coerce.date().nullish(),
+  notes: z.string().trim().max(5000).nullish(),
+  lines: z.array(LineSchema).max(100),
+});
+export type PurchaseInput = z.input<typeof PurchaseSchema>;
+
+function parse(input: unknown) {
+  const r = PurchaseSchema.safeParse(input);
+  if (!r.success) throw new PurchaseError(r.error.issues[0]?.message ?? "Check the order.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
+  return r.data;
+}
+
+async function audit(tx: Tx | typeof db, id: string, actor: { id: string | null; type: "user" | "system" }, action: string, changes?: object) {
+  await tx.auditLog.create({ data: { actorId: actor.id, actorType: actor.type, action, entityType: "PurchaseOrder", entityId: id, changes: (changes ?? undefined) as Prisma.InputJsonValue | undefined } });
+}
+
+export async function purchaseRef(number: number) {
+  return `${(await getSetting("operations")).purchasePrefix}${number}`;
+}
+
+/** Rows offered by the order form. */
+export const PURCHASE_LINE_ROWS = 8;
+
+export const orderTotal = (lines: { quantity: number; unitPrice: Prisma.Decimal | number }[]) => lines.reduce((s, l) => s + l.quantity * Number(l.unitPrice), 0);
+
+/** Creates a draft, or replaces a draft's (or rejected order's) details and lines. */
+export async function savePurchase(id: string | null, input: PurchaseInput, actor: Actor) {
+  const { lines, ...data } = parse(input);
+  return db.$transaction(async (tx) => {
+    const lineData = lines.map((l, i) => ({ ...l, unitPrice: new Prisma.Decimal(l.unitPrice.toFixed(2)), sortOrder: i }));
+    if (!id) {
+      const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('po_number_seq')`;
+      const po = await tx.purchaseOrder.create({ data: { ...data, number: Number(nextval), requestedById: actor.id, lines: { create: lineData } } });
+      await audit(tx, po.id, actor, "purchase.created");
+      return po;
+    }
+    const current = await tx.purchaseOrder.findUnique({ where: { id } });
+    if (!current) throw new PurchaseError("That order no longer exists.");
+    if (current.status !== "DRAFT" && current.status !== "REJECTED") throw new PurchaseError("Only draft or rejected orders can be changed.");
+    await tx.purchaseLine.deleteMany({ where: { orderId: id } });
+    const po = await tx.purchaseOrder.update({
+      where: { id },
+      data: { ...data, status: "DRAFT", decidedAt: null, decisionComment: null, approvedById: null, lines: { create: lineData } },
+    });
+    await audit(tx, id, actor, "purchase.updated");
+    return po;
+  });
+}
+
+/** Moves an order from one status to the next, refusing if someone else moved it first. */
+async function move(tx: Tx, id: string, from: string[], data: Prisma.PurchaseOrderUncheckedUpdateManyInput) {
+  const n = await tx.purchaseOrder.updateMany({ where: { id, status: { in: from as never } }, data });
+  if (n.count !== 1) throw new PurchaseError("This order has changed. Reload and try again.");
+}
+
+export async function submitPurchase(id: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { lines: true } });
+    if (!po) throw new PurchaseError("That order no longer exists.");
+    if (!po.lines.length) throw new PurchaseError("Add at least one line first.");
+    await move(tx, id, ["DRAFT"], { status: "PENDING_APPROVAL" });
+    await audit(tx, id, actor, "purchase.submitted");
+    // Everyone who may approve, except the requester.
+    const approvers = await tx.user.findMany({
+      where: { isActive: true, userType: "TECHNICIAN", id: { not: po.requestedById }, roles: { some: { role: { permissions: { some: { module: "purchases", action: "approve" } } } } } },
+      select: { email: true },
+    });
+    if (!approvers.length) return;
+    const ref = await purchaseRef(po.number);
+    const url = `${appUrl()}/purchases/${id}`;
+    const lines = [`${actor.name} asks for approval of ${ref}: ${po.title}.`, `Total: ${orderTotal(po.lines).toLocaleString("en-IN", { minimumFractionDigits: 2 })}.`];
+    await enqueueEmail(
+      {
+        to: approvers.map((a) => a.email),
+        subject: `[${ref}] Purchase order waiting for approval: ${po.title}`,
+        text: `${lines.join("\n\n")}\n\n${url}`,
+        html: renderEmailHtml("Purchase order waiting for approval", lines, { label: "Review it", url }),
+        entityType: "PurchaseOrder",
+        entityId: id,
+      },
+      tx,
+    );
+  });
+}
+
+/** Callers check purchases.approve; this refuses the requester and orders not waiting. */
+export async function decidePurchase(id: string, approve: boolean, comment: string | null, actor: Actor) {
+  if (!approve && !comment?.trim()) throw new PurchaseError("Say why you reject it.", { comment: ["Say why you reject it."] });
+  await db.$transaction(async (tx) => {
+    const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { requestedBy: { select: { email: true, isActive: true } } } });
+    if (!po) throw new PurchaseError("That order no longer exists.");
+    if (po.requestedById === actor.id) throw new PurchaseError("You cannot approve your own order.");
+    await move(tx, id, ["PENDING_APPROVAL"], { status: approve ? "APPROVED" : "REJECTED", approvedById: actor.id, decidedAt: new Date(), decisionComment: comment || null });
+    await audit(tx, id, actor, approve ? "purchase.approved" : "purchase.rejected", comment ? { detail: comment } : undefined);
+    if (po.requestedBy.isActive) {
+      const ref = await purchaseRef(po.number);
+      const url = `${appUrl()}/purchases/${id}`;
+      const lines = [`${actor.name} ${approve ? "approved" : "rejected"} ${ref}: ${po.title}.`, ...(comment ? [`Comment: ${comment}`] : [])];
+      await enqueueEmail(
+        {
+          to: [po.requestedBy.email],
+          subject: `[${ref}] Purchase order ${approve ? "approved" : "rejected"}: ${po.title}`,
+          text: `${lines.join("\n\n")}\n\n${url}`,
+          html: renderEmailHtml(`Purchase order ${approve ? "approved" : "rejected"}`, lines, { label: "Open the order", url }),
+          entityType: "PurchaseOrder",
+          entityId: id,
+        },
+        tx,
+      );
+    }
+  });
+}
+
+export async function markOrdered(id: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    await move(tx, id, ["APPROVED"], { status: "ORDERED", orderedAt: new Date() });
+    await audit(tx, id, actor, "purchase.ordered");
+  });
+}
+
+export async function cancelPurchase(id: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const received = await tx.purchaseLine.count({ where: { orderId: id, receivedQty: { gt: 0 } } });
+    if (received) throw new PurchaseError("Goods have been received on this order; it cannot be cancelled.");
+    await move(tx, id, ["DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED", "ORDERED"], { status: "CANCELLED" });
+    await audit(tx, id, actor, "purchase.cancelled");
+  });
+}
+
+/**
+ * Records goods received. Quantities never exceed what was ordered; the lines are locked so a
+ * double click cannot receive twice. Lines with a product become in-store assets.
+ */
+export async function receiveGoods(id: string, quantities: Record<string, number>, actor: Actor) {
+  const wanted = Object.entries(quantities).filter(([, q]) => q > 0);
+  if (!wanted.length) throw new PurchaseError("Enter how many arrived.");
+  return db.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`;
+      const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { lines: { include: { product: true } } } });
+      if (!po) throw new PurchaseError("That order no longer exists.");
+      if (po.status !== "ORDERED" && po.status !== "PARTLY_RECEIVED") throw new PurchaseError("Only ordered goods can be received.");
+      const inStore = await tx.assetState.findUnique({ where: { systemKey: "in_store" } });
+      let created = 0;
+      for (const [lineId, qty] of wanted) {
+        const line = po.lines.find((l) => l.id === lineId);
+        if (!line) throw new PurchaseError("That line is not on this order.");
+        if (!Number.isInteger(qty) || qty < 0) throw new PurchaseError("Quantities must be whole numbers.");
+        if (line.receivedQty + qty > line.quantity) throw new PurchaseError(`Only ${line.quantity - line.receivedQty} more of "${line.description}" are expected.`);
+        await tx.purchaseLine.update({ where: { id: line.id }, data: { receivedQty: { increment: qty } } });
+        if (line.productId) {
+          for (let i = 0; i < qty; i++) {
+            const asset = await createAsset(
+              {
+                name: line.product?.name ?? line.description,
+                productId: line.productId,
+                vendorId: po.vendorId,
+                siteId: po.siteId,
+                purchaseDate: new Date(),
+                purchaseCost: Number(line.unitPrice),
+                stateId: inStore?.id ?? null,
+                notes: `Received on ${await purchaseRef(po.number)}`,
+              },
+              { id: actor.id, name: actor.name, type: "user" },
+              tx,
+              { acknowledge: false },
+            );
+            await tx.asset.update({ where: { id: asset.id }, data: { purchaseLineId: line.id } });
+            created++;
+          }
+        }
+      }
+      const lines = await tx.purchaseLine.findMany({ where: { orderId: id } });
+      const complete = lines.every((l) => l.receivedQty >= l.quantity);
+      await tx.purchaseOrder.update({ where: { id }, data: { status: complete ? "RECEIVED" : "PARTLY_RECEIVED" } });
+      await audit(tx, id, actor, "purchase.received", { detail: `${wanted.reduce((s, [, q]) => s + q, 0)} item(s) received, ${created} asset(s) added` });
+      return { created, complete };
+    },
+    { timeout: 120_000, maxWait: 10_000 },
+  );
+}

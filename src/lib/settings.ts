@@ -90,6 +90,11 @@ export const SETTINGS = {
     /** Default loan length in days. */
     loanDays: z.number().int().min(1).max(365).default(14),
   }),
+  operations: z.object({
+    contractPrefix: z.string().max(10).default("CT-"),
+    purchasePrefix: z.string().max(10).default("PO-"),
+    projectPrefix: z.string().max(10).default("PRJ-"),
+  }),
   autoAssign: z.object({
     enabled: z.boolean().default(false),
     appliesTo: z.enum(["INCIDENT", "BOTH"]).default("BOTH"),

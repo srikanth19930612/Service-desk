@@ -25,6 +25,7 @@ model Region {
 
 model Site {
   id                  String              @id @default(cuid())
+  purchaseOrders     PurchaseOrder[]
   assets             Asset[]
   cis                Ci[]
   releases           Release[]
@@ -127,6 +128,14 @@ enum UserType {
 
 model User {
   id                 String              @id @default(cuid())
+  contractsOwned     Contract[]          @relation("ContractOwner")
+  purchasesRequested PurchaseOrder[]     @relation("PurchaseRequester")
+  purchasesApproved  PurchaseOrder[]     @relation("PurchaseApprover")
+  maintenanceRequested MaintenanceSchedule[] @relation("MaintenanceRequester")
+  maintenanceAssigned MaintenanceSchedule[] @relation("MaintenanceTechnician")
+  projectsOwned      Project[]           @relation("ProjectOwner")
+  projectMemberships ProjectMember[]     @relation("ProjectMembership")
+  projectTasks       ProjectTask[]       @relation("ProjectTaskOwner")
   reports            Report[]            @relation("ReportOwner")
   assetsAssigned     Asset[]             @relation("AssetUser")
   assetsCreated      Asset[]             @relation("AssetCreatedBy")
@@ -253,6 +262,7 @@ model UserRole {
 /// Support queue that requests are assigned to.
 model TechnicianGroup {
   id          String                  @id @default(cuid())
+  maintenanceSchedules MaintenanceSchedule[]
   releases    Release[]
   changes     Change[]
   problems    Problem[]
@@ -445,6 +455,7 @@ model Status {
 
 model Priority {
   id          String           @id @default(cuid())
+  maintenanceSchedules MaintenanceSchedule[]
   releases    Release[]
   changes     Change[]
   problems    Problem[]
@@ -638,6 +649,7 @@ enum ApprovalStatus {
 /// Template that pre-fills the request form and controls which fields show.
 model RequestTemplate {
   id              String      @id @default(cuid())
+  maintenanceSchedules MaintenanceSchedule[]
   name            String      @unique
   description     String?
   kind            RequestKind @default(INCIDENT)
@@ -1285,6 +1297,8 @@ model WorkNote {
   change    Change?  @relation(fields: [changeId], references: [id], onDelete: Cascade)
   releaseId String?
   release   Release? @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
   authorId  String?
   author    User?    @relation("WorkNoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
   body      String
@@ -1293,6 +1307,7 @@ model WorkNote {
   @@index([problemId, createdAt])
   @@index([changeId, createdAt])
   @@index([releaseId, createdAt])
+  @@index([projectId, createdAt])
 }
 
 /// Tasks on problems, changes and releases. `stage` scopes a task to a change / release stage.
@@ -1332,6 +1347,8 @@ model TimeEntry {
   change       Change?      @relation(fields: [changeId], references: [id], onDelete: Cascade)
   releaseId    String?
   release      Release?     @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  projectId    String?
+  project      Project?     @relation(fields: [projectId], references: [id], onDelete: Cascade)
   technicianId String?
   technician   User?        @relation("TimeEntryTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
   typeId       String?
@@ -1344,6 +1361,7 @@ model TimeEntry {
   @@index([problemId])
   @@index([changeId])
   @@index([releaseId])
+  @@index([projectId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1402,6 +1420,7 @@ model ChangeWorkflow {
 
 model ChangeType {
   id          String          @id @default(cuid())
+  maintenanceSchedules MaintenanceSchedule[]
   name        String          @unique
   description String?
   color       String?
@@ -1793,6 +1812,8 @@ model ProductType {
 
 model Vendor {
   id          String            @id @default(cuid())
+  contracts   Contract[]
+  purchaseOrders PurchaseOrder[]
   name        String            @unique
   description String?
   contactName String?
@@ -1809,6 +1830,7 @@ model Vendor {
 
 model Product {
   id            String      @id @default(cuid())
+  purchaseLines PurchaseLine[]
   name          String      @unique
   description   String?
   productTypeId String
@@ -1839,6 +1861,9 @@ model AssetState {
 
 model Asset {
   id                String       @id @default(cuid())
+  contracts         ContractAsset[]
+  purchaseLineId    String?
+  purchaseLine      PurchaseLine? @relation(fields: [purchaseLineId], references: [id], onDelete: SetNull)
   name              String
   /// Unique tag; auto-numbered from asset_tag_seq with the configured prefix when left empty.
   tag               String       @unique
@@ -2178,4 +2203,286 @@ model ReportSchedule {
   updatedAt    DateTime        @updatedAt
 
   @@index([isActive, nextRunAt])
+}
+
+// ---------------------------------------------------------------------------
+// Stage 6: contracts
+// ---------------------------------------------------------------------------
+
+model ContractType {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  description String?
+  isActive    Boolean    @default(true)
+  sortOrder   Int        @default(0)
+  contracts   Contract[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+/// A vendor contract (support, lease, licence, service). Status comes from the dates.
+model Contract {
+  id               String          @id @default(cuid())
+  /// From contract_number_seq.
+  number           Int             @unique
+  name             String
+  description      String?
+  contractTypeId   String?
+  contractType     ContractType?   @relation(fields: [contractTypeId], references: [id], onDelete: SetNull)
+  vendorId         String?
+  vendor           Vendor?         @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  ownerId          String?
+  owner            User?           @relation("ContractOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  startDate        DateTime
+  endDate          DateTime
+  value            Decimal?        @db.Decimal(12, 2)
+  /// Remind this many days before the end date.
+  notifyDaysBefore Int             @default(30)
+  notifyUserIds    String[]        @default([])
+  /// The end date the last reminder was sent for; a new end date re-arms the reminder.
+  remindedForEnd   DateTime?
+  renewedFromId    String?         @unique
+  renewedFrom      Contract?       @relation("ContractRenewal", fields: [renewedFromId], references: [id], onDelete: SetNull)
+  renewedBy        Contract?       @relation("ContractRenewal")
+  isDeleted        Boolean         @default(false)
+  createdById      String?
+  assets           ContractAsset[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([endDate])
+  @@index([isDeleted, endDate])
+}
+
+model ContractAsset {
+  contractId String
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  assetId    String
+  asset      Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@id([contractId, assetId])
+  @@index([assetId])
+}
+
+// ---------------------------------------------------------------------------
+// Stage 6: purchase orders
+// ---------------------------------------------------------------------------
+
+model CostCenter {
+  id          String          @id @default(cuid())
+  name        String          @unique
+  description String?
+  isActive    Boolean         @default(true)
+  sortOrder   Int             @default(0)
+  orders      PurchaseOrder[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model GlCode {
+  id          String          @id @default(cuid())
+  name        String          @unique
+  description String?
+  isActive    Boolean         @default(true)
+  sortOrder   Int             @default(0)
+  orders      PurchaseOrder[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+enum PurchaseStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  ORDERED
+  PARTLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id              String         @id @default(cuid())
+  /// From po_number_seq.
+  number          Int            @unique
+  title           String
+  status          PurchaseStatus @default(DRAFT)
+  vendorId        String?
+  vendor          Vendor?        @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  requestedById   String
+  requestedBy     User           @relation("PurchaseRequester", fields: [requestedById], references: [id])
+  approvedById    String?
+  approvedBy      User?          @relation("PurchaseApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  decidedAt       DateTime?
+  decisionComment String?
+  costCenterId    String?
+  costCenter      CostCenter?    @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
+  glCodeId        String?
+  glCode          GlCode?        @relation(fields: [glCodeId], references: [id], onDelete: SetNull)
+  expectedAt      DateTime?
+  orderedAt       DateTime?
+  siteId          String?
+  site            Site?          @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  notes           String?
+  lines           PurchaseLine[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([status])
+  @@index([requestedById])
+}
+
+model PurchaseLine {
+  id          String        @id @default(cuid())
+  orderId     String
+  order       PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  description String
+  quantity    Int
+  unitPrice   Decimal       @db.Decimal(12, 2)
+  receivedQty Int           @default(0)
+  sortOrder   Int           @default(0)
+  assets      Asset[]
+
+  @@index([orderId])
+}
+
+// ---------------------------------------------------------------------------
+// Stage 6: preventive maintenance
+// ---------------------------------------------------------------------------
+
+enum MaintenanceKind {
+  REQUEST
+  CHANGE
+}
+
+/// Creates a request or a change on a schedule (preventive or routine work).
+model MaintenanceSchedule {
+  id            String           @id @default(cuid())
+  name          String           @unique
+  kind          MaintenanceKind  @default(REQUEST)
+  /// Subject / title of each record created.
+  subject       String
+  description   String?
+  requesterId   String
+  requester     User             @relation("MaintenanceRequester", fields: [requesterId], references: [id])
+  templateId    String?
+  template      RequestTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  groupId       String?
+  group         TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  technicianId  String?
+  technician    User?            @relation("MaintenanceTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  priorityId    String?
+  priority      Priority?        @relation(fields: [priorityId], references: [id], onDelete: SetNull)
+  changeTypeId  String?
+  changeType    ChangeType?      @relation(fields: [changeTypeId], references: [id], onDelete: SetNull)
+  /// First run; later runs keep its wall-clock time in `timeZone`.
+  startsAt      DateTime
+  recurrence    WindowRecurrence @default(WEEKLY)
+  interval      Int              @default(1)
+  weekdays      Int[]            @default([])
+  until         DateTime?
+  timeZone      String           @default("Asia/Kolkata")
+  nextRunAt     DateTime?
+  lastRunAt     DateTime?
+  runCount      Int              @default(0)
+  isActive      Boolean          @default(true)
+  createdById   String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([isActive, nextRunAt])
+}
+
+// ---------------------------------------------------------------------------
+// Stage 6: projects
+// ---------------------------------------------------------------------------
+
+enum ProjectStatus {
+  PLANNED
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum ProjectRole {
+  MANAGER
+  MEMBER
+  STAKEHOLDER
+}
+
+model Project {
+  id             String             @id @default(cuid())
+  /// From project_number_seq.
+  number         Int                @unique
+  title          String
+  description    String?
+  status         ProjectStatus      @default(PLANNED)
+  ownerId        String?
+  owner          User?              @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  startDate      DateTime?
+  endDate        DateTime?
+  estimatedHours Int?
+  isDeleted      Boolean            @default(false)
+  createdById    String?
+  members        ProjectMember[]
+  milestones     ProjectMilestone[]
+  tasks          ProjectTask[]
+  notes          WorkNote[]
+  timeEntries    TimeEntry[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([status])
+  @@index([isDeleted, createdAt])
+}
+
+model ProjectMember {
+  projectId String
+  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User        @relation("ProjectMembership", fields: [userId], references: [id], onDelete: Cascade)
+  role      ProjectRole @default(MEMBER)
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+model ProjectMilestone {
+  id        String        @id @default(cuid())
+  projectId String
+  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title     String
+  dueDate   DateTime?
+  done      Boolean       @default(false)
+  sortOrder Int           @default(0)
+  tasks     ProjectTask[]
+
+  @@index([projectId])
+}
+
+model ProjectTask {
+  id             String            @id @default(cuid())
+  projectId      String
+  project        Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestoneId    String?
+  milestone      ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  title          String
+  description    String?
+  ownerId        String?
+  owner          User?             @relation("ProjectTaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  startDate      DateTime?
+  dueDate        DateTime?
+  percent        Int               @default(0)
+  status         TaskStatus        @default(OPEN)
+  estimatedHours Int?
+  sortOrder      Int               @default(0)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([projectId])
+  @@index([ownerId, status])
 }

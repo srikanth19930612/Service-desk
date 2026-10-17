@@ -11,6 +11,7 @@ export const OWNERS = {
   problem: { column: "problemId", entity: "Problem" },
   change: { column: "changeId", entity: "Change" },
   release: { column: "releaseId", entity: "Release" },
+  project: { column: "projectId", entity: "Project" },
 } as const;
 export type OwnerKind = keyof typeof OWNERS;
 export type Owner = { kind: OwnerKind; id: string };

@@ -86,6 +86,7 @@ export const ADMIN_SECTIONS: {
     module: "admin.templates",
     links: [
       { href: "/admin/templates", label: "Request templates" },
+      { href: "/admin/response-templates", label: "Reply and resolution templates" },
       { href: "/admin/lookups/service-categories", label: "Service categories" },
     ],
   },

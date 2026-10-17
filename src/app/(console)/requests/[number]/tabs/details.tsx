@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { AnswerList } from "@/components/question-fields";
+import { TemplatePicker } from "@/components/template-picker";
 import { Card, Field, Select, Textarea } from "@/components/ui";
 import type { RequestOptions } from "@/lib/requests/options";
+import type { FilledTemplate } from "@/lib/requests/response-templates";
 import { db } from "@/lib/db";
 import { searchSolutions, solutionRef } from "@/lib/solutions/service";
 import { applySolution, resolveRequest } from "../actions";
@@ -24,6 +26,7 @@ export async function DetailsTab({
   canClose,
   solutionQuery,
   canWriteSolution,
+  resolutionTemplates = [],
 }: {
   request: RequestDetail;
   options: RequestOptions;
@@ -31,6 +34,7 @@ export async function DetailsTab({
   canClose: boolean;
   solutionQuery: string;
   canWriteSolution: boolean;
+  resolutionTemplates?: FilledTemplate[];
 }) {
   const completed = request.status.statusType === "COMPLETED";
   const [found, linked] = await Promise.all([
@@ -83,6 +87,7 @@ export async function DetailsTab({
         <h2 className="mb-3 font-semibold">Resolution</h2>
         {canEdit && !completed ? (
           <ActionForm action={resolveRequest.bind(null, request.id)} submitLabel="Apply" className="space-y-3">
+            <TemplatePicker target="resolution" templates={resolutionTemplates} label="Insert resolution template" />
             <Field label="Resolution" name="resolution">
               <Textarea name="resolution" rows={5} defaultValue={request.resolution ?? ""} />
               <FieldError name="resolution" />

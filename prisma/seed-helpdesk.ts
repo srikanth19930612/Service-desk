@@ -146,6 +146,26 @@ export async function seedHelpdesk(db: PrismaClient) {
     create: { name: "General service request", description: "Ask for something that is not broken", kind: "SERVICE_REQUEST", isDefault: true, defaults: templateDefaults },
   });
 
+  // Reply and resolution templates technicians can insert.
+  await db.responseTemplate.upsert({
+    where: { name: "Need more details" },
+    update: {},
+    create: {
+      name: "Need more details",
+      kind: "REPLY",
+      body: "Hello {{requester.name}},\n\nThanks for raising {{request.ref}}. To look into this we need a little more information: when did it start, and what do you see on screen (a screenshot helps)?\n\nRegards,\n{{me.name}}",
+    },
+  });
+  await db.responseTemplate.upsert({
+    where: { name: "Fixed after restart" },
+    update: {},
+    create: {
+      name: "Fixed after restart",
+      kind: "RESOLUTION",
+      body: "The service was restarted and the problem no longer occurs. If it comes back, reply to {{request.ref}} and we will reopen it.",
+    },
+  });
+
   // One SLA per priority, for incidents and service requests.
   const targets: Record<string, [number, number]> = { Critical: [15, 240], High: [30, 480], Medium: [120, 1440], Low: [240, 2880] };
   for (const kind of ["INCIDENT", "SERVICE_REQUEST"] as const) {

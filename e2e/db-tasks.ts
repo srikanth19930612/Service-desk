@@ -63,6 +63,7 @@ async function cleanup() {
   await db.cab.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.businessRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.announcement.deleteMany({ where: { title: { startsWith: "E2E " } } });
+  await db.responseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   const sols = await db.solution.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
   await db.auditLog.deleteMany({ where: { entityType: "Solution", entityId: { in: sols.map((s) => s.id) } } });
   await db.emailMessage.deleteMany({ where: { entityType: "Solution", entityId: { in: sols.map((s) => s.id) } } });
@@ -124,11 +125,20 @@ async function setup() {
     await db.request.create({ data: { number: Number(nextval), subject, requesterId: requester.id, groupId, statusId: open.id } });
   }
 
-  // A role that may edit requests but not assign or close them.
+  // A role that may edit requests but not assign or close them, and edit (not approve) solutions.
   const editorRole = await db.role.create({
     data: {
       name: "E2E Editor",
-      permissions: { create: [{ module: "requests", action: "view" }, { module: "requests", action: "edit" }, { module: "requests", action: "create" }] },
+      permissions: {
+        create: [
+          { module: "requests", action: "view" },
+          { module: "requests", action: "edit" },
+          { module: "requests", action: "create" },
+          // Edits published solutions but cannot approve them.
+          { module: "solutions", action: "view" },
+          { module: "solutions", action: "edit" },
+        ],
+      },
     },
   });
   await db.user.create({

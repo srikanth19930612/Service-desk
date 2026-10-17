@@ -34,7 +34,7 @@ export default async function SolutionsPage({ searchParams }: PageProps<"/soluti
   const byView: Record<View, SearchOptions> = {
     published: { status: "APPROVED" },
     mine: { status: "DRAFT", authorId: user.id },
-    pending: { status: "PENDING_APPROVAL" },
+    pending: { awaitingReview: true },
     rejected: { status: "REJECTED" },
     review: { due: "review" },
     expired: { due: "expired" },

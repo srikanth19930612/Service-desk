@@ -20,12 +20,14 @@ export function SolutionForm({
   values,
   showFiles,
   submitLabel,
+  published = false,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
   topics: TopicNode[];
   values: Values;
   showFiles: boolean;
   submitLabel: string;
+  published?: boolean;
 }) {
   return (
     <ActionForm action={action} hideSubmit className="max-w-4xl space-y-5">
@@ -67,9 +69,10 @@ export function SolutionForm({
           <FieldError name="files" />
         </Field>
       ) : null}
-      {/* Save draft comes first so that pressing Enter in a field never publishes. */}
+      {/* Save draft comes first so that pressing Enter in a field never publishes. A published
+          article has no draft state, so it gets the one button. */}
       <div className="flex flex-wrap gap-2">
-        <SubmitButton label="Save draft" />
+        {published ? null : <SubmitButton label="Save draft" />}
         <Button type="submit" name="intent" value="submit" variant="secondary">
           {submitLabel}
         </Button>

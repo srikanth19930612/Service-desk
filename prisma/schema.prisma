@@ -128,6 +128,8 @@ enum UserType {
 
 model User {
   id                 String              @id @default(cuid())
+  revisionsAuthored  SolutionRevision[]  @relation("RevisionAuthor")
+  revisionsDecided   SolutionRevision[]  @relation("RevisionDecider")
   contractsOwned     Contract[]          @relation("ContractOwner")
   purchasesRequested PurchaseOrder[]     @relation("PurchaseRequester")
   purchasesApproved  PurchaseOrder[]     @relation("PurchaseApprover")
@@ -649,6 +651,7 @@ enum ApprovalStatus {
 /// Template that pre-fills the request form and controls which fields show.
 model RequestTemplate {
   id              String      @id @default(cuid())
+  formRules       FormRule[]
   maintenanceSchedules MaintenanceSchedule[]
   name            String      @unique
   description     String?
@@ -681,6 +684,8 @@ model RequestTemplate {
 
 model Request {
   id                String           @id @default(cuid())
+  /// Custom field values keyed by CustomField.key.
+  customFields      Json             @default("{}")
   assetLinks        RequestAsset[]
   changeLinks       ChangeRequestLink[]
   /// Shared incident / service request number from the request_number_seq sequence.
@@ -1133,6 +1138,7 @@ enum SolutionStatus {
 
 model Solution {
   id             String             @id @default(cuid())
+  revisions      SolutionRevision[]
   /// Display number (SOL-n) from the solution_number_seq sequence.
   number         Int                @unique
   title          String
@@ -2485,4 +2491,112 @@ model ProjectTask {
 
   @@index([projectId])
   @@index([ownerId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 7: reply / resolution templates, solution revisions, custom fields, form rules
+// ---------------------------------------------------------------------------
+
+enum ResponseKind {
+  REPLY
+  RESOLUTION
+}
+
+/// Canned text a technician can drop into a reply or a resolution. Placeholders are the
+/// same as in notification emails. Empty groupIds means every technician.
+model ResponseTemplate {
+  id        String       @id @default(cuid())
+  name      String       @unique
+  kind      ResponseKind @default(REPLY)
+  body      String
+  groupIds  String[]     @default([])
+  isActive  Boolean      @default(true)
+  sortOrder Int          @default(0)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+}
+
+enum RevisionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+/// A version of a published solution. Approved revisions are numbered versions; a pending
+/// revision waits for approval while the published text stays live on the solution.
+model SolutionRevision {
+  id            String         @id @default(cuid())
+  solutionId    String
+  solution      Solution       @relation(fields: [solutionId], references: [id], onDelete: Cascade)
+  /// Set when approved: 1, 2, 3...
+  version       Int?
+  status        RevisionStatus @default(PENDING)
+  title         String
+  content       String
+  keywords      String[]       @default([])
+  topicId       String?
+  isPublic      Boolean        @default(false)
+  authorId      String?
+  author        User?          @relation("RevisionAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  decidedById   String?
+  decidedBy     User?          @relation("RevisionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  reviewComment String?
+  note          String?
+  createdAt     DateTime       @default(now())
+  decidedAt     DateTime?
+
+  @@unique([solutionId, version])
+  @@index([solutionId, status])
+}
+
+enum CustomFieldType {
+  TEXT
+  TEXTAREA
+  NUMBER
+  DATE
+  SELECT
+  MULTI_SELECT
+  CHECKBOX
+}
+
+/// An extra request field defined by an administrator. `key` is stable and never reused;
+/// options are [{ key, label }] so labels can be renamed without breaking stored values.
+model CustomField {
+  id           String          @id @default(cuid())
+  key          String          @unique
+  label        String
+  type         CustomFieldType @default(TEXT)
+  options      Json            @default("[]")
+  helpText     String?
+  required     Boolean         @default(false)
+  showInPortal Boolean         @default(false)
+  isActive     Boolean         @default(true)
+  sortOrder    Int             @default(0)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+}
+
+enum FormRuleScope {
+  ALL
+  INCIDENT
+  SERVICE_REQUEST
+}
+
+/// Show, hide, require or fill fields on request forms when conditions hold. Rules run in
+/// sortOrder in the browser while typing and again on the server on submit.
+model FormRule {
+  id         String           @id @default(cuid())
+  name       String           @unique
+  scope      FormRuleScope    @default(ALL)
+  templateId String?
+  template   RequestTemplate? @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  /// CriteriaSchema (same as business rules).
+  conditions Json             @default("{\"match\":\"all\",\"conditions\":[]}")
+  /// [{ type: "show" | "hide" | "require" | "optional" | "set", field, value? }]
+  actions    Json             @default("[]")
+  isActive   Boolean          @default(true)
+  sortOrder  Int              @default(0)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
 }

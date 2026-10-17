@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_ADMIN_EMAIL, E2E_REQUESTER_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
+import { E2E_ADMIN_EMAIL, E2E_EDITOR_EMAIL, E2E_REQUESTER_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
 import { signIn } from "./helpers";
 
 const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
@@ -170,4 +170,64 @@ test("solution topics page renders and adds a topic", async ({ page }) => {
   await page.getByLabel("Name").fill("E2E Topic");
   await page.getByRole("button", { name: "Add topic" }).click();
   await expect(page.getByRole("link", { name: /E2E Topic/ })).toBeVisible();
+});
+
+test("an edit to a published solution waits for approval while the published text stays live", async ({ page, browser }) => {
+  const title = "E2E Reset a desk phone";
+  await asAdmin(page);
+  await writeSolution(page, title, "Unplug the phone.\nWait ten seconds.\nPlug it back in.", { isPublic: true, button: "Publish" });
+  const url = page.url();
+
+  const ctx = await browser.newContext();
+  const editor = await ctx.newPage();
+  await signIn(editor, E2E_EDITOR_EMAIL, process.env.E2E_EDITOR_PASSWORD!);
+  await editor.goto(url);
+  await editor.getByRole("link", { name: "Edit", exact: true }).click();
+  await expect(editor.getByRole("button", { name: "Save draft" })).toHaveCount(0);
+  await editor.getByLabel("Solution", { exact: true }).fill("Unplug the phone.\nWait thirty seconds.\nPlug it back in.");
+  await editor.getByRole("button", { name: "Propose changes for approval" }).click();
+  await expect(editor.getByRole("heading", { name: "Proposed changes waiting for approval" })).toBeVisible();
+  // The published text is unchanged; the comparison shows what would change.
+  await expect(editor.getByText("Wait ten seconds.").first()).toBeVisible();
+  await expect(editor.getByText("Added:")).toHaveCount(1);
+  await expect(editor.getByRole("button", { name: "Submit review" })).toHaveCount(0);
+  await ctx.close();
+
+  await page.goto("/solutions?view=pending");
+  await page.getByRole("link", { name: title }).click();
+  await page.getByRole("button", { name: "Submit review" }).click();
+  // The review card goes away once the changes are published.
+  await expect(page.getByRole("heading", { name: "Proposed changes waiting for approval" })).toHaveCount(0);
+  await expect(page.getByText("Wait thirty seconds.")).toBeVisible();
+  await expect(page.getByText("Version 2")).toBeVisible();
+
+  // Compare with version 1 and bring it back as version 3.
+  await page.getByRole("link", { name: "Compare" }).click();
+  await expect(page.getByRole("heading", { name: "Version 1 compared with the published text" })).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText("The earlier version is published again.")).toBeVisible();
+  await expect(page.getByText("Version 3")).toBeVisible();
+  await expect(page.getByText("Restored from version 1")).toBeVisible();
+
+  // Sent-back changes keep their reason on the page and their text in the editor.
+  const ctx2 = await browser.newContext();
+  const editor2 = await ctx2.newPage();
+  await signIn(editor2, E2E_EDITOR_EMAIL, process.env.E2E_EDITOR_PASSWORD!);
+  await editor2.goto(`${url}/edit`);
+  await editor2.getByLabel("Solution", { exact: true }).fill("Hold the hook switch for five seconds.");
+  await editor2.getByRole("button", { name: "Propose changes for approval" }).click();
+  await expect(editor2.getByRole("heading", { name: "Proposed changes waiting for approval" })).toBeVisible();
+
+  await page.goto(url);
+  await page.getByLabel("Decision").selectOption("REJECTED");
+  await page.getByLabel("Comment").fill("Say which model this applies to.");
+  await page.getByRole("button", { name: "Submit review" }).click();
+  await expect(page.getByText("were sent back: Say which model this applies to.")).toBeVisible();
+
+  await editor2.goto(url);
+  await expect(editor2.getByText("were sent back: Say which model this applies to.")).toBeVisible();
+  await editor2.goto(`${url}/edit`);
+  await expect(editor2.getByLabel("Solution", { exact: true })).toHaveValue("Hold the hook switch for five seconds.");
+  await ctx2.close();
 });

@@ -8,6 +8,7 @@ import { loadRequestOptions } from "@/lib/requests/options";
 import { isOverdueNow } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
+import { filledTemplates } from "@/lib/requests/response-templates";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
 import { follow, pickUp, trash } from "./actions";
@@ -134,6 +135,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                 canClose={can(user, "requests", "close")}
                 solutionQuery={solutionQuery}
                 canWriteSolution={can(user, "solutions", "create")}
+                resolutionTemplates={canEdit ? await filledTemplates(request.id, "RESOLUTION", user) : []}
               />
               <ProblemCard request={request} user={user} canEdit={canEdit} />
               <ChangesCard request={request} user={user} />
@@ -148,7 +150,13 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           ) : tab === "history" ? (
             <HistoryTab requestId={request.id} timeZone={tz} />
           ) : (
-            <ConversationsTab request={request} canReply={canEdit} notePublicByDefault={settings.notePublicByDefault} timeZone={tz} />
+            <ConversationsTab
+              request={request}
+              canReply={canEdit}
+              notePublicByDefault={settings.notePublicByDefault}
+              timeZone={tz}
+              templates={canEdit ? await filledTemplates(request.id, "REPLY", user) : []}
+            />
           )}
         </div>
         <SidePanel request={request} options={options} canEdit={canEdit} settings={settings} />

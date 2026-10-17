@@ -1,5 +1,7 @@
 import { ActionForm, FieldError } from "@/components/action-form";
+import { TemplatePicker } from "@/components/template-picker";
 import { Card, Field, Input } from "@/components/ui";
+import type { FilledTemplate } from "@/lib/requests/response-templates";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/time";
 import { postComment } from "../actions";
@@ -17,11 +19,13 @@ export async function ConversationsTab({
   canReply,
   notePublicByDefault,
   timeZone,
+  templates = [],
 }: {
   request: RequestDetail;
   canReply: boolean;
   notePublicByDefault: boolean;
   timeZone?: string;
+  templates?: FilledTemplate[];
 }) {
   const comments = await db.requestComment.findMany({
     where: { requestId: request.id },
@@ -70,6 +74,7 @@ export async function ConversationsTab({
       <Card className="p-4">
         <ActionForm action={postComment.bind(null, request.id)} submitLabel="Send" className="space-y-3">
           <ComposerKind canReply={canReply} notePublicByDefault={notePublicByDefault} />
+          <TemplatePicker target="body" templates={templates} label="Insert reply template" />
           <Field label="Message" name="body">
             <textarea id="body" name="body" rows={5} className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
             <FieldError name="body" />

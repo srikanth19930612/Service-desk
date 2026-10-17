@@ -11,8 +11,11 @@ import { oneRequestWhere } from "@/lib/requests/scope";
 import {
   canEditSolution,
   createSolution,
+  decideRevision,
   decideSolution,
   restoreSolution,
+  restoreVersion,
+  withdrawRevision,
   SolutionError,
   trashSolution,
   updateSolution,
@@ -86,6 +89,45 @@ export async function decide(id: string, _: FormState, formData: FormData): Prom
   const s = await db.solution.findUniqueOrThrow({ where: { id }, select: { number: true } });
   revalidatePath(`/solutions/${s.number}`);
   return { ok: true, message: decision === "APPROVED" ? "Published." : "Sent back to the author." };
+}
+
+export async function decideRevisionAction(revisionId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "solutions", "approve")) return { error: "You cannot approve solutions." };
+  const decision = formData.get("decision") === "REJECTED" ? "REJECTED" : "APPROVED";
+  try {
+    await decideRevision(revisionId, decision, String(formData.get("comment") ?? "") || null, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/solutions", "layout");
+  return { ok: true, message: decision === "APPROVED" ? "Changes published." : "Changes sent back to the author." };
+}
+
+export async function withdrawRevisionAction(revisionId: string): Promise<FormState> {
+  const user = await requireUser();
+  const rev = await db.solutionRevision.findUnique({ where: { id: revisionId }, select: { authorId: true } });
+  if (!rev || (rev.authorId !== user.id && !can(user, "solutions", "approve"))) return { error: "Only the author or an approver can withdraw these changes." };
+  try {
+    await withdrawRevision(revisionId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/solutions", "layout");
+}
+
+export async function restoreVersionAction(solutionId: string, version: number): Promise<FormState> {
+  const user = await requireUser();
+  const current = await db.solution.findUnique({ where: { id: solutionId }, select: { authorId: true, status: true, isDeleted: true, number: true } });
+  if (!current || !can(user, "solutions", "view") || !canEditSolution(user.id, can(user, "solutions", "edit"), current)) return { error: "You cannot edit this solution." };
+  let result: Awaited<ReturnType<typeof restoreVersion>>;
+  try {
+    result = await restoreVersion(solutionId, version, actorOf(user), { canApprove: can(user, "solutions", "approve") });
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/solutions", "layout");
+  redirect(`/solutions/${current.number}?restored=${result.pendingRevision ? "pending" : "published"}`);
 }
 
 export async function trash(id: string): Promise<FormState> {

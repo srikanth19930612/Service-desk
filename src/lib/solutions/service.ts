@@ -74,6 +74,48 @@ async function approverEmails() {
 
 const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 
+// Versions ----------------------------------------------------------------------
+
+type Tx = Prisma.TransactionClient;
+type Snapshot = { title: string; content: string; keywords: string[]; topicId: string | null; isPublic: boolean };
+const snapshotOf = (s: Snapshot): Snapshot => ({ title: s.title, content: s.content, keywords: s.keywords, topicId: s.topicId, isPublic: s.isPublic });
+const sameSnapshot = (a: Snapshot, b: Snapshot) => JSON.stringify(snapshotOf(a)) === JSON.stringify(snapshotOf(b));
+
+/** Next version number. Locks the solution row so two approvals cannot take the same number. */
+async function nextVersion(tx: Tx, solutionId: string) {
+  await tx.$queryRaw`SELECT id FROM "Solution" WHERE id = ${solutionId} FOR UPDATE`;
+  const last = await tx.solutionRevision.aggregate({ where: { solutionId }, _max: { version: true } });
+  return (last._max.version ?? 0) + 1;
+}
+
+/** Records a published state of the article as its next numbered version. */
+async function addVersion(tx: Tx, solutionId: string, snap: Snapshot, authorId: string | null, deciderId: string | null, note?: string | null) {
+  const version = await nextVersion(tx, solutionId);
+  return tx.solutionRevision.create({
+    data: { solutionId, version, status: "APPROVED", ...snapshotOf(snap), authorId, decidedById: deciderId, decidedAt: new Date(), note: note ?? null },
+  });
+}
+
+/**
+ * The most recent sent-back proposal, if nothing was published since it was decided. Its author
+ * sees the reason and edits from the proposed text instead of retyping it.
+ */
+export function latestSentBack<R extends { status: string; version: number | null; decidedAt: Date | null; createdAt: Date }>(revisions: R[]): R | null {
+  const at = (r: R) => (r.decidedAt ?? r.createdAt).getTime();
+  const rejected = revisions.filter((r) => r.status === "REJECTED").sort((a, b) => at(b) - at(a))[0];
+  if (!rejected) return null;
+  const newerVersion = revisions.some((r) => r.status === "APPROVED" && at(r) > at(rejected));
+  return newerVersion ? null : rejected;
+}
+
+/** Withdraws a waiting revision because the published text changed underneath it. */
+async function supersedePending(tx: Tx, solutionId: string) {
+  await tx.solutionRevision.updateMany({
+    where: { solutionId, status: "PENDING" },
+    data: { status: "WITHDRAWN", decidedAt: new Date(), reviewComment: "Replaced by a newer published edit." },
+  });
+}
+
 /**
  * Creates an article. `submit` sends it for approval; when approval is not required, or the
  * author may approve, a submitted article is published straight away.
@@ -104,6 +146,7 @@ export async function createSolution(
           attachments: options.files?.length ? { create: options.files.map((f) => ({ ...f, uploadedById: actor.id })) } : undefined,
         },
       });
+      if (status === "APPROVED") await addVersion(tx, s.id, s, actor.id, actor.id);
       if (options.fromRequestId) {
         await tx.requestSolution.create({ data: { requestId: options.fromRequestId, solutionId: s.id, relation: "CREATED" } });
       }
@@ -119,19 +162,51 @@ export async function createSolution(
 }
 
 /**
- * Edits an article. When approval is required and the editor cannot approve, an edited
- * published article goes back to "pending approval" (it stays hidden until approved).
+ * Edits an article. An unpublished article changes in place. A published article stays live:
+ * when approval is required and the editor cannot approve, the edit becomes a pending
+ * revision that replaces the published text only once approved. Review and expiry dates are
+ * housekeeping, not content, so they apply at once and are not versioned.
  */
-export async function updateSolution(id: string, input: SolutionInput, actor: Actor, options: { submit?: boolean; canApprove?: boolean } = {}) {
+export async function updateSolution(
+  id: string,
+  input: SolutionInput,
+  actor: Actor,
+  options: { submit?: boolean; canApprove?: boolean; note?: string } = {},
+): Promise<{ number: number; status: string; pendingRevision: boolean }> {
   const parsed = SolutionInputSchema.safeParse(input);
   if (!parsed.success) throw new SolutionError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
   const settings = await getSetting("solutions");
   const current = await db.solution.findUniqueOrThrow({ where: { id } });
   if (current.isDeleted) throw new SolutionError("This solution is in the trash.");
+  const direct = !settings.requireApproval || options.canApprove;
+  const { reviewAt, expiresAt, ...content } = parsed.data;
+
+  if (current.status === "APPROVED" && !direct) {
+    const created = await db
+      .$transaction(async (tx) => {
+        await tx.solution.update({ where: { id }, data: { reviewAt, expiresAt } });
+        if (sameSnapshot(current, content)) return null;
+        const pending = await tx.solutionRevision.findFirst({ where: { solutionId: id, status: "PENDING" } });
+        const rev = pending
+          ? await tx.solutionRevision.update({ where: { id: pending.id }, data: { ...content, authorId: actor.id, note: options.note ?? pending.note, createdAt: new Date() } })
+          : await tx.solutionRevision.create({ data: { solutionId: id, status: "PENDING", ...content, authorId: actor.id, note: options.note ?? null } });
+        await audit(tx, actor, "solution.revision.proposed", id, { revisionId: rev.id });
+        return pending ? null : rev;
+      })
+      .catch((err) => {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+          throw new SolutionError("Someone else has just proposed changes to this article. Reload to see them.");
+        }
+        throw err;
+      });
+    if (created) await notifyApprovers(id, current.number, content.title, actor.name, true);
+    const pendingRevision = (await db.solutionRevision.count({ where: { solutionId: id, status: "PENDING" } })) > 0;
+    return { number: current.number, status: current.status, pendingRevision };
+  }
 
   let status = current.status;
   if (options.submit || current.status === "APPROVED" || current.status === "REJECTED") {
-    status = !settings.requireApproval || options.canApprove ? "APPROVED" : "PENDING_APPROVAL";
+    status = direct ? "APPROVED" : "PENDING_APPROVAL";
   }
   const s = await db.$transaction(async (tx) => {
     const updated = await tx.solution.update({
@@ -142,11 +217,80 @@ export async function updateSolution(id: string, input: SolutionInput, actor: Ac
         ...(status === "APPROVED" && current.status !== "APPROVED" ? { approvedById: actor.id, approvedAt: new Date(), reviewComment: null } : {}),
       },
     });
+    if (status === "APPROVED" && (current.status !== "APPROVED" || !sameSnapshot(current, content))) {
+      await supersedePending(tx, id);
+      await addVersion(tx, id, updated, actor.id, actor.id, options.note);
+    }
     await audit(tx, actor, "solution.updated", id, { status });
     return updated;
   });
   if (status === "PENDING_APPROVAL" && current.status !== "PENDING_APPROVAL") await notifyApprovers(s.id, s.number, s.title, actor.name);
-  return s;
+  return { number: s.number, status: s.status, pendingRevision: false };
+}
+
+/** Approves or rejects a pending revision of a published article. */
+export async function decideRevision(revisionId: string, decision: "APPROVED" | "REJECTED", comment: string | null, actor: Actor) {
+  const rev = await db.solutionRevision.findUnique({
+    where: { id: revisionId },
+    include: { solution: { select: { id: true, number: true, isDeleted: true } }, author: { select: { email: true } } },
+  });
+  if (!rev || rev.status !== "PENDING") throw new SolutionError("These changes are no longer waiting for review.");
+  if (rev.solution.isDeleted) throw new SolutionError("This solution is in the trash.");
+  if (decision === "REJECTED" && !comment?.trim()) throw new SolutionError("Say why it is rejected.", { comment: ["Say why it is rejected."] });
+  const sol = rev.solution;
+  await db.$transaction(async (tx) => {
+    // Claim the revision first so two reviewers cannot both decide it.
+    const claimed = await tx.solutionRevision.updateMany({
+      where: { id: revisionId, status: "PENDING" },
+      data: { status: decision, decidedById: actor.id, decidedAt: new Date(), reviewComment: comment?.trim() || null },
+    });
+    if (claimed.count === 0) throw new SolutionError("Someone else has already reviewed these changes.");
+    if (decision === "APPROVED") {
+      const version = await nextVersion(tx, sol.id);
+      await tx.solutionRevision.update({ where: { id: revisionId }, data: { version } });
+      await tx.solution.update({ where: { id: sol.id }, data: { ...snapshotOf(rev), approvedById: actor.id, approvedAt: new Date(), reviewComment: null } });
+    }
+    await audit(tx, actor, decision === "APPROVED" ? "solution.revision.approved" : "solution.revision.rejected", sol.id, { revisionId, comment });
+    if (rev.author) {
+      const verb = decision === "APPROVED" ? "approved and published" : "sent back";
+      const lines = [`Your changes to ${solutionRef(sol.number)} "${rev.title}" were ${verb} by ${actor.name}.`, ...(comment ? [`Comment: ${comment}`] : [])];
+      await enqueueEmail(
+        {
+          to: [rev.author.email],
+          subject: `[${solutionRef(sol.number)}] Changes ${decision === "APPROVED" ? "approved" : "need more work"}`,
+          text: `${lines.join("\n\n")}\n\n${appUrl()}/solutions/${sol.number}`,
+          html: renderEmailHtml("Solution review", lines, { label: "Open the solution", url: `${appUrl()}/solutions/${sol.number}` }),
+          entityType: "Solution",
+          entityId: sol.id,
+        },
+        tx,
+      );
+    }
+  });
+}
+
+/** The author (or an approver) takes back proposed changes. */
+export async function withdrawRevision(revisionId: string, actor: Actor) {
+  const rev = await db.solutionRevision.findUnique({ where: { id: revisionId }, select: { solutionId: true } });
+  const done = await db.solutionRevision.updateMany({ where: { id: revisionId, status: "PENDING" }, data: { status: "WITHDRAWN", decidedAt: new Date() } });
+  if (!rev || done.count === 0) throw new SolutionError("These changes are no longer waiting for review.");
+  await audit(db, actor, "solution.revision.withdrawn", rev.solutionId, { revisionId });
+}
+
+/** Brings back the text of an earlier version, through the normal edit path. */
+export async function restoreVersion(solutionId: string, version: number, actor: Actor, options: { canApprove?: boolean } = {}) {
+  const [old, current] = await Promise.all([
+    db.solutionRevision.findUnique({ where: { solutionId_version: { solutionId, version } } }),
+    db.solution.findUniqueOrThrow({ where: { id: solutionId } }),
+  ]);
+  if (!old) throw new SolutionError("That version does not exist.");
+  const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
+  return updateSolution(
+    solutionId,
+    { title: old.title, content: old.content, keywords: old.keywords.join(", "), topicId: old.topicId ?? "", isPublic: old.isPublic, reviewAt: day(current.reviewAt), expiresAt: day(current.expiresAt) },
+    actor,
+    { canApprove: options.canApprove, note: `Restored from version ${version}` },
+  );
 }
 
 export async function decideSolution(id: string, decision: "APPROVED" | "REJECTED", comment: string | null, actor: Actor) {
@@ -154,14 +298,16 @@ export async function decideSolution(id: string, decision: "APPROVED" | "REJECTE
   if (current.status !== "PENDING_APPROVAL") throw new SolutionError("This solution is not waiting for approval.");
   if (decision === "REJECTED" && !comment?.trim()) throw new SolutionError("Say why it is rejected.", { comment: ["Say why it is rejected."] });
   await db.$transaction(async (tx) => {
-    await tx.solution.update({
-      where: { id },
+    const claimed = await tx.solution.updateMany({
+      where: { id, status: "PENDING_APPROVAL" },
       data: {
         status: decision,
         reviewComment: comment?.trim() || null,
         ...(decision === "APPROVED" ? { approvedById: actor.id, approvedAt: new Date() } : {}),
       },
     });
+    if (claimed.count === 0) throw new SolutionError("Someone else has already reviewed this solution.");
+    if (decision === "APPROVED") await addVersion(tx, id, current, current.authorId, actor.id);
     await audit(tx, actor, decision === "APPROVED" ? "solution.approved" : "solution.rejected", id, { comment });
     if (current.author) {
       const verb = decision === "APPROVED" ? "approved and published" : "sent back";
@@ -184,10 +330,14 @@ export async function decideSolution(id: string, decision: "APPROVED" | "REJECTE
   });
 }
 
-async function notifyApprovers(solutionId: string, number: number, title: string, authorName: string) {
+async function notifyApprovers(solutionId: string, number: number, title: string, authorName: string, revision = false) {
   const to = await approverEmails();
   if (!to.length) return;
-  const lines = [`${authorName} submitted ${solutionRef(number)} "${title}" for approval.`];
+  const lines = [
+    revision
+      ? `${authorName} proposed changes to the published solution ${solutionRef(number)} "${title}". The published text stays live until the changes are approved.`
+      : `${authorName} submitted ${solutionRef(number)} "${title}" for approval.`,
+  ];
   await enqueueEmail({
     to,
     subject: `[${solutionRef(number)}] Solution waiting for approval`,
@@ -244,6 +394,8 @@ export type SearchOptions = {
   /** Portal: only approved, public, unexpired articles. */
   publicOnly?: boolean;
   status?: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+  /** New articles waiting for approval and published articles with proposed changes. */
+  awaitingReview?: boolean;
   topicIds?: string[];
   authorId?: string;
   deleted?: boolean;
@@ -278,6 +430,9 @@ export async function searchSolutions(o: SearchOptions): Promise<{ hits: Solutio
     where.push(Prisma.sql`s.status = 'APPROVED' AND s."isPublic" = true AND (s."expiresAt" IS NULL OR s."expiresAt" > now())`);
   }
   if (o.status) where.push(Prisma.sql`s.status = ${o.status}::"SolutionStatus"`);
+  if (o.awaitingReview) {
+    where.push(Prisma.sql`(s.status = 'PENDING_APPROVAL' OR EXISTS (SELECT 1 FROM "SolutionRevision" r WHERE r."solutionId" = s.id AND r.status = 'PENDING'))`);
+  }
   if (o.topicIds?.length) where.push(Prisma.sql`s."topicId" IN (${Prisma.join(o.topicIds)})`);
   if (o.authorId) where.push(Prisma.sql`s."authorId" = ${o.authorId}`);
   if (o.due === "review") where.push(Prisma.sql`s."reviewAt" IS NOT NULL AND s."reviewAt" <= now()`);

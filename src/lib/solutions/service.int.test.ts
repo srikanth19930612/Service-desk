@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { createSolution, decideSolution, rateSolution, searchSolutions, updateSolution, type Actor } from "./service";
+import { createSolution, decideRevision, decideSolution, rateSolution, restoreVersion, searchSolutions, updateSolution, type Actor } from "./service";
 
 const MARK = "@kb.int.test";
 let author: Actor;
@@ -72,7 +72,46 @@ describe("knowledge base", () => {
     const s = await createSolution({ title: "INTKB Shared mailbox access", content: "Ask your manager.", isPublic: true }, author, { submit: true, canApprove: true });
     expect(s.status).toBe("APPROVED");
     const edited = await updateSolution(s.id, { title: s.title, content: "Ask your manager, then raise a request.", isPublic: true }, author);
-    expect(edited.status).toBe("PENDING_APPROVAL");
+    // The published text stays live; the edit waits as a revision.
+    expect(edited).toMatchObject({ status: "APPROVED", pendingRevision: true });
+    const live = await db.solution.findUniqueOrThrow({ where: { id: s.id } });
+    expect(live.content).toBe("Ask your manager.");
+    expect((await searchSolutions({ q: "mailbox", publicOnly: true })).hits.map((h) => h.id)).toContain(s.id);
+    expect((await searchSolutions({ awaitingReview: true, q: "mailbox" })).hits.map((h) => h.id)).toContain(s.id);
+  });
+
+  it("numbers approved versions, refines one pending revision, and restores old text", async () => {
+    const s = await createSolution({ title: "INTKB Wi-Fi guest access", content: "Line one\nLine two", isPublic: true }, author, { submit: true, canApprove: true });
+    const versions = () => db.solutionRevision.findMany({ where: { solutionId: s.id }, orderBy: { createdAt: "asc" } });
+    expect((await versions()).map((v) => [v.version, v.status])).toEqual([[1, "APPROVED"]]);
+
+    await updateSolution(s.id, { title: s.title, content: "Line one\nLine 2", isPublic: true }, author);
+    await updateSolution(s.id, { title: s.title, content: "Line one\nLine two, revised", isPublic: true }, author);
+    const pending = (await versions()).filter((v) => v.status === "PENDING");
+    expect(pending).toHaveLength(1);
+    expect(pending[0].content).toBe("Line one\nLine two, revised");
+
+    await expect(decideRevision(pending[0].id, "REJECTED", "", approver)).rejects.toThrow(/why/);
+    // Two reviewers at once: exactly one decision wins.
+    const results = await Promise.allSettled([decideRevision(pending[0].id, "APPROVED", null, approver), decideRevision(pending[0].id, "APPROVED", null, approver)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const live = await db.solution.findUniqueOrThrow({ where: { id: s.id } });
+    expect(live.content).toBe("Line one\nLine two, revised");
+    expect((await versions()).filter((v) => v.status === "APPROVED").map((v) => v.version)).toEqual([1, 2]);
+    expect(await db.emailMessage.count({ where: { entityType: "Solution", entityId: s.id, subject: { contains: "Changes approved" } } })).toBe(1);
+
+    // An approver restoring version 1 publishes it as version 3.
+    await restoreVersion(s.id, 1, approver, { canApprove: true });
+    const after = await db.solution.findUniqueOrThrow({ where: { id: s.id } });
+    expect(after.content).toBe("Line one\nLine two");
+    const v3 = (await versions()).find((v) => v.version === 3);
+    expect(v3?.note).toBe("Restored from version 1");
+
+    // A direct edit by an approver withdraws a waiting revision.
+    await updateSolution(s.id, { title: s.title, content: "Proposed", isPublic: true }, author);
+    await updateSolution(s.id, { title: s.title, content: "Published directly", isPublic: true }, approver, { canApprove: true });
+    expect((await versions()).filter((v) => v.status === "PENDING")).toHaveLength(0);
+    expect((await versions()).some((v) => v.status === "WITHDRAWN" && v.content === "Proposed")).toBe(true);
   });
 
   it("counts one vote per person", async () => {

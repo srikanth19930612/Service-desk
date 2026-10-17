@@ -7,13 +7,27 @@ import { db } from "@/lib/db";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { STATUS_BADGE } from "@/lib/solutions/labels";
-import { canEditSolution, recordView, solutionRef } from "@/lib/solutions/service";
+import { canEditSolution, latestSentBack, recordView, solutionRef } from "@/lib/solutions/service";
 import { loadTopicTree } from "@/lib/solutions/topics";
 import { formatDateTime } from "@/lib/time";
-import { decide, restore, trash } from "../actions";
+import { decide, decideRevisionAction, restore, restoreVersionAction, trash, withdrawRevisionAction } from "../actions";
+import { DiffView, MetaChanges } from "@/components/diff-view";
 
-export default async function SolutionPage({ params }: PageProps<"/solutions/[number]">) {
+type Snap = { title: string; keywords: string[]; topicId: string | null; isPublic: boolean };
+
+/** Changes other than the text, in words. */
+function metaChanges(from: Snap, to: Snap, topicPath: (id: string | null) => string) {
+  const out: string[] = [];
+  if (from.title !== to.title) out.push(`Title: "${from.title}" → "${to.title}"`);
+  if (from.keywords.join(", ") !== to.keywords.join(", ")) out.push(`Keywords: ${from.keywords.join(", ") || "none"} → ${to.keywords.join(", ") || "none"}`);
+  if (from.topicId !== to.topicId) out.push(`Topic: ${topicPath(from.topicId)} → ${topicPath(to.topicId)}`);
+  if (from.isPublic !== to.isPublic) out.push(to.isPublic ? "Made public" : "Made internal");
+  return out;
+}
+
+export default async function SolutionPage({ params, searchParams }: PageProps<"/solutions/[number]">) {
   const user = await requireUser();
+  const sp = await searchParams;
   const number = Number((await params).number);
   if (!Number.isInteger(number) || !can(user, "solutions", "view")) notFound();
   const solution = await db.solution.findUnique({
@@ -27,10 +41,27 @@ export default async function SolutionPage({ params }: PageProps<"/solutions/[nu
   });
   if (!solution) notFound();
   if (!solution.isDeleted) await recordView(solution.id);
-  const [tree, settings] = await Promise.all([loadTopicTree(), getSetting("requests")]);
+  const [tree, settings, revisions] = await Promise.all([
+    loadTopicTree(),
+    getSetting("requests"),
+    db.solutionRevision.findMany({
+      where: { solutionId: solution.id, status: { in: ["PENDING", "APPROVED", "REJECTED"] } },
+      include: { author: { select: { name: true } }, decidedBy: { select: { name: true } } },
+      orderBy: [{ version: { sort: "desc", nulls: "first" } }],
+    }),
+  ]);
   const topic = tree.find((t) => t.id === solution.topicId);
+  const topicPath = (id: string | null) => (id ? (tree.find((t) => t.id === id)?.path ?? "removed topic") : "none");
   const badge = STATUS_BADGE[solution.status];
   const now = new Date();
+  const pending = revisions.find((r) => r.status === "PENDING");
+  const versions = revisions.filter((r) => r.status === "APPROVED");
+  const latest = versions[0]?.version ?? null;
+  const sentBack = pending ? null : latestSentBack(revisions);
+  const showSentBack = sentBack && (sentBack.authorId === user.id || can(user, "solutions", "edit"));
+  const compare = versions.find((v) => String(v.version) === sp.version);
+  const canApprove = can(user, "solutions", "approve");
+  const canEdit = canEditSolution(user.id, can(user, "solutions", "edit"), solution);
 
   return (
     <div className="max-w-4xl space-y-5">
@@ -54,7 +85,7 @@ export default async function SolutionPage({ params }: PageProps<"/solutions/[nu
           </p>
         </div>
         <div className="flex gap-2">
-          {canEditSolution(user.id, can(user, "solutions", "edit"), solution) ? (
+          {canEdit ? (
             <ButtonLink href={`/solutions/${number}/edit`} variant="secondary">
               Edit
             </ButtonLink>
@@ -90,7 +121,73 @@ export default async function SolutionPage({ params }: PageProps<"/solutions/[nu
         {solution.keywords.length ? <p className="mt-4 text-xs text-slate-500">Keywords: {solution.keywords.join(", ")}</p> : null}
       </Card>
 
-      {solution.status === "PENDING_APPROVAL" && can(user, "solutions", "approve") && !solution.isDeleted ? (
+      {sp.restored ? (
+        <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
+          {sp.restored === "pending" ? "The earlier version was proposed as changes and is waiting for approval." : "The earlier version is published again."}
+        </p>
+      ) : null}
+
+      {showSentBack ? (
+        <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+          Proposed changes by {sentBack.author?.name ?? "unknown"} were sent back: {sentBack.reviewComment}
+          {sentBack.authorId === user.id ? " Editing the article starts from your proposed text." : ""}
+        </p>
+      ) : null}
+
+      {pending ? (
+        <Card className="space-y-3 border-amber-200 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold">Proposed changes waiting for approval</h2>
+              <p className="text-xs text-slate-500">
+                by {pending.author?.name ?? "unknown"} · {formatDateTime(pending.createdAt)}
+                {pending.note ? ` · ${pending.note}` : ""} · the published text above stays live until these are approved
+              </p>
+            </div>
+            {(pending.authorId === user.id || canApprove) && !solution.isDeleted ? (
+              <ConfirmButton action={withdrawRevisionAction.bind(null, pending.id)} label="Withdraw changes" variant="ghost" confirm="Withdraw these proposed changes?" />
+            ) : null}
+          </div>
+          <MetaChanges changes={metaChanges(solution, pending, topicPath)} />
+          <DiffView before={solution.content} after={pending.content} beforeLabel="Published text" afterLabel="Proposed text" />
+          {canApprove && !solution.isDeleted ? (
+            <ActionForm action={decideRevisionAction.bind(null, pending.id)} submitLabel="Submit review" className="grid gap-3 sm:grid-cols-[12rem_1fr]">
+              <Field label="Decision" name="decision" id="revision-decision">
+                <Select
+                  id="revision-decision"
+                  name="decision"
+                  options={[
+                    { value: "APPROVED", label: "Approve and publish" },
+                    { value: "REJECTED", label: "Send back" },
+                  ]}
+                  defaultValue="APPROVED"
+                />
+              </Field>
+              <Field label="Comment" name="comment" id="revision-comment">
+                <Textarea id="revision-comment" name="comment" rows={2} />
+                <FieldError name="comment" />
+              </Field>
+            </ActionForm>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {compare ? (
+        <Card className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">
+              Version {compare.version} compared with the published text
+            </h2>
+            <Link href={`/solutions/${number}`} className="text-sm text-indigo-700 hover:underline">
+              Close comparison
+            </Link>
+          </div>
+          <MetaChanges changes={metaChanges(compare, solution, topicPath)} />
+          <DiffView before={compare.content} after={solution.content} beforeLabel={`Version ${compare.version}`} afterLabel="Published text" />
+        </Card>
+      ) : null}
+
+      {solution.status === "PENDING_APPROVAL" && canApprove && !solution.isDeleted ? (
         <Card className="p-4">
           <h2 className="mb-2 text-sm font-semibold">Review</h2>
           <ActionForm action={decide.bind(null, solution.id)} submitLabel="Submit review" className="grid gap-3 sm:grid-cols-[12rem_1fr]">
@@ -130,6 +227,43 @@ export default async function SolutionPage({ params }: PageProps<"/solutions/[nu
           <div>{solution.expiresAt ? formatDateTime(solution.expiresAt) : "Never"}</div>
         </Card>
       </div>
+
+      {versions.length ? (
+        <Card className="p-4">
+          <h2 className="mb-2 text-sm font-semibold">Versions</h2>
+          <ul className="divide-y divide-slate-100 text-sm">
+            {versions.map((v) => (
+              <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div>
+                  <span className="font-medium">Version {v.version}</span>
+                  {v.version === latest ? <span className="ml-2 text-xs text-green-700">published</span> : null}
+                  <span className="ml-2 text-xs text-slate-500">
+                    {formatDateTime(v.decidedAt ?? v.createdAt)} · by {v.author?.name ?? "unknown"}
+                    {v.decidedBy && v.decidedBy.name !== v.author?.name ? ` · approved by ${v.decidedBy.name}` : ""}
+                    {v.note ? ` · ${v.note}` : ""}
+                  </span>
+                </div>
+                {v.version !== latest ? (
+                  <div className="flex items-center gap-2">
+                    <Link href={`/solutions/${number}?version=${v.version}`} className="text-indigo-700 hover:underline">
+                      Compare
+                    </Link>
+                    {canEdit ? (
+                      <ConfirmButton
+                        action={restoreVersionAction.bind(null, solution.id, v.version!)}
+                        label="Restore"
+                        variant="ghost"
+                        confirm={canApprove ? `Publish the text of version ${v.version} again?` : `Propose the text of version ${v.version} for approval?`}
+                      />
+                    ) : null}
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-slate-500">Attachments and review dates are not part of versions.</p>
+        </Card>
+      ) : null}
 
       {solution.requests.length ? (
         <Card className="p-4">

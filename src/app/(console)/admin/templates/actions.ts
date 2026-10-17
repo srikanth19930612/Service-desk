@@ -80,8 +80,17 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
   const subject = String(raw.default_subject ?? "").trim();
   if (subject) defaults.subject = subject;
 
-  // Hidden + required only works with a default value.
+  // Additional fields: hide or make mandatory per template, stored as cf.<key>.
   const errors: Record<string, string[]> = {};
+  for (const f of await db.customField.findMany({ where: { isActive: true }, select: { key: true } })) {
+    const key = `cf.${f.key}`;
+    const hidden = raw[`hide_${key}`] === "on";
+    const required = raw[`req_${key}`] === "on";
+    if (hidden && required) errors[`req_${key}`] = ["A hidden additional field cannot be mandatory."];
+    else if (hidden || required) fieldConfig[key] = { hidden, required };
+  }
+
+  // Hidden + required only works with a default value.
   for (const [key, c] of Object.entries(fieldConfig)) {
     if (c.hidden && c.required && !defaults[key]) errors[`req_${key}`] = ["A hidden required field needs a default value."];
   }

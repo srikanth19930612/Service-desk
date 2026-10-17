@@ -5,6 +5,7 @@ import * as z from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
+import { readCustomInput } from "@/lib/requests/custom-fields";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { createRequest, RequestError, updateRequest, type Actor, type RequestFields } from "@/lib/requests/service";
@@ -52,7 +53,8 @@ export async function createRequestAction(templateId: string | null, kind: "INCI
   let number: number;
   try {
     const stored = files.length ? await saveFiles(files) : [];
-    const created = await createRequest({ ...(fields as RequestFields), kind, templateId }, actor, { source: "console", files: stored, answers });
+    const customFields = readCustomInput(formToObject(formData));
+    const created = await createRequest({ ...(fields as RequestFields), kind, templateId, customFields }, actor, { source: "console", files: stored, answers });
     number = created.number;
   } catch (err) {
     return errorState(err);
@@ -72,11 +74,13 @@ export async function updateRequestAction(id: string, _: FormState, formData: Fo
   if (formData.has("categoryId") && !patch.categoryId) Object.assign(patch, { subCategoryId: null, itemId: null });
   if (formData.has("categoryId") && !formData.has("subCategoryId")) Object.assign(patch, { subCategoryId: null, itemId: null });
   if (formData.has("subCategoryId") && !formData.has("itemId")) patch.itemId = null;
+  // The edit form shows every custom field the request can have, so send them all.
+  patch.customFields = readCustomInput(formToObject(formData));
   const denied = await patchPermissionError(user, id, patch as { technicianId?: string | null; groupId?: string | null; statusId?: string | null });
   if (denied) return { error: denied };
   let number: number;
   try {
-    const updated = await updateRequest(id, patch, { id: user.id, name: user.name, type: "user" });
+    const updated = await updateRequest(id, patch, { id: user.id, name: user.name, type: "user" }, { form: true });
     number = updated.number;
   } catch (err) {
     return errorState(err);

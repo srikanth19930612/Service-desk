@@ -64,6 +64,9 @@ async function cleanup() {
   await db.businessRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.announcement.deleteMany({ where: { title: { startsWith: "E2E " } } });
   await db.responseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.formRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.customField.deleteMany({ where: { label: { startsWith: "E2E " } } });
+  await db.requestTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   const sols = await db.solution.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
   await db.auditLog.deleteMany({ where: { entityType: "Solution", entityId: { in: sols.map((s) => s.id) } } });
   await db.emailMessage.deleteMany({ where: { entityType: "Solution", entityId: { in: sols.map((s) => s.id) } } });
@@ -162,6 +165,18 @@ async function setup() {
       departmentId: department.id,
       passwordHash: await bcrypt.hash(process.env.E2E_OTHER_PASSWORD!, 10),
       roles: { create: { roleId: requesterRole.id } },
+    },
+  });
+
+  // A template that makes the e2e additional field mandatory, so the field never blocks the
+  // default templates other tests use.
+  await db.requestTemplate.create({
+    data: {
+      name: "E2E Laptop check",
+      description: "Laptop problems with an asset tag",
+      kind: "INCIDENT",
+      showToRequester: true,
+      fieldConfig: { "cf.e2e_asset": { required: true } },
     },
   });
 

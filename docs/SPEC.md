@@ -67,8 +67,8 @@ Built and tested (unit, integration and browser tests):
   function; changing assignee or group needs "assign", completing a request needs "close".
 - Requester emails do not link to a portal page yet (`{{request.portalLink}}` is empty until
   Stage 2); requesters reply by email.
-Not yet built in Stage 1: form rules (conditional show/hide), reply / resolution templates,
-custom (additional) fields, email commands, details-page layout customisation.
+Not built in Stage 1 (form rules, reply / resolution templates, additional fields and email
+commands were added in Phase 7): details-page layout customisation.
 
 ## Stage 2 — Self-service portal & service catalog (built; see status below)
 
@@ -87,8 +87,8 @@ Built and tested (unit, integration and browser tests):
   public one-time survey link emailed on resolve / close, results page (response rate,
   average score, answers and comments).
 - Portal settings: close, cancel, show approvals, raise on behalf of colleagues, show costs.
-Not yet built in Stage 2: form rules, reply / resolution templates, knowledge-base search in
-the portal (arrives with Stage 3), requester view of department requests.
+Not built in Stage 2 (form rules and reply / resolution templates came in Phase 7, portal
+knowledge-base search in Stage 3): requester view of department requests.
 
 ## Stage 2 plan (original)
 - Requester portal: raise request from catalog, my requests, approvals, reply / close /
@@ -106,9 +106,9 @@ Built and tested (unit, integration and browser tests):
   public/internal flag, review and expiry dates, views and helpful votes.
 - Workflow: draft, submit for approval, approve / send back with reason (emails the author;
   approvers are anyone holding solutions.approve). Authors can revise their own article until
-  it is published; after that only editors can change it. Editing a published article sends
-  it for approval again (and takes it off the portal until then) unless the editor can
-  approve. Approval can be switched off.
+  it is published; after that only editors can change it. Editing a published article
+  creates proposed changes (Phase 7): the published text stays live until they are
+  approved, unless the editor can approve. Approval can be switched off.
 - Postgres full-text search (title > keywords > content, any-word matching ranked by
   relevance, safe against query injection), views: published, my drafts, pending, sent
   back, due for review, expired, all, trash.
@@ -119,8 +119,8 @@ Built and tested (unit, integration and browser tests):
   votes, combined search of services and articles, suggestions while typing a problem.
 - Settings: approval required, review period, portal access. Announcements were built in
   Stage 2.
-Not yet built: article version history, rich-text formatting, per-group visibility of
-internal articles.
+Not yet built: rich-text formatting, per-group visibility of internal articles. (Version
+history was added in Phase 7.)
 
 ## Stage 3 plan (original)
 - Topic tree, solution approval workflow, visibility, review/expiry dates, votes,
@@ -259,6 +259,67 @@ Purchase order forms hold up to 8 lines at a time (edit the order again to repla
 Not built in Stage 6: project templates and timesheets, purchase order templates and
 approval chains, contract templates, consumables, maintenance for tasks (only requests and
 changes), report drill-down beyond opening the listed records, SQL / query reports.
+
+## Phase 7 — Remaining feature gaps (built; see status below)
+Designed from the first-pass notes; see `docs/audit/09-gaps.md`.
+
+### Phase 7 status
+Built and tested (unit, integration and browser tests):
+- Reply and resolution templates (Admin → Templates): plain text with the same
+  placeholders as notification emails plus `{{me.name}}`, shown to all technicians or only
+  to chosen technician groups. Picking one only fills the reply box or the resolution box,
+  adding to any text already there; nothing is sent until the technician sends it.
+- Solution versions: every published state is a numbered version. Editing a published
+  article as someone who cannot approve creates one set of proposed changes (later edits
+  refine it); the published text stays live and searchable until an approver publishes the
+  changes or sends them back with a reason, and the author is emailed. The pending view lists
+  new articles and proposed changes. The article page shows a line-by-line comparison of the
+  proposal, the version list, a comparison of any old version with the published text, and
+  restore (which goes through the same approval rules and is recorded as "Restored from
+  version n"). A direct edit by an approver withdraws a waiting proposal. Attachments and
+  review / expiry dates are not versioned; date changes apply at once.
+
+- Additional request fields (Admin → Helpdesk): single-line and multi-line text, number,
+  date, pick list, multi-select list and check box, with a stable key and stable option keys
+  (renaming a label never changes stored values; the key and type are fixed once created,
+  and fields are made inactive rather than deleted). Each field can be mandatory and shown in
+  the portal; request templates can hide a field or make it mandatory. The request service
+  checks every value on every path: technicians must fill mandatory fields; requesters only
+  see and can only set portal fields (anything else they post is ignored, and they are not
+  asked for technician-only fields); email and automation (e.g. preventive maintenance) set
+  only what they name and are never blocked. Changes appear in request history with the
+  field label, values show on the request (portal fields also to the requester) and as extra
+  columns in the request CSV export. Reports do not group by additional fields yet.
+
+- Form rules (Admin → Templates): when conditions on the request's standard fields hold (the
+  same condition language as business rules), show, hide, make mandatory, make optional or
+  fill in standard and additional fields, for all requests, one kind, or one template. Rules
+  run in order and a later rule wins for the same field; they override the template's
+  settings, a hidden field is never mandatory, and fill-ins only fill empty fields (so they
+  never overwrite a choice). They apply in the browser while people type (console create
+  and edit forms, portal form) and again in the request service on submit, which drops
+  values of fields the rules hide and enforces the mandatory ones; evaluation is bounded to
+  five passes. Rules do not apply to email or automation, nor to quick updates from the
+  request page side panel. Conditions on additional fields are not supported yet. Since
+  Phase 7 the console edit form also checks the fields the request's template marks
+  mandatory (before, only the create form did).
+
+- Email commands (Admin → Request settings, off by default): when the subject carries the
+  marker (default `##`), `@@Field=Value@@` pairs in the body set priority, status, category,
+  sub category, item, group, technician (by email or name), level, impact, urgency, mode,
+  request type, site and additional fields (by key or label; pick lists by option label).
+  Only active technicians' emails are read for commands; from anyone else the text is kept
+  as written. Commands run through the request service with the sender's own permissions
+  (edit scope, assign, close); a new request always starts open. Command text is removed
+  from the stored message, an email that only carried commands adds no empty note, at most
+  30 commands are read per email, and anything not applied (unknown field, unknown or
+  ambiguous value, missing permission, refused change) is listed in an internal note.
+  Because email senders can be forged, turn this on only when the mailbox rejects mail that
+  fails sender checks (SPF / DKIM / DMARC).
+
+Not built in Phase 7: conditions on additional fields in form rules and business rules,
+reports grouped by additional fields, additional fields on problems, changes and assets,
+versioned attachments.
 
 ## Out of scope unless requested
 Network discovery probes / SCCM, AI chatbot & predictive features, custom-function

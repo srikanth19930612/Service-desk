@@ -5,7 +5,10 @@ import { defaultFrom, requestIdFromReferences } from "@/lib/mail/outbox";
 import { getSetting } from "@/lib/settings";
 import type { StoredFile } from "@/lib/storage";
 import { numberFromSubject } from "./ref";
-import { loopReason, stripQuotedReply } from "./email-utils";
+import { loopReason, splitQuoted, stripQuotedReply } from "./email-utils";
+import { loadUserContext } from "@/lib/auth/user-context";
+import { allowedOnCreate, applyCommandsToRequest, noteSkipped, resolveCommands, type Skipped } from "./email-command-apply";
+import { parseEmailCommands } from "./email-commands";
 import { addComment, createRequest, type Actor } from "./service";
 
 const OWN_ADDRESSES = () =>
@@ -95,6 +98,16 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; igno
   const from = msg.fromAddress.toLowerCase();
   const sender = await db.user.findUnique({ where: { email: from } });
 
+  // Email commands: only for active technicians, and only when switched on. From anyone else
+  // the text stays as it is and nothing is applied.
+  const commandUser = settings.emailCommands && sender?.userType === "TECHNICIAN" && sender.isActive ? await loadUserContext(sender.id) : null;
+  // Commands come only from what the technician wrote now, never from quoted or forwarded
+  // text below it, which may have been written by someone else.
+  const { fresh, quoted } = splitQuoted(msg.textBody ?? "");
+  const parsed = commandUser ? parseEmailCommands(msg.subject, fresh, { marker: settings.emailCommandMarker, delimiter: settings.emailCommandDelimiter }) : null;
+  const subjectText = parsed ? parsed.subject : msg.subject;
+  const bodyText = parsed ? [parsed.body, quoted].filter(Boolean).join("\n\n") : (msg.textBody ?? "");
+
   // 1. Reply to an existing request?
   const existing = await findRequestForEmail(msg, settings);
 
@@ -110,15 +123,25 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; igno
       (Date.now() - completedAt.getTime()) / 86_400_000 > settings.reopenWithinDays;
     if (allowed && !tooOld) {
       const actor: Actor = sender ? { id: sender.id, name: sender.name, type: "user" } : { id: null, name: from, type: "user" };
-      const body = stripQuotedReply(msg.textBody ?? "") || "(empty message)";
-      await addComment(
-        existing.id,
-        sender?.userType === "TECHNICIAN"
-          ? { kind: "NOTE", body, isPublic: true, emailMessageId: msg.messageId ?? undefined }
-          : { kind: "REQUESTER_MESSAGE", body, authorEmail: from, emailMessageId: msg.messageId ?? undefined },
-        actor,
-        files,
-      );
+      const stripped = stripQuotedReply(bodyText);
+      // An email that only carried commands adds no empty note.
+      if (stripped || files.length || !parsed?.commands.length) {
+        const body = stripped || "(empty message)";
+        await addComment(
+          existing.id,
+          sender?.userType === "TECHNICIAN"
+            ? { kind: "NOTE", body, isPublic: true, emailMessageId: msg.messageId ?? undefined }
+            : { kind: "REQUESTER_MESSAGE", body, authorEmail: from, emailMessageId: msg.messageId ?? undefined },
+          actor,
+          files,
+        );
+      }
+      if (parsed && commandUser && (parsed.commands.length || parsed.ignoredCount)) {
+        const resolved = await resolveCommands(parsed.commands, existing);
+        const skipped = await applyCommandsToRequest(existing.id, resolved, commandUser, actor);
+        if (parsed.ignoredCount) skipped.push({ raw: `${parsed.ignoredCount} more`, reason: "At most 30 commands are read from one email." });
+        await noteSkipped(existing.id, skipped, actor);
+      }
       return { requestId: existing.id };
     }
     // Otherwise fall through and raise a new request.
@@ -143,16 +166,31 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; igno
   if (!requester.isActive) return { ignored: "Sender account is inactive" };
 
   const own = OWN_ADDRESSES();
+  const actor: Actor = { id: requester.id, name: requester.name, type: "user" };
+  let commandFields: Record<string, string> = {};
+  let customFields: Record<string, string> = {};
+  let skipped: Skipped[] = [];
+  if (parsed && commandUser && parsed.commands.length) {
+    const resolved = await resolveCommands(parsed.commands);
+    const allowedFields = allowedOnCreate(resolved, commandUser);
+    commandFields = allowedFields.patch;
+    customFields = resolved.custom;
+    skipped = [...resolved.skipped, ...allowedFields.skipped];
+  }
+  if (parsed?.ignoredCount) skipped.push({ raw: `${parsed.ignoredCount} more`, reason: "At most 30 commands are read from one email." });
   const created = await createRequest(
     {
       kind: "INCIDENT",
-      subject: msg.subject.replace(/^((re|fw|fwd):\s*)+/i, "").slice(0, 250) || "(no subject)",
-      description: msg.textBody ?? "",
+      subject: subjectText.replace(/^((re|fw|fwd):\s*)+/i, "").slice(0, 250) || "(no subject)",
+      description: bodyText,
       requesterId: requester.id,
       emailsToNotify: msg.ccAddresses.filter((a) => !own.includes(a) && a !== from).slice(0, 20),
+      ...commandFields,
+      ...(Object.keys(customFields).length ? { customFields } : {}),
     },
-    { id: requester.id, name: requester.name, type: "user" },
+    actor,
     { source: "email", files },
   );
+  await noteSkipped(created.id, skipped, actor);
   return { requestId: created.id };
 }

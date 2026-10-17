@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
+import { CustomFieldInputs } from "@/components/custom-field-inputs";
+import { FormRulesRunner } from "@/components/form-rules-runner";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { formFieldsFor, parseValues, templateOverrides } from "@/lib/requests/custom-fields";
+import { formRulesForPage } from "@/lib/requests/form-rules-page";
 import { parseFieldConfig } from "@/lib/requests/form-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { formatRef } from "@/lib/requests/ref";
@@ -22,10 +26,15 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
     include: { requester: { select: { id: true, name: true, email: true } }, template: true },
   });
   if (!request) notFound();
-  const [options, settings] = await Promise.all([loadRequestOptions(), getSetting("requests")]);
+  const [options, settings, customDefs] = await Promise.all([
+    loadRequestOptions(),
+    getSetting("requests"),
+    db.customField.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
+  ]);
   const ref = formatRef(request, settings);
   // When editing, the template only hides fields; nothing is pre-filled.
   const config = parseFieldConfig(request.template?.fieldConfig);
+  const formRules = await formRulesForPage(request.kind, request.templateId, config, customDefs);
   const values = Object.fromEntries(Object.entries(request).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : (v as string | string[] | null)]));
 
   return (
@@ -36,6 +45,8 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
       <PageHeader title={`Edit ${ref}`} />
       <ActionForm action={updateRequestAction.bind(null, request.id)} submitLabel="Save changes" className="space-y-6">
         <RequestFields options={options} values={values} config={config} requester={request.requester} showAttachments={false} />
+        <CustomFieldInputs fields={formFieldsFor(customDefs, "console", templateOverrides(config))} values={parseValues(request.customFields)} />
+        <FormRulesRunner rules={formRules.rules} base={formRules.base} />
       </ActionForm>
     </div>
   );

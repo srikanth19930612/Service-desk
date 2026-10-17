@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { FieldError } from "@/components/action-form";
+import { RequiredMark } from "@/components/form-rules-runner";
 import { UserPicker } from "@/components/user-picker";
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import type { FieldConfig } from "@/lib/requests/form-fields";
@@ -11,7 +12,8 @@ type Values = Record<string, string | string[] | null | undefined>;
 
 /**
  * Request form fields with cascading category / sub category / item and group / technician.
- * Hidden fields (per template) are posted as hidden inputs with their default value.
+ * Fields a template hides are still rendered (hidden) with their default value, so form rules
+ * can show them again.
  */
 export function RequestFields({
   options,
@@ -32,7 +34,19 @@ export function RequestFields({
   const [groupId, setGroupId] = useState(v("groupId"));
 
   const hidden = (k: string) => Boolean(config[k]?.hidden);
-  const label = (k: string, text: string) => `${text}${config[k]?.required ? " *" : ""}`;
+  // Form rules can change both, so the marker is an element they can toggle.
+  const label = (k: string, text: string) => (
+    <>
+      {text}
+      <RequiredMark required={Boolean(config[k]?.required) && !hidden(k)} />
+    </>
+  );
+  /** Every configurable field sits in a wrapper form rules can show or hide; template-hidden ones start hidden. */
+  const wrap = (k: string, children: React.ReactNode) => (
+    <div data-rule-field={k} hidden={hidden(k)}>
+      {children}
+    </div>
+  );
   const subs = options.subCategory.filter((s) => s.parent === categoryId);
   const items = options.item.filter((i) => i.parent === subCategoryId);
   const technicians = groupId
@@ -46,13 +60,12 @@ export function RequestFields({
     extra?: Partial<React.ComponentProps<"select">>,
     resetKey?: string,
   ) =>
-    hidden(key) ? (
-      <input type="hidden" name={key} value={v(key)} />
-    ) : (
+    wrap(
+      key,
       <Field label={label(key, text)} name={key}>
         <Select key={resetKey} name={key} options={opts} placeholder="— Select —" defaultValue={v(key)} {...extra} />
         <FieldError name={key} />
-      </Field>
+      </Field>,
     );
 
   const emails = Array.isArray(values.emailsToNotify) ? values.emailsToNotify.join(", ") : v("emailsToNotify");
@@ -72,13 +85,12 @@ export function RequestFields({
         <Input name="subject" defaultValue={v("subject")} maxLength={250} required />
         <FieldError name="subject" />
       </Field>
-      {hidden("description") ? (
-        <input type="hidden" name="description" value={v("description")} />
-      ) : (
+      {wrap(
+        "description",
         <Field label={label("description", "Description")} name="description">
           <Textarea name="description" rows={6} defaultValue={v("description")} />
           <FieldError name="description" />
-        </Field>
+        </Field>,
       )}
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -89,13 +101,12 @@ export function RequestFields({
         {select("urgencyId", "Urgency", options.urgency)}
         {select("priorityId", "Priority", options.priority)}
       </div>
-      {hidden("impactDetails") ? (
-        <input type="hidden" name="impactDetails" value={v("impactDetails")} />
-      ) : (
+      {wrap(
+        "impactDetails",
         <Field label={label("impactDetails", "Impact details")} name="impactDetails">
           <Input name="impactDetails" defaultValue={v("impactDetails")} />
           <FieldError name="impactDetails" />
-        </Field>
+        </Field>,
       )}
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -126,13 +137,12 @@ export function RequestFields({
         {select("itemId", "Item", items, { disabled: !subCategoryId }, subCategoryId)}
       </div>
 
-      {hidden("emailsToNotify") ? (
-        <input type="hidden" name="emailsToNotify" value={emails} />
-      ) : (
+      {wrap(
+        "emailsToNotify",
         <Field label={label("emailsToNotify", "Emails to notify")} name="emailsToNotify" hint="Copied on replies. Separate addresses with commas.">
           <Input name="emailsToNotify" defaultValue={emails} />
           <FieldError name="emailsToNotify" />
-        </Field>
+        </Field>,
       )}
 
       {showAttachments ? (

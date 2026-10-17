@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import type { FormState } from "@/lib/form";
+import { formToObject, type FormState } from "@/lib/form";
 import { loadPortalProfile, portalRequestWhere, visibleTemplates } from "@/lib/portal";
 import { readAnswers, parseQuestions } from "@/lib/requests/catalog";
+import { readCustomInput } from "@/lib/requests/custom-fields";
 import { addComment, createRequest, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
 import { getSetting } from "@/lib/settings";
 import { isPortalVisible, rateSolution } from "@/lib/solutions/service";
@@ -54,6 +55,8 @@ export async function submitPortalRequest(templateId: string, _: FormState, form
         subject,
         description: String(formData.get("description") ?? "").trim() || null,
         requesterId,
+        // The service ignores anything that is not a portal field.
+        customFields: readCustomInput(formToObject(formData)),
       },
       actor,
       { source: "portal", files: stored, answers },

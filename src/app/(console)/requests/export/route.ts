@@ -1,6 +1,7 @@
 import { getCurrentUser } from "@/lib/auth/session";
 import { csvCell } from "@/lib/csv-out";
 import { db } from "@/lib/db";
+import { formatCustomValue, parseValues } from "@/lib/requests/custom-fields";
 import { buildListWhere, isOverdueNow, LIST_INCLUDE, parseListParams, SORTS } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
@@ -15,8 +16,9 @@ export async function GET(request: Request) {
   const where = buildListWhere(user, params);
   if (!where) return new Response("Forbidden", { status: 403 });
 
-  const [settings, rows] = await Promise.all([
+  const [settings, customDefs, rows] = await Promise.all([
     getSetting("requests"),
+    db.customField.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
     db.request.findMany({
       where,
       include: { ...LIST_INCLUDE, category: { select: { name: true } }, site: { select: { name: true } } },
@@ -25,7 +27,7 @@ export async function GET(request: Request) {
     }),
   ]);
   const now = new Date();
-  const header = ["ID", "Subject", "Kind", "Requester", "Requester email", "Technician", "Group", "Site", "Category", "Status", "Priority", "Created", "Due by", "Overdue", "First response", "Resolved", "Closed"];
+  const header = ["ID", "Subject", "Kind", "Requester", "Requester email", "Technician", "Group", "Site", "Category", "Status", "Priority", "Created", "Due by", "Overdue", "First response", "Resolved", "Closed", ...customDefs.map((d) => d.label)];
   const lines = [header.map(csvCell).join(",")];
   for (const r of rows) {
     lines.push(
@@ -47,6 +49,7 @@ export async function GET(request: Request) {
         r.firstRespondedAt,
         r.resolvedAt,
         r.closedAt,
+        ...customDefs.map((d) => formatCustomValue(d, parseValues(r.customFields)[d.key])),
       ]
         .map(csvCell)
         .join(","),

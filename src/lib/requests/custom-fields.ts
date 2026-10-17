@@ -1,0 +1,179 @@
+// Custom (additional) request fields: validation and display. Pure: no database access, so
+// the same rules run in the request service, the forms and the tests.
+
+export type CustomFieldType = "TEXT" | "TEXTAREA" | "NUMBER" | "DATE" | "SELECT" | "MULTI_SELECT" | "CHECKBOX";
+export type CustomOption = { key: string; label: string };
+export type CustomFieldDef = {
+  key: string;
+  label: string;
+  type: CustomFieldType;
+  options: unknown;
+  helpText?: string | null;
+  required: boolean;
+  showInPortal: boolean;
+  isActive: boolean;
+};
+export type CustomValue = string | number | boolean | string[];
+export type CustomValues = Record<string, CustomValue>;
+
+/**
+ * Who is filling the fields:
+ * - console: technicians; every active field, required ones enforced.
+ * - portal: requesters; only fields shown in the portal, anything else posted is ignored.
+ * - system: email, maintenance and other automation; only the keys given are set and
+ *   nothing is required (nobody is there to fill a missing field in).
+ */
+export type Audience = "console" | "portal" | "system";
+
+/** Hidden / required overrides from the request template (`cf.<key>`) or form rules. */
+export type FieldOverrides = { hidden?: Set<string>; required?: Set<string>; optional?: Set<string> };
+
+export const CUSTOM_PREFIX = "cf.";
+export const KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+const MAX_TEXT = 500;
+const MAX_TEXTAREA = 10_000;
+
+/** Template settings for custom fields are stored as `cf.<key>` in the template's field config. */
+export function templateOverrides(config: Record<string, { hidden?: boolean; required?: boolean }>): FieldOverrides {
+  const hidden = new Set<string>();
+  const required = new Set<string>();
+  const optional = new Set<string>();
+  for (const [k, c] of Object.entries(config)) {
+    if (!k.startsWith(CUSTOM_PREFIX)) continue;
+    const key = k.slice(CUSTOM_PREFIX.length);
+    if (c.hidden) hidden.add(key);
+    else if (c.required) required.add(key);
+    // An explicit "not required" (a form rule's "make optional") overrides a mandatory field.
+    else if (c.required === false) optional.add(key);
+  }
+  return { hidden, required, optional };
+}
+
+export function parseOptions(json: unknown): CustomOption[] {
+  if (!Array.isArray(json)) return [];
+  return json.filter((o): o is CustomOption => typeof o?.key === "string" && typeof o?.label === "string");
+}
+
+/** Stored values: a plain object of key → value; anything else reads as empty. */
+export function parseValues(json: unknown): CustomValues {
+  return json && typeof json === "object" && !Array.isArray(json) ? (json as CustomValues) : {};
+}
+
+/** Picks `cf.<key>` entries from a form object. */
+export function readCustomInput(raw: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw)) if (k.startsWith(CUSTOM_PREFIX)) out[k.slice(CUSTOM_PREFIX.length)] = v;
+  return out;
+}
+
+const isEmpty = (v: unknown) => v === undefined || v === null || v === "" || v === false || (Array.isArray(v) && v.length === 0);
+
+/**
+ * Fields a form shows the audience, including ones hidden for now (form rules can show them
+ * again), with their effective hidden and required flags.
+ */
+export function formFieldsFor(defs: CustomFieldDef[], audience: Audience, overrides: FieldOverrides = {}) {
+  return defs
+    .filter((d) => d.isActive && (audience !== "portal" || d.showInPortal))
+    .map((d) => {
+      const hidden = Boolean(overrides.hidden?.has(d.key));
+      return { ...d, hidden, required: !hidden && audience !== "system" && !overrides.optional?.has(d.key) && (d.required || Boolean(overrides.required?.has(d.key))) };
+    });
+}
+
+/** Fields the audience may fill, in display order, with their effective required flag. */
+export function fieldsFor(defs: CustomFieldDef[], audience: Audience, overrides: FieldOverrides = {}) {
+  return formFieldsFor(defs, audience, overrides).filter((d) => !d.hidden);
+}
+
+function parseOne(def: CustomFieldDef, input: unknown): { value?: CustomValue; error?: string } {
+  const first = Array.isArray(input) ? input[0] : input;
+  const text = typeof first === "string" ? first.trim() : first === undefined || first === null ? "" : String(first).trim();
+  switch (def.type) {
+    case "TEXT":
+    case "TEXTAREA": {
+      const max = def.type === "TEXT" ? MAX_TEXT : MAX_TEXTAREA;
+      if (text.length > max) return { error: `Up to ${max} characters.` };
+      return text ? { value: text } : {};
+    }
+    case "NUMBER": {
+      if (!text) return {};
+      const n = Number(text);
+      return Number.isFinite(n) ? { value: n } : { error: "Enter a number." };
+    }
+    case "DATE": {
+      if (!text) return {};
+      const ok = /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(`${text}T00:00:00Z`)) && new Date(`${text}T00:00:00Z`).toISOString().startsWith(text);
+      return ok ? { value: text } : { error: "Pick a date." };
+    }
+    case "SELECT": {
+      if (!text) return {};
+      return parseOptions(def.options).some((o) => o.key === text) ? { value: text } : { error: "Choose from the list." };
+    }
+    case "MULTI_SELECT": {
+      const list = (Array.isArray(input) ? input : input === undefined || input === null || input === "" ? [] : [input]).map((v) => String(v).trim()).filter(Boolean);
+      const allowed = new Set(parseOptions(def.options).map((o) => o.key));
+      if (list.some((v) => !allowed.has(v))) return { error: "Choose from the list." };
+      const unique = [...new Set(list)];
+      return unique.length ? { value: unique } : {};
+    }
+    case "CHECKBOX":
+      return text === "on" || text === "true" || first === true ? { value: true } : {};
+  }
+}
+
+/**
+ * Validates submitted values against the field definitions and merges them into the
+ * existing ones. Values of fields the audience cannot fill (inactive, hidden, technician
+ * only) are kept as they were, whatever was posted. Errors are keyed `cf.<key>`.
+ */
+export function applyCustomValues(
+  defs: CustomFieldDef[],
+  input: Record<string, unknown>,
+  options: { audience: Audience; existing?: CustomValues; overrides?: FieldOverrides },
+): { values: CustomValues; errors: Record<string, string[]> } {
+  const values: CustomValues = { ...(options.existing ?? {}) };
+  const errors: Record<string, string[]> = {};
+  for (const def of fieldsFor(defs, options.audience, options.overrides)) {
+    // Automation sets only what it names; forms show every field, so a missing key is empty.
+    if (options.audience === "system" && !(def.key in input)) continue;
+    const { value, error } = parseOne(def, input[def.key]);
+    if (error) {
+      errors[`${CUSTOM_PREFIX}${def.key}`] = [error];
+      continue;
+    }
+    if (isEmpty(value)) {
+      delete values[def.key];
+      if (def.required) errors[`${CUSTOM_PREFIX}${def.key}`] = [def.type === "CHECKBOX" ? "Tick this box." : "Required."];
+    } else {
+      values[def.key] = value!;
+    }
+  }
+  return { values, errors };
+}
+
+/** A value as text, for the details panel, history and CSV export. */
+export function formatCustomValue(def: Pick<CustomFieldDef, "type" | "options">, value: CustomValue | undefined): string {
+  if (value === undefined || value === null || value === "") return "";
+  const label = (k: string) => parseOptions(def.options).find((o) => o.key === k)?.label ?? k;
+  switch (def.type) {
+    case "SELECT":
+      return label(String(value));
+    case "MULTI_SELECT":
+      return (Array.isArray(value) ? value : [String(value)]).map(label).join(", ");
+    case "CHECKBOX":
+      return value === true ? "Yes" : "";
+    default:
+      return String(value);
+  }
+}
+
+/** Human-readable changes between two sets of values, for request history. */
+export function diffCustomValues(defs: CustomFieldDef[], before: CustomValues, after: CustomValues) {
+  const changes: { field: string; label: string; from: string | null; to: string | null }[] = [];
+  for (const def of defs) {
+    if (JSON.stringify(before[def.key] ?? null) === JSON.stringify(after[def.key] ?? null)) continue;
+    changes.push({ field: `${CUSTOM_PREFIX}${def.key}`, label: def.label, from: formatCustomValue(def, before[def.key]) || null, to: formatCustomValue(def, after[def.key]) || null });
+  }
+  return changes;
+}

@@ -13,7 +13,9 @@ import type { CriteriaSubject } from "./criteria";
 import { isWithinBusinessHours } from "./business-hours";
 import { diffRequest, recordHistory } from "./history";
 import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest } from "./notify";
-import { missingRequired, parseDefaults, parseFieldConfig } from "./form-fields";
+import { applyCustomValues, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef } from "./custom-fields";
+import { missingRequired, parseDefaults, parseFieldConfig, type FieldConfig } from "./form-fields";
+import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, toFormRule, type FormValues } from "./form-rules";
 import { formatRef } from "./ref";
 import { evaluateRules, type RuleOutcome, type SettableField } from "./rules";
 import { computeDueDates, matchSla, pauseClock, resumeClock, type SlaState } from "./sla";
@@ -61,8 +63,66 @@ export const RequestFieldsSchema = z.object({
   resolution: z.string().max(50_000).nullish(),
   closureCodeId: optId,
   closureComments: z.string().max(5000).nullish(),
+  /** Raw custom field input keyed by CustomField.key; validated by applyCustomValues. */
+  customFields: z.record(z.string(), z.unknown()).optional(),
 });
 export type RequestFields = z.infer<typeof RequestFieldsSchema>;
+
+/** Who is filling the form, which decides which custom fields apply and what is required. */
+function audienceOf(actor: Actor, source?: "console" | "portal" | "email", explicit?: Audience): Audience {
+  if (explicit) return explicit;
+  if (actor.type === "system" || source === "email") return "system";
+  return source === "portal" ? "portal" : "console";
+}
+
+async function customFieldDefs(tx: Tx): Promise<CustomFieldDef[]> {
+  return tx.customField.findMany({ orderBy: [{ sortOrder: "asc" }, { label: "asc" }] });
+}
+
+export async function loadFormRules(tx: Tx | typeof db) {
+  const rows = await tx.formRule.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+  return rows.map(toFormRule);
+}
+
+/**
+ * Runs the form rules for a form submission. Fills go into `f` (standard fields) or the
+ * custom input; a standard field the rules hide is reset through `dropHidden`. Returns the
+ * template config with the rule outcome laid over it, and the custom input to validate.
+ * Automation does not fill forms, so rules do not apply to it.
+ */
+async function applyFormRules(
+  tx: Tx,
+  audience: Audience,
+  kind: "INCIDENT" | "SERVICE_REQUEST",
+  templateId: string | null,
+  config: FieldConfig,
+  defs: CustomFieldDef[],
+  f: Snapshot,
+  customInput: Record<string, unknown>,
+  dropHidden: (key: string) => void,
+): Promise<{ config: FieldConfig; custom: Record<string, unknown> }> {
+  if (audience === "system") return { config, custom: customInput };
+  const rules = rulesFor(await loadFormRules(tx), kind, templateId);
+  if (rules.length === 0) return { config, custom: customInput };
+  const custom = { ...customInput };
+  const values: FormValues = { ...(f as FormValues) };
+  for (const [k, v] of Object.entries(custom)) values[`cf.${k}`] = Array.isArray(v) ? v.map(String) : v == null ? null : String(v);
+  const mandatory = new Set(defs.filter((d) => d.required).map((d) => `cf.${d.key}`));
+  const out = evaluateFormRules(rules, values, baseState(config, ruleFields(rules), mandatory));
+  for (const [k, v] of Object.entries(out.filled)) {
+    if (k.startsWith("cf.")) custom[k.slice(3)] = v;
+    else f[k] = v;
+  }
+  for (const [k, s] of Object.entries(out.state)) if (s.hidden && !k.startsWith("cf.")) dropHidden(k);
+  return { config: effectiveConfig(config, out.state), custom };
+}
+
+/** Required standard fields: all of them on the technician form; the portal only shows the description. */
+function requiredErrors(audience: Audience, config: FieldConfig, values: Snapshot) {
+  if (audience === "console") return missingRequired(config, values);
+  if (audience === "portal") return missingRequired({ description: config.description ?? {} }, values);
+  return {};
+}
 export type RequestPatch = Partial<Omit<RequestFields, "kind" | "templateId">> & { kind?: RequestFields["kind"] };
 
 const SETTABLE_KEYS: SettableField[] = [
@@ -177,11 +237,18 @@ async function loadNotifiable(tx: Tx, id: string) {
 export async function createRequest(
   input: RequestFields,
   actor: Actor,
-  options: { source?: "console" | "portal" | "email"; files?: StoredFile[]; answers?: { id: string; label: string; value: string }[] } = {},
+  options: {
+    source?: "console" | "portal" | "email";
+    files?: StoredFile[];
+    answers?: { id: string; label: string; value: string }[];
+    /** Overrides the audience derived from the actor and source (see audienceOf). */
+    audience?: Audience;
+  } = {},
 ) {
   const parsed = RequestFieldsSchema.safeParse(input);
   if (!parsed.success) throw new RequestError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
   const data = parsed.data;
+  const audience = audienceOf(actor, options.source, options.audience);
 
   try {
     return await db.$transaction(async (tx) => {
@@ -203,10 +270,18 @@ export async function createRequest(
       if (!requester || !requester.isActive) throw new RequestError("Choose an active requester.", { requesterId: ["Choose an active requester."] });
 
       // Template defaults fill anything the form left empty.
-      const f: Snapshot = { ...data };
+      const { customFields: customInput, ...fields } = data;
+      const f: Snapshot = { ...fields };
       for (const [k, v] of Object.entries(defaults)) if ((f[k] === undefined || f[k] === null || f[k] === "") && v) f[k] = v;
-      // Required-field rules apply to the technician form; portal and email requests cannot fill those fields.
-      const missing = !options.source || options.source === "console" ? missingRequired(parseFieldConfig(template?.fieldConfig), f) : {};
+      // Form rules run again here so the browser cannot skip them; then required fields. Those
+      // apply to the forms: email and automation cannot fill fields in.
+      const defs = await customFieldDefs(tx);
+      const form = await applyFormRules(tx, audience, data.kind, template?.id ?? null, parseFieldConfig(template?.fieldConfig), defs, f, customInput ?? {}, (k) => {
+        f[k] = (defaults[k] as string | undefined) ?? null;
+      });
+      const missing = requiredErrors(audience, form.config, f);
+      const custom = applyCustomValues(defs, form.custom, { audience, overrides: templateOverrides(form.config) });
+      Object.assign(missing, custom.errors);
       if (Object.keys(missing).length) throw new RequestError("Fill in the required fields.", missing);
       f.siteId ??= requester.siteId;
       f.departmentId ??= requester.departmentId;
@@ -285,6 +360,7 @@ export async function createRequest(
           itemId: (f.itemId as string) ?? null,
           emailsToNotify: (f.emailsToNotify as string[] | undefined) ?? [],
           resolution: data.resolution ?? null,
+          customFields: custom.values,
           slaId: sla?.id ?? null,
           ...(slaState ?? {}),
           resolvedAt: status.statusType === "COMPLETED" ? now : null,
@@ -350,7 +426,12 @@ export async function createRequest(
 // Update
 // ---------------------------------------------------------------------------
 
-export async function updateRequest(id: string, patch: RequestPatch, actor: Actor, options: { reason?: string; tx?: Tx } = {}) {
+export async function updateRequest(
+  id: string,
+  patch: RequestPatch,
+  actor: Actor,
+  options: { reason?: string; tx?: Tx; audience?: Audience; /** A full edit-form submission: run form rules and required checks. */ form?: boolean } = {},
+) {
   const run = async (tx: Tx) => {
     const now = new Date();
     const settings = await getSetting("requests", tx);
@@ -358,15 +439,43 @@ export async function updateRequest(id: string, patch: RequestPatch, actor: Acto
     const assignSettings = await getSetting("autoAssign", tx);
     const before = await tx.request.findUniqueOrThrow({
       where: { id },
-      include: { status: true, requester: { select: { email: true } }, tasks: { select: { status: true } } },
+      include: { status: true, requester: { select: { email: true } }, tasks: { select: { status: true } }, template: { select: { fieldConfig: true } } },
     });
     if (before.isDeleted) throw new RequestError("This request is in the trash.");
 
     const parsed = RequestFieldsSchema.partial().safeParse(patch);
     if (!parsed.success) throw new RequestError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
-    const changes: Snapshot = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
+    const { customFields: customInput, ...rest } = parsed.data;
+    const changes: Snapshot = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
 
     const next: Snapshot = { ...(before as unknown as Snapshot), ...changes };
+
+    // Custom fields change only when the caller sends them (the edit form always does).
+    // A full form submission also runs the form rules and the required-field checks.
+    const defs = customInput || options.form ? await customFieldDefs(tx) : [];
+    const beforeCustom = parseValues(before.customFields);
+    let afterCustom = beforeCustom;
+    const audience = options.audience ?? (actor.type === "system" ? "system" : "console");
+    let config = parseFieldConfig(before.template?.fieldConfig);
+    let customRaw = customInput;
+    if (options.form) {
+      const pre = { ...next };
+      const form = await applyFormRules(tx, audience, before.kind, before.templateId, config, defs, next, customInput ?? {}, (k) => {
+        delete changes[k];
+        next[k] = (before as unknown as Snapshot)[k];
+      });
+      // Fill-ins count as changes (so the SLA is matched again when they touch its fields).
+      for (const k of Object.keys(next)) if (next[k] !== pre[k] && next[k] !== (before as unknown as Snapshot)[k]) changes[k] = next[k];
+      config = form.config;
+      customRaw = form.custom;
+      const missing = requiredErrors(audience, config, next);
+      if (Object.keys(missing).length) throw new RequestError("Fill in the required fields.", missing);
+    }
+    if (customRaw) {
+      const custom = applyCustomValues(defs, customRaw, { audience, existing: beforeCustom, overrides: templateOverrides(config) });
+      if (Object.keys(custom.errors).length) throw new RequestError("Fill in the required fields.", custom.errors);
+      afterCustom = custom.values;
+    }
     if ("categoryId" in changes || "subCategoryId" in changes || "itemId" in changes) await checkCategoryChain(tx, next);
 
     // Priority matrix when impact / urgency change.
@@ -472,8 +581,12 @@ export async function updateRequest(id: string, patch: RequestPatch, actor: Acto
       lastActivityAt: now,
     };
 
-    const fieldChanges = await diffRequest(tx, before as unknown as Record<string, unknown>, data as Record<string, unknown>);
+    const fieldChanges = [
+      ...(await diffRequest(tx, before as unknown as Record<string, unknown>, data as Record<string, unknown>)),
+      ...diffCustomValues(defs, beforeCustom, afterCustom),
+    ];
     if (fieldChanges.length === 0) return loadNotifiable(tx, id);
+    if (customInput) data.customFields = afterCustom;
     await tx.request.update({ where: { id }, data });
     await recordHistory(tx, id, actor, "request.updated", {
       changes: fieldChanges,

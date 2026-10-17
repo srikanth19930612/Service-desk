@@ -96,7 +96,7 @@ export function Field({
   hint,
   children,
 }: {
-  label: string;
+  label: ReactNode;
   name: string;
   /** Element id when it differs from `name` (several forms on one page share field names). */
   id?: string;
@@ -145,7 +145,7 @@ export function Select({
   );
 }
 
-export function Checkbox({ label, ...props }: ComponentProps<"input"> & { label: string }) {
+export function Checkbox({ label, ...props }: ComponentProps<"input"> & { label: ReactNode }) {
   return (
     <label className="flex items-center gap-2 text-sm text-slate-700">
       <input type="checkbox" {...props} className="h-4 w-4 rounded border-slate-300" />

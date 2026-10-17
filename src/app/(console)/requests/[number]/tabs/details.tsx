@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { CustomFieldValues } from "@/components/custom-field-inputs";
 import { AnswerList } from "@/components/question-fields";
 import { TemplatePicker } from "@/components/template-picker";
 import { Card, Field, Select, Textarea } from "@/components/ui";
 import type { RequestOptions } from "@/lib/requests/options";
+import { parseValues } from "@/lib/requests/custom-fields";
 import type { FilledTemplate } from "@/lib/requests/response-templates";
 import { db } from "@/lib/db";
 import { searchSolutions, solutionRef } from "@/lib/solutions/service";
@@ -37,12 +39,13 @@ export async function DetailsTab({
   resolutionTemplates?: FilledTemplate[];
 }) {
   const completed = request.status.statusType === "COMPLETED";
-  const [found, linked] = await Promise.all([
+  const [found, linked, customDefs] = await Promise.all([
     solutionQuery ? searchSolutions({ q: solutionQuery, status: "APPROVED", limit: 5 }) : null,
     db.requestSolution.findMany({
       where: { requestId: request.id },
       include: { solution: { select: { number: true, title: true } } },
     }),
+    db.customField.findMany({ orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
   ]);
   return (
     <div className="space-y-6">
@@ -75,6 +78,13 @@ export async function DetailsTab({
           </div>
         ) : null}
       </Card>
+
+      {Object.keys(parseValues(request.customFields)).length ? (
+        <Card className="p-4">
+          <h2 className="mb-3 font-semibold">Additional fields</h2>
+          <CustomFieldValues defs={customDefs} values={parseValues(request.customFields)} />
+        </Card>
+      ) : null}
 
       {Array.isArray(request.answers) && request.answers.length ? (
         <Card className="p-4">

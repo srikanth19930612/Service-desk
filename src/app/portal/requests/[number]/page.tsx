@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, FieldError } from "@/components/action-form";
+import { CustomFieldValues } from "@/components/custom-field-inputs";
 import { AnswerList } from "@/components/question-fields";
 import { Badge, Card, Field, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { portalRequestWhere, portalStatus, PUBLIC_COMMENTS } from "@/lib/portal";
+import { parseValues } from "@/lib/requests/custom-fields";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -32,7 +34,12 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
     },
   });
   if (!request) notFound();
-  const [settings, portal] = await Promise.all([getSetting("requests"), getSetting("portal")]);
+  const [settings, portal, portalFields] = await Promise.all([
+    getSetting("requests"),
+    getSetting("portal"),
+    // Requesters only see the additional fields shown in the portal.
+    db.customField.findMany({ where: { showInPortal: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
+  ]);
   const ref = formatRef(request, settings);
   const completed = request.status.statusType === "COMPLETED";
 
@@ -84,6 +91,11 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         {Array.isArray(request.answers) && request.answers.length ? (
           <div className="mt-4 border-t border-slate-100 pt-4">
             <AnswerList answers={request.answers} />
+          </div>
+        ) : null}
+        {portalFields.some((d) => parseValues(request.customFields)[d.key] !== undefined) ? (
+          <div className="mt-4 border-t border-slate-100 pt-4">
+            <CustomFieldValues defs={portalFields} values={parseValues(request.customFields)} />
           </div>
         ) : null}
         {request.attachments.length ? (

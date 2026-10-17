@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loopReason, stripQuotedReply } from "./email-utils";
+import { loopReason, stripQuotedReply, splitQuoted } from "./email-utils";
 
 const own = ["servicedesk@svntech.com"];
 
@@ -29,5 +29,14 @@ describe("stripQuotedReply", () => {
 
   it("keeps messages without quotes", () => {
     expect(stripQuotedReply("Line one\nLine two")).toBe("Line one\nLine two");
+  });
+});
+
+describe("splitQuoted", () => {
+  it("separates fresh text from replies and forwards", () => {
+    expect(splitQuoted("New text\n\nOn Mon, Ann wrote:\n> old")).toEqual({ fresh: "New text\n", quoted: "On Mon, Ann wrote:\n> old" });
+    expect(splitQuoted("FYI\n---------- Forwarded message ---------\nFrom: x").quoted).toMatch(/^-+ Forwarded message/);
+    expect(splitQuoted("Begin forwarded message:\n@@Priority=High@@")).toEqual({ fresh: "", quoted: "Begin forwarded message:\n@@Priority=High@@" });
+    expect(splitQuoted("Just text")).toEqual({ fresh: "Just text", quoted: "" });
   });
 });

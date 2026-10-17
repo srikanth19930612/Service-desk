@@ -42,6 +42,7 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/lookups/closure-codes", label: "Closure codes" },
       { href: "/admin/lookups/task-types", label: "Task types" },
       { href: "/admin/lookups/worklog-types", label: "Worklog types" },
+      { href: "/admin/custom-fields", label: "Additional request fields" },
       { href: "/admin/request-settings", label: "Request settings" },
     ],
   },
@@ -87,6 +88,7 @@ export const ADMIN_SECTIONS: {
     links: [
       { href: "/admin/templates", label: "Request templates" },
       { href: "/admin/response-templates", label: "Reply and resolution templates" },
+      { href: "/admin/form-rules", label: "Form rules" },
       { href: "/admin/lookups/service-categories", label: "Service categories" },
     ],
   },

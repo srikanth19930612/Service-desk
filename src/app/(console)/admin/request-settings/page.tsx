@@ -51,6 +51,23 @@ export default async function RequestSettingsPage() {
           </div>
           <Checkbox name="createFromEmail" label="Create new requests from incoming email" defaultChecked={requests.createFromEmail} />
           <Checkbox name="acceptUnknownSenders" label="Accept email from unknown senders (a requester account is created without sign-in)" defaultChecked={requests.acceptUnknownSenders} />
+          <div className="rounded-md border border-slate-200 p-3">
+            <Checkbox name="emailCommands" label="Let technicians set fields by email (email commands)" defaultChecked={requests.emailCommands} />
+            <p className="mt-1 text-xs text-slate-500">
+              When the subject contains the marker, lines such as {requests.emailCommandDelimiter}Priority=High{requests.emailCommandDelimiter} set fields, with the sender&apos;s own
+              permissions. Only turn this on when your mailbox rejects mail that fails sender checks (SPF, DKIM, DMARC): a forged sender could otherwise change requests.
+            </p>
+            <div className="mt-2 grid gap-4 sm:grid-cols-2">
+              <Field label="Subject marker" name="emailCommandMarker">
+                <Input name="emailCommandMarker" defaultValue={requests.emailCommandMarker} maxLength={20} />
+                <FieldError name="emailCommandMarker" />
+              </Field>
+              <Field label="Command delimiter" name="emailCommandDelimiter">
+                <Input name="emailCommandDelimiter" defaultValue={requests.emailCommandDelimiter} maxLength={5} />
+                <FieldError name="emailCommandDelimiter" />
+              </Field>
+            </div>
+          </div>
         </ActionForm>
       </Card>
 

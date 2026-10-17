@@ -14,12 +14,13 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
   await requireAdmin("admin.templates");
   const { id } = await params;
   const isNew = id === "new";
-  const [template, options, serviceCategories, userGroupRows, peopleRows] = await Promise.all([
+  const [template, options, serviceCategories, userGroupRows, peopleRows, customFields] = await Promise.all([
     isNew ? null : db.requestTemplate.findUnique({ where: { id } }),
     loadRequestOptions(),
     db.serviceCategory.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     db.userGroup.findMany({ orderBy: { name: "asc" } }),
     db.user.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 1000 }),
+    db.customField.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
   ]);
   if (!isNew && !template) notFound();
   const userGroups = userGroupRows.map((g) => ({ value: g.id, label: g.name }));
@@ -166,6 +167,24 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
                   </td>
                 </tr>
               ))}
+              {customFields.map((f) => {
+                const key = `cf.${f.key}`;
+                return (
+                  <tr key={key}>
+                    <td className="px-3 py-2 font-medium">
+                      {f.label} <span className="text-xs font-normal text-slate-500">(additional field{f.required ? ", always mandatory" : ""})</span>
+                    </td>
+                    <td className="px-3 py-1 text-slate-400">—</td>
+                    <td className="px-3 py-1 text-center">
+                      <input type="checkbox" name={`hide_${key}`} defaultChecked={config[key]?.hidden} aria-label={`Hide ${f.label}`} />
+                    </td>
+                    <td className="px-3 py-1 text-center">
+                      <input type="checkbox" name={`req_${key}`} defaultChecked={config[key]?.required} aria-label={`${f.label} required`} />
+                      <FieldError name={`req_${key}`} />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

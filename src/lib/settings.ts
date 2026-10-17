@@ -26,6 +26,14 @@ export const SETTINGS = {
     acceptUnknownSenders: z.boolean().default(true),
     /** Turn incoming email into new requests (replies are always threaded). */
     createFromEmail: z.boolean().default(true),
+    /**
+     * Email commands: technicians set fields from email with `@@Field=Value@@` lines when the
+     * subject carries the marker. Off by default: email senders can be forged, so only turn it
+     * on when the mailbox rejects mail that fails sender checks (SPF / DKIM / DMARC).
+     */
+    emailCommands: z.boolean().default(false),
+    emailCommandMarker: z.string().trim().min(2).max(20).default("##"),
+    emailCommandDelimiter: z.string().trim().min(1).max(5).default("@@"),
   }),
   closure: z.object({
     requireResolution: z.boolean().default(true),

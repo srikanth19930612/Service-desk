@@ -14,13 +14,11 @@ export async function ApprovalsTab({
   requestId,
   userId,
   canEdit,
-  approvalStatus,
   timeZone,
 }: {
   requestId: string;
   userId: string;
   canEdit: boolean;
-  approvalStatus: string;
   timeZone?: string;
 }) {
   const [stages, approvers] = await Promise.all([
@@ -76,7 +74,7 @@ export async function ApprovalsTab({
         </Card>
       ))}
 
-      {canEdit && approvalStatus !== "PENDING" ? (
+      {canEdit && !stages.some((s) => s.isActive && s.status === "PENDING") ? (
         <Card className="p-4">
           <h2 className="mb-1 text-sm font-semibold">{stages.length ? "Request approval again" : "Request approval"}</h2>
           <p className="mb-3 text-xs text-slate-500">

@@ -1,4 +1,5 @@
 import { ActionForm, FieldError } from "@/components/action-form";
+import { AnswerList } from "@/components/question-fields";
 import { Card, Field, Select, Textarea } from "@/components/ui";
 import type { RequestOptions } from "@/lib/requests/options";
 import { resolveRequest } from "../actions";
@@ -56,6 +57,13 @@ export function DetailsTab({
           </div>
         ) : null}
       </Card>
+
+      {Array.isArray(request.answers) && request.answers.length ? (
+        <Card className="p-4">
+          <h2 className="mb-3 font-semibold">Requester answers</h2>
+          <AnswerList answers={request.answers} />
+        </Card>
+      ) : null}
 
       <Card className="p-4">
         <h2 className="mb-3 font-semibold">Resolution</h2>

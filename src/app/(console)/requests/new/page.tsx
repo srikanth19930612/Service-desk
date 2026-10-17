@@ -4,6 +4,8 @@ import { ActionForm } from "@/components/action-form";
 import { PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { QuestionFields } from "@/components/question-fields";
+import { parseQuestions } from "@/lib/requests/catalog";
 import { parseDefaults, parseFieldConfig } from "@/lib/requests/form-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { createRequestAction } from "../form-actions";
@@ -51,6 +53,7 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
           requester={null}
           showAttachments
         />
+        <QuestionFields questions={parseQuestions(template?.questions)} />
       </ActionForm>
     </div>
   );

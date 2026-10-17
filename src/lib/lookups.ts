@@ -94,6 +94,46 @@ export const LOOKUPS: Record<string, LookupConfig> = {
   "worklog-types": helpdeskList("Worklog types", "worklog type", "Kinds of time logged on requests.", db.worklogType),
 };
 
+LOOKUPS["service-categories"] = {
+  title: "Service categories",
+  singular: "service category",
+  description: "Groups of service request templates shown in the portal catalog.",
+  area: "admin.templates",
+  fields: [
+    ...nameDesc,
+    sortOrder,
+    { name: "isActive", label: "Active", type: "checkbox" },
+  ],
+  columns: ["name", "description", "isActive"],
+  delegate: d(db.serviceCategory),
+  orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+};
+
+LOOKUPS["survey-questions"] = {
+  title: "Survey questions",
+  singular: "survey question",
+  description: "Questions in the satisfaction survey emailed when a request is completed.",
+  area: "admin.portal",
+  fields: [
+    { name: "text", label: "Question", type: "text", required: true },
+    {
+      name: "type",
+      label: "Answer type",
+      type: "select",
+      options: [
+        { value: "RATING", label: "Rating 1 to 5" },
+        { value: "YES_NO", label: "Yes / No" },
+        { value: "TEXT", label: "Free text" },
+      ],
+    },
+    sortOrder,
+    { name: "isActive", label: "Active", type: "checkbox" },
+  ],
+  columns: ["text", "type", "isActive"],
+  delegate: d(db.surveyQuestion),
+  orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+};
+
 /** Lookups whose rows have a systemKey that code depends on: those rows cannot be deleted. */
 export const PROTECTED_LOOKUPS = new Set(["statuses", "modes"]);
 

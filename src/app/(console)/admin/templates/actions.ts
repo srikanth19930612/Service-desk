@@ -7,6 +7,7 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, formToObject, type FormState } from "@/lib/form";
+import { ApprovalConfigSchema, QuestionsSchema, TaskTemplatesSchema } from "@/lib/requests/catalog";
 import { TEMPLATE_FIELDS, type FieldConfig } from "@/lib/requests/form-fields";
 
 const TemplateSchema = z.object({
@@ -31,6 +32,42 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
   });
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors as Record<string, string[]> };
 
+  // Service catalog parts (posted as JSON by the client editors).
+  const json = (key: string) => {
+    try {
+      return JSON.parse(String(raw[key] ?? "[]"));
+    } catch {
+      return undefined;
+    }
+  };
+  const list = (key: string) => {
+    const v = raw[key];
+    return (Array.isArray(v) ? v : v ? [v] : []).map(String).filter(Boolean);
+  };
+  const questions = QuestionsSchema.safeParse(json("questions"));
+  const approvalConfig = ApprovalConfigSchema.safeParse(json("approvalConfig"));
+  const taskTemplates = TaskTemplatesSchema.safeParse(json("taskTemplates"));
+  const catalogErrors: Record<string, string[]> = {};
+  if (!questions.success) catalogErrors.questions = ["Every question needs a label; choice questions need choices."];
+  if (!approvalConfig.success) catalogErrors.approvalConfig = ["Every approval stage needs at least one approver."];
+  if (!taskTemplates.success) catalogErrors.taskTemplates = ["Every task needs a title."];
+  if (questions.success && questions.data.some((q) => (q.type === "SELECT" || q.type === "MULTI") && !q.options?.length)) {
+    catalogErrors.questions = ["Choice questions need at least one choice."];
+  }
+  const costRaw = String(raw.cost ?? "").trim();
+  const cost = costRaw ? Number(costRaw) : null;
+  if (cost !== null && (!Number.isFinite(cost) || cost < 0)) catalogErrors.cost = ["Enter a positive amount."];
+  if (Object.keys(catalogErrors).length) return { error: "Check the service catalog section.", fieldErrors: catalogErrors };
+  const catalog = {
+    serviceCategoryId: String(raw.serviceCategoryId ?? "") || null,
+    questions: questions.data!,
+    approvalConfig: approvalConfig.data!,
+    taskTemplates: taskTemplates.data!,
+    visibility: { userGroupIds: list("visUserGroups"), siteIds: list("visSites"), departmentIds: list("visDepartments") },
+    cost,
+    costNote: String(raw.costNote ?? "").trim() || null,
+  };
+
   const defaults: Record<string, string> = {};
   const fieldConfig: FieldConfig = {};
   for (const f of TEMPLATE_FIELDS) {
@@ -53,7 +90,7 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
   try {
     const t = await db.$transaction(async (tx) => {
       if (parsed.data.isDefault) await tx.requestTemplate.updateMany({ where: { kind: parsed.data.kind }, data: { isDefault: false } });
-      const data = { ...parsed.data, defaults, fieldConfig };
+      const data = { ...parsed.data, defaults, fieldConfig, ...catalog };
       return id ? tx.requestTemplate.update({ where: { id }, data }) : tx.requestTemplate.create({ data });
     });
     await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "RequestTemplate", entityId: t.id, changes: { ...parsed.data, defaults, fieldConfig } });

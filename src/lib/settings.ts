@@ -42,6 +42,28 @@ export const SETTINGS = {
     approvedStatus: statusKey.nullable().default("open"),
     rejectedStatus: statusKey.nullable().default("closed"),
   }),
+  portal: z.object({
+    /** Requesters may close their own resolved requests. */
+    allowClose: z.boolean().default(true),
+    /** Requesters may cancel open requests. */
+    allowCancel: z.boolean().default(true),
+    /** Requesters see approval progress on their requests. */
+    showApprovals: z.boolean().default(true),
+    /** Requesters may raise requests for colleagues in their department. */
+    allowOnBehalf: z.boolean().default(false),
+    /** Show service costs in the catalog. */
+    showCosts: z.boolean().default(false),
+    welcomeText: z.string().max(500).default("How can we help you today?"),
+  }),
+  survey: z.object({
+    enabled: z.boolean().default(false),
+    /** Send after every Nth completed request (1 = every request). */
+    everyNth: z.number().int().min(1).max(100).default(1),
+    /** Days the survey link stays valid. */
+    validDays: z.number().int().min(1).max(90).default(14),
+    intro: z.string().max(1000).default("Please tell us how we did with your request. It takes under a minute."),
+    thanks: z.string().max(1000).default("Thank you for your feedback."),
+  }),
   autoAssign: z.object({
     enabled: z.boolean().default(false),
     appliesTo: z.enum(["INCIDENT", "BOTH"]).default("BOTH"),

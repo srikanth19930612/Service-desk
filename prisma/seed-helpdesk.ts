@@ -176,4 +176,108 @@ export async function seedHelpdesk(db: PrismaClient) {
       create: { event: n.event, subject: n.subject, body: n.body },
     });
   }
+
+  await seedCatalog(db);
+}
+
+/** Starter service catalog and survey questions. Existing rows are left alone. */
+async function seedCatalog(db: PrismaClient) {
+  const categories = [
+    { name: "Hardware and equipment", description: "Laptops, monitors, phones and accessories" },
+    { name: "Access and accounts", description: "Accounts for new starters and access to systems" },
+    { name: "Software", description: "Installing and licensing applications" },
+  ];
+  const ids: Record<string, string> = {};
+  for (const [i, c] of categories.entries()) {
+    const row = await db.serviceCategory.upsert({ where: { name: c.name }, update: {}, create: { ...c, sortOrder: i } });
+    ids[c.name] = row.id;
+  }
+  const medium = await db.priority.findUnique({ where: { name: "Medium" } });
+  const defaults = medium ? { priorityId: medium.id } : {};
+
+  const templates = [
+    {
+      name: "New laptop",
+      description: "Request a laptop for yourself or a new team member",
+      category: "Hardware and equipment",
+      questions: [
+        { id: "model", label: "Which kind of laptop?", type: "SELECT", required: true, options: ["Standard", "Developer", "Designer"] },
+        { id: "needed", label: "Needed by", type: "DATE", required: true },
+        { id: "extras", label: "Accessories", type: "MULTI", required: false, options: ["Monitor", "Keyboard", "Mouse", "Headset", "Docking station"] },
+      ],
+      approvalConfig: [{ approvers: [{ type: "manager" }] }],
+      taskTemplates: [
+        { title: "Order the laptop", trigger: "approval" },
+        { title: "Install standard image and software", trigger: "approval" },
+        { title: "Hand over and collect signature", trigger: "approval" },
+      ],
+    },
+    {
+      name: "Access to an application",
+      description: "Get access to a business system you do not have yet",
+      category: "Access and accounts",
+      questions: [
+        { id: "app", label: "Application", type: "TEXT", required: true },
+        { id: "level", label: "Access needed", type: "SELECT", required: true, options: ["Read only", "Edit", "Administrator"] },
+        { id: "why", label: "Why do you need it?", type: "PARAGRAPH", required: true },
+      ],
+      approvalConfig: [{ approvers: [{ type: "manager" }] }],
+      taskTemplates: [{ title: "Grant access and confirm with the requester", trigger: "approval" }],
+    },
+    {
+      name: "New starter accounts",
+      description: "Accounts, email and equipment for someone joining the company",
+      category: "Access and accounts",
+      questions: [
+        { id: "name", label: "New starter full name", type: "TEXT", required: true },
+        { id: "start", label: "Start date", type: "DATE", required: true },
+        { id: "title", label: "Job title", type: "TEXT", required: true },
+        { id: "laptop", label: "Needs a laptop?", type: "YES_NO", required: true },
+      ],
+      approvalConfig: [],
+      taskTemplates: [
+        { title: "Create directory account and mailbox", trigger: "create" },
+        { title: "Add to department groups and shared drives", trigger: "create" },
+        { title: "Prepare equipment", trigger: "create" },
+      ],
+    },
+    {
+      name: "Install software",
+      description: "Install an application on your computer",
+      category: "Software",
+      questions: [
+        { id: "software", label: "Software name and version", type: "TEXT", required: true },
+        { id: "licence", label: "Do you already have a licence?", type: "YES_NO", required: true },
+      ],
+      approvalConfig: [],
+      taskTemplates: [],
+    },
+  ];
+  for (const t of templates) {
+    await db.requestTemplate.upsert({
+      where: { name: t.name },
+      update: {},
+      create: {
+        name: t.name,
+        description: t.description,
+        kind: "SERVICE_REQUEST",
+        showToRequester: true,
+        serviceCategoryId: ids[t.category],
+        defaults: { ...defaults, subject: t.name },
+        questions: t.questions,
+        approvalConfig: t.approvalConfig,
+        taskTemplates: t.taskTemplates,
+      },
+    });
+  }
+
+  if ((await db.surveyQuestion.count()) === 0) {
+    await db.surveyQuestion.createMany({
+      data: [
+        { text: "How satisfied are you with how your request was handled?", type: "RATING", sortOrder: 0 },
+        { text: "How satisfied are you with how quickly it was resolved?", type: "RATING", sortOrder: 1 },
+        { text: "Was the problem fully solved?", type: "YES_NO", sortOrder: 2 },
+      ],
+    });
+  }
 }

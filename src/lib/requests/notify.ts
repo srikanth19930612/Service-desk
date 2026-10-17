@@ -35,8 +35,7 @@ export function placeholderValues(
     "request.priority": request.priority?.name ?? "Not set",
     "request.dueBy": request.resolutionDueAt ? formatDateTime(request.resolutionDueAt, request.site?.timeZone) : "Not set",
     "request.link": `${appUrl()}/requests/${request.number}`,
-    // The requester portal request page arrives with Stage 2; until then requesters reply by email.
-    "request.portalLink": "",
+    "request.portalLink": `${appUrl()}/portal/requests/${request.number}`,
     "approvals.link": `${appUrl()}/approvals`,
     "request.resolution": request.resolution ?? "",
     "requester.name": request.requester.name,

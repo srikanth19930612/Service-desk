@@ -2,11 +2,14 @@ import os from "node:os";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = Number(process.env.E2E_PORT || 3100);
+// Browser tests run against a production build on its own port: no dev-server live reload,
+// and the same code path users get. Set E2E_DEV=1 to test against `next dev` instead.
+const DEV = process.env.E2E_DEV === "1";
+const PORT = Number(process.env.E2E_PORT || (DEV ? 3100 : 3200));
 
 export default defineConfig({
   testDir: "./e2e",
-  // Keep results outside the project: files written inside it trigger dev-server reloads mid-test.
+  // Keep results outside the project folder.
   outputDir: path.join(os.tmpdir(), "servicedesk-e2e-results"),
   fullyParallel: false,
   workers: 1,
@@ -21,9 +24,11 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: `npm run dev -- --port ${PORT}`,
+    command: DEV ? `npm run dev -- --port ${PORT}` : `npm run build && npx next start --port ${PORT}`,
     url: `http://localhost:${PORT}/api/health`,
-    reuseExistingServer: true,
-    timeout: 120_000,
+    reuseExistingServer: DEV,
+    timeout: 300_000,
+    // next start serves over plain HTTP locally; keep the session cookie usable.
+    env: { APP_URL: `http://localhost:${PORT}` },
   },
 });

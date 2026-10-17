@@ -17,19 +17,19 @@ function coerce(key: SettingKey, raw: Record<string, unknown>) {
     const sample = def.success ? def.data : undefined;
     if (typeof sample === "boolean") out[field] = v === "on";
     else if (typeof sample === "number") out[field] = v === undefined || v === "" ? undefined : Number(v);
-    else if (v === "") out[field] = null;
+    else if (v === "") out[field] = schema.safeParse(null).success ? null : "";
     else if (v !== undefined) out[field] = v;
   }
   return out;
 }
 
-export async function saveSettingsForm(key: "requests" | "closure" | "approvals", _: FormState, formData: FormData): Promise<FormState> {
-  const admin = await requireAdmin("admin.helpdesk");
+export async function saveSettingsForm(key: "requests" | "closure" | "approvals" | "portal" | "survey", _: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin(key === "portal" || key === "survey" ? "admin.portal" : "admin.helpdesk");
   const schema = SETTINGS[key] as z.ZodType;
   const parsed = schema.safeParse(coerce(key, formToObject(formData)));
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors as Record<string, string[]> };
   await saveSetting(key, parsed.data as never);
   await audit({ actorId: admin.id, action: "update", entityType: `Setting.${key}`, changes: parsed.data as object });
-  revalidatePath("/admin/request-settings");
+  revalidatePath(key === "portal" || key === "survey" ? "/admin/portal-settings" : "/admin/request-settings");
   return { ok: true, message: "Settings saved." };
 }

@@ -70,7 +70,27 @@ Built and tested (unit, integration and browser tests):
 Not yet built in Stage 1: form rules (conditional show/hide), reply / resolution templates,
 custom (additional) fields, email commands, details-page layout customisation.
 
-## Stage 2 — Self-service portal & service catalog
+## Stage 2 — Self-service portal & service catalog (built; see status below)
+
+### Stage 2 status
+Built and tested (unit, integration and browser tests):
+- Requester portal: home (welcome, search, announcements, catalog tiles, recent requests),
+  catalog with search and categories, request forms with template questions and attachments,
+  "my requests" (open / closed), request page (public conversation only, replies with files,
+  approval progress, confirm-the-fix to close, cancel with reason), announcements.
+- Service catalog admin: service categories; template editor section for category, cost,
+  questions (7 answer types), up to three approval stages (manager, department head, named
+  people), automatic tasks (on submission / on approval) and visibility (user groups, sites,
+  departments).
+- Approvals start automatically for catalog requests; approval tasks are added on approval.
+- Satisfaction survey: settings (every Nth request, link validity, texts), questions,
+  public one-time survey link emailed on resolve / close, results page (response rate,
+  average score, answers and comments).
+- Portal settings: close, cancel, show approvals, raise on behalf of colleagues, show costs.
+Not yet built in Stage 2: form rules, reply / resolution templates, knowledge-base search in
+the portal (arrives with Stage 3), requester view of department requests.
+
+## Stage 2 plan (original)
 - Requester portal: raise request from catalog, my requests, approvals, reply / close /
   cancel, KB search, announcements, profile; portal permission settings.
 - Service categories, service request templates with resources (questions), multi-stage

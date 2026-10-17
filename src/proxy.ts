@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 // Optimistic check only: real session validation happens in getCurrentUser().
-const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password"];
+const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/survey"];
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

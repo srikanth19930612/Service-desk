@@ -48,7 +48,20 @@ export const ADMIN_SECTIONS: {
   {
     title: "Templates",
     module: "admin.templates",
-    links: [{ href: "/admin/templates", label: "Request templates" }],
+    links: [
+      { href: "/admin/templates", label: "Request templates" },
+      { href: "/admin/lookups/service-categories", label: "Service categories" },
+    ],
+  },
+  {
+    title: "Self-service portal",
+    module: "admin.portal",
+    links: [
+      { href: "/admin/portal-settings", label: "Portal and survey settings" },
+      { href: "/admin/announcements", label: "Announcements" },
+      { href: "/admin/lookups/survey-questions", label: "Survey questions" },
+      { href: "/admin/survey-results", label: "Survey results" },
+    ],
   },
   {
     title: "Automation",

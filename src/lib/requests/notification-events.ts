@@ -9,7 +9,8 @@ export const PLACEHOLDERS: Record<string, string> = {
   "request.priority": "Priority",
   "request.dueBy": "Resolution due date",
   "request.link": "Link to the request (technician console)",
-  "request.portalLink": "Link to the request for the requester (empty until the self-service portal ships)",
+  "request.portalLink": "Link to the request in the self-service portal",
+  "survey.link": "Link to the satisfaction survey (survey email only)",
   "approvals.link": "Link to the approver's pending approvals page",
   "request.resolution": "Resolution text",
   "requester.name": "Requester name",
@@ -93,6 +94,13 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Requester",
     subject: "[{{request.ref}}] Closed: {{request.subject}}",
     body: "Hello {{requester.name}},\n\nYour request {{request.ref}} is now closed. Thank you for contacting the service desk.",
+  },
+  {
+    event: "survey.requester",
+    label: "Satisfaction survey",
+    audience: "Requester",
+    subject: "[{{request.ref}}] How did we do?",
+    body: "Hello {{requester.name}},\n\nYour request {{request.ref}} ({{request.subject}}) is complete. We would value a minute of your time to tell us how it went:\n\n{{survey.link}}\n\nThank you.",
   },
   {
     event: "sla.response.escalation",

@@ -22,7 +22,7 @@ describe("requestWhereFor", () => {
   it("limits GROUP scope to the user's groups plus their own requests", () => {
     expect(requestWhereFor(user("GROUP"), "view")).toEqual({
       isDeleted: false,
-      OR: [{ requesterId: "u1" }, { technicianId: "u1" }, { groupId: { in: ["g1"] } }],
+      OR: [{ requesterId: "u1" }, { createdById: "u1" }, { technicianId: "u1" }, { groupId: { in: ["g1"] } }],
     });
   });
 
@@ -33,7 +33,7 @@ describe("requestWhereFor", () => {
   it("limits OWN scope to raised or assigned requests", () => {
     expect(requestWhereFor(user("OWN"), "view")).toEqual({
       isDeleted: false,
-      OR: [{ requesterId: "u1" }, { technicianId: "u1" }],
+      OR: [{ requesterId: "u1" }, { createdById: "u1" }, { technicianId: "u1" }],
     });
   });
 

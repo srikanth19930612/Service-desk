@@ -11,6 +11,9 @@ const nextConfig: NextConfig = {
   experimental: {
     // Request forms carry attachments (max 10 MB per file, 25 MB per submission).
     serverActions: { bodySizeLimit: "26mb" },
+    // The dev MCP endpoint writes every request to .next/dev/logs; on this machine the file
+    // watcher reacts to that file and reloads open pages in a loop. We do not use it.
+    mcpServer: false,
   },
   // Attachments are read from a runtime-configured folder; never trace uploads into the build.
   outputFileTracingExcludes: { "*": ["./storage/**"] },

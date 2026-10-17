@@ -1,0 +1,46 @@
+import Link from "next/link";
+import { UserMenu } from "@/components/user-menu";
+import { requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+
+export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
+  const user = await requireUser();
+  const pendingApprovals = await db.approval.count({
+    where: { approverId: user.id, status: "PENDING", stage: { isActive: true, request: { isDeleted: false } } },
+  });
+  const nav = [
+    { href: "/portal", label: "Home" },
+    { href: "/portal/catalog", label: "Raise a request" },
+    { href: "/portal/requests", label: "My requests" },
+    { href: "/portal/announcements", label: "Announcements" },
+  ];
+  return (
+    <div className="flex min-h-screen flex-col">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex min-h-14 max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2">
+          <Link href="/portal" className="font-semibold text-indigo-700">
+            SVNT Help Center
+          </Link>
+          <nav className="flex flex-1 flex-wrap gap-1 text-sm" aria-label="Portal">
+            {nav.map((n) => (
+              <Link key={n.href} href={n.href} className="rounded-md px-3 py-1.5 hover:bg-slate-100">
+                {n.label}
+              </Link>
+            ))}
+            <Link href="/approvals" className="rounded-md px-3 py-1.5 hover:bg-slate-100">
+              Approvals
+              {pendingApprovals ? <span className="ml-1 rounded-full bg-amber-100 px-1.5 text-xs text-amber-800">{pendingApprovals}</span> : null}
+            </Link>
+            {user.userType === "TECHNICIAN" ? (
+              <Link href="/" className="rounded-md px-3 py-1.5 text-slate-500 hover:bg-slate-100">
+                Technician console
+              </Link>
+            ) : null}
+          </nav>
+          <UserMenu name={user.name} email={user.email} />
+        </div>
+      </header>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
+    </div>
+  );
+}

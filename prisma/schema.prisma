@@ -156,6 +156,7 @@ model User {
   approvals          Approval[]          @relation("Approver")
   unavailability     TechnicianUnavailability[] @relation("Unavailability")
   defaultForCategories Category[]        @relation("CategoryDefaultTechnician")
+  announcements      Announcement[]      @relation("AnnouncementAuthor")
   lastLoginAt        DateTime?
   failedLoginCount   Int                 @default(0)
   lockedUntil        DateTime?
@@ -590,6 +591,20 @@ model RequestTemplate {
   defaults        Json        @default("{}")
   /// Per-field settings: { [field]: { hidden?: boolean, required?: boolean } }
   fieldConfig     Json        @default("{}")
+  /// Service catalog category (service request templates).
+  serviceCategoryId String?
+  serviceCategory   ServiceCategory? @relation(fields: [serviceCategoryId], references: [id], onDelete: SetNull)
+  /// Questions shown to the requester: [{ id, label, type, required, options? }]
+  questions       Json        @default("[]")
+  /// Approval stages started on creation: [{ approvers: [{ type: "manager" | "department_head" | "user", userId? }] }]
+  approvalConfig  Json        @default("[]")
+  /// Tasks created automatically: [{ title, description?, groupId?, ownerId?, trigger: "create" | "approval" }]
+  taskTemplates   Json        @default("[]")
+  /// Who may use the template in the portal: { userGroupIds?, siteIds?, departmentIds? }. Empty = everyone.
+  visibility      Json        @default("{}")
+  /// Cost of the service shown in the catalog (optional).
+  cost            Decimal?    @db.Decimal(12, 2)
+  costNote        String?
   requests        Request[]
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
@@ -664,6 +679,9 @@ model Request {
   resolutionEscalationLevel Int      @default(0)
 
   approvalStatus    ApprovalStatus   @default(NOT_CONFIGURED)
+  /// Requester answers to template questions: [{ id, label, value }]
+  answers           Json?
+  survey            SurveyResponse?
 
   resolvedAt        DateTime?
   closedAt          DateTime?
@@ -944,4 +962,66 @@ model TechnicianUnavailability {
   createdAt DateTime @default(now())
 
   @@index([userId, startsAt, endsAt])
+}
+
+// ===========================================================================
+// Stage 2 — Service catalog, announcements, survey
+// ===========================================================================
+
+model ServiceCategory {
+  id          String            @id @default(cuid())
+  name        String            @unique
+  description String?
+  /// Icon key from the portal icon set.
+  icon        String            @default("box")
+  isActive    Boolean           @default(true)
+  sortOrder   Int               @default(0)
+  templates   RequestTemplate[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+}
+
+model Announcement {
+  id               String    @id @default(cuid())
+  title            String
+  body             String
+  /// Shown on the requester portal as well as the technician console.
+  showToRequesters Boolean   @default(true)
+  startsAt         DateTime  @default(now())
+  endsAt           DateTime?
+  createdById      String?
+  createdBy        User?     @relation("AnnouncementAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([startsAt, endsAt])
+}
+
+model SurveyQuestion {
+  id        String   @id @default(cuid())
+  text      String
+  /// RATING (1-5) | YES_NO | TEXT
+  type      String   @default("RATING")
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// One survey per request. The emailed link carries a random token; only its hash is stored.
+model SurveyResponse {
+  id          String    @id @default(cuid())
+  requestId   String    @unique
+  request     Request   @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique
+  sentAt      DateTime  @default(now())
+  expiresAt   DateTime
+  respondedAt DateTime?
+  /// [{ questionId, text, type, value }]
+  answers     Json?
+  /// Average of the rating answers (1-5), for reporting.
+  score       Float?
+  comment     String?
+
+  @@index([respondedAt])
 }

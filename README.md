@@ -33,7 +33,7 @@ overwrites an existing admin's password.
 | `npm run worker` | Background worker: email outbox, inbound mail, SLA checks, auto-close |
 | `npm test` | Unit tests (no database) |
 | `npm run test:int` | Integration tests against the dev database |
-| `npm run test:e2e` | Browser tests (Playwright; creates and removes throwaway users) |
+| `npm run test:e2e` | Browser tests against a production build on port 3200 (Playwright; creates and removes throwaway users). `E2E_DEV=1` targets `next dev` instead |
 
 ## Email
 - Outgoing: set `SMTP_*` in `.env`. Without `SMTP_HOST` the worker logs emails instead of sending them.
@@ -59,3 +59,7 @@ overwrites an existing admin's password.
   of the token is stored. Sessions end after 12 h of inactivity and at most 7 days after
   sign-in.
 - Every sign-in and failed attempt is written to the audit log.
+
+## Testing safety
+`npm run test:int` and `npm run test:e2e` create and delete records in whatever database
+`DATABASE_URL` points at. Run them only against a development database, never production.

@@ -9,5 +9,6 @@ export default async function globalSetup() {
   process.env.E2E_REQUESTER_PASSWORD = pw();
   process.env.E2E_TECH_PASSWORD = pw();
   process.env.E2E_EDITOR_PASSWORD = pw();
+  process.env.E2E_OTHER_PASSWORD = pw();
   execFileSync("npx", ["tsx", "e2e/db-tasks.ts", "setup"], { stdio: "inherit", env: process.env, shell: true });
 }

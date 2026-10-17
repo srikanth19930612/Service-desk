@@ -8,6 +8,7 @@ import { formToObject, type FormState } from "@/lib/form";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { createRequest, RequestError, updateRequest, type Actor, type RequestFields } from "@/lib/requests/service";
+import { parseQuestions, readAnswers } from "@/lib/requests/catalog";
 import { saveFiles, validateFiles } from "@/lib/storage";
 
 const ID_FIELDS = [
@@ -43,12 +44,15 @@ export async function createRequestAction(templateId: string | null, kind: "INCI
   const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   const fileError = validateFiles(files);
   if (fileError) return { fieldErrors: { files: [fileError] } };
+  const template = templateId ? await db.requestTemplate.findUnique({ where: { id: templateId } }) : null;
+  const { answers, errors: answerErrors } = readAnswers(parseQuestions(template?.questions), formData);
+  if (Object.keys(answerErrors).length) return { error: "Answer the required questions.", fieldErrors: answerErrors };
 
   const actor: Actor = { id: user.id, name: user.name, type: "user" };
   let number: number;
   try {
     const stored = files.length ? await saveFiles(files) : [];
-    const created = await createRequest({ ...(fields as RequestFields), kind, templateId }, actor, { source: "console", files: stored });
+    const created = await createRequest({ ...(fields as RequestFields), kind, templateId }, actor, { source: "console", files: stored, answers });
     number = created.number;
   } catch (err) {
     return errorState(err);

@@ -4,6 +4,8 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { ApprovalsEditor, QuestionsEditor, TaskTemplatesEditor } from "@/components/catalog-editors";
+import { parseApprovalConfig, parseQuestions, parseTaskTemplates, parseVisibility } from "@/lib/requests/catalog";
 import { parseDefaults, parseFieldConfig, TEMPLATE_FIELDS } from "@/lib/requests/form-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { deleteTemplate, saveTemplate } from "../actions";
@@ -12,8 +14,17 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
   await requireAdmin("admin.templates");
   const { id } = await params;
   const isNew = id === "new";
-  const [template, options] = await Promise.all([isNew ? null : db.requestTemplate.findUnique({ where: { id } }), loadRequestOptions()]);
+  const [template, options, serviceCategories, userGroupRows, peopleRows] = await Promise.all([
+    isNew ? null : db.requestTemplate.findUnique({ where: { id } }),
+    loadRequestOptions(),
+    db.serviceCategory.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    db.userGroup.findMany({ orderBy: { name: "asc" } }),
+    db.user.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 1000 }),
+  ]);
   if (!isNew && !template) notFound();
+  const userGroups = userGroupRows.map((g) => ({ value: g.id, label: g.name }));
+  const people = peopleRows.map((p) => ({ value: p.id, label: `${p.name} (${p.email})` }));
+  const visibility = parseVisibility(template?.visibility);
   const defaults = parseDefaults(template?.defaults);
   const config = parseFieldConfig(template?.fieldConfig);
   const optionsFor = (source: string | null) => (source ? ((options as unknown as Record<string, { value: string; label: string }[]>)[source] ?? []) : []);
@@ -55,6 +66,66 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
           <Checkbox name="showToRequester" label="Requesters can use it in the portal" defaultChecked={template?.showToRequester ?? true} />
           <Checkbox name="isActive" label="Active" defaultChecked={template?.isActive ?? true} />
         </div>
+
+        <section className="space-y-5 rounded-lg border border-slate-200 p-4">
+          <h2 className="font-semibold">Service catalog</h2>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Service category" name="serviceCategoryId" hint="Where it appears in the portal catalog.">
+              <Select
+                name="serviceCategoryId"
+                options={serviceCategories.map((c) => ({ value: c.id, label: c.name }))}
+                placeholder="— None —"
+                defaultValue={template?.serviceCategoryId ?? ""}
+              />
+            </Field>
+            <Field label="Cost (optional)" name="cost">
+              <Input name="cost" type="number" min={0} step="0.01" defaultValue={template?.cost ? String(template.cost) : ""} />
+              <FieldError name="cost" />
+            </Field>
+            <Field label="Cost note" name="costNote">
+              <Input name="costNote" defaultValue={template?.costNote ?? ""} placeholder="e.g. charged to your department" />
+            </Field>
+          </div>
+          <div>
+            <h3 className="mb-2 text-sm font-medium">Questions for the requester</h3>
+            <QuestionsEditor initial={parseQuestions(template?.questions)} />
+            <FieldError name="questions" />
+          </div>
+          <div>
+            <h3 className="mb-2 text-sm font-medium">Approvals (started automatically when the request is submitted)</h3>
+            <ApprovalsEditor initial={parseApprovalConfig(template?.approvalConfig)} people={people} />
+            <FieldError name="approvalConfig" />
+          </div>
+          <div>
+            <h3 className="mb-2 text-sm font-medium">Tasks created automatically</h3>
+            <TaskTemplatesEditor initial={parseTaskTemplates(template?.taskTemplates)} groups={options.group} technicians={options.technician} />
+            <FieldError name="taskTemplates" />
+          </div>
+          <div>
+            <h3 className="mb-1 text-sm font-medium">Who can use it in the portal</h3>
+            <p className="mb-2 text-xs text-slate-500">Leave all empty for everyone. Otherwise, anyone matching any selection can use it.</p>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {(
+                [
+                  ["visUserGroups", "User groups", userGroups, visibility.userGroupIds],
+                  ["visSites", "Sites", options.site, visibility.siteIds],
+                  ["visDepartments", "Departments", options.department, visibility.departmentIds],
+                ] as const
+              ).map(([name, label, opts, selected]) => (
+                <label key={name} className="block text-sm">
+                  <span className="text-slate-700">{label}</span>
+                  <select name={name} multiple defaultValue={[...selected]} className="mt-1 block h-28 w-full rounded-md border border-slate-300 px-2 py-1">
+                    {opts.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+          </div>
+        </section>
 
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="min-w-full text-sm">

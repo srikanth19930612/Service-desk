@@ -128,7 +128,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           ) : tab === "worklogs" ? (
             <WorklogsTab requestId={request.id} userId={user.id} options={options} canEdit={canEdit} timeZone={tz} />
           ) : tab === "approvals" ? (
-            <ApprovalsTab requestId={request.id} userId={user.id} canEdit={canEdit} approvalStatus={request.approvalStatus} timeZone={tz} />
+            <ApprovalsTab requestId={request.id} userId={user.id} canEdit={canEdit} timeZone={tz} />
           ) : tab === "history" ? (
             <HistoryTab requestId={request.id} timeZone={tz} />
           ) : (

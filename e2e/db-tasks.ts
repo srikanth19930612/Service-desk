@@ -4,7 +4,7 @@ import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
-import { E2E_ADMIN_EMAIL, E2E_DOMAIN, E2E_EDITOR_EMAIL, E2E_REQUESTER_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
+import { E2E_ADMIN_EMAIL, E2E_DOMAIN, E2E_EDITOR_EMAIL, E2E_OTHER_EMAIL, E2E_REQUESTER_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 
@@ -17,9 +17,11 @@ async function cleanup() {
   await db.emailMessage.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
   await db.request.deleteMany({ where: { id: { in: reqIds } } });
   await db.businessRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.announcement.deleteMany({ where: { title: { startsWith: "E2E " } } });
   await db.sla.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.technicianGroup.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.site.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.department.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.user.deleteMany({ where: { id: { in: ids } } });
   await db.role.deleteMany({ where: { name: { startsWith: "E2E " } } });
 }
@@ -85,6 +87,20 @@ async function setup() {
       userType: "TECHNICIAN",
       passwordHash: await bcrypt.hash(process.env.E2E_EDITOR_PASSWORD!, 10),
       roles: { create: { roleId: editorRole.id } },
+    },
+  });
+
+  // A colleague in the same department, for isolation and "raise on behalf" tests.
+  const department = await db.department.create({ data: { name: "E2E Department" } });
+  await db.user.update({ where: { id: requester.id }, data: { departmentId: department.id } });
+  await db.user.create({
+    data: {
+      email: E2E_OTHER_EMAIL,
+      name: "E2E Colleague",
+      userType: "REQUESTER",
+      departmentId: department.id,
+      passwordHash: await bcrypt.hash(process.env.E2E_OTHER_PASSWORD!, 10),
+      roles: { create: { roleId: requesterRole.id } },
     },
   });
 

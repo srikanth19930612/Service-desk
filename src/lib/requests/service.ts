@@ -17,6 +17,8 @@ import { missingRequired, parseDefaults, parseFieldConfig } from "./form-fields"
 import { formatRef } from "./ref";
 import { evaluateRules, type RuleOutcome, type SettableField } from "./rules";
 import { computeDueDates, matchSla, pauseClock, resumeClock, type SlaState } from "./sla";
+import { maybeSendSurvey } from "./survey";
+import { createApprovalStages, createTemplateTasks, planApprovals } from "./template-plan";
 
 type Tx = Prisma.TransactionClient;
 
@@ -175,7 +177,7 @@ async function loadNotifiable(tx: Tx, id: string) {
 export async function createRequest(
   input: RequestFields,
   actor: Actor,
-  options: { source?: "console" | "portal" | "email"; files?: StoredFile[] } = {},
+  options: { source?: "console" | "portal" | "email"; files?: StoredFile[]; answers?: { id: string; label: string; value: string }[] } = {},
 ) {
   const parsed = RequestFieldsSchema.safeParse(input);
   if (!parsed.success) throw new RequestError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
@@ -193,7 +195,7 @@ export async function createRequest(
         : await tx.requestTemplate.findFirst({ where: { kind: data.kind, isDefault: true, isActive: true } });
       const defaults: Snapshot = { ...parseDefaults(template?.defaults) };
       if (typeof defaults.emailsToNotify === "string") {
-        defaults.emailsToNotify = defaults.emailsToNotify.split(/[,;s]+/).filter(Boolean);
+        defaults.emailsToNotify = defaults.emailsToNotify.split(/[,;\s]+/).filter(Boolean);
       }
       delete defaults.subject; // the subject always comes from the form
 
@@ -203,10 +205,18 @@ export async function createRequest(
       // Template defaults fill anything the form left empty.
       const f: Snapshot = { ...data };
       for (const [k, v] of Object.entries(defaults)) if ((f[k] === undefined || f[k] === null || f[k] === "") && v) f[k] = v;
-      const missing = missingRequired(parseFieldConfig(template?.fieldConfig), f);
+      // Required-field rules apply to the technician form; portal and email requests cannot fill those fields.
+      const missing = !options.source || options.source === "console" ? missingRequired(parseFieldConfig(template?.fieldConfig), f) : {};
       if (Object.keys(missing).length) throw new RequestError("Fill in the required fields.", missing);
       f.siteId ??= requester.siteId;
       f.departmentId ??= requester.departmentId;
+
+      // Template approvals are planned up front so the request starts in the waiting status.
+      const plan = await planApprovals(tx, template, requester);
+      if (plan.configured) {
+        const approvalSettings = await getSetting("approvals", tx);
+        if (approvalSettings.pendingStatus) f.statusId = (await statusByKey(tx, approvalSettings.pendingStatus)).id;
+      }
       if (!f.statusId) f.statusId = (await statusByKey(tx, "open")).id;
       if (!f.modeId && options.source) {
         const key = options.source === "console" ? "web" : options.source;
@@ -278,6 +288,8 @@ export async function createRequest(
           slaId: sla?.id ?? null,
           ...(slaState ?? {}),
           resolvedAt: status.statusType === "COMPLETED" ? now : null,
+          answers: options.answers?.length ? options.answers : undefined,
+          approvalStatus: plan.configured ? "PENDING" : undefined,
           attachments: options.files?.length
             ? { create: options.files.map((file) => ({ ...file, uploadedById: actor.id })) }
             : undefined,
@@ -291,7 +303,34 @@ export async function createRequest(
         sla: sla?.name ?? null,
       });
 
+      // Template tasks and approvals, in the same transaction as the request.
+      await createTemplateTasks(tx, created.id, "create");
+      if (plan.configured && !plan.missing) {
+        await createApprovalStages(tx, created.id, plan.stages);
+        await recordHistory(tx, created.id, SYSTEM_ACTOR, "approval.submitted", { stages: plan.stages.length });
+      } else if (plan.missing) {
+        await tx.requestComment.create({
+          data: {
+            requestId: created.id,
+            kind: "NOTE",
+            isPublic: false,
+            body: "This request needs approval, but no approver could be found (for example, the requester has no manager on record). Add approvers on the Approvals tab.",
+          },
+        });
+        await recordHistory(tx, created.id, SYSTEM_ACTOR, "approval.missing_approver");
+      }
+
       const full = await loadNotifiable(tx, created.id);
+      if (plan.configured && !plan.missing) {
+        const approvers = await tx.user.findMany({ where: { id: { in: plan.stages[0] } }, select: { email: true } });
+        await notifyRequest(tx, "approval.requested.approver", full, approvers.map((a) => a.email), settings, { "actor.name": "Service Desk" });
+      } else if (plan.missing) {
+        const to = full.technician ? [full.technician.email] : full.groupId ? await groupAddresses(tx, full.groupId) : [];
+        await notifyRequest(tx, "approval.missing", full, to, settings, {}, {
+          overrideSubject: "[{{request.ref}}] Approver needed: {{request.subject}}",
+          overrideBody: "{{request.ref}} needs approval, but no approver could be found for {{requester.name}}. Add approvers on the Approvals tab:\n\n{{request.link}}",
+        });
+      }
       await notifyRequest(tx, "request.created.requester", full, [full.requester.email], settings, { "actor.name": actor.name });
       if (full.technicianId && full.technicianId !== actor.id) {
         await notifyRequest(tx, "request.assigned.technician", full, [full.technician?.email], settings, { "actor.name": actor.name });
@@ -455,6 +494,7 @@ export async function updateRequest(id: string, patch: RequestPatch, actor: Acto
             ? "request.closed.requester"
             : "request.status.requester";
       await notifyRequest(tx, event, full, [full.requester.email], settings, extra);
+      if (completing && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed")) await maybeSendSurvey(tx, id, settings);
     }
     await sendRuleNotifications(tx, rules, full, settings);
     return full;

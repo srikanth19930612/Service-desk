@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { recordHistory } from "./history";
 import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
+import { createTemplateTasks } from "./template-plan";
 import { formatRef } from "./ref";
 import { RequestError, SYSTEM_ACTOR, updateRequest, type Actor } from "./service";
 
@@ -117,7 +118,9 @@ export async function submitForApproval(requestId: string, stages: string[][], a
   if (clean.length === 0) throw new RequestError("Add at least one approver.", { approvers: ["Add at least one approver."] });
   return db.$transaction(async (tx) => {
     const request = await tx.request.findUniqueOrThrow({ where: { id: requestId } });
-    if (request.approvalStatus === "PENDING") throw new RequestError("An approval is already in progress.");
+    // PENDING without active stages means the template could not find an approver: allow setting one up.
+    const active = await tx.approvalStage.count({ where: { requestId, isActive: true, status: "PENDING" } });
+    if (request.approvalStatus === "PENDING" && active > 0) throw new RequestError("An approval is already in progress.");
     const [settings, approvalSettings] = [await getSetting("requests", tx), await getSetting("approvals", tx)];
 
     await tx.approvalStage.deleteMany({ where: { requestId } });
@@ -184,6 +187,7 @@ export async function decideApproval(approvalId: string, decision: "APPROVED" | 
 
     if (outcome) {
       await tx.request.update({ where: { id: requestId }, data: { approvalStatus: outcome } });
+      if (outcome === "APPROVED") await createTemplateTasks(tx, requestId, "approval");
       const target = await statusIdForKey(tx, outcome === "APPROVED" ? approvalSettings.approvedStatus : approvalSettings.rejectedStatus);
       if (target) {
         const patch = outcome === "REJECTED" ? { statusId: target, resolution: `Rejected in approval${comment ? `: ${comment}` : "."}` } : { statusId: target };
@@ -272,3 +276,4 @@ export async function restoreRequests(ids: string[], actor: Actor) {
     for (const id of ids) await recordHistory(tx, id, actor, "request.restored");
   });
 }
+

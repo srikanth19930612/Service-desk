@@ -1,0 +1,63 @@
+// Customer satisfaction surveys: a one-time link emailed when a request is resolved or closed.
+import { randomBytes } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
+import { hashToken } from "@/lib/auth/session-token";
+import { db } from "@/lib/db";
+import { getSetting, type SettingValue } from "@/lib/settings";
+import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
+
+type Tx = Prisma.TransactionClient | typeof db;
+
+const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
+
+/** True when this completion should get a survey (every Nth completed request of the requester). */
+export function shouldSendSurvey(enabled: boolean, everyNth: number, completedCount: number) {
+  return enabled && completedCount > 0 && completedCount % everyNth === 0;
+}
+
+/**
+ * Sends a survey for a request that has just been resolved or closed, once per request.
+ * Runs inside the transaction that completed the request.
+ */
+export async function maybeSendSurvey(tx: Tx, requestId: string, prefixes: SettingValue<"requests">) {
+  const survey = await getSetting("survey", tx);
+  if (!survey.enabled) return;
+  const existing = await tx.surveyResponse.findUnique({ where: { requestId }, select: { id: true } });
+  if (existing) return;
+  const request = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
+  const completed = await tx.request.count({
+    where: { requesterId: request.requesterId, isDeleted: false, status: { statusType: "COMPLETED", NOT: { systemKey: "canceled" } } },
+  });
+  if (!shouldSendSurvey(survey.enabled, survey.everyNth, completed)) return;
+
+  const token = randomBytes(24).toString("base64url");
+  await tx.surveyResponse.create({
+    data: { requestId, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + survey.validDays * 86_400_000) },
+  });
+  await notifyRequest(tx, "survey.requester", request, [request.requester.email], prefixes, {
+    "survey.link": `${appUrl()}/survey/${token}`,
+    "actor.name": "Service Desk",
+  });
+}
+
+export type SurveyAnswer = { questionId: string; text: string; type: string; value: string };
+
+/** Loads an open survey by its link token, or a reason it cannot be answered. */
+export async function findSurvey(token: string) {
+  const row = await db.surveyResponse.findUnique({
+    where: { tokenHash: hashToken(token) },
+    include: { request: { select: { number: true, kind: true, subject: true } } },
+  });
+  if (!row) return { error: "This survey link is not valid." } as const;
+  if (row.respondedAt) return { error: "Thanks, we already have your answers for this request." } as const;
+  if (row.expiresAt < new Date()) return { error: "This survey has expired." } as const;
+  return { survey: row } as const;
+}
+
+/** Average of 1-5 rating answers and yes/no answers (yes = 5, no = 1). */
+export function scoreAnswers(answers: SurveyAnswer[]) {
+  const values = answers
+    .map((a) => (a.type === "RATING" ? Number(a.value) : a.type === "YES_NO" ? (a.value === "yes" ? 5 : a.value === "no" ? 1 : NaN) : NaN))
+    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 5);
+  return values.length ? Math.round((values.reduce((s, n) => s + n, 0) / values.length) * 100) / 100 : null;
+}

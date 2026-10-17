@@ -58,6 +58,8 @@ export default async function LookupEdit({ params }: PageProps<"/admin/lookups/[
                 <Select name={f.name} options={refOptions[f.name] ?? []} placeholder="— None —" defaultValue={val(f.name) ?? ""} />
               ) : f.type === "color" ? (
                 <Input name={f.name} type="color" defaultValue={val(f.name) ?? "#64748b"} className="h-10 w-20 p-1" />
+              ) : f.type === "money" ? (
+                <Input name={f.name} inputMode="decimal" defaultValue={val(f.name)} className="w-40" />
               ) : f.type === "number" ? (
                 <Input name={f.name} type="number" min={f.min ?? 0} defaultValue={val(f.name) ?? "0"} />
               ) : (

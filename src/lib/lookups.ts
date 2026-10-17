@@ -10,7 +10,9 @@ export type LookupField =
   | { name: string; label: string; type: "checkbox"; hint?: string }
   | { name: string; label: string; type: "select"; options: { value: string; label: string }[]; hint?: string }
   /** Optional reference to another table; options are loaded when the page renders. */
-  | { name: string; label: string; type: "ref"; load: () => Promise<{ value: string; label: string }[]>; hint?: string };
+  | { name: string; label: string; type: "ref"; load: () => Promise<{ value: string; label: string }[]>; hint?: string; required?: boolean }
+  /** Non-negative amount with two decimals, stored as a decimal. */
+  | { name: string; label: string; type: "money"; hint?: string };
 
 type Row = { id: string; [key: string]: unknown };
 
@@ -152,9 +154,101 @@ LOOKUPS["survey-questions"] = {
 };
 
 /** Lookups whose rows have a systemKey that code depends on: those rows cannot be deleted. */
-export const PROTECTED_LOOKUPS = new Set(["statuses", "modes"]);
+export const PROTECTED_LOOKUPS = new Set(["statuses", "modes", "asset-states"]);
 
 /** Builds a zod schema for a lookup's form fields. */
+/** An asset-management list (admin.assets). */
+function assetList(title: string, singular: string, description: string, delegate: unknown, extra: LookupField[] = [], columns?: string[]): LookupConfig {
+  return {
+    title,
+    singular,
+    description,
+    area: "admin.assets",
+    fields: [...nameDesc, ...extra, { name: "isActive", label: "Active", type: "checkbox" }],
+    columns: columns ?? ["name", ...extra.map((f) => f.name), "isActive"],
+    delegate: d(delegate),
+    orderBy: { name: "asc" },
+  };
+}
+
+const named = (rows: { id: string; name: string }[]) => rows.map((r) => ({ value: r.id, label: r.name }));
+
+LOOKUPS["product-types"] = assetList("Product types", "product type", "Kinds of things you track, such as laptops or monitors.", db.productType, [
+  {
+    name: "kind",
+    label: "Kind",
+    type: "select",
+    options: [
+      { value: "IT", label: "IT hardware" },
+      { value: "NON_IT", label: "Non-IT" },
+      { value: "COMPONENT", label: "Component (part of another asset)" },
+    ],
+  },
+]);
+LOOKUPS.products = assetList(
+  "Products",
+  "product",
+  "Makes and models. Every asset is one of these.",
+  db.product,
+  [
+    { name: "productTypeId", label: "Product type", type: "ref", required: true, load: async () => named(await db.productType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } })) },
+    { name: "manufacturer", label: "Manufacturer", type: "text" },
+    { name: "partNumber", label: "Part number", type: "text" },
+    { name: "cost", label: "Typical cost", type: "money" },
+  ],
+  ["name", "productTypeId", "manufacturer", "isActive"],
+);
+LOOKUPS.vendors = assetList(
+  "Vendors",
+  "vendor",
+  "Suppliers of hardware, software and support.",
+  db.vendor,
+  [
+    { name: "contactName", label: "Contact", type: "text" },
+    { name: "email", label: "Email", type: "text" },
+    { name: "phone", label: "Phone", type: "text" },
+    { name: "website", label: "Website", type: "text" },
+  ],
+  ["name", "contactName", "email", "isActive"],
+);
+LOOKUPS["asset-states"] = {
+  ...assetList("Asset states", "state", "Life-cycle states. Built-in states can be renamed but not deleted.", db.assetState, [color]),
+  fields: [...nameDesc, color, sortOrder, { name: "isActive", label: "Active", type: "checkbox" }],
+  orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+};
+LOOKUPS.software = assetList("Software", "software title", "Software you track for licences and installations.", db.software, [
+  { name: "manufacturer", label: "Publisher", type: "text" },
+  {
+    name: "category",
+    label: "Category",
+    type: "select",
+    options: [
+      { value: "LICENSED", label: "Needs a licence" },
+      { value: "FREEWARE", label: "Free to use" },
+      { value: "PROHIBITED", label: "Not allowed" },
+    ],
+  },
+]);
+LOOKUPS["ci-types"] = assetList("CI types", "CI type", "Kinds of configuration items, as a tree.", db.ciType, [
+  { name: "parentId", label: "Parent type", type: "ref", load: async () => named(await db.ciType.findMany({ orderBy: { name: "asc" } })) },
+]);
+LOOKUPS["relationship-types"] = assetList(
+  "Relationship types",
+  "relationship type",
+  "How configuration items relate. The name reads from the source, the inverse from the target.",
+  db.relationshipType,
+  [
+    { name: "inverseName", label: "Inverse name", type: "text", required: true, hint: "How it reads from the other end, such as \"hosts\" for \"runs on\"." },
+    {
+      name: "impactsSource",
+      label: "Trouble with the target affects the source",
+      type: "checkbox",
+      hint: "On for dependencies (an app that runs on a server is hit when the server fails).",
+    },
+  ],
+  ["name", "inverseName", "impactsSource", "isActive"],
+);
+
 export function lookupSchema(config: LookupConfig) {
   const shape: Record<string, z.ZodType> = {};
   for (const f of config.fields) {
@@ -180,10 +274,26 @@ export function lookupSchema(config: LookupConfig) {
         shape[f.name] = z.enum(f.options.map((o) => o.value) as [string, ...string[]]);
         break;
       case "ref":
+        shape[f.name] = f.required
+          ? z.string({ error: "Choose one." }).min(1, { error: "Choose one." })
+          : z
+              .string()
+              .optional()
+              .transform((v) => v || null);
+        break;
+      case "money":
         shape[f.name] = z
           .string()
           .optional()
-          .transform((v) => v || null);
+          .transform((v, ctx) => {
+            if (!v?.trim()) return null;
+            const n = Number(v);
+            if (!Number.isFinite(n) || n < 0) {
+              ctx.addIssue({ code: "custom", message: "Enter an amount such as 1250.00." });
+              return z.NEVER;
+            }
+            return n.toFixed(2);
+          });
         break;
     }
   }

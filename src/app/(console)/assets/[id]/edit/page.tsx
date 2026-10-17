@@ -1,0 +1,29 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { PageHeader } from "@/components/ui";
+import { loadAssetOptions } from "@/lib/assets/options";
+import { oneAssetWhere } from "@/lib/assets/scope";
+import { requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { saveAsset } from "../../actions";
+import { AssetForm } from "../../asset-form";
+
+export default async function EditAssetPage({ params }: PageProps<"/assets/[id]/edit">) {
+  const user = await requireUser();
+  const { id } = await params;
+  const where = oneAssetWhere(user, "edit", id);
+  const asset = where
+    ? await db.asset.findFirst({ where, include: { user: { select: { id: true, name: true, email: true } }, parent: { select: { tag: true } } } })
+    : null;
+  if (!asset) notFound();
+  const options = await loadAssetOptions();
+  return (
+    <div>
+      <Link href={`/assets/${id}`} className="text-sm text-indigo-700 hover:underline">
+        ← {asset.tag}
+      </Link>
+      <PageHeader title={`Edit ${asset.name}`} />
+      <AssetForm action={saveAsset.bind(null, id)} options={options} values={asset} user={asset.user} parentTag={asset.parent?.tag ?? null} submitLabel="Save changes" />
+    </div>
+  );
+}

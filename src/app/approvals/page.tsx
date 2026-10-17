@@ -3,6 +3,7 @@ import { ActionForm, FieldError } from "@/components/action-form";
 import { Card, Field, PageHeader, Select, Textarea } from "@/components/ui";
 import { UserMenu } from "@/components/user-menu";
 import { requireUser } from "@/lib/auth/session";
+import { impactAnalysis } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
@@ -84,6 +85,7 @@ export default async function MyApprovalsPage() {
                 Scheduled {c.scheduledStart ? `${formatDateTime(c.scheduledStart)} – ${c.scheduledEnd ? formatDateTime(c.scheduledEnd) : "?"}` : "not yet"}
               </p>
               {c.description ? <p className="mt-2 line-clamp-6 text-sm whitespace-pre-wrap text-slate-600">{c.description}</p> : null}
+              <CabImpact changeId={c.id} />
               <dl className="mt-2 space-y-1 text-sm">
                 {plan
                   .filter(([, text]) => text)
@@ -154,6 +156,27 @@ export default async function MyApprovalsPage() {
           );
         })}
       </main>
+    </div>
+  );
+}
+
+/** CIs a change touches and what they affect. Names only, so CAB members without CMDB access can judge the risk. */
+async function CabImpact({ changeId }: { changeId: string }) {
+  const ids = (await db.changeCi.findMany({ where: { changeId, ci: { isDeleted: false } }, select: { ciId: true } })).map((r) => r.ciId);
+  if (!ids.length) return null;
+  const [cis, impact] = await Promise.all([db.ci.findMany({ where: { id: { in: ids } }, select: { name: true } }), impactAnalysis(ids, 6, 50)]);
+  return (
+    <div className="mt-2 text-sm" data-testid="cab-impact">
+      <span className="text-xs font-medium text-slate-500">Touches: </span>
+      {cis.map((c) => c.name).join(", ")}
+      {impact.impacted.length ? (
+        <>
+          <br />
+          <span className="text-xs font-medium text-slate-500">Could also affect: </span>
+          {impact.impacted.map((i) => i.ci.name).join(", ")}
+          {impact.truncated ? " and more" : ""}
+        </>
+      ) : null}
     </div>
   );
 }

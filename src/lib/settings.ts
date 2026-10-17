@@ -83,6 +83,13 @@ export const SETTINGS = {
     /** What happens when a change is scheduled inside a freeze window (emergency changes are exempt). */
     freezeBehaviour: z.enum(["WARN", "BLOCK"]).default("WARN"),
   }),
+  assets: z.object({
+    tagPrefix: z.string().max(10).default("AST-"),
+    /** Ask people to confirm they received an asset assigned to them. */
+    askAcknowledgement: z.boolean().default(true),
+    /** Default loan length in days. */
+    loanDays: z.number().int().min(1).max(365).default(14),
+  }),
   autoAssign: z.object({
     enabled: z.boolean().default(false),
     appliesTo: z.enum(["INCIDENT", "BOTH"]).default("BOTH"),

@@ -168,9 +168,42 @@ Not built in Stage 4: problem / change / release templates, the visual workflow 
 (workflows are stage checklists), CMDB / asset links (Stage 5), approvals other than CAB
 for releases, custom fields, form rules. Date-time inputs use the server's time zone.
 
-## Stage 5 — Assets & CMDB
-- Asset tree, products, vendors, states, assignment, loans, acknowledgements, import,
-  software & licences; CMDB CI types and relationships map.
+## Stage 5 — Assets & CMDB (built; see status below)
+
+### Stage 5 status
+Built and tested (unit, integration and browser tests). The reference portal could not be
+re-inspected for this stage; the design comes from the first-pass notes (see
+`docs/audit/08-assets-cmdb.md`), so details are our own choices.
+- Lookups (admin "Assets & CMDB"): product types (IT, non-IT, component), products, vendors,
+  asset states with built-in keys, software titles, CI types (tree), relationship types.
+- Assets: unique tags (auto-numbered with a prefix when empty), unique serials, product,
+  state, site, location, department, assigned person, components (parent asset, loops
+  refused), vendor, purchase cost and date, warranty, straight-line book value, network
+  details, notes, trash, field history. Assigning puts an asset in use, returning puts it in
+  store, disposed or expired assets cannot be assigned. Views: in store, in use, on loan,
+  overdue loans, warranty ending, not yet confirmed.
+- Loans with due dates; acknowledgements: the assignee confirms or disputes receipt in the
+  portal ("My assets"); only the assignee can answer.
+- CSV import: validates every row first (products, states, sites, people by email; never
+  creates people), shows a preview, then writes all rows or none. Rows matching an existing
+  tag update only the cells filled in, and only assets the importer may edit. Confirmation
+  emails to assignees are off unless ticked.
+- Software and licences: licence types, seats, expiry, cost, vendor; seats given to an asset
+  or a person (never more than bought); installations; compliance view (seats bought vs
+  given vs installed, not-allowed software). Licence keys are masked; only asset admins
+  (admin.assets) can see or set them; they are never written to history.
+- CMDB: CIs (optionally one per asset, created with "Add to CMDB"; deleting the CI frees the
+  asset), relationships stored once
+  with a name and an inverse name, impact direction per relationship type, impact analysis
+  (cycles cut, depth and size capped), relationship map (server-drawn, up to 50 CIs, with a
+  table view).
+- Links: requests to assets; problems and changes to CIs. Changes show the CIs their work
+  could affect, and so does the CAB card on /approvals.
+- Permissions: technicians can view, add and edit assets (not delete); a GROUP grant on
+  assets means the user's sites. New admin area "admin.assets".
+Not built in Stage 5: discovery and scanning, physical audits, consumables and replenishment,
+asset groups, purchase-order links, depreciation other than straight line, expiry reminder
+emails, barcode / QR labels, CI attributes per type.
 
 ## Stage 6 — Reports & analytics, Projects, Purchases, Contracts, Maintenance
 - Report library + custom report builder, charts, scheduled reports.
@@ -198,4 +231,5 @@ stage and status lists, CAB, risk, roles, workflows list, freeze windows. The vi
 workflow designer itself was not opened.
 
 Still to read before their stage starts: incident / service request template form
-designer, life-cycle editor, SLA escalation detail, asset / CMDB detail, report builder.
+designer, life-cycle editor, SLA escalation detail, report builder. Asset and CMDB screens
+were not re-inspected (see `08-assets-cmdb.md`).

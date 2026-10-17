@@ -1,0 +1,185 @@
+// Software licences, seat allocations, installations and compliance.
+// Licence keys are secrets: never diffed into history, never exported, masked in lists.
+import * as z from "zod";
+import { Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { diffFields } from "@/lib/requests/history";
+import { audit as assetAudit, AssetError, type AssetActor } from "./service";
+
+type Tx = Prisma.TransactionClient;
+
+const money = z
+  .union([z.number(), z.string()])
+  .nullish()
+  .transform((v, ctx) => {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0) {
+      ctx.addIssue({ code: "custom", message: "Enter an amount such as 1250.00." });
+      return z.NEVER;
+    }
+    return new Prisma.Decimal(n.toFixed(2));
+  });
+
+export const LicenseSchema = z.object({
+  softwareId: z.string({ error: "Choose the software." }).min(1, { error: "Choose the software." }),
+  name: z.string().trim().min(1, { error: "Enter a name." }).max(200),
+  licenseType: z.enum(["PER_SEAT", "VOLUME", "SITE", "SUBSCRIPTION"]),
+  seats: z.coerce.number().int().min(0).max(1_000_000).nullish(),
+  licenseKey: z.string().trim().max(2000).nullish(),
+  purchaseDate: z.coerce.date().nullish(),
+  expiresAt: z.coerce.date().nullish(),
+  cost: money,
+  vendorId: z.string().min(1).nullish(),
+  notes: z.string().trim().max(5000).nullish(),
+});
+export type LicenseInput = z.input<typeof LicenseSchema>;
+
+const TRACKED: Record<string, { label: string; ref?: string }> = {
+  softwareId: { label: "Software", ref: "software" },
+  name: { label: "Name" },
+  licenseType: { label: "Licence type" },
+  seats: { label: "Seats" },
+  purchaseDate: { label: "Purchased" },
+  expiresAt: { label: "Expires" },
+  cost: { label: "Cost" },
+  vendorId: { label: "Vendor", ref: "vendor" },
+  notes: { label: "Notes" },
+};
+
+function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
+  const r = schema.safeParse(input);
+  if (!r.success) throw new AssetError("Check the highlighted fields.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
+  return r.data;
+}
+
+async function licenseAudit(tx: Tx, id: string, actor: AssetActor, action: string, changes?: object) {
+  await tx.auditLog.create({
+    data: { actorId: actor.id, actorType: actor.type, action, entityType: "SoftwareLicense", entityId: id, changes: (changes ?? undefined) as Prisma.InputJsonValue | undefined },
+  });
+}
+
+/** Shows only the last four characters. */
+export const maskKey = (key: string | null) => (key ? `••••${key.slice(-4)}` : null);
+
+export async function saveLicense(id: string | null, input: LicenseInput, actor: AssetActor) {
+  const data = parse(LicenseSchema, input);
+  if (data.purchaseDate && data.expiresAt && data.expiresAt < data.purchaseDate) {
+    throw new AssetError("The expiry date is before the purchase date.", { expiresAt: ["Before the purchase date."] });
+  }
+  return db.$transaction(async (tx) => {
+    if (!id) {
+      const created = await tx.softwareLicense.create({ data });
+      await licenseAudit(tx, created.id, actor, "license.created");
+      return created;
+    }
+    const current = await tx.softwareLicense.findUnique({ where: { id }, include: { _count: { select: { allocations: true } } } });
+    if (!current) throw new AssetError("That licence no longer exists.");
+    if (data.seats !== null && data.seats !== undefined && data.seats < current._count.allocations) {
+      throw new AssetError(`${current._count.allocations} seats are in use. Release some before lowering the count.`, { seats: ["Fewer than the seats in use."] });
+    }
+    // An empty key field means "keep the stored key"; the form never shows the real value.
+    const keyChanged = Boolean(data.licenseKey) && data.licenseKey !== current.licenseKey;
+    const next = { ...data, licenseKey: data.licenseKey ? data.licenseKey : current.licenseKey };
+    const changes = await diffFields(tx, TRACKED, current, next);
+    const updated = await tx.softwareLicense.update({ where: { id }, data: next });
+    if (changes.length || keyChanged) await licenseAudit(tx, id, actor, "license.updated", { changes, ...(keyChanged ? { detail: "Licence key changed" } : {}) });
+    return updated;
+  });
+}
+
+export async function deleteLicense(id: string, actor: AssetActor) {
+  await db.$transaction(async (tx) => {
+    const lic = await tx.softwareLicense.findUnique({ where: { id }, select: { name: true } });
+    if (!lic) throw new AssetError("That licence no longer exists.");
+    await tx.softwareLicense.delete({ where: { id } });
+    await licenseAudit(tx, id, actor, "license.deleted", { detail: lic.name });
+  });
+}
+
+/** Gives one seat to an asset or a person. Refuses when every seat is taken or the licence has expired. */
+export async function allocateSeat(licenseId: string, target: { assetId?: string; userId?: string }, actor: AssetActor) {
+  if (Boolean(target.assetId) === Boolean(target.userId)) throw new AssetError("Choose an asset or a person.");
+  await db.$transaction(async (tx) => {
+    // Lock the licence row so two allocations cannot both take the last seat.
+    await tx.$queryRaw`SELECT id FROM "SoftwareLicense" WHERE id = ${licenseId} FOR UPDATE`;
+    const lic = await tx.softwareLicense.findUnique({ where: { id: licenseId }, include: { _count: { select: { allocations: true } } } });
+    if (!lic) throw new AssetError("That licence no longer exists.");
+    if (lic.expiresAt && lic.expiresAt < new Date()) throw new AssetError("This licence has expired.");
+    if (lic.seats !== null && lic._count.allocations >= lic.seats) throw new AssetError("Every seat on this licence is in use.");
+    const exists = await tx.licenseAllocation.findFirst({ where: { licenseId, ...(target.assetId ? { assetId: target.assetId } : { userId: target.userId }) } });
+    if (exists) throw new AssetError("That one already has a seat on this licence.");
+    await tx.licenseAllocation.create({ data: { licenseId, assetId: target.assetId ?? null, userId: target.userId ?? null } });
+    await licenseAudit(tx, licenseId, actor, "license.seat_allocated");
+    if (target.assetId) await assetAudit(tx, target.assetId, actor, "asset.license_allocated", { detail: lic.name });
+  });
+}
+
+export async function releaseSeat(allocationId: string, actor: AssetActor) {
+  await db.$transaction(async (tx) => {
+    const a = await tx.licenseAllocation.findUnique({ where: { id: allocationId }, include: { license: { select: { name: true } } } });
+    if (!a) throw new AssetError("That seat is already free.");
+    await tx.licenseAllocation.delete({ where: { id: allocationId } });
+    await licenseAudit(tx, a.licenseId, actor, "license.seat_released");
+    if (a.assetId) await assetAudit(tx, a.assetId, actor, "asset.license_released", { detail: a.license.name });
+  });
+}
+
+export async function recordInstallation(assetId: string, softwareId: string, version: string | null, actor: AssetActor) {
+  await db.$transaction(async (tx) => {
+    const sw = await tx.software.findUnique({ where: { id: softwareId }, select: { name: true } });
+    if (!sw) throw new AssetError("Choose the software.");
+    await tx.softwareInstallation.upsert({
+      where: { softwareId_assetId: { softwareId, assetId } },
+      update: { version: version?.slice(0, 60) || null },
+      create: { softwareId, assetId, version: version?.slice(0, 60) || null, installedAt: new Date() },
+    });
+    await assetAudit(tx, assetId, actor, "asset.software_added", { detail: `${sw.name}${version ? ` ${version}` : ""}` });
+  });
+}
+
+export async function removeInstallation(installationId: string, actor: AssetActor) {
+  await db.$transaction(async (tx) => {
+    const i = await tx.softwareInstallation.findUnique({ where: { id: installationId }, include: { software: { select: { name: true } } } });
+    if (!i) throw new AssetError("Already removed.");
+    await tx.softwareInstallation.delete({ where: { id: installationId } });
+    await assetAudit(tx, i.assetId, actor, "asset.software_removed", { detail: i.software.name });
+  });
+}
+
+export type ComplianceRow = {
+  id: string;
+  name: string;
+  category: "LICENSED" | "FREEWARE" | "PROHIBITED";
+  /** null = unlimited (a site licence or a licence without a seat count). */
+  seats: number | null;
+  allocated: number;
+  installed: number;
+  status: "OK" | "UNDER_LICENSED" | "SPARE" | "PROHIBITED_INSTALLED" | "NO_LICENCE";
+};
+
+/** Seats bought (unexpired licences only) against seats given and installations found. */
+export async function complianceReport(now = new Date()): Promise<ComplianceRow[]> {
+  const software = await db.software.findMany({
+    where: { isActive: true },
+    orderBy: { name: "asc" },
+    include: {
+      licenses: { include: { _count: { select: { allocations: true } } } },
+      _count: { select: { installations: { where: { asset: { isDeleted: false } } } } },
+    },
+  });
+  return software.map((s) => {
+    const live = s.licenses.filter((l) => !l.expiresAt || l.expiresAt >= now);
+    const seats = live.some((l) => l.seats === null) ? null : live.reduce((n, l) => n + (l.seats ?? 0), 0);
+    const allocated = live.reduce((n, l) => n + l._count.allocations, 0);
+    const installed = s._count.installations;
+    let status: ComplianceRow["status"] = "OK";
+    if (s.category === "PROHIBITED") status = installed ? "PROHIBITED_INSTALLED" : "OK";
+    else if (s.category === "LICENSED") {
+      if (!live.length) status = installed ? "NO_LICENCE" : "OK";
+      else if (seats !== null && installed > seats) status = "UNDER_LICENSED";
+      else if (seats !== null && seats > installed && seats > allocated) status = "SPARE";
+    }
+    return { id: s.id, name: s.name, category: s.category, seats, allocated, installed, status };
+  });
+}

@@ -12,6 +12,7 @@ const NAV = [
   { href: "/releases", label: "Releases", module: "releases" },
   { href: "/solutions", label: "Solutions", module: "solutions" },
   { href: "/assets", label: "Assets", module: "assets" },
+  { href: "/cmdb", label: "CMDB", module: "assets" },
   { href: "/reports", label: "Reports", module: "reports" },
 ] as const;
 

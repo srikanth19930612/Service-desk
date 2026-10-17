@@ -17,6 +17,7 @@ import { DetailsTab } from "./tabs/details";
 import { HistoryTab } from "./tabs/history";
 import { TasksTab } from "./tabs/tasks";
 import { WorklogsTab } from "./tabs/worklogs";
+import { RequestAssetsPanel } from "@/components/ci-links";
 import { ChangesCard, ProblemCard } from "./problem-card";
 import { SidePanel } from "./side-panel";
 import { REQUEST_DETAIL_INCLUDE } from "./detail-data";
@@ -136,6 +137,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
               />
               <ProblemCard request={request} user={user} canEdit={canEdit} />
               <ChangesCard request={request} user={user} />
+              <RequestAssetsPanel requestId={request.id} canEdit={canEdit} user={user} />
             </div>
           ) : tab === "tasks" ? (
             <TasksTab requestId={request.id} options={options} canEdit={canEdit} />

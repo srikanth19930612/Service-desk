@@ -1,0 +1,224 @@
+// CMDB service: configuration items, relationships, neighbourhoods and impact.
+// CIs use the "assets" permission module; GROUP grants are treated like SITE, as for assets.
+import * as z from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import { scopeFor } from "@/lib/permissions";
+import { db } from "@/lib/db";
+import { diffFields } from "@/lib/requests/history";
+import type { ScopedUser } from "@/lib/requests/scope";
+import { impactOf, type Edge } from "./impact";
+
+type Tx = Prisma.TransactionClient;
+export type CmdbActor = { id: string | null; name: string; type: "user" | "system" };
+
+export class CmdbError extends Error {
+  constructor(
+    message: string,
+    public fieldErrors?: Record<string, string[]>,
+  ) {
+    super(message);
+  }
+}
+
+export function ciWhereFor(user: ScopedUser, action: string): Prisma.CiWhereInput | null {
+  const scope = scopeFor(user.grants, "assets", action);
+  const base: Prisma.CiWhereInput = { isDeleted: false };
+  switch (scope) {
+    case "ALL":
+      return base;
+    case "SITE":
+    case "GROUP":
+      return { ...base, OR: [{ ownerId: user.id }, { siteId: { in: user.siteIds } }] };
+    case "OWN":
+      return { ...base, ownerId: user.id };
+    default:
+      return null;
+  }
+}
+
+export function oneCiWhere(user: ScopedUser, action: string, id: string): Prisma.CiWhereInput | null {
+  const where = ciWhereFor(user, action);
+  return where ? { AND: [where, { id }] } : null;
+}
+
+export const CiSchema = z.object({
+  name: z.string().trim().min(1, { error: "Enter a name." }).max(200),
+  ciTypeId: z.string({ error: "Choose a CI type." }).min(1, { error: "Choose a CI type." }),
+  status: z.enum(["PLANNED", "ACTIVE", "MAINTENANCE", "RETIRED"]).default("ACTIVE"),
+  description: z.string().trim().max(10_000).nullish(),
+  ownerId: z.string().min(1).nullish(),
+  siteId: z.string().min(1).nullish(),
+});
+export type CiInput = z.input<typeof CiSchema>;
+
+const TRACKED: Record<string, { label: string; ref?: string }> = {
+  name: { label: "Name" },
+  ciTypeId: { label: "CI type", ref: "ciType" },
+  status: { label: "Status" },
+  description: { label: "Description" },
+  ownerId: { label: "Owner", ref: "user" },
+  siteId: { label: "Site", ref: "site" },
+};
+
+export const CI_STATUS_LABEL = {
+  PLANNED: { label: "Planned", color: "#2563eb" },
+  ACTIVE: { label: "Active", color: "#16a34a" },
+  MAINTENANCE: { label: "In maintenance", color: "#d97706" },
+  RETIRED: { label: "Retired", color: "#94a3b8" },
+} as const;
+
+async function audit(tx: Tx | typeof db, ciId: string, actor: CmdbActor, action: string, changes?: object) {
+  await tx.auditLog.create({
+    data: { actorId: actor.id, actorType: actor.type, action, entityType: "Ci", entityId: ciId, changes: (changes ?? undefined) as Prisma.InputJsonValue | undefined },
+  });
+}
+
+function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
+  const r = schema.safeParse(input);
+  if (!r.success) throw new CmdbError("Check the highlighted fields.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
+  return r.data;
+}
+
+export async function saveCi(id: string | null, input: CiInput, actor: CmdbActor) {
+  const data = parse(CiSchema, input);
+  return db.$transaction(async (tx) => {
+    if (!id) {
+      const ci = await tx.ci.create({ data });
+      await audit(tx, ci.id, actor, "ci.created");
+      return ci;
+    }
+    const current = await tx.ci.findUnique({ where: { id } });
+    if (!current || current.isDeleted) throw new CmdbError("That CI no longer exists.");
+    const changes = await diffFields(tx, TRACKED, current, data);
+    if (!changes.length) return current;
+    const ci = await tx.ci.update({ where: { id }, data });
+    await audit(tx, id, actor, "ci.updated", { changes });
+    return ci;
+  });
+}
+
+/** "Add to CMDB": one CI per asset, created on request rather than kept in sync. */
+export async function createCiForAsset(assetId: string, ciTypeId: string, actor: CmdbActor) {
+  return db.$transaction(async (tx) => {
+    const asset = await tx.asset.findUnique({ where: { id: assetId }, include: { ci: true } });
+    if (!asset || asset.isDeleted) throw new CmdbError("That asset no longer exists.");
+    if (asset.ci) throw new CmdbError("This asset is already in the CMDB.");
+    const ci = await tx.ci.create({
+      data: { name: asset.hostname || asset.name, ciTypeId, assetId, ownerId: asset.userId, siteId: asset.siteId, status: "ACTIVE" },
+    });
+    await audit(tx, ci.id, actor, "ci.created", { detail: `From asset ${asset.tag}` });
+    await tx.auditLog.create({ data: { actorId: actor.id, actorType: actor.type, action: "asset.ci_created", entityType: "Asset", entityId: assetId } });
+    return ci;
+  });
+}
+
+/** Soft-deletes a CI and frees its asset, so the asset can be added to the CMDB again later. */
+export async function retireCi(id: string, actor: CmdbActor) {
+  await db.$transaction(async (tx) => {
+    const ci = await tx.ci.findUnique({ where: { id }, include: { asset: { select: { tag: true } } } });
+    if (!ci) throw new CmdbError("That CI no longer exists.");
+    await tx.ci.update({ where: { id }, data: { isDeleted: true, assetId: null } });
+    await audit(tx, id, actor, "ci.deleted", ci.asset ? { detail: `Was asset ${ci.asset.tag}` } : undefined);
+  });
+}
+
+export async function addRelationship(fromId: string, toId: string, typeId: string, actor: CmdbActor) {
+  if (fromId === toId) throw new CmdbError("A CI cannot relate to itself.");
+  await db.$transaction(async (tx) => {
+    const [from, to, type] = await Promise.all([
+      tx.ci.findUnique({ where: { id: fromId } }),
+      tx.ci.findUnique({ where: { id: toId } }),
+      tx.relationshipType.findUnique({ where: { id: typeId } }),
+    ]);
+    if (!from || !to || from.isDeleted || to.isDeleted) throw new CmdbError("That CI no longer exists.");
+    if (!type?.isActive) throw new CmdbError("Choose a relationship type.");
+    const exists = await tx.ciRelationship.findUnique({ where: { fromId_toId_typeId: { fromId, toId, typeId } } });
+    if (exists) throw new CmdbError("That relationship already exists.");
+    await tx.ciRelationship.create({ data: { fromId, toId, typeId } });
+    await audit(tx, fromId, actor, "ci.related", { detail: `${type.name} ${to.name}` });
+    await audit(tx, toId, actor, "ci.related", { detail: `${type.inverseName} ${from.name}` });
+  });
+}
+
+export async function removeRelationship(relId: string, actor: CmdbActor) {
+  await db.$transaction(async (tx) => {
+    const rel = await tx.ciRelationship.findUnique({ where: { id: relId }, include: { type: true, from: true, to: true } });
+    if (!rel) throw new CmdbError("That relationship is already gone.");
+    await tx.ciRelationship.delete({ where: { id: relId } });
+    await audit(tx, rel.fromId, actor, "ci.unrelated", { detail: `${rel.type.name} ${rel.to.name}` });
+    await audit(tx, rel.toId, actor, "ci.unrelated", { detail: `${rel.type.inverseName} ${rel.from.name}` });
+  });
+}
+
+/**
+ * CIs affected if `ciId` fails. Edges are loaded level by level (only those that can spread
+ * impact from the current frontier), then the pure traversal orders and caps the result.
+ */
+export async function impactAnalysis(ciIds: string[], maxDepth = 6, maxNodes = 500) {
+  const edges: Edge[] = [];
+  const seen = new Set<string>();
+  let frontier = [...new Set(ciIds)];
+  const visited = new Set(frontier);
+  for (let depth = 0; depth < maxDepth && frontier.length && visited.size < maxNodes + ciIds.length; depth++) {
+    const rows = await db.ciRelationship.findMany({
+      where: {
+        OR: [
+          { toId: { in: frontier }, type: { impactsSource: true } },
+          { fromId: { in: frontier }, type: { impactsSource: false } },
+        ],
+        from: { isDeleted: false },
+        to: { isDeleted: false },
+      },
+      select: { id: true, fromId: true, toId: true, type: { select: { impactsSource: true } } },
+      take: 5000,
+    });
+    const next: string[] = [];
+    for (const r of rows) {
+      if (seen.has(r.id)) continue;
+      seen.add(r.id);
+      edges.push({ fromId: r.fromId, toId: r.toId, impactsSource: r.type.impactsSource });
+      const hit = r.type.impactsSource ? r.fromId : r.toId;
+      if (!visited.has(hit)) {
+        visited.add(hit);
+        next.push(hit);
+      }
+    }
+    frontier = next;
+  }
+  // Several starting CIs (a change touching many) share one result: run from a virtual root.
+  const ROOT = "__root__";
+  const rootEdges: Edge[] = ciIds.map((id) => ({ fromId: ROOT, toId: id, impactsSource: false }));
+  const { impacted, truncated } = impactOf(ROOT, [...rootEdges, ...edges], maxDepth + 1, maxNodes + ciIds.length);
+  const result = impacted.filter((i) => !ciIds.includes(i.id)).map((i) => ({ ...i, depth: i.depth - 1 }));
+  const cis = await db.ci.findMany({ where: { id: { in: result.map((r) => r.id) } }, include: { ciType: { select: { name: true } } } });
+  const byId = new Map(cis.map((c) => [c.id, c]));
+  return { impacted: result.map((r) => ({ ...r, ci: byId.get(r.id)! })).filter((r) => r.ci), truncated };
+}
+
+/** CIs within `depth` hops (any direction), capped, with the edges between them. */
+export async function neighbourhood(ciId: string, depth = 1, cap = 50) {
+  const nodes = new Set([ciId]);
+  let frontier = [ciId];
+  type Rel = Prisma.CiRelationshipGetPayload<{ include: { type: true } }>;
+  const rels = new Map<string, Rel>();
+  for (let d = 0; d < depth && frontier.length && nodes.size < cap; d++) {
+    const found = await db.ciRelationship.findMany({
+      where: { OR: [{ fromId: { in: frontier } }, { toId: { in: frontier } }], from: { isDeleted: false }, to: { isDeleted: false } },
+      include: { type: true },
+      take: cap * 4,
+    });
+    const next: string[] = [];
+    for (const r of found) {
+      for (const n of [r.fromId, r.toId]) {
+        if (!nodes.has(n) && nodes.size < cap) {
+          nodes.add(n);
+          next.push(n);
+        }
+      }
+      if (nodes.has(r.fromId) && nodes.has(r.toId)) rels.set(r.id, r);
+    }
+    frontier = next;
+  }
+  const cis = await db.ci.findMany({ where: { id: { in: [...nodes] } }, include: { ciType: { select: { name: true } } } });
+  return { cis, rels: [...rels.values()], capped: nodes.size >= cap };
+}

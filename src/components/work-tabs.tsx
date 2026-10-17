@@ -204,14 +204,18 @@ const ACTION_LABELS: Record<string, string> = {
   "problem.trashed": "Moved to trash",
   "problem.restored": "Restored from trash",
   "problem.change_linked": "Change linked",
+  "ci.linked": "CI linked",
+  "ci.unlinked": "CI unlinked",
   "problem.change_unlinked": "Change unlinked",
 };
 
 const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));
 
-export async function HistoryTab({ owner, labels = {} }: { owner: Owner; labels?: Record<string, string> }) {
+export async function HistoryTab({ owner, entity, labels = {} }: { owner?: Owner; entity?: { type: string; id: string }; labels?: Record<string, string> }) {
+  const target = entity ?? (owner ? { type: OWNERS[owner.kind].entity, id: owner.id } : null);
+  if (!target) return null;
   const entries = await db.auditLog.findMany({
-    where: { entityType: OWNERS[owner.kind].entity, entityId: owner.id },
+    where: { entityType: target.type, entityId: target.id },
     orderBy: { createdAt: "desc" },
     take: 300,
     include: { actor: { select: { name: true } } },

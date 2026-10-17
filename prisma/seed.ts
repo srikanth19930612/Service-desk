@@ -5,6 +5,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { SYSTEM_ROLES } from "../src/lib/permissions";
 import { seedChanges } from "./seed-changes";
+import { seedAssets } from "./seed-assets";
 import { seedReleases } from "./seed-releases";
 import { seedHelpdesk } from "./seed-helpdesk";
 
@@ -122,6 +123,7 @@ async function main() {
   const admin = email ? await db.user.findUnique({ where: { email }, select: { id: true } }) : null;
   await seedChanges(db, admin?.id ?? null);
   await seedReleases(db);
+  await seedAssets(db);
 }
 
 main()

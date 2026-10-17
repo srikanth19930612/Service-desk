@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
+import { CiLinksPanel } from "@/components/ci-links";
 import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { loadChangeOptions } from "@/lib/changes/options";
@@ -39,6 +40,7 @@ const TABS = [
   ["cab", "CAB"],
   ["stages", "Stage notes"],
   ["links", "Associations"],
+  ["cis", "CIs and impact"],
   ["tasks", "Tasks"],
   ["notes", "Notes"],
   ["time", "Time spent"],
@@ -58,6 +60,8 @@ const HISTORY_LABELS: Record<string, string> = {
   "change.problem_linked": "Problem linked",
   "change.problem_unlinked": "Problem unlinked",
   "change.release_linked": "Added to a release",
+  "ci.linked": "CI linked",
+  "ci.unlinked": "CI unlinked",
   "change.release_unlinked": "Removed from a release",
   "change.trashed": "Moved to trash",
   "change.restored": "Restored from trash",
@@ -328,6 +332,8 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
           problemPrefix={settings.problemPrefix}
           releasePrefix={settings.releasePrefix}
         />
+      ) : tab === "cis" ? (
+        <CiLinksPanel kind="change" ownerId={change.id} canEdit={editable > 0 && !change.isDeleted} user={user} showImpact />
       ) : tab === "tasks" ? (
         <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} stageLabels={CHANGE_STAGE_LABEL} stage={null} />
       ) : tab === "notes" ? (

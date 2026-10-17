@@ -25,6 +25,8 @@ model Region {
 
 model Site {
   id                  String              @id @default(cuid())
+  assets             Asset[]
+  cis                Ci[]
   releases           Release[]
   changes            Change[]
   problems           Problem[]
@@ -50,6 +52,7 @@ model Site {
 
 model Department {
   id          String   @id @default(cuid())
+  assets      Asset[]
   name        String
   description String?
   siteId      String?
@@ -124,6 +127,12 @@ enum UserType {
 
 model User {
   id                 String              @id @default(cuid())
+  assetsAssigned     Asset[]             @relation("AssetUser")
+  assetsCreated      Asset[]             @relation("AssetCreatedBy")
+  assetLoans         AssetLoan[]         @relation("AssetLoanUser")
+  assetAcks          AssetAcknowledgement[] @relation("AssetAckUser")
+  licenseSeats       LicenseAllocation[] @relation("LicenseUser")
+  cisOwned           Ci[]                @relation("CiOwner")
   releasesRequested  Release[]           @relation("ReleaseRequester")
   releasesManaged    Release[]           @relation("ReleaseManager")
   releasesEngineered Release[]           @relation("ReleaseEngineer")
@@ -659,6 +668,7 @@ model RequestTemplate {
 
 model Request {
   id                String           @id @default(cuid())
+  assetLinks        RequestAsset[]
   changeLinks       ChangeRequestLink[]
   /// Shared incident / service request number from the request_number_seq sequence.
   number            Int              @unique
@@ -1201,6 +1211,7 @@ model ProblemClosureCode {
 /// A problem: the underlying cause of one or more incidents.
 model Problem {
   id               String              @id @default(cuid())
+  ciLinks          ProblemCi[]
   changeLinks      ChangeProblemLink[]
   /// From the problem_number_seq sequence.
   number           Int                 @unique
@@ -1469,6 +1480,7 @@ enum CabStatus {
 
 model Change {
   id               String             @id @default(cuid())
+  ciLinks          ChangeCi[]
   releaseLinks     ReleaseChangeLink[]
   /// From the change_number_seq sequence.
   number           Int                @unique
@@ -1754,4 +1766,366 @@ model ReleaseChangeLink {
 
   @@id([releaseId, changeId])
   @@index([changeId])
+}
+
+// ---------------------------------------------------------------------------
+// Stage 5: assets
+// ---------------------------------------------------------------------------
+
+enum ProductKind {
+  IT
+  NON_IT
+  COMPONENT
+}
+
+model ProductType {
+  id          String      @id @default(cuid())
+  name        String      @unique
+  description String?
+  kind        ProductKind @default(IT)
+  isActive    Boolean     @default(true)
+  sortOrder   Int         @default(0)
+  products    Product[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model Vendor {
+  id          String            @id @default(cuid())
+  name        String            @unique
+  description String?
+  contactName String?
+  email       String?
+  phone       String?
+  website     String?
+  isActive    Boolean           @default(true)
+  sortOrder   Int               @default(0)
+  assets      Asset[]
+  licenses    SoftwareLicense[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+}
+
+model Product {
+  id            String      @id @default(cuid())
+  name          String      @unique
+  description   String?
+  productTypeId String
+  productType   ProductType @relation(fields: [productTypeId], references: [id])
+  manufacturer  String?
+  partNumber    String?
+  cost          Decimal?    @db.Decimal(12, 2)
+  isActive      Boolean     @default(true)
+  sortOrder     Int         @default(0)
+  assets        Asset[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+/// Asset life-cycle states. The service acts on `systemKey`, so states can be renamed.
+model AssetState {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  color       String?
+  systemKey   String?  @unique
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  assets      Asset[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Asset {
+  id                String       @id @default(cuid())
+  name              String
+  /// Unique tag; auto-numbered from asset_tag_seq with the configured prefix when left empty.
+  tag               String       @unique
+  serialNumber      String?      @unique
+  productId         String
+  product           Product      @relation(fields: [productId], references: [id])
+  stateId           String
+  state             AssetState   @relation(fields: [stateId], references: [id])
+  siteId            String?
+  site              Site?        @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  location          String?
+  departmentId      String?
+  department        Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  userId            String?
+  user              User?        @relation("AssetUser", fields: [userId], references: [id], onDelete: SetNull)
+  assignedAt        DateTime?
+  /// Components are attached to a parent asset.
+  parentId          String?
+  parent            Asset?       @relation("AssetComponents", fields: [parentId], references: [id], onDelete: SetNull)
+  components        Asset[]      @relation("AssetComponents")
+  vendorId          String?
+  vendor            Vendor?      @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  purchaseDate      DateTime?
+  purchaseCost      Decimal?     @db.Decimal(12, 2)
+  /// Straight-line depreciation: useful life and value at the end of it.
+  usefulLifeMonths  Int?
+  salvageValue      Decimal?     @db.Decimal(12, 2)
+  warrantyExpiry    DateTime?
+  hostname          String?
+  ipAddress         String?
+  macAddress        String?
+  notes             String?
+  isDeleted         Boolean      @default(false)
+  deletedAt         DateTime?
+  createdById       String?
+  createdBy         User?        @relation("AssetCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  loans             AssetLoan[]
+  acknowledgements  AssetAcknowledgement[]
+  allocations       LicenseAllocation[]
+  installations     SoftwareInstallation[]
+  ci                Ci?
+  requestLinks      RequestAsset[]
+
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@index([userId])
+  @@index([stateId])
+  @@index([siteId])
+  @@index([parentId])
+  @@index([isDeleted, createdAt])
+}
+
+model AssetLoan {
+  id         String    @id @default(cuid())
+  assetId    String
+  asset      Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User      @relation("AssetLoanUser", fields: [userId], references: [id], onDelete: Cascade)
+  loanedAt   DateTime  @default(now())
+  dueAt      DateTime
+  returnedAt DateTime?
+  notes      String?
+  loanedById String?
+
+  @@index([assetId, returnedAt])
+  @@index([dueAt, returnedAt])
+}
+
+enum AckStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+/// The assignee confirms they received the asset (or says they did not).
+model AssetAcknowledgement {
+  id          String    @id @default(cuid())
+  assetId     String
+  asset       Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation("AssetAckUser", fields: [userId], references: [id], onDelete: Cascade)
+  status      AckStatus @default(PENDING)
+  comment     String?
+  requestedAt DateTime  @default(now())
+  respondedAt DateTime?
+
+  @@index([userId, status])
+  @@index([assetId])
+}
+
+// ---------------------------------------------------------------------------
+// Stage 5: software and licences
+// ---------------------------------------------------------------------------
+
+enum SoftwareCategory {
+  LICENSED
+  FREEWARE
+  PROHIBITED
+}
+
+model Software {
+  id            String                 @id @default(cuid())
+  name          String                 @unique
+  manufacturer  String?
+  category      SoftwareCategory       @default(LICENSED)
+  description   String?
+  isActive      Boolean                @default(true)
+  licenses      SoftwareLicense[]
+  installations SoftwareInstallation[]
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+}
+
+enum LicenseType {
+  PER_SEAT
+  VOLUME
+  SITE
+  SUBSCRIPTION
+}
+
+model SoftwareLicense {
+  id           String              @id @default(cuid())
+  softwareId   String
+  software     Software            @relation(fields: [softwareId], references: [id], onDelete: Cascade)
+  name         String
+  licenseType  LicenseType         @default(PER_SEAT)
+  /// Seats bought; null means unlimited (site licences).
+  seats        Int?
+  /// Secret. Never written to history or exports; shown only to people who can edit.
+  licenseKey   String?
+  purchaseDate DateTime?
+  expiresAt    DateTime?
+  cost         Decimal?            @db.Decimal(12, 2)
+  vendorId     String?
+  vendor       Vendor?             @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  notes        String?
+  allocations  LicenseAllocation[]
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@index([softwareId])
+  @@index([expiresAt])
+}
+
+/// One seat of a licence, given to an asset or a person (exactly one; CHECK in SQL).
+model LicenseAllocation {
+  id        String          @id @default(cuid())
+  licenseId String
+  license   SoftwareLicense @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+  assetId   String?
+  asset     Asset?          @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?           @relation("LicenseUser", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime        @default(now())
+
+  @@unique([licenseId, assetId])
+  @@unique([licenseId, userId])
+}
+
+model SoftwareInstallation {
+  id          String    @id @default(cuid())
+  softwareId  String
+  software    Software  @relation(fields: [softwareId], references: [id], onDelete: Cascade)
+  assetId     String
+  asset       Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  version     String?
+  installedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@unique([softwareId, assetId])
+  @@index([assetId])
+}
+
+// ---------------------------------------------------------------------------
+// Stage 5: CMDB
+// ---------------------------------------------------------------------------
+
+model CiType {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  parentId    String?
+  parent      CiType?  @relation("CiTypeTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children    CiType[] @relation("CiTypeTree")
+  isActive    Boolean  @default(true)
+  cis         Ci[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// A relationship is stored once as from -> to. `name` reads from the source ("runs on"),
+/// `inverseName` from the target ("hosts"). When `impactsSource` is true, trouble with the
+/// target affects the source (the usual "depends on" direction); otherwise it is the reverse.
+model RelationshipType {
+  id            String           @id @default(cuid())
+  name          String           @unique
+  inverseName   String
+  description   String?
+  impactsSource Boolean          @default(true)
+  isActive      Boolean          @default(true)
+  relationships CiRelationship[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+}
+
+enum CiStatus {
+  PLANNED
+  ACTIVE
+  MAINTENANCE
+  RETIRED
+}
+
+/// A configuration item. It may stand for one asset (`assetId` unique) or for something
+/// that is not an asset, such as a service or a database.
+model Ci {
+  id          String           @id @default(cuid())
+  name        String
+  ciTypeId    String
+  ciType      CiType           @relation(fields: [ciTypeId], references: [id])
+  status      CiStatus         @default(ACTIVE)
+  description String?
+  assetId     String?          @unique
+  asset       Asset?           @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  ownerId     String?
+  owner       User?            @relation("CiOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  siteId      String?
+  site        Site?            @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  isDeleted   Boolean          @default(false)
+  outgoing    CiRelationship[] @relation("RelFrom")
+  incoming    CiRelationship[] @relation("RelTo")
+  problems    ProblemCi[]
+  changes     ChangeCi[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([ciTypeId])
+  @@index([isDeleted, name])
+}
+
+model CiRelationship {
+  id        String           @id @default(cuid())
+  fromId    String
+  from      Ci               @relation("RelFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  toId      String
+  to        Ci               @relation("RelTo", fields: [toId], references: [id], onDelete: Cascade)
+  typeId    String
+  type      RelationshipType @relation(fields: [typeId], references: [id])
+  createdAt DateTime         @default(now())
+
+  @@unique([fromId, toId, typeId])
+  @@index([toId])
+}
+
+// ---------------------------------------------------------------------------
+// Stage 5: links from ITSM records
+// ---------------------------------------------------------------------------
+
+model RequestAsset {
+  requestId String
+  request   Request  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  assetId   String
+  asset     Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([requestId, assetId])
+  @@index([assetId])
+}
+
+model ProblemCi {
+  problemId String
+  problem   Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  ciId      String
+  ci        Ci       @relation(fields: [ciId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([problemId, ciId])
+  @@index([ciId])
+}
+
+model ChangeCi {
+  changeId  String
+  change    Change   @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  ciId      String
+  ci        Ci       @relation(fields: [ciId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([changeId, ciId])
+  @@index([ciId])
 }

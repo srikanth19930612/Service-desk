@@ -28,6 +28,8 @@ const ACTION_LABELS: Record<string, string> = {
   "problem.unlinked": "Unlinked from a problem",
   "change.linked": "Linked to a change",
   "change.unlinked": "Unlinked from a change",
+  "asset.linked": "Asset linked",
+  "asset.unlinked": "Asset unlinked",
 };
 
 const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));

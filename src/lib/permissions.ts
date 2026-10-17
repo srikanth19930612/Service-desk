@@ -16,6 +16,7 @@ export const MODULES = {
   "admin.templates": ["manage"],
   "admin.portal": ["manage"],
   "admin.data": ["manage"],
+  "admin.assets": ["manage"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ModuleKey = keyof typeof MODULES;
@@ -58,7 +59,10 @@ export const SYSTEM_ROLES: {
       ]),
       { module: "solutions", action: "view", scope: "ALL" },
       { module: "solutions", action: "create", scope: "ALL" },
+      // Technicians deploy and track hardware and software; deleting stays with admins.
       { module: "assets", action: "view", scope: "ALL" },
+      { module: "assets", action: "create", scope: "ALL" },
+      { module: "assets", action: "edit", scope: "ALL" },
       { module: "reports", action: "view", scope: "GROUP" },
     ],
   },

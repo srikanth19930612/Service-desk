@@ -1,0 +1,310 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td } from "@/components/ui";
+import { HistoryTab } from "@/components/work-tabs";
+import { requireUser } from "@/lib/auth/session";
+import { CI_STATUS_LABEL, ciWhereFor, impactAnalysis, neighbourhood } from "@/lib/cmdb/service";
+import { db } from "@/lib/db";
+import { addRelationshipAction, removeRelationshipAction, retireCiAction } from "../actions";
+
+const TABS = [
+  ["relationships", "Relationships"],
+  ["map", "Map"],
+  ["impact", "Impact"],
+  ["history", "History"],
+] as const;
+
+const HISTORY_LABELS = {
+  "ci.created": "CI added",
+  "ci.updated": "Updated",
+  "ci.related": "Relationship added",
+  "ci.unrelated": "Relationship removed",
+  "ci.deleted": "Deleted",
+  "problem.linked": "Linked to a problem",
+  "problem.unlinked": "Unlinked from a problem",
+  "change.linked": "Linked to a change",
+  "change.unlinked": "Unlinked from a change",
+};
+
+export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/[id]">) {
+  const user = await requireUser();
+  const { id } = await params;
+  const sp = await searchParams;
+  const tab = String(sp.tab ?? "relationships");
+  const depth = sp.depth === "2" ? 2 : 1;
+  const scope = ciWhereFor(user, "view");
+  const ci = scope
+    ? await db.ci.findFirst({
+        where: { AND: [scope, { id }] },
+        include: { ciType: true, owner: { select: { name: true } }, site: { select: { name: true } }, asset: { select: { id: true, tag: true, name: true } } },
+      })
+    : null;
+  if (!ci || !scope) notFound();
+  const editScope = ciWhereFor(user, "edit");
+  const deleteScope = ciWhereFor(user, "delete");
+  const [canEdit, canDelete, types] = await Promise.all([
+    editScope ? db.ci.count({ where: { AND: [editScope, { id }] } }).then(Boolean) : false,
+    deleteScope ? db.ci.count({ where: { AND: [deleteScope, { id }] } }).then(Boolean) : false,
+    db.relationshipType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+  ]);
+
+  return (
+    <div className="space-y-4">
+      <Link href="/cmdb" className="text-sm text-indigo-700 hover:underline">
+        ← CMDB
+      </Link>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+            <Badge>{ci.ciType.name}</Badge>
+            <Badge color={CI_STATUS_LABEL[ci.status].color}>{CI_STATUS_LABEL[ci.status].label}</Badge>
+          </div>
+          <h1 className="mt-1 text-xl font-semibold text-slate-900">{ci.name}</h1>
+          <p className="text-sm text-slate-500">
+            {ci.owner ? `Owner ${ci.owner.name}` : "No owner"}
+            {ci.site ? ` · ${ci.site.name}` : ""}
+            {ci.asset ? (
+              <>
+                {" · asset "}
+                <Link href={`/assets/${ci.asset.id}`} className="text-indigo-700 hover:underline">
+                  {ci.asset.tag}
+                </Link>
+              </>
+            ) : null}
+          </p>
+          {ci.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{ci.description}</p> : null}
+        </div>
+        <div className="flex gap-2">
+          {canEdit ? (
+            <ButtonLink href={`/cmdb/${id}/edit`} variant="secondary">
+              Edit
+            </ButtonLink>
+          ) : null}
+          {canDelete ? <ConfirmButton action={retireCiAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this CI and hide its relationships?" /> : null}
+        </div>
+      </div>
+
+      <nav className="flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="CI sections">
+        {TABS.map(([key, label]) => (
+          <Link
+            key={key}
+            href={`/cmdb/${id}?tab=${key}`}
+            className={`-mb-px border-b-2 px-3 py-2 ${tab === key ? "border-indigo-600 font-medium text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      {tab === "map" ? (
+        <MapTab ciId={id} depth={depth} user={user} />
+      ) : tab === "impact" ? (
+        <ImpactTab ciId={id} user={user} />
+      ) : tab === "history" ? (
+        <HistoryTab entity={{ type: "Ci", id }} labels={HISTORY_LABELS} />
+      ) : (
+        <RelationshipsTab ciId={id} canEdit={canEdit} user={user} types={types.map((t) => ({ value: t.id, label: `${t.name} / ${t.inverseName}` }))} />
+      )}
+    </div>
+  );
+}
+
+type ScopeUser = Parameters<typeof ciWhereFor>[0];
+
+async function RelationshipsTab({ ciId, canEdit, user, types }: { ciId: string; canEdit: boolean; user: ScopeUser; types: { value: string; label: string }[] }) {
+  const scope = ciWhereFor(user, "view")!;
+  const [outgoing, incoming, problems, changes] = await Promise.all([
+    db.ciRelationship.findMany({ where: { fromId: ciId, to: scope }, include: { type: true, to: { include: { ciType: true } } } }),
+    db.ciRelationship.findMany({ where: { toId: ciId, from: scope }, include: { type: true, from: { include: { ciType: true } } } }),
+    db.problemCi.findMany({ where: { ciId, problem: { isDeleted: false } }, include: { problem: { select: { number: true, title: true } } } }),
+    db.changeCi.findMany({ where: { ciId, change: { isDeleted: false } }, include: { change: { select: { number: true, title: true } } } }),
+  ]);
+  const rows = [
+    ...outgoing.map((r) => ({ id: r.id, label: r.type.name, other: r.to })),
+    ...incoming.map((r) => ({ id: r.id, label: r.type.inverseName, other: r.from })),
+  ].sort((a, b) => a.label.localeCompare(b.label) || a.other.name.localeCompare(b.other.name));
+  return (
+    <div className="space-y-4">
+      <Table head={["This CI…", "CI", "Type", ""]} empty="No relationships yet.">
+        {rows.map((r) => (
+          <tr key={r.id}>
+            <Td>{r.label}</Td>
+            <Td>
+              <Link href={`/cmdb/${r.other.id}`} className="text-indigo-700 hover:underline">
+                {r.other.name}
+              </Link>
+            </Td>
+            <Td>{r.other.ciType.name}</Td>
+            <Td className="text-right">{canEdit ? <ConfirmButton action={removeRelationshipAction.bind(null, ciId, r.id)} label="Remove" variant="ghost" /> : null}</Td>
+          </tr>
+        ))}
+      </Table>
+      {canEdit ? (
+        <Card className="p-4">
+          <h3 className="mb-2 text-sm font-semibold">Add a relationship</h3>
+          <ActionForm action={addRelationshipAction.bind(null, ciId)} submitLabel="Add" className="grid gap-3 sm:grid-cols-3">
+            <Field label="Direction" name="direction">
+              <Select
+                name="direction"
+                options={[
+                  { value: "out", label: "This CI → other (first word)" },
+                  { value: "in", label: "Other → this CI (second word)" },
+                ]}
+              />
+            </Field>
+            <Field label="Relationship" name="typeId">
+              <Select name="typeId" options={types} placeholder="— Select —" />
+            </Field>
+            <Field label="Other CI (exact name)" name="other">
+              <Input name="other" />
+              <FieldError name="other" />
+            </Field>
+          </ActionForm>
+        </Card>
+      ) : null}
+      {problems.length || changes.length ? (
+        <Card className="p-4 text-sm">
+          <h3 className="mb-2 font-semibold">Linked records</h3>
+          <ul className="space-y-1">
+            {problems.map((p) => (
+              <li key={p.problemId}>
+                <Link href={`/problems/${p.problem.number}`} className="text-indigo-700 hover:underline">
+                  Problem #{p.problem.number} {p.problem.title}
+                </Link>
+              </li>
+            ))}
+            {changes.map((c) => (
+              <li key={c.changeId}>
+                <Link href={`/changes/${c.change.number}`} className="text-indigo-700 hover:underline">
+                  Change #{c.change.number} {c.change.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+async function ImpactTab({ ciId, user }: { ciId: string; user: ScopeUser }) {
+  const { impacted, truncated } = await impactAnalysis([ciId]);
+  const scope = ciWhereFor(user, "view")!;
+  const visible = new Set((await db.ci.findMany({ where: { AND: [scope, { id: { in: impacted.map((i) => i.id) } }] }, select: { id: true } })).map((c) => c.id));
+  const shown = impacted.filter((i) => visible.has(i.id));
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-slate-600">If this CI fails, these are affected, nearest first.</p>
+      <Table head={["CI", "Type", "Steps away"]} empty="Nothing depends on this CI.">
+        {shown.map((i) => (
+          <tr key={i.id}>
+            <Td>
+              <Link href={`/cmdb/${i.id}`} className="text-indigo-700 hover:underline">
+                {i.ci.name}
+              </Link>
+            </Td>
+            <Td>{i.ci.ciType.name}</Td>
+            <Td className="tabular-nums">{i.depth}</Td>
+          </tr>
+        ))}
+      </Table>
+      {shown.length < impacted.length ? <p className="text-xs text-slate-500">{impacted.length - shown.length} more are outside your access.</p> : null}
+      {truncated ? <p className="text-xs text-amber-700">The list was cut short; the chain goes further.</p> : null}
+    </div>
+  );
+}
+
+async function MapTab({ ciId, depth, user }: { ciId: string; depth: 1 | 2; user: ScopeUser }) {
+  const scope = ciWhereFor(user, "view")!;
+  const { cis, rels, capped } = await neighbourhood(ciId, depth, 50);
+  const visible = new Set((await db.ci.findMany({ where: { AND: [scope, { id: { in: cis.map((c) => c.id) } }] }, select: { id: true } })).map((c) => c.id));
+  const nodes = cis.filter((c) => visible.has(c.id));
+  const edges = rels.filter((r) => visible.has(r.fromId) && visible.has(r.toId));
+  // Ring layout: the CI in the middle, direct neighbours on the inner ring, the rest outside.
+  const ring = new Map<string, number>([[ciId, 0]]);
+  for (const e of edges) {
+    if (e.fromId === ciId && !ring.has(e.toId)) ring.set(e.toId, 1);
+    if (e.toId === ciId && !ring.has(e.fromId)) ring.set(e.fromId, 1);
+  }
+  for (const n of nodes) if (!ring.has(n.id)) ring.set(n.id, 2);
+  const W = 900;
+  const H = depth === 2 ? 640 : 460;
+  const cx = W / 2;
+  const cy = H / 2;
+  const pos = new Map<string, { x: number; y: number }>();
+  for (const level of [0, 1, 2]) {
+    const ids = nodes.filter((n) => ring.get(n.id) === level).map((n) => n.id);
+    const r = level === 0 ? 0 : level === 1 ? 170 : 290;
+    ids.forEach((nid, i) => {
+      const a = (2 * Math.PI * i) / Math.max(ids.length, 1) - Math.PI / 2 + (level === 2 ? Math.PI / Math.max(ids.length, 1) : 0);
+      pos.set(nid, { x: cx + r * Math.cos(a) * (W / H > 1.5 ? 1.5 : 1), y: cy + r * Math.sin(a) * (level === 2 ? 0.95 : 1) });
+    });
+  }
+  const short = (s: string) => (s.length > 20 ? `${s.slice(0, 19)}…` : s);
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2 text-sm">
+        <Link href={`/cmdb/${ciId}?tab=map&depth=1`} className={`rounded-md px-2.5 py-1 ${depth === 1 ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}>
+          Direct
+        </Link>
+        <Link href={`/cmdb/${ciId}?tab=map&depth=2`} className={`rounded-md px-2.5 py-1 ${depth === 2 ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}>
+          Two steps
+        </Link>
+      </div>
+      <Card className="overflow-x-auto p-2">
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[640px]" role="img" aria-label="Relationship map">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" className="fill-slate-400" />
+            </marker>
+          </defs>
+          {edges.map((e) => {
+            const a = pos.get(e.fromId);
+            const b = pos.get(e.toId);
+            if (!a || !b) return null;
+            // Stop the line at the edge of the target box.
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const s = Math.min(1, dx ? 72 / Math.abs(dx) : Infinity, dy ? 20 / Math.abs(dy) : Infinity);
+            const ex = b.x - dx * s;
+            const ey = b.y - dy * s;
+            return (
+              <g key={e.id}>
+                <line x1={a.x} y1={a.y} x2={ex} y2={ey} className="stroke-slate-300" strokeWidth={1.5} markerEnd="url(#arrow)" />
+                <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 4} textAnchor="middle" className="fill-slate-500 text-[11px]">
+                  {e.type.name}
+                </text>
+              </g>
+            );
+          })}
+          {nodes.map((n) => {
+            const p = pos.get(n.id)!;
+            const center = n.id === ciId;
+            return (
+              <a key={n.id} href={`/cmdb/${n.id}?tab=map&depth=${depth}`}>
+                <rect x={p.x - 70} y={p.y - 18} width={140} height={36} rx={8} className={center ? "fill-indigo-600" : "fill-white stroke-slate-300"} strokeWidth={1} />
+                <text x={p.x} y={p.y - 2} textAnchor="middle" className={`text-[12px] font-medium ${center ? "fill-white" : "fill-slate-800"}`}>
+                  {short(n.name)}
+                </text>
+                <text x={p.x} y={p.y + 12} textAnchor="middle" className={`text-[10px] ${center ? "fill-indigo-100" : "fill-slate-500"}`}>
+                  {short(n.ciType.name)}
+                </text>
+              </a>
+            );
+          })}
+        </svg>
+      </Card>
+      {capped ? <p className="text-xs text-amber-700">Showing the first 50 CIs. Open a neighbour to see more around it.</p> : null}
+      <Table head={["From", "Relationship", "To"]} empty="No relationships to draw.">
+        {edges.map((e) => (
+          <tr key={e.id}>
+            <Td>{nodes.find((n) => n.id === e.fromId)?.name}</Td>
+            <Td>{e.type.name}</Td>
+            <Td>{nodes.find((n) => n.id === e.toId)?.name}</Td>
+          </tr>
+        ))}
+      </Table>
+    </div>
+  );
+}

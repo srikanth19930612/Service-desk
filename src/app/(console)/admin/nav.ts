@@ -64,6 +64,20 @@ export const ADMIN_SECTIONS: {
     ],
   },
   {
+    title: "Assets & CMDB",
+    module: "admin.assets",
+    links: [
+      { href: "/admin/asset-settings", label: "Asset settings" },
+      { href: "/admin/lookups/product-types", label: "Product types" },
+      { href: "/admin/lookups/products", label: "Products" },
+      { href: "/admin/lookups/vendors", label: "Vendors" },
+      { href: "/admin/lookups/asset-states", label: "Asset states" },
+      { href: "/admin/lookups/software", label: "Software titles" },
+      { href: "/admin/lookups/ci-types", label: "CI types" },
+      { href: "/admin/lookups/relationship-types", label: "Relationship types" },
+    ],
+  },
+  {
     title: "Templates",
     module: "admin.templates",
     links: [

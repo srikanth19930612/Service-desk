@@ -32,6 +32,16 @@ async function cleanup() {
   await db.emailMessage.deleteMany({ where: { entityType: "Release", entityId: { in: releaseIds } } });
   await db.release.deleteMany({ where: { id: { in: releaseIds } } });
   await db.changeWindow.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  const assets = await db.asset.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
+  const cis = await db.ci.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
+  const licenses = await db.softwareLicense.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
+  const stage5 = [...assets, ...cis, ...licenses].map((r) => r.id);
+  await db.auditLog.deleteMany({ where: { entityId: { in: stage5 } } });
+  await db.emailMessage.deleteMany({ where: { entityId: { in: stage5 } } });
+  await db.ci.deleteMany({ where: { id: { in: cis.map((c) => c.id) } } });
+  await db.softwareLicense.deleteMany({ where: { id: { in: licenses.map((l) => l.id) } } });
+  await db.asset.updateMany({ where: { id: { in: assets.map((a) => a.id) } }, data: { parentId: null } });
+  await db.asset.deleteMany({ where: { id: { in: assets.map((a) => a.id) } } });
   await db.cab.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.businessRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.announcement.deleteMany({ where: { title: { startsWith: "E2E " } } });

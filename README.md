@@ -1,7 +1,8 @@
 # SVNT Service Desk
 
 IT service management portal (incidents, service requests, SLAs, self-service portal,
-knowledge base, problems, changes with CAB approval, releases and more) built with Next.js 16, PostgreSQL and Prisma 7. The feature plan is in
+knowledge base, problems, changes with CAB approval, releases, assets, software licences
+and a CMDB) built with Next.js 16, PostgreSQL and Prisma 7. The feature plan is in
 [docs/SPEC.md](docs/SPEC.md); the reference audit notes are in [docs/audit/](docs/audit/).
 
 ## Requirements
@@ -58,6 +59,8 @@ maintenance windows carry their own zone.
 - `src/lib/problems/`, `src/lib/changes/`, `src/lib/releases/` - one service and one scoping
   function per module; `changes/windows.ts` holds the freeze / maintenance window maths
 - `src/lib/work/` - notes, tasks and time entries shared by problems, changes and releases
+- `src/lib/assets/` - asset service (assignment, loans, acknowledgements), CSV import,
+  licences and compliance; `src/lib/cmdb/` - CIs, relationships, impact analysis
 - `src/worker/` - background worker and scheduled jobs
 - `storage/` - uploaded attachments (outside the web root, served only through `/attachments/[id]`)
 

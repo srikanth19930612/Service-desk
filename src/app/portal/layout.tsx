@@ -14,6 +14,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
     { href: "/portal", label: "Home" },
     { href: "/portal/catalog", label: "Raise a request" },
     { href: "/portal/requests", label: "My requests" },
+    { href: "/portal/assets", label: "My assets" },
     ...(kb.portalSearch ? [{ href: "/portal/solutions", label: "Knowledge base" }] : []),
     { href: "/portal/announcements", label: "Announcements" },
   ];

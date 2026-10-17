@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, ButtonLink, Card, Checkbox, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
+import { CiLinksPanel } from "@/components/ci-links";
 import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -19,6 +20,7 @@ const TABS = [
   ["analysis", "Analysis"],
   ["solution", "Solution"],
   ["requests", "Requests"],
+  ["cis", "CIs"],
   ["tasks", "Tasks"],
   ["notes", "Notes"],
   ["time", "Time spent"],
@@ -175,6 +177,8 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
         </Card>
       ) : tab === "requests" ? (
         <RequestsTab problemId={problem.id} canEdit={canEdit} prefixes={requestSettings} userScope={user} />
+      ) : tab === "cis" ? (
+        <CiLinksPanel kind="problem" ownerId={problem.id} canEdit={canEdit} user={user} showImpact />
       ) : tab === "tasks" ? (
         <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} />
       ) : tab === "notes" ? (

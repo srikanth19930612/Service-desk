@@ -89,6 +89,12 @@ export async function seedHelpdesk(db: PrismaClient) {
     { name: "No response", description: "Requester did not respond" },
     { name: "Not reproducible", description: "Could not reproduce the problem" },
   ]);
+  await upsertNamed(db.problemClosureCode, [
+    { name: "Root cause fixed", description: "The underlying fault was removed" },
+    { name: "Accepted risk", description: "The cause stays; the business accepts the impact" },
+    { name: "Duplicate problem", description: "Already tracked in another problem" },
+    { name: "Could not find cause", description: "Investigation ended without a root cause" },
+  ]);
   await upsertNamed(db.taskType, [
     { name: "Implementation", description: "Hands-on work" },
     { name: "Review", description: "Check or approve work" },

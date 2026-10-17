@@ -19,6 +19,11 @@ export type OutgoingEmail = {
   messageId?: string;
 };
 
+/** Base URL of this app for links in emails. */
+export function appUrl() {
+  return process.env.APP_URL ?? "http://localhost:3000";
+}
+
 export function defaultFrom() {
   return process.env.SMTP_FROM || "Service Desk <servicedesk@localhost>";
 }

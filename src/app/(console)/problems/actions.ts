@@ -1,0 +1,210 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { formToObject, type FormState } from "@/lib/form";
+import { oneProblemWhere, problemWhereFor } from "@/lib/problems/scope";
+import {
+  createProblem,
+  linkRequest,
+  ProblemError,
+  restoreProblem,
+  trashProblem,
+  unlinkRequest,
+  updateProblem,
+  type ProblemPatch,
+  type ProblemActor,
+} from "@/lib/problems/service";
+import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
+
+const actorOf = (u: CurrentUser): ProblemActor => ({ id: u.id, name: u.name, type: "user" });
+
+function fail(err: unknown): FormState {
+  if (err instanceof ProblemError) return { error: err.message, fieldErrors: err.fieldErrors };
+  throw err;
+}
+
+/** Text fields: empty becomes null. Only keys present in the form are returned. */
+function readPatch(formData: FormData, keys: string[]): ProblemPatch {
+  const raw = formToObject(formData);
+  const out: Record<string, unknown> = {};
+  for (const k of keys) {
+    if (k === "knownError") {
+      if ("knownErrorPresent" in raw) out.knownError = raw.knownError === "on";
+      continue;
+    }
+    if (!(k in raw)) continue;
+    const v = String(raw[k] ?? "");
+    out[k] = v === "" ? null : v;
+  }
+  return out as ProblemPatch;
+}
+
+const DETAIL_KEYS = [
+  "title", "description", "status", "reportedById", "technicianId", "groupId", "siteId", "priorityId", "impactId", "urgencyId",
+  "categoryId", "subCategoryId", "itemId", "servicesAffected", "dueAt",
+];
+const SECTION_KEYS = {
+  analysis: ["impactDetails", "rootCause", "symptoms"],
+  solution: ["workaround", "resolution", "knownError", "status", "closureCodeId", "closureComments"],
+} as const;
+
+async function guard(user: CurrentUser, id: string, action: string) {
+  const where = oneProblemWhere(user, action, id);
+  return where ? db.problem.findFirst({ where, select: { id: true, number: true } }) : null;
+}
+
+export async function saveProblem(id: string | null, fromRequestId: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const patch = readPatch(formData, DETAIL_KEYS);
+  if (patch.dueAt) patch.dueAt = new Date(String(patch.dueAt));
+  if (patch.status && ["RESOLVED", "CLOSED", "CANCELLED"].includes(patch.status) && !can(user, "problems", "close")) {
+    const current = id ? await db.problem.findUnique({ where: { id }, select: { status: true } }) : null;
+    if (current?.status !== patch.status) return { error: "You cannot close problems." };
+  }
+  let number: number;
+  try {
+    if (id) {
+      const p = await guard(user, id, "edit");
+      if (!p) return { error: "You cannot edit this problem." };
+      if (!can(user, "problems", "assign") && "technicianId" in patch) {
+        const current = await db.problem.findUniqueOrThrow({ where: { id }, select: { technicianId: true, groupId: true } });
+        if (patch.technicianId !== current.technicianId || patch.groupId !== current.groupId) {
+          return { error: "You cannot change who this problem is assigned to." };
+        }
+      }
+      number = (await updateProblem(id, patch, actorOf(user))).number;
+    } else {
+      if (!can(user, "problems", "create")) return { error: "You cannot create problems." };
+      // The source request must be one the user may edit.
+      if (fromRequestId) {
+        const w = oneRequestWhere(user, "edit", fromRequestId);
+        if (!w || !(await db.request.findFirst({ where: w, select: { id: true } }))) fromRequestId = null;
+      }
+      number = (await createProblem({ ...patch, title: String(patch.title ?? "") }, actorOf(user), { fromRequestId: fromRequestId ?? undefined })).number;
+    }
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/problems");
+  redirect(`/problems/${number}`);
+}
+
+export async function saveSection(id: string, section: keyof typeof SECTION_KEYS, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const p = await guard(user, id, "edit");
+  if (!p) return { error: "You cannot edit this problem." };
+  const patch = readPatch(formData, [...SECTION_KEYS[section]]);
+  if (patch.status && ["RESOLVED", "CLOSED", "CANCELLED"].includes(patch.status) && !can(user, "problems", "close")) {
+    return { error: "You cannot close problems." };
+  }
+  try {
+    await updateProblem(id, patch, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/problems/${p.number}`);
+  return { ok: true, message: "Saved." };
+}
+
+export async function pickUpProblem(id: string): Promise<FormState> {
+  const user = await requireUser();
+  const p = await guard(user, id, "edit");
+  if (!p || !can(user, "problems", "assign")) return { error: "You cannot pick up this problem." };
+  await updateProblem(id, { technicianId: user.id }, actorOf(user));
+  revalidatePath(`/problems/${p.number}`);
+  return undefined;
+}
+
+export async function trashProblemAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  const p = await guard(user, id, "delete");
+  if (!p) return { error: "You cannot delete this problem." };
+  await trashProblem(id, actorOf(user));
+  revalidatePath("/problems");
+  redirect("/problems");
+}
+
+export async function restoreProblemAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  const scope = problemWhereFor(user, "delete");
+  const p = scope ? await db.problem.findFirst({ where: { ...scope, isDeleted: true, id }, select: { number: true } }) : null;
+  if (!p) return { error: "You cannot restore this problem." };
+  await restoreProblem(id, actorOf(user));
+  revalidatePath("/problems");
+  redirect(`/problems/${p.number}`);
+}
+
+/** Parses "INC-12", "SR-12", "#12" or "12". */
+function requestNumber(input: string) {
+  const m = input.match(/(\d+)\s*$/);
+  return m ? Number(m[1]) : null;
+}
+
+export async function linkRequestToProblem(problemId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const p = await guard(user, problemId, "edit");
+  if (!p) return { error: "You cannot edit this problem." };
+  const number = requestNumber(String(formData.get("request") ?? ""));
+  if (!number) return { fieldErrors: { request: ["Enter a request number, such as INC-12."] } };
+  const scope = requestWhereFor(user, "edit");
+  const request = scope ? await db.request.findFirst({ where: { AND: [scope, { number }] }, select: { id: true } }) : null;
+  if (!request) return { fieldErrors: { request: ["No request with that number that you can edit."] } };
+  try {
+    await linkRequest(problemId, request.id, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/problems/${p.number}`);
+  return { ok: true, message: "Request linked." };
+}
+
+export async function unlinkRequestFromProblem(problemId: string, requestId: string): Promise<FormState> {
+  const user = await requireUser();
+  const p = await guard(user, problemId, "edit");
+  const w = oneRequestWhere(user, "edit", requestId);
+  if (!p || !w || !(await db.request.findFirst({ where: w, select: { id: true } }))) return { error: "You cannot change this link." };
+  try {
+    await unlinkRequest(problemId, requestId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/problems/${p.number}`);
+  return undefined;
+}
+
+/** From a request page: link it to a problem by number. */
+export async function linkProblemFromRequest(requestId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const rw = oneRequestWhere(user, "edit", requestId);
+  const request = rw ? await db.request.findFirst({ where: rw, select: { number: true } }) : null;
+  if (!request) return { error: "You cannot edit this request." };
+  const number = requestNumber(String(formData.get("problem") ?? ""));
+  if (!number) return { fieldErrors: { problem: ["Enter a problem number, such as PB-3."] } };
+  const scope = problemWhereFor(user, "view");
+  const problem = scope ? await db.problem.findFirst({ where: { AND: [scope, { number }] }, select: { id: true } }) : null;
+  if (!problem) return { fieldErrors: { problem: ["No problem with that number that you can see."] } };
+  try {
+    await linkRequest(problem.id, requestId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/requests/${request.number}`);
+  return { ok: true, message: "Linked to the problem." };
+}
+
+export async function unlinkProblemFromRequest(requestId: string): Promise<FormState> {
+  const user = await requireUser();
+  const rw = oneRequestWhere(user, "edit", requestId);
+  const request = rw ? await db.request.findFirst({ where: rw, select: { number: true, problemId: true } }) : null;
+  if (!request?.problemId) return { error: "You cannot change this link." };
+  try {
+    await unlinkRequest(request.problemId, requestId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/requests/${request.number}`);
+  return undefined;
+}

@@ -38,6 +38,28 @@ afterAll(async () => {
 });
 
 describe("inbound email", () => {
+  it("does not turn a reply to a change notification into a request", async () => {
+    const outbound = await db.emailMessage.create({
+      data: {
+        direction: "OUTBOUND",
+        status: "SENT",
+        messageId: `<msg.change-${Math.random().toString(36).slice(2)}@example.com>`,
+        fromAddress: "servicedesk@example.com",
+        toAddresses: [`alice${MARK}`],
+        subject: "[CH-1] Change status: Waiting for CAB",
+        textBody: "x",
+        entityType: "Change",
+        entityId: "not-a-request",
+      },
+    });
+    const reply = await inbound({ subject: "Re: [CH-1] Change status", inReplyTo: outbound.messageId });
+    await processInboundEmails();
+    const saved = await db.emailMessage.findUniqueOrThrow({ where: { id: reply.id } });
+    expect(saved.status).toBe("IGNORED");
+    expect(saved.note).toMatch(/change email/);
+    await db.emailMessage.delete({ where: { id: outbound.id } });
+  });
+
   it("creates a request and a login-disabled requester from an unknown sender", async () => {
     const msg = await inbound({});
     await processInboundEmails();

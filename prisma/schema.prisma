@@ -25,6 +25,9 @@ model Region {
 
 model Site {
   id                  String              @id @default(cuid())
+  releases           Release[]
+  changes            Change[]
+  problems           Problem[]
   name                String              @unique
   description         String?
   timeZone            String              @default("Asia/Kolkata")
@@ -121,6 +124,30 @@ enum UserType {
 
 model User {
   id                 String              @id @default(cuid())
+  releasesRequested  Release[]           @relation("ReleaseRequester")
+  releasesManaged    Release[]           @relation("ReleaseManager")
+  releasesEngineered Release[]           @relation("ReleaseEngineer")
+  releasesReviewed   Release[]           @relation("ReleaseReviewer")
+  releasesUatOwned   Release[]           @relation("ReleaseUatOwner")
+  releasesDevHead    Release[]           @relation("ReleaseDevHead")
+  releasesQaManaged  Release[]           @relation("ReleaseQaManager")
+  releasesCreated    Release[]           @relation("ReleaseCreatedBy")
+  changesRequested   Change[]            @relation("ChangeRequester")
+  changesOwned       Change[]            @relation("ChangeOwner")
+  changesManaged     Change[]            @relation("ChangeManager")
+  changesImplemented Change[]            @relation("ChangeImplementer")
+  changesReviewed    Change[]            @relation("ChangeReviewer")
+  changesLineManaged Change[]            @relation("ChangeLineManager")
+  changesUatOwned    Change[]            @relation("ChangeUatOwner")
+  changesCreated     Change[]            @relation("ChangeCreatedBy")
+  cabMemberships     CabMember[]         @relation("CabMembership")
+  cabVotes           CabVote[]           @relation("CabVoter")
+  problemsReported   Problem[]           @relation("ProblemReporter")
+  problemsAssigned   Problem[]           @relation("ProblemTechnician")
+  problemsCreated    Problem[]           @relation("ProblemCreatedBy")
+  workNotes          WorkNote[]          @relation("WorkNoteAuthor")
+  workTasks          WorkTask[]          @relation("WorkTaskOwner")
+  timeEntries        TimeEntry[]         @relation("TimeEntryTechnician")
   email              String              @unique
   name               String
   passwordHash       String?
@@ -216,6 +243,9 @@ model UserRole {
 /// Support queue that requests are assigned to.
 model TechnicianGroup {
   id          String                  @id @default(cuid())
+  releases    Release[]
+  changes     Change[]
+  problems    Problem[]
   name        String
   description String?
   email       String?
@@ -405,6 +435,9 @@ model Status {
 
 model Priority {
   id          String           @id @default(cuid())
+  releases    Release[]
+  changes     Change[]
+  problems    Problem[]
   name        String           @unique
   description String?
   color       String?
@@ -418,6 +451,8 @@ model Priority {
 
 model Impact {
   id          String           @id @default(cuid())
+  changes     Change[]
+  problems    Problem[]
   name        String           @unique
   description String?
   isActive    Boolean          @default(true)
@@ -430,6 +465,8 @@ model Impact {
 
 model Urgency {
   id          String           @id @default(cuid())
+  changes     Change[]
+  problems    Problem[]
   name        String           @unique
   description String?
   isActive    Boolean          @default(true)
@@ -512,6 +549,7 @@ model TaskType {
 
 model WorklogType {
   id          String    @id @default(cuid())
+  timeEntries TimeEntry[]
   name        String    @unique
   description String?
   isActive    Boolean   @default(true)
@@ -523,6 +561,8 @@ model WorklogType {
 
 model Category {
   id                  String           @id @default(cuid())
+  changes     Change[]
+  problems    Problem[]
   name                String           @unique
   description         String?
   isActive            Boolean          @default(true)
@@ -538,6 +578,8 @@ model Category {
 
 model SubCategory {
   id          String    @id @default(cuid())
+  changes     Change[]
+  problems    Problem[]
   categoryId  String
   category    Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   name        String
@@ -553,6 +595,8 @@ model SubCategory {
 
 model Item {
   id            String      @id @default(cuid())
+  changes     Change[]
+  problems    Problem[]
   subCategoryId String
   subCategory   SubCategory @relation(fields: [subCategoryId], references: [id], onDelete: Cascade)
   name          String
@@ -615,6 +659,7 @@ model RequestTemplate {
 
 model Request {
   id                String           @id @default(cuid())
+  changeLinks       ChangeRequestLink[]
   /// Shared incident / service request number from the request_number_seq sequence.
   number            Int              @unique
   kind              RequestKind      @default(INCIDENT)
@@ -681,6 +726,10 @@ model Request {
   /// Highest resolution escalation level already fired (0 = none).
   resolutionEscalationLevel Int      @default(0)
 
+  /// The problem this incident is associated with.
+  problemId         String?
+  problem           Problem?         @relation(fields: [problemId], references: [id], onDelete: SetNull)
+
   approvalStatus    ApprovalStatus   @default(NOT_CONFIGURED)
   /// Requester answers to template questions: [{ id, label, value }]
   answers           Json?
@@ -715,6 +764,7 @@ model Request {
   @@index([siteId])
   @@index([isDeleted, createdAt])
   @@index([resolutionDueAt])
+  @@index([problemId])
 }
 
 enum CommentKind {
@@ -1122,4 +1172,586 @@ model RequestSolution {
   createdAt  DateTime @default(now())
 
   @@id([requestId, solutionId])
+}
+
+// ---------------------------------------------------------------------------
+// Stage 4: problems (changes and releases follow)
+// ---------------------------------------------------------------------------
+
+enum ProblemStatus {
+  OPEN
+  IN_PROGRESS
+  PENDING
+  RESOLVED
+  CLOSED
+  CANCELLED
+}
+
+model ProblemClosureCode {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  problems    Problem[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+/// A problem: the underlying cause of one or more incidents.
+model Problem {
+  id               String              @id @default(cuid())
+  changeLinks      ChangeProblemLink[]
+  /// From the problem_number_seq sequence.
+  number           Int                 @unique
+  title            String
+  description      String?
+  status           ProblemStatus       @default(OPEN)
+  /// A known error has a documented root cause and workaround.
+  knownError       Boolean             @default(false)
+  reportedById     String?
+  reportedBy       User?               @relation("ProblemReporter", fields: [reportedById], references: [id], onDelete: SetNull)
+  technicianId     String?
+  technician       User?               @relation("ProblemTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  createdById      String?
+  createdBy        User?               @relation("ProblemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  groupId          String?
+  group            TechnicianGroup?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  siteId           String?
+  site             Site?               @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  priorityId       String?
+  priority         Priority?           @relation(fields: [priorityId], references: [id], onDelete: SetNull)
+  impactId         String?
+  impact           Impact?             @relation(fields: [impactId], references: [id], onDelete: SetNull)
+  urgencyId        String?
+  urgency          Urgency?            @relation(fields: [urgencyId], references: [id], onDelete: SetNull)
+  categoryId       String?
+  category         Category?           @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  subCategoryId    String?
+  subCategory      SubCategory?        @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  itemId           String?
+  item             Item?               @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  servicesAffected String?
+  dueAt            DateTime?
+
+  // Analysis
+  impactDetails    String?
+  rootCause        String?
+  symptoms         String?
+  // Solution
+  workaround       String?
+  resolution       String?
+
+  closureCodeId    String?
+  closureCode      ProblemClosureCode? @relation(fields: [closureCodeId], references: [id], onDelete: SetNull)
+  closureComments  String?
+  resolvedAt       DateTime?
+  closedAt         DateTime?
+  isDeleted        Boolean             @default(false)
+  deletedAt        DateTime?
+
+  requests         Request[]
+  notes            WorkNote[]
+  tasks            WorkTask[]
+  timeEntries      TimeEntry[]
+
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([status])
+  @@index([technicianId])
+  @@index([groupId])
+  @@index([isDeleted, createdAt])
+}
+
+/// Notes on problems, changes and releases. Exactly one owner column is set (CHECK constraint in SQL).
+model WorkNote {
+  id        String   @id @default(cuid())
+  problemId String?
+  problem   Problem? @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  changeId  String?
+  change    Change?  @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  releaseId String?
+  release   Release? @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?    @relation("WorkNoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([problemId, createdAt])
+  @@index([changeId, createdAt])
+  @@index([releaseId, createdAt])
+}
+
+/// Tasks on problems, changes and releases. `stage` scopes a task to a change / release stage.
+model WorkTask {
+  id          String     @id @default(cuid())
+  problemId   String?
+  problem     Problem?   @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  changeId    String?
+  change      Change?    @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  releaseId   String?
+  release     Release?   @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  stage       String?
+  title       String
+  description String?
+  status      TaskStatus @default(OPEN)
+  ownerId     String?
+  owner       User?      @relation("WorkTaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  dueAt       DateTime?
+  completedAt DateTime?
+  sortOrder   Int        @default(0)
+  createdById String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([problemId])
+  @@index([changeId])
+  @@index([releaseId])
+  @@index([ownerId, status])
+}
+
+/// Time spent on problems, changes and releases.
+model TimeEntry {
+  id           String       @id @default(cuid())
+  problemId    String?
+  problem      Problem?     @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  changeId     String?
+  change       Change?      @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  releaseId    String?
+  release      Release?     @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  technicianId String?
+  technician   User?        @relation("TimeEntryTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  typeId       String?
+  type         WorklogType? @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  minutes      Int
+  description  String?
+  loggedAt     DateTime     @default(now())
+  createdAt    DateTime     @default(now())
+
+  @@index([problemId])
+  @@index([changeId])
+  @@index([releaseId])
+}
+
+// ---------------------------------------------------------------------------
+// Stage 4: changes
+// ---------------------------------------------------------------------------
+
+enum StageModule {
+  CHANGE
+  RELEASE
+}
+
+/// Admin-editable statuses within a change or release stage. The engine acts on
+/// `systemKey` (for example "cab.approved"), never on names, so statuses can be renamed.
+model StageStatus {
+  id          String      @id @default(cuid())
+  releases    Release[]   @relation("ReleaseStatus")
+  module      StageModule
+  stage       String
+  name        String
+  description String?
+  color       String?
+  systemKey   String?
+  /// Set by the engine only (such as CAB approved); not offered in the status picker.
+  isSystem    Boolean     @default(false)
+  /// Roles emailed when a record enters this status, such as ["owner", "manager"].
+  notifyRoles String[]    @default([])
+  isActive    Boolean     @default(true)
+  sortOrder   Int         @default(0)
+  changes     Change[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([module, stage, name])
+  @@unique([module, systemKey])
+}
+
+enum WorkflowKind {
+  GENERAL
+  EMERGENCY
+  STANDARD
+}
+
+/// The stages a change goes through, in order. Always starts with submission and ends with close.
+model ChangeWorkflow {
+  id          String       @id @default(cuid())
+  name        String       @unique
+  description String?
+  kind        WorkflowKind @default(GENERAL)
+  stages      String[]
+  isActive    Boolean      @default(true)
+  changeTypes ChangeType[]
+  changes     Change[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model ChangeType {
+  id          String          @id @default(cuid())
+  name        String          @unique
+  description String?
+  color       String?
+  /// Emergency changes are never blocked by freeze windows.
+  isEmergency Boolean         @default(false)
+  workflowId  String?
+  workflow    ChangeWorkflow? @relation(fields: [workflowId], references: [id], onDelete: SetNull)
+  isActive    Boolean         @default(true)
+  sortOrder   Int             @default(0)
+  changes     Change[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model ChangeRisk {
+  id          String   @id @default(cuid())
+  releases    Release[]
+  name        String   @unique
+  description String?
+  color       String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  changes     Change[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ChangeReason {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  changes     Change[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ChangeClosureCode {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  changes     Change[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Change advisory board: the people who approve changes in CAB evaluation.
+model Cab {
+  id          String      @id @default(cuid())
+  name        String      @unique
+  description String?
+  isActive    Boolean     @default(true)
+  members     CabMember[]
+  changes     Change[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model CabMember {
+  cabId  String
+  cab    Cab    @relation(fields: [cabId], references: [id], onDelete: Cascade)
+  userId String
+  user   User   @relation("CabMembership", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([cabId, userId])
+}
+
+enum CabStatus {
+  NOT_REQUESTED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Change {
+  id               String             @id @default(cuid())
+  releaseLinks     ReleaseChangeLink[]
+  /// From the change_number_seq sequence.
+  number           Int                @unique
+  title            String
+  description      String?
+  changeTypeId     String?
+  changeType       ChangeType?        @relation(fields: [changeTypeId], references: [id], onDelete: SetNull)
+  workflowId       String
+  workflow         ChangeWorkflow     @relation(fields: [workflowId], references: [id])
+  stage            String
+  statusId         String
+  status           StageStatus        @relation(fields: [statusId], references: [id])
+  statusComment    String?
+
+  priorityId       String?
+  priority         Priority?          @relation(fields: [priorityId], references: [id], onDelete: SetNull)
+  impactId         String?
+  impact           Impact?            @relation(fields: [impactId], references: [id], onDelete: SetNull)
+  urgencyId        String?
+  urgency          Urgency?           @relation(fields: [urgencyId], references: [id], onDelete: SetNull)
+  riskId           String?
+  risk             ChangeRisk?        @relation(fields: [riskId], references: [id], onDelete: SetNull)
+  reasonId         String?
+  reason           ChangeReason?      @relation(fields: [reasonId], references: [id], onDelete: SetNull)
+  siteId           String?
+  site             Site?              @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  groupId          String?
+  group            TechnicianGroup?   @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  categoryId       String?
+  category         Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  subCategoryId    String?
+  subCategory      SubCategory?       @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  itemId           String?
+  item             Item?              @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  servicesAffected String?
+  /// Logged after the fact (the work was already done).
+  retrospective    Boolean            @default(false)
+
+  // Roles
+  requesterId      String?
+  requester        User?              @relation("ChangeRequester", fields: [requesterId], references: [id], onDelete: SetNull)
+  ownerId          String?
+  owner            User?              @relation("ChangeOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  managerId        String?
+  manager          User?              @relation("ChangeManager", fields: [managerId], references: [id], onDelete: SetNull)
+  implementerId    String?
+  implementer      User?              @relation("ChangeImplementer", fields: [implementerId], references: [id], onDelete: SetNull)
+  reviewerId       String?
+  reviewer         User?              @relation("ChangeReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  lineManagerId    String?
+  lineManager      User?              @relation("ChangeLineManager", fields: [lineManagerId], references: [id], onDelete: SetNull)
+  uatOwnerId       String?
+  uatOwner         User?              @relation("ChangeUatOwner", fields: [uatOwnerId], references: [id], onDelete: SetNull)
+  createdById      String?
+  createdBy        User?              @relation("ChangeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  cabId            String?
+  cab              Cab?               @relation(fields: [cabId], references: [id], onDelete: SetNull)
+  cabStatus        CabStatus          @default(NOT_REQUESTED)
+
+  // Planning
+  impactDetails    String?
+  rolloutPlan      String?
+  backoutPlan      String?
+  checklist        String?
+  /// Free-text notes per stage key, such as { "review": "..." }.
+  stageNotes       Json?
+
+  // Schedule
+  scheduledStart   DateTime?
+  scheduledEnd     DateTime?
+  downtimeStart    DateTime?
+  downtimeEnd      DateTime?
+
+  closureCodeId    String?
+  closureCode      ChangeClosureCode? @relation(fields: [closureCodeId], references: [id], onDelete: SetNull)
+  closureComments  String?
+  completedAt      DateTime?
+  isDeleted        Boolean            @default(false)
+  deletedAt        DateTime?
+
+  requests         ChangeRequestLink[]
+  problems         ChangeProblemLink[]
+  cabRounds        CabRound[]
+  notes            WorkNote[]
+  tasks            WorkTask[]
+  timeEntries      TimeEntry[]
+
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  @@index([stage, statusId])
+  @@index([ownerId])
+  @@index([groupId])
+  @@index([scheduledStart])
+  @@index([isDeleted, createdAt])
+}
+
+enum ChangeRequestRelation {
+  /// The request asked for the change.
+  INITIATED
+  /// The change caused the request (such as an incident after implementation).
+  CAUSED
+}
+
+model ChangeRequestLink {
+  changeId  String
+  change    Change                @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  requestId String
+  request   Request               @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  relation  ChangeRequestRelation @default(INITIATED)
+  createdAt DateTime              @default(now())
+
+  @@id([changeId, requestId])
+  @@index([requestId])
+}
+
+model ChangeProblemLink {
+  changeId  String
+  change    Change   @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  problemId String
+  problem   Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([changeId, problemId])
+  @@index([problemId])
+}
+
+/// One CAB evaluation. A change that returns to CAB evaluation gets a fresh round.
+model CabRound {
+  id        String           @id @default(cuid())
+  changeId  String
+  change    Change           @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  round     Int
+  cabName   String
+  rule      String
+  status    ApprovalDecision @default(PENDING)
+  isCurrent Boolean          @default(true)
+  votes     CabVote[]
+  createdAt DateTime         @default(now())
+  decidedAt DateTime?
+
+  @@unique([changeId, round])
+}
+
+model CabVote {
+  id         String           @id @default(cuid())
+  roundId    String
+  round      CabRound         @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  approverId String
+  approver   User             @relation("CabVoter", fields: [approverId], references: [id], onDelete: Cascade)
+  decision   ApprovalDecision @default(PENDING)
+  comment    String?
+  decidedAt  DateTime?
+
+  @@unique([roundId, approverId])
+  @@index([approverId, decision])
+}
+
+enum WindowKind {
+  FREEZE
+  MAINTENANCE
+}
+
+enum WindowRecurrence {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+/// Freeze windows (no changes) and maintenance windows (preferred change slots).
+model ChangeWindow {
+  id              String           @id @default(cuid())
+  name            String           @unique
+  description     String?
+  kind            WindowKind
+  /// First occurrence start (an instant); recurrences keep its wall-clock time in `timeZone`.
+  startsAt        DateTime
+  durationMinutes Int
+  recurrence      WindowRecurrence @default(NONE)
+  /// Repeat every N days, weeks or months.
+  interval        Int              @default(1)
+  /// Weekly only: ISO weekdays 1 (Mon) to 7 (Sun). Empty means the weekday of `startsAt`.
+  weekdays        Int[]            @default([])
+  until           DateTime?
+  timeZone        String           @default("Asia/Kolkata")
+  /// Change types it applies to; empty means all changes.
+  changeTypeIds   String[]         @default([])
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Stage 4: releases
+// ---------------------------------------------------------------------------
+
+model ReleaseClosureCode {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  releases    Release[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+/// A release: one or more changes built, tested and deployed together.
+model Release {
+  id               String              @id @default(cuid())
+  /// From the release_number_seq sequence.
+  number           Int                 @unique
+  title            String
+  description      String?
+  stage            String
+  statusId         String
+  status           StageStatus         @relation("ReleaseStatus", fields: [statusId], references: [id])
+  statusComment    String?
+
+  priorityId       String?
+  priority         Priority?           @relation(fields: [priorityId], references: [id], onDelete: SetNull)
+  riskId           String?
+  risk             ChangeRisk?         @relation(fields: [riskId], references: [id], onDelete: SetNull)
+  siteId           String?
+  site             Site?               @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  groupId          String?
+  group            TechnicianGroup?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  servicesAffected String?
+
+  // Roles
+  requesterId      String?
+  requester        User?               @relation("ReleaseRequester", fields: [requesterId], references: [id], onDelete: SetNull)
+  managerId        String?
+  manager          User?               @relation("ReleaseManager", fields: [managerId], references: [id], onDelete: SetNull)
+  engineerId       String?
+  engineer         User?               @relation("ReleaseEngineer", fields: [engineerId], references: [id], onDelete: SetNull)
+  reviewerId       String?
+  reviewer         User?               @relation("ReleaseReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  uatOwnerId       String?
+  uatOwner         User?               @relation("ReleaseUatOwner", fields: [uatOwnerId], references: [id], onDelete: SetNull)
+  devHeadId        String?
+  devHead          User?               @relation("ReleaseDevHead", fields: [devHeadId], references: [id], onDelete: SetNull)
+  qaManagerId      String?
+  qaManager        User?               @relation("ReleaseQaManager", fields: [qaManagerId], references: [id], onDelete: SetNull)
+  createdById      String?
+  createdBy        User?               @relation("ReleaseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  rolloutPlan      String?
+  backoutPlan      String?
+  /// Free-text notes per stage key.
+  stageNotes       Json?
+  scheduledStart   DateTime?
+  scheduledEnd     DateTime?
+
+  closureCodeId    String?
+  closureCode      ReleaseClosureCode? @relation(fields: [closureCodeId], references: [id], onDelete: SetNull)
+  closureComments  String?
+  completedAt      DateTime?
+  isDeleted        Boolean             @default(false)
+  deletedAt        DateTime?
+
+  changes          ReleaseChangeLink[]
+  notes            WorkNote[]
+  tasks            WorkTask[]
+  timeEntries      TimeEntry[]
+
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([stage, statusId])
+  @@index([managerId])
+  @@index([groupId])
+  @@index([isDeleted, createdAt])
+}
+
+model ReleaseChangeLink {
+  releaseId String
+  release   Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  changeId  String
+  change    Change   @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([releaseId, changeId])
+  @@index([changeId])
 }

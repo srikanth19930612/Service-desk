@@ -1,0 +1,224 @@
+// Problem service: the only code that creates or changes problems.
+import * as z from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { diffFields, recordHistory } from "@/lib/requests/history";
+import { getSetting } from "@/lib/settings";
+import { recordWork, type WorkActor } from "@/lib/work/items";
+
+type Tx = Prisma.TransactionClient;
+export type ProblemActor = WorkActor & { name: string };
+
+export class ProblemError extends Error {
+  constructor(
+    message: string,
+    public fieldErrors?: Record<string, string[]>,
+  ) {
+    super(message);
+  }
+}
+
+import { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES, type ProblemStatusKey } from "./labels";
+export { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES, type ProblemStatusKey };
+const DONE: ProblemStatusKey[] = ["RESOLVED", "CLOSED", "CANCELLED"];
+
+const optId = z.string().min(1).nullish();
+const optText = (max: number) => z.string().max(max).nullish();
+
+export const ProblemSchema = z.object({
+  title: z.string().trim().min(1, { error: "Enter a title." }).max(250),
+  description: optText(50_000),
+  status: z.enum(PROBLEM_STATUSES).optional(),
+  knownError: z.boolean().optional(),
+  reportedById: optId,
+  technicianId: optId,
+  groupId: optId,
+  siteId: optId,
+  priorityId: optId,
+  impactId: optId,
+  urgencyId: optId,
+  categoryId: optId,
+  subCategoryId: optId,
+  itemId: optId,
+  servicesAffected: optText(2000),
+  dueAt: z.coerce.date().nullish(),
+  impactDetails: optText(20_000),
+  rootCause: optText(20_000),
+  symptoms: optText(20_000),
+  workaround: optText(20_000),
+  resolution: optText(20_000),
+  closureCodeId: optId,
+  closureComments: optText(5000),
+});
+export type ProblemInput = z.input<typeof ProblemSchema>;
+export type ProblemPatch = Partial<ProblemInput>;
+
+const TRACKED: Record<string, { label: string; ref?: string }> = {
+  title: { label: "Title" },
+  description: { label: "Description" },
+  status: { label: "Status" },
+  knownError: { label: "Known error" },
+  reportedById: { label: "Reported by", ref: "user" },
+  technicianId: { label: "Technician", ref: "user" },
+  groupId: { label: "Group", ref: "technicianGroup" },
+  siteId: { label: "Site", ref: "site" },
+  priorityId: { label: "Priority", ref: "priority" },
+  impactId: { label: "Impact", ref: "impact" },
+  urgencyId: { label: "Urgency", ref: "urgency" },
+  categoryId: { label: "Category", ref: "category" },
+  subCategoryId: { label: "Sub category", ref: "subCategory" },
+  itemId: { label: "Item", ref: "item" },
+  servicesAffected: { label: "Services affected" },
+  dueAt: { label: "Due by" },
+  impactDetails: { label: "Impact details" },
+  rootCause: { label: "Root cause" },
+  symptoms: { label: "Symptoms" },
+  workaround: { label: "Workaround" },
+  resolution: { label: "Resolution" },
+  closureCodeId: { label: "Closure code", ref: "problemClosureCode" },
+  closureComments: { label: "Closure comments" },
+};
+
+export async function problemRef(number: number) {
+  return `${(await getSetting("itsm")).problemPrefix}${number}`;
+}
+
+function parse(schema: z.ZodType, input: unknown) {
+  const r = schema.safeParse(input);
+  if (!r.success) throw new ProblemError("Check the highlighted fields.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
+  return r.data as z.infer<typeof ProblemSchema>;
+}
+
+/** Rules that depend on more than one field. Returns field errors, or null when valid. */
+function checkRules(p: z.infer<typeof ProblemSchema>, requireRootCause: boolean) {
+  const errors: Record<string, string[]> = {};
+  if (p.knownError && !p.workaround?.trim()) errors.workaround = ["A known error needs a workaround."];
+  if (p.status && DONE.slice(0, 2).includes(p.status) && requireRootCause) {
+    if (!p.rootCause?.trim()) errors.rootCause = ["Record the root cause before resolving or closing."];
+    if (!p.resolution?.trim()) errors.resolution = ["Record the resolution before resolving or closing."];
+  }
+  return Object.keys(errors).length ? errors : null;
+}
+
+async function notifyAssignee(tx: Tx, problem: { id: string; number: number; title: string; technicianId: string | null }, actor: ProblemActor) {
+  if (!problem.technicianId || problem.technicianId === actor.id) return;
+  const tech = await tx.user.findUnique({ where: { id: problem.technicianId }, select: { email: true, name: true, isActive: true } });
+  if (!tech?.isActive) return;
+  const ref = await problemRef(problem.number);
+  const url = `${appUrl()}/problems/${problem.number}`;
+  const lines = [`Hello ${tech.name},`, `${actor.name} assigned problem ${ref} to you: ${problem.title}.`];
+  await enqueueEmail(
+    {
+      to: [tech.email],
+      subject: `[${ref}] Problem assigned to you: ${problem.title}`,
+      text: `${lines.join("\n\n")}\n\n${url}`,
+      html: renderEmailHtml("Problem assigned to you", lines, { label: "Open the problem", url }),
+      entityType: "Problem",
+      entityId: problem.id,
+    },
+    tx,
+  );
+}
+
+const stamp = (status: ProblemStatusKey | undefined, current?: { resolvedAt: Date | null; closedAt: Date | null }) => {
+  if (!status) return {};
+  const now = new Date();
+  return {
+    resolvedAt: status === "RESOLVED" || status === "CLOSED" ? (current?.resolvedAt ?? now) : null,
+    closedAt: status === "CLOSED" || status === "CANCELLED" ? (current?.closedAt ?? now) : null,
+  };
+};
+
+export async function createProblem(input: ProblemInput, actor: ProblemActor, options: { fromRequestId?: string } = {}) {
+  const data = parse(ProblemSchema, input);
+  const settings = await getSetting("itsm");
+  const ruleErrors = checkRules(data, settings.problemRequireRootCause);
+  if (ruleErrors) throw new ProblemError(Object.values(ruleErrors).flat().join(" "), ruleErrors);
+  return db.$transaction(async (tx) => {
+    const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+    const problem = await tx.problem.create({
+      data: { ...data, number: Number(nextval), createdById: actor.id, reportedById: data.reportedById ?? actor.id, ...stamp(data.status) },
+    });
+    await recordWork(tx, { kind: "problem", id: problem.id }, actor, "problem.created");
+    if (options.fromRequestId) await attachRequest(tx, problem, options.fromRequestId, actor);
+    await notifyAssignee(tx, problem, actor);
+    return problem;
+  });
+}
+
+export async function updateProblem(id: string, patch: ProblemPatch, actor: ProblemActor) {
+  const data = parse(ProblemSchema.partial().extend({ title: ProblemSchema.shape.title.optional() }), patch) as Partial<z.infer<typeof ProblemSchema>>;
+  const settings = await getSetting("itsm");
+  return db.$transaction(async (tx) => {
+    const current = await tx.problem.findUnique({ where: { id } });
+    if (!current || current.isDeleted) throw new ProblemError("That problem no longer exists.");
+    const merged = { ...current, ...data } as z.infer<typeof ProblemSchema>;
+    const ruleErrors = checkRules(merged, settings.problemRequireRootCause);
+    if (ruleErrors) throw new ProblemError(Object.values(ruleErrors).flat().join(" "), ruleErrors);
+    const changes = (await diffFields(tx, TRACKED, current, data)).map((c) =>
+      c.field === "status"
+        ? { ...c, from: PROBLEM_STATUS_LABEL[c.from as ProblemStatusKey]?.label ?? c.from, to: PROBLEM_STATUS_LABEL[c.to as ProblemStatusKey]?.label ?? c.to }
+        : c.field === "knownError"
+          ? { ...c, from: c.from === "true" ? "Yes" : "No", to: c.to === "true" ? "Yes" : "No" }
+          : c,
+    );
+    if (!changes.length) return current;
+    const problem = await tx.problem.update({
+      where: { id },
+      data: { ...data, ...(data.status && data.status !== current.status ? stamp(data.status, current) : {}) },
+    });
+    await recordWork(tx, { kind: "problem", id }, actor, "problem.updated", { changes });
+    if (data.technicianId !== undefined && data.technicianId !== current.technicianId) await notifyAssignee(tx, problem, actor);
+    return problem;
+  });
+}
+
+// Associated requests -------------------------------------------------------------
+
+async function attachRequest(tx: Tx, problem: { id: string; number: number }, requestId: string, actor: ProblemActor) {
+  const request = await tx.request.findUnique({ where: { id: requestId }, select: { id: true, number: true, problemId: true, isDeleted: true } });
+  if (!request || request.isDeleted) throw new ProblemError("That request no longer exists.");
+  if (request.problemId === problem.id) return;
+  if (request.problemId) throw new ProblemError("That request is already linked to another problem. Remove that link first.");
+  await tx.request.update({ where: { id: request.id }, data: { problemId: problem.id } });
+  const ref = await problemRef(problem.number);
+  await recordWork(tx, { kind: "problem", id: problem.id }, actor, "problem.request_linked", { request: request.number });
+  await recordHistory(tx, request.id, actor, "problem.linked", { title: ref });
+}
+
+/** Links a request to a problem. Callers check the user can see the problem and edit the request. */
+export async function linkRequest(problemId: string, requestId: string, actor: ProblemActor) {
+  await db.$transaction(async (tx) => {
+    const problem = await tx.problem.findUnique({ where: { id: problemId } });
+    if (!problem || problem.isDeleted) throw new ProblemError("That problem no longer exists.");
+    await attachRequest(tx, problem, requestId, actor);
+  });
+}
+
+export async function unlinkRequest(problemId: string, requestId: string, actor: ProblemActor) {
+  await db.$transaction(async (tx) => {
+    const request = await tx.request.findFirst({ where: { id: requestId, problemId }, select: { id: true, number: true } });
+    if (!request) throw new ProblemError("That request is not linked to this problem.");
+    const problem = await tx.problem.findUniqueOrThrow({ where: { id: problemId }, select: { number: true } });
+    await tx.request.update({ where: { id: request.id }, data: { problemId: null } });
+    await recordWork(tx, { kind: "problem", id: problemId }, actor, "problem.request_unlinked", { request: request.number });
+    await recordHistory(tx, request.id, actor, "problem.unlinked", { title: await problemRef(problem.number) });
+  });
+}
+
+// Trash ---------------------------------------------------------------------------
+
+export async function trashProblem(id: string, actor: ProblemActor) {
+  await db.$transaction(async (tx) => {
+    await tx.problem.update({ where: { id }, data: { isDeleted: true, deletedAt: new Date() } });
+    await recordWork(tx, { kind: "problem", id }, actor, "problem.trashed");
+  });
+}
+
+export async function restoreProblem(id: string, actor: ProblemActor) {
+  await db.$transaction(async (tx) => {
+    await tx.problem.update({ where: { id }, data: { isDeleted: false, deletedAt: null } });
+    await recordWork(tx, { kind: "problem", id }, actor, "problem.restored");
+  });
+}

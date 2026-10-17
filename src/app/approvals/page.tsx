@@ -7,14 +7,34 @@ import { db } from "@/lib/db";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { castVoteAction } from "../(console)/changes/actions";
 import { decide } from "../(console)/requests/[number]/actions";
 
 // Open to every signed-in user: approvers are often managers without console access.
 export default async function MyApprovalsPage() {
   const user = await requireUser();
   const isTechnician = user.userType === "TECHNICIAN";
-  const [settings, pending] = await Promise.all([
+  const [settings, itsm, cabVotes, pending] = await Promise.all([
     getSetting("requests"),
+    getSetting("itsm"),
+    db.cabVote.findMany({
+      where: { approverId: user.id, decision: "PENDING", round: { isCurrent: true, status: "PENDING", change: { isDeleted: false, stage: "cab" } } },
+      orderBy: { round: { createdAt: "asc" } },
+      include: {
+        round: {
+          include: {
+            change: {
+              include: {
+                changeType: { select: { name: true } },
+                risk: { select: { name: true } },
+                requester: { select: { name: true } },
+                owner: { select: { name: true } },
+              },
+            },
+          },
+        },
+      },
+    }),
     db.approval.findMany({
       where: { approverId: user.id, status: "PENDING", stage: { isActive: true, request: { isDeleted: false } } },
       orderBy: { createdAt: "asc" },
@@ -35,8 +55,65 @@ export default async function MyApprovalsPage() {
         </div>
       </header>
       <main className="mx-auto max-w-4xl space-y-4 px-4 py-8">
-        <PageHeader title="My pending approvals" description={`${pending.length} waiting for your decision.`} />
-        {pending.length === 0 ? <p className="text-sm text-slate-500">Nothing to approve right now.</p> : null}
+        <PageHeader title="My pending approvals" description={`${pending.length + cabVotes.length} waiting for your decision.`} />
+        {pending.length + cabVotes.length === 0 ? <p className="text-sm text-slate-500">Nothing to approve right now.</p> : null}
+        {cabVotes.map((v) => {
+          const c = v.round.change;
+          const title = `${itsm.changePrefix}${c.number} ${c.title}`;
+          const plan = [
+            ["Impact", c.impactDetails],
+            ["Rollout plan", c.rolloutPlan],
+            ["Backout plan", c.backoutPlan],
+          ] as const;
+          return (
+            <Card key={v.id} className="p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                {isTechnician ? (
+                  <Link href={`/changes/${c.number}?tab=cab`} className="font-medium text-indigo-700 hover:underline">
+                    {title}
+                  </Link>
+                ) : (
+                  <span className="font-medium">{title}</span>
+                )}
+                <span className="text-xs text-slate-500">
+                  CAB decision ({v.round.cabName}) · {c.changeType?.name ?? "Change"}
+                  {c.risk ? ` · ${c.risk.name} risk` : ""} · owner {c.owner?.name ?? "not set"}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                Scheduled {c.scheduledStart ? `${formatDateTime(c.scheduledStart)} – ${c.scheduledEnd ? formatDateTime(c.scheduledEnd) : "?"}` : "not yet"}
+              </p>
+              {c.description ? <p className="mt-2 line-clamp-6 text-sm whitespace-pre-wrap text-slate-600">{c.description}</p> : null}
+              <dl className="mt-2 space-y-1 text-sm">
+                {plan
+                  .filter(([, text]) => text)
+                  .map(([label, text]) => (
+                    <div key={label}>
+                      <dt className="text-xs font-medium text-slate-500">{label}</dt>
+                      <dd className="line-clamp-4 whitespace-pre-wrap text-slate-700">{text}</dd>
+                    </div>
+                  ))}
+              </dl>
+              <ActionForm action={castVoteAction.bind(null, v.id)} submitLabel="Submit decision" className="mt-3 grid gap-3 sm:grid-cols-[12rem_1fr]">
+                <Field label="Decision" name="decision" id={`decision-${v.id}`}>
+                  <Select
+                    name="decision"
+                    id={`decision-${v.id}`}
+                    options={[
+                      { value: "APPROVED", label: "Approve" },
+                      { value: "REJECTED", label: "Reject" },
+                    ]}
+                    defaultValue="APPROVED"
+                  />
+                </Field>
+                <Field label="Comment" name="comment" id={`comment-${v.id}`} hint="Required when you reject.">
+                  <Textarea name="comment" id={`comment-${v.id}`} rows={2} />
+                  <FieldError name="comment" />
+                </Field>
+              </ActionForm>
+            </Card>
+          );
+        })}
         {pending.map((a) => {
           const r = a.stage.request;
           const title = `${formatRef(r, settings)} ${r.subject}`;
@@ -57,9 +134,10 @@ export default async function MyApprovalsPage() {
               </div>
               {r.description ? <p className="mt-2 line-clamp-6 text-sm whitespace-pre-wrap text-slate-600">{r.description}</p> : null}
               <ActionForm action={decide.bind(null, r.id, a.id)} submitLabel="Submit decision" className="mt-3 grid gap-3 sm:grid-cols-[12rem_1fr]">
-                <Field label="Decision" name="decision">
+                <Field label="Decision" name="decision" id={`decision-${a.id}`}>
                   <Select
                     name="decision"
+                    id={`decision-${a.id}`}
                     options={[
                       { value: "APPROVED", label: "Approve" },
                       { value: "REJECTED", label: "Reject" },
@@ -67,8 +145,8 @@ export default async function MyApprovalsPage() {
                     defaultValue="APPROVED"
                   />
                 </Field>
-                <Field label="Comment" name="comment">
-                  <Textarea name="comment" rows={2} />
+                <Field label="Comment" name="comment" id={`comment-${a.id}`}>
+                  <Textarea name="comment" id={`comment-${a.id}`} rows={2} />
                   <FieldError name="comment" />
                 </Field>
               </ActionForm>

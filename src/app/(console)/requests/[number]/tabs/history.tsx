@@ -24,6 +24,10 @@ const ACTION_LABELS: Record<string, string> = {
   "request.trashed": "Moved to trash",
   "request.restored": "Restored from trash",
   "sla.escalated": "SLA escalation",
+  "problem.linked": "Linked to a problem",
+  "problem.unlinked": "Unlinked from a problem",
+  "change.linked": "Linked to a change",
+  "change.unlinked": "Unlinked from a change",
 };
 
 const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));

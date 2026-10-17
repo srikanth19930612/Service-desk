@@ -16,6 +16,9 @@ export default async function LookupEdit({ params }: PageProps<"/admin/lookups/[
   if (!isNew && !row) notFound();
 
   const val = (name: string) => (row?.[name] == null ? undefined : String(row[name]));
+  const refOptions = Object.fromEntries(
+    await Promise.all(config.fields.filter((f) => f.type === "ref").map(async (f) => [f.name, f.type === "ref" ? await f.load() : []] as const)),
+  );
 
   return (
     <div>
@@ -51,6 +54,8 @@ export default async function LookupEdit({ params }: PageProps<"/admin/lookups/[
                 <Textarea name={f.name} defaultValue={val(f.name)} />
               ) : f.type === "select" ? (
                 <Select name={f.name} options={f.options} defaultValue={val(f.name)} />
+              ) : f.type === "ref" ? (
+                <Select name={f.name} options={refOptions[f.name] ?? []} placeholder="— None —" defaultValue={val(f.name) ?? ""} />
               ) : f.type === "color" ? (
                 <Input name={f.name} type="color" defaultValue={val(f.name) ?? "#64748b"} className="h-10 w-20 p-1" />
               ) : f.type === "number" ? (

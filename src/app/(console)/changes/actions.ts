@@ -1,0 +1,298 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { changeWhereFor, oneChangeWhere } from "@/lib/changes/scope";
+import {
+  advanceStage,
+  cancelChange,
+  castVote,
+  ChangeError,
+  createChange,
+  linkProblem,
+  linkRequest,
+  restoreChange,
+  saveStageNote,
+  sendBack,
+  setStatus,
+  trashChange,
+  unlinkProblem,
+  unlinkRequest,
+  updateChange,
+  type ChangeActor,
+  type ChangePatch,
+} from "@/lib/changes/service";
+import { db } from "@/lib/db";
+import { formToObject, type FormState } from "@/lib/form";
+import { problemWhereFor } from "@/lib/problems/scope";
+import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
+
+const actorOf = (u: CurrentUser): ChangeActor => ({ id: u.id, name: u.name, type: "user" });
+
+function fail(err: unknown): FormState {
+  if (err instanceof ChangeError) return { error: err.message, fieldErrors: err.fieldErrors };
+  throw err;
+}
+
+const DATE_KEYS = new Set(["scheduledStart", "scheduledEnd", "downtimeStart", "downtimeEnd"]);
+const ROLE_KEYS = ["ownerId", "managerId", "implementerId", "reviewerId", "lineManagerId", "uatOwnerId", "groupId"];
+
+/** Fields present in the form; empty strings become null, dates are parsed. */
+function readPatch(formData: FormData, keys: readonly string[]): ChangePatch {
+  const raw = formToObject(formData);
+  const out: Record<string, unknown> = {};
+  for (const k of keys) {
+    if (k === "retrospective") {
+      if ("retrospectivePresent" in raw) out.retrospective = raw.retrospective === "on";
+      continue;
+    }
+    if (!(k in raw)) continue;
+    const v = String(raw[k] ?? "");
+    out[k] = v === "" ? null : DATE_KEYS.has(k) ? new Date(v) : v;
+  }
+  return out as ChangePatch;
+}
+
+const FORM_KEYS = [
+  "title", "description", "changeTypeId", "workflowId", "priorityId", "impactId", "urgencyId", "riskId", "reasonId", "siteId", "groupId",
+  "categoryId", "subCategoryId", "itemId", "servicesAffected", "retrospective", "requesterId", "ownerId", "managerId", "implementerId",
+  "reviewerId", "lineManagerId", "uatOwnerId", "cabId", "scheduledStart", "scheduledEnd", "downtimeStart", "downtimeEnd",
+] as const;
+const PLAN_KEYS = ["impactDetails", "rolloutPlan", "backoutPlan", "checklist"] as const;
+const CLOSURE_KEYS = ["closureCodeId", "closureComments"] as const;
+
+async function guard(user: CurrentUser, id: string, action: string) {
+  const where = oneChangeWhere(user, action, id);
+  return where ? db.change.findFirst({ where, select: { id: true, number: true } }) : null;
+}
+
+export async function saveChange(id: string | null, fromRequestId: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const patch = readPatch(formData, FORM_KEYS);
+  // Freeze and maintenance conflicts are shown on the change page itself.
+  let number: number;
+  try {
+    if (id) {
+      const c = await guard(user, id, "edit");
+      if (!c) return { error: "You cannot edit this change." };
+      if (!can(user, "changes", "assign")) {
+        const current = await db.change.findUniqueOrThrow({ where: { id }, select: Object.fromEntries(ROLE_KEYS.map((k) => [k, true])) as Record<string, true> });
+        const changed = ROLE_KEYS.filter((k) => k in patch && (patch as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k]);
+        if (changed.length) return { error: "You cannot change who works on this change." };
+      }
+      number = (await updateChange(id, patch, actorOf(user), { canChooseWorkflow: can(user, "changes", "approve") })).change.number;
+    } else {
+      if (!can(user, "changes", "create")) return { error: "You cannot create changes." };
+      if (fromRequestId) {
+        const w = oneRequestWhere(user, "view", fromRequestId);
+        if (!w || !(await db.request.findFirst({ where: w, select: { id: true } }))) fromRequestId = null;
+      }
+      number = (
+        await createChange({ ...patch, title: String(patch.title ?? "") }, actorOf(user), {
+          fromRequestId: fromRequestId ?? undefined,
+          canChooseWorkflow: can(user, "changes", "approve"),
+        })
+      ).change.number;
+    }
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/changes");
+  redirect(`/changes/${number}`);
+}
+
+export async function savePlan(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  try {
+    await updateChange(id, readPatch(formData, PLAN_KEYS), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Plan saved." };
+}
+
+export async function saveClosure(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  try {
+    await updateChange(id, readPatch(formData, CLOSURE_KEYS), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Saved." };
+}
+
+export async function saveStageNoteAction(id: string, stage: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  try {
+    await saveStageNote(id, stage, String(formData.get("note") ?? ""), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Saved." };
+}
+
+export async function setStatusAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  const statusId = String(formData.get("statusId") ?? "");
+  const status = await db.stageStatus.findUnique({ where: { id: statusId }, select: { systemKey: true } });
+  if ((status?.systemKey === "close.completed" || status?.systemKey === "close.cancelled") && !can(user, "changes", "close")) {
+    return { error: "You cannot close changes." };
+  }
+  try {
+    await setStatus(id, statusId, String(formData.get("comment") ?? "").trim() || null, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Status updated." };
+}
+
+export async function advanceAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  try {
+    await advanceStage(id, String(formData.get("comment") ?? "").trim() || null, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Moved to the next stage." };
+}
+
+export async function sendBackAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  try {
+    await sendBack(id, String(formData.get("target") ?? ""), String(formData.get("comment") ?? ""), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Sent back." };
+}
+
+export async function cancelAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c || !can(user, "changes", "close")) return { error: "You cannot cancel this change." };
+  try {
+    await cancelChange(id, String(formData.get("comment") ?? ""), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Change cancelled." };
+}
+
+export async function trashChangeAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "delete");
+  if (!c) return { error: "You cannot delete this change." };
+  await trashChange(id, actorOf(user));
+  revalidatePath("/changes");
+  redirect("/changes");
+}
+
+export async function restoreChangeAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  const scope = changeWhereFor(user, "delete");
+  const c = scope ? await db.change.findFirst({ where: { ...scope, isDeleted: true, id }, select: { number: true } }) : null;
+  if (!c) return { error: "You cannot restore this change." };
+  await restoreChange(id, actorOf(user));
+  revalidatePath("/changes");
+  redirect(`/changes/${c.number}`);
+}
+
+/** Parses "INC-12", "PB-3", "#12" or "12". */
+const trailingNumber = (input: string) => {
+  const m = input.match(/(\d+)\s*$/);
+  return m ? Number(m[1]) : null;
+};
+
+export async function linkRequestAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  const number = trailingNumber(String(formData.get("request") ?? ""));
+  if (!number) return { fieldErrors: { request: ["Enter a request number, such as INC-12."] } };
+  const scope = requestWhereFor(user, "view");
+  const request = scope ? await db.request.findFirst({ where: { AND: [scope, { number }] }, select: { id: true } }) : null;
+  if (!request) return { fieldErrors: { request: ["No request with that number that you can see."] } };
+  const relation = formData.get("relation") === "CAUSED" ? "CAUSED" : "INITIATED";
+  try {
+    await linkRequest(id, request.id, relation, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Request linked." };
+}
+
+export async function unlinkRequestAction(id: string, requestId: string): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  try {
+    await unlinkRequest(id, requestId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+}
+
+export async function linkProblemAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  const number = trailingNumber(String(formData.get("problem") ?? ""));
+  if (!number) return { fieldErrors: { problem: ["Enter a problem number, such as PB-3."] } };
+  const scope = problemWhereFor(user, "view");
+  const problem = scope ? await db.problem.findFirst({ where: { AND: [scope, { number }] }, select: { id: true } }) : null;
+  if (!problem) return { fieldErrors: { problem: ["No problem with that number that you can see."] } };
+  try {
+    await linkProblem(id, problem.id, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Problem linked." };
+}
+
+export async function unlinkProblemAction(id: string, problemId: string): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  try {
+    await unlinkProblem(id, problemId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+}
+
+/** CAB vote, from the approvals page. Authorised by being a voter in the current round. */
+export async function castVoteAction(voteId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const decision = formData.get("decision") === "REJECTED" ? "REJECTED" : "APPROVED";
+  try {
+    await castVote(voteId, decision, String(formData.get("comment") ?? "").trim() || null, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/approvals");
+  return { ok: true, message: "Decision recorded." };
+}

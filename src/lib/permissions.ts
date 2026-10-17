@@ -49,8 +49,13 @@ export const SYSTEM_ROLES: {
       ...MODULES.requests
         .filter((a) => a !== "delete")
         .map((action) => ({ module: "requests", action, scope: "GROUP" as Scope })),
-      { module: "problems", action: "view", scope: "ALL" },
-      { module: "changes", action: "view", scope: "ALL" },
+      // Problems, changes and releases: see everything, work on their groups' records
+      // (and records they hold a role on) end to end, including assigning and closing.
+      ...(["problems", "changes", "releases"] as const).flatMap((module) => [
+        { module, action: "view", scope: "ALL" as Scope },
+        { module, action: "create", scope: "ALL" as Scope },
+        ...(["edit", "assign", "close"] as const).map((action) => ({ module, action, scope: "GROUP" as Scope })),
+      ]),
       { module: "solutions", action: "view", scope: "ALL" },
       { module: "solutions", action: "create", scope: "ALL" },
       { module: "assets", action: "view", scope: "ALL" },

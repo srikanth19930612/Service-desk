@@ -4,6 +4,8 @@ import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { SYSTEM_ROLES } from "../src/lib/permissions";
+import { seedChanges } from "./seed-changes";
+import { seedReleases } from "./seed-releases";
 import { seedHelpdesk } from "./seed-helpdesk";
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
@@ -116,6 +118,10 @@ async function main() {
   const site = await seedOrganisation();
   await seedAdmin(site.id);
   await seedHelpdesk(db);
+  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  const admin = email ? await db.user.findUnique({ where: { email }, select: { id: true } }) : null;
+  await seedChanges(db, admin?.id ?? null);
+  await seedReleases(db);
 }
 
 main()

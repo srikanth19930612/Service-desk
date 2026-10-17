@@ -17,6 +17,7 @@ import { DetailsTab } from "./tabs/details";
 import { HistoryTab } from "./tabs/history";
 import { TasksTab } from "./tabs/tasks";
 import { WorklogsTab } from "./tabs/worklogs";
+import { ChangesCard, ProblemCard } from "./problem-card";
 import { SidePanel } from "./side-panel";
 import { REQUEST_DETAIL_INCLUDE } from "./detail-data";
 
@@ -124,14 +125,18 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             ))}
           </nav>
           {tab === "details" ? (
-            <DetailsTab
-              request={request}
-              options={options}
-              canEdit={canEdit}
-              canClose={can(user, "requests", "close")}
-              solutionQuery={solutionQuery}
-              canWriteSolution={can(user, "solutions", "create")}
-            />
+            <div className="space-y-4">
+              <DetailsTab
+                request={request}
+                options={options}
+                canEdit={canEdit}
+                canClose={can(user, "requests", "close")}
+                solutionQuery={solutionQuery}
+                canWriteSolution={can(user, "solutions", "create")}
+              />
+              <ProblemCard request={request} user={user} canEdit={canEdit} />
+              <ChangesCard request={request} user={user} />
+            </div>
           ) : tab === "tasks" ? (
             <TasksTab requestId={request.id} options={options} canEdit={canEdit} />
           ) : tab === "worklogs" ? (

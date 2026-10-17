@@ -3,8 +3,6 @@ import { notFound } from "next/navigation";
 
 // Placeholder for modules that are planned but not built yet (see docs/SPEC.md).
 const PLANNED: Record<string, { title: string; stage: string }> = {
-  problems: { title: "Problems", stage: "Stage 4" },
-  changes: { title: "Changes", stage: "Stage 4" },
   assets: { title: "Assets", stage: "Stage 5" },
   reports: { title: "Reports", stage: "Stage 6" },
 };

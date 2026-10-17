@@ -126,10 +126,47 @@ internal articles.
 - Topic tree, solution approval workflow, visibility, review/expiry dates, votes,
   create from resolution, portal search.
 
-## Stage 4 — Problem & Change management (+ Releases)
-- Problems: analysis, workaround, root cause, linked incidents/changes.
-- Changes: types, stage/status model, CAB approvals, roles, risk, plans, schedule,
-  freeze/maintenance windows with conflict detection. Releases on the same engine.
+## Stage 4 — Problem & Change management (+ Releases) (built; see status below)
+
+### Stage 4 status
+Built and tested (unit, integration and browser tests); audit notes in `docs/audit/07`.
+- Problems (PB-n): details, analysis (impact, root cause, symptoms), solution (workaround,
+  resolution, known-error flag), status with closure code, linked requests (one problem per
+  request), notes, tasks, time spent, history, trash. Resolving or closing needs a root cause
+  and resolution (setting); a known error needs a workaround. The workaround shows on linked
+  requests in the console only, never in the portal. Problems can be raised from a request.
+- Changes (CH-n): types (with default workflow and an emergency flag), risk, reason, roles
+  (requester, owner, manager, implementer, reviewer, line manager, UAT owner), plans
+  (impact, rollout, backout, checklist), schedule and downtime, closure code.
+  - Stage engine: eight fixed stages; workflows choose which stages a change uses (normal,
+    emergency, standard without CAB). A change follows its type's default workflow; only
+    change approvers may pick another, so a major change cannot skip the CAB. Statuses per stage are admin-editable and email the
+    roles they list; the engine acts on built-in status keys, never names. Moving on needs
+    the stage's tasks finished; send-back needs a reason; cancelling needs a reason;
+    double submits are refused.
+  - CAB: boards with members; entering CAB evaluation starts a round with the members at that
+    moment; "every member" or "first decision" rule; rejecting needs a reason; a change sent
+    back before CAB gets a fresh round later. Members decide on /approvals, so they need no
+    console access.
+  - Freeze and maintenance windows (one-off, daily, weekly on chosen days, monthly; time
+    zone aware, emergency changes exempt): warn or block per setting; changes outside every
+    applicable maintenance window are flagged; overlapping changes are listed. Change calendar.
+  - Links to requests (started by / caused by), problems and releases.
+- Releases (RL-n): nine fixed stages on the same status engine, release roles, plans,
+  schedule, closure codes, linked changes; a release can be started from a change.
+- Shared: notes, tasks (per stage) and time entries in one set of tables with a database
+  check that each row has exactly one owner; history in the audit log; scoping functions per
+  module used by every page and action.
+- Technicians see all problems, changes and releases and can edit, assign and close those of
+  their groups (or where they hold a role). Emails link portal-only people to /approvals,
+  never to console pages. Email replies to problem / change / release / knowledge-base
+  notifications are ignored instead of becoming new requests.
+- Fixed along the way: forms no longer lose typed input when a save fails, and show the saved
+  values (including dropdowns) after a save; repeated forms on one page get unique field ids
+  so labels point at the right inputs.
+Not built in Stage 4: problem / change / release templates, the visual workflow designer
+(workflows are stage checklists), CMDB / asset links (Stage 5), approvals other than CAB
+for releases, custom fields, form rules. Date-time inputs use the server's time zone.
 
 ## Stage 5 — Assets & CMDB
 - Asset tree, products, vendors, states, assignment, loans, acknowledgements, import,
@@ -156,7 +193,9 @@ solutions, assets, reports.
 Deliberately not inspected: Notification Rules (the page only offers a one-time,
 irreversible setup step), "Remove sample data" and "Quick setup".
 
+Problems, changes and releases had a second pass (`07-problems-changes-releases.md`):
+stage and status lists, CAB, risk, roles, workflows list, freeze windows. The visual
+workflow designer itself was not opened.
+
 Still to read before their stage starts: incident / service request template form
-designer, life-cycle editor, SLA escalation detail, change workflow designer,
-asset / CMDB detail, report builder, survey questions, the requester portal as an
-end user sees it.
+designer, life-cycle editor, SLA escalation detail, asset / CMDB detail, report builder.

@@ -1,0 +1,165 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { changeWhereFor, oneChangeWhere } from "@/lib/changes/scope";
+import { db } from "@/lib/db";
+import { formToObject, type FormState } from "@/lib/form";
+import { oneReleaseWhere, releaseWhereFor } from "@/lib/releases/scope";
+import {
+  advanceRelease,
+  cancelRelease,
+  createRelease,
+  linkChange,
+  ReleaseError,
+  restoreRelease,
+  saveReleaseStageNote,
+  sendBackRelease,
+  setReleaseStatus,
+  trashRelease,
+  unlinkChange,
+  updateRelease,
+  type ReleaseActor,
+  type ReleaseInput,
+} from "@/lib/releases/service";
+import { RELEASE_ROLES } from "@/lib/releases/stages";
+
+const actorOf = (u: CurrentUser): ReleaseActor => ({ id: u.id, name: u.name, type: "user" });
+
+function fail(err: unknown): FormState {
+  if (err instanceof ReleaseError) return { error: err.message, fieldErrors: err.fieldErrors };
+  throw err;
+}
+
+const DATE_KEYS = new Set(["scheduledStart", "scheduledEnd"]);
+const FORM_KEYS = ["title", "description", "priorityId", "riskId", "siteId", "groupId", "servicesAffected", ...RELEASE_ROLES.map((r) => r.field), "scheduledStart", "scheduledEnd"];
+const PLAN_KEYS = ["rolloutPlan", "backoutPlan"];
+const CLOSURE_KEYS = ["closureCodeId", "closureComments"];
+const ASSIGN_KEYS = ["groupId", ...RELEASE_ROLES.filter((r) => r.key !== "requester").map((r) => r.field)];
+
+function readPatch(formData: FormData, keys: string[]): Partial<ReleaseInput> {
+  const raw = formToObject(formData);
+  const out: Record<string, unknown> = {};
+  for (const k of keys) {
+    if (!(k in raw)) continue;
+    const v = String(raw[k] ?? "");
+    out[k] = v === "" ? null : DATE_KEYS.has(k) ? new Date(v) : v;
+  }
+  return out as Partial<ReleaseInput>;
+}
+
+async function guard(user: CurrentUser, id: string, action: string) {
+  const where = oneReleaseWhere(user, action, id);
+  return where ? db.release.findFirst({ where, select: { id: true, number: true } }) : null;
+}
+
+export async function saveRelease(id: string | null, fromChangeId: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const patch = readPatch(formData, FORM_KEYS);
+  let number: number;
+  try {
+    if (id) {
+      if (!(await guard(user, id, "edit"))) return { error: "You cannot edit this release." };
+      if (!can(user, "releases", "assign")) {
+        const current = await db.release.findUniqueOrThrow({ where: { id } });
+        if (ASSIGN_KEYS.some((k) => k in patch && (patch as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k])) {
+          return { error: "You cannot change who works on this release." };
+        }
+      }
+      number = (await updateRelease(id, patch, actorOf(user))).number;
+    } else {
+      if (!can(user, "releases", "create")) return { error: "You cannot create releases." };
+      if (fromChangeId) {
+        const w = oneChangeWhere(user, "view", fromChangeId);
+        if (!w || !(await db.change.findFirst({ where: w, select: { id: true } }))) fromChangeId = null;
+      }
+      number = (await createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), { fromChangeId: fromChangeId ?? undefined })).number;
+    }
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/releases");
+  redirect(`/releases/${number}`);
+}
+
+async function simple(id: string, fn: (user: CurrentUser) => Promise<unknown>, message: string): Promise<FormState> {
+  const user = await requireUser();
+  const r = await guard(user, id, "edit");
+  if (!r) return { error: "You cannot edit this release." };
+  try {
+    await fn(user);
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/releases/${r.number}`);
+  return { ok: true, message };
+}
+
+export async function saveReleasePlan(id: string, _: FormState, formData: FormData) {
+  return simple(id, (u) => updateRelease(id, readPatch(formData, PLAN_KEYS), actorOf(u)), "Plan saved.");
+}
+
+export async function saveReleaseClosure(id: string, _: FormState, formData: FormData) {
+  return simple(id, (u) => updateRelease(id, readPatch(formData, CLOSURE_KEYS), actorOf(u)), "Saved.");
+}
+
+export async function saveReleaseNote(id: string, stage: string, _: FormState, formData: FormData) {
+  return simple(id, (u) => saveReleaseStageNote(id, stage, String(formData.get("note") ?? ""), actorOf(u)), "Saved.");
+}
+
+export async function setReleaseStatusAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const statusId = String(formData.get("statusId") ?? "");
+  const status = await db.stageStatus.findUnique({ where: { id: statusId }, select: { systemKey: true } });
+  if ((status?.systemKey === "closure.completed" || status?.systemKey === "closure.cancelled") && !can(user, "releases", "close")) {
+    return { error: "You cannot close releases." };
+  }
+  return simple(id, (u) => setReleaseStatus(id, statusId, String(formData.get("comment") ?? "").trim() || null, actorOf(u)), "Status updated.");
+}
+
+export async function advanceReleaseAction(id: string, _: FormState, formData: FormData) {
+  return simple(id, (u) => advanceRelease(id, String(formData.get("comment") ?? "").trim() || null, actorOf(u)), "Moved to the next stage.");
+}
+
+export async function sendBackReleaseAction(id: string, _: FormState, formData: FormData) {
+  return simple(id, (u) => sendBackRelease(id, String(formData.get("target") ?? ""), String(formData.get("comment") ?? ""), actorOf(u)), "Sent back.");
+}
+
+export async function cancelReleaseAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "releases", "close")) return { error: "You cannot cancel releases." };
+  return simple(id, (u) => cancelRelease(id, String(formData.get("comment") ?? ""), actorOf(u)), "Release cancelled.");
+}
+
+export async function linkChangeAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const m = String(formData.get("change") ?? "").match(/(\d+)\s*$/);
+  if (!m) return { fieldErrors: { change: ["Enter a change number, such as CH-4."] } };
+  const scope = changeWhereFor(user, "view");
+  const change = scope ? await db.change.findFirst({ where: { AND: [scope, { number: Number(m[1]) }] }, select: { id: true } }) : null;
+  if (!change) return { fieldErrors: { change: ["No change with that number that you can see."] } };
+  return simple(id, (u) => linkChange(id, change.id, actorOf(u)), "Change linked.");
+}
+
+export async function unlinkChangeAction(id: string, changeId: string): Promise<FormState> {
+  return simple(id, (u) => unlinkChange(id, changeId, actorOf(u)), "Change unlinked.");
+}
+
+export async function trashReleaseAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "delete"))) return { error: "You cannot delete this release." };
+  await trashRelease(id, actorOf(user));
+  revalidatePath("/releases");
+  redirect("/releases");
+}
+
+export async function restoreReleaseAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  const scope = releaseWhereFor(user, "delete");
+  const r = scope ? await db.release.findFirst({ where: { ...scope, isDeleted: true, id }, select: { number: true } }) : null;
+  if (!r) return { error: "You cannot restore this release." };
+  await restoreRelease(id, actorOf(user));
+  revalidatePath("/releases");
+  redirect(`/releases/${r.number}`);
+}

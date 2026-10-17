@@ -46,6 +46,24 @@ export const ADMIN_SECTIONS: {
     ],
   },
   {
+    title: "Problems, changes & releases",
+    module: "admin.helpdesk",
+    links: [
+      { href: "/admin/itsm-settings", label: "Settings" },
+      { href: "/admin/lookups/problem-closure-codes", label: "Problem closure codes" },
+      { href: "/admin/lookups/change-types", label: "Change types" },
+      { href: "/admin/lookups/change-risks", label: "Change risks" },
+      { href: "/admin/lookups/change-reasons", label: "Reasons for change" },
+      { href: "/admin/lookups/change-closure-codes", label: "Change closure codes" },
+      { href: "/admin/change-statuses", label: "Change stages and statuses" },
+      { href: "/admin/change-workflows", label: "Change workflows" },
+      { href: "/admin/cabs", label: "Change advisory boards" },
+      { href: "/admin/change-windows", label: "Freeze and maintenance windows" },
+      { href: "/admin/release-statuses", label: "Release stages and statuses" },
+      { href: "/admin/lookups/release-closure-codes", label: "Release closure codes" },
+    ],
+  },
+  {
     title: "Templates",
     module: "admin.templates",
     links: [

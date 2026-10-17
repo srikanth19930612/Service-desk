@@ -1,7 +1,7 @@
 # SVNT Service Desk
 
-IT service management portal (incidents, service requests, SLAs, self-service portal and
-more) built with Next.js 16, PostgreSQL and Prisma 7. The feature plan is in
+IT service management portal (incidents, service requests, SLAs, self-service portal,
+knowledge base, problems, changes with CAB approval, releases and more) built with Next.js 16, PostgreSQL and Prisma 7. The feature plan is in
 [docs/SPEC.md](docs/SPEC.md); the reference audit notes are in [docs/audit/](docs/audit/).
 
 ## Requirements
@@ -20,6 +20,10 @@ npm run worker                # in a second terminal: email, SLA timers, inbound
 ```
 Sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `.env`. The seed never
 overwrites an existing admin's password.
+
+Run the web server and the worker with `TZ` set to your working time zone (see
+`.env.example`): date-and-time form fields are read in the server's zone, while freeze and
+maintenance windows carry their own zone.
 
 ## Scripts
 | Script | Purpose |
@@ -50,6 +54,10 @@ overwrites an existing admin's password.
 - `src/proxy.ts` - redirects signed-out visitors to `/login`
 - `src/lib/requests/` - request service (create/update/comments), SLA engine, business rules,
   auto-assign, notifications, inbound email, access scoping (`scope.ts`)
+- `src/lib/solutions/` - knowledge base service and full-text search
+- `src/lib/problems/`, `src/lib/changes/`, `src/lib/releases/` - one service and one scoping
+  function per module; `changes/windows.ts` holds the freeze / maintenance window maths
+- `src/lib/work/` - notes, tasks and time entries shared by problems, changes and releases
 - `src/worker/` - background worker and scheduled jobs
 - `storage/` - uploaded attachments (outside the web root, served only through `/attachments/[id]`)
 

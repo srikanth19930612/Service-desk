@@ -42,6 +42,18 @@ async function findRequestForEmail(msg: EmailMessage, settings: { incidentPrefix
   return number ? db.request.findUnique({ where: { number }, include }) : null;
 }
 
+/** The entity type of our outbound email this message replies to, when it is not a request. */
+async function otherEntityReply(msg: EmailMessage) {
+  const ids = `${msg.inReplyTo ?? ""} ${msg.references ?? ""}`.match(/<[^<>\s]+>/g) ?? [];
+  if (!ids.length) return null;
+  const ours = await db.emailMessage.findFirst({
+    where: { direction: "OUTBOUND", messageId: { in: ids }, entityType: { not: null } },
+    orderBy: { createdAt: "desc" },
+    select: { entityType: true },
+  });
+  return ours?.entityType && ours.entityType !== "Request" ? ours.entityType.toLowerCase() : null;
+}
+
 export async function processInboundEmails(batch = 50) {
   const messages = await db.emailMessage.findMany({
     where: { direction: "INBOUND", status: "RECEIVED" },
@@ -72,6 +84,10 @@ export async function processInboundEmails(batch = 50) {
 async function processOne(msg: EmailMessage): Promise<{ requestId?: string; ignored?: string }> {
   const loop = loopReason(msg, OWN_ADDRESSES());
   if (loop) return { ignored: loop };
+
+  // Replies to problem, change, release or knowledge-base emails are not new requests.
+  const other = await otherEntityReply(msg);
+  if (other) return { ignored: `Reply to a ${other} email; not turned into a request.` };
 
   const settings = await getSetting("requests");
   const headers = (msg.headers ?? {}) as { fromName?: string | null; attachments?: StoredFile[] };

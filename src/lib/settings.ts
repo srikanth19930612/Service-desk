@@ -72,6 +72,17 @@ export const SETTINGS = {
     intro: z.string().max(1000).default("Please tell us how we did with your request. It takes under a minute."),
     thanks: z.string().max(1000).default("Thank you for your feedback."),
   }),
+  itsm: z.object({
+    problemPrefix: z.string().max(10).default("PB-"),
+    changePrefix: z.string().max(10).default("CH-"),
+    releasePrefix: z.string().max(10).default("RL-"),
+    /** A problem needs a root cause and a resolution before it can be resolved or closed. */
+    problemRequireRootCause: z.boolean().default(true),
+    /** CAB decision: every member must approve, or the first decision wins. */
+    cabRule: z.enum(["ALL", "ANY"]).default("ALL"),
+    /** What happens when a change is scheduled inside a freeze window (emergency changes are exempt). */
+    freezeBehaviour: z.enum(["WARN", "BLOCK"]).default("WARN"),
+  }),
   autoAssign: z.object({
     enabled: z.boolean().default(false),
     appliesTo: z.enum(["INCIDENT", "BOTH"]).default("BOTH"),

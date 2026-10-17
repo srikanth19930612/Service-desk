@@ -11,6 +11,9 @@ export default async function LookupList({ params }: PageProps<"/admin/lookups/[
   await requireAdmin(config.area);
   const rows = await config.delegate().findMany({ orderBy: config.orderBy });
   const fields = config.columns.map((c) => config.fields.find((f) => f.name === c)!);
+  const refLabels = new Map<string, string>(
+    (await Promise.all(fields.filter((f) => f.type === "ref").map((f) => (f.type === "ref" ? f.load() : [])))).flat().map((o) => [o.value, o.label]),
+  );
 
   return (
     <div>
@@ -28,6 +31,7 @@ export default async function LookupList({ params }: PageProps<"/admin/lookups/[
               if (f.type === "checkbox") content = value ? "Yes" : "No";
               if (f.type === "color" && value) content = <Badge color={String(value)}>{String(value)}</Badge>;
               if (f.type === "select") content = f.options.find((o) => o.value === value)?.label ?? content;
+              if (f.type === "ref") content = value ? (refLabels.get(String(value)) ?? "—") : "—";
               return (
                 <Td key={f.name}>
                   {i === 0 ? (

@@ -54,14 +54,20 @@ function display(value: unknown): string | null {
   return s.length > SHORT_TEXT ? `${s.slice(0, SHORT_TEXT)}…` : s;
 }
 
-/** Compares tracked fields and returns human-readable changes. */
-export async function diffRequest(
+/** Compares tracked request fields and returns human-readable changes. */
+export function diffRequest(tx: Tx, before: Record<string, unknown>, after: Record<string, unknown>): Promise<FieldChange[]> {
+  return diffFields(tx, TRACKED_FIELDS, before, after);
+}
+
+/** Compares the given fields (present in `after`) and returns human-readable changes. */
+export async function diffFields(
   tx: Tx,
+  fields: Record<string, { label: string; ref?: string }>,
   before: Record<string, unknown>,
   after: Record<string, unknown>,
 ): Promise<FieldChange[]> {
   const changes: FieldChange[] = [];
-  for (const [field, meta] of Object.entries(TRACKED_FIELDS)) {
+  for (const [field, meta] of Object.entries(fields)) {
     if (!(field in after)) continue;
     const a = before[field];
     const b = after[field];

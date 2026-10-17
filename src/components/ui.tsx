@@ -91,19 +91,22 @@ const inputClass =
 export function Field({
   label,
   name,
+  id,
   error,
   hint,
   children,
 }: {
   label: string;
   name: string;
+  /** Element id when it differs from `name` (several forms on one page share field names). */
+  id?: string;
   error?: string[];
   hint?: string;
   children: ReactNode;
 }) {
   return (
     <div>
-      <label htmlFor={name} className="block text-sm font-medium text-slate-700">
+      <label htmlFor={id ?? name} className="block text-sm font-medium text-slate-700">
         {label}
       </label>
       {children}

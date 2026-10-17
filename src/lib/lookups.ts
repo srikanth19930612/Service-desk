@@ -8,7 +8,9 @@ export type LookupField =
   | { name: string; label: string; type: "text" | "textarea" | "color"; required?: boolean; hint?: string }
   | { name: string; label: string; type: "number"; hint?: string; min?: number }
   | { name: string; label: string; type: "checkbox"; hint?: string }
-  | { name: string; label: string; type: "select"; options: { value: string; label: string }[]; hint?: string };
+  | { name: string; label: string; type: "select"; options: { value: string; label: string }[]; hint?: string }
+  /** Optional reference to another table; options are loaded when the page renders. */
+  | { name: string; label: string; type: "ref"; load: () => Promise<{ value: string; label: string }[]>; hint?: string };
 
 type Row = { id: string; [key: string]: unknown };
 
@@ -91,6 +93,21 @@ export const LOOKUPS: Record<string, LookupConfig> = {
   "request-types": helpdeskList("Request types", "request type", "Classify requests, e.g. incident or information.", db.requestType),
   "closure-codes": helpdeskList("Closure codes", "closure code", "Why a request was closed.", db.closureCode),
   "task-types": helpdeskList("Task types", "task type", "Kinds of task added to requests.", db.taskType),
+  "problem-closure-codes": helpdeskList("Problem closure codes", "closure code", "Why a problem was closed.", db.problemClosureCode),
+  "change-types": helpdeskList("Change types", "change type", "Kinds of change; each can start a default workflow.", db.changeType, [
+    color,
+    {
+      name: "workflowId",
+      label: "Default workflow",
+      type: "ref",
+      load: async () => (await db.changeWorkflow.findMany({ where: { isActive: true }, orderBy: { name: "asc" } })).map((w) => ({ value: w.id, label: w.name })),
+    },
+    { name: "isEmergency", label: "Emergency", type: "checkbox", hint: "Emergency changes are never blocked by freeze windows." },
+  ]),
+  "change-risks": helpdeskList("Change risks", "risk", "How likely a change is to cause disruption.", db.changeRisk, [color]),
+  "change-reasons": helpdeskList("Reasons for change", "reason", "Why a change is needed.", db.changeReason),
+  "change-closure-codes": helpdeskList("Change closure codes", "closure code", "How a change ended.", db.changeClosureCode),
+  "release-closure-codes": helpdeskList("Release closure codes", "closure code", "How a release ended.", db.releaseClosureCode),
   "worklog-types": helpdeskList("Worklog types", "worklog type", "Kinds of time logged on requests.", db.worklogType),
 };
 
@@ -161,6 +178,12 @@ export function lookupSchema(config: LookupConfig) {
         break;
       case "select":
         shape[f.name] = z.enum(f.options.map((o) => o.value) as [string, ...string[]]);
+        break;
+      case "ref":
+        shape[f.name] = z
+          .string()
+          .optional()
+          .transform((v) => v || null);
         break;
     }
   }

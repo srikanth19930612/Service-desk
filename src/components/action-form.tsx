@@ -1,11 +1,13 @@
 "use client";
 
-import { createContext, use, useActionState, type ReactNode } from "react";
+import { createContext, Fragment, startTransition, use, useActionState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "@/lib/form";
 import { Button, FormError } from "./ui";
 
 const FormStateContext = createContext<FormState>(undefined);
+const PendingContext = createContext(false);
+type GenState = (NonNullable<FormState> & { gen?: number }) | undefined;
 
 /**
  * Wraps a server action with useActionState. Children may be server-rendered fields;
@@ -24,11 +26,29 @@ export function ActionForm({
   className?: string;
   hideSubmit?: boolean;
 }) {
-  const [state, formAction] = useActionState(action, undefined);
+  // Each successful save bumps `gen`, which remounts the fields so they show the values the
+  // server just rendered. Failed saves keep what the user typed. (React's own reset after a
+  // <form action> would wipe input on errors and restore stale <select> choices on success.)
+  const [state, formAction, pending] = useActionState(async (prev: GenState, formData: FormData): Promise<GenState> => {
+    const result = await action(prev, formData);
+    const ok = !result?.error && !result?.fieldErrors;
+    return { ...result, gen: (prev?.gen ?? 0) + (ok ? 1 : 0) };
+  }, undefined);
   return (
     <FormStateContext value={state}>
-      <form action={formAction} className={className ?? "max-w-2xl space-y-4"} noValidate>
-        {children}
+      <PendingContext value={pending}>
+      <form
+        action={formAction}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const submitter = (e.nativeEvent as SubmitEvent).submitter;
+          const data = new FormData(e.currentTarget, submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement ? submitter : undefined);
+          startTransition(() => formAction(data));
+        }}
+        className={className ?? "max-w-2xl space-y-4"}
+        noValidate
+      >
+        <Fragment key={state?.gen ?? 0}>{children}</Fragment>
         <FormError message={state?.error} />
         {state?.ok ? (
           <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
@@ -37,12 +57,14 @@ export function ActionForm({
         ) : null}
         {hideSubmit ? null : <SubmitButton label={submitLabel} />}
       </form>
+      </PendingContext>
     </FormStateContext>
   );
 }
 
 export function SubmitButton({ label }: { label: string }) {
-  const { pending } = useFormStatus();
+  const status = useFormStatus();
+  const pending = use(PendingContext) || status.pending;
   return (
     <Button type="submit" disabled={pending}>
       {pending ? "Saving…" : label}

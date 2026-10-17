@@ -1,0 +1,250 @@
+// Notes, tasks, time spent and history tabs shared by problems, changes and releases.
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { Badge, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
+import { addLogAction, addNoteAction, addTaskAction, deleteLogAction, deleteNoteAction, deleteTaskAction, taskStatusAction } from "@/app/(console)/work-actions";
+import { db } from "@/lib/db";
+import type { FieldChange } from "@/lib/requests/history";
+import { formatDateTime, formatDuration } from "@/lib/time";
+import { OWNERS, ownerWhere, type Owner } from "@/lib/work/items";
+
+type Opt = { value: string; label: string };
+
+const TASK_STATUS: Record<string, { label: string; color: string }> = {
+  OPEN: { label: "Open", color: "#2563eb" },
+  IN_PROGRESS: { label: "In progress", color: "#7c3aed" },
+  ON_HOLD: { label: "On hold", color: "#d97706" },
+  COMPLETED: { label: "Completed", color: "#16a34a" },
+  CANCELED: { label: "Canceled", color: "#94a3b8" },
+};
+
+export async function NotesTab({ owner, userId, canEdit }: { owner: Owner; userId: string; canEdit: boolean }) {
+  const notes = await db.workNote.findMany({
+    where: ownerWhere(owner),
+    orderBy: { createdAt: "desc" },
+    include: { author: { select: { name: true } } },
+  });
+  return (
+    <div className="space-y-4">
+      {canEdit ? (
+        <Card className="p-4">
+          <ActionForm action={addNoteAction.bind(null, owner.kind, owner.id)} submitLabel="Add note" className="space-y-3">
+            <Field label="Note" name="body">
+              <Textarea name="body" rows={3} />
+              <FieldError name="body" />
+            </Field>
+          </ActionForm>
+        </Card>
+      ) : null}
+      {notes.length === 0 ? <p className="text-sm text-slate-500">No notes yet.</p> : null}
+      <ul className="space-y-3">
+        {notes.map((n) => (
+          <li key={n.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+            <div className="mb-1 flex items-center justify-between gap-2 text-xs text-slate-500">
+              <span>
+                <span className="font-medium text-slate-700">{n.author?.name ?? "Someone"}</span> · {formatDateTime(n.createdAt)}
+              </span>
+              {canEdit && n.authorId === userId ? (
+                <ConfirmButton action={deleteNoteAction.bind(null, owner.kind, owner.id, n.id)} label="Delete" variant="ghost" confirm="Delete this note?" />
+              ) : null}
+            </div>
+            <p className="whitespace-pre-wrap">{n.body}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export async function TasksTab({
+  owner,
+  canEdit,
+  technicians,
+  stage,
+  stageLabels,
+}: {
+  owner: Owner;
+  canEdit: boolean;
+  technicians: Opt[];
+  /** When set, only this stage's tasks are shown and new tasks belong to it. */
+  stage?: string | null;
+  stageLabels?: Record<string, string>;
+}) {
+  const tasks = await db.workTask.findMany({
+    where: { ...ownerWhere(owner), ...(stage ? { stage } : {}) },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    include: { owner: { select: { name: true } } },
+  });
+  const done = tasks.filter((t) => t.status === "COMPLETED" || t.status === "CANCELED").length;
+  // Stage pages show one task form per stage, so element ids carry the stage.
+  const idp = stage ? `task-${stage}-` : "";
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-slate-500">
+        {done} of {tasks.length} tasks finished.
+      </p>
+      <Table head={["Task", "Owner", "Due", "Status", ""]} empty="No tasks.">
+        {tasks.map((t) => (
+          <tr key={t.id}>
+            <Td>
+              <div className="font-medium">{t.title}</div>
+              {t.stage && stageLabels && !stage ? <div className="text-xs text-slate-500">{stageLabels[t.stage] ?? t.stage}</div> : null}
+              {t.description ? <div className="text-xs whitespace-pre-wrap text-slate-600">{t.description}</div> : null}
+            </Td>
+            <Td>{t.owner?.name ?? "—"}</Td>
+            <Td>{t.dueAt ? formatDateTime(t.dueAt) : "—"}</Td>
+            <Td>
+              <Badge color={TASK_STATUS[t.status].color}>{TASK_STATUS[t.status].label}</Badge>
+            </Td>
+            <Td className="text-right whitespace-nowrap">
+              {canEdit ? (
+                <div className="flex justify-end gap-1">
+                  {t.status !== "COMPLETED" && t.status !== "CANCELED" ? (
+                    <ConfirmButton action={taskStatusAction.bind(null, owner.kind, owner.id, t.id, "COMPLETED")} label="Complete" variant="ghost" />
+                  ) : (
+                    <ConfirmButton action={taskStatusAction.bind(null, owner.kind, owner.id, t.id, "OPEN")} label="Reopen" variant="ghost" />
+                  )}
+                  {t.status === "OPEN" ? <ConfirmButton action={taskStatusAction.bind(null, owner.kind, owner.id, t.id, "IN_PROGRESS")} label="Start" variant="ghost" /> : null}
+                  {t.status !== "COMPLETED" && t.status !== "CANCELED" ? (
+                    <ConfirmButton action={taskStatusAction.bind(null, owner.kind, owner.id, t.id, "CANCELED")} label="Cancel" variant="ghost" />
+                  ) : null}
+                  <ConfirmButton action={deleteTaskAction.bind(null, owner.kind, owner.id, t.id)} label="Delete" variant="ghost" confirm="Delete this task?" />
+                </div>
+              ) : null}
+            </Td>
+          </tr>
+        ))}
+      </Table>
+      {canEdit ? (
+        <Card className="p-4">
+          <h3 className="mb-3 text-sm font-semibold">Add a task</h3>
+          <ActionForm action={addTaskAction.bind(null, owner.kind, owner.id, stage ?? null)} submitLabel="Add task" className="grid gap-3 sm:grid-cols-2">
+            <Field label="Title" name="title" id={`${idp}title`}>
+              <Input name="title" id={`${idp}title`} />
+              <FieldError name="title" />
+            </Field>
+            <Field label="Owner" name="ownerId" id={`${idp}ownerId`}>
+              <Select name="ownerId" id={`${idp}ownerId`} options={technicians} placeholder="— Nobody —" />
+            </Field>
+            <Field label="Due" name="dueAt" id={`${idp}dueAt`}>
+              <Input name="dueAt" id={`${idp}dueAt`} type="datetime-local" />
+              <FieldError name="dueAt" />
+            </Field>
+            <Field label="Details" name="description" id={`${idp}description`}>
+              <Textarea name="description" id={`${idp}description`} rows={2} />
+            </Field>
+          </ActionForm>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+export async function TimeTab({ owner, userId, canEdit, types }: { owner: Owner; userId: string; canEdit: boolean; types: Opt[] }) {
+  const logs = await db.timeEntry.findMany({
+    where: ownerWhere(owner),
+    orderBy: { loggedAt: "desc" },
+    include: { technician: { select: { name: true } }, type: { select: { name: true } } },
+  });
+  const total = logs.reduce((n, l) => n + l.minutes, 0);
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-slate-500">Total: {total ? formatDuration(total) : "none"}</p>
+      <Table head={["Who", "When", "Time", "Type", "Notes", ""]} empty="No time logged.">
+        {logs.map((l) => (
+          <tr key={l.id}>
+            <Td>{l.technician?.name ?? "—"}</Td>
+            <Td>{formatDateTime(l.loggedAt)}</Td>
+            <Td className="tabular-nums">{formatDuration(l.minutes)}</Td>
+            <Td>{l.type?.name ?? "—"}</Td>
+            <Td className="whitespace-pre-wrap">{l.description ?? ""}</Td>
+            <Td className="text-right">
+              {canEdit && l.technicianId === userId ? (
+                <ConfirmButton action={deleteLogAction.bind(null, owner.kind, owner.id, l.id)} label="Delete" variant="ghost" confirm="Delete this entry?" />
+              ) : null}
+            </Td>
+          </tr>
+        ))}
+      </Table>
+      {canEdit ? (
+        <Card className="p-4">
+          <h3 className="mb-3 text-sm font-semibold">Log time</h3>
+          <ActionForm action={addLogAction.bind(null, owner.kind, owner.id)} submitLabel="Log time" className="grid gap-3 sm:grid-cols-4">
+            <Field label="Hours" name="hours">
+              <Input name="hours" type="number" min={0} step="0.25" />
+            </Field>
+            <Field label="Minutes" name="minutes">
+              <Input name="minutes" type="number" min={0} />
+              <FieldError name="minutes" />
+            </Field>
+            <Field label="Type" name="typeId">
+              <Select name="typeId" options={types} placeholder="— None —" />
+            </Field>
+            <Field label="Notes" name="description">
+              <Input name="description" />
+            </Field>
+          </ActionForm>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  "note.added": "Note added",
+  "note.deleted": "Note deleted",
+  "task.created": "Task added",
+  "task.updated": "Task updated",
+  "task.deleted": "Task deleted",
+  "worklog.added": "Time logged",
+  "worklog.deleted": "Time entry deleted",
+  "problem.created": "Problem created",
+  "problem.updated": "Updated",
+  "problem.request_linked": "Request linked",
+  "problem.request_unlinked": "Request unlinked",
+  "problem.trashed": "Moved to trash",
+  "problem.restored": "Restored from trash",
+  "problem.change_linked": "Change linked",
+  "problem.change_unlinked": "Change unlinked",
+};
+
+const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));
+
+export async function HistoryTab({ owner, labels = {} }: { owner: Owner; labels?: Record<string, string> }) {
+  const entries = await db.auditLog.findMany({
+    where: { entityType: OWNERS[owner.kind].entity, entityId: owner.id },
+    orderBy: { createdAt: "desc" },
+    take: 300,
+    include: { actor: { select: { name: true } } },
+  });
+  const show = (v: string | null) => (v === null ? "empty" : isDateLike(v) ? formatDateTime(new Date(v)) : v);
+  const all = { ...ACTION_LABELS, ...labels };
+  return (
+    <ol className="space-y-3">
+      {entries.map((e) => {
+        const data = (e.changes ?? {}) as { changes?: FieldChange[]; title?: string; request?: number; minutes?: number; status?: string; detail?: string };
+        return (
+          <li key={e.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+            <div className="flex flex-wrap gap-2 text-xs text-slate-500">
+              <span className="font-medium text-slate-700">{e.actorType === "system" ? "System" : (e.actor?.name ?? "Someone")}</span>
+              <span>{all[e.action] ?? e.action}</span>
+              <span>· {formatDateTime(e.createdAt)}</span>
+            </div>
+            {data.changes?.length ? (
+              <ul className="mt-1 space-y-0.5">
+                {data.changes.map((c, i) => (
+                  <li key={i}>
+                    <span className="text-slate-500">{c.label}:</span> <span className="line-through decoration-slate-300">{show(c.from)}</span> → <span>{show(c.to)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {data.title ? <div className="mt-1 text-xs text-slate-500">{data.title}</div> : null}
+            {data.detail ? <div className="mt-1 text-xs text-slate-500">{data.detail}</div> : null}
+            {data.request ? <div className="mt-1 text-xs text-slate-500">Request #{data.request}</div> : null}
+            {data.minutes ? <div className="mt-1 text-xs text-slate-500">{formatDuration(data.minutes)}</div> : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

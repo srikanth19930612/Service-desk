@@ -55,6 +55,14 @@ export const SETTINGS = {
     showCosts: z.boolean().default(false),
     welcomeText: z.string().max(500).default("How can we help you today?"),
   }),
+  solutions: z.object({
+    /** New and changed articles need approval before they are published. */
+    requireApproval: z.boolean().default(true),
+    /** Review date set on new articles, in months (0 = none). */
+    reviewMonths: z.number().int().min(0).max(60).default(12),
+    /** Requesters can search published public articles in the portal. */
+    portalSearch: z.boolean().default(true),
+  }),
   survey: z.object({
     enabled: z.boolean().default(false),
     /** Send after every Nth completed request (1 = every request). */

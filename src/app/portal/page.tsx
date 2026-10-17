@@ -40,11 +40,11 @@ export default async function PortalHome() {
     <div className="space-y-8">
       <section className="rounded-xl bg-indigo-700 px-6 py-8 text-white">
         <h1 className="text-2xl font-semibold">Hello {user.name.split(" ")[0]}. {portal.welcomeText}</h1>
-        <form action="/portal/catalog" className="mt-4 flex max-w-xl gap-2">
+        <form action="/portal/search" className="mt-4 flex max-w-xl gap-2">
           <input
             name="q"
-            placeholder="Search for a service, e.g. laptop, VPN, access"
-            aria-label="Search the catalog"
+            placeholder="Search services and help articles, e.g. laptop, VPN"
+            aria-label="Search services and articles"
             className="flex-1 rounded-md border-0 px-3 py-2 text-slate-900"
           />
           <button className="rounded-md bg-white px-4 py-2 text-sm font-semibold text-indigo-700">Search</button>

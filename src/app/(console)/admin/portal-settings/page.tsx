@@ -6,10 +6,10 @@ import { saveSettingsForm } from "../request-settings/actions";
 
 export default async function PortalSettingsPage() {
   await requireAdmin("admin.portal");
-  const [portal, survey] = await Promise.all([getSetting("portal"), getSetting("survey")]);
+  const [portal, survey, solutions] = await Promise.all([getSetting("portal"), getSetting("survey"), getSetting("solutions")]);
   return (
     <div className="space-y-8">
-      <PageHeader title="Portal settings" description="What requesters can do in the self-service portal, and the satisfaction survey." />
+      <PageHeader title="Portal settings" description="What requesters can do in the self-service portal, the knowledge base, and the satisfaction survey." />
       <Card className="p-5">
         <h2 className="mb-4 font-semibold">Self-service portal</h2>
         <ActionForm action={saveSettingsForm.bind(null, "portal")}>
@@ -22,6 +22,17 @@ export default async function PortalSettingsPage() {
           <Checkbox name="showApprovals" label="Show approval progress to requesters" defaultChecked={portal.showApprovals} />
           <Checkbox name="allowOnBehalf" label="Requesters can raise requests for colleagues in their department" defaultChecked={portal.allowOnBehalf} />
           <Checkbox name="showCosts" label="Show service costs in the catalog" defaultChecked={portal.showCosts} />
+        </ActionForm>
+      </Card>
+      <Card className="p-5">
+        <h2 className="mb-4 font-semibold">Knowledge base</h2>
+        <ActionForm action={saveSettingsForm.bind(null, "solutions")}>
+          <Checkbox name="requireApproval" label="New and changed articles need approval before they are published" defaultChecked={solutions.requireApproval} />
+          <Checkbox name="portalSearch" label="Requesters can search and read public articles in the portal" defaultChecked={solutions.portalSearch} />
+          <Field label="Review new articles after (months, 0 = no review date)" name="reviewMonths">
+            <Input name="reviewMonths" type="number" min={0} max={60} defaultValue={solutions.reviewMonths} className="w-32" />
+            <FieldError name="reviewMonths" />
+          </Field>
         </ActionForm>
       </Card>
       <Card className="p-5">

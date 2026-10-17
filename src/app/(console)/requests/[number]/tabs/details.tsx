@@ -1,8 +1,11 @@
-import { ActionForm, FieldError } from "@/components/action-form";
+import Link from "next/link";
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { AnswerList } from "@/components/question-fields";
 import { Card, Field, Select, Textarea } from "@/components/ui";
 import type { RequestOptions } from "@/lib/requests/options";
-import { resolveRequest } from "../actions";
+import { db } from "@/lib/db";
+import { searchSolutions, solutionRef } from "@/lib/solutions/service";
+import { applySolution, resolveRequest } from "../actions";
 import type { RequestDetail } from "../detail-data";
 
 function Item({ label, value }: { label: string; value: React.ReactNode }) {
@@ -14,18 +17,29 @@ function Item({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-export function DetailsTab({
+export async function DetailsTab({
   request,
   options,
   canEdit,
   canClose,
+  solutionQuery,
+  canWriteSolution,
 }: {
   request: RequestDetail;
   options: RequestOptions;
   canEdit: boolean;
   canClose: boolean;
+  solutionQuery: string;
+  canWriteSolution: boolean;
 }) {
   const completed = request.status.statusType === "COMPLETED";
+  const [found, linked] = await Promise.all([
+    solutionQuery ? searchSolutions({ q: solutionQuery, status: "APPROVED", limit: 5 }) : null,
+    db.requestSolution.findMany({
+      where: { requestId: request.id },
+      include: { solution: { select: { number: true, title: true } } },
+    }),
+  ]);
   return (
     <div className="space-y-6">
       <Card className="p-4">
@@ -107,6 +121,61 @@ export function DetailsTab({
         ) : (
           <p className="text-sm whitespace-pre-wrap">{request.resolution || "No resolution yet."}</p>
         )}
+        {canWriteSolution && request.resolution ? (
+          <Link href={`/solutions/new?fromRequest=${request.number}`} className="mt-3 inline-block text-sm text-indigo-700 hover:underline">
+            Save this resolution as a solution
+          </Link>
+        ) : null}
+      </Card>
+
+      <Card className="p-4">
+        <h2 className="mb-3 font-semibold">Knowledge base</h2>
+        {linked.length ? (
+          <ul className="mb-3 space-y-1 text-sm">
+            {linked.map((l) => (
+              <li key={l.solutionId}>
+                <Link href={`/solutions/${l.solution.number}`} className="text-indigo-700 hover:underline">
+                  {solutionRef(l.solution.number)} {l.solution.title}
+                </Link>{" "}
+                <span className="text-xs text-slate-400">({l.relation === "CREATED" ? "written from this request" : "used to resolve"})</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <form className="flex gap-2">
+          <input type="hidden" name="tab" value="details" />
+          <input
+            name="sq"
+            defaultValue={solutionQuery || request.subject}
+            aria-label="Search solutions"
+            className="flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          />
+          <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm">Search solutions</button>
+        </form>
+        {found ? (
+          found.hits.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-500">No published solutions match.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-slate-100">
+              {found.hits.map((h) => (
+                <li key={h.id} className="flex items-start justify-between gap-3 py-2 text-sm">
+                  <div className="min-w-0">
+                    <Link href={`/solutions/${h.number}`} className="font-medium text-indigo-700 hover:underline">
+                      {solutionRef(h.number)} {h.title}
+                    </Link>
+                    {h.isPublic ? null : <span className="ml-2 text-xs text-amber-700">Internal: not shown to the requester</span>}
+                    <p className="line-clamp-2 text-slate-600">{h.snippet}</p>
+                  </div>
+                  {canEdit && !completed ? <ConfirmButton
+                      action={applySolution.bind(null, request.id, h.id)}
+                      label={h.isPublic ? "Use this" : "Link only"}
+                      variant="secondary"
+                    /> : null}
+                </li>
+              ))}
+            </ul>
+          )
+        ) : null}
       </Card>
     </div>
   );

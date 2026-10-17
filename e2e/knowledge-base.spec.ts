@@ -1,0 +1,173 @@
+import { expect, test, type Page } from "@playwright/test";
+import { E2E_ADMIN_EMAIL, E2E_REQUESTER_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
+import { signIn } from "./helpers";
+
+const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
+const asTech = (page: Page) => signIn(page, E2E_TECH_EMAIL, process.env.E2E_TECH_PASSWORD!);
+const asRequester = (page: Page) => signIn(page, E2E_REQUESTER_EMAIL, process.env.E2E_REQUESTER_PASSWORD!);
+
+async function writeSolution(page: Page, title: string, content: string, opts: { isPublic: boolean; button: string }) {
+  await page.goto("/solutions/new");
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Solution", { exact: true }).fill(content);
+  if (opts.isPublic) await page.getByLabel("Show to requesters in the self-service portal once published").check();
+  await page.getByRole("button", { name: opts.button }).click();
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+}
+
+test("a technician submits a solution and an approver publishes it", async ({ page, browser }) => {
+  await asTech(page);
+  await writeSolution(page, "E2E Reconnect the conference room display", "Hold the input button for five seconds, then choose HDMI 2.", {
+    isPublic: true,
+    button: "Submit for approval",
+  });
+  await expect(page.getByText("Pending approval", { exact: true })).toBeVisible();
+  const url = page.url();
+
+  const ctx = await browser.newContext();
+  const admin = await ctx.newPage();
+  await asAdmin(admin);
+  await admin.goto("/solutions?view=pending");
+  await admin.getByRole("link", { name: "E2E Reconnect the conference room display" }).click();
+  await admin.getByRole("button", { name: "Submit review" }).click();
+  await expect(admin.getByText("Published", { exact: true })).toBeVisible();
+  await ctx.close();
+
+  await page.goto(url);
+  await expect(page.getByText("Published", { exact: true })).toBeVisible();
+});
+
+test("an author revises a draft, gets it sent back, fixes it and resubmits", async ({ page, browser }) => {
+  const title = "E2E Map a network drive";
+  await asTech(page);
+  await writeSolution(page, title, "Open Explorer.", { isPublic: false, button: "Save draft" });
+  await expect(page.getByText("Draft", { exact: true })).toBeVisible();
+  const url = page.url();
+
+  // Pressing Enter in the title saves a draft; it never submits.
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Title").press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await expect(page.getByText("Draft", { exact: true })).toBeVisible();
+
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Solution", { exact: true }).fill("Open Explorer, choose This PC, then Map network drive.");
+  await page.getByRole("button", { name: "Save and submit for approval" }).click();
+  await expect(page.getByText("Pending approval", { exact: true })).toBeVisible();
+
+  const ctx = await browser.newContext();
+  const admin = await ctx.newPage();
+  await asAdmin(admin);
+  await admin.goto(url);
+  await admin.getByLabel("Decision").selectOption("REJECTED");
+  await admin.getByLabel("Comment").fill("Add the server path to use.");
+  await admin.getByRole("button", { name: "Submit review" }).click();
+  await expect(admin.getByText("Sent back", { exact: true })).toBeVisible();
+
+  await page.goto(url);
+  await expect(page.getByText("Sent back: Add the server path to use.")).toBeVisible();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Solution", { exact: true }).fill("Open Explorer, choose This PC, Map network drive, and enter \\\\files\\shared.");
+  await page.getByRole("button", { name: "Save and submit for approval" }).click();
+  await expect(page.getByText("Pending approval", { exact: true })).toBeVisible();
+
+  await admin.goto(url);
+  await admin.getByRole("button", { name: "Submit review" }).click();
+  await expect(admin.getByText("Published", { exact: true })).toBeVisible();
+  await ctx.close();
+
+  // Once published, only editors may change it.
+  await page.goto(url);
+  await expect(page.getByRole("link", { name: "Edit", exact: true })).toHaveCount(0);
+  await page.goto(`${url}/edit`);
+  await expect(page).toHaveURL(/\/forbidden/);
+});
+
+test("internal solutions are linked to a request, never copied into the resolution", async ({ page }) => {
+  await asAdmin(page);
+  await writeSolution(page, "E2E Internal badge printer reset", "Badge printer service code is in the vault.", { isPublic: false, button: "Publish" });
+
+  await page.goto("/requests/new");
+  await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
+  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByLabel("Subject *").fill("E2E badge printer broken");
+  await page.getByRole("button", { name: "Create request" }).click();
+  await page.getByRole("link", { name: "Details" }).click();
+  await page.getByLabel("Search solutions").fill("badge printer reset");
+  await page.getByRole("button", { name: "Search solutions" }).click();
+  const row = page.getByRole("listitem").filter({ hasText: "E2E Internal badge printer reset" });
+  await expect(row.getByText("Internal: not shown to the requester")).toBeVisible();
+  await row.getByRole("button", { name: "Link only" }).click();
+  await expect(page.getByText("used to resolve")).toBeVisible();
+  await expect(page.getByLabel("Resolution", { exact: true })).not.toHaveValue(/vault/);
+});
+
+test("search finds published solutions and a technician applies one to a request", async ({ page }) => {
+  await asAdmin(page);
+  await page.goto("/solutions?view=published&q=paper%20jam");
+  await expect(page.getByRole("link", { name: "Clear a paper jam" })).toBeVisible();
+
+  await page.goto("/requests/new");
+  await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
+  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByLabel("Subject *").fill("E2E printer paper jam again");
+  await page.getByRole("button", { name: "Create request" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "E2E printer paper jam again" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Details" }).click();
+  await page.getByRole("button", { name: "Search solutions" }).click();
+  await expect(page.getByRole("link", { name: /Clear a paper jam/ })).toBeVisible();
+  await page.getByRole("button", { name: "Use this" }).first().click();
+  await expect(page.getByText("used to resolve")).toBeVisible();
+  await expect(page.getByLabel("Resolution", { exact: true })).toHaveValue(/Switch the printer off/);
+  await expect(page.getByRole("link", { name: "Save this resolution as a solution" })).toBeVisible();
+});
+
+test("requesters read public articles, vote, and never see internal ones", async ({ page, browser }) => {
+  const ctx = await browser.newContext();
+  const admin = await ctx.newPage();
+  await asAdmin(admin);
+  await writeSolution(admin, "E2E Internal firewall runbook", "Steps for the network team only.", { isPublic: false, button: "Publish" });
+  const internalNumber = admin.url().match(/solutions\/(\d+)/)![1];
+  await ctx.close();
+
+  await asRequester(page);
+  await page.goto("/portal/solutions?q=paper%20jam");
+  await page.getByRole("link", { name: "Clear a paper jam" }).click();
+  await expect(page.getByText("Switch the printer off")).toBeVisible();
+  await page.getByRole("button", { name: "Yes" }).click();
+  await expect(page.getByText("Thanks for the feedback.")).toBeVisible();
+
+  await page.goto("/portal/solutions?q=firewall%20runbook");
+  await expect(page.getByRole("link", { name: "E2E Internal firewall runbook" })).toHaveCount(0);
+  expect((await page.goto(`/portal/solutions/${internalNumber}`))?.status()).toBe(404);
+  // Console solution pages are off limits to requesters too.
+  await page.goto(`/solutions/${internalNumber}`);
+  await expect(page).toHaveURL(/\/portal/);
+});
+
+test("the portal suggests articles while a requester describes a problem", async ({ page }) => {
+  await asRequester(page);
+  await page.goto("/portal");
+  await page.getByRole("link", { name: /Report a problem/ }).click();
+  await page.getByLabel("Subject *").fill("My VPN will not connect from home");
+  await expect(page.getByText("These articles might solve it:")).toBeVisible();
+  await expect(page.getByRole("link", { name: "VPN will not connect" })).toBeVisible();
+});
+
+test("portal search covers services and articles", async ({ page }) => {
+  await asRequester(page);
+  await page.goto("/portal");
+  await page.getByLabel("Search services and articles").fill("software");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByRole("link", { name: "Request new software" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Install software" })).toBeVisible();
+});
+
+test("solution topics page renders and adds a topic", async ({ page }) => {
+  await asAdmin(page);
+  await page.goto("/solutions/topics");
+  await page.getByLabel("Name").fill("E2E Topic");
+  await page.getByRole("button", { name: "Add topic" }).click();
+  await expect(page.getByRole("link", { name: /E2E Topic/ })).toBeVisible();
+});

@@ -34,7 +34,9 @@ const TABS = [
 export default async function RequestDetailPage({ params, searchParams }: PageProps<"/requests/[number]">) {
   const user = await requireUser();
   const number = Number((await params).number);
-  const tab = String((await searchParams).tab ?? "conversations");
+  const sp = await searchParams;
+  const tab = String(sp.tab ?? "conversations");
+  const solutionQuery = typeof sp.sq === "string" ? sp.sq : "";
   const scope = requestWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();
   const request = await db.request.findFirst({ where: { AND: [scope, { number }] }, include: REQUEST_DETAIL_INCLUDE });
@@ -122,7 +124,14 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             ))}
           </nav>
           {tab === "details" ? (
-            <DetailsTab request={request} options={options} canEdit={canEdit} canClose={can(user, "requests", "close")} />
+            <DetailsTab
+              request={request}
+              options={options}
+              canEdit={canEdit}
+              canClose={can(user, "requests", "close")}
+              solutionQuery={solutionQuery}
+              canWriteSolution={can(user, "solutions", "create")}
+            />
           ) : tab === "tasks" ? (
             <TasksTab requestId={request.id} options={options} canEdit={canEdit} />
           ) : tab === "worklogs" ? (

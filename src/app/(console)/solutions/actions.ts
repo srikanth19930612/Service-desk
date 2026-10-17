@@ -1,0 +1,141 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import * as z from "zod";
+import { audit } from "@/lib/audit";
+import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { formToObject, type FormState } from "@/lib/form";
+import { oneRequestWhere } from "@/lib/requests/scope";
+import {
+  canEditSolution,
+  createSolution,
+  decideSolution,
+  restoreSolution,
+  SolutionError,
+  trashSolution,
+  updateSolution,
+  type Actor,
+  type SolutionInput,
+} from "@/lib/solutions/service";
+import { saveFiles, validateFiles } from "@/lib/storage";
+
+const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
+
+function fail(err: unknown): FormState {
+  if (err instanceof SolutionError) return { error: err.message, fieldErrors: err.fieldErrors };
+  throw err;
+}
+
+function readInput(formData: FormData): SolutionInput {
+  const raw = formToObject(formData);
+  return {
+    title: String(raw.title ?? ""),
+    content: String(raw.content ?? ""),
+    keywords: String(raw.keywords ?? ""),
+    topicId: String(raw.topicId ?? ""),
+    isPublic: raw.isPublic === "on",
+    reviewAt: String(raw.reviewAt ?? ""),
+    expiresAt: String(raw.expiresAt ?? ""),
+  };
+}
+
+export async function saveSolution(id: string | null, fromRequestId: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (id) {
+    const current = await db.solution.findUnique({ where: { id }, select: { authorId: true, status: true, isDeleted: true } });
+    if (!current || !can(user, "solutions", "view") || !canEditSolution(user.id, can(user, "solutions", "edit"), current)) {
+      return { error: "You cannot edit this solution." };
+    }
+  } else if (!can(user, "solutions", "create")) return { error: "You cannot do that." };
+  const submit = formData.get("intent") === "submit";
+  const canApprove = can(user, "solutions", "approve");
+  // A request link must point at a request the author can see.
+  if (fromRequestId) {
+    const w = oneRequestWhere(user, "view", fromRequestId);
+    if (!w || !(await db.request.findFirst({ where: w, select: { id: true } }))) fromRequestId = null;
+  }
+  let number: number;
+  try {
+    if (id) {
+      number = (await updateSolution(id, readInput(formData), actorOf(user), { submit, canApprove })).number;
+    } else {
+      const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+      const fileError = validateFiles(files);
+      if (fileError) return { fieldErrors: { files: [fileError] } };
+      const stored = files.length ? await saveFiles(files) : [];
+      number = (await createSolution(readInput(formData), actorOf(user), { submit, canApprove, fromRequestId: fromRequestId ?? undefined, files: stored })).number;
+    }
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/solutions");
+  redirect(`/solutions/${number}`);
+}
+
+export async function decide(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "solutions", "approve")) return { error: "You cannot approve solutions." };
+  const decision = formData.get("decision") === "REJECTED" ? "REJECTED" : "APPROVED";
+  try {
+    await decideSolution(id, decision, String(formData.get("comment") ?? "") || null, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  const s = await db.solution.findUniqueOrThrow({ where: { id }, select: { number: true } });
+  revalidatePath(`/solutions/${s.number}`);
+  return { ok: true, message: decision === "APPROVED" ? "Published." : "Sent back to the author." };
+}
+
+export async function trash(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "solutions", "delete")) return { error: "You cannot delete solutions." };
+  await trashSolution(id, actorOf(user));
+  revalidatePath("/solutions");
+  redirect("/solutions");
+}
+
+export async function restore(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "solutions", "delete")) return { error: "You cannot restore solutions." };
+  await restoreSolution(id, actorOf(user));
+  const s = await db.solution.findUniqueOrThrow({ where: { id }, select: { number: true } });
+  revalidatePath(`/solutions/${s.number}`);
+}
+
+// Topics ----------------------------------------------------------------------
+
+const TopicSchema = z.object({
+  name: z.string().trim().min(1, { error: "Enter a name." }).max(120),
+  parentId: z
+    .string()
+    .optional()
+    .transform((v) => v || null),
+});
+
+export async function addTopic(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "solutions", "edit")) return { error: "You cannot manage topics." };
+  const parsed = TopicSchema.safeParse(formToObject(formData));
+  if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
+  const dup = await db.solutionTopic.findFirst({ where: { name: parsed.data.name, parentId: parsed.data.parentId } });
+  if (dup) return { fieldErrors: { name: ["A topic with this name already exists here."] } };
+  const t = await db.solutionTopic.create({ data: parsed.data });
+  await audit({ actorId: user.id, action: "create", entityType: "SolutionTopic", entityId: t.id, changes: parsed.data });
+  revalidatePath("/solutions/topics");
+  return { ok: true, message: "Topic added." };
+}
+
+export async function deleteTopic(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "solutions", "edit")) return { error: "You cannot manage topics." };
+  const [children, solutions] = await Promise.all([
+    db.solutionTopic.count({ where: { parentId: id } }),
+    db.solution.count({ where: { topicId: id, isDeleted: false } }),
+  ]);
+  if (children || solutions) return { error: "Move its sub-topics and solutions first." };
+  await db.solutionTopic.delete({ where: { id } });
+  await audit({ actorId: user.id, action: "delete", entityType: "SolutionTopic", entityId: id });
+  revalidatePath("/solutions/topics");
+}

@@ -98,7 +98,31 @@ the portal (arrives with Stage 3), requester view of department requests.
 - Form rules (show / hide / mandate / set value), reply & resolution templates.
 - Customer satisfaction survey (settings, questions, results).
 
-## Stage 3 — Knowledge base (Solutions) & announcements
+## Stage 3 — Knowledge base (Solutions) & announcements (built; see status below)
+
+### Stage 3 status
+Built and tested (unit, integration and browser tests):
+- Solutions with numbers (SOL-n), topic tree, keywords, plain-text content, attachments,
+  public/internal flag, review and expiry dates, views and helpful votes.
+- Workflow: draft, submit for approval, approve / send back with reason (emails the author;
+  approvers are anyone holding solutions.approve). Authors can revise their own article until
+  it is published; after that only editors can change it. Editing a published article sends
+  it for approval again (and takes it off the portal until then) unless the editor can
+  approve. Approval can be switched off.
+- Postgres full-text search (title > keywords > content, any-word matching ranked by
+  relevance, safe against query injection), views: published, my drafts, pending, sent
+  back, due for review, expired, all, trash.
+- Requests: search solutions from a request, "use this" copies a public article into the
+  resolution and links it (internal articles are only linked, since requesters see the
+  resolution); "save this resolution as a solution".
+- Portal: knowledge base search and articles (public, published, unexpired only), helpful
+  votes, combined search of services and articles, suggestions while typing a problem.
+- Settings: approval required, review period, portal access. Announcements were built in
+  Stage 2.
+Not yet built: article version history, rich-text formatting, per-group visibility of
+internal articles.
+
+## Stage 3 plan (original)
 - Topic tree, solution approval workflow, visibility, review/expiry dates, votes,
   create from resolution, portal search.
 

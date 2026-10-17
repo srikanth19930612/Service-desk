@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { QuestionFields } from "@/components/question-fields";
+import { SolutionSuggestions } from "@/components/solution-suggestions";
 import { Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -17,7 +18,8 @@ export default async function PortalNewRequest({ params }: PageProps<"/portal/ne
   const profile = await loadPortalProfile(user.id);
   const template = (await visibleTemplates(profile)).find((t) => t.id === templateId);
   if (!template) notFound();
-  const portal = await getSetting("portal");
+  const [portal, solutionSettings] = await Promise.all([getSetting("portal"), getSetting("solutions")]);
+  const solutionsInPortal = solutionSettings.portalSearch;
   const colleagues =
     portal.allowOnBehalf && profile.departmentId
       ? await db.user.findMany({
@@ -53,6 +55,7 @@ export default async function PortalNewRequest({ params }: PageProps<"/portal/ne
           <Input name="subject" defaultValue={defaults.subject ?? (template.kind === "SERVICE_REQUEST" ? template.name : "")} maxLength={250} required />
           <FieldError name="subject" />
         </Field>
+        {template.kind === "INCIDENT" && solutionsInPortal ? <SolutionSuggestions inputId="subject" linkBase="/portal/solutions" /> : null}
         <Field label="Description" name="description" hint="What happened, what you expected, and anything you already tried.">
           <Textarea name="description" rows={6} defaultValue={defaults.description ?? ""} />
           <FieldError name="description" />

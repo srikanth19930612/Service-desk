@@ -23,13 +23,14 @@ function coerce(key: SettingKey, raw: Record<string, unknown>) {
   return out;
 }
 
-export async function saveSettingsForm(key: "requests" | "closure" | "approvals" | "portal" | "survey", _: FormState, formData: FormData): Promise<FormState> {
-  const admin = await requireAdmin(key === "portal" || key === "survey" ? "admin.portal" : "admin.helpdesk");
+export async function saveSettingsForm(key: "requests" | "closure" | "approvals" | "portal" | "survey" | "solutions", _: FormState, formData: FormData): Promise<FormState> {
+  const portalArea = key === "portal" || key === "survey" || key === "solutions";
+  const admin = await requireAdmin(portalArea ? "admin.portal" : "admin.helpdesk");
   const schema = SETTINGS[key] as z.ZodType;
   const parsed = schema.safeParse(coerce(key, formToObject(formData)));
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors as Record<string, string[]> };
   await saveSetting(key, parsed.data as never);
   await audit({ actorId: admin.id, action: "update", entityType: `Setting.${key}`, changes: parsed.data as object });
-  revalidatePath(key === "portal" || key === "survey" ? "/admin/portal-settings" : "/admin/request-settings");
+  revalidatePath(portalArea ? "/admin/portal-settings" : "/admin/request-settings");
   return { ok: true, message: "Settings saved." };
 }

@@ -23,6 +23,7 @@ import {
   trashRequests,
   unlinkRequests,
 } from "@/lib/requests/service-extras";
+import { linkSolutionToRequest, solutionRef } from "@/lib/solutions/service";
 import { saveFiles, validateFiles } from "@/lib/storage";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
@@ -152,6 +153,34 @@ export async function trash(id: string): Promise<FormState> {
   await trashRequests([id], actorOf(user));
   revalidatePath("/requests");
   redirect("/requests");
+}
+
+// Knowledge base -----------------------------------------------------------------
+
+/**
+ * Copies a published public solution into the resolution and records the link. The
+ * resolution is shown to the requester, so an internal solution is only linked.
+ */
+export async function applySolution(id: string, solutionId: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const solution = await db.solution.findFirst({ where: { id: solutionId, status: "APPROVED", isDeleted: false } });
+  if (!solution) return { error: "That solution is not published." };
+  if (!solution.isPublic) {
+    await linkSolutionToRequest(id, solutionId);
+    refresh(request.number);
+    return { ok: true, message: "Internal solution linked. Its text was not copied, because requesters see the resolution." };
+  }
+  const current = await db.request.findUniqueOrThrow({ where: { id }, select: { resolution: true } });
+  const text = `${solution.title}\n\n${solution.content}\n\n(From ${solutionRef(solution.number)})`;
+  try {
+    await updateRequest(id, { resolution: current.resolution ? `${current.resolution}\n\n${text}` : text }, actorOf(user));
+    await linkSolutionToRequest(id, solutionId);
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Solution added to the resolution." };
 }
 
 // Tasks ------------------------------------------------------------------------

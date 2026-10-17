@@ -1,6 +1,7 @@
-import { getCurrentUser } from "@/lib/auth/session";
+import { can, getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { oneRequestWhere } from "@/lib/requests/scope";
+import { isPortalVisible } from "@/lib/solutions/service";
 import { readStoredFile } from "@/lib/storage";
 
 /** Serves an attachment after checking the user may see its request. Always a download. */
@@ -10,16 +11,26 @@ export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
   const { id } = await ctx.params;
   const attachment = await db.attachment.findUnique({
     where: { id },
-    include: { comment: { select: { requestId: true, kind: true, isPublic: true } } },
+    include: {
+      comment: { select: { requestId: true, kind: true, isPublic: true } },
+      solution: { select: { status: true, isPublic: true, isDeleted: true, expiresAt: true } },
+    },
   });
-  const requestId = attachment?.requestId ?? attachment?.comment?.requestId;
-  if (!attachment || !requestId) return new Response("Not found", { status: 404 });
+  if (!attachment) return new Response("Not found", { status: 404 });
 
-  const where = oneRequestWhere(user, "view", requestId);
-  if (!where || !(await db.request.findFirst({ where, select: { id: true } }))) return new Response("Not found", { status: 404 });
-  // Requesters never see files attached to internal notes.
-  if (user.userType === "REQUESTER" && attachment.comment?.kind === "NOTE" && !attachment.comment.isPublic) {
-    return new Response("Not found", { status: 404 });
+  if (attachment.solution) {
+    // Knowledge base files: technicians with solution access, or anyone for a published public article.
+    const ok = user.userType === "TECHNICIAN" ? can(user, "solutions", "view") : isPortalVisible(attachment.solution);
+    if (!ok) return new Response("Not found", { status: 404 });
+  } else {
+    const requestId = attachment.requestId ?? attachment.comment?.requestId;
+    if (!requestId) return new Response("Not found", { status: 404 });
+    const where = oneRequestWhere(user, "view", requestId);
+    if (!where || !(await db.request.findFirst({ where, select: { id: true } }))) return new Response("Not found", { status: 404 });
+    // Requesters never see files attached to internal notes.
+    if (user.userType === "REQUESTER" && attachment.comment?.kind === "NOTE" && !attachment.comment.isPublic) {
+      return new Response("Not found", { status: 404 });
+    }
   }
 
   let data: Buffer;

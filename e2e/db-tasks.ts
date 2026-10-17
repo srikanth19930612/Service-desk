@@ -18,6 +18,12 @@ async function cleanup() {
   await db.request.deleteMany({ where: { id: { in: reqIds } } });
   await db.businessRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.announcement.deleteMany({ where: { title: { startsWith: "E2E " } } });
+  const sols = await db.solution.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
+  await db.auditLog.deleteMany({ where: { entityType: "Solution", entityId: { in: sols.map((s) => s.id) } } });
+  await db.emailMessage.deleteMany({ where: { entityType: "Solution", entityId: { in: sols.map((s) => s.id) } } });
+  await db.solution.deleteMany({ where: { id: { in: sols.map((s) => s.id) } } });
+  await db.solutionTopic.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  // Votes on seeded articles by throwaway users go with the users.
   await db.sla.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.technicianGroup.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.site.deleteMany({ where: { name: { startsWith: "E2E " } } });

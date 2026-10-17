@@ -178,6 +178,70 @@ export async function seedHelpdesk(db: PrismaClient) {
   }
 
   await seedCatalog(db);
+  await seedKnowledgeBase(db);
+}
+
+/** Starter topics and a few public articles. Skipped once any solution exists. */
+async function seedKnowledgeBase(db: PrismaClient) {
+  const topics: Record<string, string> = {};
+  for (const [i, name] of ["Accounts and passwords", "Email", "Network and VPN", "Printing", "Software"].entries()) {
+    const existing = await db.solutionTopic.findFirst({ where: { name, parentId: null } });
+    topics[name] = (existing ?? (await db.solutionTopic.create({ data: { name, sortOrder: i } }))).id;
+  }
+  if ((await db.solution.count()) > 0) return;
+
+  const articles = [
+    {
+      topic: "Accounts and passwords",
+      title: "Reset your password",
+      keywords: ["password", "locked out", "login"],
+      content:
+        "1. Go to the sign-in page and choose \"Forgot password?\".\n2. Enter your work email address.\n3. Open the email we send you and follow the link within one hour.\n4. Choose a new password of at least 12 characters with letters and numbers.\n\nIf you do not receive the email within ten minutes, check your junk folder, then raise a request.",
+    },
+    {
+      topic: "Network and VPN",
+      title: "VPN will not connect",
+      keywords: ["vpn", "remote", "connection"],
+      content:
+        "1. Check that you have a working internet connection by opening any public website.\n2. Quit the VPN client completely and start it again.\n3. Make sure the date and time on your computer are correct; wrong clocks break secure connections.\n4. Restart your computer.\n\nStill failing? Raise a request and include the error message shown by the VPN client.",
+    },
+    {
+      topic: "Printing",
+      title: "Clear a paper jam",
+      keywords: ["printer", "paper jam", "tray"],
+      content:
+        "1. Switch the printer off and wait a minute for it to cool.\n2. Open the front cover and pull jammed paper out slowly in the direction it travels.\n3. Remove the paper tray, fan the stack, and put it back no higher than the fill line.\n4. Switch the printer on and print a test page.\n\nDo not use tools inside the printer. If the jam comes back, raise a request with the printer name.",
+    },
+    {
+      topic: "Email",
+      title: "Mailbox is full",
+      keywords: ["email", "mailbox", "storage", "quota"],
+      content:
+        "1. Empty the Deleted Items and Junk folders.\n2. Sort your inbox by size and delete or archive large old messages.\n3. Save attachments you need to your documents folder, then delete the emails.\n\nIf you need a larger mailbox for business reasons, raise a request and say why.",
+    },
+    {
+      topic: "Software",
+      title: "Request new software",
+      keywords: ["software", "install", "licence"],
+      content:
+        "Use the \"Install software\" service in the portal catalog. Tell us the product name and version, and whether you already have a licence. Some software needs your manager's approval before it can be installed.",
+    },
+  ];
+  for (const a of articles) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('solution_number_seq')`;
+    await db.solution.create({
+      data: {
+        number: Number(nextval),
+        title: a.title,
+        content: a.content,
+        keywords: a.keywords,
+        topicId: topics[a.topic],
+        status: "APPROVED",
+        isPublic: true,
+        approvedAt: new Date(),
+      },
+    });
+  }
 }
 
 /** Starter service catalog and survey questions. Existing rows are left alone. */

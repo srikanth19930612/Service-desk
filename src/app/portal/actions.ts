@@ -9,6 +9,7 @@ import { loadPortalProfile, portalRequestWhere, visibleTemplates } from "@/lib/p
 import { readAnswers, parseQuestions } from "@/lib/requests/catalog";
 import { addComment, createRequest, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
 import { getSetting } from "@/lib/settings";
+import { isPortalVisible, rateSolution } from "@/lib/solutions/service";
 import { saveFiles, validateFiles } from "@/lib/storage";
 
 function fail(err: unknown): FormState {
@@ -63,6 +64,16 @@ export async function submitPortalRequest(templateId: string, _: FormState, form
   }
   revalidatePath("/portal");
   redirect(`/portal/requests/${number}?created=1`);
+}
+
+export async function rateArticle(solutionId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const solution = await db.solution.findUnique({ where: { id: solutionId } });
+  const visible = solution && (user.userType === "TECHNICIAN" || isPortalVisible(solution));
+  if (!visible) return { error: "Article not found." };
+  const helpful = formData.get("helpful") === "yes";
+  await rateSolution(solutionId, user.id, helpful);
+  return { ok: true, message: helpful ? "yes" : "no" };
 }
 
 /** Loads a request the requester owns, or null. */

@@ -2,9 +2,11 @@ import Link from "next/link";
 import { UserMenu } from "@/components/user-menu";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { getSetting } from "@/lib/settings";
 
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
   const user = await requireUser();
+  const kb = await getSetting("solutions");
   const pendingApprovals = await db.approval.count({
     where: { approverId: user.id, status: "PENDING", stage: { isActive: true, request: { isDeleted: false } } },
   });
@@ -12,6 +14,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
     { href: "/portal", label: "Home" },
     { href: "/portal/catalog", label: "Raise a request" },
     { href: "/portal/requests", label: "My requests" },
+    ...(kb.portalSearch ? [{ href: "/portal/solutions", label: "Knowledge base" }] : []),
     { href: "/portal/announcements", label: "Announcements" },
   ];
   return (

@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { QuestionFields } from "@/components/question-fields";
+import { SolutionSuggestions } from "@/components/solution-suggestions";
 import { parseQuestions } from "@/lib/requests/catalog";
 import { parseDefaults, parseFieldConfig } from "@/lib/requests/form-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
@@ -54,6 +55,7 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
           showAttachments
         />
         <QuestionFields questions={parseQuestions(template?.questions)} />
+        {kind === "INCIDENT" ? <SolutionSuggestions inputId="subject" linkBase="/solutions" /> : null}
       </ActionForm>
     </div>
   );

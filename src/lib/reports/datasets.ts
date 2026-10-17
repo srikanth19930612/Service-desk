@@ -1,0 +1,401 @@
+// Report datasets. Every column, group, measure and filter a report can use is defined here;
+// saved reports only name these keys. Each dataset is scoped with its own module's scoping
+// function for the person running the report, so reports never show more than the module would.
+import { assetWhereFor } from "@/lib/assets/scope";
+import type { CurrentUser } from "@/lib/auth/session";
+import { changeWhereFor } from "@/lib/changes/scope";
+import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
+import { db } from "@/lib/db";
+import { scopeFor } from "@/lib/permissions";
+import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
+import { problemWhereFor } from "@/lib/problems/scope";
+import { releaseWhereFor } from "@/lib/releases/scope";
+import { RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
+import { formatRef } from "@/lib/requests/ref";
+import { requestWhereFor } from "@/lib/requests/scope";
+import type { SettingValue } from "@/lib/settings";
+
+export type Row = Record<string, unknown>;
+export type Opt = { value: string; label: string };
+export type RunContext = { requests: SettingValue<"requests">; itsm: SettingValue<"itsm">; zone: string };
+type Cell = string | number | Date | null;
+
+/** Minimal surface of a Prisma delegate used by the engine. */
+export type Delegate = {
+  count(args: object): Promise<number>;
+  groupBy(args: object): Promise<Row[]>;
+  findMany(args: object): Promise<Row[]>;
+};
+
+export type GroupDef = {
+  key: string;
+  label: string;
+  /** A scalar column: counts use groupBy and are exact. */
+  column?: string;
+  /** Otherwise a value read from each row (needs a relation). */
+  select?: object;
+  read?: (row: Row) => string | null;
+  /** Display names for group keys. */
+  labels?: (keys: string[]) => Promise<Map<string, string>> | Map<string, string>;
+  empty?: string;
+};
+export type MeasureDef = { key: string; label: string; select: object; read: (row: Row) => number | null; agg: "avg" | "sum"; format: (n: number) => string };
+export type ColumnDef = { key: string; label: string; select: object; read: (row: Row, ctx: RunContext) => Cell };
+export type FilterDef = { key: string; label: string; options: Opt[] | (() => Promise<Opt[]>); where: (values: string[]) => object };
+
+export type Dataset = {
+  key: string;
+  label: string;
+  description: string;
+  /** Permission module that must allow "view". */
+  module: string;
+  delegate: () => Delegate;
+  scope: (user: CurrentUser) => object | null;
+  dates: { key: string; label: string }[];
+  groups: GroupDef[];
+  measures: MeasureDef[];
+  columns: ColumnDef[];
+  defaultColumns: string[];
+  filters: FilterDef[];
+  hrefSelect: object;
+  href: (row: Row) => string;
+};
+
+// Helpers -------------------------------------------------------------------------------
+
+type NamedModel = { findMany(args: object): Promise<{ id: string; name: string }[]> };
+const model = (name: string) => (db as unknown as Record<string, NamedModel>)[name];
+
+/** id -> name for a lookup table. */
+const names = (table: string) => async (keys: string[]) => {
+  const ids = keys.filter((k) => k !== "");
+  const rows = ids.length ? await model(table).findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
+  return new Map(rows.map((r) => [r.id, r.name]));
+};
+const fixed = (labels: Record<string, string>) => () => new Map(Object.entries(labels));
+const options = (table: string, where: object = {}) => async () =>
+  (await model(table).findMany({ where, select: { id: true, name: true }, orderBy: { name: "asc" } })).map((r) => ({ value: r.id, label: r.name }));
+const inIds = (field: string) => (values: string[]) => ({ [field]: { in: values } });
+const hours = (from: unknown, to: unknown) => (from instanceof Date && to instanceof Date ? (to.getTime() - from.getTime()) / 3_600_000 : null);
+const fmtHours = (n: number) => `${n.toFixed(1)} h`;
+const fmtMoney = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const name = (v: unknown) => (v && typeof v === "object" && "name" in v ? String((v as { name: unknown }).name) : null);
+const get = (row: Row, path: string) => path.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Row)[k] : null), row);
+const yesNo = { true: "Yes", false: "No" };
+
+// Requests ------------------------------------------------------------------------------
+
+const requests: Dataset = {
+  key: "requests",
+  label: "Requests",
+  description: "Incidents and service requests.",
+  module: "requests",
+  delegate: () => db.request as unknown as Delegate,
+  scope: (u) => requestWhereFor(u, "view"),
+  dates: [
+    { key: "createdAt", label: "Created" },
+    { key: "resolvedAt", label: "Resolved" },
+    { key: "closedAt", label: "Closed" },
+  ],
+  groups: [
+    { key: "status", label: "Status", column: "statusId", labels: names("status") },
+    { key: "priority", label: "Priority", column: "priorityId", labels: names("priority"), empty: "No priority" },
+    { key: "technician", label: "Technician", column: "technicianId", labels: names("user"), empty: "Unassigned" },
+    { key: "group", label: "Group", column: "groupId", labels: names("technicianGroup"), empty: "No group" },
+    { key: "category", label: "Category", column: "categoryId", labels: names("category"), empty: "No category" },
+    { key: "site", label: "Site", column: "siteId", labels: names("site"), empty: "No site" },
+    { key: "mode", label: "Mode", column: "modeId", labels: names("mode"), empty: "No mode" },
+    { key: "requestType", label: "Request type", column: "requestTypeId", labels: names("requestType"), empty: "No type" },
+    { key: "kind", label: "Kind", column: "kind", labels: fixed({ INCIDENT: "Incident", SERVICE_REQUEST: "Service request" }) },
+    { key: "overdue", label: "SLA", column: "isOverdue", labels: fixed({ true: "SLA violated", false: "Within SLA" }) },
+    {
+      key: "state",
+      label: "Open or completed",
+      select: { status: { select: { statusType: true } } },
+      read: (r) => String(get(r, "status.statusType")),
+      labels: fixed({ IN_PROGRESS: "Open", COMPLETED: "Completed" }),
+    },
+  ],
+  measures: [
+    {
+      key: "resolutionHours",
+      label: "Average resolution time (clock hours, created to resolved)",
+      select: { createdAt: true, resolvedAt: true },
+      read: (r) => hours(r.createdAt, r.resolvedAt),
+      agg: "avg",
+      format: fmtHours,
+    },
+    {
+      key: "firstResponseHours",
+      label: "Average first response (clock hours)",
+      select: { createdAt: true, firstRespondedAt: true },
+      read: (r) => hours(r.createdAt, r.firstRespondedAt),
+      agg: "avg",
+      format: fmtHours,
+    },
+  ],
+  columns: [
+    { key: "ref", label: "Request", select: { number: true, kind: true }, read: (r, c) => formatRef(r as { number: number; kind: "INCIDENT" | "SERVICE_REQUEST" }, c.requests) },
+    { key: "subject", label: "Subject", select: { subject: true }, read: (r) => r.subject as string },
+    { key: "requester", label: "Requester", select: { requester: { select: { name: true } } }, read: (r) => name(r.requester) },
+    { key: "technician", label: "Technician", select: { technician: { select: { name: true } } }, read: (r) => name(r.technician) },
+    { key: "group", label: "Group", select: { group: { select: { name: true } } }, read: (r) => name(r.group) },
+    { key: "status", label: "Status", select: { status: { select: { name: true } } }, read: (r) => name(r.status) },
+    { key: "priority", label: "Priority", select: { priority: { select: { name: true } } }, read: (r) => name(r.priority) },
+    { key: "category", label: "Category", select: { category: { select: { name: true } } }, read: (r) => name(r.category) },
+    { key: "createdAt", label: "Created", select: { createdAt: true }, read: (r) => r.createdAt as Date },
+    { key: "resolvedAt", label: "Resolved", select: { resolvedAt: true }, read: (r) => r.resolvedAt as Date | null },
+    { key: "dueAt", label: "Due by", select: { resolutionDueAt: true }, read: (r) => r.resolutionDueAt as Date | null },
+    { key: "overdue", label: "SLA violated", select: { isOverdue: true }, read: (r) => (r.isOverdue ? "Yes" : "No") },
+  ],
+  defaultColumns: ["ref", "subject", "requester", "technician", "status", "priority", "createdAt"],
+  filters: [
+    { key: "status", label: "Status", options: options("status", { isActive: true }), where: inIds("statusId") },
+    { key: "priority", label: "Priority", options: options("priority", { isActive: true }), where: inIds("priorityId") },
+    { key: "group", label: "Group", options: options("technicianGroup"), where: inIds("groupId") },
+    { key: "kind", label: "Kind", options: [{ value: "INCIDENT", label: "Incident" }, { value: "SERVICE_REQUEST", label: "Service request" }], where: (v) => ({ kind: { in: v } }) },
+    { key: "overdue", label: "SLA", options: [{ value: "true", label: "SLA violated" }, { value: "false", label: "Within SLA" }], where: (v) => (v.length === 1 ? { isOverdue: v[0] === "true" } : {}) },
+    { key: "state", label: "Open or completed", options: [{ value: "IN_PROGRESS", label: "Open" }, { value: "COMPLETED", label: "Completed" }], where: (v) => ({ status: { statusType: { in: v } } }) },
+  ],
+  hrefSelect: { number: true },
+  href: (r) => `/requests/${r.number}`,
+};
+
+// Problems --------------------------------------------------------------------------------
+
+const problems: Dataset = {
+  key: "problems",
+  label: "Problems",
+  description: "Root causes, known errors and their resolution.",
+  module: "problems",
+  delegate: () => db.problem as unknown as Delegate,
+  scope: (u) => problemWhereFor(u, "view"),
+  dates: [
+    { key: "createdAt", label: "Created" },
+    { key: "resolvedAt", label: "Resolved" },
+    { key: "closedAt", label: "Closed" },
+  ],
+  groups: [
+    { key: "status", label: "Status", column: "status", labels: () => new Map(Object.entries(PROBLEM_STATUS_LABEL).map(([k, v]) => [k, v.label])) },
+    { key: "priority", label: "Priority", column: "priorityId", labels: names("priority"), empty: "No priority" },
+    { key: "technician", label: "Technician", column: "technicianId", labels: names("user"), empty: "Unassigned" },
+    { key: "group", label: "Group", column: "groupId", labels: names("technicianGroup"), empty: "No group" },
+    { key: "category", label: "Category", column: "categoryId", labels: names("category"), empty: "No category" },
+    { key: "knownError", label: "Known error", column: "knownError", labels: fixed(yesNo) },
+  ],
+  measures: [
+    { key: "resolutionHours", label: "Average time to resolve (clock hours)", select: { createdAt: true, resolvedAt: true }, read: (r) => hours(r.createdAt, r.resolvedAt), agg: "avg", format: fmtHours },
+  ],
+  columns: [
+    { key: "ref", label: "Problem", select: { number: true }, read: (r, c) => `${c.itsm.problemPrefix}${r.number}` },
+    { key: "title", label: "Title", select: { title: true }, read: (r) => r.title as string },
+    { key: "status", label: "Status", select: { status: true }, read: (r) => PROBLEM_STATUS_LABEL[r.status as keyof typeof PROBLEM_STATUS_LABEL]?.label ?? null },
+    { key: "priority", label: "Priority", select: { priority: { select: { name: true } } }, read: (r) => name(r.priority) },
+    { key: "technician", label: "Technician", select: { technician: { select: { name: true } } }, read: (r) => name(r.technician) },
+    { key: "knownError", label: "Known error", select: { knownError: true }, read: (r) => (r.knownError ? "Yes" : "No") },
+    { key: "createdAt", label: "Created", select: { createdAt: true }, read: (r) => r.createdAt as Date },
+  ],
+  defaultColumns: ["ref", "title", "status", "priority", "technician", "createdAt"],
+  filters: [
+    { key: "status", label: "Status", options: Object.entries(PROBLEM_STATUS_LABEL).map(([value, v]) => ({ value, label: v.label })), where: (v) => ({ status: { in: v } }) },
+    { key: "group", label: "Group", options: options("technicianGroup"), where: inIds("groupId") },
+  ],
+  hrefSelect: { number: true },
+  href: (r) => `/problems/${r.number}`,
+};
+
+// Changes ------------------------------------------------------------------------------------
+
+const changes: Dataset = {
+  key: "changes",
+  label: "Changes",
+  description: "Changes by type, stage, risk and outcome.",
+  module: "changes",
+  delegate: () => db.change as unknown as Delegate,
+  scope: (u) => changeWhereFor(u, "view"),
+  dates: [
+    { key: "createdAt", label: "Created" },
+    { key: "scheduledStart", label: "Scheduled start" },
+    { key: "completedAt", label: "Closed" },
+  ],
+  groups: [
+    { key: "stage", label: "Stage", column: "stage", labels: () => new Map(Object.entries(CHANGE_STAGE_LABEL)) },
+    { key: "status", label: "Status", column: "statusId", labels: names("stageStatus") },
+    { key: "changeType", label: "Change type", column: "changeTypeId", labels: names("changeType"), empty: "No type" },
+    { key: "risk", label: "Risk", column: "riskId", labels: names("changeRisk"), empty: "No risk set" },
+    { key: "owner", label: "Change owner", column: "ownerId", labels: names("user"), empty: "No owner" },
+    { key: "group", label: "Group", column: "groupId", labels: names("technicianGroup"), empty: "No group" },
+    { key: "cab", label: "CAB decision", column: "cabStatus", labels: fixed({ NOT_REQUESTED: "Not asked", PENDING: "Waiting", APPROVED: "Approved", REJECTED: "Rejected" }) },
+  ],
+  measures: [],
+  columns: [
+    { key: "ref", label: "Change", select: { number: true }, read: (r, c) => `${c.itsm.changePrefix}${r.number}` },
+    { key: "title", label: "Title", select: { title: true }, read: (r) => r.title as string },
+    { key: "changeType", label: "Type", select: { changeType: { select: { name: true } } }, read: (r) => name(r.changeType) },
+    { key: "stage", label: "Stage", select: { stage: true }, read: (r) => CHANGE_STAGE_LABEL[r.stage as string] ?? null },
+    { key: "status", label: "Status", select: { status: { select: { name: true } } }, read: (r) => name(r.status) },
+    { key: "risk", label: "Risk", select: { risk: { select: { name: true } } }, read: (r) => name(r.risk) },
+    { key: "owner", label: "Owner", select: { owner: { select: { name: true } } }, read: (r) => name(r.owner) },
+    { key: "scheduledStart", label: "Scheduled start", select: { scheduledStart: true }, read: (r) => r.scheduledStart as Date | null },
+  ],
+  defaultColumns: ["ref", "title", "changeType", "stage", "status", "scheduledStart"],
+  filters: [
+    { key: "changeType", label: "Change type", options: options("changeType"), where: inIds("changeTypeId") },
+    { key: "open", label: "Open or closed", options: [{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }], where: (v) => (v.length === 1 ? { completedAt: v[0] === "open" ? null : { not: null } } : {}) },
+  ],
+  hrefSelect: { number: true },
+  href: (r) => `/changes/${r.number}`,
+};
+
+const releases: Dataset = {
+  key: "releases",
+  label: "Releases",
+  description: "Releases by stage and status.",
+  module: "releases",
+  delegate: () => db.release as unknown as Delegate,
+  scope: (u) => releaseWhereFor(u, "view"),
+  dates: [
+    { key: "createdAt", label: "Created" },
+    { key: "completedAt", label: "Closed" },
+  ],
+  groups: [
+    { key: "stage", label: "Stage", column: "stage", labels: () => new Map(Object.entries(RELEASE_STAGE_LABEL)) },
+    { key: "status", label: "Status", column: "statusId", labels: names("stageStatus") },
+    { key: "manager", label: "Release manager", column: "managerId", labels: names("user"), empty: "No manager" },
+  ],
+  measures: [],
+  columns: [
+    { key: "ref", label: "Release", select: { number: true }, read: (r, c) => `${c.itsm.releasePrefix}${r.number}` },
+    { key: "title", label: "Title", select: { title: true }, read: (r) => r.title as string },
+    { key: "stage", label: "Stage", select: { stage: true }, read: (r) => RELEASE_STAGE_LABEL[r.stage as string] ?? null },
+    { key: "status", label: "Status", select: { status: { select: { name: true } } }, read: (r) => name(r.status) },
+    { key: "createdAt", label: "Created", select: { createdAt: true }, read: (r) => r.createdAt as Date },
+  ],
+  defaultColumns: ["ref", "title", "stage", "status", "createdAt"],
+  filters: [],
+  hrefSelect: { number: true },
+  href: (r) => `/releases/${r.number}`,
+};
+
+// Assets -------------------------------------------------------------------------------------
+
+const assets: Dataset = {
+  key: "assets",
+  label: "Assets",
+  description: "Hardware and other assets by state, product and place.",
+  module: "assets",
+  delegate: () => db.asset as unknown as Delegate,
+  scope: (u) => assetWhereFor(u, "view"),
+  dates: [
+    { key: "createdAt", label: "Added" },
+    { key: "purchaseDate", label: "Purchased" },
+    { key: "warrantyExpiry", label: "Warranty ends" },
+  ],
+  groups: [
+    { key: "state", label: "State", column: "stateId", labels: names("assetState") },
+    { key: "product", label: "Product", column: "productId", labels: names("product") },
+    {
+      key: "productType",
+      label: "Product type",
+      select: { product: { select: { productTypeId: true } } },
+      read: (r) => (get(r, "product.productTypeId") as string) ?? null,
+      labels: names("productType"),
+    },
+    { key: "site", label: "Site", column: "siteId", labels: names("site"), empty: "No site" },
+    { key: "department", label: "Department", column: "departmentId", labels: names("department"), empty: "No department" },
+    { key: "vendor", label: "Vendor", column: "vendorId", labels: names("vendor"), empty: "No vendor" },
+    { key: "user", label: "Assigned to", column: "userId", labels: names("user"), empty: "Unassigned" },
+  ],
+  measures: [
+    { key: "purchaseCost", label: "Total purchase cost", select: { purchaseCost: true }, read: (r) => (r.purchaseCost == null ? null : Number(r.purchaseCost)), agg: "sum", format: fmtMoney },
+  ],
+  columns: [
+    { key: "tag", label: "Tag", select: { tag: true }, read: (r) => r.tag as string },
+    { key: "name", label: "Name", select: { name: true }, read: (r) => r.name as string },
+    { key: "product", label: "Product", select: { product: { select: { name: true } } }, read: (r) => name(r.product) },
+    { key: "state", label: "State", select: { state: { select: { name: true } } }, read: (r) => name(r.state) },
+    { key: "user", label: "Assigned to", select: { user: { select: { name: true } } }, read: (r) => name(r.user) },
+    { key: "site", label: "Site", select: { site: { select: { name: true } } }, read: (r) => name(r.site) },
+    { key: "purchaseCost", label: "Purchase cost", select: { purchaseCost: true }, read: (r) => (r.purchaseCost == null ? null : Number(r.purchaseCost)) },
+    { key: "warrantyExpiry", label: "Warranty ends", select: { warrantyExpiry: true }, read: (r) => r.warrantyExpiry as Date | null },
+  ],
+  defaultColumns: ["tag", "name", "product", "state", "user", "site"],
+  filters: [
+    { key: "state", label: "State", options: options("assetState"), where: inIds("stateId") },
+    { key: "site", label: "Site", options: options("site"), where: inIds("siteId") },
+  ],
+  hrefSelect: { id: true },
+  href: (r) => `/assets/${r.id}`,
+};
+
+// Satisfaction survey ---------------------------------------------------------------------------
+
+const surveys: Dataset = {
+  key: "surveys",
+  label: "Survey responses",
+  description: "Satisfaction scores (average of the 1-5 ratings) on answered surveys.",
+  module: "requests",
+  delegate: () => db.surveyResponse as unknown as Delegate,
+  scope: (u) => {
+    const r = requestWhereFor(u, "view");
+    return r ? { request: r, respondedAt: { not: null } } : null;
+  },
+  dates: [{ key: "respondedAt", label: "Answered" }],
+  groups: [
+    { key: "technician", label: "Technician", select: { request: { select: { technicianId: true } } }, read: (r) => (get(r, "request.technicianId") as string) ?? null, labels: names("user"), empty: "Unassigned" },
+    { key: "group", label: "Group", select: { request: { select: { groupId: true } } }, read: (r) => (get(r, "request.groupId") as string) ?? null, labels: names("technicianGroup"), empty: "No group" },
+  ],
+  measures: [{ key: "score", label: "Average score (1 to 5)", select: { score: true }, read: (r) => (typeof r.score === "number" ? r.score : null), agg: "avg", format: (n) => n.toFixed(2) }],
+  columns: [
+    { key: "request", label: "Request", select: { request: { select: { number: true, kind: true } } }, read: (r, c) => formatRef(r.request as { number: number; kind: "INCIDENT" | "SERVICE_REQUEST" }, c.requests) },
+    { key: "score", label: "Score", select: { score: true }, read: (r) => (typeof r.score === "number" ? Number(r.score.toFixed(2)) : null) },
+    { key: "comment", label: "Comment", select: { comment: true }, read: (r) => (r.comment as string) ?? null },
+    { key: "respondedAt", label: "Answered", select: { respondedAt: true }, read: (r) => r.respondedAt as Date },
+  ],
+  defaultColumns: ["request", "score", "comment", "respondedAt"],
+  filters: [],
+  hrefSelect: { request: { select: { number: true } } },
+  href: (r) => `/requests/${get(r, "request.number")}`,
+};
+
+// Knowledge base ----------------------------------------------------------------------------------
+
+const solutions: Dataset = {
+  key: "solutions",
+  label: "Solutions",
+  description: "Knowledge base articles, views and votes.",
+  module: "solutions",
+  delegate: () => db.solution as unknown as Delegate,
+  scope: (u) => (scopeFor(u.grants, "solutions", "view") ? { isDeleted: false } : null),
+  dates: [
+    { key: "createdAt", label: "Created" },
+    { key: "updatedAt", label: "Updated" },
+  ],
+  groups: [
+    { key: "status", label: "Status", column: "status", labels: fixed({ DRAFT: "Draft", PENDING_APPROVAL: "Pending approval", APPROVED: "Published", REJECTED: "Sent back" }) },
+    { key: "topic", label: "Topic", column: "topicId", labels: names("solutionTopic"), empty: "No topic" },
+    { key: "author", label: "Author", column: "authorId", labels: names("user"), empty: "Unknown" },
+    { key: "public", label: "Visible in the portal", column: "isPublic", labels: fixed(yesNo) },
+  ],
+  measures: [
+    { key: "views", label: "Total views", select: { views: true }, read: (r) => Number(r.views ?? 0), agg: "sum", format: (n) => String(Math.round(n)) },
+    { key: "helpful", label: "Total helpful votes", select: { helpfulCount: true }, read: (r) => Number(r.helpfulCount ?? 0), agg: "sum", format: (n) => String(Math.round(n)) },
+  ],
+  columns: [
+    { key: "number", label: "Number", select: { number: true }, read: (r) => `SOL-${r.number}` },
+    { key: "title", label: "Title", select: { title: true }, read: (r) => r.title as string },
+    { key: "status", label: "Status", select: { status: true }, read: (r) => r.status as string },
+    { key: "views", label: "Views", select: { views: true }, read: (r) => Number(r.views ?? 0) },
+    { key: "helpful", label: "Helpful votes", select: { helpfulCount: true }, read: (r) => Number(r.helpfulCount ?? 0) },
+  ],
+  defaultColumns: ["number", "title", "status", "views", "helpful"],
+  filters: [],
+  hrefSelect: { number: true },
+  href: (r) => `/solutions/${r.number}`,
+};
+
+export const DATASETS: Record<string, Dataset> = Object.fromEntries([requests, problems, changes, releases, assets, surveys, solutions].map((d) => [d.key, d]));
+
+export function availableDatasets(user: CurrentUser) {
+  return Object.values(DATASETS).filter((d) => d.scope(user) !== null);
+}

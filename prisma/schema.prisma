@@ -127,6 +127,7 @@ enum UserType {
 
 model User {
   id                 String              @id @default(cuid())
+  reports            Report[]            @relation("ReportOwner")
   assetsAssigned     Asset[]             @relation("AssetUser")
   assetsCreated      Asset[]             @relation("AssetCreatedBy")
   assetLoans         AssetLoan[]         @relation("AssetLoanUser")
@@ -2128,4 +2129,53 @@ model ChangeCi {
 
   @@id([changeId, ciId])
   @@index([ciId])
+}
+
+// ---------------------------------------------------------------------------
+// Stage 6: reports
+// ---------------------------------------------------------------------------
+
+/// A saved report. `config` follows ReportConfigSchema (src/lib/reports/config.ts) and only
+/// names fields defined in code. Shared reports still run with each viewer's own access.
+model Report {
+  id          String           @id @default(cuid())
+  name        String
+  description String?
+  config      Json
+  ownerId     String
+  owner       User             @relation("ReportOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  isShared    Boolean          @default(false)
+  schedules   ReportSchedule[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([ownerId])
+  @@index([isShared])
+}
+
+enum ReportFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+/// Emails a report on a schedule. Each recipient gets the report as they would see it.
+model ReportSchedule {
+  id           String          @id @default(cuid())
+  reportId     String
+  report       Report          @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  frequency    ReportFrequency @default(WEEKLY)
+  /// ISO weekday 1-7 for weekly, day of month 1-28 for monthly.
+  day          Int             @default(1)
+  hour         Int             @default(8)
+  timeZone     String          @default("Asia/Kolkata")
+  recipientIds String[]
+  nextRunAt    DateTime
+  lastRunAt    DateTime?
+  isActive     Boolean         @default(true)
+  createdById  String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([isActive, nextRunAt])
 }

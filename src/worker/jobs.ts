@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { pollMailbox } from "@/lib/mail/inbound";
 import { processInboundEmails } from "@/lib/requests/inbound";
+import { runDueSchedules } from "@/lib/reports/schedules";
 import { autoCloseResolved, checkSlaBreaches } from "@/lib/requests/jobs";
 
 export type ScheduledJob = {
@@ -38,5 +39,10 @@ export const JOBS: ScheduledJob[] = [
     name: "requests.auto-close",
     cron: "15 * * * *",
     run: () => autoCloseResolved(),
+  },
+  {
+    name: "reports.scheduled",
+    cron: "*/5 * * * *",
+    run: () => runDueSchedules(),
   },
 ];

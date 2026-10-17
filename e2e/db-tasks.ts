@@ -32,6 +32,9 @@ async function cleanup() {
   await db.emailMessage.deleteMany({ where: { entityType: "Release", entityId: { in: releaseIds } } });
   await db.release.deleteMany({ where: { id: { in: releaseIds } } });
   await db.changeWindow.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  const reports = await db.report.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
+  await db.emailMessage.deleteMany({ where: { entityType: "Report", entityId: { in: reports.map((r) => r.id) } } });
+  await db.report.deleteMany({ where: { id: { in: reports.map((r) => r.id) } } });
   const assets = await db.asset.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
   const cis = await db.ci.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
   const licenses = await db.softwareLicense.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });

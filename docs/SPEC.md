@@ -205,10 +205,33 @@ Not built in Stage 5: discovery and scanning, physical audits, consumables and r
 asset groups, purchase-order links, depreciation other than straight line, expiry reminder
 emails, barcode / QR labels, CI attributes per type.
 
-## Stage 6 — Reports & analytics, Projects, Purchases, Contracts, Maintenance
+## Stage 6 — Reports & analytics, Projects, Purchases, Contracts, Maintenance (in progress)
 - Report library + custom report builder, charts, scheduled reports.
 - Projects/milestones/tasks; purchase orders; contracts with renewal reminders;
   preventive maintenance schedules.
+
+### Stage 6 status
+The reference portal could not be re-inspected; Stage 6 is designed from the first-pass
+notes in `docs/audit/05-other-modules.md`.
+
+Built and tested (unit, integration and browser tests):
+- Reports over requests, problems, changes, releases, assets, survey responses and
+  solutions. Every report runs each module's own access rules for the person viewing it,
+  so a report never shows more than the module would; the reports permission only decides
+  who can use reports. Only fields defined in code can be used.
+- Report types: summary (one grouping, exact counts), matrix (two groupings), over time
+  (day / week / month in the first site's time zone, stated on the report) and lists of
+  records with links. Measures include clock-hour averages (resolution, first response),
+  survey score and totals (asset cost, solution views). Results that hit the row limit
+  say they are partial.
+- A built-in library of 18 reports (in code, so it updates with the app), a builder,
+  saved reports (private or shared; shared reports still run with each viewer's access),
+  CSV export with the formula guard, bar and column charts with a table next to each.
+- Scheduled report emails (daily, weekly, monthly): recipients must be active technicians
+  who can see the data; each gets the report as they would see it, as a short summary with
+  a sign-in link; each run is claimed once even with several workers.
+Not built yet in Stage 6: contracts, purchase orders, preventive maintenance, projects.
+Not planned: SQL / query reports, drill-down beyond opening the listed records.
 
 ## Out of scope unless requested
 Network discovery probes / SCCM, AI chatbot & predictive features, custom-function

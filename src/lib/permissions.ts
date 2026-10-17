@@ -63,7 +63,9 @@ export const SYSTEM_ROLES: {
       { module: "assets", action: "view", scope: "ALL" },
       { module: "assets", action: "create", scope: "ALL" },
       { module: "assets", action: "edit", scope: "ALL" },
-      { module: "reports", action: "view", scope: "GROUP" },
+      // Reports never widen access: every dataset is scoped by its own module.
+      { module: "reports", action: "view", scope: "ALL" },
+      { module: "reports", action: "create", scope: "ALL" },
     ],
   },
   {

@@ -5,7 +5,8 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { scopeFor, type Grant, type Scope } from "@/lib/permissions";
+import { scopeFor, type Scope } from "@/lib/permissions";
+import { toCurrentUser, USER_CONTEXT_INCLUDE, type CurrentUser } from "./user-context";
 
 export const SESSION_COOKIE = "sd_session";
 const IDLE_TIMEOUT_MS = 1000 * 60 * 60 * 12; // signed out after 12 h without activity
@@ -45,17 +46,7 @@ export async function destroySession() {
   jar.delete(SESSION_COOKIE);
 }
 
-export type CurrentUser = {
-  id: string;
-  email: string;
-  name: string;
-  userType: "REQUESTER" | "TECHNICIAN";
-  siteId: string | null;
-  grants: Grant[];
-  groupIds: string[];
-  /** Sites the user works in: their own site plus any site-restricted role assignments. */
-  siteIds: string[];
-};
+export type { CurrentUser };
 
 /** Resolves the signed-in user for this request (memoised per render). */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
@@ -65,14 +56,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const session = await db.session.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: {
-      user: {
-        include: {
-          roles: { include: { role: { include: { permissions: true } } } },
-          technicianGroups: { select: { groupId: true } },
-        },
-      },
-    },
+    include: { user: { include: USER_CONTEXT_INCLUDE } },
   });
   if (!session) return null;
   if (session.expiresAt < new Date() || Date.now() - session.createdAt.getTime() > ABSOLUTE_MAX_MS) {
@@ -89,18 +73,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     });
   }
 
-  return {
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    userType: user.userType,
-    siteId: user.siteId,
-    grants: user.roles.flatMap((ur) =>
-      ur.role.permissions.map((p) => ({ module: p.module, action: p.action, scope: p.scope })),
-    ),
-    groupIds: user.technicianGroups.map((g) => g.groupId),
-    siteIds: [...new Set([user.siteId, ...user.roles.map((r) => r.siteId)].filter((x): x is string => Boolean(x)))],
-  };
+  return toCurrentUser(user);
 });
 
 export async function requireUser() {

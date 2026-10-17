@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/auth/session";
+import { csvCell } from "@/lib/csv-out";
 import { db } from "@/lib/db";
 import { buildListWhere, isOverdueNow, LIST_INCLUDE, parseListParams, SORTS } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
@@ -6,12 +7,6 @@ import { getSetting } from "@/lib/settings";
 
 const MAX_ROWS = 10_000;
 
-const csvCell = (v: unknown) => {
-  let s = v == null ? "" : v instanceof Date ? v.toISOString() : String(v);
-  // Neutralise spreadsheet formulas.
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
 
 export async function GET(request: Request) {
   const user = await getCurrentUser();

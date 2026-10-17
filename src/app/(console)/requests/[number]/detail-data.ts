@@ -1,0 +1,31 @@
+import type { Prisma } from "@/generated/prisma/client";
+
+export const REQUEST_DETAIL_INCLUDE = {
+  requester: { select: { id: true, name: true, email: true, phone: true, mobile: true, jobTitle: true, department: { select: { name: true } }, site: { select: { name: true } } } },
+  technician: { select: { id: true, name: true } },
+  createdBy: { select: { name: true } },
+  group: { select: { id: true, name: true } },
+  status: true,
+  priority: true,
+  impact: true,
+  urgency: true,
+  level: true,
+  mode: true,
+  requestType: true,
+  category: true,
+  subCategory: true,
+  item: true,
+  site: true,
+  department: true,
+  sla: true,
+  template: { select: { name: true } },
+  closureCode: true,
+  mergedInto: { select: { number: true, kind: true } },
+  mergedRequests: { select: { number: true, kind: true, subject: true } },
+  followers: { select: { userId: true } },
+  attachments: { where: { commentId: null }, orderBy: { createdAt: "asc" as const } },
+  linksFrom: { include: { to: { select: { id: true, number: true, kind: true, subject: true, status: { select: { name: true } } } } } },
+  linksTo: { include: { from: { select: { id: true, number: true, kind: true, subject: true, status: { select: { name: true } } } } } },
+} satisfies Prisma.RequestInclude;
+
+export type RequestDetail = Prisma.RequestGetPayload<{ include: typeof REQUEST_DETAIL_INCLUDE }>;

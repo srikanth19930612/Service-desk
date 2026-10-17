@@ -1,0 +1,79 @@
+import { db } from "@/lib/db";
+import type { FieldChange } from "@/lib/requests/history";
+import { formatDateTime } from "@/lib/time";
+
+const ACTION_LABELS: Record<string, string> = {
+  "request.created": "Request created",
+  "request.updated": "Updated",
+  "comment.reply": "Reply sent",
+  "comment.note": "Note added",
+  "comment.requester_message": "Requester replied",
+  "task.created": "Task added",
+  "task.updated": "Task updated",
+  "task.deleted": "Task deleted",
+  "worklog.added": "Time logged",
+  "worklog.timer_started": "Timer started",
+  "worklog.timer_stopped": "Timer stopped",
+  "worklog.deleted": "Time entry deleted",
+  "approval.submitted": "Sent for approval",
+  "approval.approved": "Approved",
+  "approval.rejected": "Rejected",
+  "request.linked": "Linked to another request",
+  "request.unlinked": "Link removed",
+  "request.merged_in": "Request merged in",
+  "request.trashed": "Moved to trash",
+  "request.restored": "Restored from trash",
+  "sla.escalated": "SLA escalation",
+};
+
+const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));
+
+export async function HistoryTab({ requestId, timeZone }: { requestId: string; timeZone?: string }) {
+  const entries = await db.auditLog.findMany({
+    where: { entityType: "Request", entityId: requestId },
+    orderBy: { createdAt: "desc" },
+    take: 300,
+    include: { actor: { select: { name: true } } },
+  });
+  const show = (v: string | null) => (v === null ? "empty" : isDateLike(v) ? formatDateTime(new Date(v), timeZone) : v);
+
+  return (
+    <ol className="space-y-3">
+      {entries.map((e) => {
+        const data = (e.changes ?? {}) as { changes?: FieldChange[]; reason?: string; rulesApplied?: string[]; source?: string; sla?: string; minutes?: number; level?: number; kind?: string; title?: string };
+        return (
+          <li key={e.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+            <div className="flex flex-wrap gap-2 text-xs text-slate-500">
+              <span className="font-medium text-slate-700">{e.actorType === "system" ? "System" : (e.actor?.name ?? "Someone")}</span>
+              <span>{ACTION_LABELS[e.action] ?? e.action}</span>
+              <span>· {formatDateTime(e.createdAt, timeZone)}</span>
+              {data.reason ? <span>· {data.reason}</span> : null}
+            </div>
+            {data.changes?.length ? (
+              <ul className="mt-1 space-y-0.5">
+                {data.changes.map((c, i) => (
+                  <li key={i}>
+                    <span className="text-slate-500">{c.label}:</span> <span className="line-through decoration-slate-300">{show(c.from)}</span> → <span>{show(c.to)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {e.action === "request.created" && (data.sla || data.source) ? (
+              <div className="mt-1 text-xs text-slate-500">
+                {data.source ? `Source: ${data.source}. ` : ""}
+                {data.sla ? `SLA: ${data.sla}.` : ""}
+              </div>
+            ) : null}
+            {data.rulesApplied?.length ? <div className="mt-1 text-xs text-slate-500">Business rules applied: {data.rulesApplied.join(", ")}</div> : null}
+            {e.action === "sla.escalated" ? (
+              <div className="mt-1 text-xs text-slate-500">
+                {data.kind === "RESPONSE" ? "Response" : "Resolution"} level {data.level}
+              </div>
+            ) : null}
+            {data.title ? <div className="mt-1 text-xs text-slate-500">{data.title}</div> : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

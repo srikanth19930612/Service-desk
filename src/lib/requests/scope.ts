@@ -1,0 +1,32 @@
+// Single source of truth for which requests a user may see or act on.
+// Every list, detail page, export, bulk action and attachment download goes through this.
+import type { Prisma } from "@/generated/prisma/client";
+import { scopeFor, type Grant } from "@/lib/permissions";
+
+export type ScopedUser = { id: string; grants: Grant[]; groupIds: string[]; siteIds: string[] };
+
+/** Prisma filter for requests the user may perform `action` on, or null for no access at all. */
+export function requestWhereFor(user: ScopedUser, action: string): Prisma.RequestWhereInput | null {
+  const scope = scopeFor(user.grants, "requests", action);
+  const base: Prisma.RequestWhereInput = { isDeleted: false };
+  // Requesters and technicians always see requests they raised or are assigned to.
+  const own: Prisma.RequestWhereInput[] = [{ requesterId: user.id }, { technicianId: user.id }];
+  switch (scope) {
+    case "ALL":
+      return base;
+    case "SITE":
+      return { ...base, OR: [...own, { siteId: { in: user.siteIds } }] };
+    case "GROUP":
+      return { ...base, OR: [...own, { groupId: { in: user.groupIds } }] };
+    case "OWN":
+      return { ...base, OR: own };
+    default:
+      return null;
+  }
+}
+
+/** Same as requestWhereFor but also matching one request id (for detail pages and actions). */
+export function oneRequestWhere(user: ScopedUser, action: string, id: string): Prisma.RequestWhereInput | null {
+  const where = requestWhereFor(user, action);
+  return where ? { AND: [where, { id }] } : null;
+}

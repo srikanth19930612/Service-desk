@@ -1,16 +1,40 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Every page is per-user and rendered at request time, so prerendering (Cache Components)
+  // brings little benefit here and would force Suspense around every session read.
+  cacheComponents: false,
+  poweredByHeader: false,
+  // Forward only browser errors to the dev log. Forwarding everything made the dev server
+  // see its own log file change and reload open pages in a loop.
+  logging: { browserToTerminal: "error" },
+  experimental: {
+    // Request forms carry attachments (max 10 MB per file, 25 MB per submission).
+    serverActions: { bodySizeLimit: "26mb" },
+  },
+  // Attachments are read from a runtime-configured folder; never trace uploads into the build.
+  outputFileTracingExcludes: { "*": ["./storage/**"] },
   turbopack: {
+    ignoreIssue: [{ path: "**/src/lib/storage.ts", title: /Dynamic filesystem access/ }],
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },
     },
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+    ];
   },
 };
 

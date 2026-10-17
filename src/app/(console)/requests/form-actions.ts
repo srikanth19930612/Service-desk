@@ -1,0 +1,81 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import * as z from "zod";
+import { requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { formToObject, type FormState } from "@/lib/form";
+import { patchPermissionError } from "@/lib/requests/patch-permissions";
+import { oneRequestWhere } from "@/lib/requests/scope";
+import { createRequest, RequestError, updateRequest, type Actor, type RequestFields } from "@/lib/requests/service";
+import { saveFiles, validateFiles } from "@/lib/storage";
+
+const ID_FIELDS = [
+  "requesterId", "technicianId", "groupId", "siteId", "statusId", "priorityId", "impactId", "urgencyId",
+  "levelId", "modeId", "requestTypeId", "categoryId", "subCategoryId", "itemId",
+] as const;
+
+/** Turns form values into service fields: empty strings become null, emails become a list. */
+function toFields(raw: Record<string, FormDataEntryValue | FormDataEntryValue[]>) {
+  const str = (k: string) => (typeof raw[k] === "string" ? (raw[k] as string) : "");
+  const out: Record<string, unknown> = {
+    subject: str("subject"),
+    description: str("description") || null,
+    impactDetails: str("impactDetails") || null,
+  };
+  for (const k of ID_FIELDS) out[k] = str(k) || null;
+  const emails = str("emailsToNotify").split(/[,;\s]+/).map((e) => e.trim()).filter(Boolean);
+  const bad = emails.filter((e) => !z.email().safeParse(e).success);
+  return { fields: { ...out, emailsToNotify: emails }, badEmails: bad };
+}
+
+function errorState(err: unknown): FormState {
+  if (err instanceof RequestError) return { error: err.message, fieldErrors: err.fieldErrors };
+  throw err;
+}
+
+export async function createRequestAction(templateId: string | null, kind: "INCIDENT" | "SERVICE_REQUEST", _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!user.grants.some((g) => g.module === "requests" && g.action === "create")) return { error: "You cannot create requests." };
+  const { fields, badEmails } = toFields(formToObject(formData));
+  if (badEmails.length) return { fieldErrors: { emailsToNotify: [`Not a valid address: ${badEmails.join(", ")}`] } };
+
+  const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  const fileError = validateFiles(files);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
+
+  const actor: Actor = { id: user.id, name: user.name, type: "user" };
+  let number: number;
+  try {
+    const stored = files.length ? await saveFiles(files) : [];
+    const created = await createRequest({ ...(fields as RequestFields), kind, templateId }, actor, { source: "console", files: stored });
+    number = created.number;
+  } catch (err) {
+    return errorState(err);
+  }
+  redirect(`/requests/${number}`);
+}
+
+export async function updateRequestAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const where = oneRequestWhere(user, "edit", id);
+  if (!where || !(await db.request.findFirst({ where, select: { id: true } }))) return { error: "You cannot edit this request." };
+  const { fields, badEmails } = toFields(formToObject(formData));
+  if (badEmails.length) return { fieldErrors: { emailsToNotify: [`Not a valid address: ${badEmails.join(", ")}`] } };
+  // Only fields present in the form are changed.
+  const patch: Record<string, unknown> = Object.fromEntries(Object.entries(fields).filter(([k]) => formData.has(k)));
+  // Disabled child selects are not posted: clearing a parent clears its children.
+  if (formData.has("categoryId") && !patch.categoryId) Object.assign(patch, { subCategoryId: null, itemId: null });
+  if (formData.has("categoryId") && !formData.has("subCategoryId")) Object.assign(patch, { subCategoryId: null, itemId: null });
+  if (formData.has("subCategoryId") && !formData.has("itemId")) patch.itemId = null;
+  const denied = await patchPermissionError(user, id, patch as { technicianId?: string | null; groupId?: string | null; statusId?: string | null });
+  if (denied) return { error: denied };
+  let number: number;
+  try {
+    const updated = await updateRequest(id, patch, { id: user.id, name: user.name, type: "user" });
+    number = updated.number;
+  } catch (err) {
+    return errorState(err);
+  }
+  redirect(`/requests/${number}`);
+}

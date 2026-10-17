@@ -1,0 +1,68 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
+import { requireAdmin } from "@/lib/auth/session";
+import { LOOKUPS } from "@/lib/lookups";
+import { deleteLookup, saveLookup } from "../actions";
+
+export default async function LookupEdit({ params }: PageProps<"/admin/lookups/[kind]/[id]">) {
+  const { kind, id } = await params;
+  const config = LOOKUPS[kind];
+  if (!config) notFound();
+  await requireAdmin(config.area);
+  const isNew = id === "new";
+  const row = isNew ? null : await config.delegate().findUnique({ where: { id } });
+  if (!isNew && !row) notFound();
+
+  const val = (name: string) => (row?.[name] == null ? undefined : String(row[name]));
+
+  return (
+    <div>
+      <Link href={`/admin/lookups/${kind}`} className="text-sm text-indigo-700 hover:underline">
+        ← {config.title}
+      </Link>
+      <PageHeader
+        title={isNew ? `New ${config.singular}` : `Edit ${config.singular}`}
+        actions={
+          !isNew ? (
+            <ConfirmButton
+              action={deleteLookup.bind(null, kind, id)}
+              label="Delete"
+              variant="danger"
+              confirm={`Delete this ${config.singular}?`}
+            />
+          ) : null
+        }
+      />
+      <ActionForm action={saveLookup.bind(null, kind, isNew ? null : id)}>
+        {config.fields.map((f) => {
+          if (f.type === "checkbox") {
+            return (
+              <div key={f.name}>
+                <Checkbox name={f.name} label={f.label} defaultChecked={Boolean(row?.[f.name])} />
+                {f.hint ? <p className="mt-1 text-xs text-slate-500">{f.hint}</p> : null}
+              </div>
+            );
+          }
+          return (
+            <Field key={f.name} label={f.label} name={f.name} hint={f.hint}>
+              {f.type === "textarea" ? (
+                <Textarea name={f.name} defaultValue={val(f.name)} />
+              ) : f.type === "select" ? (
+                <Select name={f.name} options={f.options} defaultValue={val(f.name)} />
+              ) : f.type === "color" ? (
+                <Input name={f.name} type="color" defaultValue={val(f.name) ?? "#64748b"} className="h-10 w-20 p-1" />
+              ) : f.type === "number" ? (
+                <Input name={f.name} type="number" min={f.min ?? 0} defaultValue={val(f.name) ?? "0"} />
+              ) : (
+                <Input name={f.name} defaultValue={val(f.name)} required={f.required} />
+              )}
+              <FieldError name={f.name} />
+            </Field>
+          );
+        })}
+      </ActionForm>
+    </div>
+  );
+}

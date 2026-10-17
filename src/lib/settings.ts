@@ -1,0 +1,73 @@
+// Typed, admin-editable instance settings stored in the Setting table.
+// Each key has a zod schema with defaults, so missing or partial rows are always safe.
+import * as z from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { CriteriaSchema } from "@/lib/requests/criteria";
+
+const statusKey = z.enum(["open", "in_progress", "on_hold", "resolved", "closed", "canceled"]);
+
+export const SETTINGS = {
+  requests: z.object({
+    incidentPrefix: z.string().max(10).default("INC-"),
+    servicePrefix: z.string().max(10).default("SR-"),
+    /** Let technicians pick a priority other than the impact x urgency matrix result. */
+    allowPriorityOverride: z.boolean().default(true),
+    /** A public note from a technician counts as the first response. */
+    firstResponseOnPublicNote: z.boolean().default(true),
+    /** Notes are visible to the requester by default. */
+    notePublicByDefault: z.boolean().default(false),
+    /** Requester reply to a request in an on-hold status moves it to this status (null = no change). */
+    onHoldReplyStatus: statusKey.nullable().default("open"),
+    /** Requester reply within N days of completion reopens it; later replies raise a new request. */
+    reopenWithinDays: z.number().int().min(0).max(90).default(10),
+    reopenStatus: statusKey.default("open"),
+    /** Create requests from emails sent by addresses we do not know. */
+    acceptUnknownSenders: z.boolean().default(true),
+    /** Turn incoming email into new requests (replies are always threaded). */
+    createFromEmail: z.boolean().default(true),
+  }),
+  closure: z.object({
+    requireResolution: z.boolean().default(true),
+    requireClosureCode: z.boolean().default(false),
+    requireCategory: z.boolean().default(false),
+    requireTasksClosed: z.boolean().default(true),
+    /** Close resolved requests automatically after N days without a requester reply (0 = never). */
+    autoCloseResolvedAfterDays: z.number().int().min(0).max(90).default(3),
+  }),
+  approvals: z.object({
+    requireComments: z.boolean().default(false),
+    /** Status while waiting for approval (pauses SLA if that status stops the timer). */
+    pendingStatus: statusKey.nullable().default("on_hold"),
+    approvedStatus: statusKey.nullable().default("open"),
+    rejectedStatus: statusKey.nullable().default("closed"),
+  }),
+  autoAssign: z.object({
+    enabled: z.boolean().default(false),
+    appliesTo: z.enum(["INCIDENT", "BOTH"]).default("BOTH"),
+    model: z.enum(["ROUND_ROBIN", "LOAD_BALANCING"]).default("ROUND_ROBIN"),
+    onCreate: z.boolean().default(true),
+    onUpdate: z.boolean().default(false),
+    /** Skip technicians who are on leave right now. */
+    considerAvailability: z.boolean().default(true),
+    excludeTechnicianIds: z.array(z.string()).default([]),
+    excludeCriteria: CriteriaSchema.default({ match: "all", conditions: [] }),
+  }),
+} as const;
+
+export type SettingKey = keyof typeof SETTINGS;
+export type SettingValue<K extends SettingKey> = z.infer<(typeof SETTINGS)[K]>;
+
+type Tx = Prisma.TransactionClient | typeof db;
+
+export async function getSetting<K extends SettingKey>(key: K, tx: Tx = db): Promise<SettingValue<K>> {
+  const row = await tx.setting.findUnique({ where: { key } });
+  const parsed = SETTINGS[key].safeParse(row?.value ?? {});
+  // A corrupt row falls back to defaults rather than breaking every request.
+  return (parsed.success ? parsed.data : SETTINGS[key].parse({})) as SettingValue<K>;
+}
+
+export async function saveSetting<K extends SettingKey>(key: K, value: SettingValue<K>, tx: Tx = db) {
+  const data = SETTINGS[key].parse(value) as Prisma.InputJsonValue;
+  await tx.setting.upsert({ where: { key }, update: { value: data }, create: { key, value: data } });
+}

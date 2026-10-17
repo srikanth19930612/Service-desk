@@ -1,0 +1,274 @@
+// Request sub-records: tasks, worklogs, approvals, links, followers, merge, trash.
+import * as z from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { getSetting } from "@/lib/settings";
+import { recordHistory } from "./history";
+import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
+import { formatRef } from "./ref";
+import { RequestError, SYSTEM_ACTOR, updateRequest, type Actor } from "./service";
+
+type Tx = Prisma.TransactionClient;
+
+async function statusIdForKey(tx: Tx, key: string | null) {
+  if (!key) return null;
+  return (await tx.status.findUnique({ where: { systemKey: key } }))?.id ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Tasks
+// ---------------------------------------------------------------------------
+
+export const TaskSchema = z.object({
+  title: z.string().trim().min(1, { error: "Enter a title." }).max(250),
+  description: z.string().max(5000).nullish(),
+  ownerId: z.string().nullish(),
+  groupId: z.string().nullish(),
+  taskTypeId: z.string().nullish(),
+  dueAt: z.coerce.date().nullish(),
+  status: z.enum(["OPEN", "IN_PROGRESS", "ON_HOLD", "COMPLETED", "CANCELED"]).optional(),
+});
+export type TaskInput = z.infer<typeof TaskSchema>;
+
+export async function saveTask(requestId: string, taskId: string | null, input: TaskInput, actor: Actor) {
+  const data = TaskSchema.parse(input);
+  return db.$transaction(async (tx) => {
+    const completedAt = data.status === "COMPLETED" ? new Date() : data.status ? null : undefined;
+    const task = taskId
+      ? await tx.requestTask.update({ where: { id: taskId, requestId }, data: { ...data, completedAt } })
+      : await tx.requestTask.create({ data: { ...data, requestId, createdById: actor.id, completedAt: completedAt ?? null } });
+    await recordHistory(tx, requestId, actor, taskId ? "task.updated" : "task.created", { taskId: task.id, title: task.title, status: task.status });
+    await tx.request.update({ where: { id: requestId }, data: { lastActivityAt: new Date() } });
+    return task;
+  });
+}
+
+export async function deleteTask(requestId: string, taskId: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const task = await tx.requestTask.delete({ where: { id: taskId, requestId } });
+    await recordHistory(tx, requestId, actor, "task.deleted", { title: task.title });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Worklogs
+// ---------------------------------------------------------------------------
+
+export const WorklogSchema = z.object({
+  description: z.string().max(5000).nullish(),
+  worklogTypeId: z.string().nullish(),
+  minutes: z.coerce.number().int().min(1, { error: "Enter at least one minute." }).max(24 * 60 * 7),
+  startedAt: z.coerce.date().optional(),
+});
+
+export async function addWorklog(requestId: string, input: z.input<typeof WorklogSchema>, actor: Actor) {
+  if (!actor.id) throw new RequestError("Only people can log time.");
+  const data = WorklogSchema.parse(input);
+  const startedAt = data.startedAt ?? new Date(Date.now() - data.minutes * 60_000);
+  return db.$transaction(async (tx) => {
+    const log = await tx.worklog.create({
+      data: {
+        requestId,
+        technicianId: actor.id!,
+        description: data.description ?? null,
+        worklogTypeId: data.worklogTypeId ?? null,
+        minutes: data.minutes,
+        startedAt,
+        endedAt: new Date(startedAt.getTime() + data.minutes * 60_000),
+      },
+    });
+    await recordHistory(tx, requestId, actor, "worklog.added", { minutes: data.minutes });
+    return log;
+  });
+}
+
+/** Starts a timer for the actor, or stops their running one. */
+export async function toggleTimer(requestId: string, actor: Actor) {
+  if (!actor.id) throw new RequestError("Only people can log time.");
+  return db.$transaction(async (tx) => {
+    const running = await tx.worklog.findFirst({ where: { requestId, technicianId: actor.id!, endedAt: null } });
+    const now = new Date();
+    if (running) {
+      const minutes = Math.max(1, Math.round((now.getTime() - running.startedAt.getTime()) / 60_000));
+      await tx.worklog.update({ where: { id: running.id }, data: { endedAt: now, minutes } });
+      await recordHistory(tx, requestId, actor, "worklog.timer_stopped", { minutes });
+      return { running: false, minutes };
+    }
+    await tx.worklog.create({ data: { requestId, technicianId: actor.id!, startedAt: now } });
+    await recordHistory(tx, requestId, actor, "worklog.timer_started");
+    return { running: true, minutes: 0 };
+  });
+}
+
+export async function deleteWorklog(requestId: string, worklogId: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const log = await tx.worklog.delete({ where: { id: worklogId, requestId } });
+    await recordHistory(tx, requestId, actor, "worklog.deleted", { minutes: log.minutes });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Approvals
+// ---------------------------------------------------------------------------
+
+/** Starts a multi-stage approval. `stages` lists approver user ids per stage, in order. */
+export async function submitForApproval(requestId: string, stages: string[][], actor: Actor) {
+  const clean = stages.map((s) => [...new Set(s.filter(Boolean))]).filter((s) => s.length > 0);
+  if (clean.length === 0) throw new RequestError("Add at least one approver.", { approvers: ["Add at least one approver."] });
+  return db.$transaction(async (tx) => {
+    const request = await tx.request.findUniqueOrThrow({ where: { id: requestId } });
+    if (request.approvalStatus === "PENDING") throw new RequestError("An approval is already in progress.");
+    const [settings, approvalSettings] = [await getSetting("requests", tx), await getSetting("approvals", tx)];
+
+    await tx.approvalStage.deleteMany({ where: { requestId } });
+    for (const [i, approvers] of clean.entries()) {
+      await tx.approvalStage.create({
+        data: {
+          requestId,
+          stage: i + 1,
+          isActive: i === 0,
+          approvals: { create: approvers.map((approverId) => ({ approverId })) },
+        },
+      });
+    }
+    await tx.request.update({ where: { id: requestId }, data: { approvalStatus: "PENDING" } });
+    await recordHistory(tx, requestId, actor, "approval.submitted", { stages: clean.length });
+
+    const pending = await statusIdForKey(tx, approvalSettings.pendingStatus);
+    if (pending && pending !== request.statusId) await updateRequest(requestId, { statusId: pending }, actor, { tx, reason: "Waiting for approval" });
+
+    await notifyStageApprovers(tx, requestId, 1, actor, settings);
+  });
+}
+
+async function notifyStageApprovers(tx: Tx, requestId: string, stage: number, actor: Actor, settings: Awaited<ReturnType<typeof getSetting<"requests">>>) {
+  const row = await tx.approvalStage.findUnique({
+    where: { requestId_stage: { requestId, stage } },
+    include: { approvals: { include: { approver: { select: { email: true } } } } },
+  });
+  if (!row) return;
+  const full = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
+  await notifyRequest(tx, "approval.requested.approver", full, row.approvals.map((a) => a.approver.email), settings, { "actor.name": actor.name });
+}
+
+export async function decideApproval(approvalId: string, decision: "APPROVED" | "REJECTED", comment: string | null, actor: Actor) {
+  return db.$transaction(async (tx) => {
+    const approval = await tx.approval.findUniqueOrThrow({ where: { id: approvalId }, include: { stage: true } });
+    if (approval.approverId !== actor.id) throw new RequestError("This approval is assigned to someone else.");
+    if (approval.status !== "PENDING" || !approval.stage.isActive) throw new RequestError("This approval is no longer waiting for you.");
+    const approvalSettings = await getSetting("approvals", tx);
+    const settings = await getSetting("requests", tx);
+    if (approvalSettings.requireComments && !comment?.trim()) throw new RequestError("Add a comment.", { comment: ["Add a comment."] });
+
+    await tx.approval.update({ where: { id: approvalId }, data: { status: decision, comment: comment?.trim() || null, actedAt: new Date() } });
+    const requestId = approval.stage.requestId;
+    await recordHistory(tx, requestId, actor, `approval.${decision.toLowerCase()}`, { stage: approval.stage.stage, comment });
+
+    let outcome: "APPROVED" | "REJECTED" | null = null;
+    if (decision === "REJECTED") {
+      await tx.approvalStage.update({ where: { id: approval.stageId }, data: { status: "REJECTED", isActive: false } });
+      outcome = "REJECTED";
+    } else {
+      const remaining = await tx.approval.count({ where: { stageId: approval.stageId, status: "PENDING" } });
+      if (remaining === 0) {
+        await tx.approvalStage.update({ where: { id: approval.stageId }, data: { status: "APPROVED", isActive: false } });
+        const next = await tx.approvalStage.findUnique({ where: { requestId_stage: { requestId, stage: approval.stage.stage + 1 } } });
+        if (next) {
+          await tx.approvalStage.update({ where: { id: next.id }, data: { isActive: true } });
+          await notifyStageApprovers(tx, requestId, next.stage, actor, settings);
+        } else {
+          outcome = "APPROVED";
+        }
+      }
+    }
+
+    if (outcome) {
+      await tx.request.update({ where: { id: requestId }, data: { approvalStatus: outcome } });
+      const target = await statusIdForKey(tx, outcome === "APPROVED" ? approvalSettings.approvedStatus : approvalSettings.rejectedStatus);
+      if (target) {
+        const patch = outcome === "REJECTED" ? { statusId: target, resolution: `Rejected in approval${comment ? `: ${comment}` : "."}` } : { statusId: target };
+        try {
+          await updateRequest(requestId, patch, SYSTEM_ACTOR, { tx, reason: `Approval ${outcome.toLowerCase()}` });
+        } catch (err) {
+          // Closure rules (e.g. open tasks) may block the status change; the decision still stands.
+          if (!(err instanceof RequestError)) throw err;
+        }
+      }
+      const full = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
+      const to = full.technician ? [full.technician.email] : [];
+      await notifyRequest(tx, "approval.decided.technician", full, to, settings, {
+        "actor.name": actor.name,
+        "approval.decision": outcome.toLowerCase(),
+        "approval.comment": comment ?? "",
+      });
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Links, followers, merge, trash
+// ---------------------------------------------------------------------------
+
+export async function linkRequests(fromId: string, toNumber: number, comment: string | null, actor: Actor) {
+  return db.$transaction(async (tx) => {
+    const target = await tx.request.findUnique({ where: { number: toNumber } });
+    if (!target || target.isDeleted) throw new RequestError("No request with that number.", { number: ["No request with that number."] });
+    if (target.id === fromId) throw new RequestError("A request cannot be linked to itself.", { number: ["Pick a different request."] });
+    await tx.requestLink.upsert({
+      where: { fromId_toId: { fromId, toId: target.id } },
+      update: { comment },
+      create: { fromId, toId: target.id, comment },
+    });
+    await recordHistory(tx, fromId, actor, "request.linked", { to: target.number });
+  });
+}
+
+export async function unlinkRequests(fromId: string, toId: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    await tx.requestLink.deleteMany({ where: { OR: [{ fromId, toId }, { fromId: toId, toId: fromId }] } });
+    await recordHistory(tx, fromId, actor, "request.unlinked", { toId });
+  });
+}
+
+export async function toggleFollow(requestId: string, userId: string) {
+  const existing = await db.requestFollower.findUnique({ where: { requestId_userId: { requestId, userId } } });
+  if (existing) await db.requestFollower.delete({ where: { requestId_userId: { requestId, userId } } });
+  else await db.requestFollower.create({ data: { requestId, userId } });
+  return !existing;
+}
+
+/** Closes `childIds` as merged into `parentId`. Their conversations stay on the children. */
+export async function mergeRequests(parentId: string, childIds: string[], actor: Actor) {
+  const children = childIds.filter((id) => id !== parentId);
+  if (children.length === 0) throw new RequestError("Pick requests to merge.");
+  return db.$transaction(async (tx) => {
+    const settings = await getSetting("requests", tx);
+    const parent = await tx.request.findUniqueOrThrow({ where: { id: parentId } });
+    const closed = await statusIdForKey(tx, "closed");
+    for (const id of children) {
+      await tx.requestTask.updateMany({ where: { requestId: id, status: { notIn: ["COMPLETED", "CANCELED"] } }, data: { status: "CANCELED" } });
+      await tx.request.update({ where: { id }, data: { mergedIntoId: parentId } });
+      await updateRequest(
+        id,
+        { statusId: closed ?? undefined, resolution: `Merged into ${formatRef(parent, settings)}.` },
+        actor,
+        { tx, reason: "Merged" },
+      );
+      await recordHistory(tx, parentId, actor, "request.merged_in", { childId: id });
+    }
+  });
+}
+
+export async function trashRequests(ids: string[], actor: Actor) {
+  await db.$transaction(async (tx) => {
+    await tx.request.updateMany({ where: { id: { in: ids } }, data: { isDeleted: true, deletedAt: new Date() } });
+    for (const id of ids) await recordHistory(tx, id, actor, "request.trashed");
+  });
+}
+
+export async function restoreRequests(ids: string[], actor: Actor) {
+  await db.$transaction(async (tx) => {
+    await tx.request.updateMany({ where: { id: { in: ids } }, data: { isDeleted: false, deletedAt: null } });
+    for (const id of ids) await recordHistory(tx, id, actor, "request.restored");
+  });
+}

@@ -1,0 +1,179 @@
+// Default helpdesk configuration. Idempotent: existing rows (matched by name / key) are kept.
+import type { PrismaClient } from "../src/generated/prisma/client";
+import { NOTIFICATION_EVENTS } from "../src/lib/requests/notification-events";
+
+type Named = { name: string; description?: string; color?: string };
+
+type NamedDelegate = { upsert: (args: { where: { name: string }; update: object; create: object }) => Promise<unknown> };
+
+async function upsertNamed(delegate: unknown, rows: Named[]) {
+  const d = delegate as NamedDelegate;
+  for (const [i, r] of rows.entries()) {
+    await d.upsert({ where: { name: r.name }, update: {}, create: { ...r, sortOrder: i } });
+  }
+}
+
+export async function seedHelpdesk(db: PrismaClient) {
+  const statuses = [
+    { systemKey: "open", name: "Open", description: "Waiting to be worked on", color: "#2563eb", statusType: "IN_PROGRESS", stopTimer: false },
+    { systemKey: "in_progress", name: "In Progress", description: "Someone is working on it", color: "#7c3aed", statusType: "IN_PROGRESS", stopTimer: false },
+    { systemKey: "on_hold", name: "On Hold", description: "Paused, waiting on someone else; SLA clock stops", color: "#d97706", statusType: "IN_PROGRESS", stopTimer: true },
+    { systemKey: "resolved", name: "Resolved", description: "Fix delivered, waiting for the requester to confirm", color: "#16a34a", statusType: "COMPLETED", stopTimer: true },
+    { systemKey: "closed", name: "Closed", description: "Finished", color: "#475569", statusType: "COMPLETED", stopTimer: true },
+    { systemKey: "canceled", name: "Canceled", description: "Withdrawn or not needed", color: "#94a3b8", statusType: "COMPLETED", stopTimer: true },
+  ] as const;
+  for (const [i, s] of statuses.entries()) {
+    await db.status.upsert({ where: { systemKey: s.systemKey }, update: {}, create: { ...s, sortOrder: i } });
+  }
+
+  await upsertNamed(db.priority, [
+    { name: "Critical", description: "Business stopped; act immediately", color: "#b91c1c" },
+    { name: "High", description: "Major disruption for many people", color: "#ea580c" },
+    { name: "Medium", description: "Service degraded, workaround exists", color: "#ca8a04" },
+    { name: "Low", description: "Minor issue or single user", color: "#16a34a" },
+  ]);
+  await upsertNamed(db.impact, [
+    { name: "Organization", description: "Affects the whole organization" },
+    { name: "Department", description: "Affects a department or site" },
+    { name: "Team", description: "Affects a group of people" },
+    { name: "Individual", description: "Affects one person" },
+  ]);
+  await upsertNamed(db.urgency, [
+    { name: "Urgent", description: "Work cannot continue" },
+    { name: "High", description: "Work is badly slowed" },
+    { name: "Medium", description: "Work continues with difficulty" },
+    { name: "Low", description: "Can wait" },
+  ]);
+
+  // Matrix: impact rank + urgency rank -> priority.
+  const [impacts, urgencies, priorities] = await Promise.all([
+    db.impact.findMany({ orderBy: { sortOrder: "asc" } }),
+    db.urgency.findMany({ orderBy: { sortOrder: "asc" } }),
+    db.priority.findMany({ orderBy: { sortOrder: "asc" } }),
+  ]);
+  if ((await db.priorityMatrix.count()) === 0 && priorities.length >= 4) {
+    for (const [i, impact] of impacts.entries()) {
+      for (const [j, urgency] of urgencies.entries()) {
+        const score = i + j; // 0 (worst) .. 6
+        const p = score <= 0 ? priorities[0] : score <= 2 ? priorities[1] : score <= 4 ? priorities[2] : priorities[3];
+        await db.priorityMatrix.create({ data: { impactId: impact.id, urgencyId: urgency.id, priorityId: p.id } });
+      }
+    }
+  }
+
+  await upsertNamed(db.level, [
+    { name: "Tier 1", description: "Service desk: triage and quick fixes" },
+    { name: "Tier 2", description: "Specialist support" },
+    { name: "Tier 3", description: "Engineering or vendor support" },
+  ]);
+  const modes = [
+    { systemKey: "email", name: "Email", description: "Raised by email" },
+    { systemKey: "portal", name: "Self-service portal", description: "Raised by the requester online" },
+    { systemKey: "web", name: "Technician console", description: "Logged by a technician" },
+    { systemKey: "phone", name: "Phone", description: "Reported by phone" },
+    { systemKey: "walk_in", name: "Walk-in", description: "Reported in person" },
+    { systemKey: "chat", name: "Chat", description: "Reported over chat" },
+  ];
+  for (const [i, m] of modes.entries()) {
+    await db.mode.upsert({ where: { systemKey: m.systemKey }, update: {}, create: { ...m, sortOrder: i } });
+  }
+  await upsertNamed(db.requestType, [
+    { name: "Incident", description: "Something is broken or degraded" },
+    { name: "Service Request", description: "Asking for something new" },
+    { name: "Information", description: "A question" },
+  ]);
+  await upsertNamed(db.closureCode, [
+    { name: "Fixed", description: "The problem was fixed" },
+    { name: "Workaround provided", description: "A workaround was given; root cause remains" },
+    { name: "Duplicate", description: "Already reported in another request" },
+    { name: "No response", description: "Requester did not respond" },
+    { name: "Not reproducible", description: "Could not reproduce the problem" },
+  ]);
+  await upsertNamed(db.taskType, [
+    { name: "Implementation", description: "Hands-on work" },
+    { name: "Review", description: "Check or approve work" },
+    { name: "Procurement", description: "Order hardware or software" },
+  ]);
+  await upsertNamed(db.worklogType, [
+    { name: "Troubleshooting" },
+    { name: "Remote session" },
+    { name: "On-site visit" },
+    { name: "Travel" },
+  ]);
+
+  const tree: Record<string, Record<string, string[]>> = {
+    Hardware: { Laptop: ["Battery", "Screen", "Keyboard"], Desktop: ["Will not start", "Peripherals"], Printer: ["Paper jam", "Toner", "Driver"] },
+    Software: { "Business applications": ["Access", "Error message"], "Office suite": ["Install", "Licence"], "Operating system": ["Update", "Performance"] },
+    Network: { "Wi-Fi": ["Cannot connect", "Slow"], VPN: ["Cannot connect", "Access request"], Internet: ["Outage"] },
+    Accounts: { "Password reset": [], "New account": [], "Access change": [] },
+    Email: { Mailbox: ["Full", "Shared mailbox access"], Spam: [] },
+    Telephony: { "Desk phone": [], Mobile: [] },
+  };
+  for (const [cat, subs] of Object.entries(tree)) {
+    const category = await db.category.upsert({ where: { name: cat }, update: {}, create: { name: cat } });
+    for (const [sub, items] of Object.entries(subs)) {
+      const subCategory = await db.subCategory.upsert({
+        where: { categoryId_name: { categoryId: category.id, name: sub } },
+        update: {},
+        create: { categoryId: category.id, name: sub },
+      });
+      for (const item of items) {
+        await db.item.upsert({
+          where: { subCategoryId_name: { subCategoryId: subCategory.id, name: item } },
+          update: {},
+          create: { subCategoryId: subCategory.id, name: item },
+        });
+      }
+    }
+  }
+
+  const medium = priorities.find((p) => p.name === "Medium");
+  const templateDefaults = medium ? { priorityId: medium.id } : {};
+  await db.requestTemplate.upsert({
+    where: { name: "Default incident" },
+    update: {},
+    create: { name: "Default incident", description: "Standard form for reporting a problem", kind: "INCIDENT", isDefault: true, defaults: templateDefaults },
+  });
+  await db.requestTemplate.upsert({
+    where: { name: "General service request" },
+    update: {},
+    create: { name: "General service request", description: "Ask for something that is not broken", kind: "SERVICE_REQUEST", isDefault: true, defaults: templateDefaults },
+  });
+
+  // One SLA per priority, for incidents and service requests.
+  const targets: Record<string, [number, number]> = { Critical: [15, 240], High: [30, 480], Medium: [120, 1440], Low: [240, 2880] };
+  for (const kind of ["INCIDENT", "SERVICE_REQUEST"] as const) {
+    for (const [i, p] of priorities.entries()) {
+      const t = targets[p.name];
+      if (!t) continue;
+      const name = `${p.name} ${kind === "INCIDENT" ? "incident" : "service request"} SLA`;
+      await db.sla.upsert({
+        where: { name },
+        update: {},
+        create: {
+          name,
+          description: `Default target for ${p.name.toLowerCase()} priority`,
+          kind,
+          sortOrder: i,
+          criteria: { match: "all", conditions: [{ field: "priorityId", operator: "is", value: [p.id] }] },
+          responseMinutes: t[0],
+          resolutionMinutes: kind === "INCIDENT" ? t[1] : t[1] * 2,
+          escalations: {
+            create: [
+              { kind: "RESOLUTION", level: 1, offsetMinutes: -30, notifyTechnician: true },
+              { kind: "RESOLUTION", level: 2, offsetMinutes: 0, notifyTechnician: true, notifyGroup: true },
+            ],
+          },
+        },
+      });
+    }
+  }
+
+  for (const n of NOTIFICATION_EVENTS) {
+    await db.notificationTemplate.upsert({
+      where: { event: n.event },
+      update: {},
+      create: { event: n.event, subject: n.subject, body: n.body },
+    });
+  }
+}

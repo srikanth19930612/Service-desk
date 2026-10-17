@@ -1,0 +1,58 @@
+// Background worker: run with `npm run worker` alongside the web app.
+// Scheduled jobs go through pg-boss, so with several workers each cron run executes once.
+import "dotenv/config";
+import { PgBoss } from "pg-boss";
+import { deliverQueuedEmails } from "@/lib/mail/deliver";
+import { JOBS } from "./jobs";
+
+const EMAIL_INTERVAL_MS = 15_000;
+
+async function main() {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error("DATABASE_URL is not set");
+
+  const boss = new PgBoss({ connectionString, schema: "pgboss" });
+  boss.on("error", (err) => console.error("[worker] pg-boss error", err));
+  await boss.start();
+
+  for (const job of JOBS) {
+    await boss.createQueue(job.name);
+    await boss.schedule(job.name, job.cron, null, { tz: "UTC" });
+    await boss.work(job.name, async () => {
+      const started = Date.now();
+      const result = await job.run();
+      console.log(`[worker] ${job.name} done in ${Date.now() - started}ms`, result ?? "");
+    });
+  }
+
+  // The outbox claims rows atomically, so a simple interval is safe across workers
+  // and keeps email latency under the one-minute cron granularity.
+  let delivering = false;
+  const timer = setInterval(async () => {
+    if (delivering) return;
+    delivering = true;
+    try {
+      const r = await deliverQueuedEmails();
+      if (r.processed) console.log(`[worker] email: ${r.sent}/${r.processed} sent`);
+    } catch (err) {
+      console.error("[worker] email delivery failed", err);
+    } finally {
+      delivering = false;
+    }
+  }, EMAIL_INTERVAL_MS);
+
+  console.log(`[worker] started with jobs: ${JOBS.map((j) => j.name).join(", ") || "(none)"}`);
+
+  const shutdown = async () => {
+    clearInterval(timer);
+    await boss.stop({ graceful: true });
+    process.exit(0);
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+}
+
+main().catch((err) => {
+  console.error("[worker] fatal", err);
+  process.exit(1);
+});

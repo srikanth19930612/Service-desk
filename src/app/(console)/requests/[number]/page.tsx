@@ -1,0 +1,152 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ConfirmButton } from "@/components/action-form";
+import { Badge, ButtonLink, Card } from "@/components/ui";
+import { can, requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { loadRequestOptions } from "@/lib/requests/options";
+import { isOverdueNow } from "@/lib/requests/queries";
+import { formatRef } from "@/lib/requests/ref";
+import { requestWhereFor } from "@/lib/requests/scope";
+import { getSetting } from "@/lib/settings";
+import { formatDateTime, formatDuration } from "@/lib/time";
+import { follow, pickUp, trash } from "./actions";
+import { ApprovalsTab } from "./tabs/approvals";
+import { ConversationsTab } from "./tabs/conversations";
+import { DetailsTab } from "./tabs/details";
+import { HistoryTab } from "./tabs/history";
+import { TasksTab } from "./tabs/tasks";
+import { WorklogsTab } from "./tabs/worklogs";
+import { SidePanel } from "./side-panel";
+import { REQUEST_DETAIL_INCLUDE } from "./detail-data";
+
+
+
+const TABS = [
+  ["conversations", "Conversations"],
+  ["details", "Details"],
+  ["tasks", "Tasks"],
+  ["worklogs", "Time spent"],
+  ["approvals", "Approvals"],
+  ["history", "History"],
+] as const;
+
+export default async function RequestDetailPage({ params, searchParams }: PageProps<"/requests/[number]">) {
+  const user = await requireUser();
+  const number = Number((await params).number);
+  const tab = String((await searchParams).tab ?? "conversations");
+  const scope = requestWhereFor(user, "view");
+  if (!scope || !Number.isInteger(number)) notFound();
+  const request = await db.request.findFirst({ where: { AND: [scope, { number }] }, include: REQUEST_DETAIL_INCLUDE });
+  if (!request) notFound();
+
+  const [settings, options, counts] = await Promise.all([
+    getSetting("requests"),
+    loadRequestOptions(),
+    Promise.all([
+      db.requestComment.count({ where: { requestId: request.id } }),
+      db.requestTask.count({ where: { requestId: request.id } }),
+      db.worklog.aggregate({ where: { requestId: request.id }, _sum: { minutes: true } }),
+    ]),
+  ]);
+  const ref = formatRef(request, settings);
+  const tz = request.site?.timeZone;
+  const canEdit = can(user, "requests", "edit");
+  const canDelete = can(user, "requests", "delete");
+  const following = request.followers.some((f) => f.userId === user.id);
+  const overdue = isOverdueNow(request);
+  const badgeCount: Record<string, string> = {
+    conversations: String(counts[0]),
+    tasks: String(counts[1]),
+    worklogs: counts[2]._sum.minutes ? formatDuration(counts[2]._sum.minutes) : "",
+  };
+
+  return (
+    <div className="space-y-4">
+      <Link href="/requests" className="text-sm text-indigo-700 hover:underline">
+        ← Requests
+      </Link>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+            <span className="font-medium">{ref}</span>
+            <Badge>{request.kind === "INCIDENT" ? "Incident" : "Service request"}</Badge>
+            <Badge color={request.status.color}>{request.status.name}</Badge>
+            {request.priority ? <Badge color={request.priority.color}>{request.priority.name}</Badge> : null}
+            {overdue ? <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">Overdue</span> : null}
+            {request.slaPausedAt && request.status.statusType !== "COMPLETED" ? (
+              <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">SLA paused</span>
+            ) : null}
+          </div>
+          <h1 className="mt-1 text-xl font-semibold text-slate-900">{request.subject}</h1>
+          <p className="text-sm text-slate-500">
+            Raised by {request.requester.name} on {formatDateTime(request.createdAt, tz)}
+            {request.createdBy && request.createdBy.name !== request.requester.name ? ` · logged by ${request.createdBy.name}` : ""}
+            {request.mode ? ` · via ${request.mode.name}` : ""}
+          </p>
+          {request.mergedInto ? (
+            <p className="mt-1 text-sm text-amber-700">
+              Merged into{" "}
+              <Link href={`/requests/${request.mergedInto.number}`} className="underline">
+                {formatRef(request.mergedInto, settings)}
+              </Link>
+            </p>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {canEdit ? (
+            <ButtonLink href={`/requests/${number}/edit`} variant="secondary">
+              Edit
+            </ButtonLink>
+          ) : null}
+          {request.technicianId !== user.id && can(user, "requests", "assign") ? (
+            <ConfirmButton action={pickUp.bind(null, request.id)} label="Pick up" />
+          ) : null}
+          <ConfirmButton action={follow.bind(null, request.id)} label={following ? "Unfollow" : "Follow"} variant="ghost" />
+          {canDelete ? <ConfirmButton action={trash.bind(null, request.id)} label="Move to trash" variant="ghost" confirm="Move this request to the trash?" /> : null}
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+        <div className="min-w-0">
+          <nav className="mb-4 flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="Request sections">
+            {TABS.map(([key, label]) => (
+              <Link
+                key={key}
+                href={`/requests/${number}?tab=${key}`}
+                className={`-mb-px border-b-2 px-3 py-2 ${tab === key ? "border-indigo-600 font-medium text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}
+              >
+                {label}
+                {badgeCount[key] && badgeCount[key] !== "0" ? <span className="ml-1 text-xs text-slate-400">{badgeCount[key]}</span> : null}
+              </Link>
+            ))}
+          </nav>
+          {tab === "details" ? (
+            <DetailsTab request={request} options={options} canEdit={canEdit} canClose={can(user, "requests", "close")} />
+          ) : tab === "tasks" ? (
+            <TasksTab requestId={request.id} options={options} canEdit={canEdit} />
+          ) : tab === "worklogs" ? (
+            <WorklogsTab requestId={request.id} userId={user.id} options={options} canEdit={canEdit} timeZone={tz} />
+          ) : tab === "approvals" ? (
+            <ApprovalsTab requestId={request.id} userId={user.id} canEdit={canEdit} approvalStatus={request.approvalStatus} timeZone={tz} />
+          ) : tab === "history" ? (
+            <HistoryTab requestId={request.id} timeZone={tz} />
+          ) : (
+            <ConversationsTab request={request} canReply={canEdit} notePublicByDefault={settings.notePublicByDefault} timeZone={tz} />
+          )}
+        </div>
+        <SidePanel request={request} options={options} canEdit={canEdit} settings={settings} />
+      </div>
+      {request.mergedRequests.length ? (
+        <Card className="p-4 text-sm">
+          Merged into this request:{" "}
+          {request.mergedRequests.map((m) => (
+            <Link key={m.number} href={`/requests/${m.number}`} className="mr-2 text-indigo-700 underline">
+              {formatRef(m, settings)}
+            </Link>
+          ))}
+        </Card>
+      ) : null}
+    </div>
+  );
+}

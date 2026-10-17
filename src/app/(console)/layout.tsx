@@ -1,0 +1,47 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { UserMenu } from "@/components/user-menu";
+import { can, requireUser } from "@/lib/auth/session";
+
+const NAV = [
+  { href: "/", label: "Home", module: null },
+  { href: "/requests", label: "Requests", module: "requests" },
+  { href: "/approvals", label: "Approvals", module: null },
+  { href: "/problems", label: "Problems", module: "problems" },
+  { href: "/changes", label: "Changes", module: "changes" },
+  { href: "/solutions", label: "Solutions", module: "solutions" },
+  { href: "/assets", label: "Assets", module: "assets" },
+  { href: "/reports", label: "Reports", module: "reports" },
+] as const;
+
+export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
+  const user = await requireUser();
+  if (user.userType !== "TECHNICIAN") redirect("/portal");
+  const isAdmin = user.grants.some((g) => g.module.startsWith("admin."));
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4">
+          <Link href="/" className="font-semibold text-indigo-700">
+            SVNT Service Desk
+          </Link>
+          <nav className="flex flex-1 gap-1 overflow-x-auto text-sm">
+            {NAV.filter((n) => !n.module || can(user, n.module, "view")).map((n) => (
+              <Link key={n.href} href={n.href} className="rounded-md px-3 py-1.5 hover:bg-slate-100">
+                {n.label}
+              </Link>
+            ))}
+            {isAdmin ? (
+              <Link href="/admin" className="rounded-md px-3 py-1.5 hover:bg-slate-100">
+                Admin
+              </Link>
+            ) : null}
+          </nav>
+          <UserMenu name={user.name} email={user.email} />
+        </div>
+      </header>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6">{children}</main>
+    </div>
+  );
+}

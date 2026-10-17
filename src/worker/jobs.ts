@@ -1,0 +1,42 @@
+import { db } from "@/lib/db";
+import { pollMailbox } from "@/lib/mail/inbound";
+import { processInboundEmails } from "@/lib/requests/inbound";
+import { autoCloseResolved, checkSlaBreaches } from "@/lib/requests/jobs";
+
+export type ScheduledJob = {
+  name: string;
+  /** Cron expression (UTC). */
+  cron: string;
+  run: () => Promise<unknown>;
+};
+
+/** Periodic jobs. Each runs once per tick across all workers (pg-boss schedules). */
+export const JOBS: ScheduledJob[] = [
+  {
+    name: "maintenance.purge-sessions",
+    cron: "0 * * * *",
+    run: async () => {
+      const now = new Date();
+      const sessions = await db.session.deleteMany({ where: { expiresAt: { lt: now } } });
+      const tokens = await db.passwordResetToken.deleteMany({
+        where: { OR: [{ expiresAt: { lt: now } }, { usedAt: { not: null } }] },
+      });
+      return { sessions: sessions.count, resetTokens: tokens.count };
+    },
+  },
+  {
+    name: "mail.poll-and-process",
+    cron: "* * * * *",
+    run: async () => ({ poll: await pollMailbox(), process: await processInboundEmails() }),
+  },
+  {
+    name: "sla.check",
+    cron: "* * * * *",
+    run: () => checkSlaBreaches(),
+  },
+  {
+    name: "requests.auto-close",
+    cron: "15 * * * *",
+    run: () => autoCloseResolved(),
+  },
+];

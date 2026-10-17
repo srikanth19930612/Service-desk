@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { requestWhereFor } from "./scope";
+
+const user = (scope: "ALL" | "SITE" | "GROUP" | "OWN" | null) => ({
+  id: "u1",
+  groupIds: ["g1"],
+  siteIds: ["s1"],
+  grants: scope ? [{ module: "requests", action: "view", scope }] : [],
+});
+
+describe("requestWhereFor", () => {
+  it("denies access without a grant", () => {
+    expect(requestWhereFor(user(null), "view")).toBeNull();
+  });
+
+  it("never includes deleted requests", () => {
+    for (const s of ["ALL", "SITE", "GROUP", "OWN"] as const) {
+      expect(requestWhereFor(user(s), "view")).toMatchObject({ isDeleted: false });
+    }
+  });
+
+  it("limits GROUP scope to the user's groups plus their own requests", () => {
+    expect(requestWhereFor(user("GROUP"), "view")).toEqual({
+      isDeleted: false,
+      OR: [{ requesterId: "u1" }, { technicianId: "u1" }, { groupId: { in: ["g1"] } }],
+    });
+  });
+
+  it("limits SITE scope to the user's sites", () => {
+    expect(requestWhereFor(user("SITE"), "view")?.OR).toContainEqual({ siteId: { in: ["s1"] } });
+  });
+
+  it("limits OWN scope to raised or assigned requests", () => {
+    expect(requestWhereFor(user("OWN"), "view")).toEqual({
+      isDeleted: false,
+      OR: [{ requesterId: "u1" }, { technicianId: "u1" }],
+    });
+  });
+
+  it("checks the requested action, not just view", () => {
+    expect(requestWhereFor(user("ALL"), "delete")).toBeNull();
+  });
+});

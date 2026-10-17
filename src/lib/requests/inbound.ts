@@ -1,0 +1,142 @@
+// Turns received emails into new requests or replies on existing ones.
+import type { EmailMessage } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { defaultFrom, requestIdFromReferences } from "@/lib/mail/outbox";
+import { getSetting } from "@/lib/settings";
+import type { StoredFile } from "@/lib/storage";
+import { numberFromSubject } from "./ref";
+import { loopReason, stripQuotedReply } from "./email-utils";
+import { addComment, createRequest, type Actor } from "./service";
+
+const OWN_ADDRESSES = () =>
+  [defaultFrom().match(/<([^>]+)>/)?.[1] ?? defaultFrom(), process.env.IMAP_USER ?? ""]
+    .map((a) => a.trim().toLowerCase())
+    .filter((a) => a.includes("@"));
+
+/**
+ * Finds the request an email replies to, trying in order:
+ * 1. an outbound email of ours whose Message-ID appears in In-Reply-To / References,
+ * 2. the request thread root id in those headers,
+ * 3. a reference tag such as [INC-42] in the subject.
+ */
+async function findRequestForEmail(msg: EmailMessage, settings: { incidentPrefix: string; servicePrefix: string }) {
+  const include = { status: true, requester: true } as const;
+  const ids = `${msg.inReplyTo ?? ""} ${msg.references ?? ""}`.match(/<[^<>\s]+>/g) ?? [];
+  if (ids.length) {
+    const ours = await db.emailMessage.findFirst({
+      where: { direction: "OUTBOUND", entityType: "Request", messageId: { in: ids } },
+      orderBy: { createdAt: "desc" },
+      select: { entityId: true },
+    });
+    if (ours?.entityId) {
+      const r = await db.request.findUnique({ where: { id: ours.entityId }, include });
+      if (r) return r;
+    }
+  }
+  const rootId = requestIdFromReferences(msg.inReplyTo, msg.references);
+  if (rootId) {
+    const r = await db.request.findUnique({ where: { id: rootId }, include });
+    if (r) return r;
+  }
+  const number = numberFromSubject(msg.subject, settings);
+  return number ? db.request.findUnique({ where: { number }, include }) : null;
+}
+
+export async function processInboundEmails(batch = 50) {
+  const messages = await db.emailMessage.findMany({
+    where: { direction: "INBOUND", status: "RECEIVED" },
+    orderBy: { createdAt: "asc" },
+    take: batch,
+  });
+  let processed = 0;
+  for (const msg of messages) {
+    try {
+      const result = await processOne(msg);
+      await db.emailMessage.update({
+        where: { id: msg.id },
+        data: result.ignored
+          ? { status: "IGNORED", note: result.ignored }
+          : { status: "PROCESSED", entityType: "Request", entityId: result.requestId },
+      });
+      processed++;
+    } catch (err) {
+      await db.emailMessage.update({
+        where: { id: msg.id },
+        data: { status: "FAILED", note: String(err instanceof Error ? err.message : err).slice(0, 1000) },
+      });
+    }
+  }
+  return { processed };
+}
+
+async function processOne(msg: EmailMessage): Promise<{ requestId?: string; ignored?: string }> {
+  const loop = loopReason(msg, OWN_ADDRESSES());
+  if (loop) return { ignored: loop };
+
+  const settings = await getSetting("requests");
+  const headers = (msg.headers ?? {}) as { fromName?: string | null; attachments?: StoredFile[] };
+  const files = headers.attachments ?? [];
+  const from = msg.fromAddress.toLowerCase();
+  const sender = await db.user.findUnique({ where: { email: from } });
+
+  // 1. Reply to an existing request?
+  const existing = await findRequestForEmail(msg, settings);
+
+  if (existing && !existing.isDeleted) {
+    const allowed =
+      from === existing.requester.email.toLowerCase() ||
+      existing.emailsToNotify.map((e) => e.toLowerCase()).includes(from) ||
+      sender?.userType === "TECHNICIAN";
+    const completedAt = existing.closedAt ?? existing.resolvedAt;
+    const tooOld =
+      existing.status.statusType === "COMPLETED" &&
+      completedAt &&
+      (Date.now() - completedAt.getTime()) / 86_400_000 > settings.reopenWithinDays;
+    if (allowed && !tooOld) {
+      const actor: Actor = sender ? { id: sender.id, name: sender.name, type: "user" } : { id: null, name: from, type: "user" };
+      const body = stripQuotedReply(msg.textBody ?? "") || "(empty message)";
+      await addComment(
+        existing.id,
+        sender?.userType === "TECHNICIAN"
+          ? { kind: "NOTE", body, isPublic: true, emailMessageId: msg.messageId ?? undefined }
+          : { kind: "REQUESTER_MESSAGE", body, authorEmail: from, emailMessageId: msg.messageId ?? undefined },
+        actor,
+        files,
+      );
+      return { requestId: existing.id };
+    }
+    // Otherwise fall through and raise a new request.
+  }
+
+  // 2. New request.
+  if (!settings.createFromEmail) return { ignored: "Creating requests from email is turned off" };
+  let requester = sender;
+  if (!requester) {
+    if (!settings.acceptUnknownSenders) return { ignored: "Sender is not a known user" };
+    requester = await db.user.create({
+      data: {
+        email: from,
+        name: headers.fromName?.trim() || from.split("@")[0],
+        userType: "REQUESTER",
+        // Created from email: no portal sign-in until an admin enables it.
+        loginEnabled: false,
+        roles: { create: { role: { connect: { name: "Requester" } } } },
+      },
+    });
+  }
+  if (!requester.isActive) return { ignored: "Sender account is inactive" };
+
+  const own = OWN_ADDRESSES();
+  const created = await createRequest(
+    {
+      kind: "INCIDENT",
+      subject: msg.subject.replace(/^((re|fw|fwd):\s*)+/i, "").slice(0, 250) || "(no subject)",
+      description: msg.textBody ?? "",
+      requesterId: requester.id,
+      emailsToNotify: msg.ccAddresses.filter((a) => !own.includes(a) && a !== from).slice(0, 20),
+    },
+    { id: requester.id, name: requester.name, type: "user" },
+    { source: "email", files },
+  );
+  return { requestId: created.id };
+}

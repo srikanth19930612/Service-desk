@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ActionForm } from "@/components/action-form";
+import { PageHeader } from "@/components/ui";
+import { requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { parseFieldConfig } from "@/lib/requests/form-fields";
+import { loadRequestOptions } from "@/lib/requests/options";
+import { formatRef } from "@/lib/requests/ref";
+import { requestWhereFor } from "@/lib/requests/scope";
+import { getSetting } from "@/lib/settings";
+import { updateRequestAction } from "../../form-actions";
+import { RequestFields } from "../../request-fields";
+
+export default async function EditRequestPage({ params }: PageProps<"/requests/[number]/edit">) {
+  const user = await requireUser();
+  const number = Number((await params).number);
+  const scope = requestWhereFor(user, "edit");
+  if (!scope || !Number.isInteger(number)) notFound();
+  const request = await db.request.findFirst({
+    where: { AND: [scope, { number }] },
+    include: { requester: { select: { id: true, name: true, email: true } }, template: true },
+  });
+  if (!request) notFound();
+  const [options, settings] = await Promise.all([loadRequestOptions(), getSetting("requests")]);
+  const ref = formatRef(request, settings);
+  // When editing, the template only hides fields; nothing is pre-filled.
+  const config = parseFieldConfig(request.template?.fieldConfig);
+  const values = Object.fromEntries(Object.entries(request).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : (v as string | string[] | null)]));
+
+  return (
+    <div className="max-w-4xl">
+      <Link href={`/requests/${number}`} className="text-sm text-indigo-700 hover:underline">
+        ← {ref}
+      </Link>
+      <PageHeader title={`Edit ${ref}`} />
+      <ActionForm action={updateRequestAction.bind(null, request.id)} submitLabel="Save changes" className="space-y-6">
+        <RequestFields options={options} values={values} config={config} requester={request.requester} showAttachments={false} />
+      </ActionForm>
+    </div>
+  );
+}

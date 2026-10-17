@@ -1,0 +1,112 @@
+// Run by global setup/teardown through tsx (the Prisma client is ESM).
+// Usage: tsx e2e/db-tasks.ts setup|teardown  (setup reads passwords from env)
+import "dotenv/config";
+import bcrypt from "bcryptjs";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../src/generated/prisma/client";
+import { E2E_ADMIN_EMAIL, E2E_DOMAIN, E2E_EDITOR_EMAIL, E2E_REQUESTER_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
+
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
+
+async function cleanup() {
+  const users = await db.user.findMany({ where: { email: { endsWith: E2E_DOMAIN } }, select: { id: true } });
+  const ids = users.map((u) => u.id);
+  const reqs = await db.request.findMany({ where: { OR: [{ requesterId: { in: ids } }, { subject: { startsWith: "E2E " } }] }, select: { id: true } });
+  const reqIds = reqs.map((r) => r.id);
+  await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
+  await db.emailMessage.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
+  await db.request.deleteMany({ where: { id: { in: reqIds } } });
+  await db.businessRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.sla.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.technicianGroup.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.site.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.user.deleteMany({ where: { id: { in: ids } } });
+  await db.role.deleteMany({ where: { name: { startsWith: "E2E " } } });
+}
+
+async function setup() {
+  await cleanup();
+  const [adminRole, requesterRole, techRole] = await Promise.all([
+    db.role.findUniqueOrThrow({ where: { name: "Administrator" } }),
+    db.role.findUniqueOrThrow({ where: { name: "Requester" } }),
+    db.role.findUniqueOrThrow({ where: { name: "Technician" } }),
+  ]);
+  await db.user.create({
+    data: {
+      email: E2E_ADMIN_EMAIL,
+      name: "E2E Admin",
+      userType: "TECHNICIAN",
+      passwordHash: await bcrypt.hash(process.env.E2E_ADMIN_PASSWORD!, 10),
+      roles: { create: { roleId: adminRole.id } },
+    },
+  });
+  const requester = await db.user.create({
+    data: {
+      email: E2E_REQUESTER_EMAIL,
+      name: "E2E Requester",
+      userType: "REQUESTER",
+      passwordHash: await bcrypt.hash(process.env.E2E_REQUESTER_PASSWORD!, 10),
+      roles: { create: { roleId: requesterRole.id } },
+    },
+  });
+  const tech = await db.user.create({
+    data: {
+      email: E2E_TECH_EMAIL,
+      name: "E2E Tech",
+      userType: "TECHNICIAN",
+      passwordHash: await bcrypt.hash(process.env.E2E_TECH_PASSWORD!, 10),
+      roles: { create: { roleId: techRole.id } },
+    },
+  });
+  const groupA = await db.technicianGroup.create({ data: { name: "E2E Group A", members: { create: { userId: tech.id } } } });
+  const groupB = await db.technicianGroup.create({ data: { name: "E2E Group B" } });
+
+  // Fixed requests for access tests: one in each group.
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  for (const [subject, groupId] of [
+    ["E2E visible to group A", groupA.id],
+    ["E2E hidden from group A", groupB.id],
+  ] as const) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    await db.request.create({ data: { number: Number(nextval), subject, requesterId: requester.id, groupId, statusId: open.id } });
+  }
+
+  // A role that may edit requests but not assign or close them.
+  const editorRole = await db.role.create({
+    data: {
+      name: "E2E Editor",
+      permissions: { create: [{ module: "requests", action: "view" }, { module: "requests", action: "edit" }, { module: "requests", action: "create" }] },
+    },
+  });
+  await db.user.create({
+    data: {
+      email: E2E_EDITOR_EMAIL,
+      name: "E2E Editor",
+      userType: "TECHNICIAN",
+      passwordHash: await bcrypt.hash(process.env.E2E_EDITOR_PASSWORD!, 10),
+      roles: { create: { roleId: editorRole.id } },
+    },
+  });
+
+  // A request waiting for the requester's approval (requesters can be approvers).
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  await db.request.create({
+    data: {
+      number: Number(nextval),
+      subject: "E2E needs approval",
+      requesterId: requester.id,
+      statusId: open.id,
+      approvalStatus: "PENDING",
+      approvalStages: { create: { stage: 1, isActive: true, approvals: { create: { approverId: requester.id } } } },
+    },
+  });
+}
+
+const task = process.argv[2];
+(task === "setup" ? setup() : cleanup())
+  .then(() => db.$disconnect())
+  .catch(async (e) => {
+    console.error(e);
+    await db.$disconnect();
+    process.exit(1);
+  });

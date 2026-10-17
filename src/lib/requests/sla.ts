@@ -1,0 +1,83 @@
+// SLA clock. Policy:
+// - On creation the first matching active SLA (by sortOrder, same kind, same or any site) applies.
+//   Due dates = creation time + target, counted in the site's business hours unless the SLA says 24x7.
+// - Entering a stop-timer status pauses the clock and stores the business minutes left.
+//   Leaving it resumes: due = now + minutes left. Time on hold is therefore not counted.
+// - If later edits make a different SLA match, the new targets are counted from the creation time
+//   (time previously spent on hold is not credited back). The same SLA re-matching changes nothing.
+// - Overdue flags and escalations are set by the worker (see checkSlaBreaches), each level once.
+import type { Prisma, Sla } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { addBusinessMinutes, businessMinutesBetween, type BusinessCalendar, type ClockOptions } from "./business-hours";
+import { evaluateCriteria, parseCriteria, type CriteriaSubject } from "./criteria";
+
+type Tx = Prisma.TransactionClient | typeof db;
+
+export type SlaTargets = Pick<Sla, "responseMinutes" | "resolutionMinutes" | "ignoreOperationalHours" | "includeHolidays">;
+
+export type SlaState = {
+  responseDueAt: Date | null;
+  resolutionDueAt: Date | null;
+  firstRespondedAt: Date | null;
+  slaPausedAt: Date | null;
+  slaRemainingMinutes: number | null;
+  slaResponseRemainingMinutes: number | null;
+};
+
+const clockOptions = (sla: SlaTargets): ClockOptions => ({
+  ignoreOperationalHours: sla.ignoreOperationalHours,
+  includeHolidays: sla.includeHolidays,
+});
+
+/** Due dates for a clock that starts at `start`. */
+export function computeDueDates(start: Date, sla: SlaTargets, cal: BusinessCalendar) {
+  const opts = clockOptions(sla);
+  return {
+    responseDueAt: sla.responseMinutes ? addBusinessMinutes(start, sla.responseMinutes, cal, opts) : null,
+    resolutionDueAt: addBusinessMinutes(start, sla.resolutionMinutes, cal, opts),
+  };
+}
+
+/** Stops the clock: remembers how much business time is left. No-op when already paused. */
+export function pauseClock(state: SlaState, now: Date, sla: SlaTargets | null, cal: BusinessCalendar): Partial<SlaState> {
+  if (state.slaPausedAt) return {};
+  const opts = sla ? clockOptions(sla) : {};
+  return {
+    slaPausedAt: now,
+    slaRemainingMinutes: state.resolutionDueAt ? businessMinutesBetween(now, state.resolutionDueAt, cal, opts) : null,
+    slaResponseRemainingMinutes:
+      state.responseDueAt && !state.firstRespondedAt ? businessMinutesBetween(now, state.responseDueAt, cal, opts) : null,
+  };
+}
+
+/** Restarts the clock with the stored remaining time. No-op when not paused. */
+export function resumeClock(state: SlaState, now: Date, sla: SlaTargets | null, cal: BusinessCalendar): Partial<SlaState> {
+  if (!state.slaPausedAt) return {};
+  const opts = sla ? clockOptions(sla) : {};
+  const patch: Partial<SlaState> = { slaPausedAt: null, slaRemainingMinutes: null, slaResponseRemainingMinutes: null };
+  // A clock that had already run out stays where it was (still overdue).
+  if (state.resolutionDueAt && state.slaRemainingMinutes != null && state.slaRemainingMinutes > 0) {
+    patch.resolutionDueAt = addBusinessMinutes(now, state.slaRemainingMinutes, cal, opts);
+  }
+  if (state.responseDueAt && !state.firstRespondedAt && state.slaResponseRemainingMinutes != null && state.slaResponseRemainingMinutes > 0) {
+    patch.responseDueAt = addBusinessMinutes(now, state.slaResponseRemainingMinutes, cal, opts);
+  }
+  return patch;
+}
+
+/** First active SLA whose criteria match, by sortOrder. */
+export async function matchSla(
+  tx: Tx,
+  kind: "INCIDENT" | "SERVICE_REQUEST",
+  siteId: string | null,
+  subject: CriteriaSubject,
+): Promise<Sla | null> {
+  const slas = await tx.sla.findMany({
+    where: { isActive: true, kind, OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  });
+  for (const sla of slas) {
+    if (evaluateCriteria(parseCriteria(sla.criteria), subject)) return sla;
+  }
+  return null;
+}

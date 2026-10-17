@@ -1,0 +1,69 @@
+// Admin navigation. `module` is the permission required to see the section.
+export const ADMIN_SECTIONS: {
+  title: string;
+  module: string;
+  links: { href: string; label: string }[];
+}[] = [
+  {
+    title: "Organization",
+    module: "admin.organization",
+    links: [
+      { href: "/admin/lookups/regions", label: "Regions" },
+      { href: "/admin/sites", label: "Sites" },
+      { href: "/admin/departments", label: "Departments" },
+      { href: "/admin/operational-hours", label: "Operational hours" },
+      { href: "/admin/holidays", label: "Holiday groups" },
+    ],
+  },
+  {
+    title: "Users & permissions",
+    module: "admin.users",
+    links: [
+      { href: "/admin/users?type=TECHNICIAN", label: "Technicians" },
+      { href: "/admin/users?type=REQUESTER", label: "Requesters" },
+      { href: "/admin/roles", label: "Roles" },
+      { href: "/admin/technician-groups", label: "Technician groups" },
+      { href: "/admin/user-groups", label: "User groups" },
+    ],
+  },
+  {
+    title: "Helpdesk",
+    module: "admin.helpdesk",
+    links: [
+      { href: "/admin/categories", label: "Categories" },
+      { href: "/admin/lookups/statuses", label: "Statuses" },
+      { href: "/admin/lookups/priorities", label: "Priorities" },
+      { href: "/admin/priority-matrix", label: "Priority matrix" },
+      { href: "/admin/lookups/impacts", label: "Impact" },
+      { href: "/admin/lookups/urgencies", label: "Urgency" },
+      { href: "/admin/lookups/levels", label: "Levels" },
+      { href: "/admin/lookups/modes", label: "Modes" },
+      { href: "/admin/lookups/request-types", label: "Request types" },
+      { href: "/admin/lookups/closure-codes", label: "Closure codes" },
+      { href: "/admin/lookups/task-types", label: "Task types" },
+      { href: "/admin/lookups/worklog-types", label: "Worklog types" },
+      { href: "/admin/request-settings", label: "Request settings" },
+    ],
+  },
+  {
+    title: "Templates",
+    module: "admin.templates",
+    links: [{ href: "/admin/templates", label: "Request templates" }],
+  },
+  {
+    title: "Automation",
+    module: "admin.automation",
+    links: [
+      { href: "/admin/slas", label: "Service level agreements" },
+      { href: "/admin/business-rules", label: "Business rules" },
+      { href: "/admin/auto-assign", label: "Technician auto-assign" },
+      { href: "/admin/notifications", label: "Notification templates" },
+      { href: "/admin/leave", label: "Technician leave" },
+    ],
+  },
+  {
+    title: "Data",
+    module: "admin.data",
+    links: [{ href: "/admin/audit-log", label: "Audit log" }],
+  },
+];

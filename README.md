@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SVNT Service Desk
 
-## Getting Started
+IT service management portal (incidents, service requests, SLAs, self-service portal and
+more) built with Next.js 16, PostgreSQL and Prisma 7. The feature plan is in
+[docs/SPEC.md](docs/SPEC.md); the reference audit notes are in [docs/audit/](docs/audit/).
 
-First, run the development server:
+## Requirements
+- Node.js 24+
+- Docker Desktop (for PostgreSQL)
 
+## First-time setup
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env          # then set SESSION_SECRET and SEED_ADMIN_* values
+npm run db:up                 # starts PostgreSQL on localhost:5433
+npm run db:deploy             # applies migrations
+npm run db:seed               # roles, default site/hours/holidays, groups, first admin
+npm run dev                   # http://localhost:3000 (or: npm run dev -- --port 3100)
+npm run worker                # in a second terminal: email, SLA timers, inbound mail
 ```
+Sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `.env`. The seed never
+overwrites an existing admin's password.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Scripts
+| Script | Purpose |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` / `npm start` | Production build and server |
+| `npm run typecheck` / `npm run lint` | Static checks |
+| `npm run db:migrate` | Create and apply a new migration (development) |
+| `npm run db:deploy` | Apply pending migrations (production) |
+| `npm run db:seed` | Idempotent seed |
+| `npm run worker` | Background worker: email outbox, inbound mail, SLA checks, auto-close |
+| `npm test` | Unit tests (no database) |
+| `npm run test:int` | Integration tests against the dev database |
+| `npm run test:e2e` | Browser tests (Playwright; creates and removes throwaway users) |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Email
+- Outgoing: set `SMTP_*` in `.env`. Without `SMTP_HOST` the worker logs emails instead of sending them.
+- Incoming: set `IMAP_*` to a support mailbox. New mail becomes a request; replies are threaded onto the
+  request by Message-ID headers or the `[INC-42]` tag in the subject. Auto-replies and bounces are ignored.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Project layout
+- `prisma/schema.prisma` - data model; `prisma/seed.ts` - seed
+- `src/lib/db.ts` - Prisma client (pg driver adapter)
+- `src/lib/auth/session.ts` - DB-backed sessions, `requireUser`, `requirePermission`
+- `src/lib/permissions.ts` - permission catalogue and system roles
+- `src/lib/audit.ts` - audit log helper
+- `src/app/(console)` - technician console; `src/app/portal` - requester portal
+- `src/proxy.ts` - redirects signed-out visitors to `/login`
+- `src/lib/requests/` - request service (create/update/comments), SLA engine, business rules,
+  auto-assign, notifications, inbound email, access scoping (`scope.ts`)
+- `src/worker/` - background worker and scheduled jobs
+- `storage/` - uploaded attachments (outside the web root, served only through `/attachments/[id]`)
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Security notes
+- Passwords hashed with bcrypt (cost 12); 5 failed sign-ins lock the account for 15 min.
+- Session cookie is httpOnly, SameSite=Lax, Secure in production; only a SHA-256 hash
+  of the token is stored. Sessions end after 12 h of inactivity and at most 7 days after
+  sign-in.
+- Every sign-in and failed attempt is written to the audit log.

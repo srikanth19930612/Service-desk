@@ -1,0 +1,79 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import * as z from "zod";
+import { audit } from "@/lib/audit";
+import { sendPasswordLink } from "@/lib/auth/reset";
+import { requireAdmin } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { dbErrorToState, parseForm, zCheckbox, zIdList, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
+
+const UserSchema = z.object({
+  name: zText(),
+  email: z.email({ error: "Enter a valid email address." }).trim().toLowerCase(),
+  userType: z.enum(["REQUESTER", "TECHNICIAN"]),
+  phone: zOptionalText(50),
+  mobile: zOptionalText(50),
+  jobTitle: zOptionalText(100),
+  employeeId: zOptionalText(50),
+  siteId: zOptionalId,
+  departmentId: zOptionalId,
+  reportingToId: zOptionalId,
+  isActive: zCheckbox,
+  loginEnabled: zCheckbox,
+  roleIds: zIdList,
+  groupIds: zIdList,
+  sendInvite: zCheckbox,
+});
+
+export async function saveUser(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.users");
+  const parsed = parseForm(UserSchema, formData);
+  if (!parsed.ok) return parsed.state;
+  const { roleIds, groupIds, sendInvite, ...data } = parsed.data;
+  if (id && data.reportingToId === id) return { fieldErrors: { reportingToId: ["A user cannot report to themselves."] } };
+  if (id === admin.id && (!data.isActive || !data.loginEnabled)) {
+    return { error: "You cannot deactivate your own account." };
+  }
+
+  // Requesters always get the Requester role; technicians get what the admin picked.
+  const requesterRole = await db.role.findUnique({ where: { name: "Requester" } });
+  const roles = data.userType === "REQUESTER" ? (requesterRole ? [requesterRole.id] : []) : roleIds;
+  if (data.userType === "TECHNICIAN" && roles.length === 0) return { fieldErrors: { roleIds: ["Pick at least one role."] } };
+
+  let savedId: string;
+  try {
+    savedId = await db.$transaction(async (tx) => {
+      const user = id ? await tx.user.update({ where: { id }, data }) : await tx.user.create({ data });
+      await tx.userRole.deleteMany({ where: { userId: user.id } });
+      await tx.userRole.createMany({ data: roles.map((roleId) => ({ userId: user.id, roleId })) });
+      await tx.technicianGroupMember.deleteMany({ where: { userId: user.id } });
+      if (data.userType === "TECHNICIAN") {
+        await tx.technicianGroupMember.createMany({ data: groupIds.map((groupId) => ({ userId: user.id, groupId })) });
+      }
+      if (!data.isActive || !data.loginEnabled) await tx.session.deleteMany({ where: { userId: user.id } });
+      if (!id && sendInvite && data.loginEnabled) await sendPasswordLink(user, "invite", tx);
+      await audit(
+        { actorId: admin.id, action: id ? "update" : "create", entityType: "User", entityId: user.id, changes: { ...data, roles, groupIds } },
+        tx,
+      );
+      return user.id;
+    });
+  } catch (err) {
+    return dbErrorToState(err, "email");
+  }
+  revalidatePath("/admin/users");
+  redirect(`/admin/users?type=${data.userType}&saved=${savedId}`);
+}
+
+export async function sendInvite(id: string): Promise<FormState> {
+  const admin = await requireAdmin("admin.users");
+  const user = await db.user.findUniqueOrThrow({ where: { id } });
+  if (!user.isActive || !user.loginEnabled) return { error: "Enable login for this user first." };
+  await db.$transaction(async (tx) => {
+    await sendPasswordLink(user, user.passwordHash ? "reset" : "invite", tx);
+    await audit({ actorId: admin.id, action: "password.link_sent", entityType: "User", entityId: id }, tx);
+  });
+  return { ok: true, message: "Email queued." };
+}

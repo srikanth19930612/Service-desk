@@ -1,0 +1,35 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { audit } from "@/lib/audit";
+import { requireAdmin } from "@/lib/auth/session";
+import { formToObject, type FormState } from "@/lib/form";
+import { saveSetting, SETTINGS, type SettingKey } from "@/lib/settings";
+import * as z from "zod";
+
+/** Converts form strings to the types the setting schema expects (checkboxes, numbers, nulls). */
+function coerce(key: SettingKey, raw: Record<string, unknown>) {
+  const shape = (SETTINGS[key] as z.ZodObject).shape as Record<string, z.ZodType>;
+  const out: Record<string, unknown> = {};
+  for (const [field, schema] of Object.entries(shape)) {
+    const v = raw[field];
+    const def = schema.safeParse(undefined);
+    const sample = def.success ? def.data : undefined;
+    if (typeof sample === "boolean") out[field] = v === "on";
+    else if (typeof sample === "number") out[field] = v === undefined || v === "" ? undefined : Number(v);
+    else if (v === "") out[field] = null;
+    else if (v !== undefined) out[field] = v;
+  }
+  return out;
+}
+
+export async function saveSettingsForm(key: "requests" | "closure" | "approvals", _: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.helpdesk");
+  const schema = SETTINGS[key] as z.ZodType;
+  const parsed = schema.safeParse(coerce(key, formToObject(formData)));
+  if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors as Record<string, string[]> };
+  await saveSetting(key, parsed.data as never);
+  await audit({ actorId: admin.id, action: "update", entityType: `Setting.${key}`, changes: parsed.data as object });
+  revalidatePath("/admin/request-settings");
+  return { ok: true, message: "Settings saved." };
+}

@@ -1,0 +1,947 @@
+// SVNT Service Desk — foundation schema (Stage 0).
+// Module tables (requests, SLAs, ...) are added per stage; see docs/SPEC.md.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Organisation
+// ---------------------------------------------------------------------------
+
+model Region {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  sites       Site[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Site {
+  id                  String              @id @default(cuid())
+  name                String              @unique
+  description         String?
+  timeZone            String              @default("Asia/Kolkata")
+  isActive            Boolean             @default(true)
+  regionId            String?
+  region              Region?             @relation(fields: [regionId], references: [id], onDelete: SetNull)
+  operationalHoursId  String?
+  operationalHours    OperationalHours?   @relation(fields: [operationalHoursId], references: [id], onDelete: SetNull)
+  holidayGroupId      String?
+  holidayGroup        HolidayGroup?       @relation(fields: [holidayGroupId], references: [id], onDelete: SetNull)
+  departments         Department[]
+  users               User[]
+  technicianGroups    TechnicianGroup[]
+  requests            Request[]
+  slas                Sla[]
+  businessRules       BusinessRule[]
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  siteId      String?
+  site        Site?    @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  headId      String?
+  head        User?    @relation("DepartmentHead", fields: [headId], references: [id], onDelete: SetNull)
+  users       User[]   @relation("DepartmentMembers")
+  requests    Request[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([name, siteId])
+}
+
+/// Working hours used by SLA and timer calculations. `days` holds one row per weekday.
+model OperationalHours {
+  id          String                 @id @default(cuid())
+  name        String                 @unique
+  description String?
+  is24x7      Boolean                @default(false)
+  isDefault   Boolean                @default(false)
+  days        OperationalHoursDay[]
+  sites       Site[]
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+}
+
+model OperationalHoursDay {
+  id                 String           @id @default(cuid())
+  operationalHoursId String
+  operationalHours   OperationalHours @relation(fields: [operationalHoursId], references: [id], onDelete: Cascade)
+  /// 0 = Sunday ... 6 = Saturday
+  weekday            Int
+  isWorkingDay       Boolean          @default(true)
+  /// Minutes from midnight in the site's time zone.
+  startMinute        Int              @default(540)
+  endMinute          Int              @default(1080)
+
+  @@unique([operationalHoursId, weekday])
+}
+
+model HolidayGroup {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  isDefault   Boolean   @default(false)
+  holidays    Holiday[]
+  sites       Site[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Holiday {
+  id             String       @id @default(cuid())
+  holidayGroupId String
+  holidayGroup   HolidayGroup @relation(fields: [holidayGroupId], references: [id], onDelete: Cascade)
+  name           String
+  date           DateTime     @db.Date
+  recurring      Boolean      @default(false)
+
+  @@unique([holidayGroupId, date])
+}
+
+// ---------------------------------------------------------------------------
+// Users, roles and permissions
+// ---------------------------------------------------------------------------
+
+enum UserType {
+  REQUESTER
+  TECHNICIAN
+}
+
+model User {
+  id                 String              @id @default(cuid())
+  email              String              @unique
+  name               String
+  passwordHash       String?
+  userType           UserType            @default(REQUESTER)
+  isActive           Boolean             @default(true)
+  loginEnabled       Boolean             @default(true)
+  phone              String?
+  mobile             String?
+  jobTitle           String?
+  employeeId         String?
+  siteId             String?
+  site               Site?               @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  departmentId       String?
+  department         Department?         @relation("DepartmentMembers", fields: [departmentId], references: [id], onDelete: SetNull)
+  reportingToId      String?
+  reportingTo        User?               @relation("Reporting", fields: [reportingToId], references: [id], onDelete: SetNull)
+  directReports      User[]              @relation("Reporting")
+  headOfDepartments  Department[]        @relation("DepartmentHead")
+  roles              UserRole[]
+  technicianGroups   TechnicianGroupMember[]
+  userGroups         UserGroupMember[]
+  sessions           Session[]
+  passwordResets     PasswordResetToken[]
+  auditLogs          AuditLog[]
+  requestsRaised     Request[]           @relation("RequestRequester")
+  requestsCreated    Request[]           @relation("RequestCreatedBy")
+  requestsAssigned   Request[]           @relation("RequestTechnician")
+  comments           RequestComment[]
+  attachments        Attachment[]
+  tasksOwned         RequestTask[]       @relation("TaskOwner")
+  worklogs           Worklog[]           @relation("WorklogTechnician")
+  following          RequestFollower[]   @relation("RequestFollowing")
+  approvals          Approval[]          @relation("Approver")
+  unavailability     TechnicianUnavailability[] @relation("Unavailability")
+  defaultForCategories Category[]        @relation("CategoryDefaultTechnician")
+  lastLoginAt        DateTime?
+  failedLoginCount   Int                 @default(0)
+  lockedUntil        DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@index([userType, isActive])
+}
+
+/// A role is a named permission set. `permissions` rows grant module actions at a scope.
+model Role {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String?
+  /// System roles ship with the product and cannot be edited or deleted.
+  isSystem    Boolean          @default(false)
+  permissions RolePermission[]
+  users       UserRole[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+enum PermissionScope {
+  ALL
+  SITE
+  GROUP
+  OWN
+}
+
+model RolePermission {
+  id         String          @id @default(cuid())
+  roleId     String
+  role       Role            @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  /// Module key, e.g. "requests", "problems", "admin.sla". See src/lib/permissions.ts.
+  module     String
+  /// Action key, e.g. "view", "create", "edit", "delete", "assign", "close", "approve".
+  action     String
+  scope      PermissionScope @default(ALL)
+
+  @@unique([roleId, module, action])
+}
+
+model UserRole {
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId String
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  /// Optional: restrict the role to one site (site-admin style). Null = all sites.
+  siteId String?
+
+  @@id([userId, roleId])
+}
+
+/// Support queue that requests are assigned to.
+model TechnicianGroup {
+  id          String                  @id @default(cuid())
+  name        String
+  description String?
+  email       String?
+  isActive    Boolean                 @default(true)
+  siteId      String?
+  site        Site?                   @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  members     TechnicianGroupMember[]
+  requests    Request[]
+  tasks       RequestTask[]
+  defaultForCategories Category[]     @relation("CategoryDefaultGroup")
+  /// Round-robin cursor: the member who received the last auto-assigned request.
+  lastAssignedUserId String?
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+
+  @@unique([name, siteId])
+}
+
+model TechnicianGroupMember {
+  groupId String
+  group   TechnicianGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+}
+
+/// Requester grouping used for template visibility, approvals and notifications.
+model UserGroup {
+  id          String            @id @default(cuid())
+  name        String            @unique
+  description String?
+  members     UserGroupMember[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+}
+
+model UserGroupMember {
+  groupId String
+  group   UserGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+}
+
+// ---------------------------------------------------------------------------
+// Authentication
+// ---------------------------------------------------------------------------
+
+/// Server-side session. The cookie holds a random token; only its SHA-256 hash is stored.
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Audit
+// ---------------------------------------------------------------------------
+
+/// Append-only record of every mutation (who, what, before/after).
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  /// "system" for jobs/automation, otherwise "user".
+  actorType  String   @default("user")
+  action     String
+  entityType String
+  entityId   String?
+  changes    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Instance settings (key/value, admin-editable)
+// ---------------------------------------------------------------------------
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Email (outbox for sending, inbox log for received mail)
+// ---------------------------------------------------------------------------
+
+enum EmailDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum EmailStatus {
+  QUEUED
+  SENDING
+  SENT
+  FAILED
+  RECEIVED
+  PROCESSED
+  IGNORED
+}
+
+model EmailMessage {
+  id          String         @id @default(cuid())
+  direction   EmailDirection
+  status      EmailStatus
+  messageId   String?        @unique
+  inReplyTo   String?
+  references  String?
+  fromAddress String
+  toAddresses String[]
+  ccAddresses String[]       @default([])
+  subject     String
+  textBody    String?
+  htmlBody    String?
+  /// Entity this email belongs to, e.g. ("Request", id).
+  entityType  String?
+  entityId    String?
+  attempts    Int            @default(0)
+  lastError   String?
+  sendAfter   DateTime       @default(now())
+  sentAt      DateTime?
+  /// Inbound only: headers used for loop detection (auto-submitted, precedence...).
+  headers     Json?
+  /// Inbound only: why the message was ignored, when it was.
+  note        String?
+  createdAt   DateTime       @default(now())
+
+  @@index([direction, status, sendAfter])
+  @@index([entityType, entityId])
+}
+
+// ===========================================================================
+// Stage 1 — Helpdesk lookups
+// ===========================================================================
+
+enum StatusType {
+  IN_PROGRESS
+  COMPLETED
+}
+
+/// Request status. `systemKey` marks built-in statuses the code relies on
+/// (open, in_progress, on_hold, resolved, closed, canceled); those cannot be deleted.
+model Status {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  description String?
+  color       String?
+  statusType  StatusType @default(IN_PROGRESS)
+  /// Pauses the SLA clock while a request is in this status.
+  stopTimer   Boolean    @default(false)
+  systemKey   String?    @unique
+  isActive    Boolean    @default(true)
+  sortOrder   Int        @default(0)
+  requests    Request[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Priority {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String?
+  color       String?
+  isActive    Boolean          @default(true)
+  sortOrder   Int              @default(0)
+  requests    Request[]
+  matrix      PriorityMatrix[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model Impact {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String?
+  isActive    Boolean          @default(true)
+  sortOrder   Int              @default(0)
+  requests    Request[]
+  matrix      PriorityMatrix[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model Urgency {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String?
+  isActive    Boolean          @default(true)
+  sortOrder   Int              @default(0)
+  requests    Request[]
+  matrix      PriorityMatrix[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+/// Impact x urgency -> priority.
+model PriorityMatrix {
+  impactId   String
+  impact     Impact   @relation(fields: [impactId], references: [id], onDelete: Cascade)
+  urgencyId  String
+  urgency    Urgency  @relation(fields: [urgencyId], references: [id], onDelete: Cascade)
+  priorityId String
+  priority   Priority @relation(fields: [priorityId], references: [id], onDelete: Cascade)
+
+  @@id([impactId, urgencyId])
+}
+
+/// Support tier.
+model Level {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  requests    Request[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+/// Channel the request arrived through. `systemKey`: email, portal, phone, web...
+model Mode {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  systemKey   String?   @unique
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  requests    Request[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model RequestType {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  requests    Request[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model ClosureCode {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  requests    Request[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model TaskType {
+  id          String        @id @default(cuid())
+  name        String        @unique
+  description String?
+  isActive    Boolean       @default(true)
+  sortOrder   Int           @default(0)
+  tasks       RequestTask[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model WorklogType {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  worklogs    Worklog[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Category {
+  id                  String           @id @default(cuid())
+  name                String           @unique
+  description         String?
+  isActive            Boolean          @default(true)
+  defaultGroupId      String?
+  defaultGroup        TechnicianGroup? @relation("CategoryDefaultGroup", fields: [defaultGroupId], references: [id], onDelete: SetNull)
+  defaultTechnicianId String?
+  defaultTechnician   User?            @relation("CategoryDefaultTechnician", fields: [defaultTechnicianId], references: [id], onDelete: SetNull)
+  subCategories       SubCategory[]
+  requests            Request[]
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+}
+
+model SubCategory {
+  id          String    @id @default(cuid())
+  categoryId  String
+  category    Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  isActive    Boolean   @default(true)
+  items       Item[]
+  requests    Request[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([categoryId, name])
+}
+
+model Item {
+  id            String      @id @default(cuid())
+  subCategoryId String
+  subCategory   SubCategory @relation(fields: [subCategoryId], references: [id], onDelete: Cascade)
+  name          String
+  description   String?
+  isActive      Boolean     @default(true)
+  requests      Request[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([subCategoryId, name])
+}
+
+// ===========================================================================
+// Stage 1 — Requests
+// ===========================================================================
+
+enum RequestKind {
+  INCIDENT
+  SERVICE_REQUEST
+}
+
+enum ApprovalStatus {
+  NOT_CONFIGURED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Template that pre-fills the request form and controls which fields show.
+model RequestTemplate {
+  id              String      @id @default(cuid())
+  name            String      @unique
+  description     String?
+  kind            RequestKind @default(INCIDENT)
+  isDefault       Boolean     @default(false)
+  showToRequester Boolean     @default(true)
+  isActive        Boolean     @default(true)
+  /// Default field values: { subject, description, statusId, priorityId, categoryId, ... }
+  defaults        Json        @default("{}")
+  /// Per-field settings: { [field]: { hidden?: boolean, required?: boolean } }
+  fieldConfig     Json        @default("{}")
+  requests        Request[]
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+
+model Request {
+  id                String           @id @default(cuid())
+  /// Shared incident / service request number from the request_number_seq sequence.
+  number            Int              @unique
+  kind              RequestKind      @default(INCIDENT)
+  subject           String
+  description       String?
+  requesterId       String
+  requester         User             @relation("RequestRequester", fields: [requesterId], references: [id])
+  createdById       String?
+  createdBy         User?            @relation("RequestCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  technicianId      String?
+  technician        User?            @relation("RequestTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  groupId           String?
+  group             TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  siteId            String?
+  site              Site?            @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  departmentId      String?
+  department        Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  templateId        String?
+  template          RequestTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  statusId          String
+  status            Status           @relation(fields: [statusId], references: [id])
+  priorityId        String?
+  priority          Priority?        @relation(fields: [priorityId], references: [id], onDelete: SetNull)
+  impactId          String?
+  impact            Impact?          @relation(fields: [impactId], references: [id], onDelete: SetNull)
+  impactDetails     String?
+  urgencyId         String?
+  urgency           Urgency?         @relation(fields: [urgencyId], references: [id], onDelete: SetNull)
+  levelId           String?
+  level             Level?           @relation(fields: [levelId], references: [id], onDelete: SetNull)
+  modeId            String?
+  mode              Mode?            @relation(fields: [modeId], references: [id], onDelete: SetNull)
+  requestTypeId     String?
+  requestType       RequestType?     @relation(fields: [requestTypeId], references: [id], onDelete: SetNull)
+  categoryId        String?
+  category          Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  subCategoryId     String?
+  subCategory       SubCategory?     @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  itemId            String?
+  item              Item?            @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  /// Extra CC addresses notified on public replies.
+  emailsToNotify    String[]         @default([])
+
+  resolution        String?
+  closureCodeId     String?
+  closureCode       ClosureCode?     @relation(fields: [closureCodeId], references: [id], onDelete: SetNull)
+  closureComments   String?
+
+  // SLA state (see src/lib/requests/sla.ts)
+  slaId             String?
+  sla               Sla?             @relation(fields: [slaId], references: [id], onDelete: SetNull)
+  responseDueAt     DateTime?
+  resolutionDueAt   DateTime?
+  firstRespondedAt  DateTime?
+  isResponseOverdue Boolean          @default(false)
+  isOverdue         Boolean          @default(false)
+  /// Set while a stop-timer status pauses the clock.
+  slaPausedAt       DateTime?
+  /// Business minutes left on the resolution clock when it was paused.
+  slaRemainingMinutes Int?
+  /// Business minutes left on the response clock when it was paused.
+  slaResponseRemainingMinutes Int?
+  responseEscalated Boolean          @default(false)
+  /// Highest resolution escalation level already fired (0 = none).
+  resolutionEscalationLevel Int      @default(0)
+
+  approvalStatus    ApprovalStatus   @default(NOT_CONFIGURED)
+
+  resolvedAt        DateTime?
+  closedAt          DateTime?
+  lastActivityAt    DateTime         @default(now())
+  isDeleted         Boolean          @default(false)
+  deletedAt         DateTime?
+  mergedIntoId      String?
+  mergedInto        Request?         @relation("RequestMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedRequests    Request[]        @relation("RequestMerge")
+
+  comments          RequestComment[]
+  attachments       Attachment[]
+  tasks             RequestTask[]
+  worklogs          Worklog[]
+  followers         RequestFollower[]
+  linksFrom         RequestLink[]    @relation("LinkFrom")
+  linksTo           RequestLink[]    @relation("LinkTo")
+  approvalStages    ApprovalStage[]
+
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([statusId])
+  @@index([technicianId])
+  @@index([groupId])
+  @@index([requesterId])
+  @@index([siteId])
+  @@index([isDeleted, createdAt])
+  @@index([resolutionDueAt])
+}
+
+enum CommentKind {
+  /// Technician reply emailed to the requester.
+  REPLY
+  /// Requester message (portal or inbound email).
+  REQUESTER_MESSAGE
+  /// Note: internal unless isPublic.
+  NOTE
+}
+
+model RequestComment {
+  id             String       @id @default(cuid())
+  requestId      String
+  request        Request      @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  kind           CommentKind
+  isPublic       Boolean      @default(false)
+  authorId       String?
+  author         User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  /// Sender address for messages from unknown senders.
+  authorEmail    String?
+  body           String
+  toAddresses    String[]     @default([])
+  ccAddresses    String[]     @default([])
+  emailMessageId String?
+  attachments    Attachment[]
+  createdAt      DateTime     @default(now())
+
+  @@index([requestId, createdAt])
+}
+
+model Attachment {
+  id           String          @id @default(cuid())
+  requestId    String?
+  request      Request?        @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  commentId    String?
+  comment      RequestComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  fileName     String
+  mimeType     String
+  size         Int
+  /// Path relative to the storage root; never exposed directly.
+  storageKey   String          @unique
+  uploadedById String?
+  uploadedBy   User?           @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime        @default(now())
+
+  @@index([requestId])
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  CANCELED
+}
+
+model RequestTask {
+  id          String           @id @default(cuid())
+  requestId   String
+  request     Request          @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  status      TaskStatus       @default(OPEN)
+  taskTypeId  String?
+  taskType    TaskType?        @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
+  ownerId     String?
+  owner       User?            @relation("TaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  groupId     String?
+  group       TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  dueAt       DateTime?
+  completedAt DateTime?
+  sortOrder   Int              @default(0)
+  createdById String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([requestId])
+  @@index([ownerId, status])
+}
+
+/// Time spent on a request. A row with endedAt = null is a running timer.
+model Worklog {
+  id            String       @id @default(cuid())
+  requestId     String
+  request       Request      @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  technicianId  String
+  technician    User         @relation("WorklogTechnician", fields: [technicianId], references: [id], onDelete: Cascade)
+  worklogTypeId String?
+  worklogType   WorklogType? @relation(fields: [worklogTypeId], references: [id], onDelete: SetNull)
+  description   String?
+  startedAt     DateTime
+  endedAt       DateTime?
+  minutes       Int          @default(0)
+  createdAt     DateTime     @default(now())
+
+  @@index([requestId])
+  @@index([technicianId, endedAt])
+}
+
+model RequestFollower {
+  requestId String
+  request   Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User    @relation("RequestFollowing", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([requestId, userId])
+}
+
+model RequestLink {
+  fromId    String
+  from      Request  @relation("LinkFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  toId      String
+  to        Request  @relation("LinkTo", fields: [toId], references: [id], onDelete: Cascade)
+  comment   String?
+  createdAt DateTime @default(now())
+
+  @@id([fromId, toId])
+}
+
+enum ApprovalDecision {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Approval stages run in order; a stage is approved when all its approvers approve.
+model ApprovalStage {
+  id        String           @id @default(cuid())
+  requestId String
+  request   Request          @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  stage     Int
+  status    ApprovalDecision @default(PENDING)
+  /// Approvers of a stage are asked only once all earlier stages are approved.
+  isActive  Boolean          @default(false)
+  approvals Approval[]
+  createdAt DateTime         @default(now())
+
+  @@unique([requestId, stage])
+}
+
+model Approval {
+  id         String           @id @default(cuid())
+  stageId    String
+  stage      ApprovalStage    @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  approverId String
+  approver   User             @relation("Approver", fields: [approverId], references: [id], onDelete: Cascade)
+  status     ApprovalDecision @default(PENDING)
+  comment    String?
+  actedAt    DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@unique([stageId, approverId])
+  @@index([approverId, status])
+}
+
+// ===========================================================================
+// Stage 1 — SLA, business rules, notifications
+// ===========================================================================
+
+model Sla {
+  id                     String          @id @default(cuid())
+  name                   String          @unique
+  description            String?
+  kind                   RequestKind     @default(INCIDENT)
+  /// Null = applies to all sites.
+  siteId                 String?
+  site                   Site?           @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  /// Matching conditions (src/lib/requests/criteria.ts). No conditions = matches everything.
+  criteria               Json            @default("{\"match\":\"all\",\"conditions\":[]}")
+  responseMinutes        Int?
+  resolutionMinutes      Int
+  /// When true the clock runs around the clock, ignoring operational hours.
+  ignoreOperationalHours Boolean         @default(false)
+  /// When true, holidays count as working days.
+  includeHolidays        Boolean         @default(false)
+  isActive               Boolean         @default(true)
+  sortOrder              Int             @default(0)
+  escalations            SlaEscalation[]
+  requests               Request[]
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+}
+
+enum EscalationKind {
+  RESPONSE
+  RESOLUTION
+}
+
+model SlaEscalation {
+  id               String         @id @default(cuid())
+  slaId            String
+  sla              Sla            @relation(fields: [slaId], references: [id], onDelete: Cascade)
+  kind             EscalationKind
+  level            Int
+  /// Minutes relative to the due time: negative = before the breach, positive = after.
+  offsetMinutes    Int            @default(0)
+  notifyUserIds    String[]       @default([])
+  notifyTechnician Boolean        @default(false)
+  notifyGroup      Boolean        @default(false)
+  reassignToId     String?
+
+  @@unique([slaId, kind, level])
+}
+
+model BusinessRule {
+  id               String       @id @default(cuid())
+  name             String       @unique
+  description      String?
+  /// Null = both incidents and service requests.
+  kind             RequestKind?
+  siteId           String?
+  site             Site?        @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  onCreate         Boolean      @default(true)
+  onUpdate         Boolean      @default(false)
+  /// ANY | WITHIN_HOURS | OUTSIDE_HOURS
+  executeDuring    String       @default("ANY")
+  /// When false, processing stops after this rule matches.
+  cascade          Boolean      @default(false)
+  /// When false, "set" actions only fill fields that are still empty.
+  overrideExisting Boolean      @default(false)
+  isActive         Boolean      @default(true)
+  sortOrder        Int          @default(0)
+  criteria         Json         @default("{\"match\":\"all\",\"conditions\":[]}")
+  /// [{ type: "set", field, value } | { type: "notify", to, subject, body }]
+  actions          Json         @default("[]")
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+}
+
+/// Editable email template for one notification event.
+model NotificationTemplate {
+  id        String   @id @default(cuid())
+  event     String   @unique
+  enabled   Boolean  @default(true)
+  subject   String
+  body      String
+  updatedAt DateTime @updatedAt
+}
+
+/// Technician leave, used by auto-assign availability.
+model TechnicianUnavailability {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation("Unavailability", fields: [userId], references: [id], onDelete: Cascade)
+  startsAt  DateTime
+  endsAt    DateTime
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, startsAt, endsAt])
+}

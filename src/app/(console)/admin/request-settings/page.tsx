@@ -1,0 +1,90 @@
+import { ActionForm, FieldError } from "@/components/action-form";
+import { Card, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
+import { requireAdmin } from "@/lib/auth/session";
+import { getSetting } from "@/lib/settings";
+import { saveSettingsForm } from "./actions";
+
+const STATUS_OPTIONS = [
+  { value: "open", label: "Open" },
+  { value: "in_progress", label: "In Progress" },
+  { value: "on_hold", label: "On Hold" },
+  { value: "resolved", label: "Resolved" },
+  { value: "closed", label: "Closed" },
+  { value: "canceled", label: "Canceled" },
+];
+
+export default async function RequestSettingsPage() {
+  await requireAdmin("admin.helpdesk");
+  const [requests, closure, approvals] = await Promise.all([getSetting("requests"), getSetting("closure"), getSetting("approvals")]);
+
+  return (
+    <div className="space-y-8">
+      <PageHeader title="Request settings" description="How requests are numbered, reopened, closed and approved." />
+
+      <Card className="p-5">
+        <h2 className="mb-4 font-semibold">General</h2>
+        <ActionForm action={saveSettingsForm.bind(null, "requests")}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Incident prefix" name="incidentPrefix">
+              <Input name="incidentPrefix" defaultValue={requests.incidentPrefix} />
+              <FieldError name="incidentPrefix" />
+            </Field>
+            <Field label="Service request prefix" name="servicePrefix">
+              <Input name="servicePrefix" defaultValue={requests.servicePrefix} />
+              <FieldError name="servicePrefix" />
+            </Field>
+          </div>
+          <Checkbox name="allowPriorityOverride" label="Let people choose a priority different from the priority matrix" defaultChecked={requests.allowPriorityOverride} />
+          <Checkbox name="firstResponseOnPublicNote" label="A public note from a technician counts as the first response" defaultChecked={requests.firstResponseOnPublicNote} />
+          <Checkbox name="notePublicByDefault" label="New notes are visible to the requester by default" defaultChecked={requests.notePublicByDefault} />
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="When the requester replies to an on-hold request, set status to" name="onHoldReplyStatus">
+              <Select name="onHoldReplyStatus" options={STATUS_OPTIONS} placeholder="— Leave unchanged —" defaultValue={requests.onHoldReplyStatus ?? ""} />
+            </Field>
+            <Field label="Reopen completed requests replied to within (days)" name="reopenWithinDays" hint="Later replies raise a new request.">
+              <Input name="reopenWithinDays" type="number" min={0} max={90} defaultValue={requests.reopenWithinDays} />
+              <FieldError name="reopenWithinDays" />
+            </Field>
+            <Field label="Reopen with status" name="reopenStatus">
+              <Select name="reopenStatus" options={STATUS_OPTIONS.slice(0, 3)} defaultValue={requests.reopenStatus} />
+            </Field>
+          </div>
+          <Checkbox name="createFromEmail" label="Create new requests from incoming email" defaultChecked={requests.createFromEmail} />
+          <Checkbox name="acceptUnknownSenders" label="Accept email from unknown senders (a requester account is created without sign-in)" defaultChecked={requests.acceptUnknownSenders} />
+        </ActionForm>
+      </Card>
+
+      <Card className="p-5">
+        <h2 className="mb-4 font-semibold">Closing requests</h2>
+        <ActionForm action={saveSettingsForm.bind(null, "closure")}>
+          <Checkbox name="requireResolution" label="Require a resolution before resolving or closing" defaultChecked={closure.requireResolution} />
+          <Checkbox name="requireClosureCode" label="Require a closure code when closing" defaultChecked={closure.requireClosureCode} />
+          <Checkbox name="requireCategory" label="Require a category when closing" defaultChecked={closure.requireCategory} />
+          <Checkbox name="requireTasksClosed" label="All tasks must be completed or canceled first" defaultChecked={closure.requireTasksClosed} />
+          <Field label="Close resolved requests automatically after (days, 0 = never)" name="autoCloseResolvedAfterDays">
+            <Input name="autoCloseResolvedAfterDays" type="number" min={0} max={90} defaultValue={closure.autoCloseResolvedAfterDays} className="w-32" />
+            <FieldError name="autoCloseResolvedAfterDays" />
+          </Field>
+        </ActionForm>
+      </Card>
+
+      <Card className="p-5">
+        <h2 className="mb-4 font-semibold">Approvals</h2>
+        <ActionForm action={saveSettingsForm.bind(null, "approvals")}>
+          <Checkbox name="requireComments" label="Approvers must add a comment" defaultChecked={approvals.requireComments} />
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="While waiting for approval" name="pendingStatus">
+              <Select name="pendingStatus" options={STATUS_OPTIONS} placeholder="— Leave unchanged —" defaultValue={approvals.pendingStatus ?? ""} />
+            </Field>
+            <Field label="When approved" name="approvedStatus">
+              <Select name="approvedStatus" options={STATUS_OPTIONS} placeholder="— Leave unchanged —" defaultValue={approvals.approvedStatus ?? ""} />
+            </Field>
+            <Field label="When rejected" name="rejectedStatus">
+              <Select name="rejectedStatus" options={STATUS_OPTIONS} placeholder="— Leave unchanged —" defaultValue={approvals.rejectedStatus ?? ""} />
+            </Field>
+          </div>
+        </ActionForm>
+      </Card>
+    </div>
+  );
+}

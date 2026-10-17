@@ -1,0 +1,71 @@
+// Attachment storage on local disk (outside the web root). Files are only served through
+// the access-checked download route. Swap this module for object storage if needed.
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
+export const MAX_FILES = 10;
+
+// Executable and script types are refused outright.
+const BLOCKED_EXTENSIONS = new Set([
+  ".exe", ".bat", ".cmd", ".com", ".msi", ".scr", ".ps1", ".vbs", ".js", ".jse", ".wsf", ".sh", ".dll", ".jar", ".app", ".hta", ".lnk",
+]);
+
+export function storageRoot() {
+  return path.resolve(process.env.STORAGE_DIR || "./storage");
+}
+
+export type StoredFile = { storageKey: string; fileName: string; mimeType: string; size: number };
+
+/** Returns an error message when the files break the limits, otherwise null. */
+export function validateFiles(files: File[]): string | null {
+  const real = files.filter((f) => f.size > 0);
+  if (real.length > MAX_FILES) return `Attach at most ${MAX_FILES} files.`;
+  let total = 0;
+  for (const f of real) {
+    if (f.size > MAX_FILE_BYTES) return `${f.name} is larger than 10 MB.`;
+    if (BLOCKED_EXTENSIONS.has(path.extname(f.name).toLowerCase())) return `${f.name}: this file type is not allowed.`;
+    total += f.size;
+  }
+  if (total > MAX_TOTAL_BYTES) return "Attachments are larger than 25 MB in total.";
+  return null;
+}
+
+const safeName = (name: string) =>
+  path
+    .basename(name)
+    .replace(/[^\w.\- ()]+/g, "_")
+    .slice(0, 150) || "file";
+
+/** Writes uploaded files under storage/YYYY/MM/<random>. Call validateFiles first. */
+export async function saveFiles(files: File[]): Promise<StoredFile[]> {
+  const now = new Date();
+  const dir = path.join(String(now.getUTCFullYear()), String(now.getUTCMonth() + 1).padStart(2, "0"));
+  await mkdir(path.join(storageRoot(), dir), { recursive: true });
+  const stored: StoredFile[] = [];
+  for (const f of files.filter((x) => x.size > 0)) {
+    const fileName = safeName(f.name);
+    const storageKey = path.posix.join(dir.replace(/\\/g, "/"), `${randomBytes(16).toString("hex")}`);
+    await writeFile(path.join(storageRoot(), storageKey), Buffer.from(await f.arrayBuffer()));
+    stored.push({ storageKey, fileName, mimeType: f.type || "application/octet-stream", size: f.size });
+  }
+  return stored;
+}
+
+/** Removes files written for an operation that then failed. */
+export async function removeFiles(files: StoredFile[]) {
+  await Promise.all(files.map((f) => rm(path.join(storageRoot(), f.storageKey), { force: true })));
+}
+
+export async function readStoredFile(storageKey: string) {
+  const full = path.resolve(storageRoot(), storageKey);
+  if (!full.startsWith(storageRoot() + path.sep)) throw new Error("Invalid storage key");
+  return readFile(full);
+}
+
+export async function saveBuffer(fileName: string, mimeType: string, data: Buffer): Promise<StoredFile> {
+  const [stored] = await saveFiles([new File([new Uint8Array(data)], fileName, { type: mimeType })]);
+  return stored;
+}

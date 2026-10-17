@@ -1,0 +1,35 @@
+import { expect, test } from "@playwright/test";
+import { signIn } from "./helpers";
+import { E2E_ADMIN_EMAIL, E2E_REQUESTER_EMAIL } from "./fixtures";
+
+test("signed-out visitors are sent to the login page", async ({ page }) => {
+  await page.goto("/requests");
+  await expect(page).toHaveURL(/\/login\?next=%2Frequests/);
+});
+
+test("wrong password shows an error", async ({ page }) => {
+  await signIn(page, E2E_ADMIN_EMAIL, "definitely-wrong-1", true);
+  await expect(page.getByText("Incorrect email or password.")).toBeVisible();
+});
+
+test("technician signs in, sees the console and signs out", async ({ page }) => {
+  await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
+  await expect(page.getByRole("heading", { name: /Welcome, E2E Admin/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Admin", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test("requester lands on the portal and cannot open the console", async ({ page }) => {
+  await signIn(page, E2E_REQUESTER_EMAIL, process.env.E2E_REQUESTER_PASSWORD!);
+  await expect(page).toHaveURL(/\/portal/);
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/portal/);
+});
+
+test("forgot password always shows the same confirmation", async ({ page }) => {
+  await page.goto("/forgot-password");
+  await page.getByLabel("Email").fill("nobody@e2e.test");
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByText(/If an account exists/)).toBeVisible();
+});

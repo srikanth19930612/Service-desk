@@ -8,6 +8,7 @@ import { diffFields } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
 import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
 import { RELEASE_ROLES, RELEASE_STAGE_KEYS, RELEASE_STAGE_LABEL } from "./stages";
+import { releaseTemplateDefaults, releaseTemplateTasks } from "./templates";
 
 type Tx = Prisma.TransactionClient;
 export type ReleaseActor = WorkActor & { name: string };
@@ -118,16 +119,27 @@ async function notify(tx: Tx, releaseId: string, status: { name: string; notifyR
   }
 }
 
-export async function createRelease(input: ReleaseInput, actor: ReleaseActor, options: { fromChangeId?: string } = {}) {
-  const data = parse(ReleaseSchema, input);
+export async function createRelease(input: ReleaseInput, actor: ReleaseActor, options: { fromChangeId?: string; templateId?: string } = {}) {
+  const template = options.templateId ? await db.releaseTemplate.findFirst({ where: { id: options.templateId, isActive: true } }) : null;
+  if (options.templateId && !template) throw new ReleaseError("That release template is no longer available.");
+  // Template values fill what the form left empty (the plans are not on the New release form).
+  const filled: Record<string, unknown> = { ...input };
+  for (const [k, v] of Object.entries(template ? releaseTemplateDefaults(template.defaults) : {})) if (filled[k] === undefined || filled[k] === null || filled[k] === "") filled[k] = v;
+  const data = parse(ReleaseSchema, filled);
   checkDates(data);
   return db.$transaction(async (tx) => {
     const status = await statusFor(tx, "submission.default");
     const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('release_number_seq')`;
     const release = await tx.release.create({
-      data: { ...data, number: Number(nextval), stage: "submission", statusId: status.id, requesterId: data.requesterId ?? actor.id, createdById: actor.id },
+      data: { ...data, number: Number(nextval), templateId: template?.id ?? null, stage: "submission", statusId: status.id, requesterId: data.requesterId ?? actor.id, createdById: actor.id },
     });
-    await recordWork(tx, owner(release.id), actor, "release.created");
+    await recordWork(tx, owner(release.id), actor, "release.created", template ? { detail: `From template "${template.name}".` } : undefined);
+    const tasks = template ? releaseTemplateTasks(template.tasks) : [];
+    if (tasks.length) {
+      // Staged tasks gate leaving their stage, like tasks added by hand.
+      await tx.workTask.createMany({ data: tasks.map((t, i) => ({ releaseId: release.id, stage: t.stage, title: t.title, sortOrder: i, createdById: actor.id })) });
+      await recordWork(tx, owner(release.id), actor, "task.created", { title: `${tasks.length} task(s) from the template` });
+    }
     if (options.fromChangeId) await attachChange(tx, release.id, options.fromChangeId, actor);
     await notify(tx, release.id, status, actor);
     return release;

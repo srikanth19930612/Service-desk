@@ -1,10 +1,11 @@
 import { ActionForm, FieldError } from "@/components/action-form";
+import { toLocalInput } from "@/lib/local-time";
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import type { ReleaseOptions } from "@/lib/releases/options";
 import { RELEASE_ROLES } from "@/lib/releases/stages";
 
-const local = (d?: Date | null) => (d ? new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "");
+const local = (d?: Date | null) => toLocalInput(d);
 
 export function ReleaseForm({
   action,
@@ -13,6 +14,7 @@ export function ReleaseForm({
   requester,
   canAssign,
   submitLabel,
+  templateId,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
   options: ReleaseOptions;
@@ -20,6 +22,8 @@ export function ReleaseForm({
   requester: { id: string; name: string; email: string } | null;
   canAssign: boolean;
   submitLabel: string;
+  /** New releases only: the template it starts from (its tasks are added on create). */
+  templateId?: string;
 }) {
   const values = Object.fromEntries(Object.entries(raw).map(([k, x]) => [k, typeof x === "string" ? x : null])) as Record<string, string | null>;
   const sel = (name: string, label: string, opts: { value: string; label: string }[]) => (
@@ -30,6 +34,7 @@ export function ReleaseForm({
   );
   return (
     <ActionForm action={action} submitLabel={submitLabel} className="max-w-5xl space-y-6">
+      {templateId ? <input type="hidden" name="templateId" value={templateId} /> : null}
       <section className="space-y-4">
         <Field label="Title" name="title">
           <Input name="title" defaultValue={values.title ?? ""} maxLength={250} />

@@ -1,11 +1,18 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
+import { ActionForm, FormMessages, SubmitButton } from "@/components/action-form";
+import { SelectAll } from "@/components/select-all";
 import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
+import { UserPicker } from "@/components/user-picker";
+import { MAX_BULK } from "@/lib/assets/bulk";
+import { loadAssetOptions } from "@/lib/assets/options";
 import { assetWhereFor } from "@/lib/assets/scope";
+import { assetTree, isKind, KIND_LABEL, type TreeKind } from "@/lib/assets/tree";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/time";
+import { bulkAssetAction } from "./actions";
 
 const VIEWS = {
   all: "All",
@@ -18,7 +25,9 @@ const VIEWS = {
   trash: "Trash",
 } as const;
 type View = keyof typeof VIEWS;
-const PAGE_SIZE = 50;
+const PAGE_SIZE = MAX_BULK;
+
+const selectClass = "rounded-md border border-slate-300 bg-white px-2 py-1.5";
 
 export default async function AssetsPage({ searchParams }: PageProps<"/assets">) {
   const user = await requireUser();
@@ -28,6 +37,7 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
   const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "all") as View;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const type = typeof sp.type === "string" ? sp.type : "";
+  const kind = isKind(sp.kind) ? sp.kind : null;
   const page = Math.max(1, Number(sp.page) || 1);
   const now = new Date();
 
@@ -54,8 +64,11 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
         ],
       }
     : {};
-  const where: Prisma.AssetWhereInput = { AND: [base, byView[view], search, type ? { product: { productTypeId: type } } : {}] };
-  const [rows, total, types] = await Promise.all([
+  const where: Prisma.AssetWhereInput = {
+    AND: [base, byView[view], search, type ? { product: { productTypeId: type } } : {}, kind ? { product: { productType: { kind } } } : {}],
+  };
+  const canBulk = can(user, "assets", "edit") && view !== "trash";
+  const [rows, total, types, tree, options] = await Promise.all([
     db.asset.findMany({
       where,
       orderBy: [{ tag: "asc" }],
@@ -71,17 +84,59 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
     }),
     db.asset.count({ where }),
     db.productType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+    assetTree(user),
+    canBulk ? loadAssetOptions() : null,
   ]);
-  const qs = (patch: Record<string, string | number>) => {
-    const p = new URLSearchParams({ view, ...(q ? { q } : {}), ...(type ? { type } : {}) });
-    for (const [k, v] of Object.entries(patch)) p.set(k, String(v));
+  const qs = (patch: Record<string, string | number | null>) => {
+    const p = new URLSearchParams({ view, ...(q ? { q } : {}), ...(type ? { type } : {}), ...(kind ? { kind } : {}) });
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === null) p.delete(k);
+      else p.set(k, String(v));
+    }
     return `?${p}`;
   };
+  const heading = type ? (types.find((t) => t.id === type)?.name ?? "Assets") : kind ? KIND_LABEL[kind] : "Assets";
+
+  const assetTable = (selectable: boolean) => (
+    <Table
+      head={[...(selectable ? [<SelectAll key="all" name="ids" label="Select all assets on this page" />] : []), "Tag", "Name", "Product", "State", "Assigned to", "Site", "Warranty"]}
+      empty="No assets here."
+    >
+      {rows.map((a) => (
+        <tr key={a.id}>
+          {selectable ? (
+            <Td>
+              <input type="checkbox" name="ids" value={a.id} aria-label={`Select ${a.tag}`} />
+            </Td>
+          ) : null}
+          <Td className="whitespace-nowrap text-slate-500">{a.tag}</Td>
+          <Td>
+            <Link href={`/assets/${a.id}`} className="font-medium text-indigo-700 hover:underline">
+              {a.name}
+            </Link>
+            {a.loans.length ? (
+              <span className={`ml-2 rounded px-1.5 py-0.5 text-xs ${a.loans[0].dueAt < now ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>On loan</span>
+            ) : null}
+          </Td>
+          <Td>
+            <div>{a.product.name}</div>
+            <div className="text-xs text-slate-500">{a.product.productType.name}</div>
+          </Td>
+          <Td>
+            <Badge color={a.state.color}>{a.state.name}</Badge>
+          </Td>
+          <Td>{a.user?.name ?? "—"}</Td>
+          <Td>{a.site?.name ?? "—"}</Td>
+          <Td className="whitespace-nowrap text-xs">{a.warrantyExpiry ? formatDateTime(a.warrantyExpiry).split(",")[0] : "—"}</Td>
+        </tr>
+      ))}
+    </Table>
+  );
 
   return (
     <div>
       <PageHeader
-        title="Assets"
+        title={heading}
         description="Hardware and other things you own, who has them and where they are."
         actions={
           <>
@@ -102,69 +157,173 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
           </>
         }
       />
-      <nav className="mb-4 flex flex-wrap gap-1 text-sm" aria-label="Asset views">
-        {(Object.keys(VIEWS) as View[])
-          .filter((v) => v !== "trash" || deleteScope)
-          .map((v) => (
-            <Link
-              key={v}
-              href={`/assets${qs({ view: v, page: 1 })}`}
-              className={`rounded-md px-2.5 py-1 ${v === view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
-            >
-              {VIEWS[v]}
-            </Link>
-          ))}
-      </nav>
-      <form className="mb-4 flex flex-wrap gap-2">
-        <input type="hidden" name="view" value={view} />
-        <input name="q" defaultValue={q} placeholder="Name, tag, serial, host or person" aria-label="Search assets" className="w-80 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
-        <select name="type" defaultValue={type} aria-label="Product type" className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm">
-          <option value="">All types</option>
-          {types.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm">Search</button>
-      </form>
-      <p className="mb-2 text-sm text-slate-500">
-        {total} asset{total === 1 ? "" : "s"}
-      </p>
-      <Table head={["Tag", "Name", "Product", "State", "Assigned to", "Site", "Warranty"]} empty="No assets here.">
-        {rows.map((a) => (
-          <tr key={a.id}>
-            <Td className="whitespace-nowrap text-slate-500">{a.tag}</Td>
-            <Td>
-              <Link href={`/assets/${a.id}`} className="font-medium text-indigo-700 hover:underline">
-                {a.name}
-              </Link>
-              {a.loans.length ? (
-                <span className={`ml-2 rounded px-1.5 py-0.5 text-xs ${a.loans[0].dueAt < now ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>On loan</span>
+      <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
+        <AssetTreeNav tree={tree} kind={kind} type={type} href={(k, t) => `/assets${qs({ kind: k, type: t, page: 1 })}`} />
+        <div className="min-w-0">
+          <nav className="mb-4 flex flex-wrap gap-1 text-sm" aria-label="Asset views">
+            {(Object.keys(VIEWS) as View[])
+              .filter((v) => v !== "trash" || deleteScope)
+              .map((v) => (
+                <Link
+                  key={v}
+                  href={`/assets${qs({ view: v, page: 1 })}`}
+                  className={`rounded-md px-2.5 py-1 ${v === view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
+                >
+                  {VIEWS[v]}
+                </Link>
+              ))}
+          </nav>
+          <form className="mb-4 flex flex-wrap gap-2">
+            <input type="hidden" name="view" value={view} />
+            {kind ? <input type="hidden" name="kind" value={kind} /> : null}
+            <input name="q" defaultValue={q} placeholder="Name, tag, serial, host or person" aria-label="Search assets" className="w-full max-w-80 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
+            <select name="type" defaultValue={type} aria-label="Product type" className={`${selectClass} text-sm`}>
+              <option value="">All types</option>
+              {types.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm">Search</button>
+          </form>
+          <p className="mb-2 text-sm text-slate-500">
+            {total} asset{total === 1 ? "" : "s"}
+          </p>
+          {canBulk && options && rows.length ? (
+            <ActionForm action={bulkAssetAction} hideSubmit hideMessages className="space-y-3">
+              <fieldset className="min-w-0 rounded-md border border-slate-200 bg-white p-3">
+                <legend className="px-1 text-sm font-medium text-slate-700">Change the selected assets</legend>
+                <div className="flex flex-wrap items-end gap-3 text-sm">
+                  <label>
+                    <span className="mb-1 block text-slate-600">Action</span>
+                    <select name="op" className={selectClass}>
+                      <option value="assign">Assign to a person</option>
+                      <option value="return">Return to store</option>
+                      <option value="site">Move to a site</option>
+                      <option value="department">Set the department</option>
+                      <option value="state">Set the state</option>
+                    </select>
+                  </label>
+                  <div className="min-w-56">
+                    <span className="mb-1 block text-slate-600">Person (for assigning)</span>
+                    <UserPicker name="bulkUserId" label="Person (for assigning)" />
+                  </div>
+                  <label>
+                    <span className="mb-1 block text-slate-600">Site (for moving)</span>
+                    <select name="bulkSiteId" className={selectClass}>
+                      <option value="">— No site —</option>
+                      {options.site.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span className="mb-1 block text-slate-600">Department</span>
+                    <select name="bulkDepartmentId" className={selectClass}>
+                      <option value="">— No department —</option>
+                      {options.department.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span className="mb-1 block text-slate-600">New state</span>
+                    <select name="bulkStateId" className={selectClass}>
+                      {options.state.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <SubmitButton label="Apply to selected" />
+                </div>
+                <p className="mt-2 text-xs text-slate-500">Assigning sends the person one email asking them to confirm everything they received.</p>
+              </fieldset>
+              <FormMessages />
+              {assetTable(true)}
+            </ActionForm>
+          ) : (
+            assetTable(false)
+          )}
+          {total > PAGE_SIZE ? (
+            <div className="mt-4 flex items-center gap-3 text-sm">
+              {page > 1 ? (
+                <Link href={`/assets${qs({ page: page - 1 })}`} className="text-indigo-700">
+                  ← Previous
+                </Link>
               ) : null}
-            </Td>
-            <Td>
-              <div>{a.product.name}</div>
-              <div className="text-xs text-slate-500">{a.product.productType.name}</div>
-            </Td>
-            <Td>
-              <Badge color={a.state.color}>{a.state.name}</Badge>
-            </Td>
-            <Td>{a.user?.name ?? "—"}</Td>
-            <Td>{a.site?.name ?? "—"}</Td>
-            <Td className="whitespace-nowrap text-xs">{a.warrantyExpiry ? formatDateTime(a.warrantyExpiry).split(",")[0] : "—"}</Td>
-          </tr>
-        ))}
-      </Table>
-      {total > PAGE_SIZE ? (
-        <div className="mt-4 flex items-center gap-3 text-sm">
-          {page > 1 ? <Link href={`/assets${qs({ page: page - 1 })}`} className="text-indigo-700">← Previous</Link> : null}
-          <span>
-            Page {page} of {Math.ceil(total / PAGE_SIZE)}
-          </span>
-          {page * PAGE_SIZE < total ? <Link href={`/assets${qs({ page: page + 1 })}`} className="text-indigo-700">Next →</Link> : null}
+              <span>
+                Page {page} of {Math.ceil(total / PAGE_SIZE)}
+              </span>
+              {page * PAGE_SIZE < total ? (
+                <Link href={`/assets${qs({ page: page + 1 })}`} className="text-indigo-700">
+                  Next →
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </div>
     </div>
+  );
+}
+
+function AssetTreeNav({ tree, kind, type, href }: { tree: TreeKind[]; kind: string | null; type: string; href: (kind: string | null, type: string | null) => string }) {
+  const item = (active: boolean) => `flex justify-between gap-2 rounded px-2 py-1 ${active ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-700 hover:bg-slate-100"}`;
+  const all = tree.reduce((n, k) => n + k.count, 0);
+  const list = (
+    <ul className="space-y-0.5 text-sm">
+      <li>
+        <Link href={href(null, null)} className={item(!kind && !type)}>
+          <span>All assets</span>
+          <span className="tabular-nums text-slate-500">{all}</span>
+        </Link>
+      </li>
+      {tree.map((k) => (
+        <li key={k.kind}>
+          <Link href={href(k.kind, null)} className={item(kind === k.kind && !type)}>
+            <span>{k.label}</span>
+            <span className="tabular-nums text-slate-500">{k.count}</span>
+          </Link>
+          {k.types.length ? (
+            <ul className="ml-3 border-l border-slate-200 pl-2">
+              {k.types.map((t) => (
+                <li key={t.id}>
+                  <Link href={href(k.kind, t.id)} className={item(type === t.id)}>
+                    <span className="truncate">{t.name}</span>
+                    <span className="tabular-nums text-slate-500">{t.count}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </li>
+      ))}
+      <li className="mt-2 border-t border-slate-200 pt-2">
+        <Link href="/assets/consumables" className={item(false)}>
+          Consumables
+        </Link>
+      </li>
+      <li>
+        <Link href="/assets/software" className={item(false)}>
+          Software and licences
+        </Link>
+      </li>
+    </ul>
+  );
+  return (
+    <nav aria-label="Asset types">
+      <details className="rounded-md border border-slate-200 bg-white p-2 lg:hidden">
+        <summary className="cursor-pointer text-sm font-medium text-slate-700">Browse by type</summary>
+        <div className="mt-2">{list}</div>
+      </details>
+      <div className="hidden lg:block">{list}</div>
+    </nav>
   );
 }

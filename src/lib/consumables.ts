@@ -1,0 +1,171 @@
+// Consumables: stock kept by count (toner, cables, mice). Every change to the count is a movement
+// row written in the same transaction, with the consumable's row locked, so the count always
+// equals the sum of its movements and never goes below zero (a database check backs this up).
+// Access follows the assets permission: ALL sees everything; SITE (and GROUP) sees the person's
+// sites, consumables without a site, and their own; OWN sees what they created.
+import * as z from "zod";
+import type { ConsumableMovementKind, Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { scopeFor } from "@/lib/permissions";
+import { recordHistory } from "@/lib/requests/history";
+import type { ScopedUser } from "@/lib/requests/scope";
+
+type Tx = Prisma.TransactionClient;
+export type ConsumableActor = { id: string | null; name: string; type: "user" | "system" };
+
+export const MAX_QUANTITY = 100_000;
+
+export class ConsumableError extends Error {
+  constructor(
+    message: string,
+    public fieldErrors?: Record<string, string[]>,
+  ) {
+    super(message);
+  }
+}
+
+export function consumableWhereFor(user: ScopedUser, action: string): Prisma.ConsumableWhereInput | null {
+  switch (scopeFor(user.grants, "assets", action)) {
+    case "ALL":
+      return {};
+    case "SITE":
+    case "GROUP":
+      return { OR: [{ siteId: { in: user.siteIds } }, { siteId: null }, { createdById: user.id }] };
+    case "OWN":
+      return { createdById: user.id };
+    default:
+      return null;
+  }
+}
+
+const optId = z.string().min(1).nullish();
+const count = (label: string) => z.coerce.number({ error: `${label} must be a whole number.` }).int({ error: `${label} must be a whole number.` });
+
+export const ConsumableSchema = z.object({
+  name: z.string().trim().min(1, { error: "Enter a name." }).max(200),
+  description: z.string().trim().max(2000).nullish(),
+  category: z.string().trim().max(100).nullish(),
+  unit: z.string().trim().min(1).max(30).default("each"),
+  siteId: optId,
+  vendorId: optId,
+  unitCost: z.coerce.number().min(0).max(1_000_000_000).nullish(),
+  reorderLevel: count("Reorder level").min(0).max(MAX_QUANTITY).default(0),
+  reorderQuantity: count("Reorder quantity").min(1).max(MAX_QUANTITY).nullish(),
+  isActive: z.boolean().default(true),
+});
+export type ConsumableInput = z.input<typeof ConsumableSchema>;
+
+function parse<T extends z.ZodType>(schema: T, input: unknown): z.output<T> {
+  const r = schema.safeParse(input);
+  if (!r.success) throw new ConsumableError("Check the highlighted fields.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
+  return r.data;
+}
+
+const audit = (tx: Tx | typeof db, id: string, actor: ConsumableActor, action: string, changes?: Prisma.InputJsonValue) =>
+  tx.auditLog.create({ data: { actorId: actor.id, actorType: actor.type, action, entityType: "Consumable", entityId: id, changes } });
+
+/** New consumables start at zero; stock arrives through Receive, so it is always on the ledger. */
+export async function createConsumable(input: ConsumableInput, actor: ConsumableActor) {
+  const data = parse(ConsumableSchema, input);
+  return db.$transaction(async (tx) => {
+    const c = await tx.consumable.create({ data: { ...data, quantity: 0, createdById: actor.id } });
+    await audit(tx, c.id, actor, "consumable.created", { name: c.name });
+    return c;
+  });
+}
+
+export async function updateConsumable(id: string, input: ConsumableInput, actor: ConsumableActor) {
+  const data = parse(ConsumableSchema, input);
+  return db.$transaction(async (tx) => {
+    const c = await tx.consumable.update({ where: { id }, data });
+    await audit(tx, id, actor, "consumable.updated", { name: c.name });
+    await settleAlert(tx, c);
+    return c;
+  });
+}
+
+export const MovementSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("RECEIVE"), quantity: count("Quantity").min(1, { error: "At least 1." }).max(MAX_QUANTITY), note: z.string().trim().max(500).nullish() }),
+  z.object({
+    kind: z.literal("ISSUE"),
+    quantity: count("Quantity").min(1, { error: "At least 1." }).max(MAX_QUANTITY),
+    userId: z.string().min(1, { error: "Choose who receives it." }),
+    requestId: z.string().min(1).nullish(),
+    note: z.string().trim().max(500).nullish(),
+  }),
+  z.object({ kind: z.literal("ADJUST"), quantity: count("Counted stock").min(0).max(MAX_QUANTITY), note: z.string().trim().min(1, { error: "Say why the count changed." }).max(500) }),
+]);
+export type MovementInput = z.input<typeof MovementSchema>;
+
+/**
+ * Receives, issues or recounts stock. For ADJUST, `quantity` is the counted stock and the
+ * movement records the difference. Callers check access to the consumable (and request) first.
+ */
+export async function moveStock(consumableId: string, input: MovementInput, actor: ConsumableActor) {
+  const m = parse(MovementSchema, input);
+  if (m.kind === "ISSUE") {
+    const u = await db.user.findUnique({ where: { id: m.userId }, select: { isActive: true } });
+    if (!u?.isActive) throw new ConsumableError("Choose an active person.", { userId: ["Choose an active person."] });
+  }
+  return db.$transaction(async (tx) => {
+    const [locked] = await tx.$queryRaw<{ quantity: number }[]>`SELECT quantity FROM "Consumable" WHERE id = ${consumableId} FOR UPDATE`;
+    if (!locked) throw new ConsumableError("That consumable no longer exists.");
+    const before = locked.quantity;
+    const change = m.kind === "RECEIVE" ? m.quantity : m.kind === "ISSUE" ? -m.quantity : m.quantity - before;
+    if (before + change < 0) throw new ConsumableError(`Only ${before} in stock.`, { quantity: [`Only ${before} in stock.`] });
+    if (m.kind === "ADJUST" && change === 0) throw new ConsumableError("The count is unchanged.", { quantity: ["The count is unchanged."] });
+    const c = await tx.consumable.update({ where: { id: consumableId }, data: { quantity: before + change } });
+    const movement = await tx.consumableMovement.create({
+      data: {
+        consumableId,
+        kind: m.kind as ConsumableMovementKind,
+        quantity: change,
+        balance: c.quantity,
+        userId: m.kind === "ISSUE" ? m.userId : null,
+        requestId: m.kind === "ISSUE" ? (m.requestId ?? null) : null,
+        note: m.note ?? null,
+        actorId: actor.id,
+      },
+    });
+    if (m.kind === "ISSUE" && m.requestId) {
+      await recordHistory(tx, m.requestId, actor, "consumable.issued", { title: `${m.quantity} ${c.unit} of ${c.name}` });
+    }
+    await settleAlert(tx, c);
+    return { consumable: c, movement };
+  });
+}
+
+/** Asset administrators: the people told when stock runs low. */
+async function stockKeepers(tx: Tx) {
+  const users = await tx.user.findMany({
+    where: { isActive: true, userType: "TECHNICIAN", roles: { some: { role: { permissions: { some: { module: "admin.assets" } } } } } },
+    select: { email: true },
+  });
+  return users.map((u) => u.email);
+}
+
+/**
+ * Low-stock alert, once per dip: sent when stock reaches the reorder level, and armed again only
+ * after stock rises above it. The flag is claimed with a guarded update, so it is sent once.
+ */
+async function settleAlert(tx: Tx, c: { id: string; name: string; unit: string; quantity: number; reorderLevel: number; reorderQuantity: number | null; lowStockAlertedAt: Date | null }) {
+  const low = c.reorderLevel > 0 && c.quantity <= c.reorderLevel;
+  if (!low) {
+    if (c.lowStockAlertedAt) await tx.consumable.update({ where: { id: c.id }, data: { lowStockAlertedAt: null } });
+    return;
+  }
+  const claim = await tx.consumable.updateMany({ where: { id: c.id, lowStockAlertedAt: null }, data: { lowStockAlertedAt: new Date() } });
+  if (claim.count !== 1) return;
+  const to = await stockKeepers(tx);
+  if (!to.length) return;
+  const url = `${appUrl()}/assets/consumables/${c.id}`;
+  const lines = [
+    `${c.name} is down to ${c.quantity} ${c.unit} (reorder level ${c.reorderLevel}).`,
+    c.reorderQuantity ? `The usual order is ${c.reorderQuantity} ${c.unit}.` : "Order more before it runs out.",
+  ];
+  await enqueueEmail(
+    { to, subject: `Low stock: ${c.name}`, text: `${lines.join("\n\n")}\n\n${url}`, html: renderEmailHtml("Low stock", lines, { label: "Open the consumable", url }), entityType: "Consumable", entityId: c.id },
+    tx,
+  );
+}

@@ -19,12 +19,15 @@ export function ActionForm({
   submitLabel = "Save",
   className,
   hideSubmit = false,
+  hideMessages = false,
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   children: ReactNode;
   submitLabel?: string;
   className?: string;
   hideSubmit?: boolean;
+  /** Leave messages to a <FormMessages /> placed among the children. */
+  hideMessages?: boolean;
 }) {
   // Each successful save bumps `gen`, which remounts the fields so they show the values the
   // server just rendered. Failed saves keep what the user typed. (React's own reset after a
@@ -49,16 +52,26 @@ export function ActionForm({
         noValidate
       >
         <Fragment key={state?.gen ?? 0}>{children}</Fragment>
-        <FormError message={state?.error} />
-        {state?.ok ? (
-          <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
-            {state.message ?? "Saved."}
-          </p>
-        ) : null}
+        {hideMessages ? null : <FormMessages />}
         {hideSubmit ? null : <SubmitButton label={submitLabel} />}
       </form>
       </PendingContext>
     </FormStateContext>
+  );
+}
+
+/** The form's error or success message (placed by ActionForm unless hideMessages is set). */
+export function FormMessages() {
+  const state = use(FormStateContext);
+  return (
+    <>
+      <FormError message={state?.error} />
+      {state?.ok ? (
+        <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
+          {state.message ?? "Saved."}
+        </p>
+      ) : null}
+    </>
   );
 }
 

@@ -158,8 +158,8 @@ export default async function HomePage() {
           </div>
           <ReminderList rows={reminders} settings={settings} />
           <div className="mt-3 border-t border-slate-100 pt-3 text-sm">
-            <Link href="/tasks" className="text-indigo-700 hover:underline">
-              My open tasks across modules
+            <Link href="/activities" className="text-indigo-700 hover:underline">
+              My open tasks and activities
             </Link>
           </div>
         </Card>

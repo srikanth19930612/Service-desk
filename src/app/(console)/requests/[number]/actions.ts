@@ -1,5 +1,6 @@
 "use server";
 
+import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
@@ -198,7 +199,7 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
         description: String(raw.description ?? "") || null,
         ownerId: String(raw.ownerId ?? "") || null,
         taskTypeId: String(raw.taskTypeId ?? "") || null,
-        dueAt: raw.dueAt ? new Date(String(raw.dueAt)) : null,
+        dueAt: raw.dueAt ? fromLocalInput(String(raw.dueAt)) : null,
         status: (raw.status as never) || undefined,
       },
       actorOf(user),

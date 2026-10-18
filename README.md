@@ -22,9 +22,9 @@ npm run worker                # in a second terminal: email, SLA timers, inbound
 Sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `.env`. The seed never
 overwrites an existing admin's password.
 
-Run the web server and the worker with `TZ` set to your working time zone (see
-`.env.example`): date-and-time form fields are read in the server's zone, while freeze and
-maintenance windows carry their own zone.
+Set `APP_TIME_ZONE` to your working time zone (see `.env.example`): date-and-time form
+fields are shown and read in it, while sites, freeze windows and maintenance schedules carry
+their own zone.
 
 ## Scripts
 | Script | Purpose |

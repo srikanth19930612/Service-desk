@@ -164,10 +164,11 @@ Built and tested (unit, integration and browser tests); audit notes in `docs/aud
 - Fixed along the way: forms no longer lose typed input when a save fails, and show the saved
   values (including dropdowns) after a save; repeated forms on one page get unique field ids
   so labels point at the right inputs.
-Not built in Stage 4: problem and release templates, the visual workflow designer
-(workflows are stage checklists), approvals other than CAB for releases, additional fields
-on problems, changes and releases. (CI links came in Stage 5, change templates in Phase 8.)
-Date-time inputs use the server's time zone.
+Not built in Stage 4: the visual workflow designer (workflows are stage checklists),
+approvals other than CAB for releases, additional fields on problems, changes and releases.
+(CI links came in Stage 5, change templates in Phase 8, problem templates in Phase 10,
+release templates in Phase 11. Date-time fields are read in the desk's time zone since
+Phase 11; before that some forms used the server's zone.)
 
 ## Stage 5 — Assets & CMDB (built; see status below)
 
@@ -202,10 +203,10 @@ re-inspected for this stage; the design comes from the first-pass notes (see
   could affect, and so does the CAB card on /approvals.
 - Permissions: technicians can view, add and edit assets (not delete); a GROUP grant on
   assets means the user's sites. New admin area "admin.assets".
-Not built in Stage 5: discovery and scanning, physical audits, consumables and replenishment,
-asset groups, depreciation other than straight line, barcode / QR labels, CI attributes per
+Not built in Stage 5: discovery and scanning, physical audits, asset groups, depreciation other than straight line, barcode / QR labels, CI attributes per
 type. (Assets received from purchase orders are linked to their order line since Stage 6;
-expiry reminders came in Phase 8.)
+expiry reminders came in Phase 8; consumables, the asset type tree and bulk changes in
+Phase 11.)
 
 ## Stage 6 — Reports & analytics, Projects, Purchases, Contracts, Maintenance (built; see status below)
 - Report library + custom report builder, charts, scheduled reports.
@@ -259,7 +260,7 @@ Built and tested (unit, integration and browser tests):
   the delivery site.
 Purchase order forms hold up to 8 lines at a time (edit the order again to replace them).
 Not built in Stage 6: project templates and timesheets, purchase order templates and
-approval chains, contract templates, consumables, maintenance for tasks (only requests and
+approval chains, contract templates, maintenance for tasks (only requests and
 changes), report drill-down beyond opening the listed records, SQL / query reports.
 
 ## Phase 7 — Remaining feature gaps (built; see status below)
@@ -420,10 +421,41 @@ Phase 10 section for what it built; the remainder is listed there.
   category, site, last activity) and saved views per person (up to 30; replaced by name;
   stored through the list's own parser, so a view only holds filters the list knows).
 
-Still pending against the reference after Phase 10: editable dashboards, scheduler and
-technician availability chart, the Activities page, Kanban and template views, row
-colours, share, project resource management and timesheets, report folders and
-drill-down, asset type tree and bulk assign, consumables, dark mode and themes.
+Still pending against the reference after Phase 10: see the Phase 11 section.
+
+## Phase 11 — Activities, release templates, asset tree, consumables (built)
+- Activities (our own design: the reference only names the module): standalone work for
+  the team, not tied to a request, problem, change or release, with an owner, a group, a
+  due time and a status. Every technician sees them; the owner, the creator and members of
+  the activity's group change them; only the creator deletes one. The owner is emailed
+  when given one. The Activities page also lists tasks from requests, problems, changes,
+  releases and projects (the Phase 10 Tasks page, which now redirects here).
+- Release templates: starting values (title, description, priority, risk, site, group,
+  services affected, roll-out and back-out plans; they fill only what the form leaves
+  empty) and tasks written as "Stage: task". Staged tasks gate leaving their stage like
+  tasks added by hand; a prefix that is not a release stage is refused when saving.
+- Asset tree beside the asset list: product kinds, then product types, with counts of the
+  assets the person can see (counted within their scope).
+- Bulk changes on the asset list (up to 50 at a time): assign to a person, return to store,
+  move to a site, set the department or the state. Each asset is re-checked against the
+  person's edit scope and changed through the normal asset rules (disposed assets cannot be
+  assigned, loans must be returned first); the result says which ones failed and why.
+  Assigning sends the person one confirmation email for the whole batch.
+- Consumables: stock kept by count with a unit, site, vendor, unit cost, reorder level and
+  usual order size. Receive, issue (to a person, optionally for a request, which notes it
+  in the request's history) and recount (with a reason). Every change is a movement row
+  written with the row locked, so stock equals the sum of its movements and never goes
+  below zero (also enforced by a database check). A low-stock email goes to asset
+  administrators once when stock reaches the reorder level, and again only after stock has
+  risen above it. Access follows the assets permission: ALL sees everything; SITE (and
+  GROUP) the person's sites, consumables without a site and their own; OWN their own.
+- Date-time fields on problems, changes, releases and request tasks are now shown and read
+  in the desk's time zone (`APP_TIME_ZONE`) rather than the server's.
+
+Still pending against the reference after Phase 11: editable dashboards, scheduler and
+technician availability chart, Kanban and template views, row colours, share, project
+resource management and timesheets, report folders and drill-down, asset groups,
+barcode / QR labels, per-type CI fields, dark mode and themes.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

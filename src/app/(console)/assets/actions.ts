@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { BulkError, BulkSchema, bulkSummary, bulkUpdateAssets, type BulkInput } from "@/lib/assets/bulk";
 import { applyImport, validateImport, type ImportRow } from "@/lib/assets/import";
 import { assetWhereFor, oneAssetWhere } from "@/lib/assets/scope";
 import { AssetError, createAsset, lendAsset, restoreAsset, returnLoan, trashAsset, updateAsset, type AssetActor, type AssetInput } from "@/lib/assets/service";
@@ -142,6 +143,26 @@ export async function importAssets(_: ImportState, formData: FormData): Promise<
     return { done, total: rows.length };
   } catch (err) {
     if (err instanceof AssetError) return { error: `${err.message} Nothing was imported.` };
+    throw err;
+  }
+}
+
+const BULK_VERB: Record<BulkInput["op"], string> = { assign: "assigned", return: "returned", site: "moved", department: "moved", state: "updated" };
+
+export async function bulkAssetAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "assets", "edit")) return { error: "You cannot change assets." };
+  const s = (k: string) => String(formData.get(k) ?? "").trim();
+  const op = s("op");
+  const parsed = BulkSchema.safeParse({ op, userId: s("bulkUserId"), siteId: s("bulkSiteId") || null, departmentId: s("bulkDepartmentId") || null, stateId: s("bulkStateId") });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Choose what to do." };
+  try {
+    const result = await bulkUpdateAssets(user, formData.getAll("ids").map(String), parsed.data, actorOf(user));
+    revalidatePath("/assets");
+    const message = bulkSummary(BULK_VERB[parsed.data.op], result);
+    return result.failed.length || result.skipped ? { error: message } : { ok: true, message };
+  } catch (err) {
+    if (err instanceof BulkError) return { error: err.message };
     throw err;
   }
 }

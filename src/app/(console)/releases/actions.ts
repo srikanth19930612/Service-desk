@@ -1,5 +1,6 @@
 "use server";
 
+import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
@@ -44,7 +45,7 @@ function readPatch(formData: FormData, keys: string[]): Partial<ReleaseInput> {
   for (const k of keys) {
     if (!(k in raw)) continue;
     const v = String(raw[k] ?? "");
-    out[k] = v === "" ? null : DATE_KEYS.has(k) ? new Date(v) : v;
+    out[k] = v === "" ? null : DATE_KEYS.has(k) ? fromLocalInput(v) : v;
   }
   return out as Partial<ReleaseInput>;
 }
@@ -74,7 +75,8 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
         const w = oneChangeWhere(user, "view", fromChangeId);
         if (!w || !(await db.change.findFirst({ where: w, select: { id: true } }))) fromChangeId = null;
       }
-      number = (await createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), { fromChangeId: fromChangeId ?? undefined })).number;
+      const templateId = String(formData.get("templateId") ?? "") || undefined;
+      number = (await createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), { fromChangeId: fromChangeId ?? undefined, templateId })).number;
     }
   } catch (err) {
     return fail(err);

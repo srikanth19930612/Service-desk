@@ -25,6 +25,7 @@ model Region {
 
 model Site {
   id                  String              @id @default(cuid())
+  consumables        Consumable[]
   purchaseOrders     PurchaseOrder[]
   assets             Asset[]
   cis                Ci[]
@@ -128,6 +129,10 @@ enum UserType {
 
 model User {
   reminders         Reminder[]
+  activitiesOwned   Activity[]           @relation("ActivityOwner")
+  activitiesCreated Activity[]           @relation("ActivityCreator")
+  consumablesIssued ConsumableMovement[] @relation("ConsumableIssuedTo")
+  consumableActions ConsumableMovement[] @relation("ConsumableActor")
   savedViews        SavedView[]
   notifications     Notification[]
   id                 String              @id @default(cuid())
@@ -267,6 +272,7 @@ model UserRole {
 /// Support queue that requests are assigned to.
 model TechnicianGroup {
   taskTemplates TaskTemplate[]
+  activities    Activity[]
   id          String                  @id @default(cuid())
   maintenanceSchedules MaintenanceSchedule[]
   releases    Release[]
@@ -690,6 +696,7 @@ model RequestTemplate {
 model Request {
   checklists        RequestChecklist[]
   reminders         Reminder[]
+  consumableMovements ConsumableMovement[]
   id                String           @id @default(cuid())
   /// Custom field values keyed by CustomField.key.
   customFields      Json             @default("{}")
@@ -1733,6 +1740,8 @@ model ReleaseClosureCode {
 model Release {
   id               String              @id @default(cuid())
   /// From the release_number_seq sequence.
+  templateId       String?
+  template         ReleaseTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
   number           Int                 @unique
   title            String
   description      String?
@@ -1844,6 +1853,7 @@ model Vendor {
   sortOrder   Int               @default(0)
   assets      Asset[]
   licenses    SoftwareLicense[]
+  consumables Consumable[]
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 }
@@ -2780,4 +2790,102 @@ model ProblemTemplate {
   problems    Problem[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Phase 11: activities, release templates, consumables
+// ---------------------------------------------------------------------------
+
+/// A standalone piece of work for the team, not tied to a request, problem, change or release.
+model Activity {
+  id          String           @id @default(cuid())
+  title       String
+  description String?
+  status      TaskStatus       @default(OPEN)
+  ownerId     String?
+  owner       User?            @relation("ActivityOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  groupId     String?
+  group       TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  dueAt       DateTime?
+  completedAt DateTime?
+  createdById String?
+  createdBy   User?            @relation("ActivityCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([ownerId, status])
+  @@index([status, dueAt])
+}
+
+/// A starting point for a release: default values and stage tasks.
+model ReleaseTemplate {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  /// Field key -> default value (ids or text).
+  defaults    Json      @default("{}")
+  /// [{ stage, title }]
+  tasks       Json      @default("[]")
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  releases    Release[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+enum ConsumableMovementKind {
+  RECEIVE
+  ISSUE
+  ADJUST
+}
+
+/// Stock kept by count rather than one record per item (toner, cables, mice).
+model Consumable {
+  id                String               @id @default(cuid())
+  name              String
+  description       String?
+  category          String?
+  unit              String               @default("each")
+  siteId            String?
+  site              Site?                @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  vendorId          String?
+  vendor            Vendor?              @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  unitCost          Decimal?             @db.Decimal(12, 2)
+  /// On hand. Changed only together with a movement row.
+  quantity          Int                  @default(0)
+  /// Alert when stock falls to this level or below (0: no alert).
+  reorderLevel      Int                  @default(0)
+  reorderQuantity   Int?
+  /// Set when a low-stock alert went out; cleared when stock rises above the reorder level.
+  lowStockAlertedAt DateTime?
+  isActive          Boolean              @default(true)
+  createdById       String?
+  movements         ConsumableMovement[]
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@index([siteId])
+  @@index([name])
+}
+
+/// One change to a consumable's stock: quantity is signed, balance is the stock after it.
+model ConsumableMovement {
+  id           String                 @id @default(cuid())
+  consumableId String
+  consumable   Consumable             @relation(fields: [consumableId], references: [id], onDelete: Cascade)
+  kind         ConsumableMovementKind
+  quantity     Int
+  balance      Int
+  /// Who received it (issues).
+  userId       String?
+  user         User?                  @relation("ConsumableIssuedTo", fields: [userId], references: [id], onDelete: SetNull)
+  requestId    String?
+  request      Request?               @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  note         String?
+  actorId      String?
+  actor        User?                  @relation("ConsumableActor", fields: [actorId], references: [id], onDelete: SetNull)
+  createdAt    DateTime               @default(now())
+
+  @@index([consumableId, createdAt])
+  @@index([requestId])
 }

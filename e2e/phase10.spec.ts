@@ -121,7 +121,7 @@ test("a problem template prefills a new problem and adds its tasks", async ({ pa
 test("tasks and the maintenance calendar open", async ({ page }) => {
   await asAdmin(page);
   await page.goto("/tasks?view=all");
-  await expect(page.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Activities" })).toBeVisible();
   await expect(page.getByRole("link", { name: "All open tasks" })).toHaveAttribute("aria-current", "page");
   await page.goto("/maintenance");
   await page.getByRole("link", { name: "Calendar" }).click();

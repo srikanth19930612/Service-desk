@@ -1,5 +1,6 @@
 "use server";
 
+import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
@@ -49,7 +50,7 @@ function readPatch(formData: FormData, keys: readonly string[]): ChangePatch {
     }
     if (!(k in raw)) continue;
     const v = String(raw[k] ?? "");
-    out[k] = v === "" ? null : DATE_KEYS.has(k) ? new Date(v) : v;
+    out[k] = v === "" ? null : DATE_KEYS.has(k) ? fromLocalInput(v) : v;
   }
   return out as ChangePatch;
 }

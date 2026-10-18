@@ -1,0 +1,142 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ActionForm, FieldError } from "@/components/action-form";
+import { Card, Field, Input, PageHeader, Table, Td } from "@/components/ui";
+import { UserPicker } from "@/components/user-picker";
+import { loadAssetOptions } from "@/lib/assets/options";
+import { requireUser } from "@/lib/auth/session";
+import { consumableWhereFor } from "@/lib/consumables";
+import { db } from "@/lib/db";
+import { formatRef } from "@/lib/requests/ref";
+import { getSetting } from "@/lib/settings";
+import { formatDateTime } from "@/lib/time";
+import { moveStockAction, saveConsumableAction } from "../actions";
+import { ConsumableForm } from "../consumable-form";
+
+const KIND: Record<string, string> = { RECEIVE: "Received", ISSUE: "Issued", ADJUST: "Recounted" };
+
+export default async function ConsumablePage({ params }: PageProps<"/assets/consumables/[id]">) {
+  const user = await requireUser();
+  const { id } = await params;
+  const view = consumableWhereFor(user, "view");
+  const c = view ? await db.consumable.findFirst({ where: { AND: [view, { id }] }, include: { site: { select: { name: true } }, vendor: { select: { name: true } } } }) : null;
+  if (!c) notFound();
+  const edit = consumableWhereFor(user, "edit");
+  const [canEdit, movements, options, settings] = await Promise.all([
+    edit ? db.consumable.count({ where: { AND: [edit, { id }] } }).then(Boolean) : false,
+    db.consumableMovement.findMany({
+      where: { consumableId: id },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      include: { user: { select: { name: true } }, actor: { select: { name: true } }, request: { select: { number: true, kind: true } } },
+    }),
+    loadAssetOptions(),
+    getSetting("requests"),
+  ]);
+  const low = c.reorderLevel > 0 && c.quantity <= c.reorderLevel;
+  return (
+    <div className="space-y-4">
+      <Link href="/assets/consumables" className="text-sm text-indigo-700 hover:underline">
+        ← Consumables
+      </Link>
+      <PageHeader title={c.name} description={[c.category, c.site?.name, c.vendor?.name].filter(Boolean).join(" · ") || undefined} />
+      <div className="flex flex-wrap items-baseline gap-4">
+        <p className={`text-3xl font-semibold tabular-nums ${low ? "text-red-700" : "text-slate-900"}`}>
+          {c.quantity} <span className="text-base font-normal text-slate-500">{c.unit} in stock</span>
+        </p>
+        {low ? <span className="rounded bg-red-100 px-2 py-0.5 text-sm text-red-700">At or below the reorder level ({c.reorderLevel})</span> : null}
+      </div>
+
+      {canEdit ? (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card className="p-4">
+            <h2 className="mb-2 font-semibold">Receive stock</h2>
+            <ActionForm action={moveStockAction.bind(null, c.id, "RECEIVE")} submitLabel="Receive" className="space-y-3">
+              <Field label="Quantity received" name="quantity" id="receive-quantity">
+                <Input id="receive-quantity" name="quantity" type="number" min={1} defaultValue={c.reorderQuantity ?? ""} />
+                <FieldError name="quantity" />
+              </Field>
+              <Field label="Note (optional)" name="note" id="receive-note">
+                <Input id="receive-note" name="note" maxLength={500} placeholder="e.g. PO-12" />
+              </Field>
+            </ActionForm>
+          </Card>
+          <Card className="p-4">
+            <h2 className="mb-2 font-semibold">Issue to someone</h2>
+            <ActionForm action={moveStockAction.bind(null, c.id, "ISSUE")} submitLabel="Issue" className="space-y-3">
+              <Field label="Quantity issued" name="quantity" id="issue-quantity">
+                <Input id="issue-quantity" name="quantity" type="number" min={1} defaultValue={1} />
+                <FieldError name="quantity" />
+              </Field>
+              <div>
+                <span className="block text-sm font-medium text-slate-700">Issued to</span>
+                <UserPicker name="userId" label="Issued to" />
+                <FieldError name="userId" />
+              </div>
+              <Field label="For request (optional)" name="requestNumber" id="issue-request">
+                <Input id="issue-request" name="requestNumber" inputMode="numeric" placeholder="Request number" />
+                <FieldError name="requestNumber" />
+              </Field>
+              <Field label="Note (optional)" name="note" id="issue-note">
+                <Input id="issue-note" name="note" maxLength={500} />
+              </Field>
+            </ActionForm>
+          </Card>
+          <Card className="p-4">
+            <h2 className="mb-2 font-semibold">Recount</h2>
+            <ActionForm action={moveStockAction.bind(null, c.id, "ADJUST")} submitLabel="Save count" className="space-y-3">
+              <Field label="Counted stock" name="quantity" id="adjust-quantity">
+                <Input id="adjust-quantity" name="quantity" type="number" min={0} defaultValue={c.quantity} />
+                <FieldError name="quantity" />
+              </Field>
+              <Field label="Reason" name="note" id="adjust-note">
+                <Input id="adjust-note" name="note" maxLength={500} placeholder="e.g. Quarterly count" />
+                <FieldError name="note" />
+              </Field>
+            </ActionForm>
+          </Card>
+        </div>
+      ) : null}
+
+      <div>
+        <h2 className="mb-2 font-semibold">Stock history</h2>
+        <Table head={["When", "What", "Change", "After", "To / for", "By", "Note"]} empty="No stock movements yet.">
+          {movements.map((m) => (
+            <tr key={m.id}>
+              <Td className="whitespace-nowrap">{formatDateTime(m.createdAt)}</Td>
+              <Td>{KIND[m.kind]}</Td>
+              <Td className={`tabular-nums ${m.quantity < 0 ? "text-red-700" : "text-green-700"}`}>{m.quantity > 0 ? `+${m.quantity}` : m.quantity}</Td>
+              <Td className="tabular-nums">{m.balance}</Td>
+              <Td>
+                {m.user?.name ?? ""}
+                {m.request ? (
+                  <>
+                    {m.user ? " · " : ""}
+                    <Link href={`/requests/${m.request.number}`} className="text-indigo-700 hover:underline">
+                      {formatRef(m.request, settings)}
+                    </Link>
+                  </>
+                ) : null}
+              </Td>
+              <Td>{m.actor?.name ?? "—"}</Td>
+              <Td className="text-slate-500">{m.note ?? ""}</Td>
+            </tr>
+          ))}
+        </Table>
+      </div>
+
+      {canEdit ? (
+        <Card className="p-4">
+          <h2 className="mb-3 font-semibold">Details</h2>
+          <ConsumableForm
+            action={saveConsumableAction.bind(null, c.id)}
+            values={{ ...c, unitCost: c.unitCost ? c.unitCost.toString() : null }}
+            sites={options.site}
+            vendors={options.vendor}
+            submitLabel="Save details"
+          />
+        </Card>
+      ) : null}
+    </div>
+  );
+}

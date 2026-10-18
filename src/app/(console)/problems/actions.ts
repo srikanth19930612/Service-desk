@@ -1,5 +1,6 @@
 "use server";
 
+import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
@@ -59,7 +60,7 @@ async function guard(user: CurrentUser, id: string, action: string) {
 export async function saveProblem(id: string | null, fromRequestId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const patch = readPatch(formData, DETAIL_KEYS);
-  if (patch.dueAt) patch.dueAt = new Date(String(patch.dueAt));
+  if (patch.dueAt) patch.dueAt = fromLocalInput(String(patch.dueAt));
   if (patch.status && ["RESOLVED", "CLOSED", "CANCELLED"].includes(patch.status) && !can(user, "problems", "close")) {
     const current = id ? await db.problem.findUnique({ where: { id }, select: { status: true } }) : null;
     if (current?.status !== patch.status) return { error: "You cannot close problems." };

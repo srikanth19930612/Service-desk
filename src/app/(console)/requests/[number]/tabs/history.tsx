@@ -37,6 +37,7 @@ const ACTION_LABELS: Record<string, string> = {
   "checklist.done": "Checklist item done",
   "checklist.undone": "Checklist item reopened",
   "checklist.removed": "Checklist removed",
+  "consumable.issued": "Consumable issued",
 };
 
 const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));

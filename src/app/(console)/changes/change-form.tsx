@@ -1,10 +1,11 @@
 import { ActionForm, FieldError } from "@/components/action-form";
+import { toLocalInput } from "@/lib/local-time";
 import { AssignmentFields, CategoryFields } from "@/components/itsm-fields";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import type { ChangeOptions } from "@/lib/changes/options";
 
-const local = (d?: Date | null) => (d ? new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "");
+const local = (d?: Date | null) => toLocalInput(d);
 
 export function ChangeForm({
   action,

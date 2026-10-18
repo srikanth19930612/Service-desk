@@ -165,6 +165,34 @@ async function requestAcknowledgement(tx: Tx, asset: { id: string; name: string;
   );
 }
 
+/**
+ * Asks one person to confirm several assets at once, with a single email (bulk assign).
+ * Pending confirmations for those assets are replaced.
+ */
+export async function requestAcknowledgements(assets: { id: string; name: string; tag: string }[], userId: string, actor: AssetActor) {
+  if (!assets.length || !(await getSetting("assets")).askAcknowledgement) return;
+  await db.$transaction(async (tx) => {
+    const ids = assets.map((a) => a.id);
+    await tx.assetAcknowledgement.deleteMany({ where: { assetId: { in: ids }, status: "PENDING" } });
+    await tx.assetAcknowledgement.createMany({ data: ids.map((assetId) => ({ assetId, userId })) });
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true, name: true, isActive: true } });
+    if (!user?.isActive || userId === actor.id) return;
+    const url = `${appUrl()}/portal/assets`;
+    const lines = [`Hello ${user.name},`, `These have been assigned to you. Please confirm you have them:`, ...assets.map((a) => `${a.tag} ${a.name}`)];
+    await enqueueEmail(
+      {
+        to: [user.email],
+        subject: assets.length === 1 ? `[${assets[0].tag}] Please confirm you received ${assets[0].name}` : `Please confirm you received ${assets.length} assets`,
+        text: `${lines.join("\n\n")}\n\n${url}`,
+        html: renderEmailHtml("Assets were assigned to you", lines, { label: "Confirm receipt", url }),
+        entityType: "Asset",
+        entityId: assets[0].id,
+      },
+      tx,
+    );
+  });
+}
+
 async function checkUnique(tx: Tx, id: string | null, data: Partial<AssetData>) {
   const errors: Record<string, string[]> = {};
   if (data.tag) {

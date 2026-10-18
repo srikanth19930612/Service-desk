@@ -1,7 +1,8 @@
-// One list of tasks across requests, problems, changes, releases and projects. Each source is
-// filtered by its own module's scoping, so the list never shows a task on a record the person
-// could not open.
+// One list of tasks across requests, problems, changes, releases and projects, plus standalone
+// activities. Each source is filtered by its own module's scoping, so the list never shows a
+// task on a record the person could not open.
 import type { TaskStatus } from "@/generated/prisma/client";
+import { activityWhereFor } from "@/lib/activities";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
@@ -42,6 +43,7 @@ export async function listTasks(user: CurrentUser, filter: TaskFilter, limit = 2
   const chgScope = changeWhereFor(user, "view");
   const relScope = releaseWhereFor(user, "view");
   const prjScope = projectWhereFor(user, "view");
+  const actScope = activityWhereFor(user, "view");
 
   const sources: Promise<TaskRow[]>[] = [
     reqScope
@@ -63,6 +65,11 @@ export async function listTasks(user: CurrentUser, filter: TaskFilter, limit = 2
           .then((rows) =>
             rows.map((t) => ({ ...base({ ...t, dueAt: t.dueDate }), module: "Project", ref: `${ops.projectPrefix}${t.project.number}`, parentTitle: t.project.title, href: `/projects/${t.project.id}` })),
           )
+      : none(),
+    actScope
+      ? db.activity
+          .findMany({ where: { AND: [actScope, task] }, orderBy: order, take, include: { owner } })
+          .then((rows) => rows.map((t) => ({ ...base(t), module: "Activity", ref: "Activity", parentTitle: "", href: `/activities/${t.id}` })))
       : none(),
   ];
 

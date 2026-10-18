@@ -31,8 +31,8 @@ export function daysAgo(days: number) {
 
 /**
  * The organisation's working time zone: APP_TIME_ZONE, else the server's TZ, else India. Sites
- * carry their own zones; this is the default where no site applies. Keep TZ the same as this
- * on the web server and worker: date-and-time form fields are read in the server's zone.
+ * carry their own zones; this is the default where no site applies. Date-and-time form fields
+ * are shown and read in this zone (see local-time.ts).
  */
 export function appTimeZone() {
   return process.env.APP_TIME_ZONE || process.env.TZ || "Asia/Kolkata";

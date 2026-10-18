@@ -387,12 +387,43 @@ Built and tested (unit, integration and browser tests):
   records error pages, console errors and sideways scrolling; the last run found only the
   two layout issues above.
 
-Still pending against the reference (from the same walkthrough): editable dashboards,
-scheduler and technician availability chart, my/all tasks, reminders, the Activities page,
-saved custom views, column chooser, Kanban and template views, row colours, request print /
-duplicate / convert / reply all and forward / share / checklists, problem templates, project
-resource management and timesheets, maintenance calendar and "generate now", report folders
-and drill-down, asset type tree and bulk assign, consumables, dark mode and themes.
+Still pending against the reference (from the same walkthrough) after Phase 9: see the
+Phase 10 section for what it built; the remainder is listed there.
+
+## Phase 10 — Daily technician work (built; see status below)
+- Request tools in a "More actions" menu: print view (technicians only, opens in a new
+  tab), duplicate (a new request through the normal create path, linked both ways; no
+  conversation, tasks or files copied), convert between incident and service request
+  (refused once completed; reference changes, SLA matched again, history keeps both
+  references), forward (description and public conversation only, never internal notes
+  or files; recorded as an internal note). The reply composer says that Reply goes to the
+  requester and everyone in Emails to notify.
+- Checklists: admins keep checklists (one item per line, up to 100). A technician adds one
+  to a request; items are ticked and reopened with who and when, each in the history.
+  The request keeps its own copy, so later template edits do not change it.
+- Task templates: a title, description, task type, group and "due after N hours"; added
+  to a request's tasks with one click.
+- Reminders: a note and a time (read in the desk's time zone; future, within a year;
+  up to 200 waiting per person), optionally about a request. The worker sends each due
+  reminder once (email and bell notice, claimed in the same transaction); replies to a
+  reminder email never land on the request. My reminders page, home card, request menu.
+- Tasks page: tasks on requests, problems, changes, releases and projects in one list
+  (mine open / all open / all mine), each source filtered by its own module's access,
+  soonest due first, overdue marked.
+- Problem templates: starting values (title, description, priority, impact, urgency,
+  category, group, services affected) and tasks added on create; the problem records its
+  template. Inactive templates are refused.
+- Maintenance: a month calendar of when active schedules run (agenda list on phones), and
+  "Generate now" that raises one record outside the schedule (claimed, so a double click
+  raises one) without moving the next run.
+- Request list: column chooser (ID and subject always shown; three extra columns:
+  category, site, last activity) and saved views per person (up to 30; replaced by name;
+  stored through the list's own parser, so a view only holds filters the list knows).
+
+Still pending against the reference after Phase 10: editable dashboards, scheduler and
+technician availability chart, the Activities page, Kanban and template views, row
+colours, share, project resource management and timesheets, report folders and
+drill-down, asset type tree and bulk assign, consumables, dark mode and themes.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

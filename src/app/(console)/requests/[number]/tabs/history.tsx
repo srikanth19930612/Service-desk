@@ -30,6 +30,13 @@ const ACTION_LABELS: Record<string, string> = {
   "change.unlinked": "Unlinked from a change",
   "asset.linked": "Asset linked",
   "asset.unlinked": "Asset unlinked",
+  "request.duplicated": "Duplicated",
+  "request.duplicated_from": "Created as a duplicate",
+  "request.converted": "Converted",
+  "checklist.added": "Checklist added",
+  "checklist.done": "Checklist item done",
+  "checklist.undone": "Checklist item reopened",
+  "checklist.removed": "Checklist removed",
 };
 
 const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));
@@ -46,7 +53,7 @@ export async function HistoryTab({ requestId, timeZone }: { requestId: string; t
   return (
     <ol className="space-y-3">
       {entries.map((e) => {
-        const data = (e.changes ?? {}) as { changes?: FieldChange[]; reason?: string; rulesApplied?: string[]; source?: string; sla?: string; minutes?: number; level?: number; kind?: string; title?: string };
+        const data = (e.changes ?? {}) as { changes?: FieldChange[]; reason?: string; rulesApplied?: string[]; source?: string; sla?: string; minutes?: number; level?: number; kind?: string; title?: string; name?: string; item?: string; from?: string; to?: string };
         return (
           <li key={e.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
             <div className="flex flex-wrap gap-2 text-xs text-slate-500">
@@ -77,6 +84,15 @@ export async function HistoryTab({ requestId, timeZone }: { requestId: string; t
               </div>
             ) : null}
             {data.title ? <div className="mt-1 text-xs text-slate-500">{data.title}</div> : null}
+            {e.action.startsWith("checklist.") && data.name ? (
+              <div className="mt-1 text-xs text-slate-500">
+                {data.name}
+                {data.item ? `: ${data.item}` : ""}
+              </div>
+            ) : null}
+            {e.action === "request.converted" || e.action.startsWith("request.duplicated") ? (
+              <div className="mt-1 text-xs text-slate-500">{[data.from && `From ${data.from}`, data.to && `to ${data.to}`].filter(Boolean).join(" ")}</div>
+            ) : null}
           </li>
         );
       })}

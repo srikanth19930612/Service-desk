@@ -83,7 +83,8 @@ export async function saveProblem(id: string | null, fromRequestId: string | nul
         const w = oneRequestWhere(user, "edit", fromRequestId);
         if (!w || !(await db.request.findFirst({ where: w, select: { id: true } }))) fromRequestId = null;
       }
-      number = (await createProblem({ ...patch, title: String(patch.title ?? "") }, actorOf(user), { fromRequestId: fromRequestId ?? undefined })).number;
+      const templateId = String(formData.get("templateId") ?? "") || undefined;
+      number = (await createProblem({ ...patch, title: String(patch.title ?? "") }, actorOf(user), { fromRequestId: fromRequestId ?? undefined, templateId })).number;
     }
   } catch (err) {
     return fail(err);

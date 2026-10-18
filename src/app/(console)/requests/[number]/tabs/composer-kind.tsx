@@ -10,7 +10,7 @@ export function ComposerKind({ canReply, notePublicByDefault }: { canReply: bool
       <input type="hidden" name="kind" value={kind} />
       {canReply ? (
         <label className="flex items-center gap-1.5">
-          <input type="radio" checked={kind === "REPLY"} onChange={() => setKind("REPLY")} /> Reply to requester (emails them)
+          <input type="radio" checked={kind === "REPLY"} onChange={() => setKind("REPLY")} /> Reply all (emails the requester and everyone in Emails to notify)
         </label>
       ) : null}
       <label className="flex items-center gap-1.5">

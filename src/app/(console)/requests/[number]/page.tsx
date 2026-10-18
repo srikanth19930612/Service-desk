@@ -13,6 +13,9 @@ import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
 import { follow, pickUp, trash } from "./actions";
 import { ApprovalsTab } from "./tabs/approvals";
+import { MoreActions } from "./more-actions";
+import { myReminders } from "@/lib/reminders";
+import { ChecklistsTab } from "./tabs/checklists";
 import { ConversationsTab } from "./tabs/conversations";
 import { DetailsTab } from "./tabs/details";
 import { HistoryTab } from "./tabs/history";
@@ -29,6 +32,7 @@ const TABS = [
   ["conversations", "Conversations"],
   ["details", "Details"],
   ["tasks", "Tasks"],
+  ["checklists", "Checklists"],
   ["worklogs", "Time spent"],
   ["approvals", "Approvals"],
   ["history", "History"],
@@ -45,9 +49,10 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const request = await db.request.findFirst({ where: { AND: [scope, { number }] }, include: REQUEST_DETAIL_INCLUDE });
   if (!request) notFound();
 
-  const [settings, options, counts] = await Promise.all([
+  const [settings, options, reminders, counts] = await Promise.all([
     getSetting("requests"),
     loadRequestOptions(),
+    myReminders(user.id, { requestId: request.id, take: 20 }),
     Promise.all([
       db.requestComment.count({ where: { requestId: request.id } }),
       db.requestTask.count({ where: { requestId: request.id } }),
@@ -109,6 +114,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           ) : null}
           <ConfirmButton action={follow.bind(null, request.id)} label={following ? "Unfollow" : "Follow"} variant="ghost" />
           {canDelete ? <ConfirmButton action={trash.bind(null, request.id)} label="Move to trash" variant="ghost" confirm="Move this request to the trash?" /> : null}
+          <MoreActions request={request} canEdit={canEdit} canCreate={can(user, "requests", "create")} reminders={reminders} settings={settings} timeZone={tz} />
         </div>
       </div>
 
@@ -141,6 +147,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
               <ChangesCard request={request} user={user} />
               <RequestAssetsPanel requestId={request.id} canEdit={canEdit} user={user} />
             </div>
+          ) : tab === "checklists" ? (
+            <ChecklistsTab requestId={request.id} canEdit={canEdit} timeZone={tz} />
           ) : tab === "tasks" ? (
             <TasksTab requestId={request.id} options={options} canEdit={canEdit} />
           ) : tab === "worklogs" ? (

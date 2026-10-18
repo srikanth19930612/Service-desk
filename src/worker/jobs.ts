@@ -6,6 +6,7 @@ import { processInboundEmails } from "@/lib/requests/inbound";
 import { sendExpiryReminders } from "@/lib/assets/reminders";
 import { sendContractReminders } from "@/lib/contracts/service";
 import { runDueMaintenance } from "@/lib/maintenance/service";
+import { sendDueReminders } from "@/lib/reminders";
 import { runDueSchedules } from "@/lib/reports/schedules";
 import { autoCloseResolved, checkSlaBreaches } from "@/lib/requests/jobs";
 
@@ -64,5 +65,10 @@ export const JOBS: ScheduledJob[] = [
     name: "maintenance.run",
     cron: "*/5 * * * *",
     run: () => runDueMaintenance(),
+  },
+  {
+    name: "reminders.send",
+    cron: "* * * * *",
+    run: () => sendDueReminders(),
   },
 ];

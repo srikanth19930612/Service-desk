@@ -90,6 +90,8 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/templates", label: "Request templates" },
       { href: "/admin/response-templates", label: "Reply and resolution templates" },
       { href: "/admin/form-rules", label: "Form rules" },
+      { href: "/admin/work-templates", label: "Checklists and task templates" },
+      { href: "/admin/problem-templates", label: "Problem templates" },
       { href: "/admin/lookups/service-categories", label: "Service categories" },
     ],
   },

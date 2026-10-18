@@ -18,6 +18,7 @@ const ITEMS: { href: string; label: string; module: string; action: string }[] =
   { href: "/projects/new", label: "Project", module: "projects", action: "create" },
   { href: "/maintenance?new=1", label: "Maintenance schedule", module: "maintenance", action: "edit" },
   { href: "/reports/new", label: "Report", module: "reports", action: "create" },
+  { href: "/reminders", label: "Reminder", module: "requests", action: "view" },
   { href: "/admin/users/new?type=REQUESTER", label: "Requester", module: "admin.users", action: "manage" },
   { href: "/admin/users/new?type=TECHNICIAN", label: "Technician", module: "admin.users", action: "manage" },
 ];

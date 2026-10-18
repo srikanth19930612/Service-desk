@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Badge, Button } from "@/components/ui";
+import type { ColumnKey } from "@/lib/requests/list-columns";
 import { bulkAction } from "./actions";
 
 export type RequestRow = {
@@ -19,6 +20,9 @@ export type RequestRow = {
   overdue: boolean;
   paused: boolean;
   created: string;
+  category: string | null;
+  site: string | null;
+  lastActivity: string;
 };
 
 type Option = { value: string; label: string };
@@ -27,11 +31,14 @@ export function RequestTable({
   rows,
   options,
   trash,
+  columns,
 }: {
   rows: RequestRow[];
   options: { status: Option[]; group: Option[]; technician: Option[] };
   trash: boolean;
+  columns: { key: ColumnKey; label: string }[];
 }) {
+  const show = new Set(columns.map((c) => c.key));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [op, setOp] = useState(trash ? "restore" : "pickup");
   const [state, action, pending] = useActionState(bulkAction, undefined);
@@ -106,19 +113,17 @@ export function RequestTable({
               </th>
               <th className="px-3 py-2.5">ID</th>
               <th className="px-3 py-2.5">Subject</th>
-              <th className="px-3 py-2.5">Requester</th>
-              <th className="px-3 py-2.5">Technician</th>
-              <th className="px-3 py-2.5">Group</th>
-              <th className="px-3 py-2.5">Status</th>
-              <th className="px-3 py-2.5">Priority</th>
-              <th className="px-3 py-2.5">Due by</th>
-              <th className="px-3 py-2.5">Created</th>
+              {columns.map((c) => (
+                <th key={c.key} className="px-3 py-2.5">
+                  {c.label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={10} className="px-4 py-10 text-center text-slate-500">
+                <td colSpan={3 + columns.length} className="px-4 py-10 text-center text-slate-500">
                   No requests match.
                 </td>
               </tr>
@@ -134,19 +139,26 @@ export function RequestTable({
                       {r.subject}
                     </Link>
                   </td>
-                  <td className="px-3 py-2">{r.requester}</td>
-                  <td className="px-3 py-2">{r.technician ?? <span className="text-slate-400">Unassigned</span>}</td>
-                  <td className="px-3 py-2">{r.group ?? "—"}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    <Badge color={r.status.color}>{r.status.name}</Badge>
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap">{r.priority ? <Badge color={r.priority.color}>{r.priority.name}</Badge> : "—"}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    {r.dueBy ?? "—"}
-                    {r.overdue ? <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-700">Overdue</span> : null}
-                    {r.paused ? <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">Paused</span> : null}
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-slate-500">{r.created}</td>
+                  {show.has("requester") ? <td className="px-3 py-2">{r.requester}</td> : null}
+                  {show.has("technician") ? <td className="px-3 py-2">{r.technician ?? <span className="text-slate-400">Unassigned</span>}</td> : null}
+                  {show.has("group") ? <td className="px-3 py-2">{r.group ?? "—"}</td> : null}
+                  {show.has("status") ? (
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <Badge color={r.status.color}>{r.status.name}</Badge>
+                    </td>
+                  ) : null}
+                  {show.has("priority") ? <td className="px-3 py-2 whitespace-nowrap">{r.priority ? <Badge color={r.priority.color}>{r.priority.name}</Badge> : "—"}</td> : null}
+                  {show.has("dueBy") ? (
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      {r.dueBy ?? "—"}
+                      {r.overdue ? <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-700">Overdue</span> : null}
+                      {r.paused ? <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">Paused</span> : null}
+                    </td>
+                  ) : null}
+                  {show.has("created") ? <td className="px-3 py-2 whitespace-nowrap text-slate-500">{r.created}</td> : null}
+                  {show.has("category") ? <td className="px-3 py-2">{r.category ?? "—"}</td> : null}
+                  {show.has("site") ? <td className="px-3 py-2">{r.site ?? "—"}</td> : null}
+                  {show.has("lastActivity") ? <td className="px-3 py-2 whitespace-nowrap text-slate-500">{r.lastActivity}</td> : null}
                 </tr>
               ))
             )}

@@ -17,6 +17,7 @@ export function ProblemForm({
   reportedBy,
   canAssign,
   submitLabel,
+  templateId,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
   options: ProblemOptions;
@@ -25,6 +26,8 @@ export function ProblemForm({
   reportedBy: { id: string; name: string; email: string } | null;
   canAssign: boolean;
   submitLabel: string;
+  /** New problems only: the template it starts from (its tasks are added on create). */
+  templateId?: string;
 }) {
   // Only string fields feed the inputs; dates and relations are passed separately.
   const values = Object.fromEntries(Object.entries(raw).map(([k, x]) => [k, typeof x === "string" ? x : null])) as Record<string, string | null>;
@@ -36,6 +39,7 @@ export function ProblemForm({
   );
   return (
     <ActionForm action={action} submitLabel={submitLabel} className="max-w-4xl space-y-5">
+      {templateId ? <input type="hidden" name="templateId" value={templateId} /> : null}
       <Field label="Title" name="title">
         <Input name="title" defaultValue={values.title ?? ""} maxLength={250} />
         <FieldError name="title" />

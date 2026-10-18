@@ -70,6 +70,10 @@ async function cleanup() {
   await db.formRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.customField.deleteMany({ where: { label: { startsWith: "E2E " } } });
   await db.requestTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.checklistTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.taskTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.problemTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.savedView.deleteMany({ where: { name: { startsWith: "E2E " } } });
   const sols = await db.solution.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
   await db.auditLog.deleteMany({ where: { entityType: "Solution", entityId: { in: sols.map((s) => s.id) } } });
   await db.emailMessage.deleteMany({ where: { entityType: "Solution", entityId: { in: sols.map((s) => s.id) } } });

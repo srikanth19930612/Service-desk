@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { DateTime } from "luxon";
 import { Card, PageHeader } from "@/components/ui";
+import { ReminderList } from "@/components/reminders";
 import { requireUser } from "@/lib/auth/session";
+import { myReminders } from "@/lib/reminders";
 import { db } from "@/lib/db";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
@@ -58,7 +60,10 @@ export default async function HomePage() {
       db.user.findMany({ where: { userType: "TECHNICIAN" }, select: { id: true, name: true } }),
     ]);
 
-  const overdueByTech = await db.request.groupBy({ by: ["technicianId"], where: { AND: [open, overdue] }, _count: { _all: true } });
+  const [overdueByTech, reminders] = await Promise.all([
+    db.request.groupBy({ by: ["technicianId"], where: { AND: [open, overdue] }, _count: { _all: true } }),
+    myReminders(user.id, { take: 5 }),
+  ]);
   const techRows = byTech
     .map((r) => ({
       name: r.technicianId ? (technicians.find((t) => t.id === r.technicianId)?.name ?? "Unknown") : "Unassigned",
@@ -142,6 +147,21 @@ export default async function HomePage() {
         <Card className="p-4">
           <h2 className="mb-3 font-semibold">Overdue</h2>
           <RequestList rows={recentOverdue} settings={settings} empty="Nothing overdue." />
+        </Card>
+
+        <Card className="p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="font-semibold">My reminders</h2>
+            <Link href="/reminders" className="text-sm text-indigo-700 hover:underline">
+              All reminders and add one
+            </Link>
+          </div>
+          <ReminderList rows={reminders} settings={settings} />
+          <div className="mt-3 border-t border-slate-100 pt-3 text-sm">
+            <Link href="/tasks" className="text-indigo-700 hover:underline">
+              My open tasks across modules
+            </Link>
+          </div>
         </Card>
       </div>
     </div>

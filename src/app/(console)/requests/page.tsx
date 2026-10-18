@@ -1,46 +1,38 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ButtonLink, PageHeader } from "@/components/ui";
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { ButtonLink, Input, PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadRequestOptions } from "@/lib/requests/options";
-import { buildListWhere, isOverdueNow, LIST_INCLUDE, parseListParams, SORTS, VIEWS, type ListParams } from "@/lib/requests/queries";
+import { LIST_COLUMNS, listQuery, parseColumns } from "@/lib/requests/list-columns";
+import { buildListWhere, isOverdueNow, LIST_INCLUDE, parseListParams, SORTS, VIEWS } from "@/lib/requests/queries";
+import { listSavedViews, viewHref } from "@/lib/saved-views";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { RequestTable, type RequestRow } from "./request-table";
+import { deleteViewAction, saveViewAction } from "./view-actions";
 
 const PAGE_SIZE = 25;
 
-function qs(p: ListParams, patch: Partial<ListParams>) {
-  const m = { ...p, ...patch };
-  const out = new URLSearchParams();
-  if (m.view !== "open") out.set("view", m.view);
-  if (m.q) out.set("q", m.q);
-  if (m.statusId) out.set("status", m.statusId);
-  if (m.priorityId) out.set("priority", m.priorityId);
-  if (m.groupId) out.set("group", m.groupId);
-  if (m.technicianId) out.set("technician", m.technicianId);
-  if (m.kind) out.set("kind", m.kind);
-  if (m.sort !== "newest") out.set("sort", m.sort);
-  if (m.page > 1) out.set("page", String(m.page));
-  const s = out.toString();
-  return s ? `?${s}` : "";
-}
-
 export default async function RequestsPage({ searchParams }: PageProps<"/requests">) {
   const user = await requireUser();
-  const p = parseListParams(await searchParams);
+  const sp = await searchParams;
+  const p = parseListParams(sp);
+  const cols = parseColumns(sp.col);
+  const qs = (patch: Parameters<typeof listQuery>[1] = {}) => listQuery(p, patch, cols);
   const where = buildListWhere(user, p);
   if (!where) redirect("/forbidden");
 
-  const [settings, options, total, requests] = await Promise.all([
+  const [settings, options, views, total, requests] = await Promise.all([
     getSetting("requests"),
     loadRequestOptions(),
+    listSavedViews(user.id),
     db.request.count({ where }),
     db.request.findMany({
       where,
-      include: { ...LIST_INCLUDE, site: { select: { timeZone: true } } },
+      include: { ...LIST_INCLUDE, site: { select: { name: true, timeZone: true } }, category: { select: { name: true } } },
       orderBy: [SORTS[p.sort].orderBy, { number: "desc" }],
       skip: (p.page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
@@ -61,7 +53,16 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     overdue: isOverdueNow(r, now),
     paused: Boolean(r.slaPausedAt) && r.status.statusType !== "COMPLETED",
     created: formatDateTime(r.createdAt, r.site?.timeZone),
+    category: r.category?.name ?? null,
+    site: r.site?.name ?? null,
+    lastActivity: formatDateTime(r.lastActivityAt, r.site?.timeZone),
   }));
+  const shown = LIST_COLUMNS.filter((c) => cols.includes(c.key));
+  const currentQuery = qs({ page: 1 });
+  const hiddenFor = (query: string, skip: string[] = []) =>
+    [...new URLSearchParams(query.replace(/^\?/, "")).entries()]
+      .filter(([k]) => !skip.includes(k))
+      .map(([k, v], i) => <input key={`${k}-${i}`} type="hidden" name={k} value={v} />);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filterSelect = (name: string, value: string, label: string, opts: { value: string; label: string }[], extra?: { value: string; label: string }) => (
     <select name={name} defaultValue={value} aria-label={label} className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm">
@@ -82,7 +83,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         description={`${total} request${total === 1 ? "" : "s"}`}
         actions={
           <>
-            <ButtonLink href={`/requests/export${qs(p, { page: 1 })}`} variant="secondary" prefetch={false}>
+            <ButtonLink href={`/requests/export${qs({ page: 1 })}`} variant="secondary" prefetch={false}>
               Export CSV
             </ButtonLink>
             {can(user, "requests", "create") ? <ButtonLink href="/requests/new">New request</ButtonLink> : null}
@@ -93,15 +94,29 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => (
           <Link
             key={v}
-            href={`/requests${qs(p, { view: v, page: 1 })}`}
+            href={`/requests${qs({ view: v, page: 1 })}`}
             className={`rounded-md px-2.5 py-1 ${v === p.view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
           >
             {VIEWS[v]}
           </Link>
         ))}
       </nav>
+      {views.length ? (
+        <nav className="mb-3 flex flex-wrap items-center gap-2 text-sm" aria-label="My views">
+          <span className="text-slate-500">My views:</span>
+          {views.map((v) => (
+            <span key={v.id} className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white pl-3 pr-1">
+              <Link href={viewHref(v)} className="text-indigo-700 hover:underline">
+                {v.name}
+              </Link>
+              <ConfirmButton action={deleteViewAction.bind(null, v.id)} label="×" variant="ghost" confirm={`Remove the view "${v.name}"?`} ariaLabel={`Remove view ${v.name}`} />
+            </span>
+          ))}
+        </nav>
+      ) : null}
       <form className="mb-4 flex flex-wrap gap-2">
         {p.view !== "open" ? <input type="hidden" name="view" value={p.view} /> : null}
+        {hiddenFor(currentQuery).filter((el) => el.props.name === "col")}
         <input name="q" defaultValue={p.q} placeholder="Search subject, requester or number" aria-label="Search requests" className="w-72 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
         {filterSelect("status", p.statusId, "Status", options.status)}
         {filterSelect("priority", p.priorityId, "Priority", options.priority)}
@@ -123,14 +138,43 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           Clear
         </Link>
       </form>
-      <RequestTable rows={rows} options={{ status: options.status, group: options.group, technician: options.technician }} trash={p.view === "trash"} />
+      <div className="mb-3 flex flex-wrap gap-2 text-sm">
+        <details className="relative">
+          <summary className="cursor-pointer list-none rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50">Columns</summary>
+          <form className="absolute z-20 mt-1 w-56 space-y-1 rounded-md border border-slate-200 bg-white p-3 shadow-lg">
+            {hiddenFor(currentQuery, ["col"])}
+            {LIST_COLUMNS.map((c) => (
+              <label key={c.key} className="flex items-center gap-2">
+                <input type="checkbox" name="col" value={c.key} defaultChecked={cols.includes(c.key)} />
+                {c.label}
+              </label>
+            ))}
+            <button className="mt-2 rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-50">Show columns</button>
+          </form>
+        </details>
+        <details className="relative">
+          <summary className="cursor-pointer list-none rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50">Save this view</summary>
+          <div className="absolute z-20 mt-1 w-[min(18rem,calc(100vw-2rem))] rounded-md border border-slate-200 bg-white p-3 shadow-lg">
+            <ActionForm action={saveViewAction} submitLabel="Save view" className="space-y-2">
+              <input type="hidden" name="query" value={currentQuery} />
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium text-slate-700">View name</span>
+                <Input name="name" maxLength={60} aria-label="View name" />
+              </label>
+              <FieldError name="name" />
+              <p className="text-xs text-slate-500">Keeps the current view, filters, sort and columns. Saving with an existing name replaces it.</p>
+            </ActionForm>
+          </div>
+        </details>
+      </div>
+      <RequestTable rows={rows} columns={shown.map((c) => ({ key: c.key, label: c.label }))} options={{ status: options.status, group: options.group, technician: options.technician }} trash={p.view === "trash"} />
       {pages > 1 ? (
         <div className="mt-4 flex items-center gap-3 text-sm">
-          {p.page > 1 ? <Link href={`/requests${qs(p, { page: p.page - 1 })}`} className="text-indigo-700">← Previous</Link> : null}
+          {p.page > 1 ? <Link href={`/requests${qs({ page: p.page - 1 })}`} className="text-indigo-700">← Previous</Link> : null}
           <span>
             Page {p.page} of {pages}
           </span>
-          {p.page < pages ? <Link href={`/requests${qs(p, { page: p.page + 1 })}`} className="text-indigo-700">Next →</Link> : null}
+          {p.page < pages ? <Link href={`/requests${qs({ page: p.page + 1 })}`} className="text-indigo-700">Next →</Link> : null}
         </div>
       ) : null}
     </div>

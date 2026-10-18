@@ -7,7 +7,7 @@ import { DateTime } from "luxon";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
-import { MaintenanceError, saveSchedule, type MaintenanceInput } from "@/lib/maintenance/service";
+import { generateNow, MaintenanceError, saveSchedule, type MaintenanceInput } from "@/lib/maintenance/service";
 
 export async function saveMaintenanceAction(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
@@ -61,4 +61,19 @@ export async function deleteMaintenanceAction(id: string): Promise<FormState> {
   await db.auditLog.create({ data: { actorId: user.id, action: "maintenance.deleted", entityType: "MaintenanceSchedule", entityId: id } });
   revalidatePath("/maintenance");
   redirect("/maintenance");
+}
+
+export async function generateNowAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  let what: string;
+  try {
+    what = await generateNow(id, user.id);
+  } catch (err) {
+    if (err instanceof MaintenanceError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/maintenance");
+  revalidatePath(`/maintenance/${id}`);
+  return { ok: true, message: `Raised ${what}.` };
 }

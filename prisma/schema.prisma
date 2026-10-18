@@ -127,6 +127,8 @@ enum UserType {
 }
 
 model User {
+  reminders         Reminder[]
+  savedViews        SavedView[]
   notifications     Notification[]
   id                 String              @id @default(cuid())
   revisionsAuthored  SolutionRevision[]  @relation("RevisionAuthor")
@@ -264,6 +266,7 @@ model UserRole {
 
 /// Support queue that requests are assigned to.
 model TechnicianGroup {
+  taskTemplates TaskTemplate[]
   id          String                  @id @default(cuid())
   maintenanceSchedules MaintenanceSchedule[]
   releases    Release[]
@@ -561,6 +564,7 @@ model ClosureCode {
 }
 
 model TaskType {
+  taskTemplates TaskTemplate[]
   id          String        @id @default(cuid())
   name        String        @unique
   description String?
@@ -684,6 +688,8 @@ model RequestTemplate {
 }
 
 model Request {
+  checklists        RequestChecklist[]
+  reminders         Reminder[]
   id                String           @id @default(cuid())
   /// Custom field values keyed by CustomField.key.
   customFields      Json             @default("{}")
@@ -1230,6 +1236,8 @@ model ProblemClosureCode {
 
 /// A problem: the underlying cause of one or more incidents.
 model Problem {
+  templateId       String?
+  template         ProblemTemplate?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
   id               String              @id @default(cuid())
   ciLinks          ProblemCi[]
   changeLinks      ChangeProblemLink[]
@@ -2674,4 +2682,102 @@ model Notification {
   createdAt  DateTime  @default(now())
 
   @@index([userId, readAt, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 10: checklists, task templates, reminders, saved views, problem templates
+// ---------------------------------------------------------------------------
+
+/// A reusable checklist, e.g. "New starter laptop".
+model ChecklistTemplate {
+  id          String             @id @default(cuid())
+  name        String             @unique
+  description String?
+  items       String[]           @default([])
+  isActive    Boolean            @default(true)
+  sortOrder   Int                @default(0)
+  checklists  RequestChecklist[]
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+}
+
+/// A checklist on one request. Items: [{ text, done, doneBy?, doneAt? }].
+model RequestChecklist {
+  id         String             @id @default(cuid())
+  requestId  String
+  request    Request            @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  templateId String?
+  template   ChecklistTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  name       String
+  items      Json               @default("[]")
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  @@index([requestId])
+}
+
+/// A ready-made request task ("Add task from template").
+model TaskTemplate {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  title       String
+  description String?
+  taskTypeId  String?
+  taskType    TaskType?        @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
+  groupId     String?
+  group       TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  /// Due this many hours after the task is added (none: no due date).
+  dueInHours  Int?
+  isActive    Boolean          @default(true)
+  sortOrder   Int              @default(0)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+/// A personal reminder, delivered to the bell (and by email) at remindAt.
+model Reminder {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestId String?
+  request   Request?  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  note      String
+  remindAt  DateTime
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([sentAt, remindAt])
+  @@index([userId, remindAt])
+}
+
+/// A person's saved list view: the list's URL parameters and the columns they chose.
+model SavedView {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  module    String   @default("requests")
+  name      String
+  /// Query string of the list (validated by the list's own parser when used).
+  params    String   @default("")
+  columns   String[] @default([])
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, module, name])
+}
+
+/// A starting point for a problem: default values and tasks.
+model ProblemTemplate {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  /// Field key -> default value (ids or text).
+  defaults    Json      @default("{}")
+  /// [{ title, description? }]
+  tasks       Json      @default("[]")
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  problems    Problem[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 }

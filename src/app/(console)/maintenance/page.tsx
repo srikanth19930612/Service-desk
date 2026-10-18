@@ -18,7 +18,14 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
       <PageHeader
         title="Preventive maintenance"
         description="Routine work raised on a schedule as requests or changes, so nothing is forgotten."
-        actions={can(user, "maintenance", "edit") && !adding ? <ButtonLink href="/maintenance?new=1">New schedule</ButtonLink> : null}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink href="/maintenance/calendar" variant="secondary">
+              Calendar
+            </ButtonLink>
+            {can(user, "maintenance", "edit") && !adding ? <ButtonLink href="/maintenance?new=1">New schedule</ButtonLink> : null}
+          </div>
+        }
       />
       {adding ? (
         <Card className="p-5">

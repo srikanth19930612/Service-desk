@@ -6,7 +6,7 @@ import { HistoryTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/time";
-import { deleteMaintenanceAction, saveMaintenanceAction } from "../actions";
+import { deleteMaintenanceAction, generateNowAction, saveMaintenanceAction } from "../actions";
 import { MaintenanceForm } from "../maintenance-form";
 import { loadMaintenanceOptions } from "../options";
 
@@ -15,6 +15,7 @@ const HISTORY = {
   "maintenance.updated": "Schedule changed",
   "maintenance.run": "Ran",
   "maintenance.failed": "Run failed",
+  "maintenance.generated": "Raised now (outside the schedule)",
 };
 
 export default async function MaintenanceSchedulePage({ params }: PageProps<"/maintenance/[id]">) {
@@ -32,7 +33,14 @@ export default async function MaintenanceSchedulePage({ params }: PageProps<"/ma
       <PageHeader
         title={m.name}
         description={`Next run ${m.nextRunAt ? formatDateTime(m.nextRunAt) : "none"} · ran ${m.runCount} time${m.runCount === 1 ? "" : "s"}`}
-        actions={canEdit ? <ConfirmButton action={deleteMaintenanceAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this schedule? Records it already raised stay." /> : null}
+        actions={
+          canEdit ? (
+            <div className="flex flex-wrap gap-2">
+              <ConfirmButton action={generateNowAction.bind(null, id)} label="Generate now" confirm="Raise a record from this schedule now? The next scheduled run stays as it is." />
+              <ConfirmButton action={deleteMaintenanceAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this schedule? Records it already raised stay." />
+            </div>
+          ) : null
+        }
       />
       {canEdit ? (
         <Card className="p-5">

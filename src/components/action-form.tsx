@@ -92,11 +92,14 @@ export function ConfirmButton({
   label,
   confirm,
   variant = "secondary",
+  ariaLabel,
 }: {
   action: () => Promise<void | FormState>;
   label: string;
   confirm?: string;
   variant?: "primary" | "secondary" | "danger" | "ghost";
+  /** Accessible name when the visible label is only a symbol. */
+  ariaLabel?: string;
 }) {
   const [state, formAction, pending] = useActionState(async () => (await action()) ?? undefined, undefined);
   return (
@@ -107,7 +110,7 @@ export function ConfirmButton({
       }}
       className="flex flex-col items-end gap-1"
     >
-      <Button type="submit" variant={variant} disabled={pending}>
+      <Button type="submit" variant={variant} disabled={pending} aria-label={ariaLabel}>
         {label}
       </Button>
       {state?.error ? <p className="max-w-xs text-right text-xs text-red-600">{state.error}</p> : null}

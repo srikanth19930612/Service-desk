@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
 import { diffFields, recordHistory } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
+import { taskRowsFor } from "./templates";
 import { recordWork, type WorkActor } from "@/lib/work/items";
 
 type Tx = Prisma.TransactionClient;
@@ -130,17 +131,26 @@ const stamp = (status: ProblemStatusKey | undefined, current?: { resolvedAt: Dat
   };
 };
 
-export async function createProblem(input: ProblemInput, actor: ProblemActor, options: { fromRequestId?: string } = {}) {
+export async function createProblem(input: ProblemInput, actor: ProblemActor, options: { fromRequestId?: string; templateId?: string } = {}) {
   const data = parse(ProblemSchema, input);
   const settings = await getSetting("itsm");
   const ruleErrors = checkRules(data, settings.problemRequireRootCause);
   if (ruleErrors) throw new ProblemError(Object.values(ruleErrors).flat().join(" "), ruleErrors);
+  const template = options.templateId ? await db.problemTemplate.findFirst({ where: { id: options.templateId, isActive: true } }) : null;
+  if (options.templateId && !template) throw new ProblemError("That problem template is no longer available.");
   return db.$transaction(async (tx) => {
     const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
     const problem = await tx.problem.create({
-      data: { ...data, number: Number(nextval), createdById: actor.id, reportedById: data.reportedById ?? actor.id, ...stamp(data.status) },
+      data: { ...data, number: Number(nextval), templateId: template?.id ?? null, createdById: actor.id, reportedById: data.reportedById ?? actor.id, ...stamp(data.status) },
     });
-    await recordWork(tx, { kind: "problem", id: problem.id }, actor, "problem.created");
+    await recordWork(tx, { kind: "problem", id: problem.id }, actor, "problem.created", template ? { template: template.name } : undefined);
+    if (template) {
+      const tasks = taskRowsFor(problem.id, template.tasks, actor.id);
+      if (tasks.length) {
+        await tx.workTask.createMany({ data: tasks });
+        await recordWork(tx, { kind: "problem", id: problem.id }, actor, "task.created", { title: `${tasks.length} task(s) from the template` });
+      }
+    }
     if (options.fromRequestId) await attachRequest(tx, problem, options.fromRequestId, actor);
     await notifyAssignee(tx, problem, actor);
     return problem;

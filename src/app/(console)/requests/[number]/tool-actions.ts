@@ -1,0 +1,114 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import type { FormState } from "@/lib/form";
+import { addChecklistFromTemplate, addTaskFromTemplate, removeChecklist, setChecklistItem } from "@/lib/requests/checklists";
+import { convertRequestKind, duplicateRequest, forwardRequest } from "@/lib/requests/request-tools";
+import { oneRequestWhere } from "@/lib/requests/scope";
+import { RequestError, type Actor } from "@/lib/requests/service";
+
+const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
+
+async function guard(id: string, action: string) {
+  const user = await requireUser();
+  const where = oneRequestWhere(user, action, id);
+  const request = where ? await db.request.findFirst({ where, select: { id: true, number: true } }) : null;
+  return { user, request };
+}
+
+function fail(err: unknown): FormState {
+  if (err instanceof RequestError) return { error: err.message, fieldErrors: err.fieldErrors };
+  throw err;
+}
+
+export async function duplicateAction(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "view");
+  if (!request || !can(user, "requests", "create")) return { error: "You cannot create requests." };
+  let number: number;
+  try {
+    number = (await duplicateRequest(id, actorOf(user))).number;
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/requests");
+  redirect(`/requests/${number}`);
+}
+
+export async function convertAction(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  try {
+    await convertRequestKind(id, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/requests/${request.number}`);
+  return { ok: true, message: "Converted." };
+}
+
+export async function forwardAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const to = String(formData.get("to") ?? "")
+    .split(/[,;\s]+/)
+    .map((a) => a.trim())
+    .filter(Boolean);
+  try {
+    await forwardRequest(id, { to, note: String(formData.get("note") ?? "") || undefined }, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/requests/${request.number}`);
+  return { ok: true, message: `Forwarded to ${to.join(", ")}.` };
+}
+
+// Checklists and task templates -----------------------------------------------------
+
+export async function addChecklistAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const templateId = String(formData.get("templateId") ?? "");
+  if (!templateId) return { fieldErrors: { templateId: ["Choose a checklist."] } };
+  try {
+    await addChecklistFromTemplate(id, templateId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/requests/${request.number}`);
+  return { ok: true, message: "Checklist added." };
+}
+
+export async function checklistItemAction(id: string, checklistId: string, index: number, done: boolean): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  try {
+    await setChecklistItem(id, checklistId, index, done, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/requests/${request.number}`);
+}
+
+export async function removeChecklistAction(id: string, checklistId: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  await removeChecklist(id, checklistId, actorOf(user));
+  revalidatePath(`/requests/${request.number}`);
+}
+
+export async function taskFromTemplateAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const templateId = String(formData.get("taskTemplateId") ?? "");
+  if (!templateId) return { fieldErrors: { taskTemplateId: ["Choose a task template."] } };
+  try {
+    await addTaskFromTemplate(id, templateId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/requests/${request.number}`);
+  return { ok: true, message: "Task added." };
+}

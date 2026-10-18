@@ -55,6 +55,15 @@ export function nextRunAfter(t: Timing, after: Date): Date | null {
   return null;
 }
 
+/** Every run between two times (for the calendar). Pure. */
+export function runsBetween(t: Timing, from: Date, to: Date): Date[] {
+  if (t.recurrence === "NONE") return t.startsAt >= from && t.startsAt < to ? [t.startsAt] : [];
+  const def: WindowDef = { id: "m", name: "m", kind: "FREEZE", durationMinutes: 1, changeTypeIds: [], isActive: true, ...t };
+  return occurrences(def, from, to)
+    .map((o) => o.start)
+    .filter((d) => d >= from && d < to);
+}
+
 async function audit(tx: Prisma.TransactionClient | typeof db, id: string, actorId: string | null, action: string, detail?: string) {
   await tx.auditLog.create({ data: { actorId, actorType: actorId ? "user" : "system", action, entityType: "MaintenanceSchedule", entityId: id, changes: detail ? { detail } : undefined } });
 }
@@ -126,4 +135,19 @@ export async function runDueMaintenance(now = new Date(), batch = 20) {
     }
   }
   return { due: due.length, raised };
+}
+
+/**
+ * Raises one record now, outside the schedule; the next scheduled run is unchanged. Claimed on
+ * lastRunAt like a scheduled run, so a double click raises one record.
+ */
+export async function generateNow(id: string, actorId: string, now = new Date()) {
+  const s = await db.maintenanceSchedule.findUnique({ where: { id }, include: { template: true, requester: { select: { name: true } } } });
+  if (!s) throw new MaintenanceError("That schedule no longer exists.");
+  if (s.lastRunAt && now.getTime() - s.lastRunAt.getTime() < 10_000) throw new MaintenanceError("This schedule raised a record a moment ago.");
+  const claim = await db.maintenanceSchedule.updateMany({ where: { id, lastRunAt: s.lastRunAt }, data: { lastRunAt: now, runCount: { increment: 1 } } });
+  if (claim.count !== 1) throw new MaintenanceError("This schedule raised a record a moment ago.");
+  const what = await raise(s);
+  await audit(db, s.id, actorId, "maintenance.generated", `Raised ${what}`);
+  return what;
 }

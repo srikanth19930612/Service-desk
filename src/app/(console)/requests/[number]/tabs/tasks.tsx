@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import type { RequestOptions } from "@/lib/requests/options";
 import { formatDateTime } from "@/lib/time";
 import { removeTask, setTaskStatus, taskAction } from "../actions";
+import { taskFromTemplateAction } from "../tool-actions";
 
 const STATUS: Record<string, { label: string; color: string }> = {
   OPEN: { label: "Open", color: "#2563eb" },
@@ -20,12 +21,25 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
     include: { owner: { select: { name: true } }, taskType: { select: { name: true } } },
   });
   const done = tasks.filter((t) => t.status === "COMPLETED" || t.status === "CANCELED").length;
+  const templates = canEdit
+    ? await db.taskTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } })
+    : [];
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-500">
-        {done} of {tasks.length} tasks finished.
-      </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <p className="text-sm text-slate-500">
+          {done} of {tasks.length} tasks finished.
+        </p>
+        {templates.length ? (
+          <ActionForm action={taskFromTemplateAction.bind(null, requestId)} submitLabel="Add from template" className="flex flex-wrap items-end gap-2">
+            <Field label="Task template" name="taskTemplateId" id="task-template">
+              <Select id="task-template" name="taskTemplateId" placeholder="— Choose —" options={templates.map((t) => ({ value: t.id, label: t.name }))} />
+              <FieldError name="taskTemplateId" />
+            </Field>
+          </ActionForm>
+        ) : null}
+      </div>
       <Table head={["Task", "Owner", "Due", "Status", ""]} empty="No tasks.">
         {tasks.map((t) => (
           <tr key={t.id}>

@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import type { FormState } from "@/lib/form";
 import { ReportConfigSchema } from "@/lib/reports/config";
 import { DATASETS } from "@/lib/reports/datasets";
+import { createFolder, deleteFolder, FolderError, moveReport } from "@/lib/reports/folders";
 
 const NameSchema = z.string().trim().min(1, { error: "Give the report a name." }).max(120);
 
@@ -49,4 +50,41 @@ export async function deleteReport(id: string): Promise<FormState> {
   await audit({ actorId: user.id, action: "delete", entityType: "Report", entityId: id });
   revalidatePath("/reports");
   redirect("/reports");
+}
+
+export async function createFolderAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "reports", "create")) return { error: "You cannot save reports." };
+  try {
+    await createFolder(user.id, String(formData.get("name") ?? ""));
+  } catch (err) {
+    if (err instanceof FolderError) return { fieldErrors: { name: [err.message] } };
+    throw err;
+  }
+  revalidatePath("/reports");
+  return { ok: true, message: "Folder added." };
+}
+
+export async function deleteFolderAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  try {
+    await deleteFolder(user.id, id);
+  } catch (err) {
+    if (err instanceof FolderError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/reports");
+  return { ok: true, message: "Folder deleted; its reports are unfiled." };
+}
+
+export async function moveReportAction(reportId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  try {
+    await moveReport(user.id, reportId, String(formData.get("folderId") ?? "") || null);
+  } catch (err) {
+    if (err instanceof FolderError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/reports");
+  return { ok: true, message: "Moved." };
 }

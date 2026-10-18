@@ -39,6 +39,8 @@ export type ListParams = {
   kind: string;
   sort: SortKey;
   page: number;
+  /** List rows, or a board with a column per status. */
+  layout: "list" | "board";
 };
 
 export function parseListParams(sp: Record<string, string | string[] | undefined>): ListParams {
@@ -55,6 +57,7 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     kind: s("kind"),
     sort,
     page: Math.max(1, Number(s("page")) || 1),
+    layout: s("layout") === "board" ? "board" : "list",
   };
 }
 

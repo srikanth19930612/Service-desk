@@ -23,6 +23,12 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
         description="Standalone team activities, and tasks on requests, problems, changes, releases and projects you can see, soonest due first."
         actions={
           <div className="flex flex-wrap gap-2">
+            <ButtonLink href="/scheduler" variant="secondary">
+              Scheduler
+            </ButtonLink>
+            <ButtonLink href="/timesheets" variant="secondary">
+              My timesheet
+            </ButtonLink>
             <ButtonLink href="/reminders" variant="secondary">
               My reminders
             </ButtonLink>

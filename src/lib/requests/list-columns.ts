@@ -41,6 +41,7 @@ export function listQuery(p: ListParams, patch: Partial<ListParams> = {}, cols: 
   if (m.kind) out.set("kind", m.kind);
   if (m.sort !== "newest") out.set("sort", m.sort);
   if (m.page > 1) out.set("page", String(m.page));
+  if (m.layout === "board") out.set("layout", "board");
   if (!sameAsDefault(cols)) for (const c of cols) out.append("col", c);
   const s = out.toString();
   return s ? `?${s}` : "";

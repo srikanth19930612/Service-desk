@@ -128,6 +128,7 @@ enum UserType {
 }
 
 model User {
+  reportFolders     ReportFolder[]
   reminders         Reminder[]
   activitiesOwned   Activity[]           @relation("ActivityOwner")
   activitiesCreated Activity[]           @relation("ActivityCreator")
@@ -1386,6 +1387,7 @@ model TimeEntry {
   @@index([changeId])
   @@index([releaseId])
   @@index([projectId])
+  @@index([technicianId, loggedAt])
 }
 
 // ---------------------------------------------------------------------------
@@ -2213,12 +2215,15 @@ model Report {
   ownerId     String
   owner       User             @relation("ReportOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   isShared    Boolean          @default(false)
+  folderId    String?
+  folder      ReportFolder?    @relation(fields: [folderId], references: [id], onDelete: SetNull)
   schedules   ReportSchedule[]
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
   @@index([ownerId])
   @@index([isShared])
+  @@index([folderId])
 }
 
 enum ReportFrequency {
@@ -2998,4 +3003,20 @@ model ContractTemplate {
   sortOrder      Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Phase 13: report folders
+// ---------------------------------------------------------------------------
+
+/// A person's folder for their own saved reports. Shared reports from others are not filed here.
+model ReportFolder {
+  id        String   @id @default(cuid())
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name      String
+  reports   Report[]
+  createdAt DateTime @default(now())
+
+  @@unique([ownerId, name])
 }

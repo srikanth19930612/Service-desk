@@ -259,7 +259,7 @@ Built and tested (unit, integration and browser tests):
   group, so narrower grants mean "own" (owner, requester or member); purchases with SITE use
   the delivery site.
 Purchase order forms hold up to 8 lines at a time (edit the order again to replace them).
-Not built in Stage 6: timesheets, purchase order approval chains, maintenance for tasks (only requests and
+Not built in Stage 6: purchase order approval chains, maintenance for tasks (only requests and
 changes), report drill-down beyond opening the listed records, SQL / query reports.
 
 ## Phase 7 — Remaining feature gaps (built; see status below)
@@ -480,11 +480,39 @@ Still pending against the reference after Phase 11: see the Phase 12 section.
   (`admin.assets`); the fields for problems, changes, releases and assets under the
   helpdesk settings (`admin.helpdesk`), next to the request fields.
 
-Still pending against the reference after Phase 12: editable dashboards, scheduler and
-technician availability chart, Kanban and template views, row colours, share, project
-resource management and timesheets, report folders and drill-down, dynamic asset groups,
-per-type CI fields, other depreciation methods, physical audits, purchase approval chains,
-dark mode and themes.
+Still pending against the reference after Phase 12: see the Phase 13 section.
+
+## Phase 13 — Board, scheduler, timesheets, report folders (built)
+- Requests board: the list as a column per status, with the list's own scope, filters
+  and sort (up to 25 cards a column, with a link to the rest; completed statuses only
+  when they have requests). A card moves through the list's bulk status action, so
+  closure rules, history and SLA pauses apply as in the list. Saved views keep the
+  board. List rows and cards carry a stripe in the priority's colour (with the priority
+  in words as well).
+- Scheduler: "My week" (requests due, changes starting that the person owns or carries
+  out, tasks and activities due, reminders, leave) and "Team availability" (leave, site
+  holidays and per-day counts for each technician, up to 100, by group). Days are in the
+  desk's time zone; counts only include records the viewer can see; leave reasons are
+  shown to the person and to leave administrators (`admin.automation`) only.
+- Timesheets: a week of time per record and day, from request worklogs (by start time)
+  and time entries on problems, changes, releases and projects (by logged time); running
+  timers are left out. Everyone sees their own; seeing another technician's needs "all"
+  access to reports, and records the viewer cannot open are added up in one untitled
+  row. CSV export with the same rules.
+- Report folders for a person's own saved reports (move, delete leaves reports unfiled);
+  reports shared by others are listed under "Shared with me". Drill-down from a report to
+  its records beyond opening the listed records is still not built.
+- Scheduler and timesheet are linked from Home and Activities rather than the top bar.
+- Known upstream notice: the database driver warns about overlapping queries inside a
+  transaction. It comes from Prisma's PostgreSQL adapter, not our code; it needs a Prisma
+  update (pg 9 would make it an error), which is left for a deliberate upgrade.
+
+Still pending against the reference after Phase 13: editable dashboards, Kanban for other
+modules and template views, share, project resource management, report drill-down,
+dynamic asset groups, per-type CI fields, other depreciation methods, physical audits,
+purchase approval chains, dark mode and themes; and the reference screens not yet read in
+detail (template form designer, life-cycle editor, SLA escalations, report builder, asset
+and CMDB screens, workflow designer).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

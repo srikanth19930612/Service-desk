@@ -18,5 +18,7 @@ describe("request list columns and view queries", () => {
   it("normalises a saved view through the list parser", () => {
     expect(normaliseViewQuery("?view=nonsense&q=printer&page=4&evil=1&col=site&col=x")).toEqual({ params: "q=printer", columns: ["site"] });
     expect(normaliseViewQuery("view=overdue&sort=oldest")).toEqual({ params: "view=overdue&sort=oldest", columns: [] });
+    // A saved board opens as a board.
+    expect(normaliseViewQuery("view=mine&layout=board&page=3")).toEqual({ params: "view=mine&layout=board", columns: [] });
   });
 });

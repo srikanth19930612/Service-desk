@@ -130,7 +130,12 @@ export function RequestTable({
             ) : (
               rows.map((r) => (
                 <tr key={r.id} className={selected.has(r.id) ? "bg-indigo-50/50" : "hover:bg-slate-50"}>
-                  <td className="px-3 py-2">
+                  {/* A stripe in the priority's colour; the title says it in words. */}
+                  <td
+                    className="px-3 py-2"
+                    style={r.priority?.color ? { boxShadow: `inset 3px 0 0 ${r.priority.color}` } : undefined}
+                    title={r.priority ? `Priority: ${r.priority.name}` : undefined}
+                  >
                     <input type="checkbox" aria-label={`Select ${r.ref}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-slate-500">{r.ref}</td>

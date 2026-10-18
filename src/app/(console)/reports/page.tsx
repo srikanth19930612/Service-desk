@@ -1,20 +1,28 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ButtonLink, Card, PageHeader } from "@/components/ui";
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { ButtonLink, Card, Input, PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { availableDatasets, DATASETS } from "@/lib/reports/datasets";
 import { LIBRARY } from "@/lib/reports/library";
+import { createFolderAction, deleteFolderAction, moveReportAction } from "./actions";
 
 export default async function ReportsPage() {
   const user = await requireUser();
   if (!can(user, "reports", "view")) redirect("/forbidden");
   const allowed = new Set(availableDatasets(user).map((d) => d.key));
-  const saved = await db.report.findMany({
-    where: { OR: [{ ownerId: user.id }, { isShared: true }] },
-    orderBy: { name: "asc" },
-    include: { owner: { select: { name: true } }, _count: { select: { schedules: true } } },
-  });
+  const [saved, folders] = await Promise.all([
+    db.report.findMany({
+      where: { OR: [{ ownerId: user.id }, { isShared: true }] },
+      orderBy: { name: "asc" },
+      include: { owner: { select: { name: true } }, _count: { select: { schedules: true } } },
+    }),
+    db.reportFolder.findMany({ where: { ownerId: user.id }, orderBy: { name: "asc" } }),
+  ]);
+  // Folders are the owner's own; shared reports from others are listed apart.
+  const mine = saved.filter((r) => r.ownerId === user.id);
+  const shared = saved.filter((r) => r.ownerId !== user.id);
   const library = LIBRARY.filter((l) => allowed.has(l.config.dataset));
   const byDataset = [...new Set(library.map((l) => l.config.dataset))];
 
@@ -25,28 +33,42 @@ export default async function ReportsPage() {
         description="Ready-made reports and your own. Every report only counts what you are allowed to see."
         actions={can(user, "reports", "create") ? <ButtonLink href="/reports/new">New report</ButtonLink> : null}
       />
-      <section>
-        <h2 className="mb-2 font-semibold">Saved reports</h2>
-        {saved.length ? (
-          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
-            {saved.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 text-sm">
-                <Link href={`/reports/${r.id}`} className="font-medium text-indigo-700 hover:underline">
-                  {r.name}
-                </Link>
-                <span className="text-xs text-slate-500">
-                  {DATASETS[(r.config as { dataset: string }).dataset]?.label ?? "Unknown data"}
-                  {r.ownerId === user.id ? " · yours" : ` · by ${r.owner.name}`}
-                  {r.isShared ? " · shared" : ""}
-                  {r._count.schedules ? " · emailed on a schedule" : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-slate-500">No saved reports yet. Open one below or build your own, then save it.</p>
-        )}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h2 className="font-semibold">My reports</h2>
+          {can(user, "reports", "create") ? (
+            <ActionForm action={createFolderAction} submitLabel="Add folder" className="flex flex-wrap items-end gap-2">
+              <label className="text-sm">
+                <span className="mb-1 block text-slate-600">New folder</span>
+                <Input name="name" maxLength={80} aria-label="New folder name" />
+              </label>
+              <FieldError name="name" />
+            </ActionForm>
+          ) : null}
+        </div>
+        {mine.length === 0 && folders.length === 0 ? <p className="text-sm text-slate-500">No saved reports yet. Open one below or build your own, then save it.</p> : null}
+        {folders.map((f) => (
+          <div key={f.id}>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-700">{f.name}</h3>
+              <ConfirmButton action={deleteFolderAction.bind(null, f.id)} label="Delete folder" variant="ghost" confirm={`Delete the folder "${f.name}"? Its reports stay, unfiled.`} />
+            </div>
+            <ReportList rows={mine.filter((r) => r.folderId === f.id)} folders={folders} empty="No reports in this folder." />
+          </div>
+        ))}
+        {mine.some((r) => !r.folderId) || folders.length === 0 ? (
+          <div>
+            {folders.length ? <h3 className="mb-1 text-sm font-semibold text-slate-700">Not in a folder</h3> : null}
+            <ReportList rows={mine.filter((r) => !r.folderId)} folders={folders} empty="" />
+          </div>
+        ) : null}
       </section>
+      {shared.length ? (
+        <section>
+          <h2 className="mb-2 font-semibold">Shared with me</h2>
+          <ReportList rows={shared} folders={[]} empty="" showOwner />
+        </section>
+      ) : null}
       <section className="space-y-4">
         <h2 className="font-semibold">Report library</h2>
         <div className="grid gap-4 md:grid-cols-2">
@@ -70,5 +92,52 @@ export default async function ReportsPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+type SavedRow = {
+  id: string;
+  name: string;
+  ownerId: string;
+  isShared: boolean;
+  folderId: string | null;
+  config: unknown;
+  owner: { name: string };
+  _count: { schedules: number };
+};
+
+function ReportList({ rows, folders, empty, showOwner = false }: { rows: SavedRow[]; folders: { id: string; name: string }[]; empty: string; showOwner?: boolean }) {
+  if (!rows.length) return empty ? <p className="text-sm text-slate-500">{empty}</p> : null;
+  return (
+    <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+      {rows.map((r) => (
+        <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+          <div className="min-w-0">
+            <Link href={`/reports/${r.id}`} className="font-medium text-indigo-700 hover:underline">
+              {r.name}
+            </Link>
+            <div className="text-xs text-slate-500">
+              {DATASETS[(r.config as { dataset: string }).dataset]?.label ?? "Unknown data"}
+              {showOwner ? ` · by ${r.owner.name}` : ""}
+              {r.isShared ? " · shared" : ""}
+              {r._count.schedules ? " · emailed on a schedule" : ""}
+            </div>
+          </div>
+          {folders.length ? (
+            <ActionForm action={moveReportAction.bind(null, r.id)} hideSubmit className="flex items-center gap-1">
+              <select name="folderId" defaultValue={r.folderId ?? ""} aria-label={`Folder for ${r.name}`} className="rounded border border-slate-300 bg-white px-1 py-0.5 text-xs">
+                <option value="">Not in a folder</option>
+                {folders.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+              <button className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-50">Move</button>
+            </ActionForm>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }

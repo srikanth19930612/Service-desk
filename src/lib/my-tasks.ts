@@ -23,6 +23,7 @@ export type TaskRow = {
   /** Open and past its due time. */
   overdue: boolean;
   owner: string | null;
+  ownerId: string | null;
   module: string;
   ref: string;
   parentTitle: string;
@@ -98,7 +99,7 @@ export async function listTasks(user: CurrentUser, filter: TaskFilter, limit = 2
 
 const none = async (): Promise<TaskRow[]> => [];
 
-function base(t: { id: string; title: string; status: TaskStatus; dueAt: Date | null; owner: { name: string } | null }) {
+function base(t: { id: string; title: string; status: TaskStatus; dueAt: Date | null; ownerId: string | null; owner: { name: string } | null }) {
   const overdue = Boolean(t.dueAt && t.dueAt.getTime() < Date.now() && OPEN_TASK.includes(t.status));
-  return { id: t.id, title: t.title, status: t.status, dueAt: t.dueAt, overdue, owner: t.owner?.name ?? null };
+  return { id: t.id, title: t.title, status: t.status, dueAt: t.dueAt, overdue, owner: t.owner?.name ?? null, ownerId: t.ownerId };
 }

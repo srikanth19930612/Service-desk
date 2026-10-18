@@ -161,6 +161,14 @@ export default async function HomePage() {
             <Link href="/activities" className="text-indigo-700 hover:underline">
               My open tasks and activities
             </Link>
+            {" · "}
+            <Link href="/scheduler" className="text-indigo-700 hover:underline">
+              Scheduler
+            </Link>
+            {" · "}
+            <Link href="/timesheets" className="text-indigo-700 hover:underline">
+              My timesheet
+            </Link>
           </div>
         </Card>
       </div>

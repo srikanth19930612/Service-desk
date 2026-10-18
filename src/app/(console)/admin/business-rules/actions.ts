@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, formToObject, type FormState } from "@/lib/form";
 import { CriteriaSchema } from "@/lib/requests/criteria";
+import { unknownCustomFieldError } from "@/lib/requests/criteria-fields";
 import { RuleActionsSchema } from "@/lib/requests/rules";
 
 const RuleSchema = z
@@ -60,6 +61,8 @@ export async function saveRule(id: string | null, _: FormState, formData: FormDa
     if (fe.actions && !fe.actions[0]?.startsWith("Add")) fe.actions = ["Every action needs a value, a recipient, a subject and a message."];
     return { fieldErrors: fe };
   }
+  const unknownBr = await unknownCustomFieldError(parsed.data.criteria);
+  if (unknownBr) return { fieldErrors: { criteria: [unknownBr] } };
   try {
     const rule = id
       ? await db.businessRule.update({ where: { id }, data: parsed.data })

@@ -1,32 +1,59 @@
 "use client";
 
 import { useState } from "react";
-import { CRITERIA_FIELDS, OPERATORS, REF_OPERATORS, TEXT_OPERATORS, type Condition, type Criteria, type CriteriaField, type Operator } from "@/lib/requests/criteria";
+import {
+  CRITERIA_FIELDS,
+  isCustomField,
+  OPERATORS,
+  REF_OPERATORS,
+  TEXT_OPERATORS,
+  type Condition,
+  type Criteria,
+  type CriteriaField,
+  type CustomCriteriaField,
+  type Operator,
+} from "@/lib/requests/criteria";
 
 type Option = { value: string; label: string };
 export type CriteriaOptions = Record<string, Option[]>;
+/** An additional request field conditions can test. `choices` are its options (pick lists, check boxes). */
+export type CriteriaCustomField = { key: string; label: string; choices?: Option[] };
+
+type Field = CriteriaField | CustomCriteriaField;
 
 const EDITABLE_FIELDS = (Object.keys(CRITERIA_FIELDS) as CriteriaField[]).filter((f) => {
   const meta = CRITERIA_FIELDS[f];
   return !("source" in meta && meta.source === "user");
 });
 
-const fieldMeta = (f: CriteriaField) => CRITERIA_FIELDS[f] as { label: string; type: string; source?: string; options?: readonly string[] };
-const operatorsFor = (f: CriteriaField): Operator[] => (fieldMeta(f).type === "text" ? TEXT_OPERATORS : REF_OPERATORS);
+const ALL_OPERATORS = Object.keys(OPERATORS) as Operator[];
 
 /** Edits a criteria object and posts it as JSON in a hidden input named `name`. */
-export function CriteriaEditor({ name, initial, options }: { name: string; initial: Criteria; options: CriteriaOptions }) {
+export function CriteriaEditor({
+  name,
+  initial,
+  options,
+  customFields = [],
+}: {
+  name: string;
+  initial: Criteria;
+  options: CriteriaOptions;
+  customFields?: CriteriaCustomField[];
+}) {
   const [match, setMatch] = useState<Criteria["match"]>(initial.match);
   const [conditions, setConditions] = useState<Condition[]>(initial.conditions);
 
-  const update = (i: number, patch: Partial<Condition>) =>
-    setConditions((cs) => cs.map((c, j) => (j === i ? ({ ...c, ...patch } as Condition) : c)));
-
-  const valueOptions = (f: CriteriaField): Option[] => {
-    const meta = fieldMeta(f);
+  const custom = (f: Field) => (isCustomField(f) ? customFields.find((c) => `cf.${c.key}` === f) : undefined);
+  // Free text unless the field has a fixed list of values.
+  const isText = (f: Field) => (isCustomField(f) ? !custom(f)?.choices : (CRITERIA_FIELDS[f] as { type: string }).type === "text");
+  const operatorsFor = (f: Field): Operator[] => (isCustomField(f) ? (custom(f)?.choices ? REF_OPERATORS : ALL_OPERATORS) : isText(f) ? TEXT_OPERATORS : REF_OPERATORS);
+  const valueOptions = (f: Field): Option[] => {
+    if (isCustomField(f)) return custom(f)?.choices ?? [];
+    const meta = CRITERIA_FIELDS[f] as { type: string; source?: string; options?: readonly string[] };
     if (meta.type === "enum") return (meta.options ?? []).map((o) => ({ value: o, label: o === "INCIDENT" ? "Incident" : "Service request" }));
     return meta.source ? (options[meta.source] ?? []) : [];
   };
+  const update = (i: number, patch: Partial<Condition>) => setConditions((cs) => cs.map((c, j) => (j === i ? ({ ...c, ...patch } as Condition) : c)));
 
   return (
     <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
@@ -40,25 +67,35 @@ export function CriteriaEditor({ name, initial, options }: { name: string; initi
         <span>of these conditions{conditions.length === 0 ? " (none: applies to every request)" : ""}</span>
       </div>
       {conditions.map((c, i) => {
-        const meta = fieldMeta(c.field);
         const needsValue = c.operator !== "isEmpty" && c.operator !== "isNotEmpty";
         const values = Array.isArray(c.value) ? c.value : c.value ? [c.value] : [];
+        const unknown = isCustomField(c.field) && !custom(c.field);
         return (
           <div key={i} className="flex flex-wrap items-start gap-2 text-sm">
             <select
               value={c.field}
               aria-label="Field"
               onChange={(e) => {
-                const field = e.target.value as CriteriaField;
-                update(i, { field, operator: operatorsFor(field)[0], value: fieldMeta(field).type === "text" ? "" : [] });
+                const field = e.target.value as Field;
+                update(i, { field, operator: operatorsFor(field)[0], value: isText(field) ? "" : [] });
               }}
               className="rounded border border-slate-300 px-2 py-1"
             >
               {EDITABLE_FIELDS.map((f) => (
                 <option key={f} value={f}>
-                  {fieldMeta(f).label}
+                  {CRITERIA_FIELDS[f].label}
                 </option>
               ))}
+              {customFields.length ? (
+                <optgroup label="Additional fields">
+                  {customFields.map((f) => (
+                    <option key={f.key} value={`cf.${f.key}`}>
+                      {f.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              {unknown ? <option value={c.field}>{c.field} (no longer exists)</option> : null}
             </select>
             <select value={c.operator} aria-label="Operator" onChange={(e) => update(i, { operator: e.target.value as Operator })} className="rounded border border-slate-300 px-2 py-1">
               {operatorsFor(c.field).map((o) => (
@@ -68,7 +105,7 @@ export function CriteriaEditor({ name, initial, options }: { name: string; initi
               ))}
             </select>
             {needsValue ? (
-              meta.type === "text" ? (
+              isText(c.field) ? (
                 <input
                   value={typeof c.value === "string" ? c.value : ""}
                   onChange={(e) => update(i, { value: e.target.value })}
@@ -104,9 +141,7 @@ export function CriteriaEditor({ name, initial, options }: { name: string; initi
       >
         + Add condition
       </button>
-      {conditions.some((c) => fieldMeta(c.field).type !== "text") ? (
-        <p className="text-xs text-slate-500">Hold Ctrl (or Cmd) to pick several values; any of them matches.</p>
-      ) : null}
+      {conditions.some((c) => !isText(c.field)) ? <p className="text-xs text-slate-500">Hold Ctrl (or Cmd) to pick several values; any of them matches.</p> : null}
     </div>
   );
 }

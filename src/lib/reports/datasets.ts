@@ -13,6 +13,7 @@ import { problemWhereFor } from "@/lib/problems/scope";
 import { PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
+import { formatCustomValue, parseOptions, parseValues } from "@/lib/requests/custom-fields";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
 import type { SettingValue } from "@/lib/settings";
@@ -474,4 +475,61 @@ export const DATASETS: Record<string, Dataset> = Object.fromEntries([requests, p
 
 export function availableDatasets(user: CurrentUser) {
   return Object.values(DATASETS).filter((d) => d.scope(user) !== null);
+}
+
+// Additional request fields -------------------------------------------------------------
+
+/**
+ * A dataset with the active additional fields added (requests only): every field as a column,
+ * all but multi-line text as a grouping, and pick lists and check boxes as filters. Groupings
+ * read the stored value from each row, so they use the row-capped path with its partial note.
+ */
+export async function withCustomFields(ds: Dataset): Promise<Dataset> {
+  if (ds.key !== "requests") return ds;
+  const defs = await db.customField.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] });
+  if (defs.length === 0) return ds;
+  const valueOf = (r: Row, key: string) => parseValues(r.customFields)[key];
+  const groups: GroupDef[] = [];
+  const columns: ColumnDef[] = [];
+  const filters: FilterDef[] = [];
+  for (const d of defs) {
+    const key = `cf.${d.key}`;
+    const opts = parseOptions(d.options);
+    columns.push({ key, label: d.label, select: { customFields: true }, read: (r) => formatCustomValue(d, valueOf(r, d.key)) || null });
+    if (d.type !== "TEXTAREA") {
+      groups.push({
+        key,
+        label: d.label,
+        select: { customFields: true },
+        // A multi-select value groups by its whole combination, in a stable order.
+        read: (r) => {
+          const v = valueOf(r, d.key);
+          if (v === undefined || v === "" || v === false) return null;
+          return Array.isArray(v) ? [...v].sort().join(",") || null : String(v);
+        },
+        labels: (keys) => new Map(keys.map((k) => [k, d.type === "CHECKBOX" ? (k === "true" ? "Ticked" : k) : formatCustomValue(d, d.type === "MULTI_SELECT" ? k.split(",") : k)])),
+        empty: `No ${d.label.toLowerCase()}`,
+      });
+    }
+    if (d.type === "SELECT" || d.type === "MULTI_SELECT") {
+      filters.push({
+        key,
+        label: d.label,
+        options: opts.map((o) => ({ value: o.key, label: o.label })),
+        // JSON path filters: equality for a pick list, containment for a multi-select.
+        where: (values) => ({
+          OR: values.map((v) => ({ customFields: d.type === "SELECT" ? { path: [d.key], equals: v } : { path: [d.key], array_contains: [v] } })),
+        }),
+      });
+    } else if (d.type === "CHECKBOX") {
+      filters.push({ key, label: d.label, options: [{ value: "true", label: "Ticked" }], where: () => ({ customFields: { path: [d.key], equals: true } }) });
+    }
+  }
+  return { ...ds, groups: [...ds.groups, ...groups], columns: [...ds.columns, ...columns], filters: [...ds.filters, ...filters] };
+}
+
+/** The dataset for a key, with additional fields where they apply; null when unknown. */
+export async function resolveDataset(key: string) {
+  const ds = DATASETS[key];
+  return ds ? withCustomFields(ds) : null;
 }

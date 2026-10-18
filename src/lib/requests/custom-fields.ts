@@ -177,3 +177,16 @@ export function diffCustomValues(defs: CustomFieldDef[], before: CustomValues, a
   }
   return changes;
 }
+
+/**
+ * Stored values as conditions see them: `cf.<key>` → text, a list for multi-select fields,
+ * "true" for a ticked box. Pure.
+ */
+export function customSubject(values: CustomValues, defs?: Pick<CustomFieldDef, "key" | "type">[]): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = {};
+  for (const [k, v] of Object.entries(values)) {
+    const type = defs?.find((d) => d.key === k)?.type;
+    out[`cf.${k}`] = Array.isArray(v) ? v.map(String) : typeof v === "boolean" ? (v ? "true" : "") : type === "CHECKBOX" && (v === "on" || v === "true") ? "true" : String(v);
+  }
+  return out;
+}

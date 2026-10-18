@@ -85,6 +85,6 @@ web, worker, Caddy for TLS), upgrades, email setup and `npm run mail:check`, bac
 ## Testing safety
 `npm run test:int` and `npm run test:e2e` create and delete records in whatever database
 `DATABASE_URL` points at. Run them only against a development database, never production.
-The integration tests also run the contract-reminder and preventive-maintenance jobs over the
-whole database, so any real data there would get reminder emails queued and due maintenance
-records raised.
+The integration tests also run the contract-reminder, asset/licence expiry-reminder and
+preventive-maintenance jobs over the whole database, so any real data there would get
+reminder emails queued and due maintenance records raised.

@@ -8,6 +8,7 @@ import { diffFields, recordHistory } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
 import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
 import { CHANGE_ROLES, CHANGE_STAGE_LABEL, earlierStages, nextStage } from "./stages";
+import { parseTemplateDefaults, parseTemplateTasks, templateWorkflowAllowed } from "./templates";
 import { checkSchedule, type Conflicts } from "./windows";
 
 type Tx = Prisma.TransactionClient;
@@ -214,11 +215,23 @@ export type WorkflowOptions = {
   canChooseWorkflow?: boolean;
 };
 
-export async function createChange(input: ChangeInput, actor: ChangeActor, options: { fromRequestId?: string } & WorkflowOptions = {}) {
-  const data = parse(ChangeSchema, input);
+export async function createChange(input: ChangeInput, actor: ChangeActor, options: { fromRequestId?: string; templateId?: string | null } & WorkflowOptions = {}) {
+  const template = options.templateId ? await db.changeTemplate.findUnique({ where: { id: options.templateId }, include: { workflow: true } }) : null;
+  if (options.templateId && !template?.isActive) throw new ChangeError("That change template is no longer available.");
+  // Template defaults fill whatever the form left empty.
+  const filled: Record<string, unknown> = { ...input };
+  if (template) {
+    for (const [k, v] of Object.entries(parseTemplateDefaults(template.defaults))) if (filled[k] === undefined || filled[k] === null || filled[k] === "") filled[k] = v;
+    if (!filled.changeTypeId && template.changeTypeId) filled.changeTypeId = template.changeTypeId;
+  }
+  const data = parse(ChangeSchema, filled as ChangeInput);
   checkDates(data);
+  // The template's workflow is used only while it still fits the template (pre-approved
+  // templates: no CAB; others: with CAB). It is checked here, not just when the template is
+  // saved, because the workflow itself can be edited later.
+  const templateWorkflow = template && templateWorkflowAllowed(template) ? template.workflowId : null;
   return db.$transaction(async (tx) => {
-    const workflowId = (options.canChooseWorkflow && data.workflowId) || (await defaultWorkflowId(tx, data.changeTypeId));
+    const workflowId = (options.canChooseWorkflow && data.workflowId) || templateWorkflow || (await defaultWorkflowId(tx, data.changeTypeId));
     const workflow = workflowId ? await tx.changeWorkflow.findUnique({ where: { id: workflowId } }) : null;
     if (!workflow?.isActive) throw new ChangeError("Choose a workflow.", { workflowId: ["Choose a workflow."] });
     const status = await statusFor(tx, `${workflow.stages[0]}.default`);
@@ -233,9 +246,28 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
         statusId: status.id,
         requesterId: data.requesterId ?? actor.id,
         createdById: actor.id,
+        templateId: template?.id ?? null,
       },
     });
-    await recordWork(tx, owner(change.id), actor, "change.created", conflicts?.freezes.length ? { detail: "Scheduled inside a freeze window." } : undefined);
+    const notes = [
+      ...(template ? [`From template "${template.name}"${template.preApproved && workflow.id === templateWorkflow ? " (pre-approved standard change)" : ""}.`] : []),
+      ...(conflicts?.freezes.length ? ["Scheduled inside a freeze window."] : []),
+    ];
+    await recordWork(tx, owner(change.id), actor, "change.created", notes.length ? { detail: notes.join(" ") } : undefined);
+    const tasks = template ? parseTemplateTasks(template.tasks) : [];
+    if (tasks.length) {
+      await tx.workTask.createMany({
+        data: tasks.map((t, i) => ({
+          changeId: change.id,
+          // A stage the change's workflow does not have would make the task impossible to finish.
+          stage: t.stage && workflow.stages.includes(t.stage) ? t.stage : null,
+          title: t.title,
+          description: t.description ?? null,
+          sortOrder: i,
+          createdById: actor.id,
+        })),
+      });
+    }
     if (options.fromRequestId) await attachRequest(tx, change, options.fromRequestId, "INITIATED", actor);
     await enteredStatus(tx, change.id, status, actor);
     return { change, conflicts };

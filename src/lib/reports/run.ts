@@ -7,7 +7,7 @@ import { getSetting } from "@/lib/settings";
 import { daysAgo, appTimeZone } from "@/lib/time";
 import { bucketize } from "./buckets";
 import { PERIODS, type ReportConfig } from "./config";
-import { DATASETS, type Dataset, type GroupDef, type Row, type RunContext } from "./datasets";
+import { resolveDataset, type Dataset, type GroupDef, type Row, type RunContext } from "./datasets";
 
 export const ROW_CAP = 50_000;
 export const TABLE_CAP = 2_000;
@@ -39,7 +39,7 @@ async function labelsFor(g: GroupDef, keys: string[]) {
 const keyOf = (v: unknown) => (v === null || v === undefined || v === "" ? EMPTY : String(v));
 
 export async function runReport(config: ReportConfig, user: CurrentUser): Promise<RunOutcome> {
-  const ds = DATASETS[config.dataset];
+  const ds = await resolveDataset(config.dataset);
   if (!ds) return { ok: false, error: "This report uses a data set that no longer exists." };
   const scope = ds.scope(user);
   if (!scope) return { ok: false, error: `You do not have access to ${ds.label.toLowerCase()}.` };

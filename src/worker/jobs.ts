@@ -2,6 +2,7 @@ import { purgeAttempts } from "@/lib/auth/throttle";
 import { db } from "@/lib/db";
 import { pollMailbox } from "@/lib/mail/inbound";
 import { processInboundEmails } from "@/lib/requests/inbound";
+import { sendExpiryReminders } from "@/lib/assets/reminders";
 import { sendContractReminders } from "@/lib/contracts/service";
 import { runDueMaintenance } from "@/lib/maintenance/service";
 import { runDueSchedules } from "@/lib/reports/schedules";
@@ -52,6 +53,11 @@ export const JOBS: ScheduledJob[] = [
     name: "contracts.reminders",
     cron: "0 3 * * *",
     run: () => sendContractReminders(),
+  },
+  {
+    name: "assets.expiry-reminders",
+    cron: "15 3 * * *",
+    run: () => sendExpiryReminders(),
   },
   {
     name: "maintenance.run",

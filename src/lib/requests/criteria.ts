@@ -45,15 +45,22 @@ export const REF_OPERATORS: Operator[] = ["is", "isNot", "isEmpty", "isNotEmpty"
 const fieldKeys = Object.keys(CRITERIA_FIELDS) as [CriteriaField, ...CriteriaField[]];
 const operatorKeys = Object.keys(OPERATORS) as [Operator, ...Operator[]];
 
+/** An additional request field, by its key: `cf.<key>`. */
+export type CustomCriteriaField = `cf.${string}`;
+export const CUSTOM_FIELD_PATTERN = /^cf\.[a-z][a-z0-9_]{0,39}$/;
+export const isCustomField = (f: string): f is CustomCriteriaField => CUSTOM_FIELD_PATTERN.test(f);
+
 export const ConditionSchema = z
   .object({
-    field: z.enum(fieldKeys),
+    field: z.union([z.enum(fieldKeys), z.string().regex(CUSTOM_FIELD_PATTERN).transform((f) => f as CustomCriteriaField)]),
     operator: z.enum(operatorKeys),
     /** "is"/"isNot" on ref fields accept several ids (any of). */
     value: z.union([z.string(), z.array(z.string())]).optional(),
   })
   .refine(
     (c) => {
+      // Additional fields hold text, numbers, dates or option keys: every operator applies.
+      if (isCustomField(c.field)) return true;
       const type = CRITERIA_FIELDS[c.field].type;
       const allowed = type === "text" ? TEXT_OPERATORS : REF_OPERATORS;
       return allowed.includes(c.operator);
@@ -72,14 +79,45 @@ export const CriteriaSchema = z.object({
 export type Condition = z.infer<typeof ConditionSchema>;
 export type Criteria = z.infer<typeof CriteriaSchema>;
 
-/** Flat view of a request that criteria are evaluated against. */
-export type CriteriaSubject = Partial<Record<CriteriaField, string | null | undefined>>;
+/**
+ * Flat view of a request that criteria are evaluated against. Additional fields appear as
+ * `cf.<key>`: text for single values, a list for multi-select fields, "true" for a ticked box.
+ */
+export type CriteriaSubject = Partial<Record<CriteriaField, string | null | undefined>> & Partial<Record<CustomCriteriaField, string | string[] | null | undefined>>;
+
+/** Additional field keys a criteria object names, e.g. to check they exist when it is saved. */
+export function customFieldsIn(criteria: Criteria | null | undefined): string[] {
+  return [...new Set((criteria?.conditions ?? []).map((c) => c.field).filter(isCustomField).map((f) => f.slice(3)))];
+}
 
 const norm = (v: string | null | undefined) => (v ?? "").trim().toLowerCase();
 
 export function evaluateCondition(c: Condition, subject: CriteriaSubject): boolean {
-  const actual = subject[c.field];
+  const actual = (subject as Record<string, string | string[] | null | undefined>)[c.field];
   const values = (Array.isArray(c.value) ? c.value : c.value !== undefined ? [c.value] : []).map(norm);
+  // A multi-select field holds a list: "is" means it holds one of the values, "is not" that it
+  // holds none of them, and the text operators look at each entry.
+  if (Array.isArray(actual)) {
+    const list = actual.map(norm).filter(Boolean);
+    switch (c.operator) {
+      case "isEmpty":
+        return list.length === 0;
+      case "isNotEmpty":
+        return list.length > 0;
+      case "is":
+        return list.some((a) => values.includes(a));
+      case "isNot":
+        return !list.some((a) => values.includes(a));
+      case "contains":
+        return list.some((a) => values.some((v) => a.includes(v)));
+      case "notContains":
+        return list.every((a) => values.every((v) => !a.includes(v)));
+      case "startsWith":
+        return list.some((a) => values.some((v) => a.startsWith(v)));
+      case "endsWith":
+        return list.some((a) => values.some((v) => a.endsWith(v)));
+    }
+  }
   const a = norm(actual);
   switch (c.operator) {
     case "isEmpty":

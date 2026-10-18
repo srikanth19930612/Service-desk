@@ -1420,6 +1420,7 @@ model ChangeWorkflow {
   isActive    Boolean      @default(true)
   changeTypes ChangeType[]
   changes     Change[]
+  templates   ChangeTemplate[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 }
@@ -1428,6 +1429,7 @@ model ChangeType {
   id          String          @id @default(cuid())
   maintenanceSchedules MaintenanceSchedule[]
   name        String          @unique
+  templates   ChangeTemplate[]
   description String?
   color       String?
   /// Emergency changes are never blocked by freeze windows.
@@ -1565,6 +1567,9 @@ model Change {
   cabId            String?
   cab              Cab?               @relation(fields: [cabId], references: [id], onDelete: SetNull)
   cabStatus        CabStatus          @default(NOT_REQUESTED)
+  /// The template the change was created from (fixed after creation).
+  templateId       String?
+  template         ChangeTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
 
   // Planning
   impactDetails    String?
@@ -1898,6 +1903,8 @@ model Asset {
   usefulLifeMonths  Int?
   salvageValue      Decimal?     @db.Decimal(12, 2)
   warrantyExpiry    DateTime?
+  /// The warranty end date a reminder was last sent for; a new date sends a new reminder.
+  warrantyRemindedFor DateTime?
   hostname          String?
   ipAddress         String?
   macAddress        String?
@@ -2004,6 +2011,8 @@ model SoftwareLicense {
   licenseKey   String?
   purchaseDate DateTime?
   expiresAt    DateTime?
+  /// The expiry date a reminder was last sent for.
+  remindedForExpiry DateTime?
   cost         Decimal?            @db.Decimal(12, 2)
   vendorId     String?
   vendor       Vendor?             @relation(fields: [vendorId], references: [id], onDelete: SetNull)
@@ -2615,4 +2624,31 @@ model AuthAttempt {
   createdAt DateTime @default(now())
 
   @@index([kind, ip, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 8: change templates (standard changes)
+// ---------------------------------------------------------------------------
+
+/// A starting point for a change: default values, tasks and the workflow. A pre-approved
+/// template is a standard change: its workflow has no CAB evaluation, and only changes created
+/// from it get that workflow without a change approver choosing it.
+model ChangeTemplate {
+  id           String          @id @default(cuid())
+  name         String          @unique
+  description  String?
+  changeTypeId String?
+  changeType   ChangeType?     @relation(fields: [changeTypeId], references: [id], onDelete: SetNull)
+  workflowId   String?
+  workflow     ChangeWorkflow? @relation(fields: [workflowId], references: [id], onDelete: SetNull)
+  preApproved  Boolean         @default(false)
+  /// Field key -> default value (ids or text), only keys the change form has.
+  defaults     Json            @default("{}")
+  /// [{ stage, title, description? }]
+  tasks        Json            @default("[]")
+  isActive     Boolean         @default(true)
+  sortOrder    Int             @default(0)
+  changes      Change[]
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
 }

@@ -67,7 +67,7 @@ async function guard(user: CurrentUser, id: string, action: string) {
   return where ? db.change.findFirst({ where, select: { id: true, number: true } }) : null;
 }
 
-export async function saveChange(id: string | null, fromRequestId: string | null, _: FormState, formData: FormData): Promise<FormState> {
+export async function saveChange(id: string | null, fromRequestId: string | null, templateId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const patch = readPatch(formData, FORM_KEYS);
   // Freeze and maintenance conflicts are shown on the change page itself.
@@ -91,6 +91,7 @@ export async function saveChange(id: string | null, fromRequestId: string | null
       number = (
         await createChange({ ...patch, title: String(patch.title ?? "") }, actorOf(user), {
           fromRequestId: fromRequestId ?? undefined,
+          templateId,
           canChooseWorkflow: can(user, "changes", "approve"),
         })
       ).change.number;

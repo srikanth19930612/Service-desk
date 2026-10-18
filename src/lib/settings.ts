@@ -61,6 +61,11 @@ export const SETTINGS = {
     allowOnBehalf: z.boolean().default(false),
     /** Show service costs in the catalog. */
     showCosts: z.boolean().default(false),
+    /**
+     * Requesters can read (not act on) requests raised in their own department. Internal notes
+     * and their files stay hidden. Off by default: it widens who sees what.
+     */
+    showDepartmentRequests: z.boolean().default(false),
     welcomeText: z.string().max(500).default("How can we help you today?"),
   }),
   solutions: z.object({
@@ -97,6 +102,10 @@ export const SETTINGS = {
     askAcknowledgement: z.boolean().default(true),
     /** Default loan length in days. */
     loanDays: z.number().int().min(1).max(365).default(14),
+    /** Email a reminder this many days before a warranty or licence ends (0 = no reminders). */
+    expiryReminderDays: z.number().int().min(0).max(365).default(30),
+    /** Who gets the reminders; empty means everyone who administers assets. */
+    expiryNotifyUserIds: z.preprocess((v) => (v === undefined || Array.isArray(v) ? v : [v]), z.array(z.string()).max(50).default([])),
   }),
   operations: z.object({
     contractPrefix: z.string().max(10).default("CT-"),

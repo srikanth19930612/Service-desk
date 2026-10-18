@@ -22,6 +22,11 @@ export default async function PortalSettingsPage() {
           <Checkbox name="showApprovals" label="Show approval progress to requesters" defaultChecked={portal.showApprovals} />
           <Checkbox name="allowOnBehalf" label="Requesters can raise requests for colleagues in their department" defaultChecked={portal.allowOnBehalf} />
           <Checkbox name="showCosts" label="Show service costs in the catalog" defaultChecked={portal.showCosts} />
+          <Checkbox
+            name="showDepartmentRequests"
+            label="Requesters can read requests raised in their department (they cannot reply, close or cancel them; internal notes stay hidden)"
+            defaultChecked={portal.showDepartmentRequests}
+          />
         </ActionForm>
       </Card>
       <Card className="p-5">

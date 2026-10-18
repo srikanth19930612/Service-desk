@@ -58,6 +58,7 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/lookups/change-closure-codes", label: "Change closure codes" },
       { href: "/admin/change-statuses", label: "Change stages and statuses" },
       { href: "/admin/change-workflows", label: "Change workflows" },
+      { href: "/admin/change-templates", label: "Change templates" },
       { href: "/admin/cabs", label: "Change advisory boards" },
       { href: "/admin/change-windows", label: "Freeze and maintenance windows" },
       { href: "/admin/release-statuses", label: "Release stages and statuses" },

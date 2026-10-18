@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, formToObject, type FormState } from "@/lib/form";
 import { CriteriaSchema } from "@/lib/requests/criteria";
+import { unknownCustomFieldError } from "@/lib/requests/criteria-fields";
 import { FormRuleActionsSchema } from "@/lib/requests/form-rules";
 
 const FormRuleSchema = z.object({
@@ -47,6 +48,8 @@ export async function saveFormRule(id: string | null, _: FormState, formData: Fo
     return { fieldErrors: fe };
   }
   const data = parsed.data;
+  const unknownFr = await unknownCustomFieldError(data.conditions);
+  if (unknownFr) return { fieldErrors: { conditions: [unknownFr] } };
   if (data.templateId) {
     const t = await db.requestTemplate.findUnique({ where: { id: data.templateId }, select: { kind: true } });
     if (!t) return { fieldErrors: { templateId: ["Choose a template from the list."] } };

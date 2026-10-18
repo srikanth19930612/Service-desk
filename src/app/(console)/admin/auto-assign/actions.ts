@@ -5,6 +5,7 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { formToObject, type FormState } from "@/lib/form";
+import { unknownCustomFieldError } from "@/lib/requests/criteria-fields";
 import { saveSetting, SETTINGS } from "@/lib/settings";
 
 export async function saveAutoAssign(_: FormState, formData: FormData): Promise<FormState> {
@@ -32,6 +33,8 @@ export async function saveAutoAssign(_: FormState, formData: FormData): Promise<
     if (fe.excludeCriteria) fe.excludeCriteria = ["Every condition needs a value."];
     return { fieldErrors: fe };
   }
+  const unknown = await unknownCustomFieldError(parsed.data.excludeCriteria);
+  if (unknown) return { fieldErrors: { excludeCriteria: [unknown] } };
   await saveSetting("autoAssign", parsed.data);
   await audit({ actorId: admin.id, action: "update", entityType: "Setting.autoAssign", changes: parsed.data });
   revalidatePath("/admin/auto-assign");

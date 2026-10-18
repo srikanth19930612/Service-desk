@@ -3,6 +3,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { isVisibleTo, parseVisibility } from "@/lib/requests/catalog";
+import { getSetting } from "@/lib/settings";
 
 export async function loadPortalProfile(userId: string) {
   const user = await db.user.findUniqueOrThrow({
@@ -23,9 +24,30 @@ export async function visibleTemplates(profile: PortalProfile) {
   return templates.filter((t) => isVisibleTo(parseVisibility(t.visibility), profile));
 }
 
-/** Requests shown to a requester in the portal: their own and ones they raised for a colleague. */
+/**
+ * A requester's own requests: raised by them or for them. Replying, closing and cancelling
+ * are limited to these.
+ */
 export function portalRequestWhere(userId: string): Prisma.RequestWhereInput {
   return { isDeleted: false, OR: [{ requesterId: userId }, { createdById: userId }] };
+}
+
+/**
+ * Requests a requester may read: their own, plus their department's when the portal setting
+ * allows it. The portal list, detail page and attachment downloads all use this, so they always
+ * agree.
+ */
+export async function portalVisibleWhere(userId: string): Promise<Prisma.RequestWhereInput> {
+  const [portal, user] = await Promise.all([getSetting("portal"), db.user.findUnique({ where: { id: userId }, select: { departmentId: true } })]);
+  if (!portal.showDepartmentRequests || !user?.departmentId) return portalRequestWhere(userId);
+  return { isDeleted: false, OR: [{ requesterId: userId }, { createdById: userId }, { departmentId: user.departmentId }] };
+}
+
+/** The department's requests that are not the requester's own (for the Department tab), or null when off. */
+export async function departmentOnlyWhere(userId: string): Promise<Prisma.RequestWhereInput | null> {
+  const [portal, user] = await Promise.all([getSetting("portal"), db.user.findUnique({ where: { id: userId }, select: { departmentId: true } })]);
+  if (!portal.showDepartmentRequests || !user?.departmentId) return null;
+  return { isDeleted: false, departmentId: user.departmentId, NOT: { OR: [{ requesterId: userId }, { createdById: userId }] } };
 }
 
 /** Conversation entries a requester may see (no internal notes). */

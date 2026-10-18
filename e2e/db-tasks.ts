@@ -64,6 +64,7 @@ async function cleanup() {
   await db.businessRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.announcement.deleteMany({ where: { title: { startsWith: "E2E " } } });
   await db.responseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.changeTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   // Failed sign-ins from earlier local runs would otherwise count towards the per-IP throttle.
   await db.authAttempt.deleteMany({ where: { ip: { in: ["unknown", "127.0.0.1", "::1"] } } });
   await db.formRule.deleteMany({ where: { name: { startsWith: "E2E " } } });

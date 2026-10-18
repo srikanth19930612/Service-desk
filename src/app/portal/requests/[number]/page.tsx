@@ -6,7 +6,7 @@ import { AnswerList } from "@/components/question-fields";
 import { Badge, Card, Field, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { portalRequestWhere, portalStatus, PUBLIC_COMMENTS } from "@/lib/portal";
+import { portalStatus, portalVisibleWhere, PUBLIC_COMMENTS } from "@/lib/portal";
 import { parseValues } from "@/lib/requests/custom-fields";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
@@ -19,7 +19,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   const created = (await searchParams).created === "1";
   if (!Number.isInteger(number)) notFound();
   const request = await db.request.findFirst({
-    where: { AND: [portalRequestWhere(user.id), { number }] },
+    where: { AND: [await portalVisibleWhere(user.id), { number }] },
     include: {
       status: true,
       technician: { select: { name: true } },
@@ -42,6 +42,9 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   ]);
   const ref = formatRef(request, settings);
   const completed = request.status.statusType === "COMPLETED";
+  // A department colleague's request is read-only: replying, closing and cancelling stay with
+  // the person it is for and whoever raised it (the server actions check the same).
+  const mine = request.requesterId === user.id || request.createdById === user.id;
 
   return (
     <div className="space-y-5">
@@ -65,9 +68,10 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
           {request.template ? ` · ${request.template.name}` : ""}
           {request.technician ? ` · handled by ${request.technician.name}` : ""}
         </p>
+        {!mine ? <p className="mt-1 text-xs text-slate-500">You can read this request because it was raised in your department.</p> : null}
       </div>
 
-      {request.status.systemKey === "resolved" && portal.allowClose ? (
+      {mine && request.status.systemKey === "resolved" && portal.allowClose ? (
         <Card className="border-green-200 bg-green-50 p-4">
           <p className="text-sm font-medium">We think this is fixed.</p>
           {request.resolution ? <p className="mt-1 text-sm whitespace-pre-wrap">{request.resolution}</p> : null}
@@ -111,7 +115,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         ) : null}
       </Card>
 
-      {portal.showApprovals && request.approvalStages.length ? (
+      {mine && portal.showApprovals && request.approvalStages.length ? (
         <Card className="p-4">
           <h2 className="mb-2 text-sm font-semibold">Approvals</h2>
           <ol className="space-y-1 text-sm">
@@ -150,7 +154,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
             </div>
           );
         })}
-        {request.status.systemKey !== "canceled" ? (
+        {mine && request.status.systemKey !== "canceled" ? (
           <Card className="p-4">
             <ActionForm action={portalReply.bind(null, request.id)} submitLabel="Send message" className="space-y-3">
               <Field label={completed ? "Reply (this reopens the request if it was closed recently)" : "Add a message"} name="body">
@@ -166,7 +170,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         ) : null}
       </section>
 
-      {!completed && portal.allowCancel ? (
+      {mine && !completed && portal.allowCancel ? (
         <details className="text-sm">
           <summary className="cursor-pointer text-slate-600">Cancel this request</summary>
           <ActionForm action={portalCloseOrCancel.bind(null, request.id, "cancel")} submitLabel="Cancel request" className="mt-2 max-w-lg space-y-2">

@@ -1,5 +1,6 @@
 import { ActionForm, FieldError } from "@/components/action-form";
 import { CriteriaEditor } from "@/components/criteria-editor";
+import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { Checkbox, Field, PageHeader, Select } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { loadRequestOptions } from "@/lib/requests/options";
@@ -55,7 +56,7 @@ export default async function AutoAssignPage() {
         </Field>
         <div>
           <h2 className="mb-2 text-sm font-medium">Do not auto-assign requests matching</h2>
-          <CriteriaEditor name="excludeCriteria" initial={s.excludeCriteria} options={options} />
+          <CriteriaEditor name="excludeCriteria" initial={s.excludeCriteria} options={options} customFields={await criteriaCustomFields()} />
           <FieldError name="excludeCriteria" />
         </div>
       </ActionForm>

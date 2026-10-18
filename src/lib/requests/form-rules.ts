@@ -77,7 +77,8 @@ export function evaluateFormRules(rules: FormRule[], values: FormValues, base: F
   while (passes < MAX_PASSES) {
     passes++;
     state = Object.fromEntries(Object.entries(base).map(([k, s]) => [k, { ...s }]));
-    const subject = Object.fromEntries(Object.entries(current).filter(([, v]) => !Array.isArray(v))) as CriteriaSubject;
+    // Lists (multi-select fields) are kept: conditions on them test each entry.
+    const subject = current as CriteriaSubject;
     let changed = false;
     for (const rule of rules) {
       if (!rule.conditions || !evaluateCriteria(rule.conditions, subject)) continue;

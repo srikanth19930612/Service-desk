@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, formToObject, type FormState } from "@/lib/form";
 import { CriteriaSchema } from "@/lib/requests/criteria";
+import { unknownCustomFieldError } from "@/lib/requests/criteria-fields";
 
 const num = (v: unknown) => (v === undefined || v === "" ? 0 : Number(v));
 const minutesFrom = (raw: Record<string, unknown>, prefix: string) =>
@@ -73,6 +74,8 @@ export async function saveSla(id: string | null, _: FormState, formData: FormDat
     if (fe.criteria) fe.criteria = ["Every condition needs a value."];
     return { fieldErrors: fe };
   }
+  const unknownSla = await unknownCustomFieldError(parsed.data.criteria);
+  if (unknownSla) return { fieldErrors: { criteria: [unknownSla] } };
 
   const escalations: z.infer<typeof EscalationSchema>[] = [];
   for (const [kind, level] of ESCALATION_SLOTS) {

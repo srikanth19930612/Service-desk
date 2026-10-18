@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CriteriaEditor } from "@/components/criteria-editor";
+import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { RuleActionsEditor } from "@/components/rule-actions-editor";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
@@ -77,7 +78,7 @@ export default async function RuleEdit({ params }: PageProps<"/admin/business-ru
 
         <div>
           <h2 className="mb-2 font-medium">When the request matches</h2>
-          <CriteriaEditor name="criteria" initial={parseCriteria(rule?.criteria) ?? { match: "all", conditions: [] }} options={options} />
+          <CriteriaEditor name="criteria" initial={parseCriteria(rule?.criteria) ?? { match: "all", conditions: [] }} options={options} customFields={await criteriaCustomFields()} />
           <FieldError name="criteria" />
         </div>
         <div>

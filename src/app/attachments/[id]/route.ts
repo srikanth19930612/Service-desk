@@ -1,5 +1,6 @@
 import { can, getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { portalVisibleWhere } from "@/lib/portal";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { isPortalVisible } from "@/lib/solutions/service";
 import { readStoredFile } from "@/lib/storage";
@@ -25,7 +26,9 @@ export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
   } else {
     const requestId = attachment.requestId ?? attachment.comment?.requestId;
     if (!requestId) return new Response("Not found", { status: 404 });
-    const where = oneRequestWhere(user, "view", requestId);
+    // Requesters get the same answer as the portal pages (own requests, plus their department's
+    // when that is switched on); technicians go by their request permissions.
+    const where = user.userType === "REQUESTER" ? { AND: [await portalVisibleWhere(user.id), { id: requestId }] } : oneRequestWhere(user, "view", requestId);
     if (!where || !(await db.request.findFirst({ where, select: { id: true } }))) return new Response("Not found", { status: 404 });
     // Requesters never see files attached to internal notes.
     if (user.userType === "REQUESTER" && attachment.comment?.kind === "NOTE" && !attachment.comment.isPublic) {

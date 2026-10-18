@@ -13,7 +13,7 @@ import type { CriteriaSubject } from "./criteria";
 import { isWithinBusinessHours } from "./business-hours";
 import { diffRequest, recordHistory } from "./history";
 import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest } from "./notify";
-import { applyCustomValues, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef } from "./custom-fields";
+import { applyCustomValues, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
 import { missingRequired, parseDefaults, parseFieldConfig, type FieldConfig } from "./form-fields";
 import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, toFormRule, type FormValues } from "./form-rules";
 import { formatRef } from "./ref";
@@ -106,7 +106,11 @@ async function applyFormRules(
   if (rules.length === 0) return { config, custom: customInput };
   const custom = { ...customInput };
   const values: FormValues = { ...(f as FormValues) };
-  for (const [k, v] of Object.entries(custom)) values[`cf.${k}`] = Array.isArray(v) ? v.map(String) : v == null ? null : String(v);
+  for (const [k, v] of Object.entries(custom)) {
+    const checkbox = defs.find((d) => d.key === k)?.type === "CHECKBOX";
+    // A ticked box posts "on"; conditions (and the browser) read it as "true".
+    values[`cf.${k}`] = Array.isArray(v) ? v.map(String) : checkbox ? (v === "on" || v === "true" || v === true ? "true" : "") : v == null ? null : String(v);
+  }
   const mandatory = new Set(defs.filter((d) => d.required).map((d) => `cf.${d.key}`));
   const out = evaluateFormRules(rules, values, baseState(config, ruleFields(rules), mandatory));
   for (const [k, v] of Object.entries(out.filled)) {
@@ -134,11 +138,12 @@ const SLA_FIELDS = ["priorityId", "categoryId", "subCategoryId", "itemId", "grou
 
 type Snapshot = Record<string, string | string[] | null | undefined>;
 
-function criteriaSubject(r: Snapshot, requesterEmail?: string | null): CriteriaSubject {
-  const out: CriteriaSubject = {};
-  for (const [k, v] of Object.entries(r)) if (!Array.isArray(v)) out[k as keyof CriteriaSubject] = v ?? null;
+/** What conditions see: the standard fields, the requester's email and additional fields as cf.<key>. */
+function criteriaSubject(r: Snapshot, requesterEmail?: string | null, custom: CustomValues = {}): CriteriaSubject {
+  const out: Record<string, string | string[] | null> = {};
+  for (const [k, v] of Object.entries(r)) if (!Array.isArray(v)) out[k] = v ?? null;
   out.requesterEmail = requesterEmail ?? null;
-  return out;
+  return { ...out, ...customSubject(custom) } as CriteriaSubject;
 }
 
 async function statusByKey(tx: Tx, key: string) {
@@ -311,21 +316,21 @@ export async function createRequest(
       if (computed && !(data.priorityId && settings.allowPriorityOverride)) f.priorityId = computed;
 
       // Business rules, then auto-assign.
-      const rules = await runRules(tx, "create", data.kind, (f.siteId as string) ?? null, criteriaSubject(f, requester.email), f, now);
+      const rules = await runRules(tx, "create", data.kind, (f.siteId as string) ?? null, criteriaSubject(f, requester.email, custom.values), f, now);
       Object.assign(f, rules.set);
       const auto = await pickTechnician(
         tx,
         assignSettings,
         "create",
         { kind: data.kind, groupId: (f.groupId as string) ?? null, technicianId: (f.technicianId as string) ?? null },
-        criteriaSubject(f, requester.email),
+        criteriaSubject(f, requester.email, custom.values),
         now,
       );
       if (auto) f.technicianId = auto;
 
       // SLA.
       const status = await tx.status.findUniqueOrThrow({ where: { id: String(f.statusId) } });
-      const sla = await matchSla(tx, data.kind, (f.siteId as string) ?? null, criteriaSubject(f, requester.email));
+      const sla = await matchSla(tx, data.kind, (f.siteId as string) ?? null, criteriaSubject(f, requester.email, custom.values));
       const cal = await loadCalendar((f.siteId as string) ?? null, tx);
       let slaState: SlaState | null = sla
         ? { ...computeDueDates(now, sla, cal), firstRespondedAt: null, slaPausedAt: null, slaRemainingMinutes: null, slaResponseRemainingMinutes: null }
@@ -485,12 +490,12 @@ export async function updateRequest(
     }
 
     // Business rules on edit.
-    const rules = await runRules(tx, "update", next.kind as "INCIDENT", (next.siteId as string) ?? null, criteriaSubject(next, before.requester.email), next, now);
+    const rules = await runRules(tx, "update", next.kind as "INCIDENT", (next.siteId as string) ?? null, criteriaSubject(next, before.requester.email, afterCustom), next, now);
     Object.assign(next, rules.set);
 
     // Auto-assign when the group changes and nobody is assigned.
     if (next.groupId !== before.groupId && !next.technicianId) {
-      const auto = await pickTechnician(tx, assignSettings, "update", { kind: next.kind as "INCIDENT", groupId: (next.groupId as string) ?? null, technicianId: null }, criteriaSubject(next, before.requester.email), now);
+      const auto = await pickTechnician(tx, assignSettings, "update", { kind: next.kind as "INCIDENT", groupId: (next.groupId as string) ?? null, technicianId: null }, criteriaSubject(next, before.requester.email, afterCustom), now);
       if (auto) next.technicianId = auto;
     }
 
@@ -532,8 +537,10 @@ export async function updateRequest(
       slaRemainingMinutes: before.slaRemainingMinutes,
       slaResponseRemainingMinutes: before.slaResponseRemainingMinutes,
     };
-    if (SLA_FIELDS.some((k) => k in changes || k in rules.set)) {
-      const matched = await matchSla(tx, next.kind as "INCIDENT", (next.siteId as string) ?? null, criteriaSubject(next, before.requester.email));
+    // Additional fields can decide which SLA applies too, so a change to them re-matches it.
+    const customChanged = JSON.stringify(beforeCustom) !== JSON.stringify(afterCustom);
+    if (customChanged || SLA_FIELDS.some((k) => k in changes || k in rules.set)) {
+      const matched = await matchSla(tx, next.kind as "INCIDENT", (next.siteId as string) ?? null, criteriaSubject(next, before.requester.email, afterCustom));
       if ((matched?.id ?? null) !== before.slaId) {
         sla = matched;
         const due = matched ? computeDueDates(before.createdAt, matched, cal) : { responseDueAt: null, resolutionDueAt: null };

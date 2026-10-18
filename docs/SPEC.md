@@ -87,8 +87,8 @@ Built and tested (unit, integration and browser tests):
   public one-time survey link emailed on resolve / close, results page (response rate,
   average score, answers and comments).
 - Portal settings: close, cancel, show approvals, raise on behalf of colleagues, show costs.
-Not built in Stage 2 (form rules and reply / resolution templates came in Phase 7, portal
-knowledge-base search in Stage 3): requester view of department requests.
+Not built in Stage 2: nothing outstanding (form rules and reply / resolution templates came
+in Phase 7, portal knowledge-base search in Stage 3, department requests in Phase 8).
 
 ## Stage 2 plan (original)
 - Requester portal: raise request from catalog, my requests, approvals, reply / close /
@@ -164,9 +164,10 @@ Built and tested (unit, integration and browser tests); audit notes in `docs/aud
 - Fixed along the way: forms no longer lose typed input when a save fails, and show the saved
   values (including dropdowns) after a save; repeated forms on one page get unique field ids
   so labels point at the right inputs.
-Not built in Stage 4: problem / change / release templates, the visual workflow designer
-(workflows are stage checklists), CMDB / asset links (Stage 5), approvals other than CAB
-for releases, custom fields, form rules. Date-time inputs use the server's time zone.
+Not built in Stage 4: problem and release templates, the visual workflow designer
+(workflows are stage checklists), approvals other than CAB for releases, additional fields
+on problems, changes and releases. (CI links came in Stage 5, change templates in Phase 8.)
+Date-time inputs use the server's time zone.
 
 ## Stage 5 — Assets & CMDB (built; see status below)
 
@@ -202,8 +203,9 @@ re-inspected for this stage; the design comes from the first-pass notes (see
 - Permissions: technicians can view, add and edit assets (not delete); a GROUP grant on
   assets means the user's sites. New admin area "admin.assets".
 Not built in Stage 5: discovery and scanning, physical audits, consumables and replenishment,
-asset groups, purchase-order links, depreciation other than straight line, expiry reminder
-emails, barcode / QR labels, CI attributes per type.
+asset groups, depreciation other than straight line, barcode / QR labels, CI attributes per
+type. (Assets received from purchase orders are linked to their order line since Stage 6;
+expiry reminders came in Phase 8.)
 
 ## Stage 6 — Reports & analytics, Projects, Purchases, Contracts, Maintenance (built; see status below)
 - Report library + custom report builder, charts, scheduled reports.
@@ -289,7 +291,7 @@ Built and tested (unit, integration and browser tests):
   asked for technician-only fields); email and automation (e.g. preventive maintenance) set
   only what they name and are never blocked. Changes appear in request history with the
   field label, values show on the request (portal fields also to the requester) and as extra
-  columns in the request CSV export. Reports do not group by additional fields yet.
+  columns in the request CSV export. Reports group and filter by them since Phase 8.
 
 - Form rules (Admin → Templates): when conditions on the request's standard fields hold (the
   same condition language as business rules), show, hide, make mandatory, make optional or
@@ -300,7 +302,7 @@ Built and tested (unit, integration and browser tests):
   and edit forms, portal form) and again in the request service on submit, which drops
   values of fields the rules hide and enforces the mandatory ones; evaluation is bounded to
   five passes. Rules do not apply to email or automation, nor to quick updates from the
-  request page side panel. Conditions on additional fields are not supported yet. Since
+  request page side panel. Conditions on additional fields came in Phase 8. Since
   Phase 7 the console edit form also checks the fields the request's template marks
   mandatory (before, only the create form did).
 
@@ -317,9 +319,43 @@ Built and tested (unit, integration and browser tests):
   Because email senders can be forged, turn this on only when the mailbox rejects mail that
   fails sender checks (SPF / DKIM / DMARC).
 
-Not built in Phase 7: conditions on additional fields in form rules and business rules,
-reports grouped by additional fields, additional fields on problems, changes and assets,
-versioned attachments.
+Not built in Phase 7: additional fields on problems, changes and assets, versioned
+attachments. (Conditions and reports on additional fields came in Phase 8.)
+
+## Phase 8 — Rounding out the gaps (built; see status below)
+Designed from the first-pass notes (the reference portal could not be opened again).
+
+### Phase 8 status
+Built and tested (unit, integration and browser tests):
+- Conditions on additional fields: SLAs, business rules, auto-assign exclusions and form rules
+  can test `cf.<key>` fields with every operator; a multi-select field matches "is" when it
+  holds one of the values and "is not" when it holds none, and text operators look at each
+  entry. Conditions are offered in all four editors, checked when saved (the field must exist
+  and be active), and evaluate as empty when a field later goes away. Business rules and
+  SLAs see the request's stored values on create and on edit.
+- Reports on additional fields: requests can be grouped by any additional field except
+  multi-line text (a multi-select groups by its combination of values), listed with them as
+  columns, and filtered by pick lists, multi-select lists and check boxes. Grouping reads
+  each row, so very large results carry the usual partial note.
+- Change templates (Admin → Problems, changes & releases): default values (classification,
+  CAB, services affected, impact, rollout, backout and checklist), a workflow and tasks tied
+  to stages, chosen when starting a change. A pre-approved template is a standard change: it
+  must use a workflow without CAB evaluation, and changes created from it get that workflow
+  without a change approver choosing it; other templates must use a workflow with CAB
+  evaluation. Note that a change type can also default to a workflow without CAB evaluation
+  (the seeded "Standard" type does), and choosing that type has the same effect, as it did
+  before Phase 8. The rule is checked when the template is saved and again when a change is
+  created (a workflow edited later cannot open a gap), and a change can never be switched
+  onto a template after it exists. Standard changes are marked on the change page.
+- Department requests in the portal (Admin → Portal settings, off by default): requesters
+  can read requests raised in their department on a "My department" tab; replying, closing,
+  cancelling and approvals stay with the request's own requester and whoever raised it, and
+  internal notes and their files stay hidden. The list, the request page and attachment
+  downloads share one visibility rule.
+- Expiry reminders (Admin → Asset settings): one daily email listing asset warranties and
+  software licences that end within the chosen number of days (30 by default, 0 turns them
+  off), to chosen technicians or else everyone who administers assets; each end date is
+  reminded once, and a changed date is reminded again. Disposed assets are left out.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

@@ -167,3 +167,50 @@ test("raising a request for a colleague when the setting allows it", async ({ pa
     await adminCtx.close();
   }
 });
+
+test("department colleagues can read, but not act on, each other's requests when switched on", async ({ page, browser }) => {
+  await asRequester(page);
+  await raiseSoftwareRequest(page, "E2E department visible");
+  const number = page.url().match(/requests\/(\d+)/)![1];
+
+  const adminCtx = await browser.newContext();
+  const admin = await adminCtx.newPage();
+  await asAdmin(admin);
+  // An internal note with a file that must stay hidden from everyone in the portal.
+  await admin.goto(`/requests/${number}`);
+  await admin.getByLabel("Add a note").check();
+  await admin.getByLabel("Message").fill("E2E internal: only for technicians.");
+  await admin.locator('input[name="files"]').setInputFiles({ name: "dept-internal.txt", mimeType: "text/plain", buffer: Buffer.from("secret") });
+  await admin.getByRole("button", { name: "Send" }).click();
+  const fileHref = await admin.getByRole("link", { name: "dept-internal.txt" }).getAttribute("href");
+  const toggle = async (on: boolean) => {
+    await admin.goto("/admin/portal-settings");
+    const box = admin.getByLabel(/Requesters can read requests raised in their department/);
+    if (on) await box.check();
+    else await box.uncheck();
+    await admin.getByRole("button", { name: "Save" }).first().click();
+    await expect(admin.getByText("Settings saved.").first()).toBeVisible();
+  };
+
+  const otherCtx = await browser.newContext();
+  const other = await otherCtx.newPage();
+  await signIn(other, E2E_OTHER_EMAIL, process.env.E2E_OTHER_PASSWORD!);
+  expect((await other.goto(`/portal/requests/${number}`))?.status()).toBe(404);
+
+  await toggle(true);
+  try {
+    await other.goto("/portal/requests?tab=department");
+    await other.getByRole("link", { name: "E2E department visible" }).click();
+    await expect(other.getByRole("heading", { level: 1, name: "E2E department visible" })).toBeVisible();
+    await expect(other.getByText("You can read this request because it was raised in your department.")).toBeVisible();
+    // Read-only: no message box, no cancel; internal notes and their files stay hidden.
+    await expect(other.getByLabel("Add a message")).toHaveCount(0);
+    await expect(other.getByText("Cancel this request")).toHaveCount(0);
+    await expect(other.getByText("E2E internal: only for technicians.")).toHaveCount(0);
+    expect((await other.request.get(fileHref!)).status()).toBe(404);
+  } finally {
+    await toggle(false);
+    await adminCtx.close();
+    await otherCtx.close();
+  }
+});

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CriteriaEditor } from "@/components/criteria-editor";
+import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { parseCriteria } from "@/lib/requests/criteria";
@@ -80,7 +81,7 @@ export default async function SlaEdit({ params, searchParams }: PageProps<"/admi
 
         <div>
           <h2 className="mb-2 font-medium">Applies to requests matching</h2>
-          <CriteriaEditor name="criteria" initial={parseCriteria(sla?.criteria) ?? { match: "all", conditions: [] }} options={options} />
+          <CriteriaEditor name="criteria" initial={parseCriteria(sla?.criteria) ?? { match: "all", conditions: [] }} options={options} customFields={await criteriaCustomFields()} />
           <FieldError name="criteria" />
         </div>
 

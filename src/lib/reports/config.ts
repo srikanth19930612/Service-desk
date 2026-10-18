@@ -9,17 +9,17 @@ export const ReportConfigSchema = z.object({
   dataset: z.string().min(1).max(40),
   type: z.enum(["summary", "matrix", "timeseries", "tabular"]),
   /** summary / matrix: rows. */
-  groupBy: z.string().max(40).optional(),
+  groupBy: z.string().max(50).optional(),
   /** matrix: columns. */
-  groupBy2: z.string().max(40).optional(),
+  groupBy2: z.string().max(50).optional(),
   /** "count" or a dataset measure key. */
   measure: z.string().max(40).default("count"),
   /** timeseries bucket size. */
   interval: z.enum(["day", "week", "month"]).default("month"),
   /** tabular: column keys in order. */
-  columns: z.array(z.string().max(40)).max(30).default([]),
+  columns: z.array(z.string().max(50)).max(30).default([]),
   /** filter key -> chosen values (ids or enum keys). */
-  filters: z.record(z.string().max(40), z.array(z.string().max(100)).max(100)).default({}),
+  filters: z.record(z.string().max(50), z.array(z.string().max(100)).max(100)).default({}),
   /** Date field the period applies to, and the period. */
   dateField: z.string().max(40).optional(),
   period: z.enum(["7d", "30d", "90d", "365d", "all"]).default("30d"),

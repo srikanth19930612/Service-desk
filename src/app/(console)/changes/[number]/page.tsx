@@ -95,6 +95,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
   if (!scope || !Number.isInteger(number)) notFound();
   const include = {
     changeType: true,
+    template: { select: { name: true, preApproved: true } },
     workflow: true,
     status: true,
     priority: { select: { name: true, color: true } },
@@ -163,6 +164,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
             <Badge color={change.status.color}>{change.status.name}</Badge>
             {change.risk ? <Badge color={change.risk.color}>{change.risk.name} risk</Badge> : null}
             {cabBadge ? <Badge color={cabBadge.color}>{cabBadge.label}</Badge> : null}
+            {change.template?.preApproved && !change.workflow.stages.includes("cab") ? <Badge color="#16a34a">Standard change</Badge> : null}
             {change.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
           </div>
           <h1 className="mt-1 text-xl font-semibold text-slate-900">{change.title}</h1>

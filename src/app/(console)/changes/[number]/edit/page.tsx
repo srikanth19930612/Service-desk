@@ -29,7 +29,7 @@ export default async function EditChangePage({ params }: PageProps<"/changes/[nu
       </Link>
       <PageHeader title={`Edit ${ref}`} />
       <ChangeForm
-        action={saveChange.bind(null, change.id, null)}
+        action={saveChange.bind(null, change.id, null, null)}
         options={options}
         values={change}
         requester={change.requester}

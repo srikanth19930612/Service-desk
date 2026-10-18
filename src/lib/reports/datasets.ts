@@ -11,6 +11,7 @@ import { scopeFor } from "@/lib/permissions";
 import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
+import { projectWhereFor } from "@/lib/projects/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
 import { formatCustomValue, parseOptions, parseValues } from "@/lib/requests/custom-fields";
@@ -83,6 +84,7 @@ const options = (table: string, where: object = {}) => async () =>
 const inIds = (field: string) => (values: string[]) => ({ [field]: { in: values } });
 const hours = (from: unknown, to: unknown) => (from instanceof Date && to instanceof Date ? (to.getTime() - from.getTime()) / 3_600_000 : null);
 const fmtHours = (n: number) => `${n.toFixed(1)} h`;
+const fmtCount = (n: number) => String(Math.round(n));
 const fmtMoney = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const name = (v: unknown) => (v && typeof v === "object" && "name" in v ? String((v as { name: unknown }).name) : null);
 const get = (row: Row, path: string) => path.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Row)[k] : null), row);
@@ -113,6 +115,10 @@ const requests: Dataset = {
     { key: "requestType", label: "Request type", column: "requestTypeId", labels: names("requestType"), empty: "No type" },
     { key: "kind", label: "Kind", column: "kind", labels: fixed({ INCIDENT: "Incident", SERVICE_REQUEST: "Service request" }) },
     { key: "overdue", label: "SLA", column: "isOverdue", boolean: true, labels: fixed({ true: "SLA violated", false: "Within SLA" }) },
+    { key: "responseOverdue", label: "First response", column: "isResponseOverdue", boolean: true, labels: fixed({ true: "First response violated", false: "First response in time" }) },
+    { key: "fcr", label: "First-call resolution", column: "firstCallResolved", boolean: true, labels: fixed({ true: "Resolved first time", false: "Not first-call" }) },
+    { key: "department", label: "Department", column: "departmentId", labels: names("department"), empty: "No department" },
+    { key: "level", label: "Level", column: "levelId", labels: names("level"), empty: "No level" },
     {
       key: "state",
       label: "Open or completed",
@@ -138,6 +144,12 @@ const requests: Dataset = {
       agg: "avg",
       format: fmtHours,
     },
+    { key: "reopenCount", label: "Times reopened", select: { reopenCount: true }, read: (r) => r.reopenCount as number, agg: "sum", format: fmtCount },
+    { key: "onHoldCount", label: "Times put on hold", select: { onHoldCount: true }, read: (r) => r.onHoldCount as number, agg: "sum", format: fmtCount },
+    { key: "onHoldHours", label: "Hours on hold", select: { onHoldMinutes: true }, read: (r) => (r.onHoldMinutes as number) / 60, agg: "sum", format: fmtHours },
+    { key: "technicianReassignCount", label: "Technician reassignments", select: { technicianReassignCount: true }, read: (r) => r.technicianReassignCount as number, agg: "sum", format: fmtCount },
+    { key: "groupReassignCount", label: "Group reassignments", select: { groupReassignCount: true }, read: (r) => r.groupReassignCount as number, agg: "sum", format: fmtCount },
+    { key: "updateCount", label: "Updates", select: { updateCount: true }, read: (r) => r.updateCount as number, agg: "sum", format: fmtCount },
   ],
   columns: [
     { key: "ref", label: "Request", select: { number: true, kind: true }, read: (r, c) => formatRef(r as { number: number; kind: "INCIDENT" | "SERVICE_REQUEST" }, c.requests) },
@@ -152,6 +164,11 @@ const requests: Dataset = {
     { key: "resolvedAt", label: "Resolved", select: { resolvedAt: true }, read: (r) => r.resolvedAt as Date | null },
     { key: "dueAt", label: "Due by", select: { resolutionDueAt: true }, read: (r) => r.resolutionDueAt as Date | null },
     { key: "overdue", label: "SLA violated", select: { isOverdue: true }, read: (r) => (r.isOverdue ? "Yes" : "No") },
+    { key: "reopenCount", label: "Reopened", select: { reopenCount: true }, read: (r) => r.reopenCount as number },
+    { key: "onHoldHours", label: "Hours on hold", select: { onHoldMinutes: true }, read: (r) => Math.round(((r.onHoldMinutes as number) / 60) * 10) / 10 },
+    { key: "reassignCount", label: "Reassigned", select: { technicianReassignCount: true }, read: (r) => r.technicianReassignCount as number },
+    { key: "fcr", label: "First-call resolution", select: { firstCallResolved: true }, read: (r) => (r.firstCallResolved ? "Yes" : "No") },
+    { key: "archived", label: "Archived", select: { archivedAt: true }, read: (r) => r.archivedAt as Date | null },
   ],
   defaultColumns: ["ref", "subject", "requester", "technician", "status", "priority", "createdAt"],
   filters: [
@@ -161,6 +178,10 @@ const requests: Dataset = {
     { key: "kind", label: "Kind", options: [{ value: "INCIDENT", label: "Incident" }, { value: "SERVICE_REQUEST", label: "Service request" }], where: (v) => ({ kind: { in: v } }) },
     { key: "overdue", label: "SLA", options: [{ value: "true", label: "SLA violated" }, { value: "false", label: "Within SLA" }], where: (v) => (v.length === 1 ? { isOverdue: v[0] === "true" } : {}) },
     { key: "state", label: "Open or completed", options: [{ value: "IN_PROGRESS", label: "Open" }, { value: "COMPLETED", label: "Completed" }], where: (v) => ({ status: { statusType: { in: v } } }) },
+    { key: "responseOverdue", label: "First response", options: [{ value: "true", label: "Violated" }, { value: "false", label: "In time" }], where: (v) => (v.length === 1 ? { isResponseOverdue: v[0] === "true" } : {}) },
+    { key: "fcr", label: "First-call resolution", options: [{ value: "true", label: "Yes" }, { value: "false", label: "No" }], where: (v) => (v.length === 1 ? { firstCallResolved: v[0] === "true" } : {}) },
+    { key: "reopened", label: "Reopened", options: [{ value: "true", label: "Reopened at least once" }], where: (v) => (v.includes("true") ? { reopenCount: { gt: 0 } } : {}) },
+    { key: "archived", label: "Archived", options: [{ value: "true", label: "Archived" }, { value: "false", label: "Not archived" }], where: (v) => (v.length === 1 ? { archivedAt: v[0] === "true" ? { not: null } : null } : {}) },
   ],
   hrefSelect: { number: true },
   href: (r) => `/requests/${r.number}`,
@@ -202,6 +223,7 @@ const problems: Dataset = {
   ],
   defaultColumns: ["ref", "title", "status", "priority", "technician", "createdAt"],
   filters: [
+    { key: "state", label: "Pending or completed", options: [{ value: "open", label: "Pending" }, { value: "done", label: "Completed" }], where: (v) => (v.length === 1 ? { status: v[0] === "open" ? { notIn: ["RESOLVED", "CLOSED", "CANCELLED"] } : { in: ["RESOLVED", "CLOSED", "CANCELLED"] } } : {}) },
     { key: "status", label: "Status", options: Object.entries(PROBLEM_STATUS_LABEL).map(([value, v]) => ({ value, label: v.label })), where: (v) => ({ status: { in: v } }) },
     { key: "group", label: "Group", options: options("technicianGroup"), where: inIds("groupId") },
   ],
@@ -277,7 +299,7 @@ const releases: Dataset = {
     { key: "createdAt", label: "Created", select: { createdAt: true }, read: (r) => r.createdAt as Date },
   ],
   defaultColumns: ["ref", "title", "stage", "status", "createdAt"],
-  filters: [],
+  filters: [{ key: "open", label: "Pending or completed", options: [{ value: "open", label: "Pending" }, { value: "done", label: "Completed" }], where: (v) => (v.length === 1 ? { completedAt: v[0] === "open" ? null : { not: null } } : {}) }],
   hrefSelect: { number: true },
   href: (r) => `/releases/${r.number}`,
 };
@@ -473,7 +495,149 @@ const purchases: Dataset = {
   href: (r) => `/purchases/${r.id}`,
 };
 
-export const DATASETS: Record<string, Dataset> = Object.fromEntries([requests, problems, changes, releases, assets, surveys, solutions, contracts, purchases].map((d) => [d.key, d]));
+// Time spent on requests ------------------------------------------------------------------
+
+const worklogs: Dataset = {
+  key: "worklogs",
+  label: "Time spent on requests",
+  description: "Logged time by technician, type and request.",
+  module: "requests",
+  delegate: () => db.worklog as unknown as Delegate,
+  scope: (u) => {
+    const w = requestWhereFor(u, "view");
+    return w ? { request: w } : null;
+  },
+  dates: [{ key: "startedAt", label: "Worked on" }],
+  groups: [
+    { key: "technician", label: "Technician", column: "technicianId", labels: names("user") },
+    { key: "type", label: "Worklog type", column: "worklogTypeId", labels: names("worklogType"), empty: "No type" },
+    { key: "group", label: "Request group", select: { request: { select: { group: { select: { name: true } } } } }, read: (r) => name(get(r, "request.group")) },
+    { key: "category", label: "Request category", select: { request: { select: { category: { select: { name: true } } } } }, read: (r) => name(get(r, "request.category")) },
+  ],
+  measures: [{ key: "hours", label: "Hours logged", select: { minutes: true }, read: (r) => (r.minutes as number) / 60, agg: "sum", format: fmtHours }],
+  columns: [
+    { key: "request", label: "Request", select: { request: { select: { number: true, kind: true } } }, read: (r, c) => formatRef(r.request as { number: number; kind: "INCIDENT" | "SERVICE_REQUEST" }, c.requests) },
+    { key: "subject", label: "Subject", select: { request: { select: { subject: true } } }, read: (r) => get(r, "request.subject") as string },
+    { key: "technician", label: "Technician", select: { technician: { select: { name: true } } }, read: (r) => name(r.technician) },
+    { key: "type", label: "Type", select: { worklogType: { select: { name: true } } }, read: (r) => name(r.worklogType) },
+    { key: "startedAt", label: "Worked on", select: { startedAt: true }, read: (r) => r.startedAt as Date },
+    { key: "hours", label: "Hours", select: { minutes: true }, read: (r) => Math.round(((r.minutes as number) / 60) * 100) / 100 },
+    { key: "description", label: "Description", select: { description: true }, read: (r) => (r.description as string | null) ?? null },
+  ],
+  defaultColumns: ["request", "subject", "technician", "type", "startedAt", "hours"],
+  filters: [
+    { key: "technician", label: "Technician", options: options("user", { userType: "TECHNICIAN" }), where: inIds("technicianId") },
+    { key: "type", label: "Worklog type", options: options("worklogType"), where: inIds("worklogTypeId") },
+  ],
+  hrefSelect: { request: { select: { number: true } } },
+  href: (r) => `/requests/${get(r, "request.number")}`,
+};
+
+// Projects ----------------------------------------------------------------------------------
+
+const PROJECT_STATUS: Record<string, string> = { PLANNED: "Planned", ACTIVE: "Active", ON_HOLD: "On hold", COMPLETED: "Completed", CANCELLED: "Cancelled" };
+const projectHours = (r: Row) => ((r.timeEntries as { minutes: number }[] | undefined) ?? []).reduce((s, t) => s + t.minutes, 0) / 60;
+const projectOverdue = (r: Row) => r.endDate instanceof Date && r.endDate < new Date() && r.status !== "COMPLETED" && r.status !== "CANCELLED";
+
+const projects: Dataset = {
+  key: "projects",
+  label: "Projects",
+  description: "Projects by status, type and manager, with estimated and actual hours.",
+  module: "projects",
+  delegate: () => db.project as unknown as Delegate,
+  scope: (u) => projectWhereFor(u, "view"),
+  dates: [
+    { key: "createdAt", label: "Created" },
+    { key: "startDate", label: "Starts" },
+    { key: "endDate", label: "Ends" },
+  ],
+  groups: [
+    { key: "status", label: "Status", column: "status", labels: fixed(PROJECT_STATUS) },
+    { key: "type", label: "Project type", column: "typeId", labels: names("projectType"), empty: "No type" },
+    { key: "owner", label: "Project manager", column: "ownerId", labels: names("user"), empty: "No manager" },
+    { key: "overdue", label: "Overdue", select: { endDate: true, status: true }, read: (r) => (projectOverdue(r) ? "Overdue" : "On time") },
+    { key: "hoursOver", label: "Hours against estimate", select: { estimatedHours: true, timeEntries: { select: { minutes: true } } }, read: (r) => (r.estimatedHours == null ? "No estimate" : projectHours(r) > (r.estimatedHours as number) ? "Over the estimate" : "Within the estimate") },
+  ],
+  measures: [
+    { key: "estimatedHours", label: "Estimated hours", select: { estimatedHours: true }, read: (r) => (r.estimatedHours as number | null) ?? null, agg: "sum", format: fmtHours },
+    { key: "actualHours", label: "Actual hours (time logged)", select: { timeEntries: { select: { minutes: true } } }, read: projectHours, agg: "sum", format: fmtHours },
+  ],
+  columns: [
+    { key: "title", label: "Project", select: { title: true }, read: (r) => r.title as string },
+    { key: "status", label: "Status", select: { status: true }, read: (r) => PROJECT_STATUS[r.status as string] ?? null },
+    { key: "owner", label: "Manager", select: { owner: { select: { name: true } } }, read: (r) => name(r.owner) },
+    { key: "startDate", label: "Starts", select: { startDate: true }, read: (r) => r.startDate as Date | null },
+    { key: "endDate", label: "Ends", select: { endDate: true }, read: (r) => r.endDate as Date | null },
+    { key: "estimatedHours", label: "Estimated hours", select: { estimatedHours: true }, read: (r) => (r.estimatedHours as number | null) ?? null },
+    { key: "actualHours", label: "Actual hours", select: { timeEntries: { select: { minutes: true } } }, read: (r) => Math.round(projectHours(r) * 10) / 10 },
+  ],
+  defaultColumns: ["title", "status", "owner", "endDate", "estimatedHours", "actualHours"],
+  filters: [
+    { key: "status", label: "Status", options: Object.entries(PROJECT_STATUS).map(([value, label]) => ({ value, label })), where: (v) => ({ status: { in: v } }) },
+    { key: "type", label: "Project type", options: options("projectType"), where: inIds("typeId") },
+    { key: "open", label: "Open or closed", options: [{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }], where: (v) => (v.length === 1 ? { status: v[0] === "open" ? { in: ["PLANNED", "ACTIVE", "ON_HOLD"] } : { in: ["COMPLETED", "CANCELLED"] } } : {}) },
+  ],
+  hrefSelect: { id: true },
+  href: (r) => `/projects/${r.id}`,
+};
+
+// Asset loans -------------------------------------------------------------------------------
+
+const loanState = (r: Row) => (r.returnedAt ? "Returned" : r.dueAt instanceof Date && r.dueAt < new Date() ? "Overdue" : "On loan");
+
+const loans: Dataset = {
+  key: "loans",
+  label: "Asset loans",
+  description: "Assets lent to people: on loan, overdue and returned.",
+  module: "assets",
+  delegate: () => db.assetLoan as unknown as Delegate,
+  scope: (u) => {
+    const w = assetWhereFor(u, "view");
+    return w ? { asset: w } : null;
+  },
+  dates: [
+    { key: "loanedAt", label: "Lent" },
+    { key: "dueAt", label: "Due back" },
+    { key: "returnedAt", label: "Returned" },
+  ],
+  groups: [
+    { key: "state", label: "State", select: { returnedAt: true, dueAt: true }, read: loanState },
+    { key: "user", label: "Borrower", column: "userId", labels: names("user") },
+    { key: "productType", label: "Product type", select: { asset: { select: { product: { select: { productType: { select: { name: true } } } } } } }, read: (r) => name(get(r, "asset.product.productType")) },
+  ],
+  measures: [
+    { key: "days", label: "Average days lent", select: { loanedAt: true, returnedAt: true }, read: (r) => (hours(r.loanedAt, r.returnedAt ?? new Date()) ?? 0) / 24, agg: "avg", format: (n) => `${n.toFixed(1)} days` },
+  ],
+  columns: [
+    { key: "asset", label: "Asset", select: { asset: { select: { name: true, tag: true } } }, read: (r) => `${get(r, "asset.tag")} ${get(r, "asset.name")}` },
+    { key: "user", label: "Borrower", select: { user: { select: { name: true } } }, read: (r) => name(r.user) },
+    { key: "loanedAt", label: "Lent", select: { loanedAt: true }, read: (r) => r.loanedAt as Date },
+    { key: "dueAt", label: "Due back", select: { dueAt: true }, read: (r) => r.dueAt as Date },
+    { key: "returnedAt", label: "Returned", select: { returnedAt: true }, read: (r) => r.returnedAt as Date | null },
+    { key: "state", label: "State", select: { returnedAt: true, dueAt: true }, read: loanState },
+  ],
+  defaultColumns: ["asset", "user", "loanedAt", "dueAt", "returnedAt", "state"],
+  filters: [
+    {
+      key: "state",
+      label: "State",
+      options: [
+        { value: "out", label: "On loan (including overdue)" },
+        { value: "overdue", label: "Overdue" },
+        { value: "returned", label: "Returned" },
+      ],
+      where: (v) => ({
+        OR: v.map((x) => (x === "returned" ? { returnedAt: { not: null } } : x === "overdue" ? { returnedAt: null, dueAt: { lt: new Date() } } : { returnedAt: null })),
+      }),
+    },
+  ],
+  hrefSelect: { assetId: true },
+  href: (r) => `/assets/${r.assetId}`,
+};
+
+export const DATASETS: Record<string, Dataset> = Object.fromEntries(
+  [requests, problems, changes, releases, assets, surveys, solutions, contracts, purchases, worklogs, projects, loans].map((d) => [d.key, d]),
+);
 
 export function availableDatasets(user: CurrentUser) {
   return Object.values(DATASETS).filter((d) => d.scope(user) !== null);

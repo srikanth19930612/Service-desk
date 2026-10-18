@@ -732,6 +732,16 @@ model Request {
   archivedAt        DateTime?
   /// Set when the requester writes and cleared when a technician replies ("awaiting update").
   awaitingSince     DateTime?
+  /// Request metrics kept as the request changes (for reports).
+  reopenCount             Int       @default(0)
+  onHoldCount             Int       @default(0)
+  onHoldMinutes           Int       @default(0)
+  technicianReassignCount Int       @default(0)
+  groupReassignCount      Int       @default(0)
+  updateCount             Int       @default(0)
+  statusChangedAt         DateTime?
+  /// Completed at the first assignment: never reassigned or reopened.
+  firstCallResolved       Boolean   @default(false)
   reminders         Reminder[]
   consumableMovements ConsumableMovement[]
   id                String           @id @default(cuid())

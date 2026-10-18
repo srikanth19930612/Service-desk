@@ -5,6 +5,7 @@
 import { holderEmailsByName } from "@/lib/org-roles";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { nextCounters } from "./counters";
 import { checkMove, moverOf, transitionsForTemplate } from "./life-cycle";
 import { db } from "@/lib/db";
 import { getSetting, type SettingValue } from "@/lib/settings";
@@ -612,6 +613,15 @@ export async function updateRequest(
     ];
     if (fieldChanges.length === 0) return loadNotifiable(tx, id);
     if (customInput) data.customFields = afterCustom;
+    Object.assign(
+      data,
+      nextCounters(
+        before,
+        { status: before.status, technicianId: before.technicianId, groupId: before.groupId },
+        { status: newStatus, technicianId: (next.technicianId as string | null) ?? null, groupId: (next.groupId as string | null) ?? null },
+        now,
+      ),
+    );
     await tx.request.update({ where: { id }, data });
     await recordHistory(tx, id, actor, "request.updated", {
       changes: fieldChanges,

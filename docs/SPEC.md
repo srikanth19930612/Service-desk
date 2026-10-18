@@ -690,6 +690,21 @@ From the second review, items 10 to 12.
 - Notifications: "Do not disturb" stops new bell notices (emails still arrive) and
   "Delete all read" clears read notices.
 
+## Phase 23 — Request metrics and a larger report library (built)
+From the third review (docs/audit/12-third-review.md, items 1 to 3).
+- Every request now keeps counters as it changes: times reopened, times put on hold and
+  hours on hold, technician and group reassignments (the first assignment does not count),
+  number of updates, and first-call resolution (completed without a reassignment or a
+  reopening; reopening clears it). Existing requests start from zero.
+- Report data: these as measures, groups and filters on requests, plus first-response
+  violation, department, level and archived; new datasets for time spent on requests,
+  projects (estimated against logged hours, overdue) and asset loans; pending/completed
+  filters on problems and releases.
+- The report library grew from 22 to about 110 ready-made reports in 19 folders like the
+  reference's (requests, incidents, service requests, pending, completed, SLA violated,
+  request metrics, time spent, archived, survey, problems, changes, releases, assets,
+  asset loans, contracts, purchase, projects, solutions). Old report links still work.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

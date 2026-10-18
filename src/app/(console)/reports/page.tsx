@@ -5,7 +5,7 @@ import { ButtonLink, Card, Input, PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { availableDatasets, DATASETS } from "@/lib/reports/datasets";
-import { LIBRARY } from "@/lib/reports/library";
+import { LIBRARY, LIBRARY_FOLDERS } from "@/lib/reports/library";
 import { createFolderAction, deleteFolderAction, moveReportAction } from "./actions";
 
 export default async function ReportsPage() {
@@ -24,7 +24,7 @@ export default async function ReportsPage() {
   const mine = saved.filter((r) => r.ownerId === user.id);
   const shared = saved.filter((r) => r.ownerId !== user.id);
   const library = LIBRARY.filter((l) => allowed.has(l.config.dataset));
-  const byDataset = [...new Set(library.map((l) => l.config.dataset))];
+  const byFolder = LIBRARY_FOLDERS.filter((f) => library.some((l) => l.folder === f));
 
   return (
     <div className="space-y-6">
@@ -70,14 +70,16 @@ export default async function ReportsPage() {
         </section>
       ) : null}
       <section className="space-y-4">
-        <h2 className="font-semibold">Report library</h2>
+        <h2 className="font-semibold">
+          Report library <span className="text-sm font-normal text-slate-500">· {library.length} ready-made reports</span>
+        </h2>
         <div className="grid gap-4 md:grid-cols-2">
-          {byDataset.map((ds) => (
-            <Card key={ds} className="p-4">
-              <h3 className="mb-2 text-sm font-semibold">{DATASETS[ds].label}</h3>
+          {byFolder.map((f) => (
+            <Card key={f} className="p-4">
+              <h3 className="mb-2 text-sm font-semibold">{f}</h3>
               <ul className="space-y-1.5 text-sm">
                 {library
-                  .filter((l) => l.config.dataset === ds)
+                  .filter((l) => l.folder === f)
                   .map((l) => (
                     <li key={l.key}>
                       <Link href={`/reports/lib/${l.key}`} className="text-indigo-700 hover:underline">

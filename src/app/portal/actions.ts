@@ -122,7 +122,7 @@ export async function portalCloseOrCancel(id: string, action: "close" | "cancel"
       id,
       { statusId: target.id, ...(action === "cancel" ? { closureComments: note || "Cancelled by the requester." } : {}) },
       actor,
-      { reason: action === "close" ? "Requester confirmed the fix" : "Requester cancelled the request" },
+      { reason: action === "close" ? "Requester confirmed the fix" : "Requester cancelled the request", freeMove: true },
     );
   } catch (err) {
     return fail(err);

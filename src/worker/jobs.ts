@@ -8,6 +8,7 @@ import { sendContractReminders } from "@/lib/contracts/service";
 import { runDueMaintenance } from "@/lib/maintenance/service";
 import { sendDueReminders } from "@/lib/reminders";
 import { runDueSchedules } from "@/lib/reports/schedules";
+import { archiveClosedRequests } from "@/lib/requests/archive";
 import { autoCloseResolved, checkSlaBreaches } from "@/lib/requests/jobs";
 
 export type ScheduledJob = {
@@ -45,6 +46,11 @@ export const JOBS: ScheduledJob[] = [
     name: "requests.auto-close",
     cron: "15 * * * *",
     run: () => autoCloseResolved(),
+  },
+  {
+    name: "requests.archive",
+    cron: "30 2 * * *",
+    run: () => archiveClosedRequests(),
   },
   {
     name: "reports.scheduled",

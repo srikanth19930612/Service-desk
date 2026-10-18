@@ -42,6 +42,8 @@ export const SETTINGS = {
     requireTasksClosed: z.boolean().default(true),
     /** Close resolved requests automatically after N days without a requester reply (0 = never). */
     autoCloseResolvedAfterDays: z.number().int().min(0).max(90).default(3),
+    /** Move completed requests to the archive this many days after closing (0 = never). */
+    archiveClosedAfterDays: z.number().int().min(0).max(3650).default(0),
   }),
   approvals: z.object({
     requireComments: z.boolean().default(false),

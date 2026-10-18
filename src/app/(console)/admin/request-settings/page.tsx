@@ -82,6 +82,10 @@ export default async function RequestSettingsPage() {
             <Input name="autoCloseResolvedAfterDays" type="number" min={0} max={90} defaultValue={closure.autoCloseResolvedAfterDays} className="w-32" />
             <FieldError name="autoCloseResolvedAfterDays" />
           </Field>
+          <Field label="Archive closed requests after (days, 0 = never)" name="archiveClosedAfterDays" hint="Archived requests leave the working lists and become read-only. Find them under Archived requests; they can be restored.">
+            <Input name="archiveClosedAfterDays" type="number" min={0} max={3650} defaultValue={closure.archiveClosedAfterDays} className="w-32" />
+            <FieldError name="archiveClosedAfterDays" />
+          </Field>
         </ActionForm>
       </Card>
 

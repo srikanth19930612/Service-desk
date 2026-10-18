@@ -22,7 +22,7 @@ export const REQUEST_DETAIL_INCLUDE = {
   closureCode: true,
   mergedInto: { select: { number: true, kind: true } },
   mergedRequests: { select: { number: true, kind: true, subject: true } },
-  followers: { select: { userId: true } },
+  followers: { select: { userId: true, user: { select: { name: true } } } },
   attachments: { where: { commentId: null }, orderBy: { createdAt: "asc" as const } },
   linksFrom: { include: { to: { select: { id: true, number: true, kind: true, subject: true, status: { select: { name: true } } } } } },
   linksTo: { include: { from: { select: { id: true, number: true, kind: true, subject: true, status: { select: { name: true } } } } } },

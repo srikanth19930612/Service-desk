@@ -17,6 +17,7 @@ export const VIEWS = {
   shared: "Shared with me",
   completed: "Completed",
   all: "All requests",
+  archived: "Archived requests",
   trash: "Trash",
 } as const;
 export type ViewKey = keyof typeof VIEWS;
@@ -75,7 +76,9 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   // Trash lists deleted requests, so it needs the scope without the isDeleted filter.
   const { isDeleted: _ignored, ...scopeWithoutDeleted } = scope;
   void _ignored;
-  const base: Prisma.RequestWhereInput = p.view === "trash" ? { ...scopeWithoutDeleted, isDeleted: true } : scope;
+  // Archived requests only show in their own view (and the trash).
+  const base: Prisma.RequestWhereInput =
+    p.view === "trash" ? { ...scopeWithoutDeleted, isDeleted: true } : p.view === "archived" ? { ...scope, archivedAt: { not: null } } : { ...scope, archivedAt: null };
 
   const startOfDay = DateTime.fromJSDate(now, { zone: ZONE }).startOf("day");
   const endOfDay = startOfDay.plus({ days: 1 });
@@ -92,6 +95,7 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     shared: { shares: { some: { userId: user.id } } },
     completed: { status: { statusType: "COMPLETED" } },
     all: {},
+    archived: {},
     trash: {},
   };
 

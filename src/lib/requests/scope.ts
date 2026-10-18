@@ -6,9 +6,10 @@ import { scopeFor, type Grant } from "@/lib/permissions";
 export type ScopedUser = { id: string; grants: Grant[]; groupIds: string[]; siteIds: string[] };
 
 /** Prisma filter for requests the user may perform `action` on, or null for no access at all. */
-export function requestWhereFor(user: ScopedUser, action: string): Prisma.RequestWhereInput | null {
+export function requestWhereFor(user: ScopedUser, action: string, options: { includeArchived?: boolean } = {}): Prisma.RequestWhereInput | null {
   const scope = scopeFor(user.grants, "requests", action);
-  const base: Prisma.RequestWhereInput = { isDeleted: false };
+  // Archived requests are read-only: only "view" reaches them, unless the caller is restoring one.
+  const base: Prisma.RequestWhereInput = action === "view" || options.includeArchived ? { isDeleted: false } : { isDeleted: false, archivedAt: null };
   // People always see requests they raised (for themselves or someone else) or are assigned to,
   // and can read (only read) requests shared with them.
   const own: Prisma.RequestWhereInput[] = [
@@ -32,7 +33,7 @@ export function requestWhereFor(user: ScopedUser, action: string): Prisma.Reques
 }
 
 /** Same as requestWhereFor but also matching one request id (for detail pages and actions). */
-export function oneRequestWhere(user: ScopedUser, action: string, id: string): Prisma.RequestWhereInput | null {
-  const where = requestWhereFor(user, action);
+export function oneRequestWhere(user: ScopedUser, action: string, id: string, options: { includeArchived?: boolean } = {}): Prisma.RequestWhereInput | null {
+  const where = requestWhereFor(user, action, options);
   return where ? { AND: [where, { id }] } : null;
 }

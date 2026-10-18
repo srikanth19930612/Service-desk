@@ -138,7 +138,7 @@ export async function submitForApproval(requestId: string, stages: string[][], a
     await recordHistory(tx, requestId, actor, "approval.submitted", { stages: clean.length });
 
     const pending = await statusIdForKey(tx, approvalSettings.pendingStatus);
-    if (pending && pending !== request.statusId) await updateRequest(requestId, { statusId: pending }, actor, { tx, reason: "Waiting for approval" });
+    if (pending && pending !== request.statusId) await updateRequest(requestId, { statusId: pending }, actor, { tx, reason: "Waiting for approval", freeMove: true });
 
     await notifyStageApprovers(tx, requestId, 1, actor, settings);
   });
@@ -256,7 +256,7 @@ export async function mergeRequests(parentId: string, childIds: string[], actor:
         id,
         { statusId: closed ?? undefined, resolution: `Merged into ${formatRef(parent, settings)}.` },
         actor,
-        { tx, reason: "Merged" },
+        { tx, reason: "Merged", freeMove: true },
       );
       await recordHistory(tx, parentId, actor, "request.merged_in", { childId: id });
     }

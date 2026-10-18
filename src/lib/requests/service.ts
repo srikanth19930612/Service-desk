@@ -4,6 +4,7 @@
 // always run, inside one transaction.
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { checkMove, moverOf, transitionsForTemplate } from "./life-cycle";
 import { db } from "@/lib/db";
 import { getSetting, type SettingValue } from "@/lib/settings";
 import { removeFiles, type StoredFile } from "@/lib/storage";
@@ -435,7 +436,7 @@ export async function updateRequest(
   id: string,
   patch: RequestPatch,
   actor: Actor,
-  options: { reason?: string; tx?: Tx; audience?: Audience; /** A full edit-form submission: run form rules and required checks. */ form?: boolean } = {},
+  options: { reason?: string; tx?: Tx; audience?: Audience; /** A full edit-form submission: run form rules and required checks. */ form?: boolean; /** A built-in flow (merge, approval, portal close) that is not held to the life cycle. */ freeMove?: boolean } = {},
 ) {
   const run = async (tx: Tx) => {
     const now = new Date();
@@ -447,6 +448,7 @@ export async function updateRequest(
       include: { status: true, requester: { select: { email: true } }, tasks: { select: { status: true } }, template: { select: { fieldConfig: true } } },
     });
     if (before.isDeleted) throw new RequestError("This request is in the trash.");
+    if (before.archivedAt && actor.type !== "system") throw new RequestError("This request is archived. Restore it to make changes.");
 
     const parsed = RequestFieldsSchema.partial().safeParse(patch);
     if (!parsed.success) throw new RequestError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
@@ -501,6 +503,14 @@ export async function updateRequest(
 
     // Status transition rules.
     const newStatus = next.statusId !== before.statusId ? await tx.status.findUniqueOrThrow({ where: { id: String(next.statusId) } }) : before.status;
+    // Life cycle: the status change a person asked for must be an allowed move. Changes made
+    // by business rules or form rules, and by automation, are not held back.
+    const askedStatus = patch.statusId ? String(patch.statusId) : null;
+    if (actor.type !== "system" && !options.freeMove && askedStatus && askedStatus !== before.statusId) {
+      const transitions = await transitionsForTemplate(tx, (next.templateId as string | null) ?? null);
+      const check = checkMove(transitions, before.statusId, askedStatus, await moverOf(tx, actor.id), next);
+      if (!check.ok) throw new RequestError(check.message, check.errors);
+    }
     const completing = newStatus.statusType === "COMPLETED" && before.status.statusType !== "COMPLETED";
     const reopening = newStatus.statusType !== "COMPLETED" && before.status.statusType === "COMPLETED";
     const timestamps: Prisma.RequestUpdateInput = {};
@@ -648,6 +658,12 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
       const settings = await getSetting("requests", tx);
       const request = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: { status: true } });
       if (request.isDeleted) throw new RequestError("This request is in the trash.");
+      // A requester writing back brings an archived request back; staff restore it first.
+      if (request.archivedAt) {
+        if (input.kind !== "REQUESTER_MESSAGE") throw new RequestError("This request is archived. Restore it to make changes.");
+        await tx.request.update({ where: { id: requestId }, data: { archivedAt: null } });
+        await recordHistory(tx, requestId, actor, "request.unarchived", { reason: "Requester wrote back" });
+      }
 
       const isPublic = input.kind === "NOTE" ? Boolean(input.isPublic) : true;
       const comment = await tx.requestComment.create({

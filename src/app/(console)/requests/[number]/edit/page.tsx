@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { formFieldsFor, parseValues, templateOverrides } from "@/lib/requests/custom-fields";
 import { formRulesForPage } from "@/lib/requests/form-rules-page";
 import { parseFieldConfig } from "@/lib/requests/form-fields";
+import { limitStatusChoices } from "@/lib/requests/life-cycle";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
@@ -26,11 +27,12 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
     include: { requester: { select: { id: true, name: true, email: true } }, template: true },
   });
   if (!request) notFound();
-  const [options, settings, customDefs] = await Promise.all([
+  const [allOptions, settings, customDefs] = await Promise.all([
     loadRequestOptions(),
     getSetting("requests"),
     db.customField.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
   ]);
+  const options = { ...allOptions, status: await limitStatusChoices(db, allOptions.status, request, user.id) };
   const ref = formatRef(request, settings);
   // When editing, the template only hides fields; nothing is pre-filled.
   const config = parseFieldConfig(request.template?.fieldConfig);

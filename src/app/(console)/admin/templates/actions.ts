@@ -96,10 +96,14 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
   }
   if (Object.keys(errors).length) return { error: "A hidden field can only be required when it has a default value.", fieldErrors: errors };
 
+  // Life cycle: only an existing one; anything else posted is dropped.
+  const askedCycle = String(raw.lifeCycleId ?? "");
+  const lifeCycleId = askedCycle ? ((await db.lifeCycle.findUnique({ where: { id: askedCycle }, select: { id: true } }))?.id ?? null) : null;
+
   try {
     const t = await db.$transaction(async (tx) => {
       if (parsed.data.isDefault) await tx.requestTemplate.updateMany({ where: { kind: parsed.data.kind }, data: { isDefault: false } });
-      const data = { ...parsed.data, defaults, fieldConfig, ...catalog };
+      const data = { ...parsed.data, defaults, fieldConfig, ...catalog, lifeCycleId };
       return id ? tx.requestTemplate.update({ where: { id }, data }) : tx.requestTemplate.create({ data });
     });
     await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "RequestTemplate", entityId: t.id, changes: { ...parsed.data, defaults, fieldConfig } });

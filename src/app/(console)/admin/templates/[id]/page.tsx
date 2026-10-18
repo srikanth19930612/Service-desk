@@ -14,13 +14,14 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
   await requireAdmin("admin.templates");
   const { id } = await params;
   const isNew = id === "new";
-  const [template, options, serviceCategories, userGroupRows, peopleRows, customFields] = await Promise.all([
+  const [template, options, serviceCategories, userGroupRows, peopleRows, customFields, lifeCycles] = await Promise.all([
     isNew ? null : db.requestTemplate.findUnique({ where: { id } }),
     loadRequestOptions(),
     db.serviceCategory.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     db.userGroup.findMany({ orderBy: { name: "asc" } }),
     db.user.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 1000 }),
     db.customField.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
+    db.lifeCycle.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
   ]);
   if (!isNew && !template) notFound();
   const userGroups = userGroupRows.map((g) => ({ value: g.id, label: g.name }));
@@ -60,6 +61,14 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
           </Field>
           <Field label="Default subject" name="default_subject">
             <Input name="default_subject" defaultValue={defaults.subject} />
+          </Field>
+          <Field label="Life cycle" name="lifeCycleId" hint="Limits which status changes its requests may make. None: any change.">
+            <Select
+              name="lifeCycleId"
+              placeholder="— None —"
+              options={lifeCycles.map((l) => ({ value: l.id, label: l.isActive ? l.name : `${l.name} (inactive)` }))}
+              defaultValue={template?.lifeCycleId ?? ""}
+            />
           </Field>
         </div>
         <div className="flex flex-wrap gap-6">

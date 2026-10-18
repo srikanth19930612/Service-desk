@@ -32,6 +32,7 @@ export const ADMIN_SECTIONS: {
     links: [
       { href: "/admin/categories", label: "Categories" },
       { href: "/admin/lookups/statuses", label: "Statuses" },
+      { href: "/admin/life-cycles", label: "Request life cycles" },
       { href: "/admin/lookups/priorities", label: "Priorities" },
       { href: "/admin/priority-matrix", label: "Priority matrix" },
       { href: "/admin/lookups/impacts", label: "Impact" },

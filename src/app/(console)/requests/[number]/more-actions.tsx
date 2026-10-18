@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { ReminderForm, ReminderList } from "@/components/reminders";
-import { Field, Input, Textarea } from "@/components/ui";
+import { Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
-import { convertAction, duplicateAction, forwardAction, shareAction, unshareAction } from "./tool-actions";
+import { addFollowerAction, convertAction, duplicateAction, emailTechnicianAction, forwardAction, removeFollowerAction, shareAction, unshareAction } from "./tool-actions";
 
 /** Less frequent request actions, folded into one menu so the header stays short. */
 export function MoreActions({
@@ -14,6 +14,9 @@ export function MoreActions({
   settings,
   timeZone,
   shares,
+  followers,
+  technicians,
+  technicianName,
 }: {
   request: { id: string; number: number; kind: "INCIDENT" | "SERVICE_REQUEST" };
   canEdit: boolean;
@@ -22,6 +25,10 @@ export function MoreActions({
   settings: Parameters<typeof ReminderList>[0]["settings"];
   timeZone?: string;
   shares: { userId: string; name: string; userType: string }[];
+  followers: { userId: string; name: string }[];
+  technicians: { value: string; label: string }[];
+  /** The assigned technician, when there is one and it is not the viewer. */
+  technicianName: string | null;
 }) {
   return (
     <details className="relative">
@@ -77,6 +84,35 @@ export function MoreActions({
               </ul>
             ) : null}
           </div>
+        ) : null}
+        {canEdit ? (
+          <div className="space-y-2 border-t border-slate-100 pt-3">
+            <ActionForm action={addFollowerAction.bind(null, request.id)} submitLabel="Add follower" className="space-y-2">
+              <p className="text-xs text-slate-500">Followers get the same updates as the assigned technician.</p>
+              <Field label="Follower" name="followerId" id="follower-id">
+                <Select id="follower-id" name="followerId" options={technicians.filter((t) => !followers.some((f) => f.userId === t.value))} placeholder="— Choose a technician —" />
+                <FieldError name="followerId" />
+              </Field>
+            </ActionForm>
+            {followers.length ? (
+              <ul className="space-y-1 text-sm" aria-label="Followers">
+                {followers.map((f) => (
+                  <li key={f.userId} className="flex items-center justify-between gap-2">
+                    <span>{f.name}</span>
+                    <ConfirmButton action={removeFollowerAction.bind(null, request.id, f.userId)} label="Remove" variant="ghost" ariaLabel={`Remove follower ${f.name}`} />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+        {canEdit && technicianName ? (
+          <ActionForm action={emailTechnicianAction.bind(null, request.id)} submitLabel="Email technician" className="space-y-2 border-t border-slate-100 pt-3">
+            <Field label={`Message to ${technicianName}`} name="message" id="email-tech-message">
+              <Textarea id="email-tech-message" name="message" rows={3} maxLength={5000} />
+              <FieldError name="message" />
+            </Field>
+          </ActionForm>
         ) : null}
         <div className="space-y-2 border-t border-slate-100 pt-3">
           <ReminderForm requestId={request.id} idPrefix="request-reminder" defaultNote="Follow up" />

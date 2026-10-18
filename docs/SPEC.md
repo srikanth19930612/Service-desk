@@ -574,6 +574,27 @@ Still pending against the reference after Phase 16: the reference screens not ye
 detail (template form designer, life-cycle editor, SLA escalations, report builder, asset
 and CMDB screens, workflow designer) need a read-only pass to confirm the details match.
 
+## Phase 17 — Life cycles, time in status, archive, request page extras (built)
+From the pin-to-pin review (docs/audit/10-pin-to-pin-review.md, items 1 to 4).
+- Request life cycles (Admin, Helpdesk): a named list of allowed status moves, each with
+  the fields it needs filled (technician, group, category, sub category, priority,
+  resolution, closure code, due date), the technician groups that may make it, and
+  whether only the assigned technician may. A request template picks one. From a status
+  the cycle covers, people may only make its listed moves and the status pickers on the
+  request page and edit page offer only those; statuses the cycle never mentions move
+  freely. A status change sent by email command counts as the sender's and is held to the
+  cycle. Automation (business rules, SLA and auto-close jobs) and the built-in flows (merge, approval hold, requester close or cancel) are not held back. The
+  reference edits cycles on a canvas; ours is a form.
+- Time in status: a request tab totals the clock time spent in each status from the
+  history, counting each return to a status as another stay.
+- Data archive: "Archive closed requests after N days" in request settings (0 = never). A
+  nightly job archives them; they leave every view except "Archived requests", become
+  read-only, and can be restored by anyone who may edit them. A requester writing back
+  brings one back automatically.
+- Request page: add or remove other technicians as followers; email the assigned
+  technician a message; a "Previous requests" panel lists the requester's last five other
+  requests the viewer may see.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

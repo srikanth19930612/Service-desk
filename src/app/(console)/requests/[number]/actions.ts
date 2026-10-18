@@ -7,6 +7,7 @@ import * as z from "zod";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
+import { restoreArchived } from "@/lib/requests/archive";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { addComment, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
@@ -154,6 +155,22 @@ export async function trash(id: string): Promise<FormState> {
   await trashRequests([id], actorOf(user));
   revalidatePath("/requests");
   redirect("/requests");
+}
+
+/** Brings an archived request back to the working lists (needs edit rights on it). */
+export async function unarchive(id: string): Promise<FormState> {
+  const user = await requireUser();
+  // The edit scope, counting archived requests (the normal edit scope leaves them out).
+  const where = oneRequestWhere(user, "edit", id, { includeArchived: true });
+  const request = where ? await db.request.findFirst({ where, select: { id: true, number: true } }) : null;
+  if (!request) return { error: "You cannot edit this request." };
+  try {
+    await restoreArchived(id, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true };
 }
 
 // Knowledge base -----------------------------------------------------------------

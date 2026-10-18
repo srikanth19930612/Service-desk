@@ -70,6 +70,7 @@ async function cleanup() {
   await db.formRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.customField.deleteMany({ where: { label: { startsWith: "E2E " } } });
   await db.requestTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.lifeCycle.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.checklistTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.taskTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.problemTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });

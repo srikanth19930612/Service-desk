@@ -39,6 +39,11 @@ const ACTION_LABELS: Record<string, string> = {
   "checklist.removed": "Checklist removed",
   "consumable.issued": "Consumable issued",
   "request.shared": "Shared",
+  "request.archived": "Archived",
+  "follower.added": "Follower added",
+  "follower.removed": "Follower removed",
+  "technician.emailed": "Technician emailed",
+  "request.unarchived": "Restored from archive",
   "request.unshared": "Sharing removed",
 };
 

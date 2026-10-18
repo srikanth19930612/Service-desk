@@ -25,7 +25,9 @@ export function SidePanel({
   options,
   canEdit,
   settings,
+  previous,
 }: {
+  previous: { id: string; number: number; kind: "INCIDENT" | "SERVICE_REQUEST"; subject: string; createdAt: Date; status: { name: string } }[];
   request: RequestDetail;
   options: RequestOptions;
   canEdit: boolean;
@@ -157,6 +159,24 @@ export function SidePanel({
             </details>
           </>
         ) : null}
+      </Card>
+
+      <Card className="p-4">
+        <h2 className="mb-1 text-sm font-semibold">Previous requests from {request.requester.name}</h2>
+        {previous.length === 0 ? <p className="text-sm text-slate-500">None.</p> : null}
+        <ul className="space-y-1 text-sm" aria-label="Previous requests">
+          {previous.map((p) => (
+            <li key={p.id}>
+              <Link href={`/requests/${p.number}`} className="text-indigo-700 hover:underline">
+                {formatRef(p, settings)}
+              </Link>{" "}
+              {p.subject}{" "}
+              <span className="text-xs text-slate-400">
+                ({p.status.name}, {formatDateTime(p.createdAt, tz)})
+              </span>
+            </li>
+          ))}
+        </ul>
       </Card>
     </aside>
   );

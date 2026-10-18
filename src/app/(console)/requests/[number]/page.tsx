@@ -4,6 +4,7 @@ import { ConfirmButton } from "@/components/action-form";
 import { Badge, ButtonLink, Card } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { limitStatusChoices } from "@/lib/requests/life-cycle";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { isOverdueNow } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
@@ -11,7 +12,7 @@ import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { filledTemplates } from "@/lib/requests/response-templates";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
-import { follow, pickUp, trash } from "./actions";
+import { follow, pickUp, trash, unarchive } from "./actions";
 import { ApprovalsTab } from "./tabs/approvals";
 import { MoreActions } from "./more-actions";
 import { myReminders } from "@/lib/reminders";
@@ -19,6 +20,7 @@ import { ChecklistsTab } from "./tabs/checklists";
 import { ConversationsTab } from "./tabs/conversations";
 import { DetailsTab } from "./tabs/details";
 import { HistoryTab } from "./tabs/history";
+import { StatusTimeTab } from "./tabs/status-time";
 import { TasksTab } from "./tabs/tasks";
 import { WorklogsTab } from "./tabs/worklogs";
 import { RequestAssetsPanel } from "@/components/ci-links";
@@ -35,6 +37,7 @@ const TABS = [
   ["checklists", "Checklists"],
   ["worklogs", "Time spent"],
   ["approvals", "Approvals"],
+  ["status-time", "Time in status"],
   ["history", "History"],
 ] as const;
 
@@ -49,7 +52,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const request = await db.request.findFirst({ where: { AND: [scope, { number }] }, include: REQUEST_DETAIL_INCLUDE });
   if (!request) notFound();
 
-  const [settings, options, reminders, shares, counts] = await Promise.all([
+  const [settings, allOptions, reminders, shares, counts, previous] = await Promise.all([
     getSetting("requests"),
     loadRequestOptions(),
     myReminders(user.id, { requestId: request.id, take: 20 }),
@@ -59,15 +62,26 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
       db.requestTask.count({ where: { requestId: request.id } }),
       db.worklog.aggregate({ where: { requestId: request.id }, _sum: { minutes: true } }),
     ]),
+    // The requester's other requests this person may see, newest first.
+    db.request.findMany({
+      where: { AND: [scope, { requesterId: request.requesterId, id: { not: request.id } }] },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      select: { id: true, number: true, kind: true, subject: true, createdAt: true, status: { select: { name: true } } },
+    }),
   ]);
+  // The status pickers offer only the moves the template's life cycle allows this person.
+  const options = { ...allOptions, status: await limitStatusChoices(db, allOptions.status, request, user.id) };
   const ref = formatRef(request, settings);
   const tz = request.site?.timeZone;
   // Rights on this record, not just the permission: a request shared with someone is read-only for them.
-  const allowed = async (action: string) => {
-    const w = oneRequestWhere(user, action, request.id);
+  const allowed = async (action: string, includeArchived = false) => {
+    const w = oneRequestWhere(user, action, request.id, { includeArchived });
     return w ? (await db.request.count({ where: w })) > 0 : false;
   };
-  const [canEdit, canDelete] = await Promise.all([allowed("edit"), allowed("delete")]);
+  const [mayEdit, canDelete] = await Promise.all([allowed("edit", true), allowed("delete")]);
+  // An archived request is read-only until someone who may edit it restores it.
+  const canEdit = mayEdit && !request.archivedAt;
   const following = request.followers.some((f) => f.userId === user.id);
   const overdue = isOverdueNow(request);
   const badgeCount: Record<string, string> = {
@@ -99,6 +113,12 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             {request.createdBy && request.createdBy.name !== request.requester.name ? ` · logged by ${request.createdBy.name}` : ""}
             {request.mode ? ` · via ${request.mode.name}` : ""}
           </p>
+          {request.archivedAt ? (
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-amber-700">
+              Archived on {formatDateTime(request.archivedAt, tz)}: read-only.
+              {mayEdit ? <ConfirmButton action={unarchive.bind(null, request.id)} label="Restore from archive" variant="secondary" /> : null}
+            </p>
+          ) : null}
           {request.mergedInto ? (
             <p className="mt-1 text-sm text-amber-700">
               Merged into{" "}
@@ -114,12 +134,16 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
               Edit
             </ButtonLink>
           ) : null}
-          {request.technicianId !== user.id && can(user, "requests", "assign") ? (
+          {request.technicianId !== user.id && !request.archivedAt && can(user, "requests", "assign") ? (
             <ConfirmButton action={pickUp.bind(null, request.id)} label="Pick up" />
           ) : null}
           <ConfirmButton action={follow.bind(null, request.id)} label={following ? "Unfollow" : "Follow"} variant="ghost" />
           {canDelete ? <ConfirmButton action={trash.bind(null, request.id)} label="Move to trash" variant="ghost" confirm="Move this request to the trash?" /> : null}
-          <MoreActions request={request} canEdit={canEdit} canCreate={can(user, "requests", "create")} reminders={reminders} settings={settings} timeZone={tz} shares={shares.map((s) => ({ userId: s.userId, name: s.user.name, userType: s.user.userType }))} />
+          <MoreActions request={request} canEdit={canEdit} canCreate={can(user, "requests", "create")} reminders={reminders} settings={settings} timeZone={tz} shares={shares.map((s) => ({ userId: s.userId, name: s.user.name, userType: s.user.userType }))}
+            followers={request.followers.map((f) => ({ userId: f.userId, name: f.user.name }))}
+            technicians={options.technician.map((t) => ({ value: t.value, label: t.label }))}
+            technicianName={request.technician && request.technicianId !== user.id ? request.technician.name : null}
+          />
         </div>
       </div>
 
@@ -160,6 +184,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             <WorklogsTab requestId={request.id} userId={user.id} options={options} canEdit={canEdit} timeZone={tz} />
           ) : tab === "approvals" ? (
             <ApprovalsTab requestId={request.id} userId={user.id} canEdit={canEdit} timeZone={tz} />
+          ) : tab === "status-time" ? (
+            <StatusTimeTab request={request} />
           ) : tab === "history" ? (
             <HistoryTab requestId={request.id} timeZone={tz} />
           ) : (
@@ -172,7 +198,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             />
           )}
         </div>
-        <SidePanel request={request} options={options} canEdit={canEdit} settings={settings} />
+        <SidePanel request={request} options={options} canEdit={canEdit} settings={settings} previous={previous} />
       </div>
       {request.mergedRequests.length ? (
         <Card className="p-4 text-sm">

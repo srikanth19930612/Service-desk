@@ -8,6 +8,7 @@ import type { FormState } from "@/lib/form";
 import { addChecklistFromTemplate, addTaskFromTemplate, removeChecklist, setChecklistItem } from "@/lib/requests/checklists";
 import { convertRequestKind, duplicateRequest, forwardRequest } from "@/lib/requests/request-tools";
 import { oneRequestWhere } from "@/lib/requests/scope";
+import { addFollower, emailTechnician, removeFollower } from "@/lib/requests/followers";
 import { shareRequest, unshareRequest } from "@/lib/requests/shares";
 import { RequestError, type Actor } from "@/lib/requests/service";
 
@@ -132,4 +133,36 @@ export async function unshareAction(id: string, userId: string): Promise<FormSta
   await unshareRequest(id, userId, actorOf(user));
   revalidatePath(`/requests/${request.number}`);
   return { ok: true, message: "No longer shared." };
+}
+
+export async function addFollowerAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot change followers on this request." };
+  try {
+    await addFollower(id, String(formData.get("followerId") ?? ""), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/requests/${request.number}`);
+  return { ok: true, message: "Follower added." };
+}
+
+export async function removeFollowerAction(id: string, userId: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot change followers on this request." };
+  await removeFollower(id, userId, actorOf(user));
+  revalidatePath(`/requests/${request.number}`);
+  return { ok: true };
+}
+
+export async function emailTechnicianAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot act on this request." };
+  try {
+    await emailTechnician(id, String(formData.get("message") ?? ""), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/requests/${request.number}`);
+  return { ok: true, message: "Email sent to the technician." };
 }

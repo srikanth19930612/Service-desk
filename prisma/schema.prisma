@@ -463,6 +463,8 @@ enum StatusType {
 /// (open, in_progress, on_hold, resolved, closed, canceled); those cannot be deleted.
 model Status {
   id          String     @id @default(cuid())
+  transitionsFrom LifeCycleTransition[] @relation("TransitionFrom")
+  transitionsTo   LifeCycleTransition[] @relation("TransitionTo")
   name        String     @unique
   description String?
   color       String?
@@ -678,6 +680,9 @@ model RequestTemplate {
   maintenanceSchedules MaintenanceSchedule[]
   name            String      @unique
   description     String?
+  /// Allowed status moves for requests made from this template (none: any move).
+  lifeCycleId     String?
+  lifeCycle       LifeCycle?  @relation(fields: [lifeCycleId], references: [id], onDelete: SetNull)
   kind            RequestKind @default(INCIDENT)
   isDefault       Boolean     @default(false)
   showToRequester Boolean     @default(true)
@@ -708,6 +713,8 @@ model RequestTemplate {
 model Request {
   checklists        RequestChecklist[]
   shares            RequestShare[]
+  /// Set when a closed request is moved out of the working lists (see the archive setting).
+  archivedAt        DateTime?
   reminders         Reminder[]
   consumableMovements ConsumableMovement[]
   id                String           @id @default(cuid())
@@ -3160,4 +3167,39 @@ model PurchaseApproval {
   comment     String?
 
   @@index([orderId, sortOrder])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 17: request life cycles
+// ---------------------------------------------------------------------------
+
+/// A named set of allowed status moves for requests, attached to request templates.
+model LifeCycle {
+  id          String                @id @default(cuid())
+  name        String                @unique
+  description String?
+  isActive    Boolean               @default(true)
+  transitions LifeCycleTransition[]
+  templates   RequestTemplate[]
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+}
+
+/// One allowed move from a status to another, with who may make it and what it needs.
+model LifeCycleTransition {
+  id             String    @id @default(cuid())
+  lifeCycleId    String
+  lifeCycle      LifeCycle @relation(fields: [lifeCycleId], references: [id], onDelete: Cascade)
+  fromStatusId   String
+  fromStatus     Status    @relation("TransitionFrom", fields: [fromStatusId], references: [id], onDelete: Cascade)
+  toStatusId     String
+  toStatus       Status    @relation("TransitionTo", fields: [toStatusId], references: [id], onDelete: Cascade)
+  /// Request fields that must be filled to make the move (keys from LIFE_CYCLE_FIELDS).
+  requiredFields String[]  @default([])
+  /// Only members of these technician groups may make the move (empty: anyone who may edit).
+  groupIds       String[]  @default([])
+  /// Only the assigned technician may make the move.
+  onlyAssignee   Boolean   @default(false)
+
+  @@unique([lifeCycleId, fromStatusId, toStatusId])
 }

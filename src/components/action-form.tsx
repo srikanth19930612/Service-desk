@@ -127,6 +127,7 @@ export function ConfirmButton({
         {label}
       </Button>
       {state?.error ? <p className="max-w-xs text-right text-xs text-red-600">{state.error}</p> : null}
+      {state?.ok && state.message ? <p className="max-w-xs text-right text-xs text-green-700">{state.message}</p> : null}
     </form>
   );
 }

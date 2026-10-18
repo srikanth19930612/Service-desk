@@ -1,7 +1,8 @@
 // Reminders before asset warranties and software licences end: one email listing what ends
 // soon, sent once per end date (a changed date is reminded again). Run daily by the worker.
 import { db } from "@/lib/db";
-import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
 import { getSetting } from "@/lib/settings";
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -48,20 +49,8 @@ export async function sendExpiryReminders(now = new Date()) {
 
   const to = await recipients(settings.expiryNotifyUserIds);
   if (!to.length) return { assets: assets.length, licences: licences.length, skipped: "no recipients" };
-  const lines = [
-    `These end within the next ${settings.expiryReminderDays} days:`,
-    ...assets.map((a) => `Warranty: ${a.tag} ${a.name}, ends ${day(a.warrantyExpiry)}.`),
-    ...licences.map((l) => `Licence: ${l.software}, ${l.name}, ends ${day(l.expiresAt)}.`),
-    "Renew what is still needed, or plan the replacement.",
-  ];
+  const lines = [...assets.map((a) => `Warranty: ${a.tag} ${a.name}, ends ${day(a.warrantyExpiry)}.`), ...licences.map((l) => `Licence: ${l.software}, ${l.name}, ends ${day(l.expiresAt)}.`)];
   const url = `${appUrl()}/assets`;
-  await enqueueEmail({
-    to,
-    subject: `Ending soon: ${[assets.length ? `${assets.length} warrant${assets.length === 1 ? "y" : "ies"}` : "", licences.length ? `${licences.length} licence${licences.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and ")}`,
-    text: `${lines.join("\n")}\n\n${url}`,
-    html: renderEmailHtml("Warranties and licences ending soon", lines, { label: "Open assets", url }),
-    entityType: "AssetReminder",
-    entityId: day(now),
-  });
+  await notifyEvent(db, "asset.expiry.technicians", { "asset.days": String(settings.expiryReminderDays), "asset.lines": lines.join("\n") }, to, { entityType: "AssetReminder", entityId: day(now), link: { label: "Open assets", url } });
   return { assets: assets.length, licences: licences.length };
 }

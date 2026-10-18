@@ -23,12 +23,35 @@ export const PLACEHOLDERS: Record<string, string> = {
   "approval.decision": "Approved or rejected",
 };
 
+export const NOTIFICATION_MODULES = {
+  request: "Requests",
+  problem: "Problems",
+  change: "Changes",
+  release: "Releases",
+  purchase: "Purchase orders",
+  contract: "Contracts",
+  asset: "Assets",
+} as const;
+export type NotificationModule = keyof typeof NOTIFICATION_MODULES;
+
+/** Placeholders the other modules' events can use (requests use PLACEHOLDERS). */
+export const MODULE_PLACEHOLDERS: Record<Exclude<NotificationModule, "request">, Record<string, string>> = {
+  problem: { "problem.ref": "Problem reference", "problem.title": "Title", "problem.link": "Link to the problem", "technician.name": "Assigned technician", "actor.name": "Person who made the change" },
+  change: { "change.ref": "Change reference", "change.title": "Title", "change.status": "New status", "change.roles": "Roles given", "change.comment": "Comment", "actor.name": "Person who made the change" },
+  release: { "release.ref": "Release reference", "release.title": "Title", "release.status": "New status", "release.comment": "Comment", "actor.name": "Person who made the change" },
+  purchase: { "purchase.ref": "Order reference", "purchase.title": "Title", "purchase.step": "Approval step", "purchase.total": "Order total", "purchase.decision": "approved or rejected", "purchase.comment": "Comment", "actor.name": "Person who made the change" },
+  contract: { "contract.ref": "Contract reference", "contract.name": "Name", "contract.vendor": "Vendor", "contract.days": "Days until it ends", "contract.endDate": "End date" },
+  asset: { "asset.list": "The assets, one per line", "user.name": "Person the assets went to", "asset.days": "Days ahead the reminder looks", "asset.lines": "Warranties and licences ending, one per line" },
+};
+
 export type NotificationEvent = {
   event: string;
   label: string;
   audience: string;
   subject: string;
   body: string;
+  /** Which module's page lists it; requests when left out. */
+  module?: NotificationModule;
 };
 
 export const NOTIFICATION_EVENTS: NotificationEvent[] = [
@@ -129,6 +152,114 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Assigned technician",
     subject: "[{{request.ref}}] Approval {{approval.decision}}",
     body: "{{actor.name}} {{approval.decision}} {{request.ref}} ({{request.subject}}).\n\nComment: {{approval.comment}}\n\n{{request.link}}",
+  },
+  {
+    event: "request.cancelled.requester",
+    label: "Request cancelled",
+    audience: "Requester",
+    subject: "[{{request.ref}}] Cancelled: {{request.subject}}",
+    body: "Hello {{requester.name}},\n\nYour request {{request.ref}} ({{request.subject}}) has been cancelled by {{actor.name}}.\n\nIf this is a mistake, reply to this email and we will look at it again.\n\n{{request.portalLink}}",
+  },
+  {
+    event: "request.edited_by_requester.technician",
+    label: "Requester edited the request",
+    audience: "Assigned technician",
+    subject: "[{{request.ref}}] {{requester.name}} edited the request: {{request.subject}}",
+    body: "{{requester.name}} changed the subject or description of {{request.ref}}.\n\nSubject: {{request.subject}}\n\n{{request.description}}\n\n{{request.link}}",
+  },
+  {
+    event: "request.reopened_by_requester.technician",
+    label: "Requester reopened the request",
+    audience: "Assigned technician",
+    subject: "[{{request.ref}}] Reopened by {{requester.name}}: {{request.subject}}",
+    body: "{{requester.name}} replied to the completed request {{request.ref}}, so it is open again:\n\n{{comment.body}}\n\n{{request.link}}",
+  },
+  {
+    event: "request.follower.added.user",
+    label: "Added as a follower",
+    audience: "The new follower",
+    subject: "[{{request.ref}}] You now follow: {{request.subject}}",
+    body: "{{actor.name}} added you as a follower of {{request.ref}} ({{request.subject}}). You will get its technician notifications.\n\n{{request.link}}",
+  },
+  {
+    event: "request.shared.user",
+    label: "Request shared",
+    audience: "The person it was shared with",
+    subject: "[{{request.ref}}] Shared with you: {{request.subject}}",
+    body: "Hello {{user.name}},\n\n{{actor.name}} shared request {{request.ref}} with you: {{request.subject}}.\n\nYou can read it and follow its progress.\n\n{{request.link}}",
+  },
+  // ---- other modules (sent through src/lib/notify-event.ts)
+  {
+    module: "problem",
+    event: "problem.assigned.technician",
+    label: "Problem assigned",
+    audience: "Assigned technician",
+    subject: "[{{problem.ref}}] Problem assigned to you: {{problem.title}}",
+    body: "Hello {{technician.name}},\n\n{{actor.name}} assigned problem {{problem.ref}} to you: {{problem.title}}.",
+  },
+  {
+    module: "change",
+    event: "change.status.roles",
+    label: "Change entered a status",
+    audience: "The roles the status notifies",
+    subject: "[{{change.ref}}] Change status: {{change.status}}: {{change.title}}",
+    body: "{{actor.name}} moved the change to \"{{change.status}}\".\n\n{{change.comment}}",
+  },
+  {
+    module: "change",
+    event: "change.role.assigned",
+    label: "Change role given",
+    audience: "The people given a role",
+    subject: "[{{change.ref}}] You have a role on a change: {{change.title}}",
+    body: "{{actor.name}} gave you a role on this change: {{change.roles}}.",
+  },
+  {
+    module: "release",
+    event: "release.status.roles",
+    label: "Release entered a status",
+    audience: "The roles the status notifies",
+    subject: "[{{release.ref}}] Release status: {{release.status}}: {{release.title}}",
+    body: "{{actor.name}} moved the release to \"{{release.status}}\".\n\n{{release.comment}}",
+  },
+  {
+    module: "purchase",
+    event: "purchase.approval.approver",
+    label: "Purchase order waiting for approval",
+    audience: "Approvers of the step",
+    subject: "[{{purchase.ref}}] Purchase order waiting for approval ({{purchase.step}}): {{purchase.title}}",
+    body: "{{actor.name}} asks for approval of {{purchase.ref}}: {{purchase.title}}.\n\nApproval step: {{purchase.step}}.\n\nTotal: {{purchase.total}}.",
+  },
+  {
+    module: "purchase",
+    event: "purchase.decided.requester",
+    label: "Purchase order approved or rejected",
+    audience: "Who raised the order",
+    subject: "[{{purchase.ref}}] Purchase order {{purchase.decision}}: {{purchase.title}}",
+    body: "{{actor.name}} {{purchase.decision}} {{purchase.ref}}: {{purchase.title}}.\n\n{{purchase.comment}}",
+  },
+  {
+    module: "contract",
+    event: "contract.ending.owner",
+    label: "Contract ending soon",
+    audience: "Owner and the people to notify",
+    subject: "[{{contract.ref}}] Contract ending soon: {{contract.name}}",
+    body: "{{contract.name}}{{contract.vendor}} ends in {{contract.days}}, on {{contract.endDate}}.\n\nRenew it, or let it end on purpose.",
+  },
+  {
+    module: "asset",
+    event: "asset.assigned.user",
+    label: "Asset assigned, confirmation asked",
+    audience: "The person the asset went to",
+    subject: "Please confirm you received: {{asset.list}}",
+    body: "Hello {{user.name}},\n\nThese have been assigned to you. Please confirm you have them:\n\n{{asset.list}}",
+  },
+  {
+    module: "asset",
+    event: "asset.expiry.technicians",
+    label: "Warranties and licences ending soon",
+    audience: "People chosen in asset settings",
+    subject: "Ending soon: warranties and licences",
+    body: "These end within the next {{asset.days}} days:\n\n{{asset.lines}}\n\nRenew what is still needed, or plan the replacement.",
   },
 ];
 

@@ -1,4 +1,5 @@
 // Request sub-records: tasks, worklogs, approvals, links, followers, merge, trash.
+import { runTriggers } from "@/lib/automation/triggers";
 import { labourCost, rateOf } from "@/lib/costs";
 import { actingFor, delegatesOf } from "@/lib/delegation";
 import * as z from "zod";
@@ -118,7 +119,7 @@ export async function deleteWorklog(requestId: string, worklogId: string, actor:
 // ---------------------------------------------------------------------------
 
 /** Starts a multi-stage approval. `stages` lists approver user ids per stage, in order. */
-export async function submitForApproval(requestId: string, stages: string[][], actor: Actor) {
+export async function submitForApproval(requestId: string, stages: string[][], actor: Actor, options: { /** One approval completes each stage. */ anyone?: boolean } = {}) {
   const clean = stages.map((s) => [...new Set(s.filter(Boolean))]).filter((s) => s.length > 0);
   if (clean.length === 0) throw new RequestError("Add at least one approver.", { approvers: ["Add at least one approver."] });
   return db.$transaction(async (tx) => {
@@ -135,6 +136,7 @@ export async function submitForApproval(requestId: string, stages: string[][], a
           requestId,
           stage: i + 1,
           isActive: i === 0,
+          anyone: Boolean(options.anyone),
           approvals: { create: approvers.map((approverId) => ({ approverId })) },
         },
       });
@@ -181,7 +183,7 @@ export async function decideApproval(approvalId: string, decision: "APPROVED" | 
       await tx.approvalStage.update({ where: { id: approval.stageId }, data: { status: "REJECTED", isActive: false } });
       outcome = "REJECTED";
     } else {
-      const remaining = await tx.approval.count({ where: { stageId: approval.stageId, status: "PENDING" } });
+      const remaining = approval.stage.anyone ? 0 : await tx.approval.count({ where: { stageId: approval.stageId, status: "PENDING" } });
       if (remaining === 0) {
         await tx.approvalStage.update({ where: { id: approval.stageId }, data: { status: "APPROVED", isActive: false } });
         const next = await tx.approvalStage.findUnique({ where: { requestId_stage: { requestId, stage: approval.stage.stage + 1 } } });
@@ -277,6 +279,7 @@ export async function trashRequests(ids: string[], actor: Actor) {
     await tx.request.updateMany({ where: { id: { in: ids } }, data: { isDeleted: true, deletedAt: new Date() } });
     for (const id of ids) await recordHistory(tx, id, actor, "request.trashed");
   });
+  for (const id of ids) await runTriggers("delete", id, actor);
 }
 
 export async function restoreRequests(ids: string[], actor: Actor) {

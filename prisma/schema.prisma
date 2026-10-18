@@ -51,6 +51,7 @@ model Site {
   requests            Request[]
   slas                Sla[]
   businessRules       BusinessRule[]
+  triggers            Trigger[]
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
 }
@@ -734,6 +735,7 @@ model RequestTemplate {
 
 model Request {
   checklists        RequestChecklist[]
+  timers            RequestTimer[]
   shares            RequestShare[]
   /// Set when a closed request is moved out of the working lists (see the archive setting).
   archivedAt        DateTime?
@@ -1002,6 +1004,8 @@ model ApprovalStage {
   status    ApprovalDecision @default(PENDING)
   /// Approvers of a stage are asked only once all earlier stages are approved.
   isActive  Boolean          @default(false)
+  /// When true, one approval completes the stage; otherwise everyone must approve.
+  anyone    Boolean          @default(false)
   approvals Approval[]
   createdAt DateTime         @default(now())
 
@@ -3578,4 +3582,97 @@ model ContractSite {
   site       Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
 
   @@id([contractId, siteId])
+}
+
+/// A named, reusable automation action on requests (Admin > Custom actions). Triggers, the
+/// custom menu and timers refer to actions by id; `config` depends on `kind` (see
+/// src/lib/automation/actions.ts).
+model CustomAction {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String?
+  /// NOTIFICATION | FIELD_UPDATE | TASK | CHECKLIST | APPROVAL | WEBHOOK | TIMER
+  kind        String
+  config      Json             @default("{}")
+  isActive    Boolean          @default(true)
+  timers      RequestTimer[]
+  calls       WebhookCall[]
+  menuItems   CustomMenuItem[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+/// Runs custom actions when a request is created, edited or moved to the trash.
+model Trigger {
+  id            String       @id @default(cuid())
+  name          String       @unique
+  description   String?
+  /// Null = both incidents and service requests.
+  kind          RequestKind?
+  siteId        String?
+  site          Site?        @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  onCreate      Boolean      @default(true)
+  onUpdate      Boolean      @default(false)
+  onDelete      Boolean      @default(false)
+  /// ANY | WITHIN_HOURS | OUTSIDE_HOURS
+  executeDuring String       @default("ANY")
+  isActive      Boolean      @default(true)
+  sortOrder     Int          @default(0)
+  criteria      Json         @default("{\"match\":\"all\",\"conditions\":[]}")
+  /// Custom action ids, run in this order.
+  actionIds     String[]     @default([])
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+/// A timer started on a request by a TIMER custom action. The worker ends or aborts it.
+model RequestTimer {
+  id         String       @id @default(cuid())
+  requestId  String
+  request    Request      @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  actionId   String
+  action     CustomAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  startedAt  DateTime     @default(now())
+  endsAt     DateTime
+  /// Last time the worker looked at this timer (pauses push endsAt forward by the gap).
+  lastTickAt DateTime     @default(now())
+  /// RUNNING | ENDED | ABORTED | CLEARED
+  status     String       @default("RUNNING")
+  endedAt    DateTime?
+  createdAt  DateTime     @default(now())
+
+  @@index([status, endsAt])
+  @@index([requestId])
+}
+
+/// One call made (or waiting to be made) for a WEBHOOK custom action.
+model WebhookCall {
+  id         String       @id @default(cuid())
+  actionId   String
+  action     CustomAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  requestId  String?
+  url        String
+  method     String
+  headers    Json         @default("{}")
+  body       String?
+  /// Null until the worker has tried it.
+  statusCode Int?
+  error      String?
+  durationMs Int?
+  attemptedAt DateTime?
+  createdAt  DateTime     @default(now())
+
+  @@index([attemptedAt, createdAt])
+  @@index([actionId, createdAt])
+}
+
+/// An entry in the request page's Actions menu that runs a custom action by hand.
+model CustomMenuItem {
+  id        String       @id @default(cuid())
+  label     String       @unique
+  actionId  String
+  action    CustomAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  isActive  Boolean      @default(true)
+  sortOrder Int          @default(0)
+  createdAt DateTime     @default(now())
 }

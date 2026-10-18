@@ -3,7 +3,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { ReminderForm, ReminderList } from "@/components/reminders";
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
-import { addFollowerAction, convertAction, duplicateAction, emailTechnicianAction, forwardAction, removeFollowerAction, shareAction, unshareAction } from "./tool-actions";
+import { addFollowerAction, convertAction, duplicateAction, emailTechnicianAction, forwardAction, removeFollowerAction, runMenuItemAction, shareAction, unshareAction } from "./tool-actions";
 
 /** Less frequent request actions, folded into one menu so the header stays short. */
 export function MoreActions({
@@ -17,7 +17,10 @@ export function MoreActions({
   followers,
   technicians,
   technicianName,
+  menuItems = [],
 }: {
+  /** Admin-defined entries that run a custom action (Admin > Custom menu). */
+  menuItems?: { id: string; label: string }[];
   request: { id: string; number: number; kind: "INCIDENT" | "SERVICE_REQUEST" };
   canEdit: boolean;
   canCreate: boolean;
@@ -49,6 +52,13 @@ export function MoreActions({
             />
           ) : null}
         </div>
+        {canEdit && menuItems.length ? (
+          <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3" aria-label="Custom actions">
+            {menuItems.map((m) => (
+              <ConfirmButton key={m.id} action={runMenuItemAction.bind(null, request.id, m.id)} label={m.label} confirm={`Run "${m.label}" on this request?`} />
+            ))}
+          </div>
+        ) : null}
         {canEdit ? (
           <ActionForm action={forwardAction.bind(null, request.id)} submitLabel="Forward" className="space-y-2 border-t border-slate-100 pt-3">
             <p className="text-xs text-slate-500">Forward sends the description and public conversation, never internal notes or files.</p>

@@ -11,8 +11,21 @@ import { oneRequestWhere } from "@/lib/requests/scope";
 import { addFollower, emailTechnician, removeFollower } from "@/lib/requests/followers";
 import { shareRequest, unshareRequest } from "@/lib/requests/shares";
 import { RequestError, type Actor } from "@/lib/requests/service";
+import { runCustomActions } from "@/lib/automation/run";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
+
+/** Runs a custom-menu entry's action on the request by hand. */
+export async function runMenuItemAction(id: string, itemId: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const item = await db.customMenuItem.findFirst({ where: { id: itemId, isActive: true }, include: { action: { select: { name: true } } } });
+  if (!item) return { error: "That menu entry no longer exists." };
+  const result = await runCustomActions([item.actionId], id, actorOf(user), `Menu "${item.label}"`);
+  revalidatePath(`/requests/${request.number}`);
+  if (result.failed.length) return { error: `${item.action.name}: ${result.failed[0].error}` };
+  return { ok: true, message: `${item.action.name} ran.` };
+}
 
 async function guard(id: string, action: string) {
   const user = await requireUser();

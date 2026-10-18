@@ -9,7 +9,8 @@ import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { createAsset } from "@/lib/assets/service";
 import { db } from "@/lib/db";
-import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
 import { scopeFor } from "@/lib/permissions";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
@@ -151,17 +152,12 @@ async function askStep(tx: Tx, po: { id: string; number: number; title: string; 
   if (!approvers.length) return;
   const ref = await purchaseRef(po.number);
   const url = `${appUrl()}/purchases/${po.id}`;
-  const lines = [`${actor.name} asks for approval of ${ref}: ${po.title}.`, `Approval step: ${step.levelName}.`, `Total: ${formatMoney(total, (await getSetting("operations")).currency)}.`];
-  await enqueueEmail(
-    {
-      to: approvers.map((a) => a.email),
-      subject: `[${ref}] Purchase order waiting for approval (${step.levelName}): ${po.title}`,
-      text: `${lines.join("\n\n")}\n\n${url}`,
-      html: renderEmailHtml("Purchase order waiting for approval", lines, { label: "Review it", url }),
-      entityType: "PurchaseOrder",
-      entityId: po.id,
-    },
+  await notifyEvent(
     tx,
+    "purchase.approval.approver",
+    { "purchase.ref": ref, "purchase.title": po.title, "purchase.step": step.levelName, "purchase.total": formatMoney(total, (await getSetting("operations")).currency), "actor.name": actor.name },
+    approvers.map((a) => a.email),
+    { entityType: "PurchaseOrder", entityId: po.id, link: { label: "Review it", url } },
   );
 }
 
@@ -232,17 +228,12 @@ export async function decidePurchase(id: string, approve: boolean, comment: stri
     if (po.requestedBy.isActive) {
       const ref = await purchaseRef(po.number);
       const url = `${appUrl()}/purchases/${id}`;
-      const lines = [`${actor.name} ${approve ? "approved" : "rejected"} ${ref}: ${po.title}.`, ...(comment ? [`Comment: ${comment}`] : [])];
-      await enqueueEmail(
-        {
-          to: [po.requestedBy.email],
-          subject: `[${ref}] Purchase order ${approve ? "approved" : "rejected"}: ${po.title}`,
-          text: `${lines.join("\n\n")}\n\n${url}`,
-          html: renderEmailHtml(`Purchase order ${approve ? "approved" : "rejected"}`, lines, { label: "Open the order", url }),
-          entityType: "PurchaseOrder",
-          entityId: id,
-        },
+      await notifyEvent(
         tx,
+        "purchase.decided.requester",
+        { "purchase.ref": ref, "purchase.title": po.title, "purchase.decision": approve ? "approved" : "rejected", "purchase.comment": comment ? `Comment: ${comment}` : "", "actor.name": actor.name },
+        [po.requestedBy.email],
+        { entityType: "PurchaseOrder", entityId: id, link: { label: "Open the order", url } },
       );
     }
   });

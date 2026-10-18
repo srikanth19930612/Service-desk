@@ -5,6 +5,7 @@ import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
 import { getSetting } from "@/lib/settings";
 import { recordHistory } from "./history";
 import { formatRef } from "./ref";
+import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
 import { RequestError, type Actor } from "./service";
 
 const MAX_FOLLOWERS = 50;
@@ -12,7 +13,7 @@ const MAX_FOLLOWERS = 50;
 /** Adds a technician as a follower (they get the request's technician notifications). */
 export async function addFollower(requestId: string, userId: string, actor: Actor) {
   const [person, count] = await Promise.all([
-    db.user.findUnique({ where: { id: userId }, select: { id: true, name: true, isActive: true, userType: true } }),
+    db.user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true, isActive: true, userType: true } }),
     db.requestFollower.count({ where: { requestId } }),
   ]);
   if (!person?.isActive || person.userType !== "TECHNICIAN") throw new RequestError("Choose an active technician.", { followerId: ["Choose an active technician."] });
@@ -22,6 +23,9 @@ export async function addFollower(requestId: string, userId: string, actor: Acto
     if (existing) return;
     await tx.requestFollower.create({ data: { requestId, userId } });
     await recordHistory(tx, requestId, actor, "follower.added", { title: person.name });
+    if (person.id === actor.id) return;
+    const full = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
+    await notifyRequest(tx, "request.follower.added.user", full, [person.email], await getSetting("requests", tx), { "actor.name": actor.name });
   });
 }
 

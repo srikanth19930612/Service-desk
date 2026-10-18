@@ -24,6 +24,7 @@ import { evaluateRules, type RuleOutcome, type SettableField } from "./rules";
 import { computeDueDates, matchSla, pauseClock, resumeClock, type SlaState } from "./sla";
 import { maybeSendSurvey } from "./survey";
 import { createApprovalStages, createTemplateTasks, planApprovals } from "./template-plan";
+import { runTriggers } from "@/lib/automation/triggers";
 
 type Tx = Prisma.TransactionClient;
 
@@ -201,6 +202,28 @@ async function runRules(
   return evaluateRules(eligible, subject, currentSettable);
 }
 
+/**
+ * Email addresses for notification targets: "requester", "technician", "group", "role:Name",
+ * an email address, or a user id. Used by business rules and custom actions.
+ */
+export async function resolveTargets(tx: Tx, request: NotifiableRequest, targets: string[]) {
+  const addresses: string[] = [];
+  for (const target of targets) {
+    if (target === "requester") addresses.push(request.requester.email);
+    else if (target === "technician" && request.technician) addresses.push(request.technician.email);
+    else if (target === "group" && request.groupId) addresses.push(...(await groupAddresses(tx, request.groupId)));
+    else if (target.toLowerCase().startsWith("role:")) {
+      const ctx = { siteId: request.siteId ?? null, departmentId: request.departmentId ?? null, groupId: request.groupId ?? null };
+      addresses.push(...(await holderEmailsByName(tx, [target.slice(5).trim()], ctx)));
+    } else if (target.includes("@")) addresses.push(target);
+    else {
+      const u = await tx.user.findUnique({ where: { id: target }, select: { email: true, isActive: true } });
+      if (u?.isActive) addresses.push(u.email);
+    }
+  }
+  return addresses;
+}
+
 async function sendRuleNotifications(
   tx: Tx,
   outcome: RuleOutcome,
@@ -208,22 +231,17 @@ async function sendRuleNotifications(
   prefixes: SettingValue<"requests">,
 ) {
   for (const n of outcome.notifications) {
-    const addresses: string[] = [];
-    for (const target of n.to) {
-      if (target === "requester") addresses.push(request.requester.email);
-      else if (target === "technician" && request.technician) addresses.push(request.technician.email);
-      else if (target === "group" && request.groupId) addresses.push(...(await groupAddresses(tx, request.groupId)));
-      else if (target.toLowerCase().startsWith("role:")) {
-        const ctx = { siteId: request.siteId ?? null, departmentId: request.departmentId ?? null, groupId: request.groupId ?? null };
-        addresses.push(...(await holderEmailsByName(tx, [target.slice(5).trim()], ctx)));
-      } else if (target.includes("@")) addresses.push(target);
-      else {
-        const u = await tx.user.findUnique({ where: { id: target }, select: { email: true, isActive: true } });
-        if (u?.isActive) addresses.push(u.email);
-      }
-    }
+    const addresses = await resolveTargets(tx, request, n.to);
     await notifyRequest(tx, "business_rule", request, addresses, prefixes, {}, { overrideSubject: n.subject, overrideBody: n.body });
   }
+}
+
+/** What triggers and timers evaluate their conditions against: the request as it is now. */
+export async function subjectForRequest(tx: Tx, id: string): Promise<CriteriaSubject | null> {
+  const r = await tx.request.findUnique({ where: { id }, include: { requester: { select: { email: true } } } });
+  if (!r) return null;
+  const { requester, customFields, ...rest } = r;
+  return criteriaSubject(rest as unknown as Snapshot, requester.email, parseValues(customFields));
 }
 
 /** Group email if set, otherwise every active member. */
@@ -262,7 +280,7 @@ export async function createRequest(
   const audience = audienceOf(actor, options.source, options.audience);
 
   try {
-    return await db.$transaction(async (tx) => {
+    const saved = await db.$transaction(async (tx) => {
       const now = new Date();
       // Sequential: a transaction runs on one connection.
       const settings = await getSetting("requests", tx);
@@ -431,6 +449,8 @@ export async function createRequest(
       await sendRuleNotifications(tx, rules, full, settings);
       return full;
     });
+    await runTriggers("create", saved.id, actor);
+    return saved;
   } catch (err) {
     if (options.files?.length) await removeFiles(options.files);
     throw err;
@@ -445,7 +465,17 @@ export async function updateRequest(
   id: string,
   patch: RequestPatch,
   actor: Actor,
-  options: { reason?: string; tx?: Tx; audience?: Audience; /** A full edit-form submission: run form rules and required checks. */ form?: boolean; /** A built-in flow (merge, approval, portal close) that is not held to the life cycle. */ freeMove?: boolean } = {},
+  options: {
+    reason?: string;
+    tx?: Tx;
+    audience?: Audience;
+    /** A full edit-form submission: run form rules and required checks. */
+    form?: boolean;
+    /** A built-in flow (merge, approval, portal close) that is not held to the life cycle. */
+    freeMove?: boolean;
+    /** An edit made by automation: triggers do not fire again for it. */
+    noTriggers?: boolean;
+  } = {},
 ) {
   const run = async (tx: Tx) => {
     const now = new Date();
@@ -640,14 +670,24 @@ export async function updateRequest(
           ? "request.resolved.requester"
           : newStatus.systemKey === "closed"
             ? "request.closed.requester"
-            : "request.status.requester";
+            : newStatus.systemKey === "canceled"
+              ? "request.cancelled.requester"
+              : "request.status.requester";
       await notifyRequest(tx, event, full, [full.requester.email], settings, extra);
       if (completing && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed")) await maybeSendSurvey(tx, id, settings);
+    }
+    if (audience === "portal" && actor.id === before.requesterId && ("subject" in changes || "description" in changes) && full.technician) {
+      await notifyRequest(tx, "request.edited_by_requester.technician", full, [full.technician.email], settings, { "actor.name": actor.name });
     }
     await sendRuleNotifications(tx, rules, full, settings);
     return full;
   };
-  return options.tx ? run(options.tx) : db.$transaction(run);
+  // Inside a caller's transaction the change is not committed yet, so triggers only run
+  // for edits that own their transaction (forms, the portal, email, bulk actions).
+  if (options.tx) return run(options.tx);
+  const updated = await db.$transaction(run);
+  if (!options.noTriggers) await runTriggers("update", id, actor);
+  return updated;
 }
 
 // ---------------------------------------------------------------------------
@@ -712,12 +752,16 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
       await recordHistory(tx, requestId, actor, `comment.${input.kind.toLowerCase()}`, { commentId: comment.id, isPublic });
 
       // Requester messages can move the request back into play.
+      let reopened = false;
       if (input.kind === "REQUESTER_MESSAGE") {
         let targetKey: string | null = null;
         if (request.status.statusType === "COMPLETED") {
           const completedAt = request.closedAt ?? request.resolvedAt ?? request.updatedAt;
           const withinDays = (now.getTime() - completedAt.getTime()) / 86_400_000 <= settings.reopenWithinDays;
-          if (withinDays && request.status.systemKey !== "canceled") targetKey = settings.reopenStatus;
+          if (withinDays && request.status.systemKey !== "canceled") {
+            targetKey = settings.reopenStatus;
+            reopened = true;
+          }
         } else if (request.status.stopTimer && settings.onHoldReplyStatus) {
           targetKey = settings.onHoldReplyStatus;
         }
@@ -737,7 +781,7 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
         });
       } else if (input.kind === "REQUESTER_MESSAGE") {
         const to = full.technician ? [full.technician.email] : full.groupId ? await groupAddresses(tx, full.groupId) : [];
-        await notifyRequest(tx, "request.requester_message.technician", full, to, settings, extra);
+        await notifyRequest(tx, reopened ? "request.reopened_by_requester.technician" : "request.requester_message.technician", full, to, settings, extra);
       } else if (full.technician && full.technicianId !== actor.id) {
         await notifyRequest(tx, "request.note.technician", full, [full.technician.email], settings, extra);
       }

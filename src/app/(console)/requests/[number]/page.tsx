@@ -87,6 +87,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const canEdit = mayEdit && !request.archivedAt;
   const following = request.followers.some((f) => f.userId === user.id);
   const overdue = isOverdueNow(request);
+  // Admin-defined entries of the More actions menu (Admin > Custom menu).
+  const menuItems = canEdit ? await db.customMenuItem.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], select: { id: true, label: true } }) : [];
   const badgeCount: Record<string, string> = {
     conversations: String(counts[0]),
     tasks: String(counts[1]),
@@ -146,6 +148,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             followers={request.followers.map((f) => ({ userId: f.userId, name: f.user.name }))}
             technicians={options.technician.map((t) => ({ value: t.value, label: t.label }))}
             technicianName={request.technician && request.technicianId !== user.id ? request.technician.name : null}
+            menuItems={menuItems}
           />
         </div>
       </div>

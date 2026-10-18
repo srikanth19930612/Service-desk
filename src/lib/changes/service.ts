@@ -5,7 +5,8 @@ import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { applyRecordFields } from "@/lib/record-fields";
-import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
 import { diffFields, recordHistory } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
 import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
@@ -158,7 +159,7 @@ async function enforceFreeze(tx: Tx, c: { scheduledStart: Date | null; scheduled
 
 // Notifications --------------------------------------------------------------------
 
-async function notifyRoles(tx: Tx, changeId: string, roles: string[], subjectLine: string, lines: string[], actor: ChangeActor) {
+async function notifyRoles(tx: Tx, changeId: string, roles: string[], event: string, values: Record<string, string | null | undefined>, actor: ChangeActor) {
   if (!roles.length) return;
   const change = await tx.change.findUniqueOrThrow({
     where: { id: changeId },
@@ -183,28 +184,16 @@ async function notifyRoles(tx: Tx, changeId: string, roles: string[], subjectLin
   // approvals page when they have a CAB decision to make, and no link otherwise.
   const groups = [
     { to: users.filter((u) => u.userType === "TECHNICIAN"), link: { label: "Open the change", url: `${appUrl()}/changes/${change.number}` } },
-    { to: users.filter((u) => u.userType !== "TECHNICIAN"), link: roles.includes("cab") ? { label: "Open my approvals", url: `${appUrl()}/approvals` } : undefined },
+    { to: users.filter((u) => u.userType !== "TECHNICIAN"), link: roles.includes("cab") ? { label: "Open my approvals", url: `${appUrl()}/approvals` } : null },
   ];
   for (const g of groups) {
     if (!g.to.length) continue;
-    await enqueueEmail(
-      {
-        to: g.to.map((u) => u.email),
-        subject: `[${ref}] ${subjectLine}: ${change.title}`,
-        text: `${lines.join("\n\n")}${g.link ? `\n\n${g.link.url}` : ""}`,
-        html: renderEmailHtml(subjectLine, lines, g.link),
-        entityType: "Change",
-        entityId: change.id,
-      },
-      tx,
-    );
+    await notifyEvent(tx, event, { "change.ref": ref, "change.title": change.title, "actor.name": actor.name, ...values }, g.to.map((u) => u.email), { entityType: "Change", entityId: change.id, link: g.link });
   }
 }
 
 async function enteredStatus(tx: Tx, changeId: string, status: { name: string; notifyRoles: string[] }, actor: ChangeActor, comment?: string | null) {
-  const lines = [`${actor.name} moved the change to "${status.name}".`];
-  if (comment) lines.push(`Comment: ${comment}`);
-  await notifyRoles(tx, changeId, status.notifyRoles, `Change status: ${status.name}`, lines, actor);
+  await notifyRoles(tx, changeId, status.notifyRoles, "change.status.roles", { "change.status": status.name, "change.comment": comment ? `Comment: ${comment}` : "" }, actor);
 }
 
 // Create and update -----------------------------------------------------------------
@@ -323,7 +312,7 @@ export async function updateChange(id: string, patch: ChangePatch, actor: Change
     await recordWork(tx, owner(id), actor, "change.updated", { changes });
     const newRoles = CHANGE_ROLES.filter((r) => r.field in data && (data as Record<string, unknown>)[r.field] && (data as Record<string, unknown>)[r.field] !== (current as Record<string, unknown>)[r.field]);
     if (newRoles.length) {
-      await notifyRoles(tx, id, newRoles.map((r) => r.key), "You have a role on a change", [`${actor.name} gave you a role on this change: ${newRoles.map((r) => r.label).join(", ")}.`], actor);
+      await notifyRoles(tx, id, newRoles.map((r) => r.key), "change.role.assigned", { "change.roles": newRoles.map((r) => r.label).join(", ") }, actor);
     }
     return { change, conflicts };
   });

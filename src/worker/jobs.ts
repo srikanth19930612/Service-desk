@@ -10,6 +10,8 @@ import { sendDueReminders } from "@/lib/reminders";
 import { runDueSchedules } from "@/lib/reports/schedules";
 import { archiveClosedRequests } from "@/lib/requests/archive";
 import { autoCloseResolved, checkSlaBreaches } from "@/lib/requests/jobs";
+import { tickTimers } from "@/lib/automation/timers";
+import { deliverWebhooks } from "@/lib/automation/webhooks";
 
 export type ScheduledJob = {
   name: string;
@@ -76,5 +78,15 @@ export const JOBS: ScheduledJob[] = [
     name: "reminders.send",
     cron: "* * * * *",
     run: () => sendDueReminders(),
+  },
+  {
+    name: "automation.timers",
+    cron: "* * * * *",
+    run: () => tickTimers(),
+  },
+  {
+    name: "automation.webhooks",
+    cron: "* * * * *",
+    run: () => deliverWebhooks(),
   },
 ];

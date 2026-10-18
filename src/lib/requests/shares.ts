@@ -2,10 +2,10 @@
 // the console, requesters in the portal, public conversation only) but not act on it. Callers
 // check that the person sharing may edit the request.
 import { db } from "@/lib/db";
-import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { appUrl } from "@/lib/mail/outbox";
+import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
 import { getSetting } from "@/lib/settings";
 import { recordHistory } from "./history";
-import { formatRef } from "./ref";
 import { RequestError, type Actor } from "./service";
 
 const MAX_SHARES = 50;
@@ -21,7 +21,6 @@ export async function shareRequest(requestId: string, userId: string, actor: Act
   if (person.id === request.requesterId) throw new RequestError("The requester can already see this request.", { shareUserId: ["They are the requester."] });
   if (count >= MAX_SHARES) throw new RequestError(`A request can be shared with up to ${MAX_SHARES} people.`);
   const settings = await getSetting("requests");
-  const ref = formatRef(request, settings);
   await db.$transaction(async (tx) => {
     const existing = await tx.requestShare.findUnique({ where: { requestId_userId: { requestId, userId } } });
     if (existing) return;
@@ -29,11 +28,8 @@ export async function shareRequest(requestId: string, userId: string, actor: Act
     await recordHistory(tx, requestId, actor, "request.shared", { title: person.name });
     if (person.id === actor.id) return;
     const url = `${appUrl()}${person.userType === "TECHNICIAN" ? `/requests/${request.number}` : `/portal/requests/${request.number}`}`;
-    const lines = [`Hello ${person.name},`, `${actor.name} shared request ${ref} with you: ${request.subject}.`, "You can read it and follow its progress."];
-    await enqueueEmail(
-      { to: [person.email], subject: `[${ref}] Shared with you: ${request.subject}`, text: `${lines.join("\n\n")}\n\n${url}`, html: renderEmailHtml("A request was shared with you", lines, { label: "Open the request", url }), entityType: "RequestShare", entityId: request.id },
-      tx,
-    );
+    const full = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
+    await notifyRequest(tx, "request.shared.user", full, [person.email], settings, { "actor.name": actor.name, "user.name": person.name, "request.link": url });
   });
 }
 

@@ -68,7 +68,7 @@ describe("sharing requests", () => {
     expect(await sees(otherTech, "edit")).toBe(false);
     expect(await portalSees(colleagueId)).toBe(true);
     expect(await db.request.count({ where: { AND: [requestWhereFor(otherTech, "view")!, { shares: { some: { userId: otherTech.id } } }] } })).toBe(1);
-    expect(await db.emailMessage.count({ where: { entityType: "RequestShare", entityId: r.id } })).toBe(2);
+    expect(await db.emailMessage.count({ where: { entityType: "Request", entityId: r.id, subject: { contains: "Shared with you" } } })).toBe(2);
     expect(await db.auditLog.count({ where: { entityId: r.id, action: "request.shared" } })).toBe(2);
 
     await unshareRequest(r.id, otherTech.id, actor);

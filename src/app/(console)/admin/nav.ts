@@ -122,6 +122,9 @@ export const ADMIN_SECTIONS: {
     links: [
       { href: "/admin/slas", label: "Service level agreements" },
       { href: "/admin/business-rules", label: "Business rules" },
+      { href: "/admin/custom-actions", label: "Custom actions" },
+      { href: "/admin/triggers", label: "Triggers" },
+      { href: "/admin/custom-menu", label: "Custom menu" },
       { href: "/admin/auto-assign", label: "Technician auto-assign" },
       { href: "/admin/notifications", label: "Notification templates" },
       { href: "/admin/leave", label: "Technician leave" },

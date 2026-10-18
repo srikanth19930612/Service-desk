@@ -4,7 +4,8 @@ import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { applyRecordFields } from "@/lib/record-fields";
-import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
 import { diffFields } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
 import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
@@ -101,22 +102,12 @@ async function notify(tx: Tx, releaseId: string, status: { name: string; notifyR
   const users = await tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { email: true, userType: true } });
   const ref = `${(await getSetting("itsm", tx)).releasePrefix}${release.number}`;
   const url = `${appUrl()}/releases/${release.number}`;
-  const lines = [`${actor.name} moved the release to "${status.name}".`, ...(comment ? [`Comment: ${comment}`] : [])];
+  const values = { "release.ref": ref, "release.title": release.title, "release.status": status.name, "release.comment": comment ? `Comment: ${comment}` : "", "actor.name": actor.name };
   // Only technicians can open the release page, so only they get the link.
   for (const tech of [true, false]) {
     const to = users.filter((u) => (u.userType === "TECHNICIAN") === tech).map((u) => u.email);
     if (!to.length) continue;
-    await enqueueEmail(
-      {
-        to,
-        subject: `[${ref}] Release status: ${status.name}: ${release.title}`,
-        text: `${lines.join("\n\n")}${tech ? `\n\n${url}` : ""}`,
-        html: renderEmailHtml(`Release status: ${status.name}`, lines, tech ? { label: "Open the release", url } : undefined),
-        entityType: "Release",
-        entityId: release.id,
-      },
-      tx,
-    );
+    await notifyEvent(tx, "release.status.roles", values, to, { entityType: "Release", entityId: release.id, link: tech ? { label: "Open the release", url } : null });
   }
 }
 

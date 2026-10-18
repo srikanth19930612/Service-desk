@@ -62,6 +62,9 @@ async function cleanup() {
   await db.asset.deleteMany({ where: { id: { in: assets.map((a) => a.id) } } });
   await db.cab.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.businessRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.trigger.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.customMenuItem.deleteMany({ where: { label: { startsWith: "E2E " } } });
+  await db.customAction.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.announcement.deleteMany({ where: { title: { startsWith: "E2E " } } });
   await db.responseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.changeTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });

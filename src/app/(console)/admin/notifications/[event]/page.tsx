@@ -4,7 +4,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Card, Checkbox, Field, Input, PageHeader, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { NOTIFICATION_EVENTS, PLACEHOLDERS } from "@/lib/requests/notification-events";
+import { MODULE_PLACEHOLDERS, NOTIFICATION_EVENTS, PLACEHOLDERS } from "@/lib/requests/notification-events";
 import { resetTemplate, saveTemplate } from "../actions";
 
 export default async function NotificationEdit({ params }: PageProps<"/admin/notifications/[event]">) {
@@ -13,11 +13,13 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
   const def = NOTIFICATION_EVENTS.find((e) => e.event === event);
   if (!def) notFound();
   const row = await db.notificationTemplate.findUnique({ where: { event } });
+  const mod = def.module ?? "request";
+  const placeholders = mod === "request" ? PLACEHOLDERS : MODULE_PLACEHOLDERS[mod];
 
   return (
     <div>
-      <Link href="/admin/notifications" className="text-sm text-indigo-700 hover:underline">
-        ← Notification templates
+      <Link href={mod === "request" ? "/admin/notifications" : `/admin/notifications?module=${mod}`} className="text-sm text-indigo-700 hover:underline">
+        ← Notification rules
       </Link>
       <PageHeader
         title={def.label}
@@ -39,7 +41,7 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
         <Card className="h-fit p-4 text-xs">
           <h2 className="mb-2 text-sm font-semibold">Placeholders</h2>
           <ul className="space-y-1">
-            {Object.entries(PLACEHOLDERS).map(([k, v]) => (
+            {Object.entries(placeholders).map(([k, v]) => (
               <li key={k}>
                 <code className="rounded bg-slate-100 px-1">{`{{${k}}}`}</code> <span className="text-slate-500">{v}</span>
               </li>

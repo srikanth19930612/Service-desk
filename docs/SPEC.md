@@ -773,6 +773,39 @@ Portal settings and are off (or unchanged) by default.
   requester's own requests.
 - People can edit their own phone, mobile and job title on My account.
 
+## Phase 29 — Custom actions, triggers, timers, webhooks, notification rules per module (built)
+From the seventh review (docs/audit/16-seventh-review.md), the first with write access to the
+reference.
+- Custom actions (Admin > Custom actions): named, reusable steps on requests, in seven kinds.
+  Notification (recipients as in business rules, subject and message with placeholders);
+  field update (one or more fields, optionally only when empty); task (from a task template,
+  with a title, group, owner and due-hours override); checklist; approval (approvers, and
+  either everyone or anyone to approve: an "anyone" stage completes on the first approval);
+  webhook (URL, GET/POST/PUT/DELETE, headers and parameters with placeholders; query string
+  for GET and DELETE, JSON body otherwise); timer (wait for days/hours/minutes, optionally
+  counting only operational hours and standing still in stop-timer statuses; abort early on
+  conditions; run actions when it ends or aborts; cleared on closure).
+- Triggers (Admin > Triggers): when a request is created, edited or moved to the trash, at
+  any time or only within/outside operational hours, with optional conditions, run chosen
+  custom actions in order. Triggers fire after the change is committed, so they apply to
+  edits made through the form, portal, email and bulk actions; edits made by automation
+  itself do not fire them again, and actions started by actions stop after three levels.
+  What ran (and what failed) is written to the request's history as "Automation ran".
+- The worker ticks timers and makes webhook calls every minute. Webhook calls are logged
+  (status, error, duration) on the action's page, limited to 3000 a day, time out after ten
+  seconds, never follow redirects and may not call this server's own address; "Send a test"
+  makes one call with sample values. A running timer is one per action and request.
+- Custom menu (Admin > Custom menu): entries in a request's More actions menu that run a
+  custom action by hand (technicians who may edit the request).
+- Notification rules are now per module: the Admin > Notification rules page has a tab for
+  requests, problems, changes, releases, purchase orders, contracts and assets. The emails
+  those modules already sent (problem assigned, change status and roles, release status,
+  purchase approval asked and decided, contract ending, asset assigned, warranties and
+  licences ending) are now events with an on/off switch and an editable template. New
+  request events: cancelled (to the requester), edited by the requester and reopened by the
+  requester (to the technician), added as a follower, request shared.
+- Not built: schedules and custom functions (scripting), SMS, details page layouts.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

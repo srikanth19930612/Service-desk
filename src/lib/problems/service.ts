@@ -2,7 +2,8 @@
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
 import { diffFields, recordHistory } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
 import { applyRecordFields } from "@/lib/record-fields";
@@ -110,17 +111,12 @@ async function notifyAssignee(tx: Tx, problem: { id: string; number: number; tit
   if (!tech?.isActive) return;
   const ref = await problemRef(problem.number);
   const url = `${appUrl()}/problems/${problem.number}`;
-  const lines = [`Hello ${tech.name},`, `${actor.name} assigned problem ${ref} to you: ${problem.title}.`];
-  await enqueueEmail(
-    {
-      to: [tech.email],
-      subject: `[${ref}] Problem assigned to you: ${problem.title}`,
-      text: `${lines.join("\n\n")}\n\n${url}`,
-      html: renderEmailHtml("Problem assigned to you", lines, { label: "Open the problem", url }),
-      entityType: "Problem",
-      entityId: problem.id,
-    },
+  await notifyEvent(
     tx,
+    "problem.assigned.technician",
+    { "problem.ref": ref, "problem.title": problem.title, "problem.link": url, "technician.name": tech.name, "actor.name": actor.name },
+    [tech.email],
+    { entityType: "Problem", entityId: problem.id, link: { label: "Open the problem", url } },
   );
 }
 

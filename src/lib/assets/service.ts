@@ -4,7 +4,8 @@ import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { applyRecordFields } from "@/lib/record-fields";
-import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
 import { diffFields } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
 
@@ -154,18 +155,7 @@ async function requestAcknowledgement(tx: Tx, asset: { id: string; name: string;
   const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true, name: true, isActive: true } });
   if (!user?.isActive || userId === actor.id) return;
   const url = `${appUrl()}/portal/assets`;
-  const lines = [`Hello ${user.name},`, `${asset.name} (${asset.tag}) has been assigned to you. Please confirm you have it.`];
-  await enqueueEmail(
-    {
-      to: [user.email],
-      subject: `[${asset.tag}] Please confirm you received ${asset.name}`,
-      text: `${lines.join("\n\n")}\n\n${url}`,
-      html: renderEmailHtml("An asset was assigned to you", lines, { label: "Confirm receipt", url }),
-      entityType: "Asset",
-      entityId: asset.id,
-    },
-    tx,
-  );
+  await notifyEvent(tx, "asset.assigned.user", { "asset.list": `${asset.tag} ${asset.name}`, "user.name": user.name }, [user.email], { entityType: "Asset", entityId: asset.id, link: { label: "Confirm receipt", url } });
 }
 
 /**
@@ -181,18 +171,7 @@ export async function requestAcknowledgements(assets: { id: string; name: string
     const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true, name: true, isActive: true } });
     if (!user?.isActive || userId === actor.id) return;
     const url = `${appUrl()}/portal/assets`;
-    const lines = [`Hello ${user.name},`, `These have been assigned to you. Please confirm you have them:`, ...assets.map((a) => `${a.tag} ${a.name}`)];
-    await enqueueEmail(
-      {
-        to: [user.email],
-        subject: assets.length === 1 ? `[${assets[0].tag}] Please confirm you received ${assets[0].name}` : `Please confirm you received ${assets.length} assets`,
-        text: `${lines.join("\n\n")}\n\n${url}`,
-        html: renderEmailHtml("Assets were assigned to you", lines, { label: "Confirm receipt", url }),
-        entityType: "Asset",
-        entityId: assets[0].id,
-      },
-      tx,
-    );
+    await notifyEvent(tx, "asset.assigned.user", { "asset.list": assets.map((a) => `${a.tag} ${a.name}`).join("\n"), "user.name": user.name }, [user.email], { entityType: "Asset", entityId: assets[0].id, link: { label: "Confirm receipt", url } });
   });
 }
 

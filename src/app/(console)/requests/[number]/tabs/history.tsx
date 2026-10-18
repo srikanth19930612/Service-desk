@@ -22,6 +22,8 @@ const ACTION_LABELS: Record<string, string> = {
   "request.unlinked": "Link removed",
   "request.merged_in": "Request merged in",
   "request.trashed": "Moved to trash",
+  "automation.ran": "Automation ran",
+  "automation.failed": "Automation failed",
   "request.restored": "Restored from trash",
   "sla.escalated": "SLA escalation",
   "problem.linked": "Linked to a problem",

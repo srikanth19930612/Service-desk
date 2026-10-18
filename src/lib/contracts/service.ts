@@ -4,7 +4,8 @@ import { applyRecordFields } from "@/lib/record-fields";
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
 import { scopeFor } from "@/lib/permissions";
 import { diffFields } from "@/lib/requests/history";
 import type { ScopedUser } from "@/lib/requests/scope";
@@ -215,15 +216,13 @@ export async function sendContractReminders(now = new Date()) {
     const ref = await contractRef(c.number);
     const url = `${appUrl()}/contracts/${c.id}`;
     const days = Math.max(0, Math.ceil((end.getTime() - now.getTime()) / 86_400_000));
-    const lines = [`${c.name}${c.vendor ? ` (${c.vendor.name})` : ""} ends in ${days} day${days === 1 ? "" : "s"}, on ${end.toISOString().slice(0, 10)}.`, "Renew it, or let it end on purpose."];
-    await enqueueEmail({
-      to: users.map((u) => u.email),
-      subject: `[${ref}] Contract ending soon: ${c.name}`,
-      text: `${lines.join("\n\n")}\n\n${url}`,
-      html: renderEmailHtml("Contract ending soon", lines, { label: "Open the contract", url }),
-      entityType: "Contract",
-      entityId: c.id,
-    });
+    await notifyEvent(
+      db,
+      "contract.ending.owner",
+      { "contract.ref": ref, "contract.name": c.name, "contract.vendor": c.vendor ? ` (${c.vendor.name})` : "", "contract.days": `${days} day${days === 1 ? "" : "s"}`, "contract.endDate": end.toISOString().slice(0, 10) },
+      users.map((u) => u.email),
+      { entityType: "Contract", entityId: c.id, link: { label: "Open the contract", url } },
+    );
     sent++;
   }
   return { reminders: sent };

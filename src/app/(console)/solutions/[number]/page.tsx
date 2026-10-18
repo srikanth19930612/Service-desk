@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { STATUS_BADGE } from "@/lib/solutions/labels";
-import { canEditSolution, latestSentBack, recordView, solutionRef } from "@/lib/solutions/service";
+import { canEditSolution, latestSentBack, recordView, solutionRef, sharedWith } from "@/lib/solutions/service";
 import { loadTopicTree } from "@/lib/solutions/topics";
 import { formatDateTime } from "@/lib/time";
 import { decide, decideRevisionAction, restore, restoreVersionAction, trash, withdrawRevisionAction } from "../actions";
@@ -41,6 +41,8 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
     },
   });
   if (!solution) notFound();
+  // Shared with other technician groups only.
+  if (!sharedWith(solution, { id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") })) notFound();
   if (!solution.isDeleted) await recordView(solution.id);
   const [tree, settings, revisions] = await Promise.all([
     loadTopicTree(),

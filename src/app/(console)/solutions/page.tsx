@@ -43,6 +43,7 @@ export default async function SolutionsPage({ searchParams }: PageProps<"/soluti
   };
   const { hits, total } = await searchSolutions({
     ...byView[view],
+    viewer: { id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") },
     q,
     topicIds: topic ? withDescendants(tree, topic) : undefined,
     limit: PAGE_SIZE,

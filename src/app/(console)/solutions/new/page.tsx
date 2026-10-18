@@ -52,6 +52,7 @@ export default async function NewSolutionPage({ searchParams }: PageProps<"/solu
         </nav>
       ) : null}
       <SolutionForm
+        groups={(await db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((g) => ({ value: g.id, label: g.name }))}
         key={template?.id ?? "blank"}
         action={saveSolution.bind(null, null, from?.id ?? null)}
         topics={topics}

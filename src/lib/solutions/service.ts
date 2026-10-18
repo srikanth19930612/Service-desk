@@ -124,7 +124,7 @@ async function supersedePending(tx: Tx, solutionId: string) {
 export async function createSolution(
   input: SolutionInput,
   actor: Actor,
-  options: { submit?: boolean; canApprove?: boolean; fromRequestId?: string; files?: StoredFile[]; custom?: Record<string, unknown> } = {},
+  options: { submit?: boolean; canApprove?: boolean; fromRequestId?: string; files?: StoredFile[]; custom?: Record<string, unknown>; sharedGroupIds?: string[] } = {},
 ) {
   const parsed = SolutionInputSchema.safeParse(input);
   if (!parsed.success) throw new SolutionError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
@@ -142,6 +142,7 @@ export async function createSolution(
         data: {
           ...parsed.data,
           customFields: cf?.values ?? {},
+          sharedGroupIds: options.sharedGroupIds ?? [],
           reviewAt,
           number: Number(nextval),
           status,
@@ -175,7 +176,7 @@ export async function updateSolution(
   id: string,
   input: SolutionInput,
   actor: Actor,
-  options: { submit?: boolean; canApprove?: boolean; note?: string; custom?: Record<string, unknown> } = {},
+  options: { submit?: boolean; canApprove?: boolean; note?: string; custom?: Record<string, unknown>; sharedGroupIds?: string[] } = {},
 ): Promise<{ number: number; status: string; pendingRevision: boolean }> {
   const parsed = SolutionInputSchema.safeParse(input);
   if (!parsed.success) throw new SolutionError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
@@ -187,7 +188,7 @@ export async function updateSolution(
   // Additional fields, like the review and expiry dates, are housekeeping: they apply at once.
   const cf = await applyRecordFields(db, "SOLUTION", options.custom, current.customFields);
   if (cf?.errors) throw new SolutionError("Check the highlighted fields.", cf.errors);
-  const housekeeping = cf ? { customFields: cf.values } : {};
+  const housekeeping = { ...(cf ? { customFields: cf.values } : {}), ...(options.sharedGroupIds ? { sharedGroupIds: options.sharedGroupIds } : {}) };
 
   if (current.status === "APPROVED" && !direct) {
     const created = await db
@@ -412,7 +413,16 @@ export type SearchOptions = {
   due?: "review" | "expired";
   limit?: number;
   offset?: number;
+  /** A technician: articles shared with other groups are left out (unless they wrote it or approve). */
+  viewer?: SolutionViewer;
 };
+
+export type SolutionViewer = { id: string; groupIds: string[]; canApprove: boolean };
+
+/** True when the article is shared with this technician. Pure. */
+export function sharedWith(s: { sharedGroupIds: string[]; authorId: string | null }, v: SolutionViewer) {
+  return v.canApprove || !s.sharedGroupIds.length || s.authorId === v.id || s.sharedGroupIds.some((g) => v.groupIds.includes(g));
+}
 
 export type SolutionHit = {
   id: string;
@@ -443,6 +453,10 @@ export async function searchSolutions(o: SearchOptions): Promise<{ hits: Solutio
     where.push(Prisma.sql`(s.status = 'PENDING_APPROVAL' OR EXISTS (SELECT 1 FROM "SolutionRevision" r WHERE r."solutionId" = s.id AND r.status = 'PENDING'))`);
   }
   if (o.topicIds?.length) where.push(Prisma.sql`s."topicId" IN (${Prisma.join(o.topicIds)})`);
+  if (o.viewer && !o.viewer.canApprove) {
+    const groups = o.viewer.groupIds.length ? Prisma.sql`OR s."sharedGroupIds" && ARRAY[${Prisma.join(o.viewer.groupIds)}]::text[]` : Prisma.empty;
+    where.push(Prisma.sql`(cardinality(s."sharedGroupIds") = 0 OR s."authorId" = ${o.viewer.id} ${groups})`);
+  }
   if (o.authorId) where.push(Prisma.sql`s."authorId" = ${o.authorId}`);
   if (o.due === "review") where.push(Prisma.sql`s."reviewAt" IS NOT NULL AND s."reviewAt" <= now()`);
   if (o.due === "expired") where.push(Prisma.sql`s."expiresAt" IS NOT NULL AND s."expiresAt" <= now()`);

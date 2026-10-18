@@ -173,6 +173,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                 canClose={can(user, "requests", "close")}
                 solutionQuery={solutionQuery}
                 canWriteSolution={can(user, "solutions", "create")}
+                solutionViewer={{ id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") }}
                 resolutionTemplates={canEdit ? await filledTemplates(request.id, "RESOLUTION", user) : []}
               />
               <ProblemCard request={request} user={user} canEdit={canEdit} />

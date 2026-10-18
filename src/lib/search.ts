@@ -15,7 +15,7 @@ import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { parseReference, prefixFits } from "@/lib/search-ref";
 import { getSetting } from "@/lib/settings";
-import { searchSolutions, solutionRef } from "@/lib/solutions/service";
+import { searchSolutions, sharedWith, solutionRef } from "@/lib/solutions/service";
 
 export type SearchHit = { ref: string; title: string; href: string; meta?: string };
 export type SearchGroup = { key: string; label: string; hits: SearchHit[]; more: boolean; listHref?: string };
@@ -81,8 +81,10 @@ export async function globalSearch(user: CurrentUser, rawQuery: string, perGroup
   if (scopeFor(user.grants, "solutions", "view")) {
     groups.push(
       (async () => {
-        const fromText = (await searchSolutions({ q, limit: take })).hits;
-        const exact = ref && prefixFits(ref.prefix, "SOL") ? await db.solution.findFirst({ where: { number: ref.number, isDeleted: false }, select: { number: true, title: true, status: true } }) : null;
+        const viewer = { id: user.id, groupIds: user.groupIds, canApprove: Boolean(scopeFor(user.grants, "solutions", "approve")) };
+        const fromText = (await searchSolutions({ q, limit: take, viewer })).hits;
+        const found = ref && prefixFits(ref.prefix, "SOL") ? await db.solution.findFirst({ where: { number: ref.number, isDeleted: false }, select: { number: true, title: true, status: true, sharedGroupIds: true, authorId: true } }) : null;
+        const exact = found && sharedWith(found, viewer) ? found : null;
         const hits = [
           ...(exact ? [{ ref: solutionRef(exact.number), title: exact.title, href: `/solutions/${exact.number}` }] : []),
           ...fromText.filter((h) => h.number !== exact?.number).map((h) => ({ ref: solutionRef(h.number), title: h.title, href: `/solutions/${h.number}` })),

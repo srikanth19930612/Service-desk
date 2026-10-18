@@ -27,6 +27,18 @@ export type RequestRow = {
 
 type Option = { value: string; label: string };
 
+/** Fields "Edit a field" can set, and where their choices come from. */
+const EDIT_FIELDS = {
+  priorityId: { label: "Priority", source: "priority" },
+  categoryId: { label: "Category", source: "category" },
+  siteId: { label: "Site", source: "site" },
+  requestTypeId: { label: "Request type", source: "requestType" },
+  levelId: { label: "Level", source: "level" },
+  modeId: { label: "Mode", source: "mode" },
+  impactId: { label: "Impact", source: "impact" },
+  urgencyId: { label: "Urgency", source: "urgency" },
+} as const;
+
 export function RequestTable({
   rows,
   options,
@@ -34,7 +46,7 @@ export function RequestTable({
   columns,
 }: {
   rows: RequestRow[];
-  options: { status: Option[]; group: Option[]; technician: Option[] };
+  options: Record<"status" | "group" | "technician" | "priority" | "category" | "site" | "requestType" | "level" | "mode" | "impact" | "urgency" | "closureCode", Option[]>;
   trash: boolean;
   columns: { key: ColumnKey; label: string }[];
 }) {
@@ -51,6 +63,7 @@ export function RequestTable({
       return n;
     });
 
+  const [field, setField] = useState<keyof typeof EDIT_FIELDS>("priorityId");
   const valueOptions =
     op === "assign_technician"
       ? [{ value: "none", label: "— Unassign —" }, ...options.technician]
@@ -58,7 +71,9 @@ export function RequestTable({
         ? [{ value: "none", label: "— No group —" }, ...options.group]
         : op === "status"
           ? options.status
-          : null;
+          : op === "edit_field"
+            ? [{ value: "none", label: "— Clear —" }, ...(options[EDIT_FIELDS[field].source] as { value: string; label: string }[])]
+            : null;
 
   return (
     <div>
@@ -76,12 +91,38 @@ export function RequestTable({
               <option value="assign_technician">Assign technician</option>
               <option value="assign_group">Assign group</option>
               <option value="status">Change status</option>
+              <option value="edit_field">Edit a field</option>
+              <option value="close">Close</option>
+              <option value="merge">Merge into the oldest</option>
+              <option value="link">Link to the oldest</option>
               <option value="trash">Move to trash</option>
             </>
           )}
         </select>
+        {op === "edit_field" ? (
+          <select name="field" value={field} onChange={(e) => setField(e.target.value as keyof typeof EDIT_FIELDS)} aria-label="Field" className="rounded-md border border-slate-300 px-2 py-1">
+            {Object.entries(EDIT_FIELDS).map(([k, f]) => (
+              <option key={k} value={k}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        {op === "close" ? (
+          <>
+            <select name="closureCodeId" aria-label="Closure code" className="rounded-md border border-slate-300 px-2 py-1" defaultValue="">
+              <option value="">— Closure code —</option>
+              {options.closureCode.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <input name="comments" aria-label="Closure comments" placeholder="Closure comments" className="rounded-md border border-slate-300 px-2 py-1" />
+          </>
+        ) : null}
         {valueOptions ? (
-          <select name="value" key={op} aria-label="Value" className="rounded-md border border-slate-300 px-2 py-1" defaultValue="">
+          <select name="value" key={op === "edit_field" ? `${op}-${field}` : op} aria-label="Value" className="rounded-md border border-slate-300 px-2 py-1" defaultValue="">
             <option value="" disabled>
               — choose —
             </option>

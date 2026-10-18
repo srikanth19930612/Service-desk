@@ -42,6 +42,8 @@ export type ListParams = {
   kind: string;
   /** Request template id, or "none" for requests without one. */
   templateId: string;
+  /** Service category of the request's template ("template categories"). */
+  serviceCategoryId: string;
   sort: SortKey;
   page: number;
   /** List rows, or a board with a column per status. */
@@ -61,6 +63,7 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     technicianId: s("technician"),
     kind: s("kind"),
     templateId: s("template"),
+    serviceCategoryId: s("service"),
     sort,
     page: Math.max(1, Number(s("page")) || 1),
     layout: s("layout") === "board" ? "board" : s("layout") === "templates" ? "templates" : "list",
@@ -120,6 +123,7 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   if (p.technicianId) filters.push({ technicianId: p.technicianId === "none" ? null : p.technicianId });
   if (p.kind === "INCIDENT" || p.kind === "SERVICE_REQUEST") filters.push({ kind: p.kind });
   if (p.templateId) filters.push({ templateId: p.templateId === "none" ? null : p.templateId });
+  if (p.serviceCategoryId) filters.push({ template: { serviceCategoryId: p.serviceCategoryId } });
   return { AND: [base, ...filters] };
 }
 

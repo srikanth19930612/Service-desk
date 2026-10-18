@@ -741,6 +741,18 @@ From the fourth review (docs/audit/13-fourth-review.md).
   renewal), a parent contract with its children listed, the sites they cover, and support
   details. A missing end date without the indefinite box is still refused.
 
+## Phase 27 — More list actions, solution sharing, service category filter (built)
+From the fifth review (docs/audit/14-fifth-review.md).
+- Request list actions on the selected requests: edit a field (priority, category, site,
+  request type, level, mode, impact, urgency; a new category clears sub category and item),
+  close (with an optional closure code and comments, closure rules still apply), merge into
+  the oldest selected, and link to the oldest selected. Each request goes through the normal
+  update path, so rules, life cycles and permissions apply and refusals are listed.
+- Solutions can be shared with chosen technician groups (none ticked: every technician).
+  Others do not find or open them in lists, search, suggestions or on requests; the author
+  and approvers always can. The portal is unchanged (public articles only).
+- The request list filters by service category (of the request's template).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

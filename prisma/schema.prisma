@@ -1233,6 +1233,8 @@ model Solution {
   status         SolutionStatus     @default(DRAFT)
   /// Visible to requesters in the portal once approved.
   isPublic       Boolean            @default(false)
+  /// Technician groups that may see it; empty: every technician.
+  sharedGroupIds String[]           @default([])
   authorId       String?
   author         User?              @relation("SolutionAuthor", fields: [authorId], references: [id], onDelete: SetNull)
   approvedById   String?

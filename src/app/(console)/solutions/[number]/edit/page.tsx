@@ -51,6 +51,7 @@ export default async function EditSolutionPage({ params }: PageProps<"/solutions
         description={description}
       />
       <SolutionForm
+        groups={(await db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((g) => ({ value: g.id, label: g.name }))}
         action={saveSolution.bind(null, solution.id, null)}
         topics={topics}
         values={values}

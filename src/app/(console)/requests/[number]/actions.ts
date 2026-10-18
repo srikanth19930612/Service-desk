@@ -4,7 +4,7 @@ import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
-import { requireUser, type CurrentUser } from "@/lib/auth/session";
+import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import { restoreArchived } from "@/lib/requests/archive";
@@ -25,7 +25,7 @@ import {
   trashRequests,
   unlinkRequests,
 } from "@/lib/requests/service-extras";
-import { linkSolutionToRequest, solutionRef } from "@/lib/solutions/service";
+import { linkSolutionToRequest, sharedWith, solutionRef } from "@/lib/solutions/service";
 import { saveFiles, validateFiles } from "@/lib/storage";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
@@ -184,6 +184,7 @@ export async function applySolution(id: string, solutionId: string): Promise<For
   if (!request) return { error: "You cannot edit this request." };
   const solution = await db.solution.findFirst({ where: { id: solutionId, status: "APPROVED", isDeleted: false } });
   if (!solution) return { error: "That solution is not published." };
+  if (!sharedWith(solution, { id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") })) return { error: "That solution is not shared with you." };
   if (!solution.isPublic) {
     await linkSolutionToRequest(id, solutionId);
     refresh(request.number);

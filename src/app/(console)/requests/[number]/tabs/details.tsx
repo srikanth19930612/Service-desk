@@ -8,7 +8,7 @@ import type { RequestOptions } from "@/lib/requests/options";
 import { parseValues } from "@/lib/requests/custom-fields";
 import type { FilledTemplate } from "@/lib/requests/response-templates";
 import { db } from "@/lib/db";
-import { searchSolutions, solutionRef } from "@/lib/solutions/service";
+import { searchSolutions, solutionRef, type SolutionViewer } from "@/lib/solutions/service";
 import { applySolution, resolveRequest } from "../actions";
 import type { RequestDetail } from "../detail-data";
 
@@ -29,7 +29,10 @@ export async function DetailsTab({
   solutionQuery,
   canWriteSolution,
   resolutionTemplates = [],
+  solutionViewer,
 }: {
+  /** Who is looking: solutions shared with other groups are left out. */
+  solutionViewer?: SolutionViewer;
   request: RequestDetail;
   options: RequestOptions;
   canEdit: boolean;
@@ -40,7 +43,7 @@ export async function DetailsTab({
 }) {
   const completed = request.status.statusType === "COMPLETED";
   const [found, linked, customDefs] = await Promise.all([
-    solutionQuery ? searchSolutions({ q: solutionQuery, status: "APPROVED", limit: 5 }) : null,
+    solutionQuery ? searchSolutions({ q: solutionQuery, status: "APPROVED", limit: 5, viewer: solutionViewer }) : null,
     db.requestSolution.findMany({
       where: { requestId: request.id },
       include: { solution: { select: { number: true, title: true } } },

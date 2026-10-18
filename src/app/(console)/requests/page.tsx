@@ -30,6 +30,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const board = p.layout === "board" && p.view !== "trash";
   const byTemplate = p.layout === "templates" && p.view !== "trash";
 
+  const serviceCategories = (await db.serviceCategory.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } })).map((c) => ({ value: c.id, label: c.name }));
   const [settings, options, views, total, requests] = await Promise.all([
     getSetting("requests"),
     loadRequestOptions(),
@@ -131,6 +132,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         {filterSelect("priority", p.priorityId, "Priority", options.priority)}
         {filterSelect("group", p.groupId, "Group", options.group, { value: "none", label: "No group" })}
         {filterSelect("technician", p.technicianId, "Technician", options.technician, { value: "none", label: "Unassigned" })}
+        {filterSelect("service", p.serviceCategoryId, "Service category", serviceCategories)}
         {filterSelect("kind", p.kind, "Kind", [
           { value: "INCIDENT", label: "Incidents" },
           { value: "SERVICE_REQUEST", label: "Service requests" },
@@ -208,7 +210,20 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       ) : byTemplate ? (
         <RequestTemplateView where={where} params={p} settings={settings} listHref={(templateId) => `/requests${qs({ layout: "list", templateId, page: 1 })}`} />
       ) : (
-        <RequestTable rows={rows} columns={shown.map((c) => ({ key: c.key, label: c.label }))} options={{ status: options.status, group: options.group, technician: options.technician }} trash={p.view === "trash"} />
+        <RequestTable rows={rows} columns={shown.map((c) => ({ key: c.key, label: c.label }))} options={{
+            status: options.status,
+            group: options.group,
+            technician: options.technician,
+            priority: options.priority,
+            category: options.category,
+            site: options.site,
+            requestType: options.requestType,
+            level: options.level,
+            mode: options.mode,
+            impact: options.impact,
+            urgency: options.urgency,
+            closureCode: options.closureCode,
+          }} trash={p.view === "trash"} />
       )}
       {!board && !byTemplate && pages > 1 ? (
         <div className="mt-4 flex items-center gap-3 text-sm">

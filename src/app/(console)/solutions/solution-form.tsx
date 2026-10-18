@@ -10,6 +10,7 @@ type Values = {
   isPublic?: boolean;
   reviewAt?: Date | null;
   expiresAt?: Date | null;
+  sharedGroupIds?: string[];
 };
 
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
@@ -22,7 +23,10 @@ export function SolutionForm({
   submitLabel,
   published = false,
   additional,
+  groups = [],
 }: {
+  /** Technician groups the article can be shared with. */
+  groups?: { value: string; label: string }[];
   /** Additional fields (RecordFieldInputs), shown before the buttons. */
   additional?: React.ReactNode;
   action: Parameters<typeof ActionForm>[0]["action"];
@@ -66,6 +70,20 @@ export function SolutionForm({
         </Field>
       </div>
       <Checkbox name="isPublic" label="Show to requesters in the self-service portal once published" defaultChecked={values.isPublic} />
+      {groups.length ? (
+        <fieldset className="min-w-0">
+          <legend className="text-sm font-medium text-slate-700">Share with technician groups</legend>
+          <p className="text-xs text-slate-500">Leave all unticked to share with every technician. The author and approvers always see it.</p>
+          <div className="mt-1 grid gap-1 sm:grid-cols-3">
+            {groups.map((g) => (
+              <label key={g.value} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="sharedGroupIds" value={g.value} defaultChecked={values.sharedGroupIds?.includes(g.value)} />
+                {g.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
       {showFiles ? (
         <Field label="Attachments" name="files">
           <input id="files" name="files" type="file" multiple className="mt-1 block text-sm" />

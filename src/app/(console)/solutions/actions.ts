@@ -60,16 +60,19 @@ export async function saveSolution(id: string | null, fromRequestId: string | nu
     const w = oneRequestWhere(user, "view", fromRequestId);
     if (!w || !(await db.request.findFirst({ where: w, select: { id: true } }))) fromRequestId = null;
   }
+  // Sharing: only existing technician groups; none ticked means every technician.
+  const askedGroups = formData.getAll("sharedGroupIds").map(String).filter(Boolean);
+  const sharedGroupIds = askedGroups.length ? (await db.technicianGroup.findMany({ where: { id: { in: askedGroups } }, select: { id: true } })).map((g) => g.id) : [];
   let number: number;
   try {
     if (id) {
-      number = (await updateSolution(id, readInput(formData), actorOf(user), { submit, canApprove, custom: readRecordFieldInput(formData) })).number;
+      number = (await updateSolution(id, readInput(formData), actorOf(user), { submit, canApprove, custom: readRecordFieldInput(formData), sharedGroupIds })).number;
     } else {
       const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
       const fileError = validateFiles(files);
       if (fileError) return { fieldErrors: { files: [fileError] } };
       const stored = files.length ? await saveFiles(files) : [];
-      number = (await createSolution(readInput(formData), actorOf(user), { submit, canApprove, fromRequestId: fromRequestId ?? undefined, files: stored, custom: readRecordFieldInput(formData) })).number;
+      number = (await createSolution(readInput(formData), actorOf(user), { submit, canApprove, fromRequestId: fromRequestId ?? undefined, files: stored, custom: readRecordFieldInput(formData), sharedGroupIds })).number;
     }
   } catch (err) {
     return fail(err);

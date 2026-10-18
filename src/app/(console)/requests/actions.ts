@@ -8,12 +8,18 @@ import type { FormState } from "@/lib/form";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { RequestError, updateRequest, type Actor } from "@/lib/requests/service";
-import { restoreRequests, trashRequests } from "@/lib/requests/service-extras";
+import { linkRequests, mergeRequests, restoreRequests, trashRequests } from "@/lib/requests/service-extras";
+
+/** Fields "Edit" can set on many requests at once. */
+const BULK_FIELDS = ["priorityId", "categoryId", "siteId", "requestTypeId", "levelId", "modeId", "impactId", "urgencyId"] as const;
 
 const BulkSchema = z.object({
   ids: z.array(z.string().min(1)).min(1, { error: "Select at least one request." }).max(200),
-  op: z.enum(["pickup", "assign_technician", "assign_group", "status", "trash", "restore"]),
+  op: z.enum(["pickup", "assign_technician", "assign_group", "status", "trash", "restore", "edit_field", "close", "merge", "link"]),
   value: z.string().optional(),
+  field: z.enum(BULK_FIELDS).optional(),
+  closureCodeId: z.string().optional(),
+  comments: z.string().max(5000).optional(),
 });
 
 /**
@@ -26,12 +32,15 @@ export async function bulkAction(_: FormState, formData: FormData): Promise<Form
     ids: formData.getAll("ids").map(String),
     op: formData.get("op"),
     value: formData.get("value") || undefined,
+    field: formData.get("field") || undefined,
+    closureCodeId: formData.get("closureCodeId") || undefined,
+    comments: formData.get("comments") || undefined,
   });
   if (!parsed.success) return { error: z.flattenError(parsed.error).fieldErrors.ids?.[0] ?? "Choose an action." };
-  const { ids, op, value } = parsed.data;
+  const { ids, op, value, field, closureCodeId, comments } = parsed.data;
   const actor: Actor = { id: user.id, name: user.name, type: "user" };
 
-  const action = op === "trash" || op === "restore" ? "delete" : op === "status" ? "edit" : "assign";
+  const action = op === "trash" || op === "restore" ? "delete" : op === "status" || op === "edit_field" || op === "merge" || op === "link" ? "edit" : op === "close" ? "close" : "assign";
   const scope = requestWhereFor(user, action);
   if (!scope) return { error: "You do not have permission to do that." };
   const { isDeleted: _d, ...scopeAnyState } = scope;
@@ -42,12 +51,28 @@ export async function bulkAction(_: FormState, formData: FormData): Promise<Form
   });
   if (allowed.length === 0) return { error: "None of the selected requests can be changed by you." };
 
+  if (op === "merge" || op === "link") {
+    if (allowed.length < 2) return { error: `Select at least two requests to ${op}.` };
+    // The oldest selected request (lowest number) is the one the others join.
+    const [first, ...others] = [...allowed].sort((a, b) => a.number - b.number);
+    try {
+      if (op === "merge") await mergeRequests(first.id, others.map((o) => o.id), actor);
+      else for (const o of others) await linkRequests(o.id, first.number, comments?.trim() || null, actor);
+    } catch (err) {
+      if (err instanceof RequestError) return { error: err.message };
+      throw err;
+    }
+    revalidatePath("/requests");
+    return { ok: true, message: op === "merge" ? `${others.length} request(s) merged into #${first.number}.` : `${others.length} request(s) linked to #${first.number}.` };
+  }
   if (op === "trash") {
     await trashRequests(allowed.map((r) => r.id), actor);
   } else if (op === "restore") {
     await restoreRequests(allowed.map((r) => r.id), actor);
   } else {
-    if (op !== "pickup" && !value) return { error: "Choose a value." };
+    if (op !== "pickup" && op !== "close" && !value) return { error: "Choose a value." };
+    if (op === "edit_field" && !field) return { error: "Choose a field." };
+    const closed = op === "close" ? await db.status.findUnique({ where: { systemKey: "closed" }, select: { id: true } }) : null;
     const patch =
       op === "pickup"
         ? { technicianId: user.id }
@@ -55,7 +80,12 @@ export async function bulkAction(_: FormState, formData: FormData): Promise<Form
           ? { technicianId: value === "none" ? null : value }
           : op === "assign_group"
             ? { groupId: value === "none" ? null : value }
-            : { statusId: value };
+            : op === "close"
+              ? { statusId: closed?.id, closureCodeId: closureCodeId || null, ...(comments?.trim() ? { closureComments: comments.trim() } : {}) }
+              : op === "edit_field"
+                ? // A new category clears the sub category and item, which belong to the old one.
+                  { [field!]: value === "none" ? null : value, ...(field === "categoryId" ? { subCategoryId: null, itemId: null } : {}) }
+                : { statusId: value };
     const failed: string[] = [];
     for (const r of allowed) {
       const denied = await patchPermissionError(user, r.id, patch);

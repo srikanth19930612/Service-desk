@@ -43,6 +43,13 @@ export async function saveRecordField(id: string | null, module: RecordFieldModu
   if (!current && !KEY_PATTERN.test(key)) return { fieldErrors: { key: ["Lower-case letters, digits and _ , starting with a letter (up to 40)."] } };
   if (current && current.type !== data.type) return { fieldErrors: { type: ["The type cannot change once the field exists. Add a new field instead."] } };
 
+  // CI fields belong to a CI type (and its sub-types); it is fixed once created.
+  let ciTypeId: string | null = current?.ciTypeId ?? null;
+  if (mod === "CI" && !current) {
+    ciTypeId = String(formData.get("ciTypeId") ?? "") || null;
+    if (!ciTypeId || !(await db.ciType.findUnique({ where: { id: ciTypeId }, select: { id: true } }))) return { fieldErrors: { ciTypeId: ["Choose the CI type."] } };
+  }
+
   let options: CustomOption[] = [];
   if (data.type === "SELECT" || data.type === "MULTI_SELECT") {
     const read = readOptions(optionText ?? "", parseOptions(current?.options));
@@ -53,7 +60,7 @@ export async function saveRecordField(id: string | null, module: RecordFieldModu
 
   let rowId: string;
   try {
-    rowId = (current ? await db.recordField.update({ where: { id: current.id }, data: { ...data, options } }) : await db.recordField.create({ data: { ...data, module: mod, key, options } })).id;
+    rowId = (current ? await db.recordField.update({ where: { id: current.id }, data: { ...data, options } }) : await db.recordField.create({ data: { ...data, module: mod, key, options, ciTypeId: mod === "CI" ? ciTypeId : null } })).id;
   } catch (err) {
     return dbErrorToState(err, "key");
   }

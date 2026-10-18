@@ -12,15 +12,32 @@ import { applyCustomValues, CUSTOM_PREFIX, diffCustomValues, parseValues, type C
 type Tx = Prisma.TransactionClient | typeof db;
 
 export const FORM_MARKER = `${CUSTOM_PREFIX}__form`;
-export const RECORD_MODULES: { module: RecordFieldModule; label: string; path: string }[] = [
-  { module: "PROBLEM", label: "Problems", path: "problem" },
-  { module: "CHANGE", label: "Changes", path: "change" },
-  { module: "RELEASE", label: "Releases", path: "release" },
-  { module: "ASSET", label: "Assets", path: "asset" },
+export const RECORD_MODULES: { module: RecordFieldModule; label: string; singular: string }[] = [
+  { module: "PROBLEM", label: "Problems", singular: "problem" },
+  { module: "CHANGE", label: "Changes", singular: "change" },
+  { module: "RELEASE", label: "Releases", singular: "release" },
+  { module: "ASSET", label: "Assets", singular: "asset" },
+  { module: "CI", label: "CIs (by CI type)", singular: "CI" },
 ];
+
+/** The submitted CI type the fields were shown for (CI forms only). */
+export const TYPE_MARKER = `${CUSTOM_PREFIX}__type`;
 
 export async function recordFieldDefs(module: RecordFieldModule, tx: Tx = db): Promise<CustomFieldDef[]> {
   const rows = await tx.recordField.findMany({ where: { module }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] });
+  return rows.map((r) => ({ ...r, showInPortal: false }));
+}
+
+/** Fields for a CI type: its own and those of the types above it (a Server gets Hardware's). */
+export async function ciFieldDefs(ciTypeId: string, tx: Tx = db): Promise<CustomFieldDef[]> {
+  const chain: string[] = [];
+  let cursor: string | null = ciTypeId;
+  for (let i = 0; cursor && i < 10 && !chain.includes(cursor); i++) {
+    chain.push(cursor);
+    const t: { parentId: string | null } | null = await tx.ciType.findUnique({ where: { id: cursor }, select: { parentId: true } });
+    cursor = t?.parentId ?? null;
+  }
+  const rows = await tx.recordField.findMany({ where: { module: "CI", ciTypeId: { in: chain } }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] });
   return rows.map((r) => ({ ...r, showInPortal: false }));
 }
 
@@ -29,7 +46,7 @@ export function readRecordFieldInput(formData: FormData): Record<string, unknown
   if (!formData.has(FORM_MARKER)) return undefined;
   const out: Record<string, unknown> = {};
   for (const key of new Set(formData.keys())) {
-    if (!key.startsWith(CUSTOM_PREFIX) || key === FORM_MARKER) continue;
+    if (!key.startsWith(CUSTOM_PREFIX) || key === FORM_MARKER || key === TYPE_MARKER) continue;
     const all = formData.getAll(key).map(String);
     out[key.slice(CUSTOM_PREFIX.length)] = all.length > 1 ? all : all[0];
   }
@@ -42,9 +59,15 @@ export type RecordFieldResult = { values: CustomValues; changes: ReturnType<type
  * New values and history entries for one record. With no input (not from the form), the
  * stored values are returned unchanged.
  */
-export async function applyRecordFields(tx: Tx, module: RecordFieldModule, input: Record<string, unknown> | undefined, stored: unknown): Promise<RecordFieldResult | null> {
+export async function applyRecordFields(
+  tx: Tx,
+  module: RecordFieldModule,
+  input: Record<string, unknown> | undefined,
+  stored: unknown,
+  fieldDefs?: CustomFieldDef[],
+): Promise<RecordFieldResult | null> {
   if (!input) return null;
-  const defs = await recordFieldDefs(module, tx);
+  const defs = fieldDefs ?? (await recordFieldDefs(module, tx));
   const before = parseValues(stored);
   const { values, errors } = applyCustomValues(defs, input, { audience: "console", existing: before });
   return { values, changes: diffCustomValues(defs, before, values), errors: Object.keys(errors).length ? errors : null };

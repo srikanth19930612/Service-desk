@@ -11,6 +11,7 @@ export function CiForm({
   values,
   owner,
   submitLabel,
+  additional,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
   types: Opt[];
@@ -18,6 +19,8 @@ export function CiForm({
   values: { name?: string; ciTypeId?: string; status?: string; description?: string | null; siteId?: string | null };
   owner: { id: string; name: string; email: string } | null;
   submitLabel: string;
+  /** Additional fields for the CI type (RecordFieldInputs). */
+  additional?: React.ReactNode;
 }) {
   return (
     <ActionForm action={action} submitLabel={submitLabel} className="max-w-3xl space-y-4">
@@ -53,6 +56,7 @@ export function CiForm({
       <Field label="Description" name="description">
         <Textarea name="description" rows={4} defaultValue={values.description ?? ""} />
       </Field>
+      {additional}
     </ActionForm>
   );
 }

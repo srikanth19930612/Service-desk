@@ -4,6 +4,7 @@ import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { scopeFor } from "@/lib/permissions";
 import { db } from "@/lib/db";
+import { applyRecordFields, ciFieldDefs } from "@/lib/record-fields";
 import { diffFields } from "@/lib/requests/history";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { impactOf, type Edge } from "./impact";
@@ -79,19 +80,30 @@ function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
   return r.data;
 }
 
-export async function saveCi(id: string | null, input: CiInput, actor: CmdbActor) {
+/**
+ * `custom` holds the form's additional-field values; they apply only when the form showed the
+ * fields for the type being saved (`customType`), so changing the type never wipes or blocks.
+ */
+export async function saveCi(id: string | null, input: CiInput, actor: CmdbActor, options: { custom?: Record<string, unknown>; customType?: string | null } = {}) {
   const data = parse(CiSchema, input);
+  const custom = options.custom && options.customType === data.ciTypeId ? options.custom : undefined;
   return db.$transaction(async (tx) => {
+    const defs = custom ? await ciFieldDefs(data.ciTypeId, tx) : undefined;
     if (!id) {
-      const ci = await tx.ci.create({ data });
+      const cf = await applyRecordFields(tx, "CI", custom, {}, defs);
+      if (cf?.errors) throw new CmdbError("Check the highlighted fields.", cf.errors);
+      const ci = await tx.ci.create({ data: { ...data, customFields: cf?.values ?? {} } });
       await audit(tx, ci.id, actor, "ci.created");
       return ci;
     }
     const current = await tx.ci.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new CmdbError("That CI no longer exists.");
     const changes = await diffFields(tx, TRACKED, current, data);
+    const cf = await applyRecordFields(tx, "CI", custom, current.customFields, defs);
+    if (cf?.errors) throw new CmdbError("Check the highlighted fields.", cf.errors);
+    if (cf) changes.push(...cf.changes);
     if (!changes.length) return current;
-    const ci = await tx.ci.update({ where: { id }, data });
+    const ci = await tx.ci.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
     await audit(tx, id, actor, "ci.updated", { changes });
     return ci;
   });

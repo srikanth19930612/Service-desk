@@ -9,13 +9,14 @@ export default async function RecordFieldsAdmin({ searchParams }: PageProps<"/ad
   await requireAdmin("admin.helpdesk");
   const sp = await searchParams;
   const current = RECORD_MODULES.find((m) => m.module === sp.module) ?? RECORD_MODULES[0];
-  const rows = await db.recordField.findMany({ where: { module: current.module }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] });
+  const rows = await db.recordField.findMany({ where: { module: current.module }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], include: { ciType: { select: { name: true } } } });
+  const isCi = current.module === "CI";
   return (
     <div>
       <PageHeader
-        title="Additional fields for problems, changes, releases and assets"
+        title="Additional fields for problems, changes, releases, assets and CIs"
         description="Extra fields on these forms, shown on the record's page and in its history. Request fields are set up separately."
-        actions={<ButtonLink href={`/admin/record-fields/new?module=${current.module}`}>New {current.label.toLowerCase().replace(/s$/, "")} field</ButtonLink>}
+        actions={<ButtonLink href={`/admin/record-fields/new?module=${current.module}`}>New {current.singular} field</ButtonLink>}
       />
       <nav className="mb-4 flex flex-wrap gap-1 text-sm" aria-label="Modules">
         {RECORD_MODULES.map((m) => (
@@ -29,7 +30,7 @@ export default async function RecordFieldsAdmin({ searchParams }: PageProps<"/ad
           </Link>
         ))}
       </nav>
-      <Table head={["Label", "Key", "Type", ""]} empty={`No additional fields for ${current.label.toLowerCase()} yet.`}>
+      <Table head={["Label", "Key", "Type", ...(isCi ? ["CI type"] : []), ""]} empty={`No additional fields for ${current.label.toLowerCase()} yet.`}>
         {rows.map((f) => (
           <tr key={f.id}>
             <Td>
@@ -40,6 +41,7 @@ export default async function RecordFieldsAdmin({ searchParams }: PageProps<"/ad
             </Td>
             <Td className="font-mono text-xs">{f.key}</Td>
             <Td>{CUSTOM_FIELD_TYPE_LABEL[f.type]}</Td>
+            {isCi ? <Td>{f.ciType?.name ?? "—"}</Td> : null}
             <Td>{f.isActive ? null : <Badge color="#94a3b8">Inactive</Badge>}</Td>
           </tr>
         ))}

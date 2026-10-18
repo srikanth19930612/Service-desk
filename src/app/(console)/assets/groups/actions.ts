@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { deleteGroup, GroupError, removeFromGroup, saveGroup } from "@/lib/assets/groups";
+import { CRITERIA_KEYS, deleteGroup, GroupError, removeFromGroup, saveGroup } from "@/lib/assets/groups";
 import type { AssetActor } from "@/lib/assets/service";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import type { FormState } from "@/lib/form";
@@ -19,7 +19,14 @@ export async function saveGroupAction(id: string | null, _: FormState, formData:
   if (!can(user, "assets", "edit")) return { error: "You cannot manage asset groups." };
   let savedId: string;
   try {
-    savedId = (await saveGroup(id, { name: String(formData.get("name") ?? ""), description: String(formData.get("description") ?? "") || null }, actorOf(user))).id;
+    const criteria = Object.fromEntries(CRITERIA_KEYS.flatMap((k) => (formData.get(`c_${k}`) ? [[k, String(formData.get(`c_${k}`))]] : [])));
+    savedId = (
+      await saveGroup(
+        id,
+        { name: String(formData.get("name") ?? ""), description: String(formData.get("description") ?? "") || null, kind: formData.get("kind") === "DYNAMIC" ? "DYNAMIC" : "STATIC", criteria },
+        actorOf(user),
+      )
+    ).id;
   } catch (err) {
     return fail(err);
   }

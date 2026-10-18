@@ -1,28 +1,48 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { Button, Card, PageHeader, Select } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { ciFieldDefs } from "@/lib/record-fields";
 import { saveCiAction } from "../actions";
 import { CiForm } from "../ci-form";
 
-export default async function NewCiPage() {
+export default async function NewCiPage({ searchParams }: PageProps<"/cmdb/new">) {
   const user = await requireUser();
   if (!can(user, "assets", "create")) redirect("/forbidden");
   const [types, sites] = await Promise.all([db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }), db.site.findMany({ orderBy: { name: "asc" } })]);
+  const asked = (await searchParams).type;
+  // The CI type is chosen first, so the form can show that type's own fields.
+  const type = typeof asked === "string" ? types.find((t) => t.id === asked) : undefined;
+  const defs = type ? await ciFieldDefs(type.id) : [];
   return (
     <div>
       <Link href="/cmdb" className="text-sm text-indigo-700 hover:underline">
         ← CMDB
       </Link>
       <PageHeader title="New CI" description="For hardware, add the CI from the asset page instead so the two stay linked." />
+      <Card className="mb-4 max-w-3xl p-4">
+        <form method="get" className="flex flex-wrap items-end gap-3">
+          <label className="text-sm">
+            <span className="mb-1 block font-medium text-slate-700">Type of CI to add</span>
+            <Select name="type" placeholder="— Choose —" defaultValue={type?.id ?? ""} options={types.map((t) => ({ value: t.id, label: t.name }))} />
+          </label>
+          <Button type="submit" variant="secondary">
+            Show its fields
+          </Button>
+        </form>
+        <p className="mt-2 text-xs text-slate-500">Each CI type can have its own fields. Choose the type to see them.</p>
+      </Card>
       <CiForm
+        key={type?.id ?? "none"}
         action={saveCiAction.bind(null, null)}
         types={types.map((t) => ({ value: t.id, label: t.name }))}
         sites={sites.map((s) => ({ value: s.id, label: s.name }))}
-        values={{}}
+        values={type ? { ciTypeId: type.id } : {}}
         owner={null}
         submitLabel="Add CI"
+        additional={type ? <RecordFieldInputs defs={defs} typeId={type.id} /> : null}
       />
     </div>
   );

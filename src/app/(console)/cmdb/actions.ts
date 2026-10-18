@@ -1,5 +1,6 @@
 "use server";
 
+import { readRecordFieldInput, TYPE_MARKER } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { assetWhereFor, oneAssetWhere } from "@/lib/assets/scope";
@@ -32,7 +33,12 @@ export async function saveCiAction(id: string | null, _: FormState, formData: Fo
   let ciId: string;
   try {
     ciId = (
-      await saveCi(id, { name: s("name") ?? "", ciTypeId: s("ciTypeId") ?? "", status: (s("status") ?? "ACTIVE") as CiInput["status"], description: s("description"), ownerId: s("ownerId"), siteId: s("siteId") }, actorOf(user))
+      await saveCi(
+        id,
+        { name: s("name") ?? "", ciTypeId: s("ciTypeId") ?? "", status: (s("status") ?? "ACTIVE") as CiInput["status"], description: s("description"), ownerId: s("ownerId"), siteId: s("siteId") },
+        actorOf(user),
+        { custom: readRecordFieldInput(formData), customType: String(formData.get(TYPE_MARKER) ?? "") || null },
+      )
     ).id;
   } catch (err) {
     return fail(err);

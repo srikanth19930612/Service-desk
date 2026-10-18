@@ -1,3 +1,5 @@
+import { ResourceTable } from "@/components/resource-table";
+import { resourceLoad } from "@/lib/projects/resources";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -16,6 +18,7 @@ const TABS = [
   ["plan", "Plan"],
   ["tasks", "Tasks"],
   ["members", "Members"],
+  ["resources", "Resources"],
   ["notes", "Notes"],
   ["time", "Time spent"],
   ["history", "History"],
@@ -162,6 +165,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             </Card>
           ) : null}
         </div>
+      ) : tab === "resources" ? (
+        <ResourceTable rows={await resourceLoad(user, { projectId: id })} showProjects={false} />
       ) : tab === "notes" ? (
         <NotesTab owner={owner} userId={user.id} canEdit={canEdit} />
       ) : tab === "time" ? (

@@ -116,45 +116,97 @@ async function move(tx: Tx, id: string, from: string[], data: Prisma.PurchaseOrd
   if (n.count !== 1) throw new PurchaseError("This order has changed. Reload and try again.");
 }
 
+/** People who may decide a step: its own approvers, or anyone allowed to approve purchases. */
+async function stepApprovers(tx: Tx, approverIds: string[], exclude: string) {
+  const where = approverIds.length
+    ? { id: { in: approverIds } }
+    : { roles: { some: { role: { permissions: { some: { module: "purchases", action: "approve" } } } } } };
+  return tx.user.findMany({ where: { ...where, isActive: true, userType: "TECHNICIAN", id: { not: exclude } }, select: { email: true } });
+}
+
+async function askStep(tx: Tx, po: { id: string; number: number; title: string; requestedById: string }, step: { levelName: string; approverIds: string[] }, total: number, actor: Actor) {
+  const approvers = await stepApprovers(tx, step.approverIds, po.requestedById);
+  if (!approvers.length) return;
+  const ref = await purchaseRef(po.number);
+  const url = `${appUrl()}/purchases/${po.id}`;
+  const lines = [`${actor.name} asks for approval of ${ref}: ${po.title}.`, `Approval step: ${step.levelName}.`, `Total: ${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}.`];
+  await enqueueEmail(
+    {
+      to: approvers.map((a) => a.email),
+      subject: `[${ref}] Purchase order waiting for approval (${step.levelName}): ${po.title}`,
+      text: `${lines.join("\n\n")}\n\n${url}`,
+      html: renderEmailHtml("Purchase order waiting for approval", lines, { label: "Review it", url }),
+      entityType: "PurchaseOrder",
+      entityId: po.id,
+    },
+    tx,
+  );
+}
+
+/**
+ * The approval chain for an order of this total: every active level whose minimum it reaches,
+ * lowest first. Without levels, one step that anyone allowed to approve purchases can take.
+ */
+export async function approvalChain(tx: Tx | typeof db, total: number) {
+  const levels = await tx.purchaseApprovalLevel.findMany({ where: { isActive: true }, orderBy: [{ minTotal: "asc" }, { sortOrder: "asc" }] });
+  const applicable = levels.filter((l) => Number(l.minTotal) <= total);
+  return applicable.length ? applicable.map((l) => ({ levelName: l.name, approverIds: l.approverIds })) : [{ levelName: "Approval", approverIds: [] as string[] }];
+}
+
 export async function submitPurchase(id: string, actor: Actor) {
   await db.$transaction(async (tx) => {
     const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { lines: true } });
     if (!po) throw new PurchaseError("That order no longer exists.");
     if (!po.lines.length) throw new PurchaseError("Add at least one line first.");
     await move(tx, id, ["DRAFT"], { status: "PENDING_APPROVAL" });
-    await audit(tx, id, actor, "purchase.submitted");
-    // Everyone who may approve, except the requester.
-    const approvers = await tx.user.findMany({
-      where: { isActive: true, userType: "TECHNICIAN", id: { not: po.requestedById }, roles: { some: { role: { permissions: { some: { module: "purchases", action: "approve" } } } } } },
-      select: { email: true },
-    });
-    if (!approvers.length) return;
-    const ref = await purchaseRef(po.number);
-    const url = `${appUrl()}/purchases/${id}`;
-    const lines = [`${actor.name} asks for approval of ${ref}: ${po.title}.`, `Total: ${orderTotal(po.lines).toLocaleString("en-IN", { minimumFractionDigits: 2 })}.`];
-    await enqueueEmail(
-      {
-        to: approvers.map((a) => a.email),
-        subject: `[${ref}] Purchase order waiting for approval: ${po.title}`,
-        text: `${lines.join("\n\n")}\n\n${url}`,
-        html: renderEmailHtml("Purchase order waiting for approval", lines, { label: "Review it", url }),
-        entityType: "PurchaseOrder",
-        entityId: id,
-      },
-      tx,
-    );
+    const total = orderTotal(po.lines);
+    const chain = await approvalChain(tx, total);
+    // A resubmitted order starts its chain again.
+    await tx.purchaseApproval.deleteMany({ where: { orderId: id } });
+    await tx.purchaseApproval.createMany({ data: chain.map((c, i) => ({ orderId: id, levelName: c.levelName, approverIds: c.approverIds, sortOrder: i })) });
+    await audit(tx, id, actor, "purchase.submitted", { detail: chain.map((c) => c.levelName).join(" → ") });
+    await askStep(tx, po, chain[0], total, actor);
   });
 }
 
-/** Callers check purchases.approve; this refuses the requester and orders not waiting. */
+/** May this person decide the order's current step? (They also need purchases.approve.) */
+export async function canDecideStep(orderId: string, userId: string) {
+  const po = await db.purchaseOrder.findUnique({ where: { id: orderId }, select: { status: true, requestedById: true } });
+  if (!po || po.status !== "PENDING_APPROVAL" || po.requestedById === userId) return false;
+  const step = await db.purchaseApproval.findFirst({ where: { orderId, status: "PENDING" }, orderBy: { sortOrder: "asc" } });
+  return Boolean(step && (!step.approverIds.length || step.approverIds.includes(userId)));
+}
+
+/**
+ * Decides the order's current approval step. Callers check purchases.approve; this refuses the
+ * requester, people who are not approvers for the step, and orders not waiting. The last
+ * approval approves the order; a rejection at any step rejects it.
+ */
 export async function decidePurchase(id: string, approve: boolean, comment: string | null, actor: Actor) {
   if (!approve && !comment?.trim()) throw new PurchaseError("Say why you reject it.", { comment: ["Say why you reject it."] });
   await db.$transaction(async (tx) => {
-    const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { requestedBy: { select: { email: true, isActive: true } } } });
+    const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { lines: true, requestedBy: { select: { email: true, isActive: true } } } });
     if (!po) throw new PurchaseError("That order no longer exists.");
     if (po.requestedById === actor.id) throw new PurchaseError("You cannot approve your own order.");
+    if (po.status !== "PENDING_APPROVAL") throw new PurchaseError("This order has changed. Reload and try again.");
+    let step = await tx.purchaseApproval.findFirst({ where: { orderId: id, status: "PENDING" }, orderBy: { sortOrder: "asc" } });
+    if (!step) {
+      // Orders submitted before approval chains existed: one implicit step.
+      step = await tx.purchaseApproval.create({ data: { orderId: id, levelName: "Approval", sortOrder: 0 } });
+    }
+    if (step.approverIds.length && !step.approverIds.includes(actor.id)) throw new PurchaseError(`Only the approvers for "${step.levelName}" can decide this step.`);
+    // Guarded, so two approvers deciding at once cannot both win.
+    const claimed = await tx.purchaseApproval.updateMany({ where: { id: step.id, status: "PENDING" }, data: { status: approve ? "APPROVED" : "REJECTED", decidedById: actor.id, decidedAt: new Date(), comment: comment || null } });
+    if (claimed.count !== 1) throw new PurchaseError("This order has changed. Reload and try again.");
+    await audit(tx, id, actor, approve ? "purchase.step_approved" : "purchase.rejected", { detail: `${step.levelName}${comment ? `: ${comment}` : ""}` });
+
+    const next = approve ? await tx.purchaseApproval.findFirst({ where: { orderId: id, status: "PENDING" }, orderBy: { sortOrder: "asc" } }) : null;
+    if (next) {
+      await askStep(tx, po, next, orderTotal(po.lines), actor);
+      return;
+    }
     await move(tx, id, ["PENDING_APPROVAL"], { status: approve ? "APPROVED" : "REJECTED", approvedById: actor.id, decidedAt: new Date(), decisionComment: comment || null });
-    await audit(tx, id, actor, approve ? "purchase.approved" : "purchase.rejected", comment ? { detail: comment } : undefined);
+    if (approve) await audit(tx, id, actor, "purchase.approved");
     if (po.requestedBy.isActive) {
       const ref = await purchaseRef(po.number);
       const url = `${appUrl()}/purchases/${id}`;

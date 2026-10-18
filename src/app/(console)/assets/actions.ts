@@ -21,7 +21,7 @@ function fail(err: unknown): FormState {
 
 const KEYS = [
   "name", "tag", "serialNumber", "productId", "stateId", "siteId", "location", "departmentId", "userId", "vendorId", "purchaseDate",
-  "purchaseCost", "usefulLifeMonths", "salvageValue", "warrantyExpiry", "hostname", "ipAddress", "macAddress", "notes",
+  "purchaseCost", "usefulLifeMonths", "depreciationMethod", "salvageValue", "warrantyExpiry", "hostname", "ipAddress", "macAddress", "notes",
 ];
 
 async function readInput(user: CurrentUser, formData: FormData): Promise<Partial<AssetInput> | FormState> {

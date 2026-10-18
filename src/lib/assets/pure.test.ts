@@ -43,3 +43,23 @@ describe("book value", () => {
     expect(bookValue({ ...base, purchaseCost: null }, new Date())).toBeNull();
   });
 });
+
+describe("depreciation methods", () => {
+  const asset = { purchaseCost: 1200, purchaseDate: new Date("2026-01-15T00:00:00Z"), usefulLifeMonths: 12, salvageValue: 200 };
+  const at = (iso: string) => new Date(`${iso}T00:00:00Z`);
+  it("declining balance loses more early, never goes below salvage and ends at it", () => {
+    const db = { ...asset, depreciationMethod: "DECLINING_BALANCE" as const };
+    expect(bookValue(db, at("2026-01-20"))).toBe(1200);
+    // One month at twice the straight-line rate (2/12) on 1200.
+    expect(bookValue(db, at("2026-02-15"))).toBe(1000);
+    expect(bookValue(db, at("2026-12-20"))!).toBeGreaterThanOrEqual(200);
+    expect(bookValue(db, at("2027-01-15"))).toBe(200);
+  });
+  it("sum of the years' digits loses most in the first month and reaches salvage at the end", () => {
+    const syd = { ...asset, depreciationMethod: "SUM_OF_YEARS" as const };
+    // First month: 12/78 of the 1000 to lose.
+    expect(bookValue(syd, at("2026-02-15"))).toBe(Math.round((1200 - 1000 * (12 / 78)) * 100) / 100);
+    expect(bookValue(syd, at("2027-01-15"))).toBe(200);
+    expect(bookValue({ ...asset, depreciationMethod: "STRAIGHT_LINE" }, at("2026-07-15"))).toBe(700);
+  });
+});

@@ -5,7 +5,7 @@ import { Badge, ButtonLink, Card, Field, Select, Table, Td, Textarea } from "@/c
 import { HistoryTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { orderTotal, PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
+import { canDecideStep, orderTotal, PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { cancelAction, decideAction, orderedAction, receiveAction, submitAction } from "../actions";
@@ -16,6 +16,7 @@ const HISTORY = {
   "purchase.updated": "Updated",
   "purchase.submitted": "Sent for approval",
   "purchase.approved": "Approved",
+  "purchase.step_approved": "Approval step passed",
   "purchase.rejected": "Rejected",
   "purchase.ordered": "Ordered from the vendor",
   "purchase.received": "Goods received",
@@ -47,7 +48,12 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
   const mine = po.requestedById === user.id;
   const canChangeDraft = (mine && can(user, "purchases", "create")) || canEditOrder;
   const approveScope = purchaseWhereFor(user, "approve");
-  const canApprove = !mine && (approveScope ? (await db.purchaseOrder.count({ where: { AND: [approveScope, { id }] } })) > 0 : false);
+  const [inApproveScope, stepOk, chain] = await Promise.all([
+    approveScope ? db.purchaseOrder.count({ where: { AND: [approveScope, { id }] } }).then(Boolean) : false,
+    canDecideStep(id, user.id),
+    db.purchaseApproval.findMany({ where: { orderId: id }, orderBy: { sortOrder: "asc" }, include: { decidedBy: { select: { name: true } } } }),
+  ]);
+  const canApprove = !mine && inApproveScope && stepOk;
   const status = PURCHASE_STATUS_LABEL[po.status];
   const receivable = po.status === "ORDERED" || po.status === "PARTLY_RECEIVED";
 
@@ -95,6 +101,28 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
         </div>
       </div>
 
+      {chain.length ? (
+        <Card className="p-4">
+          <h2 className="mb-2 text-sm font-semibold">Approval steps</h2>
+          <ol className="space-y-1 text-sm">
+            {chain.map((step, i) => (
+              <li key={step.id} className="flex flex-wrap items-center gap-2">
+                <span className="text-slate-500">{i + 1}.</span>
+                <span className="font-medium">{step.levelName}</span>
+                <Badge color={step.status === "APPROVED" ? "#16a34a" : step.status === "REJECTED" ? "#dc2626" : "#d97706"}>
+                  {step.status === "APPROVED" ? "Approved" : step.status === "REJECTED" ? "Rejected" : "Waiting"}
+                </Badge>
+                {step.decidedBy ? (
+                  <span className="text-xs text-slate-500">
+                    {step.decidedBy.name} · {formatDateTime(step.decidedAt)}
+                    {step.comment ? ` · ${step.comment}` : ""}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </Card>
+      ) : null}
       {po.status === "PENDING_APPROVAL" && canApprove ? (
         <Card className="p-4">
           <h2 className="mb-2 text-sm font-semibold">Your decision</h2>
@@ -117,6 +145,8 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
         </Card>
       ) : po.status === "PENDING_APPROVAL" && mine ? (
         <p className="text-sm text-slate-500">Waiting for someone else to approve. You cannot approve your own order.</p>
+      ) : po.status === "PENDING_APPROVAL" && inApproveScope ? (
+        <p className="text-sm text-slate-500">The current step is for other approvers.</p>
       ) : null}
 
       <ActionForm action={receiveAction.bind(null, id)} hideSubmit={!(receivable && canEditOrder)} submitLabel="Record received goods" className="space-y-3">

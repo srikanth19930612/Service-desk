@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
+import { groupWhere } from "@/lib/assets/groups";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -44,10 +45,11 @@ export default async function AssetLabelsPage({ searchParams }: PageProps<"/prin
   const sp = await searchParams;
   const ids = typeof sp.ids === "string" ? [...new Set(sp.ids.split(",").filter(Boolean))].slice(0, MAX_LABELS) : [];
   const group = typeof sp.group === "string" ? sp.group : "";
+  const chosen = !ids.length && group ? await db.assetGroup.findUnique({ where: { id: group }, select: { id: true, kind: true, criteria: true } }) : null;
   const assets =
-    ids.length || group
+    ids.length || chosen
       ? await db.asset.findMany({
-          where: { AND: [scope, ids.length ? { id: { in: ids } } : { groups: { some: { groupId: group } } }] },
+          where: { AND: [scope, ids.length ? { id: { in: ids } } : groupWhere(chosen!)] },
           orderBy: { tag: "asc" },
           take: MAX_LABELS,
           include: { product: { select: { name: true } } },

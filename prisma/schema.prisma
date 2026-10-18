@@ -26,6 +26,7 @@ model Region {
 model Site {
   id                  String              @id @default(cuid())
   consumables        Consumable[]
+  audits             AssetAudit[]
   purchaseOrders     PurchaseOrder[]
   assets             Asset[]
   cis                Ci[]
@@ -128,6 +129,9 @@ enum UserType {
 }
 
 model User {
+  auditsCreated     AssetAudit[]         @relation("AuditCreator")
+  auditsFound       AssetAuditItem[]     @relation("AuditFoundBy")
+  purchaseDecisions PurchaseApproval[]   @relation("PurchaseDecider")
   /// Home dashboard: widget keys and sizes in order (null: the standard layout).
   dashboardLayout   Json?
   sharedRequests    RequestShare[]       @relation("ShareWith")
@@ -1907,6 +1911,7 @@ model Asset {
   /// Additional fields (RecordField keys of this module).
   customFields     Json                @default("{}")
   groups           AssetGroupMember[]
+  auditItems       AssetAuditItem[]
   contracts         ContractAsset[]
   purchaseLineId    String?
   purchaseLine      PurchaseLine? @relation(fields: [purchaseLineId], references: [id], onDelete: SetNull)
@@ -1936,6 +1941,7 @@ model Asset {
   purchaseCost      Decimal?     @db.Decimal(12, 2)
   /// Straight-line depreciation: useful life and value at the end of it.
   usefulLifeMonths  Int?
+  depreciationMethod DepreciationMethod @default(STRAIGHT_LINE)
   salvageValue      Decimal?     @db.Decimal(12, 2)
   warrantyExpiry    DateTime?
   /// The warranty end date a reminder was last sent for; a new date sends a new reminder.
@@ -2102,6 +2108,7 @@ model CiType {
   children    CiType[] @relation("CiTypeTree")
   isActive    Boolean  @default(true)
   cis         Ci[]
+  fields      RecordField[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
@@ -2134,6 +2141,8 @@ model Ci {
   id          String           @id @default(cuid())
   name        String
   ciTypeId    String
+  /// Additional fields for its CI type (RecordField module CI).
+  customFields Json             @default("{}")
   ciType      CiType           @relation(fields: [ciTypeId], references: [id])
   status      CiStatus         @default(ACTIVE)
   description String?
@@ -2379,6 +2388,7 @@ model PurchaseOrder {
   site            Site?          @relation(fields: [siteId], references: [id], onDelete: SetNull)
   notes           String?
   lines           PurchaseLine[]
+  approvals       PurchaseApproval[]
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
@@ -2920,12 +2930,16 @@ enum RecordFieldModule {
   CHANGE
   RELEASE
   ASSET
+  CI
 }
 
 /// An additional field on problems, changes, releases or assets (request fields are CustomField).
 model RecordField {
   id        String            @id @default(cuid())
   module    RecordFieldModule
+  /// CI fields only: the CI type they belong to (they also apply to its sub-types).
+  ciTypeId  String?
+  ciType    CiType?           @relation(fields: [ciTypeId], references: [id], onDelete: Cascade)
   key       String
   label     String
   type      CustomFieldType   @default(TEXT)
@@ -2945,6 +2959,11 @@ model AssetGroup {
   id          String             @id @default(cuid())
   name        String             @unique
   description String?
+  /// DYNAMIC groups hold every asset matching `criteria`; STATIC ones list members by hand.
+  kind        AssetGroupKind     @default(STATIC)
+  /// { productTypeId?, productId?, stateId?, siteId?, departmentId?, vendorId?, productKind? }
+  criteria    Json               @default("{}")
+  audits      AssetAudit[]
   members     AssetGroupMember[]
   createdById String?
   createdAt   DateTime           @default(now())
@@ -3044,4 +3063,98 @@ model RequestShare {
 
   @@unique([requestId, userId])
   @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 15: depreciation methods, dynamic groups, audits, purchase approval chains
+// ---------------------------------------------------------------------------
+
+enum DepreciationMethod {
+  STRAIGHT_LINE
+  DECLINING_BALANCE
+  SUM_OF_YEARS
+}
+
+enum AssetGroupKind {
+  STATIC
+  DYNAMIC
+}
+
+enum AuditStatus {
+  OPEN
+  CLOSED
+}
+
+enum AuditItemStatus {
+  PENDING
+  FOUND
+  MISSING
+}
+
+/// A physical audit: the assets expected at a site (or in a group) are checked off as found.
+model AssetAudit {
+  id          String           @id @default(cuid())
+  name        String
+  siteId      String?
+  site        Site?            @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  groupId     String?
+  group       AssetGroup?      @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  status      AuditStatus      @default(OPEN)
+  notes       String?
+  createdById String?
+  createdBy   User?            @relation("AuditCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  closedAt    DateTime?
+  items       AssetAuditItem[]
+  createdAt   DateTime         @default(now())
+
+  @@index([status])
+}
+
+model AssetAuditItem {
+  id            String          @id @default(cuid())
+  auditId       String
+  audit         AssetAudit      @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  assetId       String
+  asset         Asset           @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  /// Where the asset was expected when the audit started.
+  expectedSite  String?
+  expectedPlace String?
+  status        AuditItemStatus @default(PENDING)
+  foundAt       DateTime?
+  foundById     String?
+  foundBy       User?           @relation("AuditFoundBy", fields: [foundById], references: [id], onDelete: SetNull)
+  note          String?
+
+  @@unique([auditId, assetId])
+  @@index([auditId, status])
+}
+
+/// A level in the purchase approval chain: orders of at least `minTotal` need it.
+model PurchaseApprovalLevel {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  minTotal    Decimal  @default(0) @db.Decimal(12, 2)
+  /// Who may approve at this level (empty: anyone allowed to approve purchases).
+  approverIds String[] @default([])
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// One step of an order's approval chain, copied from the levels when it is submitted.
+model PurchaseApproval {
+  id          String           @id @default(cuid())
+  orderId     String
+  order       PurchaseOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  levelName   String
+  approverIds String[]         @default([])
+  sortOrder   Int
+  status      ApprovalDecision @default(PENDING)
+  decidedById String?
+  decidedBy   User?            @relation("PurchaseDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt   DateTime?
+  comment     String?
+
+  @@index([orderId, sortOrder])
 }

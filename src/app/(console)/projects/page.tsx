@@ -34,7 +34,14 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
   ]);
   return (
     <div>
-      <PageHeader title="Projects" description="Bigger pieces of work with milestones, tasks and a timeline." actions={can(user, "projects", "create") ? <ButtonLink href="/projects/new">New project</ButtonLink> : null} />
+      <PageHeader title="Projects" description="Bigger pieces of work with milestones, tasks and a timeline." actions={
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink href="/projects/resources" variant="secondary">
+              Resources
+            </ButtonLink>
+            {can(user, "projects", "create") ? <ButtonLink href="/projects/new">New project</ButtonLink> : null}
+          </div>
+        } />
       <nav className="mb-4 flex gap-1 text-sm" aria-label="Project views">
         {(Object.keys(VIEWS) as View[]).map((v) => (
           <Link key={v} href={`/projects?view=${v}`} className={`rounded-md px-2.5 py-1 ${v === view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}>

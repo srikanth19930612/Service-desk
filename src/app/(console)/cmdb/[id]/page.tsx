@@ -1,3 +1,5 @@
+import { RecordFieldValues } from "@/components/record-field-inputs";
+import { ciFieldDefs } from "@/lib/record-fields";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -85,6 +87,7 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
         </div>
       </div>
 
+      <RecordFieldValues module="CI" values={ci.customFields} defs={await ciFieldDefs(ci.ciTypeId)} />
       <nav className="flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="CI sections">
         {TABS.map(([key, label]) => (
           <Link

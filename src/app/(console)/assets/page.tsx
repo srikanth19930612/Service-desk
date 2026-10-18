@@ -7,7 +7,7 @@ import { SelectAll } from "@/components/select-all";
 import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import { MAX_BULK } from "@/lib/assets/bulk";
-import { groupsWithCounts } from "@/lib/assets/groups";
+import { groupsWithCounts, groupWhere } from "@/lib/assets/groups";
 import { loadAssetOptions } from "@/lib/assets/options";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { assetTree, isKind, KIND_LABEL, type TreeKind } from "@/lib/assets/tree";
@@ -67,8 +67,10 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
         ],
       }
     : {};
+  // A dynamic group filters by its conditions; a static one by its members.
+  const chosenGroup = group ? await db.assetGroup.findUnique({ where: { id: group }, select: { id: true, kind: true, criteria: true } }) : null;
   const where: Prisma.AssetWhereInput = {
-    AND: [base, byView[view], search, type ? { product: { productTypeId: type } } : {}, kind ? { product: { productType: { kind } } } : {}, group ? { groups: { some: { groupId: group } } } : {}],
+    AND: [base, byView[view], search, type ? { product: { productTypeId: type } } : {}, kind ? { product: { productType: { kind } } } : {}, group ? (chosenGroup ? groupWhere(chosenGroup) : { id: "-" }) : {}],
   };
   const canBulk = can(user, "assets", "edit") && view !== "trash";
   const [rows, total, types, tree, options, groups] = await Promise.all([
@@ -99,6 +101,7 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
     }
     return `?${p}`;
   };
+  const staticGroups = groups.filter((g) => g.kind === "STATIC");
   const heading = group ? (groups.find((g) => g.id === group)?.name ?? "Assets") : type ? (types.find((t) => t.id === type)?.name ?? "Assets") : kind ? KIND_LABEL[kind] : "Assets";
 
   const assetTable = (selectable: boolean) => (
@@ -208,7 +211,7 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
                       <option value="site">Move to a site</option>
                       <option value="department">Set the department</option>
                       <option value="state">Set the state</option>
-                      {groups.length ? <option value="group">Add to a group</option> : null}
+                      {staticGroups.length ? <option value="group">Add to a group</option> : null}
                     </select>
                   </label>
                   <div className="min-w-56">
@@ -247,11 +250,11 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
                       ))}
                     </select>
                   </label>
-                  {groups.length ? (
+                  {staticGroups.length ? (
                     <label>
                       <span className="mb-1 block text-slate-600">Group</span>
                       <select name="bulkGroupId" className={selectClass}>
-                        {groups.map((g) => (
+                        {staticGroups.map((g) => (
                           <option key={g.id} value={g.id}>
                             {g.name}
                           </option>
@@ -357,6 +360,11 @@ function AssetTreeNav({
             ))}
           </ul>
         ) : null}
+      </li>
+      <li>
+        <Link href="/assets/audits" className={item(false)}>
+          Physical audits
+        </Link>
       </li>
       <li>
         <Link href="/assets/consumables" className={item(false)}>

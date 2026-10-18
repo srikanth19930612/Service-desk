@@ -165,7 +165,7 @@ Built and tested (unit, integration and browser tests); audit notes in `docs/aud
   values (including dropdowns) after a save; repeated forms on one page get unique field ids
   so labels point at the right inputs.
 Not built in Stage 4: the visual workflow designer (workflows are stage checklists),
-approvals other than CAB for releases.
+approvals other than CAB for releases. (Purchase orders have approval chains since Phase 15.)
 (CI links came in Stage 5, change templates in Phase 8, problem templates in Phase 10,
 release templates in Phase 11. Date-time fields are read in the desk's time zone since
 Phase 11; before that some forms used the server's zone.)
@@ -203,10 +203,11 @@ re-inspected for this stage; the design comes from the first-pass notes (see
   could affect, and so does the CAB card on /approvals.
 - Permissions: technicians can view, add and edit assets (not delete); a GROUP grant on
   assets means the user's sites. New admin area "admin.assets".
-Not built in Stage 5: discovery and scanning, physical audits, depreciation other than straight line, CI attributes per
-type. (Assets received from purchase orders are linked to their order line since Stage 6;
-expiry reminders came in Phase 8; consumables, the asset type tree and bulk changes in
-Phase 11; asset groups and barcode / QR labels in Phase 12.)
+Not built in Stage 5: discovery and scanning. (Assets received from purchase orders are
+linked to their order line since Stage 6; expiry reminders came in Phase 8; consumables,
+the asset type tree and bulk changes in Phase 11; asset groups and barcode / QR labels in
+Phase 12; physical audits, CI fields per type, dynamic groups and other depreciation
+methods in Phase 15.)
 
 ## Stage 6 — Reports & analytics, Projects, Purchases, Contracts, Maintenance (built; see status below)
 - Report library + custom report builder, charts, scheduled reports.
@@ -259,8 +260,8 @@ Built and tested (unit, integration and browser tests):
   group, so narrower grants mean "own" (owner, requester or member); purchases with SITE use
   the delivery site.
 Purchase order forms hold up to 8 lines at a time (edit the order again to replace them).
-Not built in Stage 6: purchase order approval chains, maintenance for tasks (only requests and
-changes), report drill-down beyond opening the listed records, SQL / query reports.
+Not built in Stage 6: maintenance for tasks (only requests and changes), SQL / query
+reports. (Report drill-down came in Phase 14.)
 
 ## Phase 7 — Remaining feature gaps (built; see status below)
 Designed from the first-pass notes; see `docs/audit/09-gaps.md`.
@@ -529,11 +530,36 @@ Still pending against the reference after Phase 13: see the Phase 14 section.
 - Report drill-down: every summary row and matrix cell opens the records behind it, with
   the report's period, filters and the viewer's scope, as a table that can be exported.
 
-Still pending against the reference after Phase 14: project resource management, dynamic
-asset groups, per-type CI fields, other depreciation methods, physical audits, purchase
-approval chains, dark mode and themes; and the reference screens not yet read in
-detail (template form designer, life-cycle editor, SLA escalations, report builder, asset
-and CMDB screens, workflow designer).
+Still pending against the reference after Phase 14: see the Phase 15 section.
+
+## Phase 15 — Approval chains, depreciation, dynamic groups, audits, CI fields, resources (built)
+- Purchase approval chains: admins set approval levels with a minimum order total and,
+  optionally, named approvers. Submitting copies every active level the total reaches,
+  lowest first, onto the order; each step is decided in turn by its approvers (or anyone
+  allowed to approve purchases when it names none), never by the requester. A rejection at
+  any step rejects the order; resubmitting starts the chain again. Without levels an order
+  needs one approval, as before. The order page shows each step and who decided it.
+- Depreciation methods per asset: straight line, declining balance (twice the
+  straight-line rate on what is left, never below the salvage value) and sum of the years'
+  digits, all over the useful life in months; the asset page shows the method with the
+  book value.
+- Dynamic asset groups: a group can hold every asset meeting its conditions (kind of
+  asset, product type, product, state, site, department, vendor) instead of hand-picked
+  members. Counts, the asset list filter, labels and audits use the same rule.
+- Physical audits: start one for a site and/or group (the assets the person may edit,
+  disposed ones left out, up to 5000); scan or type tags to record them as found (assets
+  not expected are added and noted), mark missing by hand, close the audit to record the
+  rest as missing. Each result is in the asset's history.
+- CI fields per CI type: additional fields set up for a CI type also apply to its
+  sub-types. The New CI page asks for the type first and shows its fields; values only
+  apply for the type they were shown for, so changing a CI's type never wipes or blocks.
+- Project resources: per person, the open project tasks they own, the estimate still to
+  do (estimate less the percent done), overdue tasks and time logged, on each project's
+  Resources tab and across all planned, active and on-hold projects.
+
+Still pending against the reference after Phase 15: dark mode and themes; and the reference
+screens not yet read in detail (template form designer, life-cycle editor, SLA escalations,
+report builder, asset and CMDB screens, workflow designer).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

@@ -2,6 +2,7 @@ import { ActionForm, FieldError } from "@/components/action-form";
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import type { AssetOptions } from "@/lib/assets/options";
+import { DEPRECIATION_LABEL } from "@/lib/assets/value";
 
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 
@@ -68,7 +69,10 @@ export function AssetForm({
           {sel("vendorId", "Vendor", options.vendor)}
           {text("purchaseDate", "Purchase date", { type: "date" })}
           {text("purchaseCost", "Purchase cost", { inputMode: "decimal" })}
-          {text("usefulLifeMonths", "Useful life (months)", { type: "number", min: 1, max: 600 }, "Used for straight-line book value.")}
+          {text("usefulLifeMonths", "Useful life (months)", { type: "number", min: 1, max: 600 }, "Used for the book value.")}
+          <Field label="Depreciation" name="depreciationMethod">
+            <Select name="depreciationMethod" defaultValue={v("depreciationMethod") || "STRAIGHT_LINE"} options={Object.entries(DEPRECIATION_LABEL).map(([value, label]) => ({ value, label }))} />
+          </Field>
           {text("salvageValue", "Value at end of life", { inputMode: "decimal" })}
           {text("warrantyExpiry", "Warranty ends", { type: "date" })}
         </div>

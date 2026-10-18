@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ActionForm, FieldError } from "@/components/action-form";
-import { Card, Field, Input, PageHeader, Table, Td } from "@/components/ui";
+import { Badge, Card, PageHeader, Table, Td } from "@/components/ui";
+import { loadAssetOptions } from "@/lib/assets/options";
 import { groupsWithCounts } from "@/lib/assets/groups";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { can, requireUser } from "@/lib/auth/session";
 import { saveGroupAction } from "./actions";
+import { GroupForm } from "./group-form";
 
 export default async function AssetGroupsPage() {
   const user = await requireUser();
@@ -16,7 +17,7 @@ export default async function AssetGroupsPage() {
       <Link href="/assets" className="text-sm text-indigo-700 hover:underline">
         ← Assets
       </Link>
-      <PageHeader title="Asset groups" description="Named sets of assets, such as Finance laptops or Meeting room screens. Add assets from the asset list with the bulk actions." />
+      <PageHeader title="Asset groups" description="Named sets of assets. Static groups hold the assets you add from the asset list; dynamic groups hold every asset meeting their conditions." />
       <Table head={["Group", "Assets", "About"]} empty="No groups yet.">
         {groups.map((g) => (
           <tr key={g.id}>
@@ -24,6 +25,11 @@ export default async function AssetGroupsPage() {
               <Link href={`/assets/groups/${g.id}`} className="font-medium text-indigo-700 hover:underline">
                 {g.name}
               </Link>
+              {g.kind === "DYNAMIC" ? (
+                <span className="ml-2">
+                  <Badge color="#7c3aed">Dynamic</Badge>
+                </span>
+              ) : null}
             </Td>
             <Td className="tabular-nums">{g.count}</Td>
             <Td className="text-slate-600">{g.description ?? ""}</Td>
@@ -33,15 +39,7 @@ export default async function AssetGroupsPage() {
       {can(user, "assets", "edit") ? (
         <Card className="max-w-xl p-4">
           <h2 className="mb-2 font-semibold">New group</h2>
-          <ActionForm action={saveGroupAction.bind(null, null)} submitLabel="Create group" className="space-y-3">
-            <Field label="Group name" name="name">
-              <Input name="name" maxLength={120} />
-              <FieldError name="name" />
-            </Field>
-            <Field label="About this group" name="description">
-              <Input name="description" maxLength={1000} />
-            </Field>
-          </ActionForm>
+          <GroupForm action={saveGroupAction.bind(null, null)} values={{}} options={await loadAssetOptions()} submitLabel="Create group" />
         </Card>
       ) : null}
     </div>

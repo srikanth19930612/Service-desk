@@ -6,7 +6,7 @@ import { UserPicker } from "@/components/user-picker";
 import { HistoryTab } from "@/components/work-tabs";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { decimal } from "@/lib/assets/service";
-import { bookValue } from "@/lib/assets/value";
+import { bookValue, DEPRECIATION_LABEL } from "@/lib/assets/value";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
@@ -43,6 +43,7 @@ const HISTORY_LABELS: Record<string, string> = {
   "asset.request_unlinked": "Request unlinked",
   "asset.grouped": "Added to a group",
   "asset.ungrouped": "Removed from a group",
+  "asset.audited": "Physical audit",
 };
 
 const money = (n: number | null) => (n === null ? "—" : n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -83,7 +84,7 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
   const canEdit = editable > 0 && !asset.isDeleted;
   const ack = asset.acknowledgements[0];
   const value = bookValue(
-    { purchaseCost: decimal(asset.purchaseCost), purchaseDate: asset.purchaseDate, usefulLifeMonths: asset.usefulLifeMonths, salvageValue: decimal(asset.salvageValue) },
+    { purchaseCost: decimal(asset.purchaseCost), purchaseDate: asset.purchaseDate, usefulLifeMonths: asset.usefulLifeMonths, salvageValue: decimal(asset.salvageValue), depreciationMethod: asset.depreciationMethod },
     new Date(),
   );
   const openLoan = await db.assetLoan.findFirst({ where: { assetId: id, returnedAt: null }, include: { user: { select: { name: true } } } });
@@ -199,7 +200,7 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
               <Row label="Vendor">{asset.vendor?.name}</Row>
               <Row label="Purchased">{day(asset.purchaseDate)}</Row>
               <Row label="Purchase cost">{money(decimal(asset.purchaseCost))}</Row>
-              <Row label="Book value today">{value === null ? "Needs cost, purchase date and useful life" : money(value)}</Row>
+              <Row label="Book value today">{value === null ? "Needs cost, purchase date and useful life" : `${money(value)} (${DEPRECIATION_LABEL[asset.depreciationMethod].toLowerCase()})`}</Row>
               <Row label="Warranty ends">
                 {asset.warrantyExpiry ? (
                   <span className={asset.warrantyExpiry < new Date() ? "text-red-700" : ""}>

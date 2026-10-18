@@ -13,7 +13,10 @@ export default async function RecordFieldEdit({ params, searchParams }: PageProp
   await requireAdmin("admin.helpdesk");
   const { id } = await params;
   const isNew = id === "new";
-  const row = isNew ? null : await db.recordField.findUnique({ where: { id } });
+  const [row, ciTypes] = await Promise.all([
+    isNew ? null : db.recordField.findUnique({ where: { id }, include: { ciType: { select: { name: true } } } }),
+    db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
   if (!isNew && !row) notFound();
   const asked = (await searchParams).module;
   const mod = RECORD_MODULES.find((m) => m.module === (row?.module ?? asked)) ?? RECORD_MODULES[0];
@@ -27,7 +30,7 @@ export default async function RecordFieldEdit({ params, searchParams }: PageProp
         ← Additional fields: {mod.label}
       </Link>
       <PageHeader
-        title={isNew ? `New field for ${mod.label.toLowerCase()}` : row!.label}
+        title={isNew ? `New ${mod.singular} field` : row!.label}
         description={isNew ? undefined : "Fields are never deleted, so stored values stay readable. Make a field inactive to stop using it."}
       />
       <ActionForm action={saveRecordField.bind(null, isNew ? null : id, mod.module)}>
@@ -53,6 +56,12 @@ export default async function RecordFieldEdit({ params, searchParams }: PageProp
           <Field label="Order" name="sortOrder">
             <Input name="sortOrder" type="number" min={0} defaultValue={row?.sortOrder ?? 0} />
           </Field>
+          {mod.module === "CI" ? (
+            <Field label="CI type" name="ciTypeId" hint={isNew ? "Also shown for its sub-types. Cannot change later." : "Fixed once created."}>
+              {isNew ? <Select name="ciTypeId" placeholder="— Choose —" options={ciTypes.map((t) => ({ value: t.id, label: t.name }))} /> : <Input name="ciTypeShown" value={row?.ciType?.name ?? "—"} disabled />}
+              <FieldError name="ciTypeId" />
+            </Field>
+          ) : null}
         </div>
         <Field label="Options (pick lists only)" name="options" hint="One per line. Write key: Label to choose the stored key; a plain label gets a key made for it.">
           <Textarea name="options" rows={6} defaultValue={optionText} className="font-mono" />

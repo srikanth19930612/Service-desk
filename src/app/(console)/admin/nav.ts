@@ -43,7 +43,7 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/lookups/task-types", label: "Task types" },
       { href: "/admin/lookups/worklog-types", label: "Worklog types" },
       { href: "/admin/custom-fields", label: "Additional request fields" },
-      { href: "/admin/record-fields", label: "Additional fields: problems, changes, releases, assets" },
+      { href: "/admin/record-fields", label: "Additional fields: problems, changes, releases, assets, CIs" },
       { href: "/admin/request-settings", label: "Request settings" },
     ],
   },
@@ -84,6 +84,7 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/lookups/gl-codes", label: "GL codes" },
       { href: "/admin/operations-settings", label: "Contract, purchase and project numbers" },
       { href: "/admin/operations-templates", label: "Project, purchase order and contract templates" },
+      { href: "/admin/purchase-approvals", label: "Purchase approval levels" },
     ],
   },
   {

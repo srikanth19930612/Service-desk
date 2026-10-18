@@ -29,7 +29,7 @@ export type ReportResult =
 
 export type RunOutcome = { ok: true; dataset: Dataset; result: ReportResult; zone: string; periodLabel: string } | { ok: false; error: string };
 
-const EMPTY = "∅";
+export const EMPTY = "∅";
 
 async function labelsFor(g: GroupDef, keys: string[]) {
   const map = g.labels ? await g.labels(keys) : new Map<string, string>();
@@ -58,6 +58,9 @@ export async function runReport(config: ReportConfig, user: CurrentUser): Promis
   const columns = (config.columns.length ? config.columns : ds.defaultColumns).map((k) => ds.columns.find((c) => c.key === k));
   if (config.type === "tabular" && columns.some((c) => !c)) return { ok: false, error: missing("column", config.columns.find((k) => !ds.columns.some((c) => c.key === k))) };
 
+  const drills = config.drill.map((d) => ({ g: ds.groups.find((x) => x.key === d.group), key: d.key }));
+  if (drills.some((d) => !d.g)) return { ok: false, error: missing("grouping", config.drill.find((d) => !ds.groups.some((g) => g.key === d.group))?.group) };
+
   const days = PERIODS[config.period];
   const since = days === null ? null : daysAgo(days);
   const where = {
@@ -78,6 +81,32 @@ export async function runReport(config: ReportConfig, user: CurrentUser): Promis
   const periodLabel = `${date.label}: ${days === null ? "any time" : `last ${days} days`}`;
   const model = ds.delegate();
   const done = (result: ReportResult): RunOutcome => ({ ok: true, dataset: ds, result, zone: ctx.zone, periodLabel });
+
+  // Drill-down: the records behind one row or cell, as a table with the data set's columns.
+  // Groups on a column filter in the database; derived groups (relations, buckets) are matched
+  // on the rows read, within ROW_CAP.
+  if (drills.length) {
+    const cols = ds.defaultColumns.map((k) => ds.columns.find((c) => c.key === k)!).filter(Boolean);
+    const byColumn = drills.filter((d) => d.g!.column).map((d) => ({ [d.g!.column!]: d.key === EMPTY ? null : d.g!.boolean ? d.key === "true" : d.key }));
+    const byRead = drills.filter((d) => !d.g!.column);
+    const w = { AND: [where, ...byColumn] };
+    const select = Object.assign({}, ds.hrefSelect, ...cols.map((c) => c.select), ...byRead.map((d) => d.g!.select ?? {}));
+    const orderBy = { [date.key]: "desc" };
+    let rows: Row[];
+    let total: number;
+    let partial: boolean;
+    if (!byRead.length) {
+      [rows, total] = await Promise.all([model.findMany({ where: w, select, orderBy, take: TABLE_CAP }), model.count({ where: w })]);
+      partial = total > TABLE_CAP;
+    } else {
+      const fetched = await model.findMany({ where: w, select, orderBy, take: ROW_CAP + 1 });
+      const matched = fetched.slice(0, ROW_CAP).filter((r) => byRead.every((d) => keyOf(d.g!.read!(r)) === d.key));
+      rows = matched.slice(0, TABLE_CAP);
+      total = matched.length;
+      partial = fetched.length > ROW_CAP || matched.length > TABLE_CAP;
+    }
+    return done({ kind: "tabular", headers: cols.map((c) => c.label), rows: rows.map((r) => ({ cells: cols.map((c) => c.read(r, ctx)), href: ds.href(r) })), partial, total });
+  }
 
   // Time series: count rows per bucket of the date field.
   if (config.type === "timeseries") {

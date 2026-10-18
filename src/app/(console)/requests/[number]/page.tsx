@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { isOverdueNow } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
-import { requestWhereFor } from "@/lib/requests/scope";
+import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { filledTemplates } from "@/lib/requests/response-templates";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
@@ -49,10 +49,11 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const request = await db.request.findFirst({ where: { AND: [scope, { number }] }, include: REQUEST_DETAIL_INCLUDE });
   if (!request) notFound();
 
-  const [settings, options, reminders, counts] = await Promise.all([
+  const [settings, options, reminders, shares, counts] = await Promise.all([
     getSetting("requests"),
     loadRequestOptions(),
     myReminders(user.id, { requestId: request.id, take: 20 }),
+    db.requestShare.findMany({ where: { requestId: request.id }, orderBy: { createdAt: "asc" }, include: { user: { select: { name: true, userType: true } } } }),
     Promise.all([
       db.requestComment.count({ where: { requestId: request.id } }),
       db.requestTask.count({ where: { requestId: request.id } }),
@@ -61,8 +62,12 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   ]);
   const ref = formatRef(request, settings);
   const tz = request.site?.timeZone;
-  const canEdit = can(user, "requests", "edit");
-  const canDelete = can(user, "requests", "delete");
+  // Rights on this record, not just the permission: a request shared with someone is read-only for them.
+  const allowed = async (action: string) => {
+    const w = oneRequestWhere(user, action, request.id);
+    return w ? (await db.request.count({ where: w })) > 0 : false;
+  };
+  const [canEdit, canDelete] = await Promise.all([allowed("edit"), allowed("delete")]);
   const following = request.followers.some((f) => f.userId === user.id);
   const overdue = isOverdueNow(request);
   const badgeCount: Record<string, string> = {
@@ -114,7 +119,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           ) : null}
           <ConfirmButton action={follow.bind(null, request.id)} label={following ? "Unfollow" : "Follow"} variant="ghost" />
           {canDelete ? <ConfirmButton action={trash.bind(null, request.id)} label="Move to trash" variant="ghost" confirm="Move this request to the trash?" /> : null}
-          <MoreActions request={request} canEdit={canEdit} canCreate={can(user, "requests", "create")} reminders={reminders} settings={settings} timeZone={tz} />
+          <MoreActions request={request} canEdit={canEdit} canCreate={can(user, "requests", "create")} reminders={reminders} settings={settings} timeZone={tz} shares={shares.map((s) => ({ userId: s.userId, name: s.user.name, userType: s.user.userType }))} />
         </div>
       </div>
 

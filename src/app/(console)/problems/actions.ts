@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
+import { PROBLEM_STATUSES } from "@/lib/problems/labels";
 import { oneProblemWhere, problemWhereFor } from "@/lib/problems/scope";
 import {
   createProblem,
@@ -210,4 +211,21 @@ export async function unlinkProblemFromRequest(requestId: string): Promise<FormS
   }
   revalidatePath(`/requests/${request.number}`);
   return undefined;
+}
+
+/** Board move: one problem to another status, with the same checks as the details section. */
+export async function moveProblemAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const p = await guard(user, id, "edit");
+  if (!p) return { error: "You cannot edit this problem." };
+  const status = String(formData.get("value") ?? "");
+  if (!(PROBLEM_STATUSES as readonly string[]).includes(status)) return { error: "Choose a status." };
+  if (["RESOLVED", "CLOSED", "CANCELLED"].includes(status) && !can(user, "problems", "close")) return { error: "You cannot close problems." };
+  try {
+    await updateProblem(id, { status: status as (typeof PROBLEM_STATUSES)[number] }, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/problems");
+  return { ok: true, message: "Moved." };
 }

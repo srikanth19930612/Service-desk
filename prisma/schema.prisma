@@ -128,6 +128,10 @@ enum UserType {
 }
 
 model User {
+  /// Home dashboard: widget keys and sizes in order (null: the standard layout).
+  dashboardLayout   Json?
+  sharedRequests    RequestShare[]       @relation("ShareWith")
+  sharesMade        RequestShare[]       @relation("ShareBy")
   reportFolders     ReportFolder[]
   reminders         Reminder[]
   activitiesOwned   Activity[]           @relation("ActivityOwner")
@@ -696,6 +700,7 @@ model RequestTemplate {
 
 model Request {
   checklists        RequestChecklist[]
+  shares            RequestShare[]
   reminders         Reminder[]
   consumableMovements ConsumableMovement[]
   id                String           @id @default(cuid())
@@ -3019,4 +3024,24 @@ model ReportFolder {
   createdAt DateTime @default(now())
 
   @@unique([ownerId, name])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 14: sharing requests
+// ---------------------------------------------------------------------------
+
+/// A request shared with someone outside its usual audience: they can read it (technicians in
+/// the console, requesters in the portal) but not act on it.
+model RequestShare {
+  id         String   @id @default(cuid())
+  requestId  String
+  request    Request  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation("ShareWith", fields: [userId], references: [id], onDelete: Cascade)
+  sharedById String?
+  sharedBy   User?    @relation("ShareBy", fields: [sharedById], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+
+  @@unique([requestId, userId])
+  @@index([userId])
 }

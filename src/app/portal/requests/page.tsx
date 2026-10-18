@@ -13,13 +13,17 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
   const user = await requireUser();
   const sp = await searchParams;
   const department = await departmentOnlyWhere(user.id);
-  const tab = sp.tab === "closed" ? "closed" : sp.tab === "department" && department ? "department" : "open";
+  const sharedWhere = { isDeleted: false, shares: { some: { userId: user.id } } };
+  const sharedCount = await db.request.count({ where: sharedWhere });
+  const tab = sp.tab === "closed" ? "closed" : sp.tab === "department" && department ? "department" : sp.tab === "shared" && sharedCount ? "shared" : "open";
   const page = Math.max(1, Number(sp.page) || 1);
   // Department requests are read-only for everyone but their requester (see the detail page).
   const where =
     tab === "department" && department
       ? department
-      : { AND: [portalRequestWhere(user.id), { status: { statusType: tab === "open" ? ("IN_PROGRESS" as const) : ("COMPLETED" as const) } }] };
+      : tab === "shared"
+        ? sharedWhere
+        : { AND: [portalRequestWhere(user.id), { status: { statusType: tab === "open" ? ("IN_PROGRESS" as const) : ("COMPLETED" as const) } }] };
   const [settings, total, requests] = await Promise.all([
     getSetting("requests"),
     db.request.count({ where }),
@@ -37,18 +41,18 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
     <div>
       <PageHeader title="My requests" actions={<ButtonLink href="/portal/catalog">Raise a request</ButtonLink>} />
       <nav className="mb-4 flex gap-1 text-sm" aria-label="Request filter">
-        {(department ? (["open", "closed", "department"] as const) : (["open", "closed"] as const)).map((t) => (
+        {(["open", "closed", ...(department ? ["department"] : []), ...(sharedCount ? ["shared"] : [])] as const).map((t) => (
           <Link
             key={t}
             href={`/portal/requests?tab=${t}`}
             className={`rounded-md px-3 py-1.5 ${t === tab ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
           >
-            {t === "open" ? "Open" : t === "closed" ? "Closed" : "My department"}
+            {t === "open" ? "Open" : t === "closed" ? "Closed" : t === "shared" ? "Shared with me" : "My department"}
           </Link>
         ))}
       </nav>
       {requests.length === 0 ? (
-        <p className="text-sm text-slate-500">{tab === "open" ? "You have no open requests." : tab === "closed" ? "No closed requests yet." : "No other requests from your department."}</p>
+        <p className="text-sm text-slate-500">{tab === "open" ? "You have no open requests." : tab === "closed" ? "No closed requests yet." : tab === "shared" ? "Nothing is shared with you." : "No other requests from your department."}</p>
       ) : (
         <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
           {requests.map((r) => (

@@ -28,7 +28,7 @@ describe("report buckets", () => {
 
 describe("report config", () => {
   it("round-trips through the URL and rejects junk", () => {
-    const c = decodeConfig(encodeConfig({ dataset: "requests", type: "summary", groupBy: "group", measure: "count", interval: "month", columns: [], filters: {}, period: "30d" }));
+    const c = decodeConfig(encodeConfig({ dataset: "requests", type: "summary", groupBy: "group", measure: "count", interval: "month", columns: [], filters: {}, period: "30d", drill: [] }));
     expect(c?.groupBy).toBe("group");
     expect(decodeConfig("not-base64-json")).toBeNull();
     expect(decodeConfig(Buffer.from(JSON.stringify({ dataset: "x", type: "drop table" })).toString("base64url"))).toBeNull();

@@ -41,6 +41,8 @@ export type GroupDef = {
   /** Display names for group keys. */
   labels?: (keys: string[]) => Promise<Map<string, string>> | Map<string, string>;
   empty?: string;
+  /** The column holds true/false: drill-down keys are read back as booleans. */
+  boolean?: boolean;
 };
 export type MeasureDef = { key: string; label: string; select: object; read: (row: Row) => number | null; agg: "avg" | "sum"; format: (n: number) => string };
 export type ColumnDef = { key: string; label: string; select: object; read: (row: Row, ctx: RunContext) => Cell };
@@ -110,7 +112,7 @@ const requests: Dataset = {
     { key: "mode", label: "Mode", column: "modeId", labels: names("mode"), empty: "No mode" },
     { key: "requestType", label: "Request type", column: "requestTypeId", labels: names("requestType"), empty: "No type" },
     { key: "kind", label: "Kind", column: "kind", labels: fixed({ INCIDENT: "Incident", SERVICE_REQUEST: "Service request" }) },
-    { key: "overdue", label: "SLA", column: "isOverdue", labels: fixed({ true: "SLA violated", false: "Within SLA" }) },
+    { key: "overdue", label: "SLA", column: "isOverdue", boolean: true, labels: fixed({ true: "SLA violated", false: "Within SLA" }) },
     {
       key: "state",
       label: "Open or completed",
@@ -184,7 +186,7 @@ const problems: Dataset = {
     { key: "technician", label: "Technician", column: "technicianId", labels: names("user"), empty: "Unassigned" },
     { key: "group", label: "Group", column: "groupId", labels: names("technicianGroup"), empty: "No group" },
     { key: "category", label: "Category", column: "categoryId", labels: names("category"), empty: "No category" },
-    { key: "knownError", label: "Known error", column: "knownError", labels: fixed(yesNo) },
+    { key: "knownError", label: "Known error", column: "knownError", boolean: true, labels: fixed(yesNo) },
   ],
   measures: [
     { key: "resolutionHours", label: "Average time to resolve (clock hours)", select: { createdAt: true, resolvedAt: true }, read: (r) => hours(r.createdAt, r.resolvedAt), agg: "avg", format: fmtHours },
@@ -378,7 +380,7 @@ const solutions: Dataset = {
     { key: "status", label: "Status", column: "status", labels: fixed({ DRAFT: "Draft", PENDING_APPROVAL: "Pending approval", APPROVED: "Published", REJECTED: "Sent back" }) },
     { key: "topic", label: "Topic", column: "topicId", labels: names("solutionTopic"), empty: "No topic" },
     { key: "author", label: "Author", column: "authorId", labels: names("user"), empty: "Unknown" },
-    { key: "public", label: "Visible in the portal", column: "isPublic", labels: fixed(yesNo) },
+    { key: "public", label: "Visible in the portal", column: "isPublic", boolean: true, labels: fixed(yesNo) },
   ],
   measures: [
     { key: "views", label: "Total views", select: { views: true }, read: (r) => Number(r.views ?? 0), agg: "sum", format: (n) => String(Math.round(n)) },

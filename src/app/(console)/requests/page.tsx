@@ -12,6 +12,7 @@ import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { RequestBoard } from "./request-board";
+import { RequestTemplateView } from "./request-template-view";
 import { RequestTable, type RequestRow } from "./request-table";
 import { deleteViewAction, saveViewAction } from "./view-actions";
 
@@ -27,13 +28,14 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   if (!where) redirect("/forbidden");
   // The trash has no board: moving deleted requests between statuses means nothing.
   const board = p.layout === "board" && p.view !== "trash";
+  const byTemplate = p.layout === "templates" && p.view !== "trash";
 
   const [settings, options, views, total, requests] = await Promise.all([
     getSetting("requests"),
     loadRequestOptions(),
     listSavedViews(user.id),
     db.request.count({ where }),
-    board
+    board || byTemplate
       ? []
       : db.request.findMany({
       where,
@@ -121,7 +123,8 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       ) : null}
       <form className="mb-4 flex flex-wrap gap-2">
         {p.view !== "open" ? <input type="hidden" name="view" value={p.view} /> : null}
-        {board ? <input type="hidden" name="layout" value="board" /> : null}
+        {board || byTemplate ? <input type="hidden" name="layout" value={p.layout} /> : null}
+        {p.templateId ? <input type="hidden" name="template" value={p.templateId} /> : null}
         {hiddenFor(currentQuery).filter((el) => el.props.name === "col")}
         <input name="q" defaultValue={p.q} placeholder="Search subject, requester or number" aria-label="Search requests" className="w-72 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
         {filterSelect("status", p.statusId, "Status", options.status)}
@@ -145,17 +148,25 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         </Link>
       </form>
       <div className="mb-3 flex flex-wrap gap-2 text-sm">
+        {p.templateId ? (
+          <Link href={`/requests${qs({ templateId: "", page: 1 })}`} className="rounded-full border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-indigo-800 hover:bg-indigo-100" aria-label="Clear the template filter">
+            Template: {p.templateId === "none" ? "No template" : (options.template.find((t) => t.value === p.templateId)?.label ?? "Removed template")} ×
+          </Link>
+        ) : null}
         {p.view !== "trash" ? (
           <nav aria-label="Layout" className="inline-flex overflow-hidden rounded-md border border-slate-300 bg-white">
-            <Link href={`/requests${qs({ layout: "list", page: 1 })}`} aria-current={!board ? "page" : undefined} className={`px-3 py-1.5 ${!board ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}>
+            <Link href={`/requests${qs({ layout: "list", page: 1 })}`} aria-current={p.layout === "list" ? "page" : undefined} className={`px-3 py-1.5 ${p.layout === "list" ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}>
               List
             </Link>
             <Link href={`/requests${qs({ layout: "board", page: 1 })}`} aria-current={board ? "page" : undefined} className={`border-l border-slate-300 px-3 py-1.5 ${board ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}>
               Board
             </Link>
+            <Link href={`/requests${qs({ layout: "templates", page: 1 })}`} aria-current={byTemplate ? "page" : undefined} className={`border-l border-slate-300 px-3 py-1.5 ${byTemplate ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}>
+              By template
+            </Link>
           </nav>
         ) : null}
-        {board ? null : (
+        {board || byTemplate ? null : (
         <details className="relative">
           <summary className="cursor-pointer list-none rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50">Columns</summary>
           <form className="absolute z-20 mt-1 w-56 space-y-1 rounded-md border border-slate-200 bg-white p-3 shadow-lg">
@@ -194,10 +205,12 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           canEdit={can(user, "requests", "edit")}
           listHref={(statusId) => `/requests${qs({ layout: "list", statusId, page: 1 })}`}
         />
+      ) : byTemplate ? (
+        <RequestTemplateView where={where} params={p} settings={settings} listHref={(templateId) => `/requests${qs({ layout: "list", templateId, page: 1 })}`} />
       ) : (
         <RequestTable rows={rows} columns={shown.map((c) => ({ key: c.key, label: c.label }))} options={{ status: options.status, group: options.group, technician: options.technician }} trash={p.view === "trash"} />
       )}
-      {!board && pages > 1 ? (
+      {!board && !byTemplate && pages > 1 ? (
         <div className="mt-4 flex items-center gap-3 text-sm">
           {p.page > 1 ? <Link href={`/requests${qs({ page: p.page - 1 })}`} className="text-indigo-700">← Previous</Link> : null}
           <span>

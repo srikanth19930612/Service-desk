@@ -17,6 +17,8 @@ export function ReportView({ outcome, config }: { outcome: RunOutcome; config: R
     );
   }
   const { result, dataset, zone, periodLabel } = outcome;
+  // Drill-down: the same report narrowed to one group value, shown as its records.
+  const drillHref = (pairs: { group: string; key: string }[]) => `/reports/drill?c=${encodeConfig({ ...config, drill: pairs })}`;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
@@ -48,7 +50,15 @@ export function ReportView({ outcome, config }: { outcome: RunOutcome; config: R
           <Table head={[result.groupLabel, result.measureLabel]} empty="Nothing matches.">
             {result.rows.map((r) => (
               <tr key={r.key}>
-                <Td>{r.label}</Td>
+                <Td>
+                  {config.groupBy ? (
+                    <Link href={drillHref([{ group: config.groupBy, key: r.key }])} className="text-indigo-700 hover:underline">
+                      {r.label}
+                    </Link>
+                  ) : (
+                    r.label
+                  )}
+                </Td>
                 <Td className="tabular-nums">{r.display}</Td>
               </tr>
             ))}
@@ -56,7 +66,21 @@ export function ReportView({ outcome, config }: { outcome: RunOutcome; config: R
         </>
       ) : result.kind === "matrix" ? (
         result.rowKeys.length ? (
-          <MatrixTable rowLabel={`${result.rowLabel} \\ ${result.colLabel}`} rows={result.rowKeys} cols={result.colKeys} cells={result.cells} />
+          <MatrixTable
+            rowLabel={`${result.rowLabel} \\ ${result.colLabel}`}
+            rows={result.rowKeys}
+            cols={result.colKeys}
+            cells={result.cells}
+            cellHref={
+              config.groupBy && config.groupBy2
+                ? (rk, ck) =>
+                    drillHref([
+                      { group: config.groupBy!, key: rk },
+                      { group: config.groupBy2!, key: ck },
+                    ])
+                : undefined
+            }
+          />
         ) : (
           <p className="text-sm text-slate-500">Nothing matches.</p>
         )

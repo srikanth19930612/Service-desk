@@ -8,6 +8,7 @@ import type { FormState } from "@/lib/form";
 import { addChecklistFromTemplate, addTaskFromTemplate, removeChecklist, setChecklistItem } from "@/lib/requests/checklists";
 import { convertRequestKind, duplicateRequest, forwardRequest } from "@/lib/requests/request-tools";
 import { oneRequestWhere } from "@/lib/requests/scope";
+import { shareRequest, unshareRequest } from "@/lib/requests/shares";
 import { RequestError, type Actor } from "@/lib/requests/service";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
@@ -111,4 +112,24 @@ export async function taskFromTemplateAction(id: string, _: FormState, formData:
   }
   revalidatePath(`/requests/${request.number}`);
   return { ok: true, message: "Task added." };
+}
+
+export async function shareAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot share this request." };
+  try {
+    await shareRequest(id, String(formData.get("shareUserId") ?? ""), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/requests/${request.number}`);
+  return { ok: true, message: "Shared." };
+}
+
+export async function unshareAction(id: string, userId: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot change sharing on this request." };
+  await unshareRequest(id, userId, actorOf(user));
+  revalidatePath(`/requests/${request.number}`);
+  return { ok: true, message: "No longer shared." };
 }

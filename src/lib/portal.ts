@@ -39,8 +39,10 @@ export function portalRequestWhere(userId: string): Prisma.RequestWhereInput {
  */
 export async function portalVisibleWhere(userId: string): Promise<Prisma.RequestWhereInput> {
   const [portal, user] = await Promise.all([getSetting("portal"), db.user.findUnique({ where: { id: userId }, select: { departmentId: true } })]);
-  if (!portal.showDepartmentRequests || !user?.departmentId) return portalRequestWhere(userId);
-  return { isDeleted: false, OR: [{ requesterId: userId }, { createdById: userId }, { departmentId: user.departmentId }] };
+  // Requests shared with the person are readable too (acting on them stays with the requester).
+  const shared = { shares: { some: { userId } } };
+  if (!portal.showDepartmentRequests || !user?.departmentId) return { isDeleted: false, OR: [{ requesterId: userId }, { createdById: userId }, shared] };
+  return { isDeleted: false, OR: [{ requesterId: userId }, { createdById: userId }, { departmentId: user.departmentId }, shared] };
 }
 
 /** The department's requests that are not the requester's own (for the Department tab), or null when off. */

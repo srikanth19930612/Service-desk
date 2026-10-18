@@ -22,7 +22,7 @@ describe("requestWhereFor", () => {
   it("limits GROUP scope to the user's groups plus their own requests", () => {
     expect(requestWhereFor(user("GROUP"), "view")).toEqual({
       isDeleted: false,
-      OR: [{ requesterId: "u1" }, { createdById: "u1" }, { technicianId: "u1" }, { groupId: { in: ["g1"] } }],
+      OR: [{ requesterId: "u1" }, { createdById: "u1" }, { technicianId: "u1" }, { shares: { some: { userId: "u1" } } }, { groupId: { in: ["g1"] } }],
     });
   });
 
@@ -30,11 +30,16 @@ describe("requestWhereFor", () => {
     expect(requestWhereFor(user("SITE"), "view")?.OR).toContainEqual({ siteId: { in: ["s1"] } });
   });
 
-  it("limits OWN scope to raised or assigned requests", () => {
+  it("limits OWN scope to raised, assigned or shared requests", () => {
     expect(requestWhereFor(user("OWN"), "view")).toEqual({
       isDeleted: false,
-      OR: [{ requesterId: "u1" }, { createdById: "u1" }, { technicianId: "u1" }],
+      OR: [{ requesterId: "u1" }, { createdById: "u1" }, { technicianId: "u1" }, { shares: { some: { userId: "u1" } } }],
     });
+  });
+
+  it("only lets sharing grant reading, never acting", () => {
+    const editor = { ...user("OWN"), grants: [{ module: "requests", action: "edit", scope: "OWN" as const }] };
+    expect(requestWhereFor(editor, "edit")?.OR).toEqual([{ requesterId: "u1" }, { createdById: "u1" }, { technicianId: "u1" }]);
   });
 
   it("checks the requested action, not just view", () => {

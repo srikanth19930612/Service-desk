@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
+import { RecordBoard } from "@/components/record-board";
 import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
+import { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { moveProblemAction } from "./actions";
 
 const VIEWS = {
   open: "Open",
@@ -30,6 +32,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "open") as View;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const page = Math.max(1, Number(sp.page) || 1);
+  const board = sp.layout === "board" && sp.view !== "trash";
 
   const byView: Record<View, Prisma.ProblemWhereInput> = {
     open: { status: { notIn: [...DONE] } },
@@ -65,7 +68,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
     getSetting("itsm"),
   ]);
   const qs = (patch: Record<string, string | number>) => {
-    const p = new URLSearchParams({ view, ...(q ? { q } : {}) });
+    const p = new URLSearchParams({ view, ...(q ? { q } : {}), ...(board ? { layout: "board" } : {}) });
     for (const [k, v] of Object.entries(patch)) p.set(k, String(v));
     return `?${p}`;
   };
@@ -83,7 +86,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
           .map((v) => (
             <Link
               key={v}
-              href={`/problems?view=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
+              href={`/problems${qs({ view: v, page: 1 })}`}
               className={`rounded-md px-2.5 py-1 ${v === view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
             >
               {VIEWS[v]}
@@ -92,12 +95,28 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
       </nav>
       <form className="mb-4 flex gap-2">
         <input type="hidden" name="view" value={view} />
+        {board ? <input type="hidden" name="layout" value="board" /> : null}
         <input name="q" defaultValue={q} placeholder="Search by title or number" aria-label="Search problems" className="w-80 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
         <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm">Search</button>
       </form>
       <p className="mb-2 text-sm text-slate-500">
         {total} problem{total === 1 ? "" : "s"}
       </p>
+      <nav aria-label="Layout" className="mb-3 inline-flex overflow-hidden rounded-md border border-slate-300 bg-white text-sm">
+        <Link href={`/problems${qs({ layout: "list", page: 1 })}`} aria-current={!board ? "page" : undefined} className={`px-3 py-1.5 ${!board ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}>
+          List
+        </Link>
+        <Link href={`/problems${qs({ layout: "board", page: 1 })}`} aria-current={board ? "page" : undefined} className={`border-l border-slate-300 px-3 py-1.5 ${board ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}>
+          Board
+        </Link>
+      </nav>
+      {board ? (
+        <RecordBoard
+          label="Problems by status"
+          columns={await problemColumns(where, settings.problemPrefix, () => `/problems${qs({ layout: "list", page: 1 })}`)}
+          move={can(user, "problems", "edit") ? { action: (id) => moveProblemAction.bind(null, id), options: PROBLEM_STATUSES.map((s) => ({ value: s, label: PROBLEM_STATUS_LABEL[s].label })) } : undefined}
+        />
+      ) : (
       <Table head={["ID", "Title", "Status", "Priority", "Technician", "Requests", "Created"]} empty="No problems here.">
         {rows.map((p) => (
           <tr key={p.id}>
@@ -121,7 +140,8 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
           </tr>
         ))}
       </Table>
-      {total > PAGE_SIZE ? (
+      )}
+      {!board && total > PAGE_SIZE ? (
         <div className="mt-4 flex items-center gap-3 text-sm">
           {page > 1 ? <Link href={`/problems${qs({ page: page - 1 })}`} className="text-indigo-700">← Previous</Link> : null}
           <span>
@@ -131,5 +151,39 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
         </div>
       ) : null}
     </div>
+  );
+}
+
+const PER_COLUMN = 25;
+
+/** Board columns: every status, with the problems in it (closed ones only when they hold any). */
+async function problemColumns(where: Prisma.ProblemWhereInput, prefix: string, more: (status: string) => string) {
+  const counts = await db.problem.groupBy({ by: ["status"], where, _count: { _all: true } });
+  const countOf = (s: string) => counts.find((c) => c.status === s)?._count._all ?? 0;
+  const shown = PROBLEM_STATUSES.filter((s) => !DONE.includes(s as (typeof DONE)[number]) || countOf(s) > 0);
+  return Promise.all(
+    shown.map(async (s) => {
+      const rows = await db.problem.findMany({
+        where: { AND: [where, { status: s }] },
+        orderBy: { createdAt: "desc" },
+        take: PER_COLUMN,
+        include: { priority: { select: { name: true, color: true } }, technician: { select: { name: true } } },
+      });
+      return {
+        key: s,
+        label: PROBLEM_STATUS_LABEL[s].label,
+        count: countOf(s),
+        moreHref: more(s),
+        cards: rows.map((p) => ({
+          id: p.id,
+          ref: `${prefix}${p.number}`,
+          title: p.title,
+          href: `/problems/${p.number}`,
+          meta: [p.technician?.name ?? "Unassigned", p.knownError ? "Known error" : ""].filter(Boolean).join(" · "),
+          color: p.priority?.color,
+          colorLabel: p.priority ? `Priority: ${p.priority.name}` : undefined,
+        })),
+      };
+    }),
   );
 }

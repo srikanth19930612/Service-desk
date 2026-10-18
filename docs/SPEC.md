@@ -507,10 +507,31 @@ Still pending against the reference after Phase 12: see the Phase 13 section.
   transaction. It comes from Prisma's PostgreSQL adapter, not our code; it needs a Prisma
   update (pg 9 would make it an error), which is left for a deliberate upgrade.
 
-Still pending against the reference after Phase 13: editable dashboards, Kanban for other
-modules and template views, share, project resource management, report drill-down,
-dynamic asset groups, per-type CI fields, other depreciation methods, physical audits,
-purchase approval chains, dark mode and themes; and the reference screens not yet read in
+Still pending against the reference after Phase 13: see the Phase 14 section.
+
+## Phase 14 — Dashboards, more boards, template view, sharing, drill-down (built)
+- Editable dashboard: each person picks the Home widgets, their order and width (half or
+  full), or goes back to the standard layout. Widgets: my summary counters, open requests
+  by technician, by priority and by mode, due in the next 4 hours, overdue, unassigned,
+  requests received in the last 7 days, my reminders, my open tasks, problems and changes.
+  Each widget loads only its own data and counts only what the person may see.
+- Boards for problems (by status; a card moves through the same checks as the details
+  section, including the close permission and root-cause rules) and changes (by stage,
+  read-only, because stage moves have their own task and approval gates).
+- Requests "By template" view: the list grouped by request template, biggest first, with
+  a link to each group's full list (a template filter the list now understands).
+- Share: a request can be shared with technicians or requesters outside its usual
+  audience. They can read it (requesters see only the public conversation, in a "Shared
+  with me" tab of the portal; technicians in a "Shared with me" view) but not act on it;
+  sharing never widens edit, assign or delete rights. The person is emailed; sharing and
+  unsharing are in the history. Request pages now show edit and delete buttons only when
+  the person may do them on that record.
+- Report drill-down: every summary row and matrix cell opens the records behind it, with
+  the report's period, filters and the viewer's scope, as a table that can be exported.
+
+Still pending against the reference after Phase 14: project resource management, dynamic
+asset groups, per-type CI fields, other depreciation methods, physical audits, purchase
+approval chains, dark mode and themes; and the reference screens not yet read in
 detail (template form designer, life-cycle editor, SLA escalations, report builder, asset
 and CMDB screens, workflow designer).
 

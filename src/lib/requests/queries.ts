@@ -14,6 +14,7 @@ export const VIEWS = {
   pending_approval: "Pending approval",
   created_today: "Created today",
   following: "Following",
+  shared: "Shared with me",
   completed: "Completed",
   all: "All requests",
   trash: "Trash",
@@ -37,10 +38,12 @@ export type ListParams = {
   groupId: string;
   technicianId: string;
   kind: string;
+  /** Request template id, or "none" for requests without one. */
+  templateId: string;
   sort: SortKey;
   page: number;
   /** List rows, or a board with a column per status. */
-  layout: "list" | "board";
+  layout: "list" | "board" | "templates";
 };
 
 export function parseListParams(sp: Record<string, string | string[] | undefined>): ListParams {
@@ -55,9 +58,10 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     groupId: s("group"),
     technicianId: s("technician"),
     kind: s("kind"),
+    templateId: s("template"),
     sort,
     page: Math.max(1, Number(s("page")) || 1),
-    layout: s("layout") === "board" ? "board" : "list",
+    layout: s("layout") === "board" ? "board" : s("layout") === "templates" ? "templates" : "list",
   };
 }
 
@@ -85,6 +89,7 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     pending_approval: { approvalStatus: "PENDING" },
     created_today: { createdAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } },
     following: { followers: { some: { userId: user.id } } },
+    shared: { shares: { some: { userId: user.id } } },
     completed: { status: { statusType: "COMPLETED" } },
     all: {},
     trash: {},
@@ -107,6 +112,7 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   if (p.groupId) filters.push({ groupId: p.groupId === "none" ? null : p.groupId });
   if (p.technicianId) filters.push({ technicianId: p.technicianId === "none" ? null : p.technicianId });
   if (p.kind === "INCIDENT" || p.kind === "SERVICE_REQUEST") filters.push({ kind: p.kind });
+  if (p.templateId) filters.push({ templateId: p.templateId === "none" ? null : p.templateId });
   return { AND: [base, ...filters] };
 }
 

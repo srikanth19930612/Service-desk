@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { ReminderForm, ReminderList } from "@/components/reminders";
 import { Field, Input, Textarea } from "@/components/ui";
-import { convertAction, duplicateAction, forwardAction } from "./tool-actions";
+import { UserPicker } from "@/components/user-picker";
+import { convertAction, duplicateAction, forwardAction, shareAction, unshareAction } from "./tool-actions";
 
 /** Less frequent request actions, folded into one menu so the header stays short. */
 export function MoreActions({
@@ -12,6 +13,7 @@ export function MoreActions({
   reminders,
   settings,
   timeZone,
+  shares,
 }: {
   request: { id: string; number: number; kind: "INCIDENT" | "SERVICE_REQUEST" };
   canEdit: boolean;
@@ -19,6 +21,7 @@ export function MoreActions({
   reminders: Parameters<typeof ReminderList>[0]["rows"];
   settings: Parameters<typeof ReminderList>[0]["settings"];
   timeZone?: string;
+  shares: { userId: string; name: string; userType: string }[];
 }) {
   return (
     <details className="relative">
@@ -50,6 +53,30 @@ export function MoreActions({
               <Textarea id="forward-note" name="note" rows={2} />
             </Field>
           </ActionForm>
+        ) : null}
+        {canEdit ? (
+          <div className="space-y-2 border-t border-slate-100 pt-3">
+            <ActionForm action={shareAction.bind(null, request.id)} submitLabel="Share" className="space-y-2">
+              <p className="text-xs text-slate-500">People you share with can read this request (requesters see only the public conversation) but cannot act on it.</p>
+              <div>
+                <span className="block text-sm font-medium text-slate-700">Share with</span>
+                <UserPicker name="shareUserId" label="Share with" />
+                <FieldError name="shareUserId" />
+              </div>
+            </ActionForm>
+            {shares.length ? (
+              <ul className="space-y-1 text-sm" aria-label="Shared with">
+                {shares.map((s) => (
+                  <li key={s.userId} className="flex items-center justify-between gap-2">
+                    <span>
+                      {s.name} <span className="text-xs text-slate-500">({s.userType === "TECHNICIAN" ? "technician" : "requester"})</span>
+                    </span>
+                    <ConfirmButton action={unshareAction.bind(null, request.id, s.userId)} label="Remove" variant="ghost" ariaLabel={`Stop sharing with ${s.name}`} />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         ) : null}
         <div className="space-y-2 border-t border-slate-100 pt-3">
           <ReminderForm requestId={request.id} idPrefix="request-reminder" defaultNote="Follow up" />

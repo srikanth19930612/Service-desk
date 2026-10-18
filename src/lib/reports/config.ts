@@ -23,6 +23,11 @@ export const ReportConfigSchema = z.object({
   /** Date field the period applies to, and the period. */
   dateField: z.string().max(40).optional(),
   period: z.enum(["7d", "30d", "90d", "365d", "all"]).default("30d"),
+  /** Drill-down: show the records behind one summary row or matrix cell (group key -> value). */
+  drill: z
+    .array(z.object({ group: z.string().max(50), key: z.string().max(200) }))
+    .max(2)
+    .default([]),
 });
 export type ReportConfig = z.infer<typeof ReportConfigSchema>;
 

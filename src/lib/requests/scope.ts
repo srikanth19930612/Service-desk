@@ -9,8 +9,14 @@ export type ScopedUser = { id: string; grants: Grant[]; groupIds: string[]; site
 export function requestWhereFor(user: ScopedUser, action: string): Prisma.RequestWhereInput | null {
   const scope = scopeFor(user.grants, "requests", action);
   const base: Prisma.RequestWhereInput = { isDeleted: false };
-  // People always see requests they raised (for themselves or someone else) or are assigned to.
-  const own: Prisma.RequestWhereInput[] = [{ requesterId: user.id }, { createdById: user.id }, { technicianId: user.id }];
+  // People always see requests they raised (for themselves or someone else) or are assigned to,
+  // and can read (only read) requests shared with them.
+  const own: Prisma.RequestWhereInput[] = [
+    { requesterId: user.id },
+    { createdById: user.id },
+    { technicianId: user.id },
+    ...(action === "view" ? [{ shares: { some: { userId: user.id } } }] : []),
+  ];
   switch (scope) {
     case "ALL":
       return base;

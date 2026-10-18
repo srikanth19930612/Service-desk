@@ -94,11 +94,14 @@ export function MatrixTable({
   rows,
   cols,
   cells,
+  cellHref,
 }: {
   rowLabel: string;
   rows: { key: string; label: string }[];
   cols: { key: string; label: string }[];
   cells: Record<string, number>;
+  /** Link for a non-empty cell (drill-down to its records). */
+  cellHref?: (rowKey: string, colKey: string) => string;
 }) {
   const max = Math.max(...Object.values(cells), 1);
   const total = (r: string) => cols.reduce((s, c) => s + (cells[`${r}|${c.key}`] ?? 0), 0);
@@ -124,7 +127,13 @@ export function MatrixTable({
                 const v = cells[`${r.key}|${c.key}`] ?? 0;
                 return (
                   <td key={c.key} className="px-3 py-2 text-right tabular-nums" style={v ? { backgroundColor: `rgba(79, 70, 229, ${0.08 + (v / max) * 0.32})` } : undefined}>
-                    {v || ""}
+                    {v && cellHref ? (
+                      <a href={cellHref(r.key, c.key)} className="text-indigo-800 hover:underline" aria-label={`${v}: ${r.label}, ${c.label}`}>
+                        {v}
+                      </a>
+                    ) : (
+                      v || ""
+                    )}
                   </td>
                 );
               })}

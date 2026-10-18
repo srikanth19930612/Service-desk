@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono, Roboto } from "next/font/google";
 import { connection } from "next/server";
 import { resolveLook } from "@/lib/appearance";
 import { getSetting } from "@/lib/settings";
@@ -7,8 +7,10 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// The reference's own face (Zoho Puvi) is not free; Roboto is its fallback.
+const roboto = Roboto({
+  variable: "--font-roboto",
+  weight: ["400", "500", "700"],
   subsets: ["latin"],
 });
 
@@ -40,7 +42,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       data-theme={look.theme}
       data-accent={look.accent}
       data-font={look.fontSize}
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${roboto.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>
     </html>

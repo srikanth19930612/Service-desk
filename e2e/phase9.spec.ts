@@ -18,9 +18,11 @@ test("global search finds records by words and by reference, from the header", a
   await asAdmin(page);
   const number = await newRequest(page, "E2E quokka printer smudges");
   await page.goto("/");
-  // "/" jumps to the search box.
-  await page.keyboard.press("/");
-  await expect(page.getByLabel("Search everything")).toBeFocused();
+  // "/" jumps to the search box (pressed again if the page had not finished loading its scripts).
+  await expect(async () => {
+    await page.keyboard.press("/");
+    await expect(page.getByLabel("Search everything")).toBeFocused({ timeout: 1000 });
+  }).toPass();
   await page.keyboard.type("quokka printer");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/search\?q=quokka/);
@@ -45,7 +47,7 @@ test("the New menu opens with N and lists what the person may create", async ({ 
   await expect(menu.getByRole("menuitem", { name: "Technician" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
-  await page.getByRole("button", { name: "+ New" }).click();
+  await page.getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("menuitem", { name: "Problem" }).click();
   await expect(page).toHaveURL(/\/problems\/new/);
 });

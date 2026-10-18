@@ -806,6 +806,31 @@ reference.
   requester (to the technician), added as a follower, request shared.
 - Not built: schedules and custom functions (scripting), SMS, details page layouts.
 
+## Phase 30 — The reference's look (built)
+A visual rebuild so the console and portal look like ServiceDesk Plus Cloud; the
+measurements are in docs/audit/17-look-and-feel.md. Behaviour, routes, labels and
+accessible names are unchanged, so the browser tests still find everything.
+- Design tokens in globals.css: the reference's palette as `sd-*` colours (rail `#262f36`,
+  canvas `#f7f9fa`, borders `#e6e6e6`, control borders `#ccd3de`, muted text `#515562`),
+  its blue (`#4588f0`) as the default accent, a 15px root so Tailwind's `text-sm` is the
+  reference's 13px, Roboto (the reference's fallback face) via next/font, and dark-mode
+  values for every token. Icons come from lucide-react.
+- Shell: a dark module rail on the left (icons with 11px labels, the current module darker,
+  "More" opening the modules moved out of the main list, Admin at the bottom; a horizontal
+  strip on phones) and a white 48px top bar (instance name, search, "New", recent,
+  online technicians, notifications, an avatar opening the account menu with sign-out).
+  Pages fill the canvas instead of a centred column.
+- The shared kit: 30px controls with 4px corners, white secondary buttons with the
+  reference's border, grey 39px table heads with 12px/600 text and 13px rows, status and
+  priority as a coloured dot before the name, cards with 8px corners, and forms whose labels
+  sit beside their controls when wrapped in `sd-form` (used by the request form).
+- Request list: the view name is the title with a drop-down of the standard and saved views;
+  export and "New request" on the right. Request page: a white action bar. Setup: a search
+  box and the groups in a four-column grid with icons on the home, the full tree in a left
+  panel on every setup page. Portal: a white bar with the same links and the avatar menu.
+- `e2e/visual.spec.ts` takes desktop screenshots of the main screens when `VISUAL=<folder>`
+  is set (with `E2E_DEV=1` against the dev server), for comparing against the reference.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

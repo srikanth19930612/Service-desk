@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { ButtonLink, Input, PageHeader } from "@/components/ui";
+import { ChevronDown } from "lucide-react";
+import { ButtonLink, Input } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadRequestOptions } from "@/lib/requests/options";
@@ -86,35 +87,40 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
 
   return (
     <div>
-      <PageHeader
-        title={VIEWS[p.view]}
-        description={`${total} request${total === 1 ? "" : "s"}`}
-        actions={
-          <>
-            <ButtonLink href={`/requests/export${qs({ page: 1 })}`} variant="secondary" prefetch={false}>
-              Export CSV
-            </ButtonLink>
-            {can(user, "requests", "create") ? <ButtonLink href="/requests/new">New request</ButtonLink> : null}
-          </>
-        }
-      />
-      <nav className="mb-4 flex flex-wrap gap-1 text-sm" aria-label="Request views">
-        {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => (
-          <Link
-            key={v}
-            href={`/requests${qs({ view: v, page: 1 })}`}
-            className={`rounded-md px-2.5 py-1 ${v === p.view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
-          >
-            {VIEWS[v]}
-          </Link>
-        ))}
-      </nav>
+      {/* The view selector: the current view as the page title, the others in a drop-down, as in the reference. */}
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <details className="relative">
+          <summary className="flex cursor-pointer list-none items-center gap-1 rounded px-1 hover:bg-slate-100">
+            <h1 className="text-lg font-semibold leading-7 text-sd-title">{VIEWS[p.view]}</h1>
+            <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden />
+            <span className="ml-2 text-[13px] font-normal text-sd-muted">{`${total} request${total === 1 ? "" : "s"}`}</span>
+          </summary>
+          <nav className="absolute left-0 z-40 mt-1 w-[min(20rem,calc(100vw-2rem))] rounded-md border border-sd-border bg-white p-2 shadow-lg" aria-label="Request views">
+            <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Views</div>
+            {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => (
+              <Link
+                key={v}
+                href={`/requests${qs({ view: v, page: 1 })}`}
+                className={`block rounded px-2 py-1 text-[13px] ${v === p.view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-700 hover:bg-slate-50"}`}
+              >
+                {VIEWS[v]}
+              </Link>
+            ))}
+          </nav>
+        </details>
+        <div className="flex flex-wrap items-center gap-2">
+          <ButtonLink href={`/requests/export${qs({ page: 1 })}`} variant="secondary" prefetch={false}>
+            Export CSV
+          </ButtonLink>
+          {can(user, "requests", "create") ? <ButtonLink href="/requests/new">New request</ButtonLink> : null}
+        </div>
+      </div>
       {views.length ? (
-        <nav className="mb-3 flex flex-wrap items-center gap-2 text-sm" aria-label="My views">
-          <span className="text-slate-500">My views:</span>
+        <nav className="mb-3 flex flex-wrap items-center gap-2 text-[13px]" aria-label="My views">
+          <span className="text-sd-muted">My views:</span>
           {views.map((v) => (
-            <span key={v.id} className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white pl-3 pr-1">
-              <Link href={viewHref(v)} className="text-indigo-700 hover:underline">
+            <span key={v.id} className="inline-flex items-center gap-1 rounded border border-sd-input bg-white pl-2.5 pr-0.5">
+              <Link href={viewHref(v)} className="text-slate-700 hover:text-indigo-700">
                 {v.name}
               </Link>
               <ConfirmButton action={deleteViewAction.bind(null, v.id)} label="×" variant="ghost" confirm={`Remove the view "${v.name}"?`} ariaLabel={`Remove view ${v.name}`} />

@@ -1,19 +1,23 @@
-import { arrangeTabs, NAV_TABS, parseNavLayout } from "@/lib/nav-tabs";
-import { getSetting } from "@/lib/settings";
+import { Users } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AppRail } from "@/components/app-rail";
 import { HeaderTools, NotificationBell } from "@/components/header-tools";
 import { RecentMenu } from "@/components/recent-menu";
 import { UserMenu } from "@/components/user-menu";
-import { db } from "@/lib/db";
-import { ONLINE_WINDOW_MS } from "@/lib/presence";
-import { recentFor } from "@/lib/recent";
 import { can, requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { arrangeTabs, NAV_TABS, parseNavLayout } from "@/lib/nav-tabs";
 import { unreadCount } from "@/lib/notifications";
+import { ONLINE_WINDOW_MS } from "@/lib/presence";
 import { quickCreateItems } from "@/lib/quick-create";
+import { recentFor } from "@/lib/recent";
+import { getSetting } from "@/lib/settings";
 
-
-
+/**
+ * The technician console shell: a dark module rail on the left and a white top bar, as in
+ * the reference. Pages fill the canvas to the right.
+ */
 export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
   if (user.userType !== "TECHNICIAN") redirect("/portal");
@@ -32,47 +36,31 @@ export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
   const tabs = arrangeTabs(allowed, layout);
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex min-h-14 max-w-7xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
-          <Link href="/" className="mr-auto font-semibold text-indigo-700 md:mr-0">
+    <div className="min-h-screen">
+      <AppRail main={tabs.main.map((t) => ({ href: t.href, label: t.label }))} more={tabs.more.map((t) => ({ href: t.href, label: t.label }))} isAdmin={isAdmin} />
+      <div className="flex min-h-screen flex-col pt-14 md:pl-[72px] md:pt-0">
+        <header className="sticky top-14 z-30 flex h-12 items-center gap-2 border-b border-sd-border bg-white px-3 md:top-0 md:px-4">
+          <Link href="/" className="mr-2 truncate text-base font-medium text-sd-title">
             SVNT Service Desk
           </Link>
-          <nav className="order-last flex w-full gap-1 overflow-x-auto text-sm md:order-none md:w-auto md:flex-1" aria-label="Modules">
-            {tabs.main.map((n) => (
-              <Link key={n.href} href={n.href} className="rounded-md px-3 py-1.5 hover:bg-slate-100">
-                {n.label}
-              </Link>
-            ))}
-            {tabs.more.length ? (
-              <details className="relative">
-                <summary className="cursor-pointer list-none rounded-md px-3 py-1.5 hover:bg-slate-100">More</summary>
-                <div className="absolute left-0 z-30 mt-1 min-w-40 rounded-md border border-slate-200 bg-white p-1 shadow-lg">
-                  {tabs.more.map((n) => (
-                    <Link key={n.href} href={n.href} className="block rounded px-3 py-1.5 hover:bg-slate-50">
-                      {n.label}
-                    </Link>
-                  ))}
-                </div>
-              </details>
-            ) : null}
-            {isAdmin ? (
-              <Link href="/admin" className="rounded-md px-3 py-1.5 hover:bg-slate-100">
-                Admin
-              </Link>
-            ) : null}
-          </nav>
-          <HeaderTools createItems={quickCreateItems(user)} />
-          <RecentMenu items={recent} />
-          <Link href="/team" className="rounded-md px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-100" aria-label={`Team, ${online} technician${online === 1 ? "" : "s"} online`}>
-            <span className="mr-1 inline-block h-2 w-2 rounded-full bg-green-500" aria-hidden />
-            {online}
-          </Link>
-          <NotificationBell href="/notifications" unread={unread} />
-          <UserMenu name={user.name} email={user.email} />
-        </div>
-      </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6">{children}</main>
+          <div className="ml-auto flex items-center gap-1.5">
+            <HeaderTools createItems={quickCreateItems(user)} />
+            <RecentMenu items={recent} />
+            <Link
+              href="/team"
+              className="flex h-8 items-center gap-1 rounded px-1.5 text-[13px] text-slate-600 hover:bg-slate-100"
+              aria-label={`Team, ${online} technician${online === 1 ? "" : "s"} online`}
+            >
+              <Users className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden />
+              <span className="inline-block h-2 w-2 rounded-full bg-sd-ok" aria-hidden />
+              {online}
+            </Link>
+            <NotificationBell href="/notifications" unread={unread} />
+            <UserMenu name={user.name} email={user.email} />
+          </div>
+        </header>
+        <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
+      </div>
     </div>
   );
 }

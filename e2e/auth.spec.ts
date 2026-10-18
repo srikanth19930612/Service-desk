@@ -16,6 +16,7 @@ test("technician signs in, sees the console and signs out", async ({ page }) => 
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   await expect(page.getByRole("heading", { name: /Welcome, E2E Admin/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Admin", exact: true })).toBeVisible();
+  await page.getByLabel("Account menu").click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login/);
 });

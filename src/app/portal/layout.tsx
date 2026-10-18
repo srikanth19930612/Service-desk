@@ -7,6 +7,7 @@ import { approverIdsFor } from "@/lib/delegation";
 import { unreadCount } from "@/lib/notifications";
 import { getSetting } from "@/lib/settings";
 
+/** The self-service portal shell: a white bar with the links a requester needs. */
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
   const user = await requireUser();
   const [kb, portalSettings] = await Promise.all([getSetting("solutions"), getSetting("portal")]);
@@ -25,32 +26,34 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
   ];
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex min-h-14 max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2">
-          <Link href="/portal" className="font-semibold text-indigo-700">
+      <header className="sticky top-0 z-30 border-b border-sd-border bg-white">
+        <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5">
+          <Link href="/portal" className="mr-2 text-base font-medium text-sd-title">
             SVNT Help Center
           </Link>
-          <nav className="flex flex-1 flex-wrap gap-1 text-sm" aria-label="Portal">
+          <nav className="order-last flex w-full gap-0.5 overflow-x-auto text-[13px] md:order-none md:w-auto md:flex-1" aria-label="Portal">
             {nav.map((n) => (
-              <Link key={n.href} href={n.href} className="rounded-md px-3 py-1.5 hover:bg-slate-100">
+              <Link key={n.href} href={n.href} className="whitespace-nowrap rounded px-3 py-1.5 text-slate-700 hover:bg-slate-100">
                 {n.label}
               </Link>
             ))}
-            <Link href="/approvals" className="rounded-md px-3 py-1.5 hover:bg-slate-100">
+            <Link href="/approvals" className="whitespace-nowrap rounded px-3 py-1.5 text-slate-700 hover:bg-slate-100">
               Approvals
               {pendingApprovals ? <span className="ml-1 rounded-full bg-amber-100 px-1.5 text-xs text-amber-800">{pendingApprovals}</span> : null}
             </Link>
             {user.userType === "TECHNICIAN" ? (
-              <Link href="/" className="rounded-md px-3 py-1.5 text-slate-500 hover:bg-slate-100">
+              <Link href="/" className="whitespace-nowrap rounded px-3 py-1.5 text-slate-500 hover:bg-slate-100">
                 Technician console
               </Link>
             ) : null}
           </nav>
-          <NotificationBell href="/portal/notifications" unread={unread} />
-          <UserMenu name={user.name} email={user.email} />
+          <div className="ml-auto flex items-center gap-1.5 md:ml-0">
+            <NotificationBell href="/portal/notifications" unread={unread} />
+            <UserMenu name={user.name} email={user.email} />
+          </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
     </div>
   );
 }

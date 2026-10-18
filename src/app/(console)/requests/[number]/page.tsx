@@ -142,8 +142,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           {request.technicianId !== user.id && !request.archivedAt && can(user, "requests", "assign") ? (
             <ConfirmButton action={pickUp.bind(null, request.id)} label="Pick up" />
           ) : null}
-          <ConfirmButton action={follow.bind(null, request.id)} label={following ? "Unfollow" : "Follow"} variant="ghost" />
-          {canDelete ? <ConfirmButton action={trash.bind(null, request.id)} label="Move to trash" variant="ghost" confirm="Move this request to the trash?" /> : null}
+          <ConfirmButton action={follow.bind(null, request.id)} label={following ? "Unfollow" : "Follow"} variant="secondary" />
+          {canDelete ? <ConfirmButton action={trash.bind(null, request.id)} label="Move to trash" variant="secondary" confirm="Move this request to the trash?" /> : null}
           <MoreActions request={request} canEdit={canEdit} canCreate={can(user, "requests", "create")} reminders={reminders} settings={settings} timeZone={tz} shares={shares.map((s) => ({ userId: s.userId, name: s.user.name, userType: s.user.userType }))}
             followers={request.followers.map((f) => ({ userId: f.userId, name: f.user.name }))}
             technicians={options.technician.map((t) => ({ value: t.value, label: t.label }))}

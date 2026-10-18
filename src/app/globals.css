@@ -1,12 +1,50 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-roboto), Roboto, "Segoe UI", Helvetica, Arial, sans-serif;
   --font-mono: var(--font-geist-mono);
 }
 
+/* --- Look: the ServiceDesk Plus Cloud palette (dark icon rail, light canvas, 13px type) --- */
+
+@theme {
+  --color-sd-rail: #262f36;
+  --color-sd-rail-active: #181919;
+  --color-sd-canvas: #f7f9fa;
+  --color-sd-border: #e6e6e6;
+  --color-sd-input: #ccd3de;
+  --color-sd-text: #333333;
+  --color-sd-muted: #515562;
+  --color-sd-title: #262f36;
+  --color-sd-ok: #00c655;
+}
+
+/* 15px root: Tailwind's text-sm becomes 13px, the reference's body size. */
+html {
+  font-size: 15px;
+}
+
 body {
-  @apply bg-slate-50 text-slate-900 font-sans;
+  @apply bg-sd-canvas text-sd-text font-sans;
+}
+
+/* Forms with labels beside their controls (the reference's layout for records). */
+.sd-form .field {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  column-gap: 0.75rem;
+  align-items: start;
+}
+.sd-form .field-label {
+  padding-top: 0.6rem;
+}
+@media (max-width: 640px) {
+  .sd-form .field {
+    grid-template-columns: 1fr;
+  }
+  .sd-form .field-label {
+    padding-top: 0;
+  }
 }
 
 /* --- Themes (generated from Tailwind's palette; see docs/SPEC.md, Phase 16) --- */
@@ -14,17 +52,17 @@ body {
 /* Accent colour: the indigo utilities follow the chosen accent. */
 
 :root {
-  --accent-50: oklch(96.2% 0.018 272.314);
-  --accent-100: oklch(93% 0.034 272.788);
-  --accent-200: oklch(87% 0.065 274.039);
-  --accent-300: oklch(78.5% 0.115 274.713);
-  --accent-400: oklch(67.3% 0.182 276.935);
-  --accent-500: oklch(58.5% 0.233 277.117);
-  --accent-600: oklch(51.1% 0.262 276.966);
-  --accent-700: oklch(45.7% 0.24 277.023);
-  --accent-800: oklch(39.8% 0.195 277.366);
-  --accent-900: oklch(35.9% 0.144 278.697);
-  --accent-950: oklch(25.7% 0.09 281.288);
+  --accent-50: oklch(97% 0.014 254);
+  --accent-100: oklch(93.5% 0.03 255);
+  --accent-200: oklch(88% 0.06 254);
+  --accent-300: oklch(80% 0.1 253);
+  --accent-400: oklch(72% 0.14 256);
+  --accent-500: oklch(67% 0.16 258);
+  --accent-600: oklch(63% 0.175 259);
+  --accent-700: oklch(56% 0.19 261);
+  --accent-800: oklch(48% 0.17 262);
+  --accent-900: oklch(41% 0.14 263);
+  --accent-950: oklch(29% 0.09 266);
   --color-indigo-50: var(--accent-50);
   --color-indigo-100: var(--accent-100);
   --color-indigo-200: var(--accent-200);
@@ -98,6 +136,14 @@ body {
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --color-sd-rail: #15181b;
+  --color-sd-rail-active: #000000;
+  --color-sd-canvas: oklch(12.9% 0.042 264.695);
+  --color-sd-border: oklch(27.9% 0.041 260.031);
+  --color-sd-input: oklch(37.2% 0.044 257.287);
+  --color-sd-text: oklch(92.9% 0.013 255.508);
+  --color-sd-muted: oklch(70.4% 0.04 256.788);
+  --color-sd-title: oklch(96.8% 0.007 247.896);
   --color-slate-50: oklch(12.9% 0.042 264.695);
   --color-slate-100: oklch(20.8% 0.042 265.755);
   --color-slate-200: oklch(27.9% 0.041 260.031);
@@ -161,6 +207,14 @@ body {
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {
     color-scheme: dark;
+    --color-sd-rail: #15181b;
+    --color-sd-rail-active: #000000;
+    --color-sd-canvas: oklch(12.9% 0.042 264.695);
+    --color-sd-border: oklch(27.9% 0.041 260.031);
+    --color-sd-input: oklch(37.2% 0.044 257.287);
+    --color-sd-text: oklch(92.9% 0.013 255.508);
+    --color-sd-muted: oklch(70.4% 0.04 256.788);
+    --color-sd-title: oklch(96.8% 0.007 247.896);
     --color-slate-50: oklch(12.9% 0.042 264.695);
     --color-slate-100: oklch(20.8% 0.042 265.755);
     --color-slate-200: oklch(27.9% 0.041 260.031);
@@ -224,8 +278,8 @@ body {
 
 /* Text size preference: everything is sized in rem, so the root size scales the whole app. */
 html[data-font="small"] {
-  font-size: 87.5%;
+  font-size: 14px;
 }
 html[data-font="large"] {
-  font-size: 112.5%;
+  font-size: 16px;
 }

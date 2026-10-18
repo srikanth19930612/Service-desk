@@ -45,7 +45,7 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
         ← {ref}
       </Link>
       <PageHeader title={`Edit ${ref}`} />
-      <ActionForm action={updateRequestAction.bind(null, request.id)} submitLabel="Save changes" className="space-y-6">
+      <ActionForm action={updateRequestAction.bind(null, request.id)} submitLabel="Save changes" className="sd-form space-y-6">
         <RequestFields options={options} values={values} config={config} requester={request.requester} showAttachments={false} />
         <CustomFieldInputs fields={formFieldsFor(customDefs, "console", templateOverrides(config))} values={parseValues(request.customFields)} />
         <FormRulesRunner rules={formRules.rules} base={formRules.base} />

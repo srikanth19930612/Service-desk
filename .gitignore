@@ -53,3 +53,4 @@ next-env.d.ts
 
 # Backups made by scripts/backup.sh
 /backups/
+caddy-local-root.crt

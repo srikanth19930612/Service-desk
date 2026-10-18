@@ -1,5 +1,6 @@
 "use client";
 
+import { Bell, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -8,7 +9,7 @@ const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
 /**
- * Console header tools: global search and the "New" menu. Shortcuts: "/" jumps to search,
+ * Top-bar tools: global search and the "New" menu. Shortcuts: "/" jumps to search,
  * "n" opens the New menu, Escape closes it.
  */
 export function HeaderTools({ createItems, query = "" }: { createItems: { href: string; label: string }[]; query?: string }) {
@@ -45,11 +46,12 @@ export function HeaderTools({ createItems, query = "" }: { createItems: { href: 
   }, [open]);
 
   return (
-    <div className="flex items-center gap-2">
-      <form action="/search" method="get" role="search" className="hidden sm:block">
+    <div className="flex items-center gap-1.5">
+      <form action="/search" method="get" role="search" className="relative hidden sm:block">
         <label htmlFor="global-search" className="sr-only">
           Search everything
         </label>
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
         <input
           ref={search}
           id="global-search"
@@ -58,11 +60,11 @@ export function HeaderTools({ createItems, query = "" }: { createItems: { href: 
           defaultValue={query}
           placeholder="Search  ( / )"
           maxLength={200}
-          className="w-40 rounded-md border border-slate-300 px-2 py-1 text-sm focus:w-64 focus:border-indigo-500 focus:outline-none lg:w-52"
+          className="h-8 w-44 rounded border border-transparent bg-slate-100 pl-8 pr-2 text-[13px] text-slate-900 placeholder:text-slate-500 focus:w-64 focus:border-indigo-500 focus:bg-white focus:outline-none lg:w-52"
         />
       </form>
-      <Link href="/search" className="rounded-md px-2 py-1 text-sm text-slate-600 hover:bg-slate-100 sm:hidden" aria-label="Search">
-        Search
+      <Link href="/search" className="flex h-8 w-8 items-center justify-center rounded text-slate-600 hover:bg-slate-100 sm:hidden" aria-label="Search">
+        <Search className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden />
       </Link>
       {createItems.length ? (
         <div ref={menu} className="relative">
@@ -72,14 +74,15 @@ export function HeaderTools({ createItems, query = "" }: { createItems: { href: 
             aria-expanded={open}
             aria-haspopup="menu"
             title="New (N)"
-            className="rounded-md bg-indigo-600 px-3 py-1 text-sm font-medium text-white hover:bg-indigo-700"
+            className="inline-flex h-8 items-center gap-1 rounded bg-indigo-600 px-3 text-[13px] font-medium text-white hover:bg-indigo-700"
           >
-            + New
+            <Plus className="-ml-1 h-4 w-4" strokeWidth={2} aria-hidden />
+            New
           </button>
           {open ? (
-            <div role="menu" aria-label="Create new" className="absolute right-0 z-20 mt-1 w-56 rounded-md border border-slate-200 bg-white py-1 shadow-lg">
+            <div role="menu" aria-label="Create new" className="absolute right-0 z-50 mt-1 w-56 rounded-md border border-sd-border bg-white py-1 shadow-lg">
               {createItems.map((i) => (
-                <Link key={i.href} href={i.href} role="menuitem" onClick={() => setOpen(false)} className="block px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none">
+                <Link key={i.href} href={i.href} role="menuitem" onClick={() => setOpen(false)} className="block px-3 py-1.5 text-[13px] text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none">
                   {i.label}
                 </Link>
               ))}
@@ -94,11 +97,8 @@ export function HeaderTools({ createItems, query = "" }: { createItems: { href: 
 /** The bell: unread count, linking to the notifications page. */
 export function NotificationBell({ href, unread }: { href: string; unread: number }) {
   return (
-    <Link href={href} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="relative rounded-md p-1.5 text-slate-600 hover:bg-slate-100">
-      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-      </svg>
+    <Link href={href} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="relative flex h-8 w-8 items-center justify-center rounded text-slate-600 hover:bg-slate-100">
+      <Bell className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden />
       {unread ? (
         <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] leading-4 font-semibold text-white">{unread > 99 ? "99+" : unread}</span>
       ) : null}

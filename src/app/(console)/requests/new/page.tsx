@@ -52,7 +52,7 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
           </Link>
         ))}
       </nav>
-      <ActionForm action={createRequestAction.bind(null, template?.id ?? null, kind)} submitLabel="Create request" className="space-y-6">
+      <ActionForm action={createRequestAction.bind(null, template?.id ?? null, kind)} submitLabel="Create request" className="sd-form space-y-6">
         <RequestFields
           key={template?.id ?? "none"}
           options={options}

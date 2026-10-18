@@ -26,6 +26,7 @@
     "bcryptjs": "^3.0.3",
     "dotenv": "18.0.8",
     "imapflow": "2.5.2",
+    "lucide-react": "^1.59.0",
     "luxon": "3.7.2",
     "mailparser": "3.9.40",
     "next": "16.4.2",

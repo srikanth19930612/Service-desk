@@ -62,7 +62,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
               </Link>
             </Td>
             <Td>{p.vendor?.name ?? "—"}</Td>
-            <Td className="tabular-nums">{money(orderTotal(p.lines))}</Td>
+            <Td className="tabular-nums">{money(orderTotal(p.lines, p))}</Td>
             <Td>
               <Badge color={PURCHASE_STATUS_LABEL[p.status].color}>{PURCHASE_STATUS_LABEL[p.status].label}</Badge>
             </Td>

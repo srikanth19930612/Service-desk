@@ -1,6 +1,7 @@
 // Notes, tasks and time entries on problems, changes and releases. One set of tables
 // (WorkNote, WorkTask, TimeEntry) with an owner column per record kind; history goes to the
 // AuditLog under the owner's entity type. Callers check access before calling these.
+import { labourCost, rateOf } from "@/lib/costs";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -130,6 +131,7 @@ export const TimeEntrySchema = z.object({
   minutes: z.coerce.number().int().min(1, { error: "Enter at least one minute." }).max(24 * 60 * 7),
   description: z.string().max(5000).nullish(),
   typeId: z.string().nullish(),
+  otherCharges: z.coerce.number().min(0).max(100_000_000).default(0),
 });
 
 export async function addLog(owner: Owner, input: z.input<typeof TimeEntrySchema>, actor: WorkActor) {
@@ -137,7 +139,13 @@ export async function addLog(owner: Owner, input: z.input<typeof TimeEntrySchema
   const data = parse(TimeEntrySchema, input);
   return db.$transaction(async (tx) => {
     const log = await tx.timeEntry.create({
-      data: { ...ownerWhere(owner), ...data, technicianId: actor.id } as Prisma.TimeEntryUncheckedCreateInput,
+      data: {
+        ...ownerWhere(owner),
+        ...data,
+        otherCharges: data.otherCharges.toFixed(2),
+        cost: labourCost(data.minutes, await rateOf(tx, actor.id!)).toFixed(2),
+        technicianId: actor.id,
+      } as Prisma.TimeEntryUncheckedCreateInput,
     });
     await recordWork(tx, owner, actor, "worklog.added", { minutes: log.minutes });
     return log;

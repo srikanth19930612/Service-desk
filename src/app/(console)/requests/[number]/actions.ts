@@ -252,7 +252,11 @@ export async function logTime(id: string, _: FormState, formData: FormData): Pro
   const raw = formToObject(formData);
   const minutes = Number(raw.hours || 0) * 60 + Number(raw.minutes || 0);
   try {
-    await addWorklog(id, { minutes, description: String(raw.description ?? "") || null, worklogTypeId: String(raw.worklogTypeId ?? "") || null }, actorOf(user));
+    await addWorklog(
+      id,
+      { minutes, description: String(raw.description ?? "") || null, worklogTypeId: String(raw.worklogTypeId ?? "") || null, otherCharges: String(raw.otherCharges ?? "").trim() || 0 },
+      actorOf(user),
+    );
   } catch (err) {
     if (err instanceof z.ZodError) return { fieldErrors: { minutes: ["Enter the time spent."] } };
     return fail(err);

@@ -1,4 +1,5 @@
 // Request sub-records: tasks, worklogs, approvals, links, followers, merge, trash.
+import { labourCost, rateOf } from "@/lib/costs";
 import { actingFor, delegatesOf } from "@/lib/delegation";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
@@ -61,6 +62,7 @@ export const WorklogSchema = z.object({
   worklogTypeId: z.string().nullish(),
   minutes: z.coerce.number().int().min(1, { error: "Enter at least one minute." }).max(24 * 60 * 7),
   startedAt: z.coerce.date().optional(),
+  otherCharges: z.coerce.number().min(0).max(100_000_000).default(0),
 });
 
 export async function addWorklog(requestId: string, input: z.input<typeof WorklogSchema>, actor: Actor) {
@@ -75,6 +77,8 @@ export async function addWorklog(requestId: string, input: z.input<typeof Worklo
         description: data.description ?? null,
         worklogTypeId: data.worklogTypeId ?? null,
         minutes: data.minutes,
+        cost: labourCost(data.minutes, await rateOf(tx, actor.id!)).toFixed(2),
+        otherCharges: data.otherCharges.toFixed(2),
         startedAt,
         endedAt: new Date(startedAt.getTime() + data.minutes * 60_000),
       },
@@ -92,7 +96,7 @@ export async function toggleTimer(requestId: string, actor: Actor) {
     const now = new Date();
     if (running) {
       const minutes = Math.max(1, Math.round((now.getTime() - running.startedAt.getTime()) / 60_000));
-      await tx.worklog.update({ where: { id: running.id }, data: { endedAt: now, minutes } });
+      await tx.worklog.update({ where: { id: running.id }, data: { endedAt: now, minutes, cost: labourCost(minutes, await rateOf(tx, actor.id!)).toFixed(2) } });
       await recordHistory(tx, requestId, actor, "worklog.timer_stopped", { minutes });
       return { running: false, minutes };
     }

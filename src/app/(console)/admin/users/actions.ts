@@ -26,6 +26,18 @@ const UserSchema = z.object({
   roleIds: zIdList,
   groupIds: zIdList,
   sendInvite: zCheckbox,
+  costPerHour: z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      if (!v || !v.trim()) return null;
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 1_000_000) {
+        ctx.addIssue({ code: "custom", message: "Enter an amount (0 or more)." });
+        return z.NEVER;
+      }
+      return n.toFixed(2);
+    }),
 });
 
 class UserFieldError extends Error {

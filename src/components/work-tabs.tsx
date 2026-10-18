@@ -1,4 +1,6 @@
 // Notes, tasks, time spent and history tabs shared by problems, changes and releases.
+import { totalCost } from "@/lib/costs";
+import { moneyFormatter } from "@/lib/money";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
 import { addLogAction, addNoteAction, addTaskAction, deleteLogAction, deleteNoteAction, deleteTaskAction, taskStatusAction } from "@/app/(console)/work-actions";
@@ -146,15 +148,19 @@ export async function TimeTab({ owner, userId, canEdit, types }: { owner: Owner;
     include: { technician: { select: { name: true } }, type: { select: { name: true } } },
   });
   const total = logs.reduce((n, l) => n + l.minutes, 0);
+  const money = await moneyFormatter();
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-500">Total: {total ? formatDuration(total) : "none"}</p>
-      <Table head={["Who", "When", "Time", "Type", "Notes", ""]} empty="No time logged.">
+      <p className="text-sm text-slate-500">
+        Total: {total ? formatDuration(total) : "none"} · cost {money(totalCost(logs))}
+      </p>
+      <Table head={["Who", "When", "Time", "Cost", "Type", "Notes", ""]} empty="No time logged.">
         {logs.map((l) => (
           <tr key={l.id}>
             <Td>{l.technician?.name ?? "—"}</Td>
             <Td>{formatDateTime(l.loggedAt)}</Td>
             <Td className="tabular-nums">{formatDuration(l.minutes)}</Td>
+            <Td className="tabular-nums">{money(Number(l.cost) + Number(l.otherCharges))}</Td>
             <Td>{l.type?.name ?? "—"}</Td>
             <Td className="whitespace-pre-wrap">{l.description ?? ""}</Td>
             <Td className="text-right">
@@ -181,6 +187,9 @@ export async function TimeTab({ owner, userId, canEdit, types }: { owner: Owner;
             </Field>
             <Field label="Notes" name="description">
               <Input name="description" />
+            </Field>
+            <Field label="Other charges" name="otherCharges">
+              <Input name="otherCharges" inputMode="decimal" />
             </Field>
           </ActionForm>
         </Card>

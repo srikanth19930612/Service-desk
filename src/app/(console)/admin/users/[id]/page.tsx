@@ -119,6 +119,10 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           </div>
         ) : null}
 
+        <Field label="Cost per hour (technicians)" name="costPerHour" hint="Gives logged time a cost. Leave empty for none.">
+          <Input name="costPerHour" inputMode="decimal" defaultValue={user?.costPerHour != null ? String(user.costPerHour) : ""} className="w-40" />
+          <FieldError name="costPerHour" />
+        </Field>
         <RecordFieldInputs defs={await recordFieldDefs("USER")} values={user?.customFields ?? {}} />
         <div className="space-y-2">
           <Checkbox name="isActive" label="Active" defaultChecked={user?.isActive ?? true} />

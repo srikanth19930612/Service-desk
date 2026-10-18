@@ -79,6 +79,8 @@ const build = (): LibraryReport[] => [
   r("time-by-type", "Time spent by worklog type", "Hours logged on requests (last 30 days).", { dataset: "worklogs", type: "summary", groupBy: "type", measure: "hours", period: "30d" }),
   r("time-by-category", "Time spent by request category", "Hours logged on requests (last 90 days).", { dataset: "worklogs", type: "summary", groupBy: "category", measure: "hours", period: "90d" }),
   r("time-list", "Time entries", "Every time entry on requests (last 30 days).", { dataset: "worklogs", type: "tabular", period: "30d" }),
+  r("cost-by-technician", "Cost of time by technician", "Labour and other charges on requests (last 90 days).", { dataset: "worklogs", type: "summary", groupBy: "technician", measure: "cost", period: "90d" }),
+  r("cost-by-category", "Cost of time by request category", "Labour and other charges on requests (last 90 days).", { dataset: "worklogs", type: "summary", groupBy: "category", measure: "cost", period: "90d" }),
 
   (at("Archived requests"), r("archived-by-category", "Archived requests by category", "Requests moved to the archive.", { dataset: "requests", type: "summary", groupBy: "category", period: "all", filters: { archived: ["true"] } })),
   r("archived-by-technician", "Archived requests by technician", "Requests moved to the archive.", { dataset: "requests", type: "summary", groupBy: "technician", period: "all", filters: { archived: ["true"] } }),
@@ -136,6 +138,7 @@ const build = (): LibraryReport[] => [
   r("projects-by-type", "Projects by project type", "All projects.", { dataset: "projects", type: "summary", groupBy: "type", period: "all" }),
   r("projects-estimated-vs-actual", "Estimated against actual hours", "Open and closed projects with their hours.", { dataset: "projects", type: "tabular", period: "all" }),
   r("projects-over-hours", "Projects over their estimate", "Logged hours against the estimate.", { dataset: "projects", type: "summary", groupBy: "hoursOver", period: "all" }),
+  r("projects-cost-by-type", "Project cost by type", "Cost of the time logged on projects.", { dataset: "projects", type: "summary", groupBy: "type", measure: "actualCost", period: "all" }),
   r("projects-overdue", "Overdue projects", "Open projects past their end date.", { dataset: "projects", type: "summary", groupBy: "overdue", period: "all", filters: { open: ["open"] } }),
   r("projects-by-manager", "Projects by manager", "Who runs what.", { dataset: "projects", type: "summary", groupBy: "owner", period: "all" }),
   r("projects-due-this-month", "Projects ending in the next 30 days", "By end date.", { dataset: "projects", type: "tabular", period: "30d", dateField: "endDate", filters: { open: ["open"] } }),

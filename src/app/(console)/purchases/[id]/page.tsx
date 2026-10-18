@@ -1,16 +1,17 @@
+import { lineAmount, orderTotals, paymentState } from "@/lib/purchases/totals";
 import { moneyFormatter } from "@/lib/money";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, ButtonLink, Card, Field, Select, Table, Td, Textarea } from "@/components/ui";
+import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
 import { HistoryTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { canDecideStep, orderTotal, PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
+import { canDecideStep, PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { cancelAction, decideAction, orderedAction, receiveAction, submitAction } from "../actions";
+import { cancelAction, decideAction, invoiceAction, orderedAction, paymentAction, receiveAction, removeBillingAction, submitAction } from "../actions";
 
 const HISTORY = {
   "purchase.created": "Order raised",
@@ -22,6 +23,10 @@ const HISTORY = {
   "purchase.ordered": "Ordered from the vendor",
   "purchase.received": "Goods received",
   "purchase.cancelled": "Cancelled",
+  "purchase.invoiced": "Invoice recorded",
+  "purchase.paid": "Payment recorded",
+  "purchase.invoice_removed": "Invoice removed",
+  "purchase.payment_removed": "Payment removed",
 };
 
 export default async function PurchasePage({ params }: PageProps<"/purchases/[id]">) {
@@ -40,10 +45,14 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
           glCode: { select: { name: true } },
           site: { select: { name: true } },
           lines: { orderBy: { sortOrder: "asc" }, include: { product: { select: { name: true } }, assets: { select: { id: true, tag: true } } } },
+          invoices: { orderBy: { invoiceDate: "asc" } },
+          payments: { orderBy: { paidAt: "asc" }, include: { invoice: { select: { number: true } } } },
         },
       })
     : null;
   if (!po) notFound();
+  const totals = orderTotals(po.lines, po);
+  const owed = paymentState(totals.total, po.invoices, po.payments);
   const settings = await getSetting("operations");
   const editScope = purchaseWhereFor(user, "edit");
   const canEditOrder = editScope ? (await db.purchaseOrder.count({ where: { AND: [editScope, { id }] } })) > 0 : false;
@@ -75,7 +84,7 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
           </div>
           <h1 className="mt-1 text-xl font-semibold text-slate-900">{po.title}</h1>
           <p className="text-sm text-slate-500">
-            Raised by {po.requestedBy.name} on {formatDateTime(po.createdAt)} · {po.vendor?.name ?? "no vendor"} · total {money(orderTotal(po.lines))}
+            Raised by {po.requestedBy.name} on {formatDateTime(po.createdAt)} · {po.vendor?.name ?? "no vendor"} · total {money(totals.total)}
           </p>
           <p className="text-sm text-slate-500">
             {[po.costCenter && `Cost centre ${po.costCenter.name}`, po.glCode && `GL ${po.glCode.name}`, po.site && `Deliver to ${po.site.name}`, po.expectedAt && `Expected ${po.expectedAt.toISOString().slice(0, 10)}`]
@@ -152,14 +161,16 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
       ) : null}
 
       <ActionForm action={receiveAction.bind(null, id)} hideSubmit={!(receivable && canEditOrder)} submitLabel="Record received goods" className="space-y-3">
-        <Table head={["Line", "Product", "Quantity", "Unit price", "Amount", "Received", ...(receivable && canEditOrder ? ["Arrived now"] : []), "Assets"]}>
+        <Table head={["Line", "Product", "Part no.", "Quantity", "Unit price", "Tax %", "Amount", "Received", ...(receivable && canEditOrder ? ["Arrived now"] : []), "Assets"]}>
           {po.lines.map((l) => (
             <tr key={l.id}>
               <Td>{l.description}</Td>
               <Td>{l.product?.name ?? "—"}</Td>
+              <Td>{l.partNumber ?? ""}</Td>
               <Td className="tabular-nums">{l.quantity}</Td>
               <Td className="tabular-nums">{money(Number(l.unitPrice))}</Td>
-              <Td className="tabular-nums">{money(l.quantity * Number(l.unitPrice))}</Td>
+              <Td className="tabular-nums">{Number(l.taxRate) ? `${Number(l.taxRate)}%` : ""}</Td>
+              <Td className="tabular-nums">{money(lineAmount(l))}</Td>
               <Td className="tabular-nums">
                 {l.receivedQty} / {l.quantity}
               </Td>
@@ -184,6 +195,50 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
           ))}
         </Table>
       </ActionForm>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card className="p-4 text-sm">
+          <h2 className="mb-2 font-semibold">Totals</h2>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1">
+            {(
+              [
+                ["Sub total", totals.subTotal],
+                [`Discount${Number(po.discountPercent) ? ` (${Number(po.discountPercent)}%)` : ""}`, -totals.discount],
+                ["Total (net)", totals.net],
+                ["Shipping cost", totals.shipping],
+                [`Sales tax${Number(po.salesTaxPercent) ? ` (${Number(po.salesTaxPercent)}%)` : ""}`, totals.salesTax],
+                [`Additional tax${Number(po.additionalTaxPercent) ? ` (${Number(po.additionalTaxPercent)}%)` : ""}`, totals.additionalTax],
+                ["Cost adjustment", totals.adjustment],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-slate-500">{label}</dt>
+                <dd className="text-right tabular-nums">{money(value)}</dd>
+              </div>
+            ))}
+            <dt className="font-semibold">Total cost</dt>
+            <dd className="text-right font-semibold tabular-nums">{money(totals.total)}</dd>
+          </dl>
+        </Card>
+        <Card className="space-y-2 p-4 text-sm">
+          <h2 className="font-semibold">Delivery and terms</h2>
+          {[
+            ["Shipping address", po.shippingAddress],
+            ["Billing address", po.billingAddress],
+            ["Terms", po.terms],
+            ["Place", po.place],
+            ["Signing authority", po.signingAuthority],
+          ].map(([label, value]) =>
+            value ? (
+              <div key={label}>
+                <div className="text-xs text-slate-500">{label}</div>
+                <div className="whitespace-pre-wrap">{value}</div>
+              </div>
+            ) : null,
+          )}
+          {!po.shippingAddress && !po.billingAddress && !po.terms && !po.place && !po.signingAuthority ? <p className="text-slate-500">Nothing recorded.</p> : null}
+        </Card>
+      </div>
+      <BillingSection po={po} totals={{ total: totals.total, ...owed }} money={money} canEdit={canEditOrder} />
       {po.notes ? <p className="text-sm whitespace-pre-wrap text-slate-700">{po.notes}</p> : null}
       <RecordFieldValues module="PURCHASE" values={po.customFields} />
       <section>
@@ -191,5 +246,105 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
         <HistoryTab entity={{ type: "PurchaseOrder", id }} labels={HISTORY} />
       </section>
     </div>
+  );
+}
+
+const BILLABLE = ["ORDERED", "PARTLY_RECEIVED", "RECEIVED", "CLOSED"];
+
+function BillingSection({
+  po,
+  totals,
+  money,
+  canEdit,
+}: {
+  po: {
+    id: string;
+    status: string;
+    invoices: { id: string; number: string; invoiceDate: Date; dueDate: Date | null; amount: unknown }[];
+    payments: { id: string; paidAt: Date; amount: unknown; method: string | null; reference: string | null; invoice: { number: string } | null }[];
+  };
+  totals: { total: number; invoiced: number; paid: number; owed: number };
+  money: (n: number) => string;
+  canEdit: boolean;
+}) {
+  const billable = BILLABLE.includes(po.status);
+  if (!billable && !po.invoices.length && !po.payments.length) return null;
+  const d = (x: Date | null) => (x ? x.toISOString().slice(0, 10) : "");
+  return (
+    <section className="space-y-3">
+      <h2 className="font-semibold">Invoices and payments</h2>
+      <p className="text-sm text-slate-600">
+        Invoiced {money(totals.invoiced)} · paid {money(totals.paid)} · <span className="font-medium">still owed {money(totals.owed)}</span> of {money(totals.total)}
+      </p>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="space-y-3 p-4">
+          <h3 className="text-sm font-semibold">Invoices</h3>
+          <Table head={["Invoice", "Date", "Due", "Amount", ""]} empty="No invoices yet.">
+            {po.invoices.map((i) => (
+              <tr key={i.id}>
+                <Td>{i.number}</Td>
+                <Td>{d(i.invoiceDate)}</Td>
+                <Td>{d(i.dueDate)}</Td>
+                <Td className="tabular-nums">{money(Number(i.amount))}</Td>
+                <Td className="text-right">{canEdit ? <ConfirmButton action={removeBillingAction.bind(null, po.id, "invoice", i.id)} label="Remove" variant="ghost" /> : null}</Td>
+              </tr>
+            ))}
+          </Table>
+          {canEdit && billable ? (
+            <ActionForm action={invoiceAction.bind(null, po.id)} submitLabel="Add invoice" className="grid gap-2 sm:grid-cols-2">
+              <Field label="Invoice number" name="number" id="inv-number">
+                <Input id="inv-number" name="number" maxLength={80} />
+                <FieldError name="number" />
+              </Field>
+              <Field label="Amount" name="amount" id="inv-amount">
+                <Input id="inv-amount" name="amount" inputMode="decimal" />
+                <FieldError name="amount" />
+              </Field>
+              <Field label="Invoice date" name="invoiceDate" id="inv-date">
+                <Input id="inv-date" name="invoiceDate" type="date" />
+                <FieldError name="invoiceDate" />
+              </Field>
+              <Field label="Due date" name="dueDate" id="inv-due">
+                <Input id="inv-due" name="dueDate" type="date" />
+                <FieldError name="dueDate" />
+              </Field>
+            </ActionForm>
+          ) : null}
+        </Card>
+        <Card className="space-y-3 p-4">
+          <h3 className="text-sm font-semibold">Payments</h3>
+          <Table head={["Paid on", "Amount", "Invoice", "Method", ""]} empty="No payments yet.">
+            {po.payments.map((p) => (
+              <tr key={p.id}>
+                <Td>{d(p.paidAt)}</Td>
+                <Td className="tabular-nums">{money(Number(p.amount))}</Td>
+                <Td>{p.invoice?.number ?? ""}</Td>
+                <Td>{[p.method, p.reference].filter(Boolean).join(" · ")}</Td>
+                <Td className="text-right">{canEdit ? <ConfirmButton action={removeBillingAction.bind(null, po.id, "payment", p.id)} label="Remove" variant="ghost" /> : null}</Td>
+              </tr>
+            ))}
+          </Table>
+          {canEdit && billable ? (
+            <ActionForm action={paymentAction.bind(null, po.id)} submitLabel="Add payment" className="grid gap-2 sm:grid-cols-2">
+              <Field label="Paid on" name="paidAt" id="pay-date">
+                <Input id="pay-date" name="paidAt" type="date" />
+                <FieldError name="paidAt" />
+              </Field>
+              <Field label="Payment amount" name="amount" id="pay-amount">
+                <Input id="pay-amount" name="amount" inputMode="decimal" />
+                <FieldError name="amount" />
+              </Field>
+              <Field label="For invoice" name="invoiceId" id="pay-invoice">
+                <Select id="pay-invoice" name="invoiceId" options={po.invoices.map((i) => ({ value: i.id, label: i.number }))} placeholder="— None —" />
+                <FieldError name="invoiceId" />
+              </Field>
+              <Field label="Method and reference" name="method" id="pay-method">
+                <Input id="pay-method" name="method" placeholder="Bank transfer" maxLength={80} />
+              </Field>
+            </ActionForm>
+          ) : null}
+        </Card>
+      </div>
+    </section>
   );
 }

@@ -1,0 +1,75 @@
+// Invoices and payments against a purchase order (after it is ordered). The amount still
+// owed is the order's total cost less what has been paid.
+import * as z from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { PurchaseError } from "./service";
+
+const day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { error: "Pick a date." })
+  .transform((v) => new Date(`${v}T00:00:00Z`));
+const amount = z.coerce.number({ error: "Enter an amount." }).positive({ error: "More than zero." }).max(1_000_000_000_000);
+
+export const InvoiceSchema = z.object({
+  number: z.string().trim().min(1, { error: "Enter the invoice number." }).max(80),
+  invoiceDate: day,
+  dueDate: z
+    .string()
+    .optional()
+    .transform((v) => (v ? new Date(`${v}T00:00:00Z`) : null)),
+  amount,
+  notes: z.string().trim().max(2000).optional().transform((v) => v || null),
+});
+export const PaymentSchema = z.object({
+  paidAt: day,
+  amount,
+  invoiceId: z.string().optional().transform((v) => v || null),
+  method: z.string().trim().max(80).optional().transform((v) => v || null),
+  reference: z.string().trim().max(120).optional().transform((v) => v || null),
+  notes: z.string().trim().max(2000).optional().transform((v) => v || null),
+});
+
+const BILLABLE = ["ORDERED", "PARTLY_RECEIVED", "RECEIVED", "CLOSED"];
+
+async function billable(tx: Prisma.TransactionClient, orderId: string) {
+  const po = await tx.purchaseOrder.findUnique({ where: { id: orderId }, select: { status: true } });
+  if (!po) throw new PurchaseError("That order no longer exists.");
+  if (!BILLABLE.includes(po.status)) throw new PurchaseError("Invoices and payments are recorded once the order is placed with the vendor.");
+}
+
+const audit = (tx: Prisma.TransactionClient, orderId: string, actorId: string, action: string, detail: string) =>
+  tx.auditLog.create({ data: { actorId, actorType: "user", action, entityType: "PurchaseOrder", entityId: orderId, changes: { detail } } });
+
+export async function addInvoice(orderId: string, input: z.input<typeof InvoiceSchema>, actorId: string) {
+  const r = InvoiceSchema.safeParse(input);
+  if (!r.success) throw new PurchaseError("Check the highlighted fields.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
+  if (r.data.dueDate && r.data.dueDate < r.data.invoiceDate) throw new PurchaseError("Check the highlighted fields.", { dueDate: ["Due before the invoice date."] });
+  return db.$transaction(async (tx) => {
+    await billable(tx, orderId);
+    const row = await tx.purchaseInvoice.create({ data: { orderId, ...r.data, amount: r.data.amount.toFixed(2), createdById: actorId } });
+    await audit(tx, orderId, actorId, "purchase.invoiced", `Invoice ${row.number}: ${r.data.amount.toFixed(2)}`);
+    return row;
+  });
+}
+
+export async function addPayment(orderId: string, input: z.input<typeof PaymentSchema>, actorId: string) {
+  const r = PaymentSchema.safeParse(input);
+  if (!r.success) throw new PurchaseError("Check the highlighted fields.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
+  return db.$transaction(async (tx) => {
+    await billable(tx, orderId);
+    if (r.data.invoiceId && !(await tx.purchaseInvoice.findFirst({ where: { id: r.data.invoiceId, orderId }, select: { id: true } }))) {
+      throw new PurchaseError("Check the highlighted fields.", { invoiceId: ["Choose an invoice of this order."] });
+    }
+    const row = await tx.purchasePayment.create({ data: { orderId, ...r.data, amount: r.data.amount.toFixed(2), createdById: actorId } });
+    await audit(tx, orderId, actorId, "purchase.paid", `Payment ${r.data.amount.toFixed(2)}${r.data.reference ? ` (${r.data.reference})` : ""}`);
+    return row;
+  });
+}
+
+export async function removeBillingEntry(orderId: string, kind: "invoice" | "payment", id: string, actorId: string) {
+  await db.$transaction(async (tx) => {
+    const done = kind === "invoice" ? await tx.purchaseInvoice.deleteMany({ where: { id, orderId } }) : await tx.purchasePayment.deleteMany({ where: { id, orderId } });
+    if (done.count) await audit(tx, orderId, actorId, kind === "invoice" ? "purchase.invoice_removed" : "purchase.payment_removed", id);
+  });
+}

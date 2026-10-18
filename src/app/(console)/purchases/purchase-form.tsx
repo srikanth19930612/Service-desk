@@ -3,7 +3,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui";
 import { PURCHASE_LINE_ROWS } from "@/lib/purchases/service";
 
 type Opt = { value: string; label: string };
-type Line = { productId: string | null; description: string; quantity: number; unitPrice: unknown };
+type Line = { productId: string | null; description: string; quantity: number; unitPrice: unknown; partNumber?: string | null; taxRate?: unknown };
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 const cell = "block w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm";
 
@@ -57,8 +57,10 @@ export function PurchaseForm({
               <tr>
                 <th className="px-2 py-2">Product</th>
                 <th className="px-2 py-2">Description</th>
+                <th className="w-28 px-2 py-2">Part no.</th>
                 <th className="w-24 px-2 py-2">Quantity</th>
                 <th className="w-32 px-2 py-2">Unit price</th>
+                <th className="w-24 px-2 py-2">Tax %</th>
               </tr>
             </thead>
             <tbody>
@@ -78,10 +80,16 @@ export function PurchaseForm({
                     <input name={`line_desc_${i}`} aria-label={`Line ${i + 1} description`} defaultValue={l?.description ?? ""} className={cell} />
                   </td>
                   <td className="px-2 py-1">
+                    <input name={`line_part_${i}`} aria-label={`Line ${i + 1} part number`} defaultValue={l?.partNumber ?? ""} className={cell} />
+                  </td>
+                  <td className="px-2 py-1">
                     <input name={`line_qty_${i}`} aria-label={`Line ${i + 1} quantity`} type="number" min={1} defaultValue={l ? l.quantity : ""} className={cell} />
                   </td>
                   <td className="px-2 py-1">
                     <input name={`line_price_${i}`} aria-label={`Line ${i + 1} unit price`} inputMode="decimal" defaultValue={l ? String(l.unitPrice) : ""} className={cell} />
+                  </td>
+                  <td className="px-2 py-1">
+                    <input name={`line_tax_${i}`} aria-label={`Line ${i + 1} tax rate`} inputMode="decimal" defaultValue={l && l.taxRate !== undefined && Number(l.taxRate) ? String(l.taxRate) : ""} className={cell} />
                   </td>
                 </tr>
               ))}
@@ -89,6 +97,48 @@ export function PurchaseForm({
           </table>
         </div>
       </fieldset>
+      <fieldset className="grid gap-4 sm:grid-cols-5">
+        <legend className="mb-2 text-sm font-semibold">Totals</legend>
+        <Field label="Discount %" name="discountPercent">
+          <Input name="discountPercent" inputMode="decimal" defaultValue={v("discountPercent")} />
+          <FieldError name="discountPercent" />
+        </Field>
+        <Field label="Shipping cost" name="shippingCost">
+          <Input name="shippingCost" inputMode="decimal" defaultValue={v("shippingCost")} />
+          <FieldError name="shippingCost" />
+        </Field>
+        <Field label="Sales tax %" name="salesTaxPercent">
+          <Input name="salesTaxPercent" inputMode="decimal" defaultValue={v("salesTaxPercent")} />
+          <FieldError name="salesTaxPercent" />
+        </Field>
+        <Field label="Additional tax %" name="additionalTaxPercent">
+          <Input name="additionalTaxPercent" inputMode="decimal" defaultValue={v("additionalTaxPercent")} />
+          <FieldError name="additionalTaxPercent" />
+        </Field>
+        <Field label="Cost adjustment" name="costAdjustment" hint="Negative to reduce.">
+          <Input name="costAdjustment" inputMode="decimal" defaultValue={v("costAdjustment")} />
+          <FieldError name="costAdjustment" />
+        </Field>
+      </fieldset>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Shipping address" name="shippingAddress">
+          <Textarea name="shippingAddress" rows={2} defaultValue={v("shippingAddress")} />
+        </Field>
+        <Field label="Billing address" name="billingAddress">
+          <Textarea name="billingAddress" rows={2} defaultValue={v("billingAddress")} />
+        </Field>
+        <Field label="Terms" name="terms">
+          <Textarea name="terms" rows={2} defaultValue={v("terms")} />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Place" name="place">
+            <Input name="place" defaultValue={v("place")} />
+          </Field>
+          <Field label="Signing authority" name="signingAuthority">
+            <Input name="signingAuthority" defaultValue={v("signingAuthority")} />
+          </Field>
+        </div>
+      </div>
       <Field label="Notes" name="notes">
         <Textarea name="notes" rows={3} defaultValue={v("notes")} />
       </Field>

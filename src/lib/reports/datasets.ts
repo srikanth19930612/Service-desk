@@ -6,12 +6,14 @@ import type { CurrentUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { contractWhereFor } from "@/lib/contracts/service";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
+import { totalCost } from "@/lib/costs";
 import { db } from "@/lib/db";
 import { scopeFor } from "@/lib/permissions";
 import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
 import { projectWhereFor } from "@/lib/projects/service";
+import { orderTotals, type LineAmounts, type OrderAmounts } from "@/lib/purchases/totals";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
 import { formatCustomValue, parseOptions, parseValues } from "@/lib/requests/custom-fields";
@@ -475,9 +477,9 @@ const purchases: Dataset = {
   measures: [
     {
       key: "total",
-      label: "Total ordered value",
-      select: { lines: { select: { quantity: true, unitPrice: true } } },
-      read: (r) => ((r.lines as { quantity: number; unitPrice: unknown }[]) ?? []).reduce((s, l) => s + l.quantity * Number(l.unitPrice), 0),
+      label: "Total cost",
+      select: { lines: { select: { quantity: true, unitPrice: true, taxRate: true } }, discountPercent: true, shippingCost: true, salesTaxPercent: true, additionalTaxPercent: true, costAdjustment: true },
+      read: (r) => orderTotals((r.lines as LineAmounts[]) ?? [], r as OrderAmounts).total,
       agg: "sum",
       format: fmtMoney,
     },
@@ -514,7 +516,10 @@ const worklogs: Dataset = {
     { key: "group", label: "Request group", select: { request: { select: { group: { select: { name: true } } } } }, read: (r) => name(get(r, "request.group")) },
     { key: "category", label: "Request category", select: { request: { select: { category: { select: { name: true } } } } }, read: (r) => name(get(r, "request.category")) },
   ],
-  measures: [{ key: "hours", label: "Hours logged", select: { minutes: true }, read: (r) => (r.minutes as number) / 60, agg: "sum", format: fmtHours }],
+  measures: [
+    { key: "hours", label: "Hours logged", select: { minutes: true }, read: (r) => (r.minutes as number) / 60, agg: "sum", format: fmtHours },
+    { key: "cost", label: "Cost (time and other charges)", select: { cost: true, otherCharges: true }, read: (r) => Number(r.cost) + Number(r.otherCharges), agg: "sum", format: fmtMoney },
+  ],
   columns: [
     { key: "request", label: "Request", select: { request: { select: { number: true, kind: true } } }, read: (r, c) => formatRef(r.request as { number: number; kind: "INCIDENT" | "SERVICE_REQUEST" }, c.requests) },
     { key: "subject", label: "Subject", select: { request: { select: { subject: true } } }, read: (r) => get(r, "request.subject") as string },
@@ -561,6 +566,7 @@ const projects: Dataset = {
   measures: [
     { key: "estimatedHours", label: "Estimated hours", select: { estimatedHours: true }, read: (r) => (r.estimatedHours as number | null) ?? null, agg: "sum", format: fmtHours },
     { key: "actualHours", label: "Actual hours (time logged)", select: { timeEntries: { select: { minutes: true } } }, read: projectHours, agg: "sum", format: fmtHours },
+    { key: "actualCost", label: "Actual cost (time logged)", select: { timeEntries: { select: { cost: true, otherCharges: true } } }, read: (r) => totalCost((r.timeEntries as { cost: unknown; otherCharges: unknown }[]) ?? []), agg: "sum", format: fmtMoney },
   ],
   columns: [
     { key: "title", label: "Project", select: { title: true }, read: (r) => r.title as string },

@@ -82,7 +82,11 @@ export async function addLogAction(kind: OwnerKind, id: string, _: FormState, fo
     kind,
     id,
     (o, u) =>
-      addLog(o, { minutes: Math.round(hours * 60 + minutes), description: String(raw.description ?? "") || null, typeId: String(raw.typeId ?? "") || null }, actorOf(u)),
+      addLog(
+        o,
+        { minutes: Math.round(hours * 60 + minutes), description: String(raw.description ?? "") || null, typeId: String(raw.typeId ?? "") || null, otherCharges: String(raw.otherCharges ?? "").trim() || 0 },
+        actorOf(u),
+      ),
     "Time logged.",
   );
 }

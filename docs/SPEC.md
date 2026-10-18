@@ -705,6 +705,20 @@ From the third review (docs/audit/12-third-review.md, items 1 to 3).
   request metrics, time spent, archived, survey, problems, changes, releases, assets,
   asset loans, contracts, purchase, projects, solutions). Old report links still work.
 
+## Phase 24 — Costs, purchase order totals, invoices and payments (built)
+From the third review, items 4 to 6.
+- Technicians have a cost per hour (admin user form). Each time entry on a request,
+  problem, change, release or project gets a cost (time x that rate when logged; later rate
+  changes do not rewrite it) plus optional other charges. The time tabs show each entry's
+  cost and the total; reports sum it (cost of time by technician or category, project cost).
+- Purchase orders: part number and tax rate per line, discount %, shipping cost, sales tax
+  %, additional tax % and cost adjustment, worked out like the reference (line tax, then
+  discount, then taxes on the net, then shipping and adjustment). The total cost drives the
+  list, the approval levels and the reports. Shipping and billing addresses, terms, place
+  and signing authority are kept on the order.
+- Once an order is placed, invoices (vendor number, dates, amount) and payments (date,
+  amount, invoice, method) are recorded against it, with the amount still owed.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

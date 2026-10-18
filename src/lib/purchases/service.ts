@@ -2,6 +2,7 @@
 // Approvers need purchases.approve and can never approve their own order. Receiving creates
 // in-store assets for lines with a product, once, inside the same transaction.
 // Purchase orders have no group; SITE uses the order's site; GROUP is treated like OWN.
+import { orderTotals, type LineAmounts, type OrderAmounts } from "./totals";
 import { formatMoney } from "@/lib/money";
 import { applyRecordFields } from "@/lib/record-fields";
 import * as z from "zod";
@@ -56,7 +57,11 @@ const LineSchema = z.object({
   description: z.string().trim().min(1, { error: "Describe each line." }).max(300),
   quantity: z.coerce.number().int().min(1, { error: "At least 1." }).max(10_000),
   unitPrice: z.coerce.number().min(0, { error: "Not negative." }).max(100_000_000),
+  partNumber: z.string().trim().max(80).nullish(),
+  taxRate: z.coerce.number().min(0, { error: "Not negative." }).max(100, { error: "At most 100%." }).default(0),
 });
+const percent = z.coerce.number().min(0, { error: "Not negative." }).max(100, { error: "At most 100%." }).default(0);
+const money = z.coerce.number().min(-100_000_000).max(100_000_000).default(0);
 export const PurchaseSchema = z.object({
   title: z.string().trim().min(1, { error: "Enter a title." }).max(200),
   vendorId: z.string().min(1).nullish(),
@@ -66,6 +71,16 @@ export const PurchaseSchema = z.object({
   expectedAt: z.coerce.date().nullish(),
   notes: z.string().trim().max(5000).nullish(),
   lines: z.array(LineSchema).max(100),
+  discountPercent: percent,
+  shippingCost: money,
+  salesTaxPercent: percent,
+  additionalTaxPercent: percent,
+  costAdjustment: money,
+  shippingAddress: z.string().trim().max(1000).nullish(),
+  billingAddress: z.string().trim().max(1000).nullish(),
+  terms: z.string().trim().max(5000).nullish(),
+  place: z.string().trim().max(200).nullish(),
+  signingAuthority: z.string().trim().max(200).nullish(),
 });
 export type PurchaseInput = z.input<typeof PurchaseSchema>;
 
@@ -86,13 +101,14 @@ export async function purchaseRef(number: number) {
 /** Rows offered by the order form. */
 export const PURCHASE_LINE_ROWS = 8;
 
-export const orderTotal = (lines: { quantity: number; unitPrice: Prisma.Decimal | number }[]) => lines.reduce((s, l) => s + l.quantity * Number(l.unitPrice), 0);
+/** The order's total cost (lines with their tax, discount, taxes, shipping, adjustment). */
+export const orderTotal = (lines: LineAmounts[], order: OrderAmounts = {}) => orderTotals(lines, order).total;
 
 /** Creates a draft, or replaces a draft's (or rejected order's) details and lines. */
 export async function savePurchase(id: string | null, input: PurchaseInput, actor: Actor, options: { custom?: Record<string, unknown> } = {}) {
   const { lines, ...data } = parse(input);
   return db.$transaction(async (tx) => {
-    const lineData = lines.map((l, i) => ({ ...l, unitPrice: new Prisma.Decimal(l.unitPrice.toFixed(2)), sortOrder: i }));
+    const lineData = lines.map((l, i) => ({ ...l, unitPrice: new Prisma.Decimal(l.unitPrice.toFixed(2)), taxRate: new Prisma.Decimal(l.taxRate.toFixed(2)), sortOrder: i }));
     if (!id) {
       const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('po_number_seq')`;
       const cf = await applyRecordFields(tx, "PURCHASE", options.custom, {});
@@ -165,7 +181,7 @@ export async function submitPurchase(id: string, actor: Actor) {
     if (!po) throw new PurchaseError("That order no longer exists.");
     if (!po.lines.length) throw new PurchaseError("Add at least one line first.");
     await move(tx, id, ["DRAFT"], { status: "PENDING_APPROVAL" });
-    const total = orderTotal(po.lines);
+    const total = orderTotal(po.lines, po);
     const chain = await approvalChain(tx, total);
     // A resubmitted order starts its chain again.
     await tx.purchaseApproval.deleteMany({ where: { orderId: id } });
@@ -208,7 +224,7 @@ export async function decidePurchase(id: string, approve: boolean, comment: stri
 
     const next = approve ? await tx.purchaseApproval.findFirst({ where: { orderId: id, status: "PENDING" }, orderBy: { sortOrder: "asc" } }) : null;
     if (next) {
-      await askStep(tx, po, next, orderTotal(po.lines), actor);
+      await askStep(tx, po, next, orderTotal(po.lines, po), actor);
       return;
     }
     await move(tx, id, ["PENDING_APPROVAL"], { status: approve ? "APPROVED" : "REJECTED", approvedById: actor.id, decidedAt: new Date(), decisionComment: comment || null });

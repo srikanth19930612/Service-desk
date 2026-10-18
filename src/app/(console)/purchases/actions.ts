@@ -1,5 +1,6 @@
 "use server";
 
+import { addInvoice, addPayment, removeBillingEntry } from "@/lib/purchases/billing";
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -48,14 +49,25 @@ export async function savePurchaseAction(id: string | null, _: FormState, formDa
     if (!description && !productId) continue;
     let desc = description;
     if (!desc && productId) desc = (await db.product.findUnique({ where: { id: productId }, select: { name: true } }))?.name ?? null;
-    lines.push({ productId, description: desc ?? "", quantity: s(`line_qty_${i}`) ?? 1, unitPrice: s(`line_price_${i}`) ?? 0 });
+    lines.push({ productId, description: desc ?? "", quantity: s(`line_qty_${i}`) ?? 1, unitPrice: s(`line_price_${i}`) ?? 0, partNumber: s(`line_part_${i}`), taxRate: s(`line_tax_${i}`) ?? 0 });
   }
   let orderId: string;
   try {
     orderId = (
       await savePurchase(
         id,
-        { title: s("title") ?? "", vendorId: s("vendorId"), costCenterId: s("costCenterId"), glCodeId: s("glCodeId"), siteId: s("siteId"), expectedAt: s("expectedAt") as never, notes: s("notes"), lines },
+        { title: s("title") ?? "", vendorId: s("vendorId"), costCenterId: s("costCenterId"), glCodeId: s("glCodeId"), siteId: s("siteId"), expectedAt: s("expectedAt") as never, notes: s("notes"), lines,
+          discountPercent: s("discountPercent") ?? 0,
+          shippingCost: s("shippingCost") ?? 0,
+          salesTaxPercent: s("salesTaxPercent") ?? 0,
+          additionalTaxPercent: s("additionalTaxPercent") ?? 0,
+          costAdjustment: s("costAdjustment") ?? 0,
+          shippingAddress: s("shippingAddress"),
+          billingAddress: s("billingAddress"),
+          terms: s("terms"),
+          place: s("place"),
+          signingAuthority: s("signingAuthority"),
+        },
         actorOf(user),
         { custom: readRecordFieldInput(formData) },
       )
@@ -111,4 +123,18 @@ export async function receiveAction(id: string, _: FormState, formData: FormData
   const quantities: Record<string, number> = {};
   for (const [k, v] of formData.entries()) if (k.startsWith("recv_") && String(v).trim()) quantities[k.slice(5)] = Number(v);
   return step(id, { action: "edit" }, (u) => receiveGoods(id, quantities, actorOf(u)), "Goods received.");
+}
+
+export async function invoiceAction(id: string, _: FormState, formData: FormData) {
+  const raw = formToObject(formData);
+  return step(id, { action: "edit" }, (u) => addInvoice(id, raw as never, u.id), "Invoice recorded.");
+}
+
+export async function paymentAction(id: string, _: FormState, formData: FormData) {
+  const raw = formToObject(formData);
+  return step(id, { action: "edit" }, (u) => addPayment(id, raw as never, u.id), "Payment recorded.");
+}
+
+export async function removeBillingAction(id: string, kind: "invoice" | "payment", entryId: string) {
+  return step(id, { action: "edit" }, (u) => removeBillingEntry(id, kind, entryId, u.id), "Removed.");
 }

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { noticesForEmail } from "@/lib/notifications";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -64,6 +65,8 @@ export function requestIdFromReferences(...headers: (string | null | undefined)[
 export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
   const to = [...new Set(email.to.map((a) => a.trim().toLowerCase()).filter(Boolean))];
   if (to.length === 0) return null;
+  // The same news in the app's bell, committed with the email.
+  await noticesForEmail(tx, { to, subject: email.subject, text: email.text, entityType: email.entityType, entityId: email.entityId }, appUrl());
   return tx.emailMessage.create({
     data: {
       direction: "OUTBOUND",

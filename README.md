@@ -39,6 +39,7 @@ maintenance windows carry their own zone.
 | `npm test` | Unit tests (no database) |
 | `npm run test:int` | Integration tests against the dev database |
 | `npm run test:e2e` | Browser tests against a production build on port 3200 (Playwright; creates and removes throwaway users). `E2E_DEV=1` targets `next dev` instead |
+| `CRAWL=1 npx playwright test e2e/zz-crawl.spec.ts` | UI deep check: signs in as admin, technician and requester and opens every linked page, recording error pages, console errors and sideways scrolling on a phone screen (results in `test-results/crawl-<role>.json`; `CRAWL_MAX` caps pages per role) |
 
 ## Email
 - Outgoing: set `SMTP_*` in `.env`. Without `SMTP_HOST` the worker logs emails instead of sending them.

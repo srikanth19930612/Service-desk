@@ -127,6 +127,7 @@ enum UserType {
 }
 
 model User {
+  notifications     Notification[]
   id                 String              @id @default(cuid())
   revisionsAuthored  SolutionRevision[]  @relation("RevisionAuthor")
   revisionsDecided   SolutionRevision[]  @relation("RevisionDecider")
@@ -2651,4 +2652,26 @@ model ChangeTemplate {
   changes      Change[]
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Phase 9: in-app notifications
+// ---------------------------------------------------------------------------
+
+/// A notice in the app's bell. Created alongside every email the desk sends to a known,
+/// active person, so the bell and the inbox say the same thing.
+model Notification {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title      String
+  body       String?
+  /// A path on this site (never an outside address).
+  link       String?
+  entityType String?
+  entityId   String?
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
 }

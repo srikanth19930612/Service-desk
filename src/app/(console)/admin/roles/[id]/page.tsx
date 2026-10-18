@@ -50,7 +50,8 @@ export default async function RoleEdit({ params }: PageProps<"/admin/roles/[id]"
         }
       />
       <ActionForm action={saveRole.bind(null, isNew ? null : id)} className="space-y-6" hideSubmit={readOnly}>
-        <fieldset disabled={readOnly} className="space-y-4">
+        {/* min-w-0: a fieldset never shrinks below its content by default, which pushed the page wide on phones. */}
+        <fieldset disabled={readOnly} className="min-w-0 space-y-4">
           <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
             <Field label="Name" name="name">
               <Input name="name" defaultValue={role?.name} required />

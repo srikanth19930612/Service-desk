@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { NotificationBell } from "@/components/header-tools";
 import { UserMenu } from "@/components/user-menu";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { unreadCount } from "@/lib/notifications";
 import { getSetting } from "@/lib/settings";
 
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
@@ -10,6 +12,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
   const pendingApprovals = await db.approval.count({
     where: { approverId: user.id, status: "PENDING", stage: { isActive: true, request: { isDeleted: false } } },
   });
+  const unread = await unreadCount(user.id);
   const nav = [
     { href: "/portal", label: "Home" },
     { href: "/portal/catalog", label: "Raise a request" },
@@ -41,6 +44,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
               </Link>
             ) : null}
           </nav>
+          <NotificationBell href="/portal/notifications" unread={unread} />
           <UserMenu name={user.name} email={user.email} />
         </div>
       </header>

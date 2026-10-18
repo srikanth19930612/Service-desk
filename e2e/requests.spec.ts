@@ -111,6 +111,8 @@ const ADMIN_PAGES = [
   ["/admin/custom-fields", "Additional request fields"],
   ["/admin/form-rules", "Form rules"],
   ["/admin/change-templates", "Change templates"],
+  ["/search", "Search"],
+  ["/notifications", "Notifications"],
   ["/admin/slas", "Service level agreements"],
   ["/admin/business-rules", "Business rules"],
   ["/admin/auto-assign", "Technician auto-assign"],

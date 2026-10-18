@@ -361,6 +361,39 @@ Built and tested (unit, integration and browser tests):
   off), to chosen technicians or else everyone who administers assets; each end date is
   reminded once, and a changed date is reminded again. Disposed assets are left out.
 
+## Phase 9 — Search, quick create and notifications (built; see status below)
+From a fresh read-only walkthrough of the reference portal's header and home page.
+
+### Phase 9 status
+Built and tested (unit, integration and browser tests):
+- Global search (console header, `/` to focus, and `/search`): requests, problems, changes,
+  releases, solutions, assets, CIs, contracts, purchase orders, projects and (for user
+  administrators) people, each limited by the same scoping as that module's own list. A
+  reference such as `INC-42`, `ch 3` or a bare number finds the record and puts its module
+  first; "show all" opens the module list filtered by the words where the list supports it.
+- "New" quick-create menu (console header, `N` to open, Escape to close) with only the records
+  the person may create: request, problem, change, release, solution, asset, software
+  licence, CI, contract, purchase order, project, maintenance schedule, report, requester and
+  technician.
+- In-app notifications: every email the desk sends to a known, active person also leaves a
+  notice in their bell (console and portal), created in the same transaction. The notice
+  keeps the email's subject, first paragraph and its first link to this site as a path;
+  links to other sites and one-time secrets (password and survey links) are never copied,
+  and sign-in emails make no notice. Opening a notice marks it read; "Mark all as read"
+  clears the count. Read notices are purged after 90 days, unread ones after a year.
+- Phone layout: the role editor and operational-hours editor no longer scroll sideways, and
+  the console header wraps with the module tabs on their own row on small screens.
+- A UI deep check (`CRAWL=1`) opens every linked page as admin, technician and requester and
+  records error pages, console errors and sideways scrolling; the last run found only the
+  two layout issues above.
+
+Still pending against the reference (from the same walkthrough): editable dashboards,
+scheduler and technician availability chart, my/all tasks, reminders, the Activities page,
+saved custom views, column chooser, Kanban and template views, row colours, request print /
+duplicate / convert / reply all and forward / share / checklists, problem templates, project
+resource management and timesheets, maintenance calendar and "generate now", report folders
+and drill-down, asset type tree and bulk assign, consumables, dark mode and themes.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

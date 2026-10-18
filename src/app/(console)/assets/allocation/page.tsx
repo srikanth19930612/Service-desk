@@ -31,10 +31,7 @@ export default async function AllocationPage({ searchParams }: PageProps<"/asset
   const rows = [...people.entries()].sort((x, y) => y[1].assets.length - x[1].assets.length || x[1].name.localeCompare(y[1].name));
   return (
     <div className="space-y-4">
-      <Link href="/assets" className="text-sm text-indigo-700 hover:underline">
-        ← Assets
-      </Link>
-      <PageHeader title="Asset allocation" description={`${assets.length} assets held by ${rows.length} people.`} />
+      <PageHeader back={{ href: "/assets", label: "Assets" }} title="Asset allocation" description={`${assets.length} assets held by ${rows.length} people.`} />
       <form method="get" className="flex items-end gap-2">
         <Field label="Department" name="department" id="alloc-department">
           <Select id="alloc-department" name="department" options={departments.map((d) => ({ value: d.id, label: d.name }))} placeholder="All departments" defaultValue={departmentId} />

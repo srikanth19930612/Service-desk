@@ -59,10 +59,7 @@ export default async function NewChangePage({ searchParams }: PageProps<"/change
 
   return (
     <div>
-      <Link href="/changes" className="text-sm text-indigo-700 hover:underline">
-        ← Changes
-      </Link>
-      <PageHeader title="New change" description={source ? `Starting from request #${source.number}; it will be linked as the request that started this change.` : undefined} />
+      <PageHeader back={{ href: "/changes", label: "Changes" }} title="New change" description={source ? `Starting from request #${source.number}; it will be linked as the request that started this change.` : undefined} />
       {templates.length ? (
         <nav className="mb-4 flex flex-wrap gap-2 text-sm" aria-label="Change templates">
           <Link href={qs(null)} className={`rounded-full border px-3 py-1 ${!template ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>

@@ -1,7 +1,7 @@
 # TLS certificates are obtained automatically for DOMAIN (set it in .env.production).
 # Caddy forwards X-Forwarded-For, X-Forwarded-Proto and X-Forwarded-Host, which the app needs
 # for sign-in throttling and for the server-action origin check.
-{$DOMAIN} {
+(site) {
 	encode zstd gzip
 	# Attachments are limited to 25 MB per request by the app; leave a little room.
 	request_body {
@@ -12,4 +12,15 @@
 		output stdout
 		format console
 	}
+}
+
+# HTTPS with an automatic certificate (a public one for a real domain, a local one for
+# *.localhost); the plain-HTTP site below serves the same app for local use without a
+# certificate step. Remove the http:// block on a public server so everything is HTTPS.
+{$DOMAIN} {
+	import site
+}
+
+http://{$DOMAIN} {
+	import site
 }

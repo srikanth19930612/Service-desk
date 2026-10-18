@@ -10,7 +10,7 @@ export default async function ImportWizardPage({ searchParams }: PageProps<"/adm
   const mod: WizardModule = typeof sp.module === "string" && isWizardModule(sp.module) ? sp.module : "sites";
   const m = WIZARD_MODULES[mod];
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="space-y-4">
       <PageHeader
         title="Import data"
         description="Load data from a CSV file. Check the file first; nothing is written until every row is fine."

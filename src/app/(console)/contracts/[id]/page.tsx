@@ -1,9 +1,11 @@
+import { ChevronLeft, FileText } from "lucide-react";
 import { moneyFormatter } from "@/lib/money";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, ButtonLink, Card, Field, Input, Table, Td } from "@/components/ui";
+import { RecordScreen } from "@/components/screens";
 import { HistoryTab } from "@/components/work-tabs";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { can, requireUser } from "@/lib/auth/session";
@@ -57,22 +59,36 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
   const ref = (n: number) => `${settings.contractPrefix}${n}`;
 
   return (
-    <div className="space-y-4">
-      <Link href="/contracts" className="text-sm text-indigo-700 hover:underline">
-        ← Contracts
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-            <span className="font-medium">{ref(c.number)}</span>
+    <RecordScreen
+      actions={
+        <>
+          <ButtonLink href="/contracts" variant="ghost" className="-ml-2 px-2">
+            <ChevronLeft className="h-4 w-4" aria-hidden /> Contracts
+          </ButtonLink>
+          {canEdit ? (
+            <ButtonLink href={`/contracts/${id}/edit`} variant="secondary">
+              Edit
+            </ButtonLink>
+          ) : null}
+          {canDelete ? <ConfirmButton action={trashContractAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this contract?" /> : null}
+        </>
+      }
+      icon={<FileText className="h-5 w-5" aria-hidden />}
+      reference={ref(c.number)}
+      title={c.name}
+      badges={
+        <>
             <Badge color={CONTRACT_STATE_LABEL[state].color}>{CONTRACT_STATE_LABEL[state].label}</Badge>
             {c.contractType ? <Badge>{c.contractType.name}</Badge> : null}
-          </div>
-          <h1 className="mt-1 text-xl font-semibold text-slate-900">{c.name}</h1>
-          <p className="text-sm text-slate-500">
+        </>
+      }
+      meta={
+        <>
             {c.vendor?.name ?? "No vendor"} · {day(c.startDate)} to {c.endDate ? day(c.endDate) : "no end date (indefinite)"}
             {c.value !== null ? ` · value ${money(c.value)}` : ""}
-          </p>
+        </>
+      }
+    >
           <p className="text-sm text-slate-500">
             Reminder {c.notifyDaysBefore} days before the end to {[c.owner?.name, ...notifyUsers.map((u) => u.name)].filter(Boolean).join(", ") || "nobody"}
           </p>
@@ -109,16 +125,6 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
             </div>
           ) : null}
           <RecordFieldValues module="CONTRACT" values={c.customFields} />
-        </div>
-        <div className="flex gap-2">
-          {canEdit ? (
-            <ButtonLink href={`/contracts/${id}/edit`} variant="secondary">
-              Edit
-            </ButtonLink>
-          ) : null}
-          {canDelete ? <ConfirmButton action={trashContractAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this contract?" /> : null}
-        </div>
-      </div>
 
       {c.children.length ? (
         <section className="space-y-2">
@@ -195,6 +201,6 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
         <h2 className="mb-2 font-semibold">History</h2>
         <HistoryTab entity={{ type: "Contract", id }} labels={HISTORY} />
       </section>
-    </div>
+    </RecordScreen>
   );
 }

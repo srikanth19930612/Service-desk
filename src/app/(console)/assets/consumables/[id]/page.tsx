@@ -36,10 +36,7 @@ export default async function ConsumablePage({ params }: PageProps<"/assets/cons
   const low = c.reorderLevel > 0 && c.quantity <= c.reorderLevel;
   return (
     <div className="space-y-4">
-      <Link href="/assets/consumables" className="text-sm text-indigo-700 hover:underline">
-        ← Consumables
-      </Link>
-      <PageHeader title={c.name} description={[c.category, c.site?.name, c.vendor?.name].filter(Boolean).join(" · ") || undefined} />
+      <PageHeader back={{ href: "/assets/consumables", label: "Consumables" }} title={c.name} description={[c.category, c.site?.name, c.vendor?.name].filter(Boolean).join(" · ") || undefined} />
       <div className="flex flex-wrap items-baseline gap-4">
         <p className={`text-3xl font-semibold tabular-nums ${low ? "text-red-700" : "text-slate-900"}`}>
           {c.quantity} <span className="text-base font-normal text-slate-500">{c.unit} in stock</span>

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
-import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
+import { FilterPanel, ListScreen, Paging, ViewSelector, toolButton } from "@/components/screens";
+import { Badge, ButtonLink, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { CI_STATUS_LABEL, ciWhereFor } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
@@ -31,28 +32,28 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
     db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
   ]);
   return (
-    <div>
-      <PageHeader
-        title="CMDB"
-        description="Configuration items and how they depend on each other."
-        actions={can(user, "assets", "create") ? <ButtonLink href="/cmdb/new">New CI</ButtonLink> : null}
-      />
-      <form className="mb-4 flex flex-wrap gap-2">
-        <input name="q" defaultValue={q} placeholder="Search by name" aria-label="Search CIs" className="w-80 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
-        <select name="type" defaultValue={type} aria-label="CI type" className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm">
-          <option value="">All types</option>
-          {types.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm">Search</button>
-      </form>
-      <p className="mb-2 text-sm text-slate-500">
-        {total} CI{total === 1 ? "" : "s"}
-      </p>
-      <Table head={["Name", "Type", "Status", "Asset", "Owner", "Relationships"]} empty="No CIs yet.">
+    <ListScreen
+      selector={<ViewSelector title="CMDB" count={`${total} CI${total === 1 ? "" : "s"}`} label="CI views" />}
+      right={can(user, "assets", "create") ? <ButtonLink href="/cmdb/new">New CI</ButtonLink> : null}
+      toolbar={
+        <FilterPanel active={Boolean(q || type)}>
+          <form className="flex flex-wrap items-center gap-2">
+            <input name="q" defaultValue={q} placeholder="Search by name" aria-label="Search CIs" className="h-[30px] w-80 rounded border border-sd-input px-3 text-[13px]" />
+            <select name="type" defaultValue={type} aria-label="CI type" className="h-[30px] rounded border border-sd-input bg-white px-2 text-[13px]">
+              <option value="">All types</option>
+              {types.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <button className={toolButton}>Search</button>
+          </form>
+        </FilterPanel>
+      }
+      paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/cmdb?page=${n}&q=${encodeURIComponent(q)}&type=${type}`} />}
+    >
+      <Table flush head={["Name", "Type", "Status", "Asset", "Owner", "Relationships"]} empty="No CIs yet.">
         {rows.map((c) => (
           <tr key={c.id}>
             <Td>
@@ -78,13 +79,6 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
           </tr>
         ))}
       </Table>
-      {total > PAGE_SIZE ? (
-        <p className="mt-4 text-sm">
-          {page > 1 ? <Link href={`/cmdb?page=${page - 1}&q=${encodeURIComponent(q)}&type=${type}`} className="mr-3 text-indigo-700">← Previous</Link> : null}
-          Page {page} of {Math.ceil(total / PAGE_SIZE)}
-          {page * PAGE_SIZE < total ? <Link href={`/cmdb?page=${page + 1}&q=${encodeURIComponent(q)}&type=${type}`} className="ml-3 text-indigo-700">Next →</Link> : null}
-        </p>
-      ) : null}
-    </div>
+    </ListScreen>
   );
 }

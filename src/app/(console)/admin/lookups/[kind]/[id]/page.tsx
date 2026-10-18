@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
@@ -22,10 +21,7 @@ export default async function LookupEdit({ params }: PageProps<"/admin/lookups/[
 
   return (
     <div>
-      <Link href={`/admin/lookups/${kind}`} className="text-sm text-indigo-700 hover:underline">
-        ← {config.title}
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: `/admin/lookups/${kind}`, label: config.title }}
         title={isNew ? `New ${config.singular}` : `Edit ${config.singular}`}
         actions={
           !isNew ? (

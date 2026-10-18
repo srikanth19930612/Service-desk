@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
@@ -28,11 +27,8 @@ export default async function ChangeTemplateEdit({ params }: PageProps<"/admin/c
   );
 
   return (
-    <div className="max-w-4xl">
-      <Link href="/admin/change-templates" className="text-sm text-indigo-700 hover:underline">
-        ← Change templates
-      </Link>
-      <PageHeader
+    <div>
+      <PageHeader back={{ href: "/admin/change-templates", label: "Change templates" }}
         title={isNew ? "New change template" : row!.name}
         actions={!isNew ? <ConfirmButton action={deleteChangeTemplate.bind(null, id)} label="Delete" variant="danger" confirm="Delete this template? Changes made from it keep their details." /> : null}
       />

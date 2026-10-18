@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
@@ -17,10 +16,7 @@ export default async function WorkflowEdit({ params }: PageProps<"/admin/change-
 
   return (
     <div>
-      <Link href="/admin/change-workflows" className="text-sm text-indigo-700 hover:underline">
-        ← Change workflows
-      </Link>
-      <PageHeader title={isNew ? "New workflow" : `Edit ${wf!.name}`} />
+      <PageHeader back={{ href: "/admin/change-workflows", label: "Change workflows" }} title={isNew ? "New workflow" : `Edit ${wf!.name}`} />
       <ActionForm action={saveWorkflow.bind(null, isNew ? null : id)}>
         <Field label="Name" name="name">
           <Input name="name" defaultValue={wf?.name} />

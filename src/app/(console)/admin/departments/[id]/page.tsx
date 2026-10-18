@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
@@ -19,10 +18,7 @@ export default async function DepartmentEdit({ params }: PageProps<"/admin/depar
 
   return (
     <div>
-      <Link href="/admin/departments" className="text-sm text-indigo-700 hover:underline">
-        ← Departments
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/admin/departments", label: "Departments" }}
         title={isNew ? "New department" : dept!.name}
         actions={
           !isNew ? (

@@ -1,5 +1,4 @@
 import { appTimeZone } from "@/lib/time";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
@@ -23,10 +22,7 @@ export default async function SiteEdit({ params }: PageProps<"/admin/sites/[id]"
 
   return (
     <div>
-      <Link href="/admin/sites" className="text-sm text-indigo-700 hover:underline">
-        ← Sites
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/admin/sites", label: "Sites" }}
         title={isNew ? "New site" : site!.name}
         actions={
           !isNew ? (

@@ -37,10 +37,7 @@ export default async function LicensePage({ params, searchParams }: PageProps<"/
 
   return (
     <div className="space-y-4">
-      <Link href="/assets/software" className="text-sm text-indigo-700 hover:underline">
-        ← Software and licences
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/assets/software", label: "Software and licences" }}
         title={license.name}
         description={`${license.software.name} · ${used} of ${license.seats ?? "unlimited"} seats in use`}
         actions={

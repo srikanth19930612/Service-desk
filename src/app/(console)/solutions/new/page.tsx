@@ -33,10 +33,7 @@ export default async function NewSolutionPage({ searchParams }: PageProps<"/solu
 
   return (
     <div>
-      <Link href="/solutions" className="text-sm text-indigo-700 hover:underline">
-        ← Solutions
-      </Link>
-      <PageHeader title="New solution" description={from ? `Written from request #${fromNumber}.` : undefined} />
+      <PageHeader back={{ href: "/solutions", label: "Solutions" }} title="New solution" description={from ? `Written from request #${fromNumber}.` : undefined} />
       {templates.length ? (
         <nav className="mb-4 flex flex-wrap items-center gap-2 text-sm" aria-label="Start from a template">
           <span className="text-slate-500">Start from:</span>

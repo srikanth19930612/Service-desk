@@ -1,3 +1,4 @@
+import { ChevronLeft, FolderKanban } from "lucide-react";
 import { linkProjectAction, unlinkProjectAction } from "../actions";
 import { formatRef } from "@/lib/requests/ref";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -13,6 +14,7 @@ import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Gantt } from "@/components/gantt";
 import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td } from "@/components/ui";
+import { RecordScreen } from "@/components/screens";
 import { UserPicker } from "@/components/user-picker";
 import { HistoryTab, NotesTab, TimeTab } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
@@ -82,47 +84,43 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const today = daysAgo(0);
 
   return (
-    <div className="space-y-4">
-      <Link href="/projects" className="text-sm text-indigo-700 hover:underline">
-        ← Projects
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-            <span className="font-medium">
-              {settings.projectPrefix}
-              {p.number}
-            </span>
-            <Badge color={PROJECT_STATUS_LABEL[p.status].color}>{PROJECT_STATUS_LABEL[p.status].label}</Badge>
-            {p.typeId ? <ProjectTypeBadge id={p.typeId} /> : null}
-            <span>{progress}% done</span>
-          </div>
-          <h1 className="mt-1 text-xl font-semibold text-slate-900">{p.title}</h1>
-          <p className="text-sm text-slate-500">
-            Manager {p.owner?.name ?? "not set"} · {day(p.startDate)} to {day(p.endDate)}
-            {p.estimatedHours ? ` · ${p.estimatedHours} h estimated` : ""}
-          </p>
-          <ProjectFacts id={p.id} />
-          {p.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{p.description}</p> : null}
-          <RecordFieldValues module="PROJECT" values={p.customFields} />
-        </div>
-        <div className="flex gap-2">
+    <RecordScreen
+      actions={
+        <>
+          <ButtonLink href="/projects" variant="ghost" className="-ml-2 px-2">
+            <ChevronLeft className="h-4 w-4" aria-hidden /> Projects
+          </ButtonLink>
           {canEdit ? (
             <ButtonLink href={`/projects/${id}/edit`} variant="secondary">
               Edit
             </ButtonLink>
           ) : null}
           {canDelete ? <ConfirmButton action={trashProjectAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this project?" /> : null}
-        </div>
-      </div>
+        </>
+      }
+      icon={<FolderKanban className="h-5 w-5" aria-hidden />}
+      reference={`${settings.projectPrefix}${p.number}`}
+      title={p.title}
+      badges={
+        <>
+            <Badge color={PROJECT_STATUS_LABEL[p.status].color}>{PROJECT_STATUS_LABEL[p.status].label}</Badge>
+            {p.typeId ? <ProjectTypeBadge id={p.typeId} /> : null}
+            <span>{progress}% done</span>
+        </>
+      }
+      meta={
+        <>
+            Manager {p.owner?.name ?? "not set"} · {day(p.startDate)} to {day(p.endDate)}
+            {p.estimatedHours ? ` · ${p.estimatedHours} h estimated` : ""}
+        </>
+      }
+      tabs={TABS.map(([key, label]) => ({ key, label, href: `/projects/${id}?tab=${key}` }))}
+      current={tab}
+    >
+          <ProjectFacts id={p.id} />
+          {p.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{p.description}</p> : null}
+          <RecordFieldValues module="PROJECT" values={p.customFields} />
 
-      <nav className="flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="Project sections">
-        {TABS.map(([key, label]) => (
-          <Link key={key} href={`/projects/${id}?tab=${key}`} className={`-mb-px border-b-2 px-3 py-2 ${tab === key ? "border-indigo-600 font-medium text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}>
-            {label}
-          </Link>
-        ))}
-      </nav>
 
       {tab === "tasks" ? (
         <div className="space-y-4">
@@ -230,7 +228,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           </section>
         </div>
       )}
-    </div>
+    </RecordScreen>
   );
 }
 

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Button, Card, PageHeader, Select } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -36,10 +35,7 @@ export default async function NewProblemPage({ searchParams }: PageProps<"/probl
 
   return (
     <div>
-      <Link href="/problems" className="text-sm text-indigo-700 hover:underline">
-        ← Problems
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/problems", label: "Problems" }}
         title="New problem"
         description={source ? `Starting from request #${source.number}; it will be linked to this problem.` : "Record the underlying cause behind one or more incidents."}
       />

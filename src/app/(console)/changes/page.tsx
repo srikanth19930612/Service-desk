@@ -2,7 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 import { RecordBoard } from "@/components/record-board";
-import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
+import { List, SquareKanban } from "lucide-react";
+import { FilterPanel, ListScreen, Paging, toolButton, ViewSelector } from "@/components/screens";
+import { Badge, ButtonLink, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { CHANGE_STAGE_LABEL, CHANGE_STAGES } from "@/lib/changes/stages";
@@ -73,56 +75,53 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   };
 
   return (
-    <div>
-      <PageHeader
-        title="Changes"
-        description="Planned changes to services and infrastructure, from request to review."
-        actions={
-          <>
-            <ButtonLink href="/changes/calendar" variant="secondary">
-              Calendar
-            </ButtonLink>
-            {can(user, "changes", "create") ? <ButtonLink href="/changes/new">New change</ButtonLink> : null}
-          </>
-        }
-      />
-      <nav className="mb-4 flex flex-wrap gap-1 text-sm" aria-label="Change views">
-        {(Object.keys(VIEWS) as View[])
-          .filter((v) => v !== "trash" || deleteScope)
-          .map((v) => (
-            <Link
-              key={v}
-              href={`/changes${qs({ view: v, page: 1 })}`}
-              className={`rounded-md px-2.5 py-1 ${v === view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
-            >
-              {VIEWS[v]}
-            </Link>
-          ))}
-      </nav>
-      <form className="mb-4 flex gap-2">
-        <input type="hidden" name="view" value={view} />
-        {board ? <input type="hidden" name="layout" value="board" /> : null}
-        <input name="q" defaultValue={q} placeholder="Search by title or number" aria-label="Search changes" className="w-80 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm">Search</button>
-      </form>
-      <p className="mb-2 text-sm text-slate-500">
-        {total} change{total === 1 ? "" : "s"}
-      </p>
-      <nav aria-label="Layout" className="mb-3 inline-flex overflow-hidden rounded-md border border-slate-300 bg-white text-sm">
-        <Link href={`/changes${qs({ layout: "list", page: 1 })}`} aria-current={!board ? "page" : undefined} className={`px-3 py-1.5 ${!board ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}>
-          List
-        </Link>
-        <Link href={`/changes${qs({ layout: "board", page: 1 })}`} aria-current={board ? "page" : undefined} className={`border-l border-slate-300 px-3 py-1.5 ${board ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}>
-          Board
-        </Link>
-      </nav>
-      {board ? (
+    <ListScreen
+      selector={
+        <ViewSelector
+          title={VIEWS[view]}
+          count={`${total} change${total === 1 ? "" : "s"}`}
+          label="Change views"
+          current={view}
+          views={(Object.keys(VIEWS) as View[]).filter((v) => v !== "trash" || deleteScope).map((v) => ({ key: v, label: VIEWS[v], href: `/changes${qs({ view: v, page: 1 })}` }))}
+        />
+      }
+      right={
         <>
+        <nav aria-label="Layout" className="inline-flex h-[30px] overflow-hidden rounded border border-sd-input bg-white text-[13px]">
+          <Link href={`/changes${qs({ layout: "list", page: 1 })}`} aria-current={!board ? "page" : undefined} title="List view" className={`flex items-center gap-1 px-2.5 ${!board ? "bg-indigo-50 text-indigo-700" : "hover:bg-slate-50"}`}>
+            <List className="h-4 w-4" aria-hidden />
+            <span className="sr-only sm:not-sr-only">List</span>
+          </Link>
+          <Link href={`/changes${qs({ layout: "board", page: 1 })}`} aria-current={board ? "page" : undefined} title="Board view" className={`flex items-center gap-1 border-l border-sd-input px-2.5 ${board ? "bg-indigo-50 text-indigo-700" : "hover:bg-slate-50"}`}>
+            <SquareKanban className="h-4 w-4" aria-hidden />
+            <span className="sr-only sm:not-sr-only">Board</span>
+          </Link>
+        </nav>
+          <ButtonLink href="/changes/calendar" variant="secondary">
+            Calendar
+          </ButtonLink>
+          {can(user, "changes", "create") ? <ButtonLink href="/changes/new">New change</ButtonLink> : null}
+        </>
+      }
+      toolbar={
+        <FilterPanel active={Boolean(q)}>
+          <form className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="view" value={view} />
+            {board ? <input type="hidden" name="layout" value="board" /> : null}
+            <input name="q" defaultValue={q} placeholder="Search by title or number" aria-label="Search changes" className="h-[30px] w-80 rounded border border-sd-input px-3 text-[13px]" />
+            <button className={toolButton}>Search</button>
+          </form>
+        </FilterPanel>
+      }
+      paging={!board ? <Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/changes${qs({ page: n })}`} /> : null}
+    >
+      {board ? (
+        <div className="p-4 md:p-6">
           <p className="mb-2 text-xs text-slate-500">Changes move between stages from their own page, where each stage&apos;s tasks and approvals are checked.</p>
           <RecordBoard label="Changes by stage" columns={await changeColumns(where, settings.changePrefix, `/changes${qs({ layout: "list", page: 1 })}`)} />
-        </>
+        </div>
       ) : (
-      <Table head={["ID", "Title", "Type", "Stage / status", "Risk", "Scheduled", "Owner"]} empty="No changes here.">
+      <Table flush head={["ID", "Title", "Type", "Stage / status", "Risk", "Scheduled", "Owner"]} empty="No changes here.">
         {rows.map((c) => (
           <tr key={c.id}>
             <Td className="whitespace-nowrap text-slate-500">
@@ -146,16 +145,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
         ))}
       </Table>
       )}
-      {!board && total > PAGE_SIZE ? (
-        <div className="mt-4 flex items-center gap-3 text-sm">
-          {page > 1 ? <Link href={`/changes${qs({ page: page - 1 })}`} className="text-indigo-700">← Previous</Link> : null}
-          <span>
-            Page {page} of {Math.ceil(total / PAGE_SIZE)}
-          </span>
-          {page * PAGE_SIZE < total ? <Link href={`/changes${qs({ page: page + 1 })}`} className="text-indigo-700">Next →</Link> : null}
-        </div>
-      ) : null}
-    </div>
+    </ListScreen>
   );
 }
 

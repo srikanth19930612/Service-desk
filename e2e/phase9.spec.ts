@@ -7,7 +7,7 @@ const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_AD
 async function newRequest(page: Page, subject: string) {
   await page.goto("/requests/new");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
-  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByLabel("Subject *").fill(subject);
   await page.getByRole("button", { name: "Create request" }).click();
   await expect(page.getByRole("heading", { level: 1, name: subject })).toBeVisible();
@@ -40,9 +40,12 @@ test("global search finds records by words and by reference, from the header", a
 test("the New menu opens with N and lists what the person may create", async ({ page }) => {
   await asAdmin(page);
   await page.goto("/");
-  await page.keyboard.press("n");
   const menu = page.getByRole("menu", { name: "Create new" });
-  await expect(menu).toBeVisible();
+  // "n" opens the menu (pressed again if the page had not finished loading its scripts).
+  await expect(async () => {
+    await page.keyboard.press("n");
+    await expect(menu).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await expect(menu.getByRole("menuitem", { name: "Change" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Technician" })).toBeVisible();
   await page.keyboard.press("Escape");

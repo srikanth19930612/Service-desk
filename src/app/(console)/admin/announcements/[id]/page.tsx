@@ -28,10 +28,7 @@ export default async function AnnouncementEdit({ params, searchParams }: PagePro
 
   return (
     <div>
-      <Link href="/admin/announcements" className="text-sm text-indigo-700 hover:underline">
-        ← Announcements
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/admin/announcements", label: "Announcements" }}
         title={isNew ? "New announcement" : found!.title}
         actions={!isNew ? <ConfirmButton action={deleteAnnouncement.bind(null, id)} label="Delete" variant="danger" confirm="Delete this announcement?" /> : null}
       />

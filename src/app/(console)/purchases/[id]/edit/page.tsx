@@ -1,6 +1,5 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -23,10 +22,7 @@ export default async function EditPurchasePage({ params }: PageProps<"/purchases
   if (!mayEdit) notFound();
   return (
     <div>
-      <Link href={`/purchases/${id}`} className="text-sm text-indigo-700 hover:underline">
-        ← {po.title}
-      </Link>
-      <PageHeader title={`Edit ${po.title}`} description={po.status === "REJECTED" ? "Saving returns the order to draft so it can be sent again." : undefined} />
+      <PageHeader back={{ href: `/purchases/${id}`, label: po.title }} title={`Edit ${po.title}`} description={po.status === "REJECTED" ? "Saving returns the order to draft so it can be sent again." : undefined} />
       <PurchaseForm
         action={savePurchaseAction.bind(null, id)}
         options={await loadPurchaseOptions()}

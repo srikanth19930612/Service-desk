@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { Button, Card, PageHeader, Select } from "@/components/ui";
@@ -18,10 +17,7 @@ export default async function NewCiPage({ searchParams }: PageProps<"/cmdb/new">
   const defs = type ? await ciFieldDefs(type.id) : [];
   return (
     <div>
-      <Link href="/cmdb" className="text-sm text-indigo-700 hover:underline">
-        ← CMDB
-      </Link>
-      <PageHeader title="New CI" description="For hardware, add the CI from the asset page instead so the two stay linked." />
+      <PageHeader back={{ href: "/cmdb", label: "CMDB" }} title="New CI" description="For hardware, add the CI from the asset page instead so the two stay linked." />
       <Card className="mb-4 max-w-3xl p-4">
         <form method="get" className="flex flex-wrap items-end gap-3">
           <label className="text-sm">

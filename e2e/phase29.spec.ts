@@ -35,7 +35,7 @@ test("a trigger runs a custom action on new requests, and the custom menu runs i
   // A matching request: the trigger fires and the history says so.
   await page.goto("/requests/new");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
-  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByLabel("Subject *").fill("E2E greet me please");
   await page.getByRole("button", { name: "Create request" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E greet me please" })).toBeVisible();

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Field, Input, PageHeader, Textarea } from "@/components/ui";
@@ -19,10 +18,7 @@ export default async function UserGroupEdit({ params }: PageProps<"/admin/user-g
 
   return (
     <div>
-      <Link href="/admin/user-groups" className="text-sm text-indigo-700 hover:underline">
-        ← User groups
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/admin/user-groups", label: "User groups" }}
         title={isNew ? "New user group" : group!.name}
         actions={
           !isNew ? <ConfirmButton action={deleteUserGroup.bind(null, id)} label="Delete" variant="danger" confirm="Delete this group?" /> : null

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
@@ -45,13 +44,10 @@ export default async function OperationsTemplateEdit({ params }: PageProps<"/adm
   const kind = m[1] as Kind;
   const id = m[2];
   const isNew = id === "new";
-  const back = (
-    <Link href="/admin/operations-templates" className="text-sm text-indigo-700 hover:underline">
-      ← Project, purchase order and contract templates
-    </Link>
-  );
+  const back = { href: "/admin/operations-templates", label: "Project, purchase order and contract templates" };
   const header = (name?: string) => (
     <PageHeader
+      back={back}
       title={isNew ? `New ${TITLES[kind]}` : (name ?? "")}
       actions={!isNew ? <ConfirmButton action={deleteOperationsTemplate.bind(null, kind, id)} label="Delete" variant="danger" confirm="Delete this template? Records made from it stay as they are." /> : null}
     />
@@ -63,8 +59,7 @@ export default async function OperationsTemplateEdit({ params }: PageProps<"/adm
     const d = projectTemplateDefaults(row?.defaults);
     const ms = templateMilestones(row?.milestones);
     return (
-      <div className="max-w-3xl">
-        {back}
+      <div>
         {header(row?.name)}
         <ActionForm action={saveProjectTemplate.bind(null, isNew ? null : id)} className="space-y-4">
           <Common row={row} />
@@ -108,8 +103,7 @@ export default async function OperationsTemplateEdit({ params }: PageProps<"/adm
       </Field>
     );
     return (
-      <div className="max-w-3xl">
-        {back}
+      <div>
         {header(row?.name)}
         <ActionForm action={savePurchaseTemplate.bind(null, isNew ? null : id)} className="space-y-4">
           <Common row={row} />
@@ -143,8 +137,7 @@ export default async function OperationsTemplateEdit({ params }: PageProps<"/adm
   if (!isNew && !row) notFound();
   const d = contractTemplateDefaults(row?.defaults);
   return (
-    <div className="max-w-3xl">
-      {back}
+    <div>
       {header(row?.name)}
       <ActionForm action={saveContractTemplate.bind(null, isNew ? null : id)} className="space-y-4">
         <Common row={row} />

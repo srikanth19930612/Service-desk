@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
@@ -18,10 +17,7 @@ export default async function EditCiPage({ params }: PageProps<"/cmdb/[id]/edit"
   const [types, sites, defs] = await Promise.all([db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }), db.site.findMany({ orderBy: { name: "asc" } }), ciFieldDefs(ci.ciTypeId)]);
   return (
     <div>
-      <Link href={`/cmdb/${id}`} className="text-sm text-indigo-700 hover:underline">
-        ← {ci.name}
-      </Link>
-      <PageHeader title={`Edit ${ci.name}`} />
+      <PageHeader back={{ href: `/cmdb/${id}`, label: ci.name }} title={`Edit ${ci.name}`} />
       <CiForm
         action={saveCiAction.bind(null, id)}
         types={types.map((t) => ({ value: t.id, label: t.name }))}

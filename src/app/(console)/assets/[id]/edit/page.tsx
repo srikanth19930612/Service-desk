@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { loadAssetOptions } from "@/lib/assets/options";
@@ -21,10 +20,7 @@ export default async function EditAssetPage({ params }: PageProps<"/assets/[id]/
   const options = await loadAssetOptions();
   return (
     <div>
-      <Link href={`/assets/${id}`} className="text-sm text-indigo-700 hover:underline">
-        ← {asset.tag}
-      </Link>
-      <PageHeader title={`Edit ${asset.name}`} />
+      <PageHeader back={{ href: `/assets/${id}`, label: asset.tag }} title={`Edit ${asset.name}`} />
       <AssetForm
         additional={<RecordFieldInputs defs={await recordFieldDefs("ASSET")} values={asset.customFields} />} action={saveAsset.bind(null, id)} options={options} values={asset} user={asset.user} parentTag={asset.parent?.tag ?? null} submitLabel="Save changes" />
     </div>

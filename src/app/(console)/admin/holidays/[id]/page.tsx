@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Table, Td, Textarea } from "@/components/ui";
@@ -17,10 +16,7 @@ export default async function HolidayGroupEdit({ params }: PageProps<"/admin/hol
 
   return (
     <div>
-      <Link href="/admin/holidays" className="text-sm text-indigo-700 hover:underline">
-        ← Holiday groups
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/admin/holidays", label: "Holiday groups" }}
         title={isNew ? "New holiday group" : group!.name}
         actions={
           !isNew ? (

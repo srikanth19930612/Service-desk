@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ConfirmButton } from "@/components/action-form";
 import { Card, PageHeader } from "@/components/ui";
@@ -27,10 +26,7 @@ export default async function MaintenanceSchedulePage({ params }: PageProps<"/ma
   const canEdit = can(user, "maintenance", "edit");
   return (
     <div className="space-y-4">
-      <Link href="/maintenance" className="text-sm text-indigo-700 hover:underline">
-        ← Preventive maintenance
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/maintenance", label: "Preventive maintenance" }}
         title={m.name}
         description={`Next run ${m.nextRunAt ? formatDateTime(m.nextRunAt) : "none"} · ran ${m.runCount} time${m.runCount === 1 ? "" : "s"}`}
         actions={

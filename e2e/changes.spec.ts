@@ -23,7 +23,7 @@ test("a CAB member who only uses the portal approves a change from the approvals
   await page.goto("/admin/cabs/new");
   await page.getByLabel("Name").fill("E2E board");
   await page.getByRole("combobox", { name: "Add a member" }).fill("E2E Requester");
-  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("link", { name: "E2E board" })).toBeVisible();
 

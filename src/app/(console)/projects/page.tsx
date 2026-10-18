@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
-import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
+import { ListScreen, ViewSelector } from "@/components/screens";
+import { Badge, ButtonLink, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { PROJECT_STATUS_LABEL, projectProgress, projectWhereFor } from "@/lib/projects/service";
@@ -39,23 +40,18 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
   ]);
   const now = new Date();
   return (
-    <div>
-      <PageHeader title="Projects" description="Bigger pieces of work with milestones, tasks and a timeline." actions={
-          <div className="flex flex-wrap gap-2">
-            <ButtonLink href="/projects/resources" variant="secondary">
-              Resources
-            </ButtonLink>
-            {can(user, "projects", "create") ? <ButtonLink href="/projects/new">New project</ButtonLink> : null}
-          </div>
-        } />
-      <nav className="mb-4 flex gap-1 text-sm" aria-label="Project views">
-        {(Object.keys(VIEWS) as View[]).map((v) => (
-          <Link key={v} href={`/projects?view=${v}`} className={`rounded-md px-2.5 py-1 ${v === view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}>
-            {VIEWS[v]}
-          </Link>
-        ))}
-      </nav>
-      <Table head={["Number", "Title", "Status", "Progress", "Milestones", "Tasks", "Manager", "Ends"]} empty="No projects here.">
+    <ListScreen
+      selector={<ViewSelector title={VIEWS[view]} count={`${rows.length} project${rows.length === 1 ? "" : "s"}`} label="Project views" current={view} views={(Object.keys(VIEWS) as View[]).map((v) => ({ key: v, label: VIEWS[v], href: `/projects?view=${v}` }))} />}
+      right={
+        <>
+          <ButtonLink href="/projects/resources" variant="secondary">
+            Resources
+          </ButtonLink>
+          {can(user, "projects", "create") ? <ButtonLink href="/projects/new">New project</ButtonLink> : null}
+        </>
+      }
+    >
+      <Table flush head={["Number", "Title", "Status", "Progress", "Milestones", "Tasks", "Manager", "Ends"]} empty="No projects here.">
         {rows.map((p) => (
           <tr key={p.id}>
             <Td className="whitespace-nowrap text-slate-500">
@@ -83,6 +79,6 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
           </tr>
         ))}
       </Table>
-    </div>
+    </ListScreen>
   );
 }

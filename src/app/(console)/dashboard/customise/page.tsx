@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ActionForm, ConfirmButton } from "@/components/action-form";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
@@ -18,11 +17,8 @@ export default async function CustomiseDashboardPage() {
     return (pa < 0 ? 1000 : pa) - (pb < 0 ? 1000 : pb);
   });
   return (
-    <div className="max-w-3xl space-y-4">
-      <Link href="/" className="text-sm text-indigo-700 hover:underline">
-        ← Home
-      </Link>
-      <PageHeader
+    <div className="space-y-4">
+      <PageHeader back={{ href: "/", label: "Home" }}
         title="Customise your dashboard"
         description="Choose the widgets on your Home page, their order and their width. Only you see this layout; every widget counts only what you may see."
         actions={<ConfirmButton action={resetDashboardAction} label="Back to the standard layout" variant="ghost" confirm="Use the standard layout again?" />}

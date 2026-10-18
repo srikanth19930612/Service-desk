@@ -57,7 +57,7 @@ test("conditions on additional fields can be built in the rule editors", async (
   // A request with the field set, then a report grouped and filtered by it through the builder.
   await page.goto("/requests/new");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
-  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByLabel("Subject *").fill("E2E phone will not charge");
   await page.getByLabel("E2E Device kind").selectOption({ label: "Phone" });
   await page.getByRole("button", { name: "Create request" }).click();

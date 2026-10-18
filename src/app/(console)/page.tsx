@@ -27,14 +27,30 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const scope = { AND: [base, ...(siteId ? [{ siteId }] : []), ...(groupId ? [{ groupId: groupId === "none" ? null : groupId }] : [])] };
   const ctx = dashboardCtx(user, scope, settings);
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <nav className="-mx-4 -mt-4 flex gap-1 overflow-x-auto border-b border-sd-border bg-white px-4 text-[13px] md:-mx-6 md:-mt-6 md:px-6" aria-label="Home sections">
+        {[
+          ["/", "Dashboard"],
+          ["/scheduler", "Scheduler"],
+          ["/tasks", "Tasks"],
+          ["/reminders", "Reminders"],
+          ["/team", "Team"],
+        ].map(([href, label]) => (
+          <Link key={href} href={href} className={`whitespace-nowrap border-b-2 px-3 py-2.5 ${href === "/" ? "border-indigo-600 font-semibold text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}>
+            {label}
+          </Link>
+        ))}
+      </nav>
       <PageHeader
-        title={`Welcome, ${user.name}`}
-        description="Your work at a glance."
+        title="Helpdesk Dashboard"
+        description={`Welcome, ${user.name}. Your work at a glance.`}
         actions={
-          <ButtonLink href="/dashboard/customise" variant="secondary">
-            Customise
-          </ButtonLink>
+          <>
+            <ButtonLink href="/dashboard/customise" variant="secondary">
+              Customise
+            </ButtonLink>
+            <ButtonLink href="/requests/new">New</ButtonLink>
+          </>
         }
       />
       <form method="get" className="flex flex-wrap items-end gap-3" aria-label="Dashboard filter">

@@ -10,7 +10,7 @@ export default async function MailFilterPage() {
   await requireAdmin("admin.data");
   const rules = await db.mailFilterRule.findMany({ orderBy: [{ kind: "asc" }, { value: "asc" }] });
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="space-y-4">
       <PageHeader
         title="Mail filter"
         description="Incoming email that matches an active rule never becomes a new request. Replies to existing requests are not filtered. Blocked mail stays in the mailbox with the reason."

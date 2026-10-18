@@ -71,86 +71,90 @@ export function RequestFields({
   const emails = Array.isArray(values.emailsToNotify) ? values.emailsToNotify.join(", ") : v("emailsToNotify");
 
   return (
-    <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <span className="block text-sm font-medium text-slate-700">Requester *</span>
-          <UserPicker name="requesterId" initial={requester} label="Requester" />
-          <FieldError name="requesterId" />
+    <div className="space-y-6">
+      {/* Laid out as the reference's form: two columns of fields under section headings. */}
+      <section>
+        <h2 className="mb-3 border-b border-sd-border pb-1 text-[13px] font-semibold text-sd-title">Request details</h2>
+        <div className="grid gap-x-8 gap-y-3 lg:grid-cols-2">
+          {select("requestTypeId", "Request type", options.requestType)}
+          {select("statusId", "Status", options.status)}
+          {select("modeId", "Mode", options.mode)}
+          {select("levelId", "Level", options.level)}
+          {select("impactId", "Impact", options.impact)}
+          {select("urgencyId", "Urgency", options.urgency)}
+          {select("priorityId", "Priority", options.priority)}
+          {wrap(
+            "impactDetails",
+            <Field label={label("impactDetails", "Impact details")} name="impactDetails">
+              <Input name="impactDetails" defaultValue={v("impactDetails")} />
+              <FieldError name="impactDetails" />
+            </Field>,
+          )}
         </div>
-        {select("requestTypeId", "Request type", options.requestType)}
-      </div>
+      </section>
 
-      <Field label="Subject *" name="subject">
-        <Input name="subject" defaultValue={v("subject")} maxLength={250} required />
-        <FieldError name="subject" />
-      </Field>
-      {wrap(
-        "description",
-        <Field label={label("description", "Description")} name="description">
-          <Textarea name="description" rows={6} defaultValue={v("description")} />
-          <FieldError name="description" />
-        </Field>,
-      )}
+      <section>
+        <h2 className="mb-3 border-b border-sd-border pb-1 text-[13px] font-semibold text-sd-title">Requester details</h2>
+        <div className="grid gap-x-8 gap-y-3 lg:grid-cols-2">
+          <div className="field">
+            <span className="field-label block text-[13px] font-medium text-sd-muted">Requester *</span>
+            <div className="field-control min-w-0">
+              <UserPicker name="requesterId" initial={requester} label="Requester" />
+              <FieldError name="requesterId" />
+            </div>
+          </div>
+          {select("siteId", "Site", options.site)}
+          {select("groupId", "Group", options.group, {
+            value: groupId,
+            defaultValue: undefined,
+            onChange: (e) => setGroupId(e.target.value),
+          })}
+          {select("technicianId", "Technician", technicians, undefined, groupId)}
+          {select("categoryId", "Category", options.category, {
+            value: categoryId,
+            defaultValue: undefined,
+            onChange: (e) => {
+              setCategoryId(e.target.value);
+              setSubCategoryId("");
+            },
+          })}
+          {select("subCategoryId", "Sub category", subs, {
+            value: subCategoryId,
+            defaultValue: undefined,
+            onChange: (e) => setSubCategoryId(e.target.value),
+            disabled: !categoryId,
+          })}
+          {select("itemId", "Item", items, { disabled: !subCategoryId }, subCategoryId)}
+          {wrap(
+            "emailsToNotify",
+            <Field label={label("emailsToNotify", "Emails to notify")} name="emailsToNotify" hint="Copied on replies. Separate addresses with commas.">
+              <Input name="emailsToNotify" defaultValue={emails} />
+              <FieldError name="emailsToNotify" />
+            </Field>,
+          )}
+        </div>
+      </section>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {select("statusId", "Status", options.status)}
-        {select("modeId", "Mode", options.mode)}
-        {select("levelId", "Level", options.level)}
-        {select("impactId", "Impact", options.impact)}
-        {select("urgencyId", "Urgency", options.urgency)}
-        {select("priorityId", "Priority", options.priority)}
-      </div>
-      {wrap(
-        "impactDetails",
-        <Field label={label("impactDetails", "Impact details")} name="impactDetails">
-          <Input name="impactDetails" defaultValue={v("impactDetails")} />
-          <FieldError name="impactDetails" />
-        </Field>,
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        {select("siteId", "Site", options.site)}
-        {select("groupId", "Group", options.group, {
-          value: groupId,
-          defaultValue: undefined,
-          onChange: (e) => setGroupId(e.target.value),
-        })}
-        {select("technicianId", "Technician", technicians, undefined, groupId)}
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        {select("categoryId", "Category", options.category, {
-          value: categoryId,
-          defaultValue: undefined,
-          onChange: (e) => {
-            setCategoryId(e.target.value);
-            setSubCategoryId("");
-          },
-        })}
-        {select("subCategoryId", "Sub category", subs, {
-          value: subCategoryId,
-          defaultValue: undefined,
-          onChange: (e) => setSubCategoryId(e.target.value),
-          disabled: !categoryId,
-        })}
-        {select("itemId", "Item", items, { disabled: !subCategoryId }, subCategoryId)}
-      </div>
-
-      {wrap(
-        "emailsToNotify",
-        <Field label={label("emailsToNotify", "Emails to notify")} name="emailsToNotify" hint="Copied on replies. Separate addresses with commas.">
-          <Input name="emailsToNotify" defaultValue={emails} />
-          <FieldError name="emailsToNotify" />
-        </Field>,
-      )}
-
-      {showAttachments ? (
-        <Field label="Attachments" name="files" hint="Up to 10 files, 10 MB each, 25 MB in total.">
-          <input id="files" name="files" type="file" multiple className="mt-1 block text-sm" />
-          <FieldError name="files" />
+      <section className="space-y-3">
+        <h2 className="border-b border-sd-border pb-1 text-[13px] font-semibold text-sd-title">Subject and description</h2>
+        <Field label="Subject *" name="subject">
+          <Input name="subject" defaultValue={v("subject")} maxLength={250} required />
+          <FieldError name="subject" />
         </Field>
-      ) : null}
+        {wrap(
+          "description",
+          <Field label={label("description", "Description")} name="description">
+            <Textarea name="description" rows={8} defaultValue={v("description")} />
+            <FieldError name="description" />
+          </Field>,
+        )}
+        {showAttachments ? (
+          <Field label="Attachments" name="files" hint="Up to 10 files, 10 MB each, 25 MB in total.">
+            <input id="files" name="files" type="file" multiple className="mt-1 block text-sm" />
+            <FieldError name="files" />
+          </Field>
+        ) : null}
+      </section>
     </div>
   );
 }

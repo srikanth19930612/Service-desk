@@ -14,10 +14,7 @@ export default async function AssetGroupsPage() {
   const groups = await groupsWithCounts(user);
   return (
     <div className="space-y-4">
-      <Link href="/assets" className="text-sm text-indigo-700 hover:underline">
-        ← Assets
-      </Link>
-      <PageHeader title="Asset groups" description="Named sets of assets. Static groups hold the assets you add from the asset list; dynamic groups hold every asset meeting their conditions." />
+      <PageHeader back={{ href: "/assets", label: "Assets" }} title="Asset groups" description="Named sets of assets. Static groups hold the assets you add from the asset list; dynamic groups hold every asset meeting their conditions." />
       <Table head={["Group", "Assets", "About"]} empty="No groups yet.">
         {groups.map((g) => (
           <tr key={g.id}>

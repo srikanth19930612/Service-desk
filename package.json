@@ -13,6 +13,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "db:seed": "prisma db seed",
+    "db:seed:sample": "tsx prisma/seed-sample.ts",
     "postinstall": "prisma generate",
     "worker": "tsx src/worker/index.ts",
     "mail:check": "tsx src/worker/mail-check.ts",

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Field, Input, PageHeader, Textarea } from "@/components/ui";
@@ -37,10 +36,7 @@ export default async function RoleEdit({ params }: PageProps<"/admin/roles/[id]"
 
   return (
     <div>
-      <Link href="/admin/roles" className="text-sm text-indigo-700 hover:underline">
-        ← Roles
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/admin/roles", label: "Roles" }}
         title={isNew ? "New role" : role!.name}
         description={readOnly ? "System role: shown read-only. Copy its settings into a new role to customise." : undefined}
         actions={

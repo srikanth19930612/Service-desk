@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
-import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
+import { FilterPanel, ListScreen, Paging, toolButton, ViewSelector } from "@/components/screens";
+import { Badge, ButtonLink, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { releaseWhereFor } from "@/lib/releases/scope";
@@ -46,31 +47,29 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   ]);
 
   return (
-    <div>
-      <PageHeader
-        title="Releases"
-        description="Changes built, tested and deployed together."
-        actions={can(user, "releases", "create") ? <ButtonLink href="/releases/new">New release</ButtonLink> : null}
-      />
-      <nav className="mb-4 flex flex-wrap gap-1 text-sm" aria-label="Release views">
-        {(Object.keys(VIEWS) as View[])
-          .filter((v) => v !== "trash" || deleteScope)
-          .map((v) => (
-            <Link
-              key={v}
-              href={`/releases?view=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
-              className={`rounded-md px-2.5 py-1 ${v === view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
-            >
-              {VIEWS[v]}
-            </Link>
-          ))}
-      </nav>
-      <form className="mb-4 flex gap-2">
-        <input type="hidden" name="view" value={view} />
-        <input name="q" defaultValue={q} placeholder="Search by title or number" aria-label="Search releases" className="w-80 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm">Search</button>
-      </form>
-      <Table head={["ID", "Title", "Stage / status", "Changes", "Scheduled", "Release manager"]} empty="No releases here.">
+    <ListScreen
+      selector={
+        <ViewSelector
+          title={VIEWS[view]}
+          count={`${total} release${total === 1 ? "" : "s"}`}
+          label="Release views"
+          current={view}
+          views={(Object.keys(VIEWS) as View[]).filter((v) => v !== "trash" || deleteScope).map((v) => ({ key: v, label: VIEWS[v], href: `/releases?view=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}` }))}
+        />
+      }
+      right={can(user, "releases", "create") ? <ButtonLink href="/releases/new">New release</ButtonLink> : null}
+      toolbar={
+        <FilterPanel active={Boolean(q)}>
+          <form className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="view" value={view} />
+            <input name="q" defaultValue={q} placeholder="Search by title or number" aria-label="Search releases" className="h-[30px] w-80 rounded border border-sd-input px-3 text-[13px]" />
+            <button className={toolButton}>Search</button>
+          </form>
+        </FilterPanel>
+      }
+      paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/releases?view=${view}${q ? `&q=${encodeURIComponent(q)}` : ""}&page=${n}`} />}
+    >
+      <Table flush head={["ID", "Title", "Stage / status", "Changes", "Scheduled", "Release manager"]} empty="No releases here.">
         {rows.map((r) => (
           <tr key={r.id}>
             <Td className="whitespace-nowrap text-slate-500">
@@ -92,13 +91,6 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
           </tr>
         ))}
       </Table>
-      {total > PAGE_SIZE ? (
-        <p className="mt-4 text-sm">
-          {page > 1 ? <Link href={`/releases?view=${view}&page=${page - 1}`} className="mr-3 text-indigo-700">← Previous</Link> : null}
-          Page {page} of {Math.ceil(total / PAGE_SIZE)}
-          {page * PAGE_SIZE < total ? <Link href={`/releases?view=${view}&page=${page + 1}`} className="ml-3 text-indigo-700">Next →</Link> : null}
-        </p>
-      ) : null}
-    </div>
+    </ListScreen>
   );
 }

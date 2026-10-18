@@ -30,10 +30,7 @@ export default async function SoftwarePage() {
 
   return (
     <div className="space-y-6">
-      <Link href="/assets" className="text-sm text-indigo-700 hover:underline">
-        ← Assets
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/assets", label: "Assets" }}
         title="Software and licences"
         description="Seats bought against seats given out and installations recorded. Expired licences do not count."
         actions={

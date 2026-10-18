@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ConfirmButton } from "@/components/action-form";
 import { ButtonLink, PageHeader } from "@/components/ui";
@@ -24,10 +23,7 @@ export default async function SavedReportPage({ params }: PageProps<"/reports/[i
 
   return (
     <div className="space-y-4">
-      <Link href="/reports" className="text-sm text-indigo-700 hover:underline">
-        ← Reports
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/reports", label: "Reports" }}
         title={report.name}
         description={[report.description, isOwner ? null : `Shared by ${report.owner.name}`].filter(Boolean).join(" · ") || undefined}
         actions={

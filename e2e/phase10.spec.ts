@@ -7,7 +7,7 @@ const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_AD
 async function newRequest(page: Page, subject: string) {
   await page.goto("/requests/new");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
-  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByLabel("Subject *").fill(subject);
   await page.getByRole("button", { name: "Create request" }).click();
   await expect(page.getByRole("heading", { level: 1, name: subject })).toBeVisible();

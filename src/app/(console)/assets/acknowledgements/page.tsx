@@ -28,10 +28,7 @@ export default async function AcknowledgementsPage({ searchParams }: PageProps<"
   const countOf = (s: Tab) => counts.find((c) => c.status === s)?._count._all ?? 0;
   return (
     <div className="space-y-4">
-      <Link href="/assets" className="text-sm text-indigo-700 hover:underline">
-        ← Assets
-      </Link>
-      <PageHeader title="Asset acknowledgements" description="When an asset is handed to someone, they are asked to confirm they received it." />
+      <PageHeader back={{ href: "/assets", label: "Assets" }} title="Asset acknowledgements" description="When an asset is handed to someone, they are asked to confirm they received it." />
       <nav className="flex gap-1 border-b border-slate-200 text-sm" aria-label="Acknowledgement status">
         {(Object.keys(TABS) as Tab[]).map((k) => (
           <Link

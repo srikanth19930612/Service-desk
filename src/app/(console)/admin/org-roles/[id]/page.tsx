@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
@@ -22,11 +21,8 @@ export default async function OrgRoleEdit({ params }: PageProps<"/admin/org-role
   const peopleOptions = people.map((p) => ({ value: p.id, label: `${p.name} (${p.email})` }));
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <Link href="/admin/org-roles" className="text-sm text-indigo-700 hover:underline">
-        ← Organization roles
-      </Link>
-      <PageHeader
+    <div className="space-y-6">
+      <PageHeader back={{ href: "/admin/org-roles", label: "Organization roles" }}
         title={isNew ? "New organization role" : role!.name}
         actions={!isNew ? <ConfirmButton action={deleteOrgRole.bind(null, id)} label="Delete" variant="danger" confirm="Delete this role? Templates that name it as an approver will skip it." /> : null}
       />

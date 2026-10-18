@@ -25,10 +25,7 @@ export default async function ConsumablesPage({ searchParams }: PageProps<"/asse
   const lowCount = all.filter(isLow).length;
   return (
     <div className="space-y-4">
-      <Link href="/assets" className="text-sm text-indigo-700 hover:underline">
-        ← Assets
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/assets", label: "Assets" }}
         title="Consumables"
         description="Stock kept by count: toner, cables, mice. Receive what arrives, issue what goes out, recount when needed."
         actions={can(user, "assets", "create") ? <ButtonLink href="/assets/consumables/new">New consumable</ButtonLink> : null}

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
@@ -24,10 +23,7 @@ export default async function CategoryEdit({ params }: PageProps<"/admin/categor
 
   return (
     <div>
-      <Link href="/admin/categories" className="text-sm text-indigo-700 hover:underline">
-        ← Categories
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/admin/categories", label: "Categories" }}
         title={isNew ? "New category" : category!.name}
         actions={
           !isNew ? <ConfirmButton action={deleteCategory.bind(null, id)} label="Delete" variant="danger" confirm="Delete this category and everything under it?" /> : null

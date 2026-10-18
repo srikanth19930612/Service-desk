@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -20,10 +19,7 @@ export default async function EditLicensePage({ params }: PageProps<"/assets/sof
   const { licenseKey, ...values } = license;
   return (
     <div>
-      <Link href={`/assets/software/licenses/${id}`} className="text-sm text-indigo-700 hover:underline">
-        ← {license.name}
-      </Link>
-      <PageHeader title={`Edit ${license.name}`} />
+      <PageHeader back={{ href: `/assets/software/licenses/${id}`, label: license.name }} title={`Edit ${license.name}`} />
       <LicenseForm
         action={saveLicenseAction.bind(null, id)}
         software={software.map((s) => ({ value: s.id, label: s.name }))}

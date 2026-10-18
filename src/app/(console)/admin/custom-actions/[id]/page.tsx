@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CriteriaEditor } from "@/components/criteria-editor";
@@ -44,10 +43,7 @@ export default async function CustomActionEdit({ params, searchParams }: PagePro
 
   return (
     <div>
-      <Link href={`/admin/custom-actions?kind=${kind}`} className="text-sm text-indigo-700 hover:underline">
-        ← Custom actions
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: `/admin/custom-actions?kind=${kind}`, label: "Custom actions" }}
         title={isNew ? `New ${ACTION_KINDS[kind].toLowerCase()}` : row!.name}
         description={`${ACTION_KINDS[kind]} action on requests.`}
         actions={

@@ -1,6 +1,5 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
@@ -31,10 +30,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
 
   return (
     <div>
-      <Link href={back} className="text-sm text-indigo-700 hover:underline">
-        ← {userType === "TECHNICIAN" ? "Technicians" : "Requesters"}
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: back, label: userType === "TECHNICIAN" ? "Technicians" : "Requesters" }}
         title={isNew ? `New ${userType === "TECHNICIAN" ? "technician" : "requester"}` : user!.name}
         description={user ? user.email : undefined}
         actions={

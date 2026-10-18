@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader } from "@/components/ui";
@@ -16,10 +15,7 @@ export default async function CabEdit({ params }: PageProps<"/admin/cabs/[id]">)
 
   return (
     <div>
-      <Link href="/admin/cabs" className="text-sm text-indigo-700 hover:underline">
-        ← Change advisory boards
-      </Link>
-      <PageHeader title={isNew ? "New CAB" : `Edit ${cab!.name}`} />
+      <PageHeader back={{ href: "/admin/cabs", label: "Change advisory boards" }} title={isNew ? "New CAB" : `Edit ${cab!.name}`} />
       <ActionForm action={saveCab.bind(null, isNew ? null : id)}>
         <Field label="Name" name="name">
           <Input name="name" defaultValue={cab?.name} />

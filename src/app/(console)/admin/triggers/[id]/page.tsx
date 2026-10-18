@@ -25,10 +25,7 @@ export default async function TriggerEdit({ params }: PageProps<"/admin/triggers
 
   return (
     <div>
-      <Link href="/admin/triggers" className="text-sm text-indigo-700 hover:underline">
-        ← Triggers
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/admin/triggers", label: "Triggers" }}
         title={isNew ? "New trigger" : trigger!.name}
         actions={!isNew ? <ConfirmButton action={deleteTrigger.bind(null, id)} label="Delete" variant="danger" confirm="Delete this trigger?" /> : null}
       />

@@ -46,6 +46,8 @@ export type ListParams = {
   serviceCategoryId: string;
   sort: SortKey;
   page: number;
+  /** Rows per page: 25, 50 or 100. */
+  size: number;
   /** List rows, or a board with a column per status. */
   layout: "list" | "board" | "templates";
 };
@@ -66,6 +68,7 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     serviceCategoryId: s("service"),
     sort,
     page: Math.max(1, Number(s("page")) || 1),
+    size: [25, 50, 100].includes(Number(s("size"))) ? Number(s("size")) : 25,
     layout: s("layout") === "board" ? "board" : s("layout") === "templates" ? "templates" : "list",
   };
 }

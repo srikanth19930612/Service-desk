@@ -22,7 +22,7 @@ test("console screens", async ({ page }) => {
   await shot(page, "home");
   await page.goto("/requests/new");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
-  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByLabel("Subject *").fill("E2E Visual check request");
   await shot(page, "request-new");
   await page.getByRole("button", { name: "Create request" }).click();

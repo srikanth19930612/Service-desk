@@ -50,9 +50,11 @@ export async function quickUpdate(id: string, _: FormState, formData: FormData):
   if (!request) return { error: "You cannot edit this request." };
   const raw = formToObject(formData);
   const patch: Record<string, string | null> = {};
-  for (const k of ["statusId", "priorityId", "groupId", "technicianId"]) {
+  for (const k of ["statusId", "priorityId", "groupId", "technicianId", "closureCodeId", "closureComments", "resolution"]) {
     if (k in raw) patch[k] = String(raw[k] ?? "") || null;
   }
+  // Close and Cancel from the action bar send only what they set.
+  for (const k of ["closureCodeId", "closureComments", "resolution"]) if (patch[k] === null) delete patch[k];
   if (patch.statusId === null) delete patch.statusId;
   const denied = await patchPermissionError(user, id, patch);
   if (denied) return { error: denied };

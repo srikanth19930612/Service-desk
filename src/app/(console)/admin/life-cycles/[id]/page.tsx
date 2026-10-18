@@ -30,11 +30,8 @@ export default async function LifeCycleEdit({ params }: PageProps<"/admin/life-c
   const moves = [...(cycle?.transitions ?? [])].sort((a, b) => a.fromStatus.sortOrder - b.fromStatus.sortOrder || a.toStatus.name.localeCompare(b.toStatus.name));
 
   return (
-    <div className="max-w-4xl space-y-6">
-      <Link href="/admin/life-cycles" className="text-sm text-indigo-700 hover:underline">
-        ← Request life cycles
-      </Link>
-      <PageHeader
+    <div className="space-y-6">
+      <PageHeader back={{ href: "/admin/life-cycles", label: "Request life cycles" }}
         title={isNew ? "New life cycle" : cycle!.name}
         actions={
           !isNew ? <ConfirmButton action={deleteLifeCycle.bind(null, id)} label="Delete" variant="danger" confirm="Delete this life cycle? Templates using it will allow any status change." /> : null

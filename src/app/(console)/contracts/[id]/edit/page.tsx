@@ -1,6 +1,5 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
@@ -23,10 +22,7 @@ export default async function EditContractPage({ params }: PageProps<"/contracts
   const opt = (r: { id: string; name: string }[]) => r.map((x) => ({ value: x.id, label: x.name }));
   return (
     <div>
-      <Link href={`/contracts/${id}`} className="text-sm text-indigo-700 hover:underline">
-        ← {contract.name}
-      </Link>
-      <PageHeader title={`Edit ${contract.name}`} />
+      <PageHeader back={{ href: `/contracts/${id}`, label: contract.name }} title={`Edit ${contract.name}`} />
       <ContractForm
         parents={(await db.contract.findMany({ where: { isDeleted: false }, orderBy: { name: "asc" }, select: { id: true, name: true } })).filter((x) => x.id !== contract.id).map((x) => ({ value: x.id, label: x.name }))}
         sites={(await db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name }))}

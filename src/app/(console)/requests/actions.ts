@@ -15,7 +15,9 @@ const BULK_FIELDS = ["priorityId", "categoryId", "siteId", "requestTypeId", "lev
 
 const BulkSchema = z.object({
   ids: z.array(z.string().min(1)).min(1, { error: "Select at least one request." }).max(200),
-  op: z.enum(["pickup", "assign_technician", "assign_group", "status", "trash", "restore", "edit_field", "close", "merge", "link"]),
+  op: z.enum(["pickup", "assign", "assign_technician", "assign_group", "status", "trash", "restore", "edit_field", "close", "merge", "link"]),
+  technicianId: z.string().optional(),
+  groupId: z.string().optional(),
   value: z.string().optional(),
   field: z.enum(BULK_FIELDS).optional(),
   closureCodeId: z.string().optional(),
@@ -35,9 +37,11 @@ export async function bulkAction(_: FormState, formData: FormData): Promise<Form
     field: formData.get("field") || undefined,
     closureCodeId: formData.get("closureCodeId") || undefined,
     comments: formData.get("comments") || undefined,
+    technicianId: formData.get("technicianId") || undefined,
+    groupId: formData.get("groupId") || undefined,
   });
   if (!parsed.success) return { error: z.flattenError(parsed.error).fieldErrors.ids?.[0] ?? "Choose an action." };
-  const { ids, op, value, field, closureCodeId, comments } = parsed.data;
+  const { ids, op, value, field, closureCodeId, comments, technicianId, groupId } = parsed.data;
   const actor: Actor = { id: user.id, name: user.name, type: "user" };
 
   const action = op === "trash" || op === "restore" ? "delete" : op === "status" || op === "edit_field" || op === "merge" || op === "link" ? "edit" : op === "close" ? "close" : "assign";
@@ -70,12 +74,15 @@ export async function bulkAction(_: FormState, formData: FormData): Promise<Form
   } else if (op === "restore") {
     await restoreRequests(allowed.map((r) => r.id), actor);
   } else {
-    if (op !== "pickup" && op !== "close" && !value) return { error: "Choose a value." };
+    if (op === "assign" && !technicianId && !groupId) return { error: "Choose a technician or a group." };
+    if (op !== "pickup" && op !== "close" && op !== "assign" && !value) return { error: "Choose a value." };
     if (op === "edit_field" && !field) return { error: "Choose a field." };
     const closed = op === "close" ? await db.status.findUnique({ where: { systemKey: "closed" }, select: { id: true } }) : null;
     const patch =
       op === "pickup"
         ? { technicianId: user.id }
+        : op === "assign"
+          ? { ...(technicianId ? { technicianId: technicianId === "none" ? null : technicianId } : {}), ...(groupId ? { groupId: groupId === "none" ? null : groupId } : {}) }
         : op === "assign_technician"
           ? { technicianId: value === "none" ? null : value }
           : op === "assign_group"

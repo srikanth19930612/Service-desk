@@ -1,7 +1,7 @@
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Card, Field, Input, Select } from "@/components/ui";
+import { Card, Field, Input } from "@/components/ui";
 import type { RequestOptions } from "@/lib/requests/options";
 import { isOverdueNow } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
@@ -19,6 +19,26 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
+/** One property row: the label on the left, the value in bold, as the reference lays them out. */
+function Prop({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[7.5rem_1fr] items-center gap-x-3 border-b border-sd-border py-2 text-[13px] last:border-0">
+      <span className="text-sd-muted">{label}</span>
+      <span className="min-w-0 font-semibold text-slate-800">{children}</span>
+    </div>
+  );
+}
+
+const inlineSelect = "block w-full rounded border border-transparent bg-transparent py-0.5 pl-1 pr-6 text-[13px] font-semibold text-slate-800 hover:border-sd-input focus:border-indigo-500 focus:outline-none";
+
+/** "2h 15m" since a due date passed. */
+function delay(due: Date, now: Date) {
+  const mins = Math.max(1, Math.round((now.getTime() - due.getTime()) / 60_000));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h ? `${h}h ${m}m` : `${m}m`;
+}
+
 const formatSize = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`);
 
 export function SidePanel({
@@ -27,8 +47,11 @@ export function SidePanel({
   canEdit,
   settings,
   previous,
+  summary,
 }: {
   previous: { id: string; number: number; kind: "INCIDENT" | "SERVICE_REQUEST"; subject: string; createdAt: Date; status: { name: string } }[];
+  /** "done/total" for tasks and checklists, and how many reminders. */
+  summary: { tasks: string; checklists: string; reminders: number };
   request: RequestDetail;
   options: RequestOptions;
   canEdit: boolean;
@@ -46,27 +69,83 @@ export function SidePanel({
 
   return (
     <aside className="space-y-4">
-      {canEdit ? (
-        <Card className="p-4">
-          <h2 className="mb-2 text-sm font-semibold">Properties</h2>
-          <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Update" className="space-y-3">
-            <Field label="Status" name="statusId">
-              <Select name="statusId" options={options.status} defaultValue={request.statusId} />
-              <FieldError name="statusId" />
-            </Field>
-            <Field label="Priority" name="priorityId">
-              <Select name="priorityId" options={options.priority} placeholder="— None —" defaultValue={request.priorityId ?? ""} />
-            </Field>
-            <Field label="Group" name="groupId">
-              <Select name="groupId" options={options.group} placeholder="— None —" defaultValue={request.groupId ?? ""} />
-            </Field>
-            <Field label="Technician" name="technicianId">
-              <Select name="technicianId" options={technicians} placeholder="— Unassigned —" defaultValue={request.technicianId ?? ""} />
-            </Field>
-            <FieldError name="resolution" />
-          </ActionForm>
-        </Card>
-      ) : null}
+      <Card className="overflow-hidden">
+        <h2 className="border-b border-sd-border px-4 py-2.5 text-[15px] font-semibold text-sd-title">Properties</h2>
+        <div className="px-4 py-1">
+          <Prop label="Request ID">{formatRef(request, settings)}</Prop>
+          {canEdit ? (
+            <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Update" className="space-y-0">
+              <Prop label="Status">
+                <select name="statusId" aria-label="Status" defaultValue={request.statusId} className={inlineSelect}>
+                  {options.status.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                <FieldError name="statusId" />
+              </Prop>
+              <Prop label="Priority">
+                <select name="priorityId" aria-label="Priority" defaultValue={request.priorityId ?? ""} className={inlineSelect}>
+                  <option value="">— None —</option>
+                  {options.priority.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </Prop>
+              <Prop label="Technician">
+                <select name="technicianId" aria-label="Technician" defaultValue={request.technicianId ?? ""} className={inlineSelect}>
+                  <option value="">— Unassigned —</option>
+                  {technicians.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </Prop>
+              <Prop label="Group">
+                <select name="groupId" aria-label="Group" defaultValue={request.groupId ?? ""} className={inlineSelect}>
+                  <option value="">— None —</option>
+                  {options.group.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </Prop>
+              <FieldError name="resolution" />
+            </ActionForm>
+          ) : (
+            <>
+              <Prop label="Status">{request.status.name}</Prop>
+              <Prop label="Priority">{request.priority?.name ?? "—"}</Prop>
+              <Prop label="Technician">{request.technician?.name ?? "Unassigned"}</Prop>
+              <Prop label="Group">{request.group?.name ?? "—"}</Prop>
+            </>
+          )}
+          <Prop label="Site">{request.site?.name ?? "—"}</Prop>
+          <Prop label="Category">{[request.category?.name, request.subCategory?.name, request.item?.name].filter(Boolean).join(" › ") || "—"}</Prop>
+          <Prop label="Template">{request.template?.name ?? "—"}</Prop>
+          <Prop label="Tasks">{summary.tasks}</Prop>
+          <Prop label="Checklists">{summary.checklists}</Prop>
+          <Prop label="Reminders">{summary.reminders}</Prop>
+          <Prop label="Approval status">{request.approvalStatus === "NOT_CONFIGURED" ? "Not configured" : request.approvalStatus.toLowerCase().replace(/^./, (c) => c.toUpperCase())}</Prop>
+          <Prop label="Attachments">{request.attachments.length}</Prop>
+          <Prop label="Due by">
+            {request.resolutionDueAt ? (
+              isOverdueNow(request, now) ? (
+                <span className="text-red-700">Delayed by {delay(request.resolutionDueAt, now)}</span>
+              ) : (
+                formatDateTime(request.resolutionDueAt, tz)
+              )
+            ) : (
+              "—"
+            )}
+          </Prop>
+        </div>
+      </Card>
 
       <Card className="p-4">
         <h2 className="mb-1 text-sm font-semibold">Service level</h2>
@@ -129,7 +208,8 @@ export function SidePanel({
       ) : null}
 
       <Card className="p-4">
-        <h2 className="mb-1 text-sm font-semibold">Linked requests</h2>
+        <h2 className="mb-1 text-[15px] font-semibold text-sd-title">Associations</h2>
+        <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Linked requests</h3>
         {links.length === 0 ? <p className="text-sm text-slate-500">None.</p> : null}
         <ul className="space-y-1 text-sm">
           {links.map((l) => (

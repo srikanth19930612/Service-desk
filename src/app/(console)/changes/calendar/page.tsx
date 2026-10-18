@@ -53,10 +53,7 @@ export default async function ChangeCalendarPage({ searchParams }: PageProps<"/c
 
   return (
     <div>
-      <Link href="/changes" className="text-sm text-indigo-700 hover:underline">
-        ← Changes
-      </Link>
-      <PageHeader title="Change calendar" description={`Scheduled changes and freeze / maintenance windows, shown in ${zone}.`} />
+      <PageHeader back={{ href: "/changes", label: "Changes" }} title="Change calendar" description={`Scheduled changes and freeze / maintenance windows, shown in ${zone}.`} />
       <nav className="mb-4 flex gap-1 text-sm" aria-label="Period">
         {Object.entries(SPANS).map(([d, label]) => (
           <Link key={d} href={`/changes/calendar?days=${d}`} className={`rounded-md px-2.5 py-1 ${Number(d) === span ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}>

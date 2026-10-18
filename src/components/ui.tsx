@@ -1,5 +1,6 @@
 // Shared presentational components (server-safe: no hooks). The look follows ServiceDesk
 // Plus Cloud: 13px type, 30px controls with 4px corners, grey table heads on a light canvas.
+import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -7,14 +8,25 @@ export function cx(...classes: (string | false | null | undefined)[]) {
   return classes.filter(Boolean).join(" ");
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+/**
+ * The reference's page header: a white bar across the top of the content with the title,
+ * a back control when the page belongs to a list, and the actions on the right. It pulls
+ * itself to the edges of the padded content area when it is the first thing on the page.
+ */
+export function PageHeader({ title, description, actions, back }: { title: string; description?: string; actions?: ReactNode; back?: { href: string; label: string } }) {
   return (
-    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+    <div className="-mx-4 mb-4 flex flex-wrap items-center gap-3 border-b border-sd-border bg-white px-4 py-2.5 first:-mt-4 md:-mx-6 md:px-6 md:first:-mt-6">
+      {back ? (
+        <Link href={back.href} className="-ml-2 inline-flex h-[30px] items-center gap-0.5 whitespace-nowrap rounded px-2 text-[13px] text-slate-600 hover:bg-slate-100">
+          <ChevronLeft className="h-4 w-4" aria-hidden />
+          {back.label}
+        </Link>
+      ) : null}
       <div className="min-w-0">
         <h1 className="text-lg font-semibold leading-7 text-sd-title">{title}</h1>
-        {description ? <p className="mt-0.5 text-[13px] text-sd-muted">{description}</p> : null}
+        {description ? <p className="text-[13px] text-sd-muted">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }
@@ -53,10 +65,11 @@ export function Badge({ color, children }: { color?: string | null; children: Re
   );
 }
 
-export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: string }) {
+export function Table({ head, children, empty, flush }: { head: ReactNode[]; children: ReactNode; empty?: string; /** No card around it: the rows fill a page panel. */ flush?: boolean }) {
   const rows = Array.isArray(children) ? children.filter(Boolean) : children ? [children] : [];
+  const Wrap = flush ? "div" : Card;
   return (
-    <Card className="overflow-x-auto">
+    <Wrap className={flush ? "overflow-x-auto" : "overflow-x-auto"}>
       <table className="min-w-full text-[13px]">
         <thead className="border-b border-sd-border bg-sd-canvas text-left text-xs font-semibold text-sd-muted">
           <tr>
@@ -79,7 +92,7 @@ export function Table({ head, children, empty }: { head: ReactNode[]; children: 
           )}
         </tbody>
       </table>
-    </Card>
+    </Wrap>
   );
 }
 

@@ -22,10 +22,7 @@ export default async function AssetAuditsPage() {
   ]);
   return (
     <div className="space-y-4">
-      <Link href="/assets" className="text-sm text-indigo-700 hover:underline">
-        ← Assets
-      </Link>
-      <PageHeader title="Physical audits" description="Check that assets are where they should be: start an audit for a site or group, scan or type each tag you find, then close it to record the rest as missing." />
+      <PageHeader back={{ href: "/assets", label: "Assets" }} title="Physical audits" description="Check that assets are where they should be: start an audit for a site or group, scan or type each tag you find, then close it to record the rest as missing." />
       <Table head={["Audit", "Of", "Assets", "Started", "Status"]} empty="No audits yet.">
         {audits.map((a) => (
           <tr key={a.id}>

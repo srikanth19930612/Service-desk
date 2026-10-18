@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -25,10 +24,7 @@ export default async function NewReportPage({ searchParams }: PageProps<"/report
 
   return (
     <div className="space-y-4">
-      <Link href="/reports" className="text-sm text-indigo-700 hover:underline">
-        ← Reports
-      </Link>
-      <PageHeader title="Build a report" description={dataset ? DATASETS[dataset.key].description : "Choose the data to report on."} />
+      <PageHeader back={{ href: "/reports", label: "Reports" }} title="Build a report" description={dataset ? DATASETS[dataset.key].description : "Choose the data to report on."} />
       <Builder datasets={datasets} dataset={dataset} config={config} />
       {config && outcome ? (
         <>

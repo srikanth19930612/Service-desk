@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card, PageHeader } from "@/components/ui";
 import { IMPORT_COLUMNS, MAX_IMPORT_ROWS } from "@/lib/assets/import";
@@ -9,11 +8,8 @@ export default async function ImportAssetsPage() {
   const user = await requireUser();
   if (!can(user, "assets", "create") || !can(user, "assets", "edit")) redirect("/forbidden");
   return (
-    <div className="max-w-4xl space-y-4">
-      <Link href="/assets" className="text-sm text-indigo-700 hover:underline">
-        ← Assets
-      </Link>
-      <PageHeader title="Import assets" description={`Add or update up to ${MAX_IMPORT_ROWS.toLocaleString()} assets from a CSV file. Nothing is written unless every row is valid.`} />
+    <div className="space-y-4">
+      <PageHeader back={{ href: "/assets", label: "Assets" }} title="Import assets" description={`Add or update up to ${MAX_IMPORT_ROWS.toLocaleString()} assets from a CSV file. Nothing is written unless every row is valid.`} />
       <Card className="space-y-2 p-4 text-sm text-slate-700">
         <p>
           The first line names the columns. <strong>Name</strong> and <strong>Product</strong> are required for new assets; the rest are optional:

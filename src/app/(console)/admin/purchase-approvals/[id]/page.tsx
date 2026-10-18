@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader } from "@/components/ui";
@@ -21,11 +20,8 @@ export default async function ApprovalLevelEdit({ params }: PageProps<"/admin/pu
   ]);
   if (!isNew && !row) notFound();
   return (
-    <div className="max-w-2xl">
-      <Link href="/admin/purchase-approvals" className="text-sm text-indigo-700 hover:underline">
-        ← Purchase approval levels
-      </Link>
-      <PageHeader
+    <div>
+      <PageHeader back={{ href: "/admin/purchase-approvals", label: "Purchase approval levels" }}
         title={isNew ? "New approval level" : row!.name}
         actions={!isNew ? <ConfirmButton action={deleteApprovalLevel.bind(null, id)} label="Delete" variant="danger" confirm="Delete this level? Orders already submitted keep their steps." /> : null}
       />

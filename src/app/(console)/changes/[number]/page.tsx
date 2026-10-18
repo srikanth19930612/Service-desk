@@ -1,3 +1,4 @@
+import { ChevronLeft, GitBranch } from "lucide-react";
 import { ProjectLinks } from "@/components/project-links";
 import { trackView } from "@/lib/recent";
 import { RecordFieldValues } from "@/components/record-field-inputs";
@@ -5,6 +6,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
+import { RecordScreen } from "@/components/screens";
 import { CiLinksPanel } from "@/components/ci-links";
 import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
@@ -156,28 +158,12 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
   const notes = (change.stageNotes as Record<string, string> | null) ?? {};
 
   return (
-    <div className="space-y-4">
-      <Link href="/changes" className="text-sm text-indigo-700 hover:underline">
-        ← Changes
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-            <span className="font-medium">{ref}</span>
-            {change.changeType ? <Badge color={change.changeType.color}>{change.changeType.name}</Badge> : null}
-            <Badge color={change.status.color}>{change.status.name}</Badge>
-            {change.risk ? <Badge color={change.risk.color}>{change.risk.name} risk</Badge> : null}
-            {cabBadge ? <Badge color={cabBadge.color}>{cabBadge.label}</Badge> : null}
-            {change.template?.preApproved && !change.workflow.stages.includes("cab") ? <Badge color="#16a34a">Standard change</Badge> : null}
-            {change.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
-          </div>
-          <h1 className="mt-1 text-xl font-semibold text-slate-900">{change.title}</h1>
-          <p className="text-sm text-slate-500">
-            {change.workflow.name} · requested by {change.requester?.name ?? "unknown"} on {formatDateTime(change.createdAt)}
-            {change.owner ? ` · owner ${change.owner.name}` : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+    <RecordScreen
+      actions={
+        <>
+          <ButtonLink href="/changes" variant="ghost" className="-ml-2 px-2">
+            <ChevronLeft className="h-4 w-4" aria-hidden /> Changes
+          </ButtonLink>
           {change.isDeleted ? (
             <ConfirmButton action={restoreChangeAction.bind(null, change.id)} label="Restore" />
           ) : (
@@ -190,8 +176,28 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
               {deleteScope ? <ConfirmButton action={trashChangeAction.bind(null, change.id)} label="Move to trash" variant="ghost" confirm="Move this change to the trash?" /> : null}
             </>
           )}
-        </div>
-      </div>
+        </>
+      }
+      icon={<GitBranch className="h-5 w-5" aria-hidden />}
+      reference={ref}
+      title={change.title}
+      badges={
+        <>
+            {change.changeType ? <Badge color={change.changeType.color}>{change.changeType.name}</Badge> : null}
+            <Badge color={change.status.color}>{change.status.name}</Badge>
+            {change.risk ? <Badge color={change.risk.color}>{change.risk.name} risk</Badge> : null}
+            {cabBadge ? <Badge color={cabBadge.color}>{cabBadge.label}</Badge> : null}
+            {change.template?.preApproved && !change.workflow.stages.includes("cab") ? <Badge color="#16a34a">Standard change</Badge> : null}
+            {change.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
+        </>
+      }
+      meta={
+        <>
+            {change.workflow.name} · requested by {change.requester?.name ?? "unknown"} on {formatDateTime(change.createdAt)}
+            {change.owner ? ` · owner ${change.owner.name}` : ""}
+        </>
+      }
+    >
 
       <ol className="flex flex-wrap gap-1 text-xs" aria-label="Stages">
         {stages.map((s, i) => (
@@ -398,7 +404,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
           </Card>
         </div>
       )}
-    </div>
+    </RecordScreen>
   );
 }
 

@@ -1,8 +1,10 @@
+import { BookOpen, ChevronLeft } from "lucide-react";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, ButtonLink, Card, Field, Select, Textarea } from "@/components/ui";
+import { RecordScreen } from "@/components/screens";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formatRef } from "@/lib/requests/ref";
@@ -67,27 +69,12 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
   const canEdit = canEditSolution(user.id, can(user, "solutions", "edit"), solution);
 
   return (
-    <div className="max-w-4xl space-y-5">
-      <Link href="/solutions" className="text-sm text-indigo-700 hover:underline">
-        ← Solutions
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-            <span>{solutionRef(solution.number)}</span>
-            <Badge color={badge.color}>{badge.label}</Badge>
-            <Badge>{solution.isPublic ? "Public" : "Internal"}</Badge>
-            {solution.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
-            {solution.expiresAt && solution.expiresAt <= now ? <Badge color="#94a3b8">Expired</Badge> : null}
-            {solution.reviewAt && solution.reviewAt <= now ? <Badge color="#d97706">Review due</Badge> : null}
-          </div>
-          <h1 className="mt-1 text-xl font-semibold">{solution.title}</h1>
-          <p className="text-sm text-slate-500">
-            {topic ? `${topic.path} · ` : ""}by {solution.author?.name ?? "unknown"} · updated {formatDateTime(solution.updatedAt)}
-            {solution.approvedBy ? ` · approved by ${solution.approvedBy.name}` : ""}
-          </p>
-        </div>
-        <div className="flex gap-2">
+    <RecordScreen
+      actions={
+        <>
+          <ButtonLink href="/solutions" variant="ghost" className="-ml-2 px-2">
+            <ChevronLeft className="h-4 w-4" aria-hidden /> Solutions
+          </ButtonLink>
           {canEdit ? (
             <ButtonLink href={`/solutions/${number}/edit`} variant="secondary">
               Edit
@@ -100,8 +87,27 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
               <ConfirmButton action={trash.bind(null, solution.id)} label="Move to trash" variant="ghost" confirm="Move this solution to the trash?" />
             )
           ) : null}
-        </div>
-      </div>
+        </>
+      }
+      icon={<BookOpen className="h-5 w-5" aria-hidden />}
+      reference={solutionRef(solution.number)}
+      title={solution.title}
+      badges={
+        <>
+            <Badge color={badge.color}>{badge.label}</Badge>
+            <Badge>{solution.isPublic ? "Public" : "Internal"}</Badge>
+            {solution.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
+            {solution.expiresAt && solution.expiresAt <= now ? <Badge color="#94a3b8">Expired</Badge> : null}
+            {solution.reviewAt && solution.reviewAt <= now ? <Badge color="#d97706">Review due</Badge> : null}
+        </>
+      }
+      meta={
+        <>
+            {topic ? `${topic.path} · ` : ""}by {solution.author?.name ?? "unknown"} · updated {formatDateTime(solution.updatedAt)}
+            {solution.approvedBy ? ` · approved by ${solution.approvedBy.name}` : ""}
+        </>
+      }
+    >
 
       {solution.status === "REJECTED" && solution.reviewComment ? (
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">Sent back: {solution.reviewComment}</p>
@@ -284,6 +290,6 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
           </ul>
         </Card>
       ) : null}
-    </div>
+    </RecordScreen>
   );
 }

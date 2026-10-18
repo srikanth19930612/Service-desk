@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Card, Checkbox, Field, Input, PageHeader, Textarea } from "@/components/ui";
@@ -18,10 +17,7 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
 
   return (
     <div>
-      <Link href={mod === "request" ? "/admin/notifications" : `/admin/notifications?module=${mod}`} className="text-sm text-indigo-700 hover:underline">
-        ← Notification rules
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: mod === "request" ? "/admin/notifications" : `/admin/notifications?module=${mod}`, label: "Notification rules" }}
         title={def.label}
         description={`Sent to: ${def.audience}`}
         actions={<ConfirmButton action={resetTemplate.bind(null, event)} label="Restore default text" confirm="Replace the text with the default?" />}

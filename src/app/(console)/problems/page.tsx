@@ -2,7 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 import { RecordBoard } from "@/components/record-board";
-import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
+import { List, SquareKanban } from "lucide-react";
+import { FilterPanel, ListScreen, Paging, toolButton, ViewSelector } from "@/components/screens";
+import { Badge, ButtonLink, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES } from "@/lib/problems/labels";
@@ -74,50 +76,53 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   };
 
   return (
-    <div>
-      <PageHeader
-        title="Problems"
-        description="Root causes behind incidents, with workarounds and known errors."
-        actions={can(user, "problems", "create") ? <ButtonLink href="/problems/new">New problem</ButtonLink> : null}
-      />
-      <nav className="mb-4 flex flex-wrap gap-1 text-sm" aria-label="Problem views">
-        {(Object.keys(VIEWS) as View[])
-          .filter((v) => v !== "trash" || canDelete)
-          .map((v) => (
-            <Link
-              key={v}
-              href={`/problems${qs({ view: v, page: 1 })}`}
-              className={`rounded-md px-2.5 py-1 ${v === view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
-            >
-              {VIEWS[v]}
-            </Link>
-          ))}
-      </nav>
-      <form className="mb-4 flex gap-2">
-        <input type="hidden" name="view" value={view} />
-        {board ? <input type="hidden" name="layout" value="board" /> : null}
-        <input name="q" defaultValue={q} placeholder="Search by title or number" aria-label="Search problems" className="w-80 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm">Search</button>
-      </form>
-      <p className="mb-2 text-sm text-slate-500">
-        {total} problem{total === 1 ? "" : "s"}
-      </p>
-      <nav aria-label="Layout" className="mb-3 inline-flex overflow-hidden rounded-md border border-slate-300 bg-white text-sm">
-        <Link href={`/problems${qs({ layout: "list", page: 1 })}`} aria-current={!board ? "page" : undefined} className={`px-3 py-1.5 ${!board ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}>
-          List
-        </Link>
-        <Link href={`/problems${qs({ layout: "board", page: 1 })}`} aria-current={board ? "page" : undefined} className={`border-l border-slate-300 px-3 py-1.5 ${board ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}>
-          Board
-        </Link>
-      </nav>
-      {board ? (
-        <RecordBoard
-          label="Problems by status"
-          columns={await problemColumns(where, settings.problemPrefix, () => `/problems${qs({ layout: "list", page: 1 })}`)}
-          move={can(user, "problems", "edit") ? { action: (id) => moveProblemAction.bind(null, id), options: PROBLEM_STATUSES.map((s) => ({ value: s, label: PROBLEM_STATUS_LABEL[s].label })) } : undefined}
+    <ListScreen
+      selector={
+        <ViewSelector
+          title={VIEWS[view]}
+          count={`${total} problem${total === 1 ? "" : "s"}`}
+          label="Problem views"
+          current={view}
+          views={(Object.keys(VIEWS) as View[]).filter((v) => v !== "trash" || canDelete).map((v) => ({ key: v, label: VIEWS[v], href: `/problems${qs({ view: v, page: 1 })}` }))}
         />
+      }
+      right={
+        <>
+        <nav aria-label="Layout" className="inline-flex h-[30px] overflow-hidden rounded border border-sd-input bg-white text-[13px]">
+          <Link href={`/problems${qs({ layout: "list", page: 1 })}`} aria-current={!board ? "page" : undefined} title="List view" className={`flex items-center gap-1 px-2.5 ${!board ? "bg-indigo-50 text-indigo-700" : "hover:bg-slate-50"}`}>
+            <List className="h-4 w-4" aria-hidden />
+            <span className="sr-only sm:not-sr-only">List</span>
+          </Link>
+          <Link href={`/problems${qs({ layout: "board", page: 1 })}`} aria-current={board ? "page" : undefined} title="Board view" className={`flex items-center gap-1 border-l border-sd-input px-2.5 ${board ? "bg-indigo-50 text-indigo-700" : "hover:bg-slate-50"}`}>
+            <SquareKanban className="h-4 w-4" aria-hidden />
+            <span className="sr-only sm:not-sr-only">Board</span>
+          </Link>
+        </nav>
+          {can(user, "problems", "create") ? <ButtonLink href="/problems/new">New problem</ButtonLink> : null}
+        </>
+      }
+      toolbar={
+        <FilterPanel active={Boolean(q)}>
+          <form className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="view" value={view} />
+            {board ? <input type="hidden" name="layout" value="board" /> : null}
+            <input name="q" defaultValue={q} placeholder="Search by title or number" aria-label="Search problems" className="h-[30px] w-80 rounded border border-sd-input px-3 text-[13px]" />
+            <button className={toolButton}>Search</button>
+          </form>
+        </FilterPanel>
+      }
+      paging={!board ? <Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/problems${qs({ page: n })}`} /> : null}
+    >
+      {board ? (
+        <div className="p-4 md:p-6">
+          <RecordBoard
+            label="Problems by status"
+            columns={await problemColumns(where, settings.problemPrefix, () => `/problems${qs({ layout: "list", page: 1 })}`)}
+            move={can(user, "problems", "edit") ? { action: (id) => moveProblemAction.bind(null, id), options: PROBLEM_STATUSES.map((s) => ({ value: s, label: PROBLEM_STATUS_LABEL[s].label })) } : undefined}
+          />
+        </div>
       ) : (
-      <Table head={["ID", "Title", "Status", "Priority", "Technician", "Requests", "Created"]} empty="No problems here.">
+      <Table flush head={["ID", "Title", "Status", "Priority", "Technician", "Requests", "Created"]} empty="No problems here.">
         {rows.map((p) => (
           <tr key={p.id}>
             <Td className="whitespace-nowrap text-slate-500">
@@ -141,16 +146,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
         ))}
       </Table>
       )}
-      {!board && total > PAGE_SIZE ? (
-        <div className="mt-4 flex items-center gap-3 text-sm">
-          {page > 1 ? <Link href={`/problems${qs({ page: page - 1 })}`} className="text-indigo-700">← Previous</Link> : null}
-          <span>
-            Page {page} of {Math.ceil(total / PAGE_SIZE)}
-          </span>
-          {page * PAGE_SIZE < total ? <Link href={`/problems${qs({ page: page + 1 })}`} className="text-indigo-700">Next →</Link> : null}
-        </div>
-      ) : null}
-    </div>
+    </ListScreen>
   );
 }
 

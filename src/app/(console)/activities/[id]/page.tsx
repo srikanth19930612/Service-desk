@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmButton } from "@/components/action-form";
 import { Badge, Card, PageHeader } from "@/components/ui";
@@ -32,10 +31,7 @@ export default async function ActivityPage({ params }: PageProps<"/activities/[i
   const open = a.status !== "COMPLETED" && a.status !== "CANCELED";
   return (
     <div className="space-y-4">
-      <Link href="/activities" className="text-sm text-indigo-700 hover:underline">
-        ← Activities
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/activities", label: "Activities" }}
         title={a.title}
         description={`Created by ${a.createdBy?.name ?? "someone"} on ${formatDateTime(a.createdAt)}`}
         actions={

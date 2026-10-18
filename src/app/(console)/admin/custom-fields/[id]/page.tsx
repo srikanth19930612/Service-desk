@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
@@ -19,11 +18,8 @@ export default async function CustomFieldEdit({ params }: PageProps<"/admin/cust
     .join("\n");
 
   return (
-    <div className="max-w-3xl">
-      <Link href="/admin/custom-fields" className="text-sm text-indigo-700 hover:underline">
-        ← Additional request fields
-      </Link>
-      <PageHeader
+    <div>
+      <PageHeader back={{ href: "/admin/custom-fields", label: "Additional request fields" }}
         title={isNew ? "New field" : row!.label}
         description={isNew ? undefined : "Fields are never deleted, so stored values stay readable. Make a field inactive to stop using it."}
       />

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -26,10 +25,7 @@ export default async function EditChangePage({ params }: PageProps<"/changes/[nu
 
   return (
     <div>
-      <Link href={`/changes/${number}`} className="text-sm text-indigo-700 hover:underline">
-        ← {ref}
-      </Link>
-      <PageHeader title={`Edit ${ref}`} />
+      <PageHeader back={{ href: `/changes/${number}`, label: ref }} title={`Edit ${ref}`} />
       <ChangeForm
         additional={<RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={change.customFields} />}
         action={saveChange.bind(null, change.id, null, null)}

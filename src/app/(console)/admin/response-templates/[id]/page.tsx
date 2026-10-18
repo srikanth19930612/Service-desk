@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
@@ -19,10 +18,7 @@ export default async function ResponseTemplateEdit({ params }: PageProps<"/admin
 
   return (
     <div>
-      <Link href="/admin/response-templates" className="text-sm text-indigo-700 hover:underline">
-        ← Reply and resolution templates
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/admin/response-templates", label: "Reply and resolution templates" }}
         title={isNew ? "New template" : row!.name}
         actions={!isNew ? <ConfirmButton action={deleteResponseTemplate.bind(null, id)} label="Delete" variant="danger" confirm="Delete this template?" /> : null}
       />

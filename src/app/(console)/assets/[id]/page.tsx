@@ -1,9 +1,11 @@
+import { ChevronLeft, Laptop } from "lucide-react";
 import { moneyFormatter } from "@/lib/money";
 import { trackView } from "@/lib/recent";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, ButtonLink, Card, Field, Input, Table, Td } from "@/components/ui";
+import { RecordScreen } from "@/components/screens";
 import { UserPicker } from "@/components/user-picker";
 import { HistoryTab } from "@/components/work-tabs";
 import { assetWhereFor } from "@/lib/assets/scope";
@@ -93,27 +95,12 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
   const openLoan = await db.assetLoan.findFirst({ where: { assetId: id, returnedAt: null }, include: { user: { select: { name: true } } } });
 
   return (
-    <div className="space-y-4">
-      <Link href="/assets" className="text-sm text-indigo-700 hover:underline">
-        ← Assets
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-            <span className="font-medium">{asset.tag}</span>
-            <Badge color={asset.state.color}>{asset.state.name}</Badge>
-            <Badge>{asset.product.productType.name}</Badge>
-            {openLoan ? <Badge color={openLoan.dueAt < new Date() ? "#dc2626" : "#d97706"}>On loan until {day(openLoan.dueAt)}</Badge> : null}
-            {asset.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
-          </div>
-          <h1 className="mt-1 text-xl font-semibold text-slate-900">{asset.name}</h1>
-          <p className="text-sm text-slate-500">
-            {asset.product.name}
-            {asset.user ? ` · assigned to ${asset.user.name}` : " · not assigned"}
-            {ack ? ` · ${ack.status === "PENDING" ? "waiting for confirmation" : ack.status === "ACCEPTED" ? "receipt confirmed" : "user says not received"}` : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+    <RecordScreen
+      actions={
+        <>
+          <ButtonLink href="/assets" variant="ghost" className="-ml-2 px-2">
+            <ChevronLeft className="h-4 w-4" aria-hidden /> Assets
+          </ButtonLink>
           {asset.isDeleted ? (
             <ConfirmButton action={restoreAssetAction.bind(null, id)} label="Restore" />
           ) : (
@@ -130,8 +117,29 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
               {deleteScope ? <ConfirmButton action={trashAssetAction.bind(null, id)} label="Move to trash" variant="ghost" confirm="Move this asset to the trash?" /> : null}
             </>
           )}
-        </div>
-      </div>
+        </>
+      }
+      icon={<Laptop className="h-5 w-5" aria-hidden />}
+      reference={asset.tag}
+      title={asset.name}
+      badges={
+        <>
+            <Badge color={asset.state.color}>{asset.state.name}</Badge>
+            <Badge>{asset.product.productType.name}</Badge>
+            {openLoan ? <Badge color={openLoan.dueAt < new Date() ? "#dc2626" : "#d97706"}>On loan until {day(openLoan.dueAt)}</Badge> : null}
+            {asset.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
+        </>
+      }
+      meta={
+        <>
+            {asset.product.name}
+            {asset.user ? ` · assigned to ${asset.user.name}` : " · not assigned"}
+            {ack ? ` · ${ack.status === "PENDING" ? "waiting for confirmation" : ack.status === "ACCEPTED" ? "receipt confirmed" : "user says not received"}` : ""}
+        </>
+      }
+      tabs={TABS.map(([key, label]) => ({ key, label, href: `/assets/${id}?tab=${key}` }))}
+      current={tab}
+    >
       {ack?.status === "REJECTED" ? (
         <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
           {ack.user.name} says they did not receive it{ack.comment ? `: ${ack.comment}` : "."}
@@ -139,17 +147,6 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
       ) : null}
 
       <RecordFieldValues module="ASSET" values={asset.customFields} />
-      <nav className="flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="Asset sections">
-        {TABS.map(([key, label]) => (
-          <Link
-            key={key}
-            href={`/assets/${id}?tab=${key}`}
-            className={`-mb-px border-b-2 px-3 py-2 ${tab === key ? "border-indigo-600 font-medium text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
 
       {tab === "components" ? (
         <ComponentsTab assetId={id} scopeUser={user} />
@@ -217,7 +214,7 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
           </Card>
         </div>
       )}
-    </div>
+    </RecordScreen>
   );
 }
 

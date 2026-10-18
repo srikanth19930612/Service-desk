@@ -1,6 +1,5 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { StartFromTemplate } from "@/components/start-from-template";
 import { PageHeader } from "@/components/ui";
@@ -23,10 +22,7 @@ export default async function NewPurchasePage({ searchParams }: PageProps<"/purc
   const lines = template ? purchaseTemplateLines(template.lines) : [];
   return (
     <div>
-      <Link href="/purchases" className="text-sm text-indigo-700 hover:underline">
-        ← Purchase orders
-      </Link>
-      <PageHeader title="New purchase order" description="Saved as a draft; send it for approval from the order page." />
+      <PageHeader back={{ href: "/purchases", label: "Purchase orders" }} title="New purchase order" description="Saved as a draft; send it for approval from the order page." />
       <StartFromTemplate templates={templates} current={template} note={template ? `${lines.length} line(s) filled in; change them as needed.` : undefined} className="mb-4 max-w-5xl p-4" />
       <PurchaseForm
         key={template?.id ?? "blank"}

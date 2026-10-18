@@ -50,10 +50,7 @@ export default async function MaintenanceCalendar({ searchParams }: PageProps<"/
 
   return (
     <div className="space-y-4">
-      <Link href="/maintenance" className="text-sm text-indigo-700 hover:underline">
-        ← Preventive maintenance
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/maintenance", label: "Preventive maintenance" }}
         title={`Maintenance calendar · ${month.toFormat("LLLL yyyy")}`}
         description={`When active schedules raise their requests and changes. Times in ${zone}.`}
         actions={

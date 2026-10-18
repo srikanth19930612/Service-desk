@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Button, Card, PageHeader, Select } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -29,10 +28,7 @@ export default async function NewReleasePage({ searchParams }: PageProps<"/relea
   const taskCount = template ? releaseTemplateTasks(template.tasks).length : 0;
   return (
     <div>
-      <Link href="/releases" className="text-sm text-indigo-700 hover:underline">
-        ← Releases
-      </Link>
-      <PageHeader title="New release" description={source ? `Starting from change #${source.number}; it will be linked to this release.` : undefined} />
+      <PageHeader back={{ href: "/releases", label: "Releases" }} title="New release" description={source ? `Starting from change #${source.number}; it will be linked to this release.` : undefined} />
       {templates.length && !source ? (
         <Card className="mb-4 max-w-5xl p-4">
           <form method="get" className="flex flex-wrap items-end gap-3">

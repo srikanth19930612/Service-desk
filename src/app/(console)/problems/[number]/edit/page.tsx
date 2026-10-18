@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -23,10 +22,7 @@ export default async function EditProblemPage({ params }: PageProps<"/problems/[
 
   return (
     <div>
-      <Link href={`/problems/${number}`} className="text-sm text-indigo-700 hover:underline">
-        ← {ref}
-      </Link>
-      <PageHeader title={`Edit ${ref}`} />
+      <PageHeader back={{ href: `/problems/${number}`, label: ref }} title={`Edit ${ref}`} />
       <ProblemForm
         additional={<RecordFieldInputs defs={await recordFieldDefs("PROBLEM")} values={problem.customFields} />}
         action={saveProblem.bind(null, problem.id, null)}

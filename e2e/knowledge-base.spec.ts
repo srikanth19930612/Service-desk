@@ -89,7 +89,7 @@ test("internal solutions are linked to a request, never copied into the resoluti
 
   await page.goto("/requests/new");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
-  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByLabel("Subject *").fill("E2E badge printer broken");
   await page.getByRole("button", { name: "Create request" }).click();
   await page.getByRole("link", { name: "Details" }).click();
@@ -109,7 +109,7 @@ test("search finds published solutions and a technician applies one to a request
 
   await page.goto("/requests/new");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
-  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByLabel("Subject *").fill("E2E printer paper jam again");
   await page.getByRole("button", { name: "Create request" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E printer paper jam again" })).toBeVisible();
@@ -215,7 +215,13 @@ test("an edit to a published solution waits for approval while the published tex
   const editor2 = await ctx2.newPage();
   await signIn(editor2, E2E_EDITOR_EMAIL, process.env.E2E_EDITOR_PASSWORD!);
   await editor2.goto(`${url}/edit`);
-  await editor2.getByLabel("Solution", { exact: true }).fill("Hold the hook switch for five seconds.");
+  // Filled once the page's scripts have settled: an early fill can be undone by hydration in dev.
+  await editor2.waitForLoadState("networkidle");
+  const content = editor2.getByLabel("Solution", { exact: true });
+  await expect(async () => {
+    await content.fill("Hold the hook switch for five seconds.");
+    await expect(content).toHaveValue("Hold the hook switch for five seconds.", { timeout: 1000 });
+  }).toPass();
   await editor2.getByRole("button", { name: "Propose changes for approval" }).click();
   await expect(editor2.getByRole("heading", { name: "Proposed changes waiting for approval" })).toBeVisible();
 

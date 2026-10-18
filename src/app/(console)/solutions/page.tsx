@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Badge, ButtonLink, PageHeader } from "@/components/ui";
+import { FilterPanel, ListScreen, Paging, ViewSelector, toolButton } from "@/components/screens";
+import { Badge, ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { searchSolutions, solutionRef, type SearchOptions } from "@/lib/solutions/service";
 import { STATUS_BADGE } from "@/lib/solutions/labels";
@@ -57,51 +58,50 @@ export default async function SolutionsPage({ searchParams }: PageProps<"/soluti
   };
 
   return (
-    <div>
-      <PageHeader
-        title="Solutions"
-        description="Knowledge base articles for technicians and requesters."
-        actions={
-          <>
-            {can(user, "solutions", "edit") ? (
-              <ButtonLink href="/solutions/topics" variant="secondary">
-                Topics
-              </ButtonLink>
-            ) : null}
-            {can(user, "solutions", "create") ? <ButtonLink href="/solutions/new">New solution</ButtonLink> : null}
-          </>
-        }
-      />
-      <nav className="mb-4 flex flex-wrap gap-1 text-sm" aria-label="Solution views">
-        {(Object.keys(VIEWS) as View[]).map((v) => (
-          <Link
-            key={v}
-            href={`/solutions?view=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
-            className={`rounded-md px-2.5 py-1 ${v === view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
-          >
-            {VIEWS[v]}
-          </Link>
-        ))}
-      </nav>
-      <form className="mb-4 flex flex-wrap gap-2">
-        <input type="hidden" name="view" value={view} />
-        <input name="q" defaultValue={q} placeholder="Search solutions" aria-label="Search solutions" className="w-80 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
-        <select name="topic" defaultValue={topic} aria-label="Topic" className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm">
-          <option value="">All topics</option>
-          {tree.map((t) => (
-            <option key={t.id} value={t.id}>
-              {"  ".repeat(t.depth)}
-              {t.name}
-            </option>
-          ))}
-        </select>
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm">Search</button>
-      </form>
-      <p className="mb-2 text-sm text-slate-500">{total} solution{total === 1 ? "" : "s"}</p>
+    <ListScreen
+      selector={
+        <ViewSelector
+          title={VIEWS[view]}
+          count={`${total} solution${total === 1 ? "" : "s"}`}
+          label="Solution views"
+          current={view}
+          views={(Object.keys(VIEWS) as View[]).map((v) => ({ key: v, label: VIEWS[v], href: `/solutions?view=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}` }))}
+        />
+      }
+      right={
+        <>
+          {can(user, "solutions", "edit") ? (
+            <ButtonLink href="/solutions/topics" variant="secondary">
+              Topics
+            </ButtonLink>
+          ) : null}
+          {can(user, "solutions", "create") ? <ButtonLink href="/solutions/new">New solution</ButtonLink> : null}
+        </>
+      }
+      toolbar={
+        <FilterPanel active={Boolean(q || topic)}>
+          <form className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="view" value={view} />
+            <input name="q" defaultValue={q} placeholder="Search solutions" aria-label="Search solutions" className="h-[30px] w-80 rounded border border-sd-input px-3 text-[13px]" />
+            <select name="topic" defaultValue={topic} aria-label="Topic" className="h-[30px] rounded border border-sd-input bg-white px-2 text-[13px]">
+              <option value="">All topics</option>
+              {tree.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {"  ".repeat(t.depth)}
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <button className={toolButton}>Search</button>
+          </form>
+        </FilterPanel>
+      }
+      paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/solutions${qs({ page: n })}`} />}
+    >
       {hits.length === 0 ? (
-        <p className="text-sm text-slate-500">No solutions found.</p>
+        <p className="px-4 py-8 text-center text-[13px] text-sd-muted">No solutions found.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+        <ul className="divide-y divide-sd-border">
           {hits.map((h) => (
             <li key={h.id} className="px-4 py-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -121,15 +121,6 @@ export default async function SolutionsPage({ searchParams }: PageProps<"/soluti
           ))}
         </ul>
       )}
-      {total > PAGE_SIZE ? (
-        <div className="mt-4 flex items-center gap-3 text-sm">
-          {page > 1 ? <Link href={`/solutions${qs({ page: page - 1 })}`} className="text-indigo-700">← Previous</Link> : null}
-          <span>
-            Page {page} of {Math.ceil(total / PAGE_SIZE)}
-          </span>
-          {page * PAGE_SIZE < total ? <Link href={`/solutions${qs({ page: page + 1 })}`} className="text-indigo-700">Next →</Link> : null}
-        </div>
-      ) : null}
-    </div>
+    </ListScreen>
   );
 }

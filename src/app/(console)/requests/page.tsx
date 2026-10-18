@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { ChevronDown } from "lucide-react";
+import { Columns3, Download, LayoutGrid, List, SquareKanban } from "lucide-react";
+import { FilterPanel, ListScreen, toolButton, ViewSelector } from "@/components/screens";
 import { ButtonLink, Input } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -17,7 +18,6 @@ import { RequestTemplateView } from "./request-template-view";
 import { RequestTable, type RequestRow } from "./request-table";
 import { deleteViewAction, saveViewAction } from "./view-actions";
 
-const PAGE_SIZE = 25;
 
 export default async function RequestsPage({ searchParams }: PageProps<"/requests">) {
   const user = await requireUser();
@@ -43,8 +43,8 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       where,
       include: { ...LIST_INCLUDE, site: { select: { name: true, timeZone: true } }, category: { select: { name: true } } },
       orderBy: [SORTS[p.sort].orderBy, { number: "desc" }],
-      skip: (p.page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: (p.page - 1) * p.size,
+      take: p.size,
     }),
   ]);
   const now = new Date();
@@ -72,9 +72,10 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     [...new URLSearchParams(query.replace(/^\?/, "")).entries()]
       .filter(([k]) => !skip.includes(k))
       .map(([k, v], i) => <input key={`${k}-${i}`} type="hidden" name={k} value={v} />);
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(total / p.size));
+  const control = "h-[30px] rounded border border-sd-input bg-white px-2 text-[13px]";
   const filterSelect = (name: string, value: string, label: string, opts: { value: string; label: string }[], extra?: { value: string; label: string }) => (
-    <select name={name} defaultValue={value} aria-label={label} className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm">
+    <select name={name} defaultValue={value} aria-label={label} className={control}>
       <option value="">{label}: any</option>
       {extra ? <option value={extra.value}>{extra.label}</option> : null}
       {opts.map((o) => (
@@ -85,138 +86,146 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     </select>
   );
 
-  return (
-    <div>
-      {/* The view selector: the current view as the page title, the others in a drop-down, as in the reference. */}
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <details className="relative">
-          <summary className="flex cursor-pointer list-none items-center gap-1 rounded px-1 hover:bg-slate-100">
-            <h1 className="text-lg font-semibold leading-7 text-sd-title">{VIEWS[p.view]}</h1>
-            <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden />
-            <span className="ml-2 text-[13px] font-normal text-sd-muted">{`${total} request${total === 1 ? "" : "s"}`}</span>
-          </summary>
-          <nav className="absolute left-0 z-40 mt-1 w-[min(20rem,calc(100vw-2rem))] rounded-md border border-sd-border bg-white p-2 shadow-lg" aria-label="Request views">
-            <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Views</div>
-            {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => (
-              <Link
-                key={v}
-                href={`/requests${qs({ view: v, page: 1 })}`}
-                className={`block rounded px-2 py-1 text-[13px] ${v === p.view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-700 hover:bg-slate-50"}`}
-              >
-                {VIEWS[v]}
-              </Link>
+  // The Filter button's panel: search, the field filters and the sort. Open when one is applied.
+  const filters = (
+    <>
+      <FilterPanel active={Boolean(p.q || p.statusId || p.priorityId || p.groupId || p.technicianId || p.serviceCategoryId || p.kind)}>
+        <form className="flex flex-wrap items-center gap-2">
+          {p.view !== "open" ? <input type="hidden" name="view" value={p.view} /> : null}
+          {board || byTemplate ? <input type="hidden" name="layout" value={p.layout} /> : null}
+          {p.templateId ? <input type="hidden" name="template" value={p.templateId} /> : null}
+          {hiddenFor(currentQuery).filter((el) => el.props.name === "col")}
+          <input name="q" defaultValue={p.q} placeholder="Search subject, requester or number" aria-label="Search requests" className={`${control} w-72 px-3`} />
+          {filterSelect("status", p.statusId, "Status", options.status)}
+          {filterSelect("priority", p.priorityId, "Priority", options.priority)}
+          {filterSelect("group", p.groupId, "Group", options.group, { value: "none", label: "No group" })}
+          {filterSelect("technician", p.technicianId, "Technician", options.technician, { value: "none", label: "Unassigned" })}
+          {filterSelect("service", p.serviceCategoryId, "Service category", serviceCategories)}
+          {filterSelect("kind", p.kind, "Kind", [
+            { value: "INCIDENT", label: "Incidents" },
+            { value: "SERVICE_REQUEST", label: "Service requests" },
+          ])}
+          <select name="sort" defaultValue={p.sort} aria-label="Sort" className={control}>
+            {(Object.keys(SORTS) as (keyof typeof SORTS)[]).map((s) => (
+              <option key={s} value={s}>
+                {SORTS[s].label}
+              </option>
             ))}
-          </nav>
-        </details>
-        <div className="flex flex-wrap items-center gap-2">
-          <ButtonLink href={`/requests/export${qs({ page: 1 })}`} variant="secondary" prefetch={false}>
-            Export CSV
-          </ButtonLink>
-          {can(user, "requests", "create") ? <ButtonLink href="/requests/new">New request</ButtonLink> : null}
-        </div>
-      </div>
-      {views.length ? (
-        <nav className="mb-3 flex flex-wrap items-center gap-2 text-[13px]" aria-label="My views">
-          <span className="text-sd-muted">My views:</span>
-          {views.map((v) => (
-            <span key={v.id} className="inline-flex items-center gap-1 rounded border border-sd-input bg-white pl-2.5 pr-0.5">
-              <Link href={viewHref(v)} className="text-slate-700 hover:text-indigo-700">
-                {v.name}
-              </Link>
-              <ConfirmButton action={deleteViewAction.bind(null, v.id)} label="×" variant="ghost" confirm={`Remove the view "${v.name}"?`} ariaLabel={`Remove view ${v.name}`} />
-            </span>
-          ))}
-        </nav>
-      ) : null}
-      <form className="mb-4 flex flex-wrap gap-2">
-        {p.view !== "open" ? <input type="hidden" name="view" value={p.view} /> : null}
-        {board || byTemplate ? <input type="hidden" name="layout" value={p.layout} /> : null}
-        {p.templateId ? <input type="hidden" name="template" value={p.templateId} /> : null}
-        {hiddenFor(currentQuery).filter((el) => el.props.name === "col")}
-        <input name="q" defaultValue={p.q} placeholder="Search subject, requester or number" aria-label="Search requests" className="w-72 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
-        {filterSelect("status", p.statusId, "Status", options.status)}
-        {filterSelect("priority", p.priorityId, "Priority", options.priority)}
-        {filterSelect("group", p.groupId, "Group", options.group, { value: "none", label: "No group" })}
-        {filterSelect("technician", p.technicianId, "Technician", options.technician, { value: "none", label: "Unassigned" })}
-        {filterSelect("service", p.serviceCategoryId, "Service category", serviceCategories)}
-        {filterSelect("kind", p.kind, "Kind", [
-          { value: "INCIDENT", label: "Incidents" },
-          { value: "SERVICE_REQUEST", label: "Service requests" },
-        ])}
-        <select name="sort" defaultValue={p.sort} aria-label="Sort" className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm">
-          {(Object.keys(SORTS) as (keyof typeof SORTS)[]).map((s) => (
-            <option key={s} value={s}>
-              {SORTS[s].label}
-            </option>
-          ))}
-        </select>
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50">Apply</button>
-        <Link href={`/requests${p.view !== "open" ? `?view=${p.view}` : ""}`} className="px-2 py-1.5 text-sm text-slate-500 hover:underline">
-          Clear
-        </Link>
-      </form>
-      <div className="mb-3 flex flex-wrap gap-2 text-sm">
-        {p.templateId ? (
-          <Link href={`/requests${qs({ templateId: "", page: 1 })}`} className="rounded-full border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-indigo-800 hover:bg-indigo-100" aria-label="Clear the template filter">
-            Template: {p.templateId === "none" ? "No template" : (options.template.find((t) => t.value === p.templateId)?.label ?? "Removed template")} ×
+          </select>
+          <button className={toolButton}>Apply</button>
+          <Link href={`/requests${p.view !== "open" ? `?view=${p.view}` : ""}`} className="px-2 text-[13px] text-sd-muted hover:underline">
+            Clear
           </Link>
-        ) : null}
-        {p.view !== "trash" ? (
-          <nav aria-label="Layout" className="inline-flex overflow-hidden rounded-md border border-slate-300 bg-white">
-            <Link href={`/requests${qs({ layout: "list", page: 1 })}`} aria-current={p.layout === "list" ? "page" : undefined} className={`px-3 py-1.5 ${p.layout === "list" ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}>
-              List
-            </Link>
-            <Link href={`/requests${qs({ layout: "board", page: 1 })}`} aria-current={board ? "page" : undefined} className={`border-l border-slate-300 px-3 py-1.5 ${board ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}>
-              Board
-            </Link>
-            <Link href={`/requests${qs({ layout: "templates", page: 1 })}`} aria-current={byTemplate ? "page" : undefined} className={`border-l border-slate-300 px-3 py-1.5 ${byTemplate ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}>
-              By template
-            </Link>
-          </nav>
-        ) : null}
-        {board || byTemplate ? null : (
-        <details className="relative">
-          <summary className="cursor-pointer list-none rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50">Columns</summary>
-          <form className="absolute z-20 mt-1 w-56 space-y-1 rounded-md border border-slate-200 bg-white p-3 shadow-lg">
-            {hiddenFor(currentQuery, ["col"])}
-            {LIST_COLUMNS.map((c) => (
-              <label key={c.key} className="flex items-center gap-2">
-                <input type="checkbox" name="col" value={c.key} defaultChecked={cols.includes(c.key)} />
-                {c.label}
-              </label>
-            ))}
-            <button className="mt-2 rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-50">Show columns</button>
-          </form>
-        </details>
-        )}
-        <details className="relative">
-          <summary className="cursor-pointer list-none rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50">Save this view</summary>
-          <div className="absolute z-20 mt-1 w-[min(18rem,calc(100vw-2rem))] rounded-md border border-slate-200 bg-white p-3 shadow-lg">
-            <ActionForm action={saveViewAction} submitLabel="Save view" className="space-y-2">
-              <input type="hidden" name="query" value={currentQuery} />
-              <label className="block text-sm">
-                <span className="mb-1 block font-medium text-slate-700">View name</span>
-                <Input name="name" maxLength={60} aria-label="View name" />
-              </label>
-              <FieldError name="name" />
-              <p className="text-xs text-slate-500">Keeps the current view, filters, sort and columns. Saving with an existing name replaces it.</p>
-            </ActionForm>
-          </div>
-        </details>
-      </div>
+        </form>
+      </FilterPanel>
+      {p.templateId ? (
+        <Link href={`/requests${qs({ templateId: "", page: 1 })}`} className="inline-flex h-[30px] items-center rounded-full border border-indigo-300 bg-indigo-50 px-3 text-[12px] text-indigo-800 hover:bg-indigo-100" aria-label="Clear the template filter">
+          Template: {p.templateId === "none" ? "No template" : (options.template.find((t) => t.value === p.templateId)?.label ?? "Removed template")} ×
+        </Link>
+      ) : null}
+    </>
+  );
+
+  return (
+    <ListScreen
+      selector={
+        <>
+          <ViewSelector
+            title={VIEWS[p.view]}
+            count={`${total} request${total === 1 ? "" : "s"}`}
+            label="Request views"
+            current={p.view}
+            views={(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => ({ key: v, label: VIEWS[v], href: `/requests${qs({ view: v, page: 1 })}` }))}
+          />
+          {views.length ? (
+            <nav className="flex flex-wrap items-center gap-2 text-[13px]" aria-label="My views">
+              <span className="text-sd-muted">My views:</span>
+              {views.map((v) => (
+                <span key={v.id} className="inline-flex items-center gap-1 rounded border border-sd-input bg-white pl-2.5 pr-0.5">
+                  <Link href={viewHref(v)} className="text-slate-700 hover:text-indigo-700">
+                    {v.name}
+                  </Link>
+                  <ConfirmButton action={deleteViewAction.bind(null, v.id)} label="×" variant="ghost" confirm={`Remove the view "${v.name}"?`} ariaLabel={`Remove view ${v.name}`} />
+                </span>
+              ))}
+            </nav>
+          ) : null}
+        </>
+      }
+      right={
+        <>
+          {p.view !== "trash" ? (
+            <nav aria-label="Layout" className="inline-flex h-[30px] overflow-hidden rounded border border-sd-input bg-white">
+              <Link href={`/requests${qs({ layout: "list", page: 1 })}`} aria-current={p.layout === "list" ? "page" : undefined} title="List view" className={`flex items-center gap-1 px-2.5 ${p.layout === "list" ? "bg-indigo-50 text-indigo-700" : "hover:bg-slate-50"}`}>
+                <List className="h-4 w-4" aria-hidden />
+                <span className="sr-only">List</span>
+              </Link>
+              <Link href={`/requests${qs({ layout: "board", page: 1 })}`} aria-current={board ? "page" : undefined} title="Board view" className={`flex items-center gap-1 border-l border-sd-input px-2.5 ${board ? "bg-indigo-50 text-indigo-700" : "hover:bg-slate-50"}`}>
+                <SquareKanban className="h-4 w-4" aria-hidden />
+                <span className="sr-only">Board</span>
+              </Link>
+              <Link href={`/requests${qs({ layout: "templates", page: 1 })}`} aria-current={byTemplate ? "page" : undefined} title="By template" className={`flex items-center gap-1 border-l border-sd-input px-2.5 ${byTemplate ? "bg-indigo-50 text-indigo-700" : "hover:bg-slate-50"}`}>
+                <LayoutGrid className="h-4 w-4" aria-hidden />
+                <span className="sr-only">By template</span>
+              </Link>
+            </nav>
+          ) : null}
+          {board || byTemplate ? null : (
+            <details className="relative">
+              <summary className={`${toolButton} cursor-pointer list-none`}>
+                <Columns3 className="h-4 w-4" aria-hidden />
+                Columns
+              </summary>
+              <form className="absolute right-0 z-20 mt-1 w-56 space-y-1 rounded-md border border-sd-border bg-white p-3 text-[13px] shadow-lg">
+                {hiddenFor(currentQuery, ["col"])}
+                {LIST_COLUMNS.map((c) => (
+                  <label key={c.key} className="flex items-center gap-2">
+                    <input type="checkbox" name="col" value={c.key} defaultChecked={cols.includes(c.key)} />
+                    {c.label}
+                  </label>
+                ))}
+                <button className={`${toolButton} mt-2`}>Show columns</button>
+              </form>
+            </details>
+          )}
+          <details className="relative">
+            <summary className={`${toolButton} cursor-pointer list-none`}>Save this view</summary>
+            <div className="absolute right-0 z-20 mt-1 w-[min(18rem,calc(100vw-2rem))] rounded-md border border-sd-border bg-white p-3 shadow-lg">
+              <ActionForm action={saveViewAction} submitLabel="Save view" className="space-y-2">
+                <input type="hidden" name="query" value={currentQuery} />
+                <label className="block text-sm">
+                  <span className="mb-1 block font-medium text-slate-700">View name</span>
+                  <Input name="name" maxLength={60} aria-label="View name" />
+                </label>
+                <FieldError name="name" />
+                <p className="text-xs text-slate-500">Keeps the current view, filters, sort and columns. Saving with an existing name replaces it.</p>
+              </ActionForm>
+            </div>
+          </details>
+          <ButtonLink href={`/requests/export${qs({ page: 1 })}`} variant="secondary" prefetch={false} className="h-[30px] px-2.5 text-[12px]">
+            <Download className="h-3.5 w-3.5" aria-hidden /> Export CSV
+          </ButtonLink>
+        </>
+      }
+      toolbar={board || byTemplate ? filters : undefined}
+    >
       {board ? (
-        <RequestBoard
-          where={where}
-          params={p}
-          statuses={options.status}
-          settings={settings}
-          canEdit={can(user, "requests", "edit")}
-          listHref={(statusId) => `/requests${qs({ layout: "list", statusId, page: 1 })}`}
-        />
+        <div className="p-4 md:p-6">
+          <RequestBoard
+            where={where}
+            params={p}
+            statuses={options.status}
+            settings={settings}
+            canEdit={can(user, "requests", "edit")}
+            listHref={(statusId) => `/requests${qs({ layout: "list", statusId, page: 1 })}`}
+          />
+        </div>
       ) : byTemplate ? (
-        <RequestTemplateView where={where} params={p} settings={settings} listHref={(templateId) => `/requests${qs({ layout: "list", templateId, page: 1 })}`} />
+        <div className="p-4 md:p-6">
+          <RequestTemplateView where={where} params={p} settings={settings} listHref={(templateId) => `/requests${qs({ layout: "list", templateId, page: 1 })}`} />
+        </div>
       ) : (
-        <RequestTable rows={rows} columns={shown.map((c) => ({ key: c.key, label: c.label }))} options={{
+        <RequestTable rows={rows} filters={filters} columns={shown.map((c) => ({ key: c.key, label: c.label }))} options={{
             status: options.status,
             group: options.group,
             technician: options.technician,
@@ -229,17 +238,19 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
             impact: options.impact,
             urgency: options.urgency,
             closureCode: options.closureCode,
-          }} trash={p.view === "trash"} />
+          }}
+          trash={p.view === "trash"}
+          canCreate={can(user, "requests", "create")}
+          paging={{
+            total,
+            page: p.page,
+            size: p.size,
+            prevHref: p.page > 1 ? `/requests${qs({ page: p.page - 1 })}` : null,
+            nextHref: p.page < pages ? `/requests${qs({ page: p.page + 1 })}` : null,
+            sizeHrefs: [25, 50, 100].map((size) => ({ size, href: `/requests${qs({ size, page: 1 })}` })),
+          }}
+        />
       )}
-      {!board && !byTemplate && pages > 1 ? (
-        <div className="mt-4 flex items-center gap-3 text-sm">
-          {p.page > 1 ? <Link href={`/requests${qs({ page: p.page - 1 })}`} className="text-indigo-700">← Previous</Link> : null}
-          <span>
-            Page {p.page} of {pages}
-          </span>
-          {p.page < pages ? <Link href={`/requests${qs({ page: p.page + 1 })}`} className="text-indigo-700">Next →</Link> : null}
-        </div>
-      ) : null}
-    </div>
+    </ListScreen>
   );
 }

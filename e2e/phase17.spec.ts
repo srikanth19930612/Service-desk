@@ -26,7 +26,7 @@ test("a life cycle limits a request's next statuses; time in status and follower
   await expect(page).toHaveURL(/template=/);
   await expect(page.getByRole("navigation", { name: "Templates" }).getByRole("link", { name: "E2E Cycled template" })).toHaveClass(/bg-indigo-50/);
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
-  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByLabel("Subject *").fill("E2E Cycled request");
   await page.getByRole("button", { name: "Create request" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E Cycled request" })).toBeVisible();

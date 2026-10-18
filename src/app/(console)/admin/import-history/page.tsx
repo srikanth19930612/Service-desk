@@ -11,7 +11,7 @@ export default async function ImportHistoryPage() {
   await requireAdmin("admin.data");
   const runs = await db.importRun.findMany({ orderBy: { createdAt: "desc" }, take: 200, include: { createdBy: { select: { name: true } } } });
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="space-y-4">
       <PageHeader
         title="Import history"
         description="Every CSV import: what was loaded, from which file, by whom and how many rows."

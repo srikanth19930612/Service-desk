@@ -831,6 +831,49 @@ accessible names are unchanged, so the browser tests still find everything.
 - `e2e/visual.spec.ts` takes desktop screenshots of the main screens when `VISUAL=<folder>`
   is set (with `E2E_DEV=1` against the dev server), for comparing against the reference.
 
+## Phase 31 — Sample data, production on this machine, and the reference's screens (in progress)
+- Sample data (`npm run db:seed:sample`): twelve people, twenty-four requests in every state
+  with replies, notes, worklogs and tasks, problems, changes, releases, projects with
+  milestones, assets, licences, CIs with relationships, purchase orders, contracts and
+  announcements, all created through the normal services and spread over two weeks. Setup
+  shows "Remove sample data" while it is loaded; the ids are kept in the `sampleData`
+  setting so removal is exact.
+- Production: the Docker stack runs on this machine as `servicedesk.localhost`, over HTTPS
+  with Caddy's local certificate and over plain HTTP for use without the certificate step
+  (`deploy/Caddyfile` serves both; remove the `http://` block on a public server). The
+  default theme is light.
+- The reference's screens, beyond the shell of Phase 30:
+  - Request list: a toolbar of actions on the selected rows (New request, Edit, Pick up,
+    Assign (technician and/or group), Status, Close with closure code, Merge, Link, Delete;
+    Restore in the trash), the page range with previous/next and rows per page (25, 50,
+    100) on the right, icon toggles for list / board / by template, and edit and reply icons
+    on every row.
+  - Request page: a white action bar (back, Edit, Close and Cancel with their own small
+    forms, Pick up, Assign, Print, Follow, Move to trash; More actions on the right), the
+    reference's title line (grey reference before the subject, status beside it, a
+    one-line summary under it) and a Properties panel of label/value rows with inline
+    status, priority, technician and group, plus request id, site, category, template,
+    tasks and checklists done/total, reminders, approval status, attachments and the due
+    date as "Delayed by …" once missed; the linked-requests block sits under
+    "Associations".
+  - Home: a row of sections (Dashboard, Scheduler, Tasks, Reminders, Team) under the top
+    bar, the title "Helpdesk Dashboard" with Customise and New, widgets as cards with a
+    header strip, and open requests by mode as a donut.
+  - New request: the fields in two columns under "Request details", "Requester details"
+    and "Subject and description".
+  - Screen archetypes (`src/components/screens.tsx`), so the whole console reads the same
+    way: every module list sits on `ListScreen` (the view name as the title with the other
+    views in a drop-down, layout toggles and New on the right, a toolbar with Filter, the
+    actions on selected rows and the page range), every module record on `RecordScreen`
+    (action bar with a back control, module icon, reference and title, badges, a meta line,
+    tabs, a properties column where the module has one), and the request forms on
+    `FormScreen` (header bar, sticky footer with the buttons). Every other page's
+    `PageHeader` is the same white header bar with the back control folded into it, so
+    setup and secondary pages match without their own rework. Filters live behind the
+    Filter button and open by themselves when one is applied.
+- Still to build in this phase: the record fields from the eighth review (schema and
+  migration applied; forms, services and tests pending).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

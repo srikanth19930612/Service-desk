@@ -25,7 +25,7 @@ test("a technician builds, saves and exports a report", async ({ page }) => {
   await asTech(page);
   await page.goto("/reports/new");
   await page.getByLabel("Data").selectOption("requests");
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByLabel("Report type").selectOption("summary");
   await page.getByLabel("Group by (summary, matrix rows)").selectOption("priority");
   await page.getByLabel("Period").selectOption("all");
@@ -61,6 +61,7 @@ test("a report owner schedules a weekly email", async ({ page }) => {
 });
 
 test("every library report runs for an admin", async ({ page }) => {
+  test.setTimeout(180_000); // twenty-odd report pages, each compiled on first visit in dev
   await asAdmin(page);
   await page.goto("/reports");
   const links = await page.locator('a[href^="/reports/lib/"]').evaluateAll((els) => els.map((e) => e.getAttribute("href")!));

@@ -33,10 +33,7 @@ export default async function AssetGroupPage({ params }: PageProps<"/assets/grou
   const canEdit = can(user, "assets", "edit");
   return (
     <div className="space-y-4">
-      <Link href="/assets/groups" className="text-sm text-indigo-700 hover:underline">
-        ← Asset groups
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/assets/groups", label: "Asset groups" }}
         title={group.name}
         description={group.description ?? undefined}
         actions={

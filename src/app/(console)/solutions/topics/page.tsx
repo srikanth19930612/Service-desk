@@ -17,11 +17,8 @@ export default async function TopicsPage() {
   const count = new Map(counts.map((c) => [c.topicId, c._count._all]));
 
   return (
-    <div className="max-w-3xl">
-      <Link href="/solutions" className="text-sm text-indigo-700 hover:underline">
-        ← Solutions
-      </Link>
-      <PageHeader title="Solution topics" description="Organise articles into a tree of topics." />
+    <div>
+      <PageHeader back={{ href: "/solutions", label: "Solutions" }} title="Solution topics" description="Organise articles into a tree of topics." />
       <Card className="divide-y divide-slate-100">
         {tree.length === 0 ? <p className="p-4 text-sm text-slate-500">No topics yet.</p> : null}
         {tree.map((t) => (

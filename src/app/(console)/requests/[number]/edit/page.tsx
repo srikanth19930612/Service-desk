@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ActionForm } from "@/components/action-form";
+import { ActionForm, FormMessages, SubmitButton } from "@/components/action-form";
 import { CustomFieldInputs } from "@/components/custom-field-inputs";
 import { FormRulesRunner } from "@/components/form-rules-runner";
-import { PageHeader } from "@/components/ui";
+import { FormFooter, FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formFieldsFor, parseValues, templateOverrides } from "@/lib/requests/custom-fields";
@@ -38,18 +38,22 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
   const config = parseFieldConfig(request.template?.fieldConfig);
   const formRules = await formRulesForPage(request.kind, request.templateId, config, customDefs);
   const values = Object.fromEntries(Object.entries(request).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : (v as string | string[] | null)]));
+  const back = `/requests/${number}`;
 
   return (
-    <div className="max-w-4xl">
-      <Link href={`/requests/${number}`} className="text-sm text-indigo-700 hover:underline">
-        ← {ref}
-      </Link>
-      <PageHeader title={`Edit ${ref}`} />
-      <ActionForm action={updateRequestAction.bind(null, request.id)} submitLabel="Save changes" className="sd-form space-y-6">
+    <FormScreen title={`Edit ${ref}`} subtitle={request.subject} right={<ButtonLink href={back} variant="secondary">Cancel</ButtonLink>}>
+      <ActionForm action={updateRequestAction.bind(null, request.id)} className="sd-form space-y-6" hideSubmit hideMessages>
         <RequestFields options={options} values={values} config={config} requester={request.requester} showAttachments={false} />
         <CustomFieldInputs fields={formFieldsFor(customDefs, "console", templateOverrides(config))} values={parseValues(request.customFields)} />
         <FormRulesRunner rules={formRules.rules} base={formRules.base} />
+        <FormMessages />
+        <FormFooter>
+          <SubmitButton label="Save changes" />
+          <ButtonLink href={back} variant="secondary">
+            Cancel
+          </ButtonLink>
+        </FormFooter>
       </ActionForm>
-    </div>
+    </FormScreen>
   );
 }

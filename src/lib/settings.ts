@@ -144,11 +144,16 @@ export const SETTINGS = {
   }),
   appearance: z.object({
     /** The organisation's look; people use it unless they choose their own. */
-    theme: z.enum(["system", "light", "dark"]).default("system"),
+    theme: z.enum(["system", "light", "dark"]).default("light"),
     accent: z.enum(["indigo", "blue", "teal", "violet", "rose"]).default("indigo"),
     fontSize: z.enum(["small", "normal", "large"]).default("normal"),
     /** When false, everyone sees the organisation's look and navigation. */
     allowPersonal: z.boolean().default(true),
+  }),
+  /** What `npm run db:seed:sample` created, so Setup can remove it again. */
+  sampleData: z.object({
+    loadedAt: z.string().nullable().default(null),
+    ids: z.record(z.string(), z.array(z.string())).default({}),
   }),
   navigation: z.object({
     order: z.array(z.string().max(40)).max(30).default([]),

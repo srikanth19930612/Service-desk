@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
@@ -25,11 +24,8 @@ export default async function RecordFieldEdit({ params, searchParams }: PageProp
     .join("\n");
 
   return (
-    <div className="max-w-3xl">
-      <Link href={`/admin/record-fields?module=${mod.module}`} className="text-sm text-indigo-700 hover:underline">
-        ← Additional fields: {mod.label}
-      </Link>
-      <PageHeader
+    <div>
+      <PageHeader back={{ href: `/admin/record-fields?module=${mod.module}`, label: `Additional fields: ${mod.label}` }}
         title={isNew ? `New ${mod.singular} field` : row!.label}
         description={isNew ? undefined : "Fields are never deleted, so stored values stay readable. Make a field inactive to stop using it."}
       />

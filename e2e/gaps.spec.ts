@@ -7,7 +7,7 @@ const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_AD
 async function newRequest(page: Page, subject: string) {
   await page.goto("/requests/new");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
-  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByLabel("Subject *").fill(subject);
   await page.getByRole("button", { name: "Create request" }).click();
   await expect(page.getByRole("heading", { level: 1, name: subject })).toBeVisible();
@@ -60,7 +60,7 @@ test("additional fields: admins define them, templates make them mandatory, requ
   await expect(page).toHaveURL(/template=/);
   await expect(page.getByLabel("E2E Asset tag *")).toBeVisible();
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
-  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByLabel("Subject *").fill("E2E laptop fan noise");
   await page.getByLabel("E2E Floor").fill("3");
   await page.getByRole("button", { name: "Create request" }).click();
@@ -131,7 +131,7 @@ test("form rules change the form while typing and are enforced on save", async (
   // The server checks the rule too.
   await page.getByLabel("Category", { exact: true }).selectOption({ label: "Hardware" });
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
-  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByLabel("Subject *").fill("E2E docking station dead");
   const asset = page.getByLabel("E2E Asset tag *");
   if (await asset.count()) await asset.fill("AST-1");

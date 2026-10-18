@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
+import { ListScreen, ViewSelector } from "@/components/screens";
+import { Badge, ButtonLink, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { CONTRACT_STATE_LABEL, contractState, contractWhereFor, type ContractState } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
@@ -30,20 +31,11 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
   const shown = rows.map((c) => ({ c, state: contractState(c, now) })).filter((x) => keep[view](x.state));
 
   return (
-    <div>
-      <PageHeader
-        title="Contracts"
-        description="Vendor contracts and when they end. Owners get a reminder before the end date."
-        actions={can(user, "contracts", "create") ? <ButtonLink href="/contracts/new">New contract</ButtonLink> : null}
-      />
-      <nav className="mb-4 flex gap-1 text-sm" aria-label="Contract views">
-        {(Object.keys(VIEWS) as View[]).map((v) => (
-          <Link key={v} href={`/contracts?view=${v}`} className={`rounded-md px-2.5 py-1 ${v === view ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}>
-            {VIEWS[v]}
-          </Link>
-        ))}
-      </nav>
-      <Table head={["Number", "Name", "Vendor", "Type", "Ends", "Status", "Owner"]} empty="No contracts here.">
+    <ListScreen
+      selector={<ViewSelector title={VIEWS[view]} count={`${shown.length} contract${shown.length === 1 ? "" : "s"}`} label="Contract views" current={view} views={(Object.keys(VIEWS) as View[]).map((v) => ({ key: v, label: VIEWS[v], href: `/contracts?view=${v}` }))} />}
+      right={can(user, "contracts", "create") ? <ButtonLink href="/contracts/new">New contract</ButtonLink> : null}
+    >
+      <Table flush head={["Number", "Name", "Vendor", "Type", "Ends", "Status", "Owner"]} empty="No contracts here.">
         {shown.map(({ c, state }) => (
           <tr key={c.id}>
             <Td className="whitespace-nowrap text-slate-500">
@@ -65,6 +57,6 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
           </tr>
         ))}
       </Table>
-    </div>
+    </ListScreen>
   );
 }

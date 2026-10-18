@@ -38,10 +38,7 @@ export default async function ReplenishmentPage() {
   );
   return (
     <div className="space-y-4">
-      <Link href="/assets/consumables" className="text-sm text-indigo-700 hover:underline">
-        ← Consumables
-      </Link>
-      <PageHeader title="Replenishment" description="Consumables at or below their reorder level. Start draft purchase orders for them, one per vendor." />
+      <PageHeader back={{ href: "/assets/consumables", label: "Consumables" }} title="Replenishment" description="Consumables at or below their reorder level. Start draft purchase orders for them, one per vendor." />
       {mayOrder && rows.length ? (
         <ActionForm action={restockAction} submitLabel="Start purchase orders" className="space-y-3">
           {table}

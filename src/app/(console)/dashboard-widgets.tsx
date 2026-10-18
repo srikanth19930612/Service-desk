@@ -67,12 +67,12 @@ export function Widget({ k, ctx }: { k: WidgetKey; ctx: WidgetCtx }) {
 
 function Frame({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <Card className="h-full p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="font-semibold">{title}</h2>
+    <Card className="flex h-full flex-col overflow-hidden rounded-[10px]">
+      <div className="flex min-h-12 items-center justify-between gap-2 border-b border-sd-border px-4">
+        <h2 className="text-[15px] font-semibold text-sd-title">{title}</h2>
         {action}
       </div>
-      {children}
+      <div className="flex-1 p-4">{children}</div>
     </Card>
   );
 }
@@ -160,6 +160,47 @@ async function ByTechnician({ ctx }: { ctx: WidgetCtx }) {
   );
 }
 
+/** A donut with a legend; each slice links to the matching list. Colours follow the dataviz palette. */
+function Donut({ rows, label, href }: { rows: { key: string; label: string; value: number }[]; label: string; href?: (key: string) => string }) {
+  const total = rows.reduce((a, r) => a + r.value, 0);
+  if (!total) return <p className="text-[13px] text-sd-muted">Nothing open.</p>;
+  const colours = ["#4588f0", "#00c655", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#64748b", "#ec4899"];
+  const r = 44;
+  const c = 2 * Math.PI * r;
+  // Each slice starts where the previous one ended.
+  const slices = rows.reduce<{ key: string; frac: number; start: number }[]>((acc, row) => {
+    const start = acc.length ? acc[acc.length - 1].start + acc[acc.length - 1].frac : 0;
+    return [...acc, { key: row.key, frac: row.value / total, start }];
+  }, []);
+  return (
+    <div className="flex flex-wrap items-center gap-6">
+      <svg viewBox="0 0 120 120" className="h-36 w-36 shrink-0" role="img" aria-label={label}>
+        {slices.map((s, i) => (
+          <circle key={s.key} cx="60" cy="60" r={r} fill="none" stroke={colours[i % colours.length]} strokeWidth="18" strokeDasharray={`${s.frac * c} ${c - s.frac * c}`} strokeDashoffset={-s.start * c} transform="rotate(-90 60 60)" />
+        ))}
+        <text x="60" y="64" textAnchor="middle" className="fill-slate-800 text-[18px] font-semibold">
+          {total}
+        </text>
+      </svg>
+      <ul className="space-y-1 text-[13px]">
+        {rows.map((row, i) => (
+          <li key={row.key} className="flex items-center gap-2">
+            <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: colours[i % colours.length] }} aria-hidden />
+            {href ? (
+              <Link href={href(row.key)} className="hover:underline">
+                {row.label}
+              </Link>
+            ) : (
+              row.label
+            )}
+            <span className="tabular-nums text-sd-muted">{row.value}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Bars({ label, rows, href }: { label: string; rows: { key: string; label: string; value: number }[]; href?: (key: string) => string }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   if (!rows.some((r) => r.value)) return <p className="text-sm text-slate-500">Nothing to show.</p>;
@@ -208,7 +249,7 @@ async function ByMode({ ctx }: { ctx: WidgetCtx }) {
   ].filter((r) => r.value);
   return (
     <Frame title="Open requests by mode">
-      <Bars label="Open requests by mode" rows={rows} />
+      <Donut rows={rows} label="Open requests by mode" />
     </Frame>
   );
 }

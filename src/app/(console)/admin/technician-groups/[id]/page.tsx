@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
@@ -20,10 +19,7 @@ export default async function TechnicianGroupEdit({ params }: PageProps<"/admin/
 
   return (
     <div>
-      <Link href="/admin/technician-groups" className="text-sm text-indigo-700 hover:underline">
-        ← Technician groups
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/admin/technician-groups", label: "Technician groups" }}
         title={isNew ? "New technician group" : group!.name}
         actions={
           !isNew ? (

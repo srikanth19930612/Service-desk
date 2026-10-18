@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Card, PageHeader } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { USER_IMPORT_COLUMNS } from "@/lib/users/import";
@@ -7,11 +6,8 @@ import { UserImportForm } from "./import-form";
 export default async function ImportUsersPage() {
   await requireAdmin("admin.users");
   return (
-    <div className="max-w-4xl space-y-4">
-      <Link href="/admin/users" className="text-sm text-indigo-700 hover:underline">
-        ← Users
-      </Link>
-      <PageHeader title="Import users" description="Add or update requesters and technicians from a CSV file. Check the file first; nothing is written until every row is fine." />
+    <div className="space-y-4">
+      <PageHeader back={{ href: "/admin/users", label: "Users" }} title="Import users" description="Add or update requesters and technicians from a CSV file. Check the file first; nothing is written until every row is fine." />
       <Card className="space-y-2 p-4 text-sm text-slate-700">
         <p>
           Columns (first line): <code className="text-xs">{USER_IMPORT_COLUMNS.join(", ")}</code>. Only <strong>email</strong> is always needed; new people also need a

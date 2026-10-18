@@ -1,9 +1,11 @@
+import { ChevronLeft, Rocket } from "lucide-react";
 import { trackView } from "@/lib/recent";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
+import { RecordScreen } from "@/components/screens";
 import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -98,25 +100,12 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
   const notes = (release.stageNotes as Record<string, string> | null) ?? {};
 
   return (
-    <div className="space-y-4">
-      <Link href="/releases" className="text-sm text-indigo-700 hover:underline">
-        ← Releases
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-            <span className="font-medium">{ref}</span>
-            <Badge color={release.status.color}>{release.status.name}</Badge>
-            {release.risk ? <Badge color={release.risk.color}>{release.risk.name} risk</Badge> : null}
-            {release.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
-          </div>
-          <h1 className="mt-1 text-xl font-semibold text-slate-900">{release.title}</h1>
-          <p className="text-sm text-slate-500">
-            Requested by {release.requester?.name ?? "unknown"} on {formatDateTime(release.createdAt)}
-            {release.manager ? ` · release manager ${release.manager.name}` : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+    <RecordScreen
+      actions={
+        <>
+          <ButtonLink href="/releases" variant="ghost" className="-ml-2 px-2">
+            <ChevronLeft className="h-4 w-4" aria-hidden /> Releases
+          </ButtonLink>
           {release.isDeleted ? (
             <ConfirmButton action={restoreReleaseAction.bind(null, release.id)} label="Restore" />
           ) : (
@@ -129,8 +118,25 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
               {deleteScope ? <ConfirmButton action={trashReleaseAction.bind(null, release.id)} label="Move to trash" variant="ghost" confirm="Move this release to the trash?" /> : null}
             </>
           )}
-        </div>
-      </div>
+        </>
+      }
+      icon={<Rocket className="h-5 w-5" aria-hidden />}
+      reference={ref}
+      title={release.title}
+      badges={
+        <>
+            <Badge color={release.status.color}>{release.status.name}</Badge>
+            {release.risk ? <Badge color={release.risk.color}>{release.risk.name} risk</Badge> : null}
+            {release.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
+        </>
+      }
+      meta={
+        <>
+            Requested by {release.requester?.name ?? "unknown"} on {formatDateTime(release.createdAt)}
+            {release.manager ? ` · release manager ${release.manager.name}` : ""}
+        </>
+      }
+    >
 
       <ol className="flex flex-wrap gap-1 text-xs" aria-label="Stages">
         {RELEASE_STAGE_KEYS.map((s, i) => (
@@ -288,7 +294,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
           </Card>
         </div>
       )}
-    </div>
+    </RecordScreen>
   );
 }
 

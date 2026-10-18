@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
@@ -14,19 +13,14 @@ export default async function WorkTemplateEdit({ params }: PageProps<"/admin/wor
   if (!m) notFound();
   const [, kind, id] = m;
   const isNew = id === "new";
-  const back = (
-    <Link href="/admin/work-templates" className="text-sm text-indigo-700 hover:underline">
-      ← Checklists and task templates
-    </Link>
-  );
+  const back = { href: "/admin/work-templates", label: "Checklists and task templates" };
 
   if (kind === "checklist") {
     const row = isNew ? null : await db.checklistTemplate.findUnique({ where: { id } });
     if (!isNew && !row) notFound();
     return (
-      <div className="max-w-3xl">
-        {back}
-        <PageHeader
+      <div>
+        <PageHeader back={back}
           title={isNew ? "New checklist" : row!.name}
           actions={!isNew ? <ConfirmButton action={deleteChecklistTemplate.bind(null, id)} label="Delete" variant="danger" confirm="Delete this checklist? Checklists already on requests stay." /> : null}
         />
@@ -60,9 +54,8 @@ export default async function WorkTemplateEdit({ params }: PageProps<"/admin/wor
   ]);
   if (!isNew && !row) notFound();
   return (
-    <div className="max-w-3xl">
-      {back}
-      <PageHeader
+    <div>
+      <PageHeader back={back}
         title={isNew ? "New task template" : row!.name}
         actions={!isNew ? <ConfirmButton action={deleteTaskTemplate.bind(null, id)} label="Delete" variant="danger" confirm="Delete this task template?" /> : null}
       />

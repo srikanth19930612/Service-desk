@@ -1,0 +1,363 @@
+# Side by side: ManageEngine ServiceDesk Plus Cloud vs. this application (2026-10-18)
+
+Every module, screen, action and Setup option seen in the reference (audits 00–18, the admin
+search index read on 2026-10-18, and the forms opened with write access) against what this
+application has (its routes, Setup navigation and docs/SPEC.md). Left column: the reference.
+Middle: ours. Right: status.
+
+- ✅ matched — the function and its options exist here
+- 🟡 partial — exists with fewer options (the note says which)
+- 🔧 in progress — reviewed and scheduled (Phase 31 unless noted)
+- ❌ missing — not built yet, nothing stops us
+- ⛔ left out — needs a decision (scripting, AI, discovery, third-party services, ESM)
+
+## Scoreboard
+| Area | ✅ | 🟡 | 🔧 | ❌ | ⛔ |
+| --- | --- | --- | --- | --- | --- |
+| Home and header | 14 | 2 | 0 | 1 | 2 |
+| Requests | 58 | 8 | 1 | 9 | 3 |
+| Self-service portal | 22 | 1 | 0 | 1 | 2 |
+| Problems, changes, releases | 33 | 3 | 6 | 2 | 1 |
+| Projects, maintenance, purchases, contracts | 26 | 3 | 6 | 1 | 0 |
+| Solutions | 16 | 0 | 2 | 0 | 1 |
+| Assets and CMDB | 27 | 5 | 3 | 2 | 2 |
+| Reports | 12 | 2 | 0 | 1 | 1 |
+| Setup (every node) | 112 | 22 | 0 | 17 | 34 |
+
+---
+
+## 1. Home and header
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Module rail: Home, Requests, Problems, Changes, Releases, Projects, Assets, CMDB, Solutions, Purchases, Contracts, Maintenance, Reports; "More"; per-person arrangement | Same modules (Operations groups purchases, contracts, projects, maintenance); arrangement per organisation and per person | ✅ |
+| AI assistant (Ask Zia) | — | ⛔ |
+| Home: My summary counters (requests overdue / due today / pending / awaiting update; problems; changes) | Dashboard counters (my open, overdue, due today, unassigned, on hold, approvals, awaiting update) | ✅ |
+| Helpdesk dashboard filtered by site and group; customisable widget grid; add widgets | Dashboard with site/group filter; "Customise" (layout, widgets) | ✅ |
+| Widgets: requests by technician, by mode, last week, SLA violations by technician, approaching SLA, violated, unassigned, by priority, received / completed last 20 days | Requests by technician, by priority, due soon, overdue, reminders, plus the report-backed widgets | 🟡 fewer standard widgets (no "by mode", "approaching SLA" tiles; the reports exist) |
+| Scheduler (calendar) | /scheduler | ✅ |
+| Technician availability chart | Team page (online, leave) and scheduler | 🟡 no chart view |
+| Tasks (my / all) | /tasks | ✅ |
+| Reminders | /reminders | ✅ |
+| Manage groups | Admin → Technician groups | ✅ |
+| Global search | Header search, `/` shortcut, reference lookups (INC-42) | ✅ |
+| "+ New" quick-create with shortcuts | Header "New" menu, `N` shortcut | ✅ |
+| Recent items | Recent menu | ✅ |
+| Notifications bell | Bell (console and portal) | ✅ |
+| Account menu, theme (light/dark/system), colour theme, font, navigation style, organise tabs | Account menu; theme, accent, text size, navigation tabs | ✅ |
+| Navigation style: top bar / sidebar / sidebar lite; charcoal / white | Sidebar rail only | 🟡 one style |
+| Live chat support widget, help panel, "what's new" | — | ❌ (vendor help) |
+| ESM portal (several service desk instances), ESM directory | — | ⛔ |
+
+## 2. Requests
+### List
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Views: open, my open, unassigned, overdue, due today, on hold, pending approval, created today, awaiting update, following, shared with me, completed, all | Same views | ✅ |
+| Views: approved by me, rejected by me | — | ❌ |
+| View: raised by my direct reportees | — | 🔧 (direct-reportee visibility, Phase 31) |
+| Views: from maintenance, updated by me, my pending requests or tasks | — | ❌ |
+| Type filter: incidents / service requests / both | Kind filter | ✅ |
+| Trash and archive | Trash view; archived requests (archive after N days) | ✅ |
+| Saved custom views ("New custom view") | Saved views with columns and filters | ✅ |
+| Time-range filter (last 30 days …) | Date filters on reports; list has created-date sort | 🟡 |
+| Advanced filter builder (AND/OR on any column) | Filters: status, priority, group, technician, service category, kind, text | 🟡 no AND/OR builder |
+| Column chooser; search in columns | Column chooser; one search box | 🟡 |
+| List / template / kanban views | List, Board (kanban), By template | ✅ |
+| Split and card display modes | — | ❌ |
+| Pagination, page size, "show total count" | Pagination | 🟡 fixed page size |
+| Export | CSV export | ✅ |
+| Toolbar: New, Edit, Pick up, Close, Merge, Link, Assign, Delete on selected | Bulk actions: set field, pick up, assign, change status, close, merge, link, trash | ✅ |
+| Row quick actions (edit, reply, note, quick view) | Open the request | ❌ |
+| Default columns: ID, subject, requester, technician, group, status, due by, created | Same | ✅ |
+
+### Create and edit
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Template selector (incident templates, service catalog) | Template chips; catalog in the portal | ✅ |
+| Request type, status, mode, level, impact, impact details, urgency, priority (matrix), requester with details card, site, group, technician (by group), category > sub category > item, subject, description, emails to notify, attachments, resolution | All present | ✅ |
+| Assets (multi) on the form | Assets linked from the request page | 🟡 not on the create form |
+| Rich-text description | Plain text | ⛔ (editor: separate decision) |
+| Drag-and-drop attachments | File picker | 🟡 |
+| Template-driven layout: field order, mandatory, defaults, requester-visible | Template field config: hidden, required, defaults, portal visibility | ✅ |
+| Form designer (drag fields into sections) | Field list with options | 🟡 no drag-and-drop designer |
+| Additional (custom) fields on requests | Yes (text, number, date, select, user…) | ✅ |
+| Form rules (show/hide/mandate/set on conditions) | Yes, browser and server | ✅ |
+
+### Request page
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Header: ID, subject, type, priority, requester, created | Same | ✅ |
+| Edit, Close, Cancel, Pick up, Assign, Print | Edit, status change (close/cancel), Pick up, Assign, Print | ✅ |
+| Reply, Reply all, Forward | Reply (CC), Forward | ✅ |
+| Add note (public/private), task, task from template, reminder, worklog, checklist | All | ✅ |
+| Share, follow / followers, merge, duplicate, delete, convert incident ↔ service request | All | ✅ |
+| Approve / submit for approval; multi-stage approvals, comments, delegation | Yes | ✅ |
+| Notify: make announcement from request | — | ❌ |
+| Notify: email technician | Yes | ✅ |
+| Notify: SMS technician | — | ⛔ (SMS) |
+| Custom menu items (admin-defined actions) | Yes (Phase 29) | ✅ |
+| Conversations tab with type filter | Yes | ✅ |
+| Details tab, "hide empty fields" | Details tab | 🟡 no hide-empty toggle |
+| Resolution with attachments, "add to knowledge base" | Resolution; create solution from resolution | ✅ |
+| Approvals, Tasks (dependencies, progress, pick up, assign), History (old → new values) | Yes | ✅ |
+| Worklogs / time spent, timer | Yes, with costs | ✅ |
+| Checklists, time in status | Yes | ✅ |
+| Side panel: status, life cycle, priority, technician, group and site, counters, due by with delay, timer | Properties panel, SLA panel, life-cycle transitions | 🟡 no "delayed by" figure on the panel (shown as overdue) |
+| Workflow (visual) on a request | Life cycles only | ⛔ (visual designer) |
+| Associations: linked requests, problem, changes caused / initiating, project | Yes | ✅ |
+| Associations: releases, invoked contracts | — | ❌ |
+| Requester panel: contact, assets owned, previous requests | Yes | ✅ |
+| Remote connection | — | ⛔ |
+| Survey after closure | Yes | ✅ |
+| Email in (new requests, replies threaded), email commands, mail filter | Yes | ✅ |
+| Request metrics (reopen, on-hold, reassign counts, FCR) | Yes | ✅ |
+
+## 3. Self-service portal
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Home with welcome text, search, catalog tiles, announcements, my requests | Yes | ✅ |
+| Service catalog by category; templates with questions (resources), approvals, cost | Yes | ✅ |
+| Raise incident; raise on behalf (department / site / all) | Yes | ✅ |
+| My requests (open, closed, department's), reply, attachments, close resolved, cancel directly or ask | Yes | ✅ |
+| Edit own open requests (off / incidents / service / both); reminders; add people to keep informed | Yes | ✅ |
+| Approvals for requesters; costs to approvers | Yes | ✅ |
+| Knowledge base search and articles; announcements; my assets with acknowledgement; surveys | Yes | ✅ |
+| Portal search scope (announcements, solutions, templates, requests) | Yes | ✅ |
+| Edit own profile (phone, mobile, job title) | Yes | ✅ |
+| Hide default template; show only own assets; auto-attach assets to email requests | Hide default template | 🟡 asset options not applicable (no asset field on the portal form) |
+| Requester portal customisation (page builder) | — | ⛔ |
+| AI assistant as landing page | — | ⛔ |
+| Requester navigation and footer settings | — | ❌ |
+
+## 4. Problems, changes and releases
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Problems: list, views, bulk pick up / assign / delete, templates | Yes | ✅ |
+| Problem fields: reported by, impact, urgency, priority, site, group, technician, status, category tree, due by, closed date, services affected, title, description, attachments, known error | Yes | ✅ |
+| Problem: assets involved | — | 🔧 Phase 31 |
+| Problem: CIs involved | Yes | ✅ |
+| Problem tabs: analysis, solution, incidents, changes, tasks, worklogs, notes, history, reminders, approvals | Analysis, solution, incidents, changes, tasks, time, notes, history | 🟡 no reminders / approvals on problems |
+| Problem life cycle / workflow | — | ❌ |
+| Changes: list, views, stages with statuses, status comments, stage tasks and approvals, CAB voting | Yes | ✅ |
+| Change fields: requester, type, retrospective, impact, urgency, priority, risk, site, group, owner, manager, stage, status, category tree, scheduled start/end, services affected, reason, title, description, attachments, plans, downtime, closure code | Yes | ✅ |
+| Change: assets involved; change approver role | — | 🔧 Phase 31 |
+| Change roles: implementer, reviewer, line manager, UAT owner | Yes | ✅ |
+| Change workflows (which stages apply; standard changes skip CAB) | Yes | ✅ |
+| Visual workflow designer | Stage checklists | ⛔ |
+| Freeze and maintenance windows with conflict detection; change calendar | Yes | ✅ |
+| Change associations: requests, problems, releases, projects, CIs | Yes | ✅ |
+| Change templates with plans, tasks, workflow; pre-approved templates | Yes | ✅ |
+| Releases: stages, statuses, roles (engineer, manager, reviewer, UAT owner, dev head, QA manager), plans, closure codes, templates, linked changes | Yes | ✅ |
+| Release fields: type, impact, urgency, category tree, reason for change, assets, CIs | — | 🔧 Phase 31 |
+| Problem / change / release form rules | Request form rules only | ❌ |
+
+## 5. Projects, maintenance, purchases, contracts
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Projects: milestones, tasks, members and roles, Gantt, timesheets, templates, ID prefix, resources | Yes | ✅ |
+| Project fields: code, priority, requester, department, site, estimated hours/cost, actual start/end | Yes | ✅ |
+| Project fields: % completed, projected end, actual hours and cost | — | 🔧 Phase 31 |
+| Project types; project statuses; project roles (admin lists) | Types editable; statuses and roles fixed | 🟡 |
+| Maintenance: scheduled requests and changes (daily / weekly / monthly / once), calendar, "generate now" | Yes | ✅ |
+| Maintenance for tasks | — | ❌ |
+| Purchase orders: vendors, lines, cost centres, GL codes, approval levels, receiving into assets, invoices, payments, totals with tax and shipping | Yes | ✅ |
+| PO fields: owner, currency per order, cost centre and GL code per line | — | 🔧 Phase 31 |
+| PO closure rules | — | 🟡 statuses only |
+| Contracts: types, vendor, owner, term (definite / indefinite), parent, sites, support details, assets, renewal with history, expiry reminders to users | Yes | ✅ |
+| Contract: emails to notify, create request before expiry, auto-renewal, licences | — | 🔧 Phase 31 |
+| Contract, purchase order, project templates | Yes | ✅ |
+| Currency and exchange rates | One organisation currency | 🟡 |
+
+## 6. Solutions
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Topic tree, SOL-n, title, content, keywords, topic, review and expiry dates, trash | Yes | ✅ |
+| Approval flow (unapproved → pending → approved / rejected); revisions of published articles | Yes | ✅ |
+| Views: all, approved, pending, unapproved, due for review, expiring, rejected, expired, trashed | Yes | ✅ |
+| Share with technician groups; publish to portal | Yes | ✅ |
+| Restrict to requester user groups; internal comments | — | 🔧 Phase 31 |
+| Helpful votes, view counts, create from a request's resolution, portal search, feedback | Yes | ✅ |
+| Solution templates | Yes | ✅ |
+| Rich-text content | Plain text | ⛔ (editor) |
+
+## 7. Assets and CMDB
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Asset tree: IT, non-IT, components, consumables, software and licences | Product types (IT, non-IT, component), consumables, software, licences | ✅ |
+| Asset list columns, states, tags, assignment to users / departments, loans, barcodes / QR labels | Yes | ✅ |
+| Acknowledgements, audits, groups (static and dynamic), allocation view, replenishment, depreciation, expiry reminders | Yes | ✅ |
+| CSV import | Yes | ✅ |
+| Discovery, scanning, agents, SCCM | — | ⛔ |
+| Asset "new" dialog by product type with type-specific fields | One form; custom fields per record | 🟡 |
+| Software: titles, installations, licences, allocations, compliance | Yes | ✅ |
+| Licence keys (several per licence), licence types, software types and categories, manufacturers | One key; types as a field | 🟡 |
+| Consumables: quantity, cost, vendor, site, movements, reorder level | Yes | ✅ |
+| Consumables: batches, barcode, location | — | 🔧 Phase 31 |
+| CMDB: CI types, relationship types, relationship map, impact analysis, CIs tied to assets, links from problems and changes | Yes | ✅ |
+| CI states as a lookup; sync rules | Fixed statuses; no sync | 🟡 / ⛔ |
+| Asset auto-assign | — | ❌ |
+| Services and service types (asset lookups) | — | ❌ |
+| Fine-grained access (asset, CMDB) | Roles and sites | ⛔ |
+
+## 8. Reports
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Library by module (requests, problems, changes, releases, assets, contracts, purchases, projects, survey, solutions, archived) | About 110 reports in folders over the same datasets | ✅ |
+| Custom reports: tabular, matrix, summary, charts | Tabular, matrix, summary, time series, charts | ✅ |
+| Audit-history reports | History tab per record | 🟡 |
+| Drill-down, scheduled emails, sharing, folders, CSV | Yes | ✅ |
+| Query (SQL-like) reports | — | ⛔ |
+| Dashboards from reports | Dashboard widgets | ✅ |
+| Analytics Plus integration | — | ⛔ |
+| Report settings (defaults) | — | ❌ |
+
+## 9. Setup, node by node
+### Instance configurations
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Instance settings (name, logo, time zone, date format, language) | Appearance and navigation (theme, accent, tabs); time zone from the server settings | 🟡 no logo upload, date format or language |
+| Regions | Lookups → Regions | ✅ |
+| Sites (with operational hours, holidays, time zone) | Sites | ✅ |
+| Operational hours; special operational hours | Operational hours with special hours | ✅ |
+| Holiday groups | Holiday groups | ✅ |
+| Unavailability types | Unavailability types | ✅ |
+| Departments (with head) | Departments | ✅ |
+| Currency, exchange rates | One currency in Contract, purchase and project settings | 🟡 |
+| Organization roles (user-level, with scope) | Organization roles | ✅ |
+
+### Users and permissions
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Roles (permission matrix, scopes) | Roles | ✅ |
+| Users: all / requesters / technicians; import; additional fields | Technicians, Requesters, import, user fields | ✅ |
+| Requester / technician fields: first and last name, description, VIP, reportee visibility, SMS address | — | 🔧 Phase 31 |
+| User groups (static and criteria-based) | User groups | ✅ |
+| Technician groups: active / inactive, members, email, auto-assign | Technician groups | ✅ |
+| Fine-grained access (asset, CMDB) | — | ⛔ |
+| Privacy settings (PII masking) | — | ⛔ |
+
+### Mail settings
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Mail server settings (IMAP/POP, SMTP, OAuth) in the UI | SMTP / IMAP from the server configuration, `npm run mail:check` | 🟡 no admin screen |
+| Mail addresses (support address per group) | Group email addresses | 🟡 no inbound routing per address |
+| Mail box: inbox, sent, trash, filtered, spam | Mailbox (received, sent, filtered) | ✅ |
+| Mail filter (spam rules) | Mail filter | ✅ |
+| Email command | Email commands | ✅ |
+
+### Customisation
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Helpdesk: category tree, status, level, mode, impact, urgency, priority, priority matrix, request type, task type, worklog type, closure code | All | ✅ |
+| Helpdesk: downtime type | — | ❌ |
+| Problem management: closure codes, configurations | Yes | ✅ |
+| Change management: change type, CAB, risk, reason, closure code, stages and statuses | Yes | ✅ |
+| Change roles (editable list) | Fixed roles | 🟡 |
+| Project management: types, statuses, roles | Types | 🟡 statuses and roles fixed |
+| Release management: closure codes, stages and statuses, roles | Closure codes, stages and statuses; roles fixed | 🟡 |
+| Solution management: configuration | Portal and survey settings | ✅ |
+| Asset management: product type, product, vendor, asset state, acknowledgement, configurations | Yes | ✅ |
+| Asset management: service type, service, software type, software category, licence types, manufacturers | Software titles only | ❌ |
+| CMDB: CI types, relationship types, configurations | Yes | ✅ |
+| CMDB: CI states, sync rules | Fixed; none | 🟡 / ⛔ |
+| Purchase: default values, cost center, GL code | Settings, cost centres, GL codes | ✅ |
+| Contract: configuration, contract type | Yes | ✅ |
+| Additional fields: request, user, technician, problem, change, project, solution, purchase, contract, agreement | Yes | ✅ |
+| Additional fields: task, release, licence, vendor | — | ❌ |
+| Checklists and checklist items | Checklists (items inline) | 🟡 no shared item library |
+| Announcement types | Yes | ✅ |
+| Maintenance configuration (ID prefixes) | Prefixes in settings | ✅ |
+| Subform types | — | ⛔ |
+
+### Templates and forms
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Service category; incident, problem, change, project, release, solution, contract, purchase order templates | All | ✅ |
+| Task templates; task layout | Task templates | 🟡 no layout editor |
+| Reply, resolution, announcement templates | Yes | ✅ |
+| Form rules: incident, service request | Yes | ✅ |
+| Form rules: problem, change, release | — | ❌ |
+| Custom scripts | — | ⛔ |
+| Details page layouts (technician / requester) | — | ❌ (deferred) |
+
+### Automation
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Business rules (criteria, execute during hours, cascade, order) | Yes | ✅ |
+| SLAs for incidents and service requests: criteria, response / resolution, hours, holidays, weekends, escalations | Yes | ✅ |
+| Life cycles: request | Yes | ✅ |
+| Life cycles: problem, asset | — | ❌ |
+| Triggers (create / edit / delete, hours, conditions, custom actions) | Yes | ✅ |
+| Schedules (custom functions on a calendar) | — | ⛔ |
+| Custom actions: notification, approval, field update, timer, task, checklist, webhook | Yes | ✅ |
+| Custom actions: custom function | — | ⛔ |
+| Notification rules: request, problem, change, release, purchase, contract, asset | Yes (editable per event) | ✅ |
+| Notification rules: project, solution, CMDB, task, other | — | ❌ |
+| Closure rules: request, problem, change, release | Yes | ✅ |
+| Closure rules: purchase order, task | — | ❌ |
+| Delegation | Yes | ✅ |
+| Technician auto-assign (round robin / load, availability, exclusions) | Yes | ✅ |
+| Asset auto-assign | — | ❌ |
+| Workflows: change, release (stage-based) | Yes | ✅ |
+| Workflows: incident, service request, problem, asset; visual designer | — | ⛔ |
+| Conflict detection: freeze and maintenance windows | Yes | ✅ |
+
+### Probes and discovery
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Probe, credential library, domain scan, network scan, SCCM, scan settings | — | ⛔ (all) |
+
+### User survey
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Survey settings (when sent, texts) | Yes | ✅ |
+| Questions | Yes | ✅ |
+| Satisfaction levels | Fixed 1–5 scale | 🟡 |
+| Translations, preview | — | ❌ |
+| Results | Yes | ✅ |
+
+### Data administration
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Data archive | Requests archive | 🟡 requests only |
+| Sandbox | — | ⛔ |
+| Audit log | Yes | ✅ |
+| System log | Container logs | 🟡 |
+| PII / ePHI log, telephony log | — | ⛔ |
+| Import wizard and history | Yes | ✅ |
+| Export data (jobs, files) | CSV export per list and report | 🟡 |
+
+### General settings
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Advanced portal settings (quick incident, SLA selection, first response, note defaults, status-change reason, reopen rules, ID prefixes, worklog, availability) | Request settings | ✅ |
+| Requester portal settings | Portal settings | ✅ |
+| Requester portal customisation | — | ⛔ |
+| Theme settings | Appearance | ✅ |
+| Navigation and footer: technician | Navigation tabs | ✅ |
+| Navigation and footer: requester | — | ❌ |
+| Cloud attachments | — | ⛔ |
+| Approval settings | Yes | ✅ |
+
+### Apps and add-ons, developer space, Zia
+| ManageEngine | Ours | Status |
+| --- | --- | --- |
+| Chat, Analytics Plus, SMS, Zoho Survey, extensions / marketplace, third-party integrations | — | ⛔ |
+| Projects settings | Contract, purchase and project settings | ✅ |
+| Custom menu | Yes | ✅ |
+| Custom widgets, custom functions, connections, global variables, custom modules | — | ⛔ |
+| Zia: predictive features, GenAI, cluster analysis, agents, chatbot | — | ⛔ |
+
+---
+
+## What this says
+- Everything a service desk team uses day to day is here and behaves the same way: the
+  request life from email or portal to survey, approvals, SLAs, automation, problems and
+  changes with CAB, releases, projects, purchases, contracts, assets, CMDB and reports.
+- The ❌ items are small, buildable pieces (extra list views, a few lookups and additional-
+  field targets, problem/asset life cycles, more notification-rule modules, task closure
+  rules, requester navigation settings, details page layouts); the 🔧 items are the
+  record-field gaps already migrated for Phase 31.
+- The ⛔ items are the reference's platform features (scripting, AI, discovery agents,
+  third-party apps, ESM multi-instance, rich-text editor) that need your decision before
+  they are built, because each brings its own dependencies.

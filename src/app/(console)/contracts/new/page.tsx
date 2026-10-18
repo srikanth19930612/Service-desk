@@ -1,6 +1,5 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { StartFromTemplate } from "@/components/start-from-template";
 import { PageHeader } from "@/components/ui";
@@ -25,10 +24,7 @@ export default async function NewContractPage({ searchParams }: PageProps<"/cont
   const opt = (r: { id: string; name: string }[]) => r.map((x) => ({ value: x.id, label: x.name }));
   return (
     <div>
-      <Link href="/contracts" className="text-sm text-indigo-700 hover:underline">
-        ← Contracts
-      </Link>
-      <PageHeader title="New contract" />
+      <PageHeader back={{ href: "/contracts", label: "Contracts" }} title="New contract" />
       <StartFromTemplate templates={templates} current={template} note={template?.durationMonths ? `Starts today and runs ${template.durationMonths} month(s); change the dates as needed.` : undefined} />
       <ContractForm
         parents={(await db.contract.findMany({ where: { isDeleted: false }, orderBy: { name: "asc" }, select: { id: true, name: true } })).filter((x) => x.id !== null).map((x) => ({ value: x.id, label: x.name }))}

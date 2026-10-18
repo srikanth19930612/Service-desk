@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CriteriaEditor } from "@/components/criteria-editor";
@@ -43,10 +42,7 @@ export default async function FormRuleEdit({ params }: PageProps<"/admin/form-ru
 
   return (
     <div>
-      <Link href="/admin/form-rules" className="text-sm text-indigo-700 hover:underline">
-        ← Form rules
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/admin/form-rules", label: "Form rules" }}
         title={isNew ? "New form rule" : rule!.name}
         actions={!isNew ? <ConfirmButton action={deleteFormRule.bind(null, id)} label="Delete" variant="danger" confirm="Delete this form rule?" /> : null}
       />

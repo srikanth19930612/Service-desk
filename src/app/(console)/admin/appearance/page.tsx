@@ -12,7 +12,7 @@ export default async function AppearanceAdminPage() {
   await requireAdmin("admin.organization");
   const [look, nav] = await Promise.all([getSetting("appearance"), getSetting("navigation")]);
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="space-y-6">
       <PageHeader title="Appearance and navigation" description="The look and the top tabs everyone starts with. People can change their own on My account unless you turn that off." />
       <Card className="p-5">
         <h2 className="mb-4 font-semibold">Look</h2>

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -15,10 +14,7 @@ export default async function NewLicensePage() {
   ]);
   return (
     <div>
-      <Link href="/assets/software" className="text-sm text-indigo-700 hover:underline">
-        ← Software and licences
-      </Link>
-      <PageHeader title="New licence" />
+      <PageHeader back={{ href: "/assets/software", label: "Software and licences" }} title="New licence" />
       <LicenseForm
         action={saveLicenseAction.bind(null, null)}
         software={software.map((s) => ({ value: s.id, label: s.name }))}

@@ -45,3 +45,31 @@ and top bar, the shared kit (buttons, inputs, tables, badges, cards, side-label 
 request list's view selector, the request form's side labels, the Setup home grid and left
 tree, and the portal bar. Not changed: the rich text editor (we keep plain text), the
 list/template/kanban toggle icons (ours are labelled buttons) and the login page.
+
+## Applied in Phase 31: screen archetypes
+
+The second pass stopped restyling pages one by one and gave the console four screen
+shapes, all in `src/components/screens.tsx`, then moved every page onto one of them:
+
+- `ListScreen` — the white page panel. Row one: the view name as the title with a
+  drop-down of the other views (`ViewSelector`), the record count beside it, and the
+  layout toggles, Columns, Save this view, Export and New on the right. Row two: the
+  Filter button (`FilterPanel`, open when a filter is applied), the actions on selected
+  rows, and the page range with previous/next (`Paging`). Rows fill the panel
+  (`Table flush`). Used by requests, problems, changes, releases, solutions, CMDB,
+  projects, purchase orders, contracts and preventive maintenance.
+- `RecordScreen` — a white action bar (back control, Edit, Pick up, Print, Move to
+  trash, module actions), then the module icon, the grey reference, the title with its
+  status and other badges, a one-line meta line, tabs, and the properties column on the
+  right where the module has one. Used by problems, changes, releases, projects, assets,
+  CIs, contracts, purchase orders and solutions; the request page already had this shape.
+- `FormScreen` + `FormFooter` — a header bar with the title and Cancel, side-labelled
+  fields, and a sticky footer with the submit button and Cancel. Used by the new and
+  edit request forms.
+- `PageHeader` — every other page's header is now the same white bar across the top of
+  the content, with the "← Back" link folded into it as a back control (82 pages).
+
+Still different from the reference after this pass: the asset list keeps its tree
+layout beside the rows; the other modules' new/edit forms keep their buttons at the end
+of the form rather than in a footer; setup pages keep cards on the canvas under the
+header bar.

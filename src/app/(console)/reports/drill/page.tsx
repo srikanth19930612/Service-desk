@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -26,10 +25,7 @@ export default async function ReportDrillPage({ searchParams }: PageProps<"/repo
   );
   return (
     <div className="space-y-4">
-      <Link href="/reports" className="text-sm text-indigo-700 hover:underline">
-        ← Reports
-      </Link>
-      <PageHeader title={`${ds?.label ?? "Records"}: ${parts.join(", ")}`} description="The records counted in that row of the report, with the report's period and filters." />
+      <PageHeader back={{ href: "/reports", label: "Reports" }} title={`${ds?.label ?? "Records"}: ${parts.join(", ")}`} description="The records counted in that row of the report, with the report's period and filters." />
       <ReportView outcome={outcome} config={config} />
     </div>
   );

@@ -1,6 +1,5 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Button, Card, PageHeader, Select } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -18,10 +17,7 @@ export default async function NewProjectPage({ searchParams }: PageProps<"/proje
   const counts = template ? { milestones: templateMilestones(template.milestones).length, tasks: templateTasks(template.tasks).length } : null;
   return (
     <div>
-      <Link href="/projects" className="text-sm text-indigo-700 hover:underline">
-        ← Projects
-      </Link>
-      <PageHeader title="New project" description="The project manager is added as a member." />
+      <PageHeader back={{ href: "/projects", label: "Projects" }} title="New project" description="The project manager is added as a member." />
       {templates.length ? (
         <Card className="mb-4 max-w-4xl p-4">
           <form method="get" className="flex flex-wrap items-end gap-3">

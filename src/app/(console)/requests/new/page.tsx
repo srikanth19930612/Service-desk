@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ActionForm } from "@/components/action-form";
-import { PageHeader } from "@/components/ui";
+import { ActionForm, FormMessages, SubmitButton } from "@/components/action-form";
+import { FormFooter, FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { CustomFieldInputs } from "@/components/custom-field-inputs";
@@ -36,23 +37,19 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
   const formRules = await formRulesForPage(kind, template?.id ?? null, config, customDefs);
 
   return (
-    <div className="max-w-4xl">
-      <Link href="/requests" className="text-sm text-indigo-700 hover:underline">
-        ← Requests
-      </Link>
-      <PageHeader title={kind === "INCIDENT" ? "New incident" : "New service request"} description={template?.description ?? undefined} />
-      <nav className="mb-6 flex flex-wrap gap-2 text-sm" aria-label="Templates">
+    <FormScreen title={kind === "INCIDENT" ? "New incident" : "New service request"} subtitle={template?.description ?? undefined} right={<ButtonLink href="/requests" variant="secondary">Cancel</ButtonLink>}>
+      <nav className="mb-5 flex flex-wrap gap-2 text-[13px]" aria-label="Templates">
         {templates.map((t) => (
           <Link
             key={t.id}
             href={`/requests/new?template=${t.id}`}
-            className={`rounded-full border px-3 py-1 ${t.id === template?.id ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}
+            className={`rounded-full border px-3 py-1 ${t.id === template?.id ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-sd-input text-slate-600 hover:bg-slate-50"}`}
           >
             {t.name}
           </Link>
         ))}
       </nav>
-      <ActionForm action={createRequestAction.bind(null, template?.id ?? null, kind)} submitLabel="Create request" className="sd-form space-y-6">
+      <ActionForm action={createRequestAction.bind(null, template?.id ?? null, kind)} className="sd-form space-y-6" hideSubmit hideMessages>
         <RequestFields
           key={template?.id ?? "none"}
           options={options}
@@ -65,7 +62,14 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
         <FormRulesRunner key={`rules-${template?.id ?? "none"}`} rules={formRules.rules} base={formRules.base} />
         <QuestionFields questions={parseQuestions(template?.questions)} />
         {kind === "INCIDENT" ? <SolutionSuggestions inputId="subject" linkBase="/solutions" /> : null}
+        <FormMessages />
+        <FormFooter>
+          <SubmitButton label="Create request" />
+          <ButtonLink href="/requests" variant="secondary">
+            Cancel
+          </ButtonLink>
+        </FormFooter>
       </ActionForm>
-    </div>
+    </FormScreen>
   );
 }

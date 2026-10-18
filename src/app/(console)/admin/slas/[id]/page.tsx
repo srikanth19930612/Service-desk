@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CriteriaEditor } from "@/components/criteria-editor";
@@ -54,10 +53,7 @@ export default async function SlaEdit({ params, searchParams }: PageProps<"/admi
 
   return (
     <div>
-      <Link href={`/admin/slas?kind=${kind}`} className="text-sm text-indigo-700 hover:underline">
-        ← SLAs
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: `/admin/slas?kind=${kind}`, label: "SLAs" }}
         title={isNew ? "New SLA" : sla!.name}
         actions={!isNew ? <ConfirmButton action={deleteSla.bind(null, id)} label="Delete" variant="danger" confirm="Delete this SLA?" /> : null}
       />

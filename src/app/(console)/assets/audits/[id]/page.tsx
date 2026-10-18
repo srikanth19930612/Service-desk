@@ -35,10 +35,7 @@ export default async function AuditPage({ params, searchParams }: PageProps<"/as
   const canEdit = open && can(user, "assets", "edit");
   return (
     <div className="space-y-4">
-      <Link href="/assets/audits" className="text-sm text-indigo-700 hover:underline">
-        ← Physical audits
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/assets/audits", label: "Physical audits" }}
         title={audit.name}
         description={`${[audit.site?.name, audit.group?.name].filter(Boolean).join(" · ")} · started ${formatDateTime(audit.createdAt)}${audit.closedAt ? ` · closed ${formatDateTime(audit.closedAt)}` : ""}`}
         actions={canEdit ? <ConfirmButton action={closeAuditAction.bind(null, id)} label="Close audit" confirm="Close this audit? Assets not found yet are recorded as missing." /> : null}

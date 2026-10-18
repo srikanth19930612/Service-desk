@@ -1,6 +1,5 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -43,10 +42,7 @@ export default async function EditSolutionPage({ params }: PageProps<"/solutions
 
   return (
     <div>
-      <Link href={`/solutions/${number}`} className="text-sm text-indigo-700 hover:underline">
-        ← {solutionRef(number)}
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: `/solutions/${number}`, label: solutionRef(number) }}
         title={`Edit ${solutionRef(number)}`}
         description={description}
       />

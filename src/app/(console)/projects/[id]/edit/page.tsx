@@ -1,6 +1,5 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
@@ -17,10 +16,7 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
   if (!p) notFound();
   return (
     <div>
-      <Link href={`/projects/${id}`} className="text-sm text-indigo-700 hover:underline">
-        ← {p.title}
-      </Link>
-      <PageHeader title={`Edit ${p.title}`} />
+      <PageHeader back={{ href: `/projects/${id}`, label: p.title }} title={`Edit ${p.title}`} />
       <ProjectForm
         lists={{
           priority: (await db.priority.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name })),

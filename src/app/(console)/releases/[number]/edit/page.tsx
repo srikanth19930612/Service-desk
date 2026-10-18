@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -22,10 +21,7 @@ export default async function EditReleasePage({ params }: PageProps<"/releases/[
   const ref = `${settings.releasePrefix}${number}`;
   return (
     <div>
-      <Link href={`/releases/${number}`} className="text-sm text-indigo-700 hover:underline">
-        ← {ref}
-      </Link>
-      <PageHeader title={`Edit ${ref}`} />
+      <PageHeader back={{ href: `/releases/${number}`, label: ref }} title={`Edit ${ref}`} />
       <ReleaseForm
         additional={<RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={release.customFields} />}
         action={saveRelease.bind(null, release.id, null)}

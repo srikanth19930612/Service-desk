@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Badge, ButtonLink, Card, PageHeader, Table, Td } from "@/components/ui";
+import { ListScreen, ViewSelector } from "@/components/screens";
+import { Badge, ButtonLink, Card, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/time";
@@ -14,26 +15,24 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
   const adding = (await searchParams).new === "1" && can(user, "maintenance", "edit");
   const rows = await db.maintenanceSchedule.findMany({ orderBy: [{ isActive: "desc" }, { nextRunAt: "asc" }], include: { requester: { select: { name: true } } } });
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title="Preventive maintenance"
-        description="Routine work raised on a schedule as requests or changes, so nothing is forgotten."
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <ButtonLink href="/maintenance/calendar" variant="secondary">
-              Calendar
-            </ButtonLink>
-            {can(user, "maintenance", "edit") && !adding ? <ButtonLink href="/maintenance?new=1">New schedule</ButtonLink> : null}
-          </div>
-        }
-      />
+    <ListScreen
+      selector={<ViewSelector title="Preventive maintenance" count={`${rows.length} schedule${rows.length === 1 ? "" : "s"}`} label="Maintenance views" />}
+      right={
+        <>
+          <ButtonLink href="/maintenance/calendar" variant="secondary">
+            Calendar
+          </ButtonLink>
+          {can(user, "maintenance", "edit") && !adding ? <ButtonLink href="/maintenance?new=1">New schedule</ButtonLink> : null}
+        </>
+      }
+    >
       {adding ? (
-        <Card className="p-5">
+        <Card className="m-4 p-5 md:m-6">
           <h2 className="mb-4 font-semibold">New schedule</h2>
           <MaintenanceForm action={saveMaintenanceAction.bind(null, null)} options={await loadMaintenanceOptions()} values={{}} requester={{ id: user.id, name: user.name, email: user.email }} submitLabel="Add schedule" />
         </Card>
       ) : null}
-      <Table head={["Name", "Raises", "Next run", "Last run", "Runs", "Status"]} empty="No schedules yet.">
+      <Table flush head={["Name", "Raises", "Next run", "Last run", "Runs", "Status"]} empty="No schedules yet.">
         {rows.map((m) => (
           <tr key={m.id}>
             <Td>
@@ -50,6 +49,6 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
           </tr>
         ))}
       </Table>
-    </div>
+    </ListScreen>
   );
 }

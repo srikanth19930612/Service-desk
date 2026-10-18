@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
@@ -27,11 +26,8 @@ export default async function ReleaseTemplateEdit({ params }: PageProps<"/admin/
     </Field>
   );
   return (
-    <div className="max-w-4xl">
-      <Link href="/admin/release-templates" className="text-sm text-indigo-700 hover:underline">
-        ← Release templates
-      </Link>
-      <PageHeader
+    <div>
+      <PageHeader back={{ href: "/admin/release-templates", label: "Release templates" }}
         title={isNew ? "New release template" : row!.name}
         actions={
           !isNew ? <ConfirmButton action={deleteReleaseTemplate.bind(null, id)} label="Delete" variant="danger" confirm="Delete this template? Releases made from it keep their details." /> : null

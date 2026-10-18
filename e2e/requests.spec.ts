@@ -9,7 +9,7 @@ async function asAdmin(page: Page) {
 
 async function pickRequester(page: Page, text: string) {
   await page.getByRole("combobox", { name: "Requester" }).fill(text);
-  await page.getByRole("option").first().getByRole("button").click();
+  await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
 }
 
 test("create a request, reply, note, and resolve it", async ({ page }) => {
@@ -43,7 +43,8 @@ test("create a request, reply, note, and resolve it", async ({ page }) => {
   await page.getByRole("button", { name: "Apply" }).click();
   // Once resolved, the form is replaced by the read-only resolution and the SLA panel shows the time.
   await expect(page.getByText("Replaced the roller.")).toBeVisible();
-  await expect(page.locator("aside span").getByText("Resolved", { exact: true })).toBeVisible();
+  // The SLA card's "Resolved" row (the inline Status select in the properties card has an option of that name too).
+  await expect(page.locator("aside span").filter({ hasText: /^Resolved$/ })).toBeVisible();
 
   await page.getByRole("link", { name: "History" }).click();
   await expect(page.getByText("Request created")).toBeVisible();
@@ -71,7 +72,7 @@ test("request list views, search and bulk pick up", async ({ page }) => {
     await page.getByRole("checkbox", { name: "Select all" }).check();
     await expect(page.getByText("1 selected")).toBeVisible({ timeout: 1000 });
   }).toPass();
-  await page.getByRole("button", { name: "Apply to selected" }).click();
+  await page.getByRole("button", { name: "Pick up", exact: true }).click();
   await expect(page.getByText(/request\(s\) updated/)).toBeVisible();
   await page.goto("/requests?view=mine&q=E2E%20visible");
   await expect(page.getByRole("link", { name: "E2E visible to group A" })).toBeVisible();
@@ -129,8 +130,8 @@ const ADMIN_PAGES = [
   ["/timesheets", "My timesheet"],
   ["/requests?layout=board", "Open requests"],
   ["/requests?layout=templates", "Open requests"],
-  ["/problems?layout=board", "Problems"],
-  ["/changes?layout=board", "Changes"],
+  ["/problems?layout=board", "Open"],
+  ["/changes?layout=board", "Open"],
   ["/dashboard/customise", "Customise your dashboard"],
   ["/requests?view=shared", "Shared with me"],
   ["/admin/purchase-approvals", "Purchase approval levels"],
@@ -173,7 +174,7 @@ const ADMIN_PAGES = [
   ["/admin/custom-menu", "Custom menu"],
   ["/admin/leave", "Technician leave"],
   ["/approvals", "My pending approvals"],
-  ["/", "Welcome, E2E Admin"],
+  ["/", "Helpdesk Dashboard"],
 ] as const;
 
 for (const [path, heading] of ADMIN_PAGES) {

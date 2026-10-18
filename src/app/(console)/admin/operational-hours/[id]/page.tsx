@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Card, Checkbox, Field, Input, PageHeader, Table, Td, Textarea } from "@/components/ui";
@@ -22,10 +21,7 @@ export default async function HoursEdit({ params }: PageProps<"/admin/operationa
 
   return (
     <div>
-      <Link href="/admin/operational-hours" className="text-sm text-indigo-700 hover:underline">
-        ← Operational hours
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/admin/operational-hours", label: "Operational hours" }}
         title={isNew ? "New operational hours" : row!.name}
         actions={
           !isNew ? <ConfirmButton action={deleteHours.bind(null, id)} label="Delete" variant="danger" confirm="Delete this schedule?" /> : null

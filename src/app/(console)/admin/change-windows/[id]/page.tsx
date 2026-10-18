@@ -1,5 +1,4 @@
 import { appTimeZone } from "@/lib/time";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DateTime } from "luxon";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -35,10 +34,7 @@ export default async function WindowEdit({ params }: PageProps<"/admin/change-wi
 
   return (
     <div>
-      <Link href="/admin/change-windows" className="text-sm text-indigo-700 hover:underline">
-        ← Freeze and maintenance windows
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/admin/change-windows", label: "Freeze and maintenance windows" }}
         title={isNew ? "New window" : `Edit ${w!.name}`}
         actions={!isNew ? <ConfirmButton action={deleteWindow.bind(null, id)} label="Delete" variant="danger" confirm="Delete this window?" /> : null}
       />

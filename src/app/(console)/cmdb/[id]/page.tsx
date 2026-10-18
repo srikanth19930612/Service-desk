@@ -1,3 +1,4 @@
+import { ChevronLeft, Server } from "lucide-react";
 import { trackView } from "@/lib/recent";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import { ciFieldDefs } from "@/lib/record-fields";
@@ -5,6 +6,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td } from "@/components/ui";
+import { RecordScreen } from "@/components/screens";
 import { HistoryTab } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
 import { CI_STATUS_LABEL, ciWhereFor, impactAnalysis, neighbourhood } from "@/lib/cmdb/service";
@@ -54,18 +56,30 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
   ]);
 
   return (
-    <div className="space-y-4">
-      <Link href="/cmdb" className="text-sm text-indigo-700 hover:underline">
-        ← CMDB
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+    <RecordScreen
+      actions={
+        <>
+          <ButtonLink href="/cmdb" variant="ghost" className="-ml-2 px-2">
+            <ChevronLeft className="h-4 w-4" aria-hidden /> CMDB
+          </ButtonLink>
+          {canEdit ? (
+            <ButtonLink href={`/cmdb/${id}/edit`} variant="secondary">
+              Edit
+            </ButtonLink>
+          ) : null}
+          {canDelete ? <ConfirmButton action={retireCiAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this CI and hide its relationships?" /> : null}
+        </>
+      }
+      icon={<Server className="h-5 w-5" aria-hidden />}
+      title={ci.name}
+      badges={
+        <>
             <Badge>{ci.ciType.name}</Badge>
             <Badge color={CI_STATUS_LABEL[ci.status].color}>{CI_STATUS_LABEL[ci.status].label}</Badge>
-          </div>
-          <h1 className="mt-1 text-xl font-semibold text-slate-900">{ci.name}</h1>
-          <p className="text-sm text-slate-500">
+        </>
+      }
+      meta={
+        <>
             {ci.owner ? `Owner ${ci.owner.name}` : "No owner"}
             {ci.site ? ` · ${ci.site.name}` : ""}
             {ci.asset ? (
@@ -76,31 +90,14 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
                 </Link>
               </>
             ) : null}
-          </p>
+        </>
+      }
+      tabs={TABS.map(([key, label]) => ({ key, label, href: `/cmdb/${id}?tab=${key}` }))}
+      current={tab}
+    >
           {ci.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{ci.description}</p> : null}
-        </div>
-        <div className="flex gap-2">
-          {canEdit ? (
-            <ButtonLink href={`/cmdb/${id}/edit`} variant="secondary">
-              Edit
-            </ButtonLink>
-          ) : null}
-          {canDelete ? <ConfirmButton action={retireCiAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this CI and hide its relationships?" /> : null}
-        </div>
-      </div>
 
       <RecordFieldValues module="CI" values={ci.customFields} defs={await ciFieldDefs(ci.ciTypeId)} />
-      <nav className="flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="CI sections">
-        {TABS.map(([key, label]) => (
-          <Link
-            key={key}
-            href={`/cmdb/${id}?tab=${key}`}
-            className={`-mb-px border-b-2 px-3 py-2 ${tab === key ? "border-indigo-600 font-medium text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
 
       {tab === "map" ? (
         <MapTab ciId={id} depth={depth} user={user} />
@@ -111,7 +108,7 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
       ) : (
         <RelationshipsTab ciId={id} canEdit={canEdit} user={user} types={types.map((t) => ({ value: t.id, label: `${t.name} / ${t.inverseName}` }))} />
       )}
-    </div>
+    </RecordScreen>
   );
 }
 

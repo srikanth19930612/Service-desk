@@ -22,11 +22,8 @@ export default async function MailboxMessage({ params }: PageProps<"/admin/mailb
       ? await db.request.findUnique({ where: { id: m.entityId }, select: { number: true } }).then((r) => (r ? `/requests/${r.number}` : null))
       : null;
   return (
-    <div className="max-w-4xl space-y-4">
-      <Link href={`/admin/mailbox?tab=${m.direction === "INBOUND" ? "received" : m.status === "FAILED" ? "failed" : m.status === "SENT" ? "sent" : "queued"}`} className="text-sm text-indigo-700 hover:underline">
-        ← Mailbox
-      </Link>
-      <PageHeader title={m.subject || "(no subject)"} />
+    <div className="space-y-4">
+      <PageHeader back={{ href: `/admin/mailbox?tab=${m.direction === "INBOUND" ? "received" : m.status === "FAILED" ? "failed" : m.status === "SENT" ? "sent" : "queued"}`, label: "Mailbox" }} title={m.subject || "(no subject)"} />
       <dl>
         {row("Direction", m.direction === "INBOUND" ? "Received" : "Sent by the desk")}
         {row("Status", m.status.toLowerCase())}

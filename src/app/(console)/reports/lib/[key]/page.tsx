@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -15,10 +14,7 @@ export default async function LibraryReportPage({ params }: PageProps<"/reports/
   const outcome = await runReport(lib.config, user);
   return (
     <div className="space-y-4">
-      <Link href="/reports" className="text-sm text-indigo-700 hover:underline">
-        ← Reports
-      </Link>
-      <PageHeader
+      <PageHeader back={{ href: "/reports", label: "Reports" }}
         title={lib.name}
         description={lib.description}
         actions={

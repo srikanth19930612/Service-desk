@@ -13,6 +13,7 @@ import { getSetting } from "@/lib/settings";
 import { daysAgo, formatDateTime } from "@/lib/time";
 import { assignAction, lendAction, restoreAssetAction, returnAction, returnLoanAction, trashAssetAction } from "../actions";
 import { AssetCmdbTab, AssetRequestsTab, AssetSoftwareTab } from "./extra-tabs";
+import { RecordFieldValues } from "@/components/record-field-inputs";
 
 const TABS = [
   ["details", "Details"],
@@ -40,6 +41,8 @@ const HISTORY_LABELS: Record<string, string> = {
   "asset.ci_created": "Added to the CMDB",
   "asset.request_linked": "Request linked",
   "asset.request_unlinked": "Request unlinked",
+  "asset.grouped": "Added to a group",
+  "asset.ungrouped": "Removed from a group",
 };
 
 const money = (n: number | null) => (n === null ? "—" : n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -116,6 +119,9 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
                   Edit
                 </ButtonLink>
               ) : null}
+              <ButtonLink href={`/print/asset-labels?ids=${id}`} variant="secondary" target="_blank">
+                Print label
+              </ButtonLink>
               {canEdit && asset.userId && !openLoan ? <ConfirmButton action={returnAction.bind(null, id)} label="Return to store" variant="secondary" /> : null}
               {deleteScope ? <ConfirmButton action={trashAssetAction.bind(null, id)} label="Move to trash" variant="ghost" confirm="Move this asset to the trash?" /> : null}
             </>
@@ -128,6 +134,7 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
         </p>
       ) : null}
 
+      <RecordFieldValues module="ASSET" values={asset.customFields} />
       <nav className="flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="Asset sections">
         {TABS.map(([key, label]) => (
           <Link

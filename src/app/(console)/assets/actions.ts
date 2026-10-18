@@ -1,8 +1,10 @@
 "use server";
 
+import { readRecordFieldInput } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { BulkError, BulkSchema, bulkSummary, bulkUpdateAssets, type BulkInput } from "@/lib/assets/bulk";
+import { addToGroup, GroupError } from "@/lib/assets/groups";
 import { applyImport, validateImport, type ImportRow } from "@/lib/assets/import";
 import { assetWhereFor, oneAssetWhere } from "@/lib/assets/scope";
 import { AssetError, createAsset, lendAsset, restoreAsset, returnLoan, trashAsset, updateAsset, type AssetActor, type AssetInput } from "@/lib/assets/service";
@@ -53,10 +55,10 @@ export async function saveAsset(id: string | null, _: FormState, formData: FormD
   try {
     if (id) {
       if (!(await guard(user, id, "edit"))) return { error: "You cannot edit this asset." };
-      assetId = (await updateAsset(id, input as Partial<AssetInput>, actorOf(user))).id;
+      assetId = (await updateAsset(id, input as Partial<AssetInput>, actorOf(user), undefined, { custom: readRecordFieldInput(formData) })).id;
     } else {
       if (!can(user, "assets", "create")) return { error: "You cannot add assets." };
-      assetId = (await createAsset({ ...(input as AssetInput), name: String((input as AssetInput).name ?? ""), productId: String((input as AssetInput).productId ?? "") }, actorOf(user))).id;
+      assetId = (await createAsset({ ...(input as AssetInput), name: String((input as AssetInput).name ?? ""), productId: String((input as AssetInput).productId ?? "") }, actorOf(user), undefined, { custom: readRecordFieldInput(formData) })).id;
     }
   } catch (err) {
     return fail(err);
@@ -154,6 +156,19 @@ export async function bulkAssetAction(_: FormState, formData: FormData): Promise
   if (!can(user, "assets", "edit")) return { error: "You cannot change assets." };
   const s = (k: string) => String(formData.get(k) ?? "").trim();
   const op = s("op");
+  if (op === "group") {
+    if (!s("bulkGroupId")) return { error: "Choose a group." };
+    try {
+      const r = await addToGroup(user, s("bulkGroupId"), formData.getAll("ids").map(String), actorOf(user));
+      if (!r.added && !r.already && !r.skipped) return { error: "Select at least one asset." };
+      revalidatePath("/assets");
+      const parts = [`${r.added} added to the group.`, r.already ? `${r.already} already in it.` : "", r.skipped ? `${r.skipped} not changed: you cannot edit them.` : ""];
+      return r.skipped ? { error: parts.filter(Boolean).join(" ") } : { ok: true, message: parts.filter(Boolean).join(" ") };
+    } catch (err) {
+      if (err instanceof GroupError) return { error: err.message };
+      throw err;
+    }
+  }
   const parsed = BulkSchema.safeParse({ op, userId: s("bulkUserId"), siteId: s("bulkSiteId") || null, departmentId: s("bulkDepartmentId") || null, stateId: s("bulkStateId") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Choose what to do." };
   try {

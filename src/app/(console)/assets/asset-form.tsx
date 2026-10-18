@@ -12,6 +12,7 @@ export function AssetForm({
   user,
   parentTag,
   submitLabel,
+  additional,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
   options: AssetOptions;
@@ -19,6 +20,8 @@ export function AssetForm({
   user: { id: string; name: string; email: string } | null;
   parentTag: string | null;
   submitLabel: string;
+  /** Additional fields (RecordFieldInputs), shown at the end of the form. */
+  additional?: React.ReactNode;
 }) {
   const v = (k: string) => {
     const x = raw[k];
@@ -81,6 +84,7 @@ export function AssetForm({
       <Field label="Notes" name="notes">
         <Textarea name="notes" rows={3} defaultValue={v("notes")} />
       </Field>
+      {additional}
     </ActionForm>
   );
 }

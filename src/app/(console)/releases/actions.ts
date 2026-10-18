@@ -1,5 +1,6 @@
 "use server";
 
+import { readRecordFieldInput } from "@/lib/record-fields";
 import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -68,7 +69,7 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
           return { error: "You cannot change who works on this release." };
         }
       }
-      number = (await updateRelease(id, patch, actorOf(user))).number;
+      number = (await updateRelease(id, patch, actorOf(user), { custom: readRecordFieldInput(formData) })).number;
     } else {
       if (!can(user, "releases", "create")) return { error: "You cannot create releases." };
       if (fromChangeId) {
@@ -76,7 +77,7 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
         if (!w || !(await db.change.findFirst({ where: w, select: { id: true } }))) fromChangeId = null;
       }
       const templateId = String(formData.get("templateId") ?? "") || undefined;
-      number = (await createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), { fromChangeId: fromChangeId ?? undefined, templateId })).number;
+      number = (await createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), { fromChangeId: fromChangeId ?? undefined, templateId, custom: readRecordFieldInput(formData) })).number;
     }
   } catch (err) {
     return fail(err);

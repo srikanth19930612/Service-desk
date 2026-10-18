@@ -7,6 +7,8 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { saveAsset } from "../../actions";
 import { AssetForm } from "../../asset-form";
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 
 export default async function EditAssetPage({ params }: PageProps<"/assets/[id]/edit">) {
   const user = await requireUser();
@@ -23,7 +25,8 @@ export default async function EditAssetPage({ params }: PageProps<"/assets/[id]/
         ← {asset.tag}
       </Link>
       <PageHeader title={`Edit ${asset.name}`} />
-      <AssetForm action={saveAsset.bind(null, id)} options={options} values={asset} user={asset.user} parentTag={asset.parent?.tag ?? null} submitLabel="Save changes" />
+      <AssetForm
+        additional={<RecordFieldInputs defs={await recordFieldDefs("ASSET")} values={asset.customFields} />} action={saveAsset.bind(null, id)} options={options} values={asset} user={asset.user} parentTag={asset.parent?.tag ?? null} submitLabel="Save changes" />
     </div>
   );
 }

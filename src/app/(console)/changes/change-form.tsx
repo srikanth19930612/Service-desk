@@ -15,6 +15,7 @@ export function ChangeForm({
   canAssign,
   canChangeWorkflow,
   submitLabel,
+  additional,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
   options: ChangeOptions;
@@ -23,6 +24,8 @@ export function ChangeForm({
   canAssign: boolean;
   canChangeWorkflow: boolean;
   submitLabel: string;
+  /** Additional fields (RecordFieldInputs), shown at the end of the form. */
+  additional?: React.ReactNode;
 }) {
   const values = Object.fromEntries(Object.entries(raw).map(([k, x]) => [k, typeof x === "string" ? x : null])) as Record<string, string | null>;
   const date = (k: string) => local(raw[k] instanceof Date ? (raw[k] as Date) : null);
@@ -112,6 +115,7 @@ export function ChangeForm({
           </Field>
         </div>
       </section>
+      {additional}
     </ActionForm>
   );
 }

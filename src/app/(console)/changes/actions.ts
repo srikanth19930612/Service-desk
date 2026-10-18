@@ -1,5 +1,6 @@
 "use server";
 
+import { readRecordFieldInput } from "@/lib/record-fields";
 import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -82,7 +83,7 @@ export async function saveChange(id: string | null, fromRequestId: string | null
         const changed = ROLE_KEYS.filter((k) => k in patch && (patch as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k]);
         if (changed.length) return { error: "You cannot change who works on this change." };
       }
-      number = (await updateChange(id, patch, actorOf(user), { canChooseWorkflow: can(user, "changes", "approve") })).change.number;
+      number = (await updateChange(id, patch, actorOf(user), { canChooseWorkflow: can(user, "changes", "approve"), custom: readRecordFieldInput(formData) })).change.number;
     } else {
       if (!can(user, "changes", "create")) return { error: "You cannot create changes." };
       if (fromRequestId) {
@@ -94,6 +95,7 @@ export async function saveChange(id: string | null, fromRequestId: string | null
           fromRequestId: fromRequestId ?? undefined,
           templateId,
           canChooseWorkflow: can(user, "changes", "approve"),
+          custom: readRecordFieldInput(formData),
         })
       ).change.number;
     }

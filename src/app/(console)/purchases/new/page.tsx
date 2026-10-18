@@ -1,21 +1,39 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { StartFromTemplate } from "@/components/start-from-template";
 import { PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { purchaseTemplateDefaults, purchaseTemplateLines } from "@/lib/operations-templates";
 import { loadPurchaseOptions } from "@/lib/purchases/options";
 import { savePurchaseAction } from "../actions";
 import { PurchaseForm } from "../purchase-form";
 
-export default async function NewPurchasePage() {
+export default async function NewPurchasePage({ searchParams }: PageProps<"/purchases/new">) {
   const user = await requireUser();
   if (!can(user, "purchases", "create")) redirect("/forbidden");
+  const sp = await searchParams;
+  const [options, templates] = await Promise.all([
+    loadPurchaseOptions(),
+    db.purchaseTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+  ]);
+  const template = typeof sp.template === "string" ? templates.find((t) => t.id === sp.template) : undefined;
+  const lines = template ? purchaseTemplateLines(template.lines) : [];
   return (
     <div>
       <Link href="/purchases" className="text-sm text-indigo-700 hover:underline">
         ← Purchase orders
       </Link>
       <PageHeader title="New purchase order" description="Saved as a draft; send it for approval from the order page." />
-      <PurchaseForm action={savePurchaseAction.bind(null, null)} options={await loadPurchaseOptions()} values={{}} lines={[]} submitLabel="Save draft" />
+      <StartFromTemplate templates={templates} current={template} note={template ? `${lines.length} line(s) filled in; change them as needed.` : undefined} className="mb-4 max-w-5xl p-4" />
+      <PurchaseForm
+        key={template?.id ?? "blank"}
+        action={savePurchaseAction.bind(null, null)}
+        options={options}
+        values={template ? purchaseTemplateDefaults(template.defaults) : {}}
+        lines={lines}
+        submitLabel="Save draft"
+      />
     </div>
   );
 }

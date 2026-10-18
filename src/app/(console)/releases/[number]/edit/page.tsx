@@ -8,6 +8,8 @@ import { releaseWhereFor } from "@/lib/releases/scope";
 import { getSetting } from "@/lib/settings";
 import { saveRelease } from "../../actions";
 import { ReleaseForm } from "../../release-form";
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 
 export default async function EditReleasePage({ params }: PageProps<"/releases/[number]/edit">) {
   const user = await requireUser();
@@ -25,6 +27,7 @@ export default async function EditReleasePage({ params }: PageProps<"/releases/[
       </Link>
       <PageHeader title={`Edit ${ref}`} />
       <ReleaseForm
+        additional={<RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={release.customFields} />}
         action={saveRelease.bind(null, release.id, null)}
         options={options}
         values={release}

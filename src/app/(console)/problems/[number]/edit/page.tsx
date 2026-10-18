@@ -8,6 +8,8 @@ import { problemWhereFor } from "@/lib/problems/scope";
 import { getSetting } from "@/lib/settings";
 import { saveProblem } from "../../actions";
 import { ProblemForm } from "../../problem-form";
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 
 export default async function EditProblemPage({ params }: PageProps<"/problems/[number]/edit">) {
   const user = await requireUser();
@@ -26,6 +28,7 @@ export default async function EditProblemPage({ params }: PageProps<"/problems/[
       </Link>
       <PageHeader title={`Edit ${ref}`} />
       <ProblemForm
+        additional={<RecordFieldInputs defs={await recordFieldDefs("PROBLEM")} values={problem.customFields} />}
         action={saveProblem.bind(null, problem.id, null)}
         options={options}
         values={problem}

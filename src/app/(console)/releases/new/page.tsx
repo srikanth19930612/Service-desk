@@ -8,6 +8,8 @@ import { loadReleaseOptions } from "@/lib/releases/options";
 import { releaseTemplateDefaults, releaseTemplateTasks } from "@/lib/releases/templates";
 import { saveRelease } from "../actions";
 import { ReleaseForm } from "../release-form";
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 
 export default async function NewReleasePage({ searchParams }: PageProps<"/releases/new">) {
   const user = await requireUser();
@@ -51,6 +53,7 @@ export default async function NewReleasePage({ searchParams }: PageProps<"/relea
         </Card>
       ) : null}
       <ReleaseForm
+        additional={<RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={{}} />}
         key={template?.id ?? "blank"}
         templateId={template?.id}
         action={saveRelease.bind(null, null, source?.id ?? null)}

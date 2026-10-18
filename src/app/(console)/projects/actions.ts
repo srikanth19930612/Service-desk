@@ -43,6 +43,7 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
           estimatedHours: s("estimatedHours"),
         },
         actorOf(user),
+        { templateId: s("templateId") ?? undefined },
       )
     ).id;
   } catch (err) {

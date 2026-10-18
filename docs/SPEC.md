@@ -165,7 +165,7 @@ Built and tested (unit, integration and browser tests); audit notes in `docs/aud
   values (including dropdowns) after a save; repeated forms on one page get unique field ids
   so labels point at the right inputs.
 Not built in Stage 4: the visual workflow designer (workflows are stage checklists),
-approvals other than CAB for releases, additional fields on problems, changes and releases.
+approvals other than CAB for releases.
 (CI links came in Stage 5, change templates in Phase 8, problem templates in Phase 10,
 release templates in Phase 11. Date-time fields are read in the desk's time zone since
 Phase 11; before that some forms used the server's zone.)
@@ -203,10 +203,10 @@ re-inspected for this stage; the design comes from the first-pass notes (see
   could affect, and so does the CAB card on /approvals.
 - Permissions: technicians can view, add and edit assets (not delete); a GROUP grant on
   assets means the user's sites. New admin area "admin.assets".
-Not built in Stage 5: discovery and scanning, physical audits, asset groups, depreciation other than straight line, barcode / QR labels, CI attributes per
+Not built in Stage 5: discovery and scanning, physical audits, depreciation other than straight line, CI attributes per
 type. (Assets received from purchase orders are linked to their order line since Stage 6;
 expiry reminders came in Phase 8; consumables, the asset type tree and bulk changes in
-Phase 11.)
+Phase 11; asset groups and barcode / QR labels in Phase 12.)
 
 ## Stage 6 — Reports & analytics, Projects, Purchases, Contracts, Maintenance (built; see status below)
 - Report library + custom report builder, charts, scheduled reports.
@@ -259,8 +259,7 @@ Built and tested (unit, integration and browser tests):
   group, so narrower grants mean "own" (owner, requester or member); purchases with SITE use
   the delivery site.
 Purchase order forms hold up to 8 lines at a time (edit the order again to replace them).
-Not built in Stage 6: project templates and timesheets, purchase order templates and
-approval chains, contract templates, maintenance for tasks (only requests and
+Not built in Stage 6: timesheets, purchase order approval chains, maintenance for tasks (only requests and
 changes), report drill-down beyond opening the listed records, SQL / query reports.
 
 ## Phase 7 — Remaining feature gaps (built; see status below)
@@ -320,8 +319,8 @@ Built and tested (unit, integration and browser tests):
   Because email senders can be forged, turn this on only when the mailbox rejects mail that
   fails sender checks (SPF / DKIM / DMARC).
 
-Not built in Phase 7: additional fields on problems, changes and assets, versioned
-attachments. (Conditions and reports on additional fields came in Phase 8.)
+Not built in Phase 7: versioned attachments. (Additional fields on problems, changes,
+releases and assets came in Phase 12.) (Conditions and reports on additional fields came in Phase 8.)
 
 ## Phase 8 — Rounding out the gaps (built; see status below)
 Designed from the first-pass notes (the reference portal could not be opened again).
@@ -452,10 +451,40 @@ Still pending against the reference after Phase 10: see the Phase 11 section.
 - Date-time fields on problems, changes, releases and request tasks are now shown and read
   in the desk's time zone (`APP_TIME_ZONE`) rather than the server's.
 
-Still pending against the reference after Phase 11: editable dashboards, scheduler and
+Still pending against the reference after Phase 11: see the Phase 12 section.
+
+## Phase 12 — Additional fields elsewhere, asset groups, labels, operations templates (built)
+- Additional fields on problems, changes, releases and assets (the same field types and
+  rules as request fields, set up per module under Admin). They show on the New and Edit
+  forms, on the record's page and in its history. Mandatory fields apply to those forms
+  only: section saves, stage moves and automation (maintenance schedules, goods receipt,
+  asset import, records raised from other records) leave stored values alone and are
+  never held up by them. Business rules, reports, search and CSV export do not see these
+  fields yet (request fields are unchanged).
+- Asset groups (static: members are added and removed by hand) with a section in the
+  asset tree, a group filter on the asset list and "Add to a group" among the bulk
+  actions. Adding and removing re-check the person's edit scope for each asset; counts
+  only include assets they can see.
+- Asset labels: a print page with each asset's name, a Code 128 barcode of its tag and a
+  QR code of its link, from the asset page (one), the asset list (the selected ones, up
+  to 60) or a group. Technicians only; assets are re-checked against the person's scope.
+  The QR code uses the qrcode-generator package (MIT, no dependencies); Code 128 is our
+  own small encoder.
+- Project templates: default title, description and hours, milestones and tasks with
+  dates counted in days from the project's start (undated when it has none). Tasks name
+  their milestone; unknown or duplicate milestone names are refused when saving.
+- Purchase order templates (header values and up to 8 lines, as many as the order form
+  has) and contract templates (values and a usual length in months; the end date is
+  counted in the desk's time zone). They prefill the New forms, whose own checks apply.
+- Project, purchase order and contract templates are managed under Assets & CMDB
+  (`admin.assets`); the fields for problems, changes, releases and assets under the
+  helpdesk settings (`admin.helpdesk`), next to the request fields.
+
+Still pending against the reference after Phase 12: editable dashboards, scheduler and
 technician availability chart, Kanban and template views, row colours, share, project
-resource management and timesheets, report folders and drill-down, asset groups,
-barcode / QR labels, per-type CI fields, dark mode and themes.
+resource management and timesheets, report folders and drill-down, dynamic asset groups,
+per-type CI fields, other depreciation methods, physical audits, purchase approval chains,
+dark mode and themes.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

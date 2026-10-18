@@ -7,6 +7,7 @@ import { scopeFor } from "@/lib/permissions";
 import { diffFields } from "@/lib/requests/history";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
+import { planDates, projectTemplateDefaults, templateMilestones, templateTasks } from "./templates";
 
 type Tx = Prisma.TransactionClient;
 export type Actor = { id: string; name: string; type: "user" };
@@ -96,16 +97,43 @@ export async function projectRef(number: number) {
   return `${(await getSetting("operations")).projectPrefix}${number}`;
 }
 
-export async function saveProject(id: string | null, input: ProjectInput, actor: Actor) {
-  const data = parse(ProjectSchema, input);
+export async function saveProject(id: string | null, input: ProjectInput, actor: Actor, options: { templateId?: string } = {}) {
+  const template = !id && options.templateId ? await db.projectTemplate.findFirst({ where: { id: options.templateId, isActive: true } }) : null;
+  if (!id && options.templateId && !template) throw new ProjectError("That project template is no longer available.");
+  // Template values fill what the form left empty.
+  const filled: Record<string, unknown> = { ...input };
+  for (const [k, v] of Object.entries(template ? projectTemplateDefaults(template.defaults) : {})) if (filled[k] === undefined || filled[k] === null || filled[k] === "") filled[k] = v;
+  const data = parse(ProjectSchema, filled);
   return db.$transaction(async (tx) => {
     if (!id) {
       const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('project_number_seq')`;
       const ownerId = data.ownerId ?? actor.id;
       const p = await tx.project.create({
-        data: { ...data, ownerId, number: Number(nextval), createdById: actor.id, members: { create: { userId: ownerId, role: "MANAGER" } } },
+        data: { ...data, ownerId, templateId: template?.id ?? null, number: Number(nextval), createdById: actor.id, members: { create: { userId: ownerId, role: "MANAGER" } } },
       });
-      await audit(tx, p.id, actor, "project.created");
+      await audit(tx, p.id, actor, "project.created", template ? { detail: `From template "${template.name}".` } : undefined);
+      if (template) {
+        // Milestones first, so tasks can point at them by title.
+        const plan = planDates(data.startDate ?? null, templateMilestones(template.milestones), templateTasks(template.tasks));
+        const ids = new Map<string, string>();
+        for (const [i, m] of plan.milestones.entries()) {
+          const row = await tx.projectMilestone.create({ data: { projectId: p.id, title: m.title, dueDate: m.dueDate, sortOrder: i } });
+          ids.set(m.title, row.id);
+        }
+        if (plan.tasks.length) {
+          await tx.projectTask.createMany({
+            data: plan.tasks.map((t, i) => ({
+              projectId: p.id,
+              title: t.title,
+              milestoneId: t.milestone ? (ids.get(t.milestone) ?? null) : null,
+              startDate: t.startDate,
+              dueDate: t.dueDate,
+              estimatedHours: t.estimatedHours,
+              sortOrder: i,
+            })),
+          });
+        }
+      }
       return p;
     }
     const current = await tx.project.findUnique({ where: { id } });

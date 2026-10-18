@@ -3,6 +3,7 @@
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { applyRecordFields } from "@/lib/record-fields";
 import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
 import { diffFields } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
@@ -119,7 +120,7 @@ async function notify(tx: Tx, releaseId: string, status: { name: string; notifyR
   }
 }
 
-export async function createRelease(input: ReleaseInput, actor: ReleaseActor, options: { fromChangeId?: string; templateId?: string } = {}) {
+export async function createRelease(input: ReleaseInput, actor: ReleaseActor, options: { fromChangeId?: string; templateId?: string; custom?: Record<string, unknown> } = {}) {
   const template = options.templateId ? await db.releaseTemplate.findFirst({ where: { id: options.templateId, isActive: true } }) : null;
   if (options.templateId && !template) throw new ReleaseError("That release template is no longer available.");
   // Template values fill what the form left empty (the plans are not on the New release form).
@@ -127,11 +128,13 @@ export async function createRelease(input: ReleaseInput, actor: ReleaseActor, op
   for (const [k, v] of Object.entries(template ? releaseTemplateDefaults(template.defaults) : {})) if (filled[k] === undefined || filled[k] === null || filled[k] === "") filled[k] = v;
   const data = parse(ReleaseSchema, filled);
   checkDates(data);
+  const cf = await applyRecordFields(db, "RELEASE", options.custom, {});
+  if (cf?.errors) throw new ReleaseError("Check the highlighted fields.", cf.errors);
   return db.$transaction(async (tx) => {
     const status = await statusFor(tx, "submission.default");
     const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('release_number_seq')`;
     const release = await tx.release.create({
-      data: { ...data, number: Number(nextval), templateId: template?.id ?? null, stage: "submission", statusId: status.id, requesterId: data.requesterId ?? actor.id, createdById: actor.id },
+      data: { ...data, customFields: cf?.values ?? {}, number: Number(nextval), templateId: template?.id ?? null, stage: "submission", statusId: status.id, requesterId: data.requesterId ?? actor.id, createdById: actor.id },
     });
     await recordWork(tx, owner(release.id), actor, "release.created", template ? { detail: `From template "${template.name}".` } : undefined);
     const tasks = template ? releaseTemplateTasks(template.tasks) : [];
@@ -146,7 +149,7 @@ export async function createRelease(input: ReleaseInput, actor: ReleaseActor, op
   });
 }
 
-export async function updateRelease(id: string, patch: Partial<ReleaseInput>, actor: ReleaseActor) {
+export async function updateRelease(id: string, patch: Partial<ReleaseInput>, actor: ReleaseActor, options: { custom?: Record<string, unknown> } = {}) {
   const data = parse(ReleaseSchema.partial(), patch) as Partial<ReleaseData>;
   return db.$transaction(async (tx) => {
     const current = await tx.release.findUnique({ where: { id } });
@@ -154,8 +157,11 @@ export async function updateRelease(id: string, patch: Partial<ReleaseInput>, ac
     if (current.completedAt) throw new ReleaseError("This release is closed and can no longer be edited.");
     checkDates({ ...current, ...data });
     const changes = await diffFields(tx, TRACKED, current, data);
+    const cf = await applyRecordFields(tx, "RELEASE", options.custom, current.customFields);
+    if (cf?.errors) throw new ReleaseError("Check the highlighted fields.", cf.errors);
+    if (cf) changes.push(...cf.changes);
     if (!changes.length) return current;
-    const release = await tx.release.update({ where: { id }, data: data as Prisma.ReleaseUncheckedUpdateInput });
+    const release = await tx.release.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } as Prisma.ReleaseUncheckedUpdateInput });
     await recordWork(tx, owner(id), actor, "release.updated", { changes });
     return release;
   });

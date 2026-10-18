@@ -1246,6 +1246,8 @@ model Problem {
   templateId       String?
   template         ProblemTemplate?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
   id               String              @id @default(cuid())
+  /// Additional fields (RecordField keys of this module).
+  customFields     Json                @default("{}")
   ciLinks          ProblemCi[]
   changeLinks      ChangeProblemLink[]
   /// From the problem_number_seq sequence.
@@ -1524,6 +1526,8 @@ enum CabStatus {
 
 model Change {
   id               String             @id @default(cuid())
+  /// Additional fields (RecordField keys of this module).
+  customFields     Json                @default("{}")
   ciLinks          ChangeCi[]
   releaseLinks     ReleaseChangeLink[]
   /// From the change_number_seq sequence.
@@ -1739,6 +1743,8 @@ model ReleaseClosureCode {
 /// A release: one or more changes built, tested and deployed together.
 model Release {
   id               String              @id @default(cuid())
+  /// Additional fields (RecordField keys of this module).
+  customFields     Json                @default("{}")
   /// From the release_number_seq sequence.
   templateId       String?
   template         ReleaseTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
@@ -1891,6 +1897,9 @@ model AssetState {
 
 model Asset {
   id                String       @id @default(cuid())
+  /// Additional fields (RecordField keys of this module).
+  customFields     Json                @default("{}")
+  groups           AssetGroupMember[]
   contracts         ContractAsset[]
   purchaseLineId    String?
   purchaseLine      PurchaseLine? @relation(fields: [purchaseLineId], references: [id], onDelete: SetNull)
@@ -2450,6 +2459,8 @@ enum ProjectRole {
 
 model Project {
   id             String             @id @default(cuid())
+  templateId     String?
+  template       ProjectTemplate?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
   /// From project_number_seq.
   number         Int                @unique
   title          String
@@ -2888,4 +2899,103 @@ model ConsumableMovement {
 
   @@index([consumableId, createdAt])
   @@index([requestId])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 12: additional fields on other modules, asset groups, operations templates
+// ---------------------------------------------------------------------------
+
+enum RecordFieldModule {
+  PROBLEM
+  CHANGE
+  RELEASE
+  ASSET
+}
+
+/// An additional field on problems, changes, releases or assets (request fields are CustomField).
+model RecordField {
+  id        String            @id @default(cuid())
+  module    RecordFieldModule
+  key       String
+  label     String
+  type      CustomFieldType   @default(TEXT)
+  options   Json              @default("[]")
+  helpText  String?
+  required  Boolean           @default(false)
+  isActive  Boolean           @default(true)
+  sortOrder Int               @default(0)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@unique([module, key])
+}
+
+/// A named set of assets (static: members are added and removed by hand).
+model AssetGroup {
+  id          String             @id @default(cuid())
+  name        String             @unique
+  description String?
+  members     AssetGroupMember[]
+  createdById String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+}
+
+model AssetGroupMember {
+  groupId String
+  group   AssetGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  assetId String
+  asset   Asset      @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  addedAt DateTime   @default(now())
+
+  @@id([groupId, assetId])
+  @@index([assetId])
+}
+
+/// A starting point for a project: defaults, milestones and tasks with dates counted from the start.
+model ProjectTemplate {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  /// { title?, description?, estimatedHours? }
+  defaults    Json      @default("{}")
+  /// [{ title, offsetDays? }]
+  milestones  Json      @default("[]")
+  /// [{ title, milestone?, startOffsetDays?, durationDays?, estimatedHours? }]
+  tasks       Json      @default("[]")
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  projects    Project[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+/// A starting point for a purchase order: header values and lines (the form checks them on save).
+model PurchaseTemplate {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  /// { title?, vendorId?, costCenterId?, glCodeId?, siteId?, notes? }
+  defaults    Json     @default("{}")
+  /// [{ productId?, description, quantity, unitPrice }]
+  lines       Json     @default("[]")
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// A starting point for a contract: values and a usual length.
+model ContractTemplate {
+  id             String   @id @default(cuid())
+  name           String   @unique
+  description    String?
+  /// { name?, description?, contractTypeId?, vendorId?, value?, notifyDaysBefore? }
+  defaults       Json     @default("{}")
+  /// The end date offered is this many months after the start.
+  durationMonths Int?
+  isActive       Boolean  @default(true)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }

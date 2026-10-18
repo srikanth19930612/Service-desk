@@ -8,6 +8,8 @@ import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { saveChange } from "../../actions";
 import { ChangeForm } from "../../change-form";
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 
 export default async function EditChangePage({ params }: PageProps<"/changes/[number]/edit">) {
   const user = await requireUser();
@@ -29,6 +31,7 @@ export default async function EditChangePage({ params }: PageProps<"/changes/[nu
       </Link>
       <PageHeader title={`Edit ${ref}`} />
       <ChangeForm
+        additional={<RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={change.customFields} />}
         action={saveChange.bind(null, change.id, null, null)}
         options={options}
         values={change}

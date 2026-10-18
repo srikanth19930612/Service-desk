@@ -14,6 +14,7 @@ import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { linkRequestToProblem, pickUpProblem, restoreProblemAction, saveSection, trashProblemAction, unlinkRequestFromProblem } from "../actions";
+import { RecordFieldValues } from "@/components/record-field-inputs";
 
 const TABS = [
   ["details", "Details"],
@@ -113,6 +114,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
         </div>
       </div>
 
+      <RecordFieldValues module="PROBLEM" values={problem.customFields} />
       <nav className="flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="Problem sections">
         {TABS.map(([key, label]) => (
           <Link

@@ -1,3 +1,4 @@
+import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -279,6 +280,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
         </Card>
       ) : null}
 
+      <RecordFieldValues module="CHANGE" values={change.customFields} />
       <nav className="flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="Change sections">
         {TABS.map(([key, label]) => (
           <Link

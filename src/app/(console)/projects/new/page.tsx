@@ -1,20 +1,52 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { Button, Card, PageHeader, Select } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { projectTemplateDefaults, templateMilestones, templateTasks } from "@/lib/projects/templates";
 import { saveProjectAction } from "../actions";
 import { ProjectForm } from "../project-form";
 
-export default async function NewProjectPage() {
+export default async function NewProjectPage({ searchParams }: PageProps<"/projects/new">) {
   const user = await requireUser();
   if (!can(user, "projects", "create")) redirect("/forbidden");
+  const sp = await searchParams;
+  const templates = await db.projectTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+  const template = typeof sp.template === "string" ? templates.find((t) => t.id === sp.template) : undefined;
+  const counts = template ? { milestones: templateMilestones(template.milestones).length, tasks: templateTasks(template.tasks).length } : null;
   return (
     <div>
       <Link href="/projects" className="text-sm text-indigo-700 hover:underline">
         ← Projects
       </Link>
       <PageHeader title="New project" description="The project manager is added as a member." />
-      <ProjectForm action={saveProjectAction.bind(null, null)} values={{}} owner={{ id: user.id, name: user.name, email: user.email }} submitLabel="Create project" />
+      {templates.length ? (
+        <Card className="mb-4 max-w-4xl p-4">
+          <form method="get" className="flex flex-wrap items-end gap-3">
+            <label className="text-sm">
+              <span className="mb-1 block font-medium text-slate-700">Start from a template</span>
+              <Select name="template" placeholder="— No template —" defaultValue={template?.id ?? ""} options={templates.map((t) => ({ value: t.id, label: t.name }))} />
+            </label>
+            <Button type="submit" variant="secondary">
+              Use template
+            </Button>
+          </form>
+          {template && counts ? (
+            <p className="mt-2 text-sm text-slate-500">
+              {template.description ? `${template.description} ` : ""}
+              {counts.milestones} milestone(s) and {counts.tasks} task(s) are added, dated from the start date you enter.
+            </p>
+          ) : null}
+        </Card>
+      ) : null}
+      <ProjectForm
+        key={template?.id ?? "blank"}
+        templateId={template?.id}
+        action={saveProjectAction.bind(null, null)}
+        values={template ? projectTemplateDefaults(template.defaults) : {}}
+        owner={{ id: user.id, name: user.name, email: user.email }}
+        submitLabel="Create project"
+      />
     </div>
   );
 }

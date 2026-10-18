@@ -8,6 +8,8 @@ import { db } from "@/lib/db";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { saveChange } from "../actions";
 import { ChangeForm } from "../change-form";
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 
 export default async function NewChangePage({ searchParams }: PageProps<"/changes/new">) {
   const user = await requireUser();
@@ -88,6 +90,7 @@ export default async function NewChangePage({ searchParams }: PageProps<"/change
         </p>
       ) : null}
       <ChangeForm
+        additional={<RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={{}} />}
         key={template?.id ?? "none"}
         action={saveChange.bind(null, null, source?.id ?? null, template?.id ?? null)}
         options={options}

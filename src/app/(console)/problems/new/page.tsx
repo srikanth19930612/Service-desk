@@ -8,6 +8,8 @@ import { templateDefaults, templateTasks } from "@/lib/problems/templates";
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { saveProblem } from "../actions";
 import { ProblemForm } from "../problem-form";
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 
 export default async function NewProblemPage({ searchParams }: PageProps<"/problems/new">) {
   const user = await requireUser();
@@ -61,6 +63,7 @@ export default async function NewProblemPage({ searchParams }: PageProps<"/probl
         </Card>
       ) : null}
       <ProblemForm
+        additional={<RecordFieldInputs defs={await recordFieldDefs("PROBLEM")} values={{}} />}
         key={template?.id ?? "blank"}
         templateId={template?.id}
         action={saveProblem.bind(null, null, fromRequestId)}

@@ -10,15 +10,19 @@ export function ProjectForm({
   values,
   owner,
   submitLabel,
+  templateId,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
   values: Record<string, unknown>;
   owner: { id: string; name: string; email: string } | null;
   submitLabel: string;
+  /** New projects only: the template it starts from. */
+  templateId?: string;
 }) {
   const v = (k: string) => (values[k] === null || values[k] === undefined ? "" : String(values[k]));
   return (
     <ActionForm action={action} submitLabel={submitLabel} className="max-w-4xl space-y-4">
+      {templateId ? <input type="hidden" name="templateId" value={templateId} /> : null}
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Title" name="title">
           <Input name="title" defaultValue={v("title")} />

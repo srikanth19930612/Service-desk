@@ -2,10 +2,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 import { ActionForm, FormMessages, SubmitButton } from "@/components/action-form";
+import { PrintSelectedLabels } from "@/components/print-selected";
 import { SelectAll } from "@/components/select-all";
 import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import { MAX_BULK } from "@/lib/assets/bulk";
+import { groupsWithCounts } from "@/lib/assets/groups";
 import { loadAssetOptions } from "@/lib/assets/options";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { assetTree, isKind, KIND_LABEL, type TreeKind } from "@/lib/assets/tree";
@@ -38,6 +40,7 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const type = typeof sp.type === "string" ? sp.type : "";
   const kind = isKind(sp.kind) ? sp.kind : null;
+  const group = typeof sp.group === "string" ? sp.group : "";
   const page = Math.max(1, Number(sp.page) || 1);
   const now = new Date();
 
@@ -65,10 +68,10 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
       }
     : {};
   const where: Prisma.AssetWhereInput = {
-    AND: [base, byView[view], search, type ? { product: { productTypeId: type } } : {}, kind ? { product: { productType: { kind } } } : {}],
+    AND: [base, byView[view], search, type ? { product: { productTypeId: type } } : {}, kind ? { product: { productType: { kind } } } : {}, group ? { groups: { some: { groupId: group } } } : {}],
   };
   const canBulk = can(user, "assets", "edit") && view !== "trash";
-  const [rows, total, types, tree, options] = await Promise.all([
+  const [rows, total, types, tree, options, groups] = await Promise.all([
     db.asset.findMany({
       where,
       orderBy: [{ tag: "asc" }],
@@ -86,16 +89,17 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
     db.productType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
     assetTree(user),
     canBulk ? loadAssetOptions() : null,
+    groupsWithCounts(user),
   ]);
   const qs = (patch: Record<string, string | number | null>) => {
-    const p = new URLSearchParams({ view, ...(q ? { q } : {}), ...(type ? { type } : {}), ...(kind ? { kind } : {}) });
+    const p = new URLSearchParams({ view, ...(q ? { q } : {}), ...(type ? { type } : {}), ...(kind ? { kind } : {}), ...(group ? { group } : {}) });
     for (const [k, v] of Object.entries(patch)) {
       if (v === null) p.delete(k);
       else p.set(k, String(v));
     }
     return `?${p}`;
   };
-  const heading = type ? (types.find((t) => t.id === type)?.name ?? "Assets") : kind ? KIND_LABEL[kind] : "Assets";
+  const heading = group ? (groups.find((g) => g.id === group)?.name ?? "Assets") : type ? (types.find((t) => t.id === type)?.name ?? "Assets") : kind ? KIND_LABEL[kind] : "Assets";
 
   const assetTable = (selectable: boolean) => (
     <Table
@@ -158,7 +162,7 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
         }
       />
       <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
-        <AssetTreeNav tree={tree} kind={kind} type={type} href={(k, t) => `/assets${qs({ kind: k, type: t, page: 1 })}`} />
+        <AssetTreeNav tree={tree} kind={kind} type={type} groups={groups} group={group} href={(k, t) => `/assets${qs({ kind: k, type: t, group: null, page: 1 })}`} groupHref={(g) => `/assets${qs({ kind: null, type: null, group: g, page: 1 })}`} />
         <div className="min-w-0">
           <nav className="mb-4 flex flex-wrap gap-1 text-sm" aria-label="Asset views">
             {(Object.keys(VIEWS) as View[])
@@ -176,6 +180,7 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
           <form className="mb-4 flex flex-wrap gap-2">
             <input type="hidden" name="view" value={view} />
             {kind ? <input type="hidden" name="kind" value={kind} /> : null}
+            {group ? <input type="hidden" name="group" value={group} /> : null}
             <input name="q" defaultValue={q} placeholder="Name, tag, serial, host or person" aria-label="Search assets" className="w-full max-w-80 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
             <select name="type" defaultValue={type} aria-label="Product type" className={`${selectClass} text-sm`}>
               <option value="">All types</option>
@@ -203,6 +208,7 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
                       <option value="site">Move to a site</option>
                       <option value="department">Set the department</option>
                       <option value="state">Set the state</option>
+                      {groups.length ? <option value="group">Add to a group</option> : null}
                     </select>
                   </label>
                   <div className="min-w-56">
@@ -241,7 +247,20 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
                       ))}
                     </select>
                   </label>
+                  {groups.length ? (
+                    <label>
+                      <span className="mb-1 block text-slate-600">Group</span>
+                      <select name="bulkGroupId" className={selectClass}>
+                        {groups.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
                   <SubmitButton label="Apply to selected" />
+                  <PrintSelectedLabels />
                 </div>
                 <p className="mt-2 text-xs text-slate-500">Assigning sends the person one email asking them to confirm everything they received.</p>
               </fieldset>
@@ -274,13 +293,29 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
   );
 }
 
-function AssetTreeNav({ tree, kind, type, href }: { tree: TreeKind[]; kind: string | null; type: string; href: (kind: string | null, type: string | null) => string }) {
+function AssetTreeNav({
+  tree,
+  kind,
+  type,
+  groups,
+  group,
+  href,
+  groupHref,
+}: {
+  tree: TreeKind[];
+  kind: string | null;
+  type: string;
+  groups: { id: string; name: string; count: number }[];
+  group: string;
+  href: (kind: string | null, type: string | null) => string;
+  groupHref: (group: string) => string;
+}) {
   const item = (active: boolean) => `flex justify-between gap-2 rounded px-2 py-1 ${active ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-700 hover:bg-slate-100"}`;
   const all = tree.reduce((n, k) => n + k.count, 0);
   const list = (
     <ul className="space-y-0.5 text-sm">
       <li>
-        <Link href={href(null, null)} className={item(!kind && !type)}>
+        <Link href={href(null, null)} className={item(!kind && !type && !group)}>
           <span>All assets</span>
           <span className="tabular-nums text-slate-500">{all}</span>
         </Link>
@@ -306,6 +341,24 @@ function AssetTreeNav({ tree, kind, type, href }: { tree: TreeKind[]; kind: stri
         </li>
       ))}
       <li className="mt-2 border-t border-slate-200 pt-2">
+        <Link href="/assets/groups" className={item(false)}>
+          <span>Groups</span>
+          <span className="text-xs text-slate-500">manage</span>
+        </Link>
+        {groups.length ? (
+          <ul className="ml-3 border-l border-slate-200 pl-2">
+            {groups.map((g) => (
+              <li key={g.id}>
+                <Link href={groupHref(g.id)} className={item(group === g.id)}>
+                  <span className="truncate">{g.name}</span>
+                  <span className="tabular-nums text-slate-500">{g.count}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </li>
+      <li>
         <Link href="/assets/consumables" className={item(false)}>
           Consumables
         </Link>

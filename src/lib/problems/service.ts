@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
 import { diffFields, recordHistory } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
+import { applyRecordFields } from "@/lib/record-fields";
 import { taskRowsFor } from "./templates";
 import { recordWork, type WorkActor } from "@/lib/work/items";
 
@@ -131,8 +132,10 @@ const stamp = (status: ProblemStatusKey | undefined, current?: { resolvedAt: Dat
   };
 };
 
-export async function createProblem(input: ProblemInput, actor: ProblemActor, options: { fromRequestId?: string; templateId?: string } = {}) {
+export async function createProblem(input: ProblemInput, actor: ProblemActor, options: { fromRequestId?: string; templateId?: string; custom?: Record<string, unknown> } = {}) {
   const data = parse(ProblemSchema, input);
+  const cf = await applyRecordFields(db, "PROBLEM", options.custom, {});
+  if (cf?.errors) throw new ProblemError("Check the highlighted fields.", cf.errors);
   const settings = await getSetting("itsm");
   const ruleErrors = checkRules(data, settings.problemRequireRootCause);
   if (ruleErrors) throw new ProblemError(Object.values(ruleErrors).flat().join(" "), ruleErrors);
@@ -141,7 +144,7 @@ export async function createProblem(input: ProblemInput, actor: ProblemActor, op
   return db.$transaction(async (tx) => {
     const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
     const problem = await tx.problem.create({
-      data: { ...data, number: Number(nextval), templateId: template?.id ?? null, createdById: actor.id, reportedById: data.reportedById ?? actor.id, ...stamp(data.status) },
+      data: { ...data, customFields: cf?.values ?? {}, number: Number(nextval), templateId: template?.id ?? null, createdById: actor.id, reportedById: data.reportedById ?? actor.id, ...stamp(data.status) },
     });
     await recordWork(tx, { kind: "problem", id: problem.id }, actor, "problem.created", template ? { template: template.name } : undefined);
     if (template) {
@@ -157,7 +160,7 @@ export async function createProblem(input: ProblemInput, actor: ProblemActor, op
   });
 }
 
-export async function updateProblem(id: string, patch: ProblemPatch, actor: ProblemActor) {
+export async function updateProblem(id: string, patch: ProblemPatch, actor: ProblemActor, options: { custom?: Record<string, unknown> } = {}) {
   const data = parse(ProblemSchema.partial().extend({ title: ProblemSchema.shape.title.optional() }), patch) as Partial<z.infer<typeof ProblemSchema>>;
   const settings = await getSetting("itsm");
   return db.$transaction(async (tx) => {
@@ -173,10 +176,13 @@ export async function updateProblem(id: string, patch: ProblemPatch, actor: Prob
           ? { ...c, from: c.from === "true" ? "Yes" : "No", to: c.to === "true" ? "Yes" : "No" }
           : c,
     );
+    const cf = await applyRecordFields(tx, "PROBLEM", options.custom, current.customFields);
+    if (cf?.errors) throw new ProblemError("Check the highlighted fields.", cf.errors);
+    if (cf) changes.push(...cf.changes);
     if (!changes.length) return current;
     const problem = await tx.problem.update({
       where: { id },
-      data: { ...data, ...(data.status && data.status !== current.status ? stamp(data.status, current) : {}) },
+      data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}), ...(data.status && data.status !== current.status ? stamp(data.status, current) : {}) },
     });
     await recordWork(tx, { kind: "problem", id }, actor, "problem.updated", { changes });
     if (data.technicianId !== undefined && data.technicianId !== current.technicianId) await notifyAssignee(tx, problem, actor);

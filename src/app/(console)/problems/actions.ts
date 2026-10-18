@@ -1,5 +1,6 @@
 "use server";
 
+import { readRecordFieldInput } from "@/lib/record-fields";
 import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -76,7 +77,7 @@ export async function saveProblem(id: string | null, fromRequestId: string | nul
           return { error: "You cannot change who this problem is assigned to." };
         }
       }
-      number = (await updateProblem(id, patch, actorOf(user))).number;
+      number = (await updateProblem(id, patch, actorOf(user), { custom: readRecordFieldInput(formData) })).number;
     } else {
       if (!can(user, "problems", "create")) return { error: "You cannot create problems." };
       // The source request must be one the user may edit.
@@ -85,7 +86,7 @@ export async function saveProblem(id: string | null, fromRequestId: string | nul
         if (!w || !(await db.request.findFirst({ where: w, select: { id: true } }))) fromRequestId = null;
       }
       const templateId = String(formData.get("templateId") ?? "") || undefined;
-      number = (await createProblem({ ...patch, title: String(patch.title ?? "") }, actorOf(user), { fromRequestId: fromRequestId ?? undefined, templateId })).number;
+      number = (await createProblem({ ...patch, title: String(patch.title ?? "") }, actorOf(user), { fromRequestId: fromRequestId ?? undefined, templateId, custom: readRecordFieldInput(formData) })).number;
     }
   } catch (err) {
     return fail(err);

@@ -3,6 +3,7 @@
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { applyRecordFields } from "@/lib/record-fields";
 import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
 import { diffFields } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
@@ -209,6 +210,8 @@ async function checkUnique(tx: Tx, id: string | null, data: Partial<AssetData>) 
 export type WriteOptions = {
   /** Ask a newly assigned person to confirm receipt (and email them). Default true. */
   acknowledge?: boolean;
+  /** Additional-field values from the asset form (see record-fields). */
+  custom?: Record<string, unknown>;
 };
 
 export async function createAsset(input: AssetInput, actor: AssetActor, tx?: Tx, options: WriteOptions = {}) {
@@ -216,9 +219,11 @@ export async function createAsset(input: AssetInput, actor: AssetActor, tx?: Tx,
   const run = async (t: Tx) => {
     await checkUnique(t, null, data);
     await checkParent(t, null, data.parentId);
+    const cf = await applyRecordFields(t, "ASSET", options.custom, {});
+    if (cf?.errors) throw new AssetError("Check the highlighted fields.", cf.errors);
     const stateId = await resolveState(t, { userId: null, stateId: null }, { userId: data.userId ?? null, stateId: data.stateId ?? null });
     const asset = await t.asset.create({
-      data: { ...data, tag: data.tag || (await nextTag(t)), stateId, assignedAt: data.userId ? new Date() : null, createdById: actor.id },
+      data: { ...data, customFields: cf?.values ?? {}, tag: data.tag || (await nextTag(t)), stateId, assignedAt: data.userId ? new Date() : null, createdById: actor.id },
     });
     await audit(t, asset.id, actor, "asset.created");
     if (asset.userId && options.acknowledge !== false) await requestAcknowledgement(t, asset, asset.userId, actor);
@@ -243,8 +248,11 @@ export async function updateAsset(id: string, patch: Partial<AssetInput>, actor:
     }
     const next = { ...data, stateId, ...(after.userId !== current.userId ? { assignedAt: after.userId ? new Date() : null } : {}) };
     const changes = await diffFields(t, TRACKED, current, next);
+    const cf = await applyRecordFields(t, "ASSET", options.custom, current.customFields);
+    if (cf?.errors) throw new AssetError("Check the highlighted fields.", cf.errors);
+    if (cf) changes.push(...cf.changes);
     if (!changes.length) return current;
-    const asset = await t.asset.update({ where: { id }, data: next as Prisma.AssetUncheckedUpdateInput });
+    const asset = await t.asset.update({ where: { id }, data: { ...next, ...(cf?.changes.length ? { customFields: cf.values } : {}) } as Prisma.AssetUncheckedUpdateInput });
     await audit(t, id, actor, "asset.updated", { changes });
     if (after.userId !== current.userId) {
       await t.assetAcknowledgement.deleteMany({ where: { assetId: id, status: "PENDING" } });

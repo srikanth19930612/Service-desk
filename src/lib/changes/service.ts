@@ -3,6 +3,7 @@
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { applyRecordFields } from "@/lib/record-fields";
 import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
 import { diffFields, recordHistory } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
@@ -219,7 +220,7 @@ export type WorkflowOptions = {
   canChooseWorkflow?: boolean;
 };
 
-export async function createChange(input: ChangeInput, actor: ChangeActor, options: { fromRequestId?: string; templateId?: string | null } & WorkflowOptions = {}) {
+export async function createChange(input: ChangeInput, actor: ChangeActor, options: { fromRequestId?: string; templateId?: string | null; custom?: Record<string, unknown> } & WorkflowOptions = {}) {
   const template = options.templateId ? await db.changeTemplate.findUnique({ where: { id: options.templateId }, include: { workflow: true } }) : null;
   if (options.templateId && !template?.isActive) throw new ChangeError("That change template is no longer available.");
   // Template defaults fill whatever the form left empty.
@@ -230,6 +231,8 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
   }
   const data = parse(ChangeSchema, filled as ChangeInput);
   checkDates(data);
+  const cf = await applyRecordFields(db, "CHANGE", options.custom, {});
+  if (cf?.errors) throw new ChangeError("Check the highlighted fields.", cf.errors);
   // The template's workflow is used only while it still fits the template (pre-approved
   // templates: no CAB; others: with CAB). It is checked here, not just when the template is
   // saved, because the workflow itself can be edited later.
@@ -244,6 +247,7 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
     const change = await tx.change.create({
       data: {
         ...data,
+        customFields: cf?.values ?? {},
         workflowId: workflow.id,
         number: Number(nextval),
         stage: workflow.stages[0],
@@ -278,7 +282,7 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
   });
 }
 
-export async function updateChange(id: string, patch: ChangePatch, actor: ChangeActor, options: WorkflowOptions = {}) {
+export async function updateChange(id: string, patch: ChangePatch, actor: ChangeActor, options: WorkflowOptions & { custom?: Record<string, unknown> } = {}) {
   const data = parse(ChangeSchema.partial(), patch) as Partial<ChangeData>;
   // A change always has a workflow; an empty value means "leave it".
   if (!data.workflowId || !options.canChooseWorkflow) delete data.workflowId;
@@ -305,8 +309,11 @@ export async function updateChange(id: string, patch: ChangePatch, actor: Change
     const scheduleChanged = ["scheduledStart", "scheduledEnd", "changeTypeId"].some((k) => k in data);
     if (scheduleChanged) conflicts = await enforceFreeze(tx, merged);
     const changes = await diffFields(tx, TRACKED, current, data);
+    const cf = await applyRecordFields(tx, "CHANGE", options.custom, current.customFields);
+    if (cf?.errors) throw new ChangeError("Check the highlighted fields.", cf.errors);
+    if (cf) changes.push(...cf.changes);
     if (!changes.length) return { change: current, conflicts };
-    const change = await tx.change.update({ where: { id }, data: data as Prisma.ChangeUncheckedUpdateInput });
+    const change = await tx.change.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } as Prisma.ChangeUncheckedUpdateInput });
     await recordWork(tx, owner(id), actor, "change.updated", { changes });
     const newRoles = CHANGE_ROLES.filter((r) => r.field in data && (data as Record<string, unknown>)[r.field] && (data as Record<string, unknown>)[r.field] !== (current as Record<string, unknown>)[r.field]);
     if (newRoles.length) {

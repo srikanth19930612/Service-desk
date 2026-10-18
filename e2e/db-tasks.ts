@@ -76,6 +76,11 @@ async function cleanup() {
   await db.releaseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.activity.deleteMany({ where: { title: { startsWith: "E2E " } } });
   await db.consumable.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.recordField.deleteMany({ where: { label: { startsWith: "E2E " } } });
+  await db.assetGroup.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.projectTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.purchaseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.contractTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.savedView.deleteMany({ where: { name: { startsWith: "E2E " } } });
   const sols = await db.solution.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
   await db.auditLog.deleteMany({ where: { entityType: "Solution", entityId: { in: sols.map((s) => s.id) } } });

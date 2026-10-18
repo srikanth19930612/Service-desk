@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, parseForm, zCheckbox, zOptionalText, zText, type FormState } from "@/lib/form";
 import { KEY_PATTERN, parseOptions, type CustomOption } from "@/lib/requests/custom-fields";
+import { fieldSlug as slug, readOptions } from "@/lib/requests/field-options";
 
 const TYPES = ["TEXT", "TEXTAREA", "NUMBER", "DATE", "SELECT", "MULTI_SELECT", "CHECKBOX"] as const;
 
@@ -22,33 +23,6 @@ const CustomFieldSchema = z.object({
   isActive: zCheckbox,
   sortOrder: z.coerce.number().int().min(0).max(9999).default(0),
 });
-
-const slug = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .replace(/^(\d)/, "f_$1")
-    .slice(0, 40);
-
-/**
- * One option per line, "key: Label". Lines without a key get one made from the label, and
- * existing keys are kept so renaming a label never changes stored values.
- */
-function readOptions(text: string, existing: CustomOption[]): { options: CustomOption[]; error?: string } {
-  const options: CustomOption[] = [];
-  for (const line of text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
-    const m = /^([a-z][a-z0-9_]*)\s*:\s*(.+)$/.exec(line);
-    const label = (m ? m[2] : line).trim();
-    const key = m ? m[1] : (existing.find((o) => o.label === label)?.key ?? slug(label));
-    if (!KEY_PATTERN.test(key)) return { options, error: `Cannot make a key for "${line}". Write it as key: Label.` };
-    if (options.some((o) => o.key === key)) return { options, error: `The key "${key}" is used twice.` };
-    options.push({ key, label: label.slice(0, 120) });
-  }
-  if (options.length > 100) return { options, error: "Up to 100 options." };
-  return { options };
-}
 
 export async function saveCustomField(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin("admin.helpdesk");

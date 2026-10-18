@@ -14,6 +14,7 @@ export function ReleaseForm({
   requester,
   canAssign,
   submitLabel,
+  additional,
   templateId,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
@@ -22,6 +23,8 @@ export function ReleaseForm({
   requester: { id: string; name: string; email: string } | null;
   canAssign: boolean;
   submitLabel: string;
+  /** Additional fields (RecordFieldInputs), shown at the end of the form. */
+  additional?: React.ReactNode;
   /** New releases only: the template it starts from (its tasks are added on create). */
   templateId?: string;
 }) {
@@ -77,6 +80,7 @@ export function ReleaseForm({
           </Field>
         </div>
       </section>
+      {additional}
     </ActionForm>
   );
 }

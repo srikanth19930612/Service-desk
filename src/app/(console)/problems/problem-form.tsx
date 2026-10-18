@@ -18,6 +18,7 @@ export function ProblemForm({
   reportedBy,
   canAssign,
   submitLabel,
+  additional,
   templateId,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
@@ -27,6 +28,8 @@ export function ProblemForm({
   reportedBy: { id: string; name: string; email: string } | null;
   canAssign: boolean;
   submitLabel: string;
+  /** Additional fields (RecordFieldInputs), shown at the end of the form. */
+  additional?: React.ReactNode;
   /** New problems only: the template it starts from (its tasks are added on create). */
   templateId?: string;
 }) {
@@ -82,6 +85,7 @@ export function ProblemForm({
       <Field label="Services affected" name="servicesAffected">
         <Input name="servicesAffected" defaultValue={values.servicesAffected ?? ""} />
       </Field>
+      {additional}
     </ActionForm>
   );
 }

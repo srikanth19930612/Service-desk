@@ -33,6 +33,10 @@ Phase 25 — asset views
 9. Replenishment: consumables at or below their reorder level, with a way to start a
    purchase order for them.
 
+## Status (2026-10-18)
+All nine gaps above are built: 1 to 3 in Phase 23, 4 to 6 in Phase 24 and 7 to 9 in
+Phase 25 (see docs/SPEC.md).
+
 ## Already matched (spot-checked)
 Report types (tabular, matrix, summary), folders, drill-down, scheduled reports, purchase
 approval steps, asset tree by type, loans, labels (barcode and QR), audits, groups,

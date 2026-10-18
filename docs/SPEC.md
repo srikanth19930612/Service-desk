@@ -719,6 +719,15 @@ From the third review, items 4 to 6.
 - Once an order is placed, invoices (vendor number, dates, amount) and payments (date,
   amount, invoice, method) are recorded against it, with the amount still owed.
 
+## Phase 25 — Acknowledgements, allocation and replenishment views (built)
+From the third review, items 7 to 9.
+- Assets > Acknowledgements: every hand-over waiting for, accepted or refused by its
+  assignee, with their comment.
+- Assets > Allocation: who holds which assets, one row per person, filterable by department.
+- Assets > Replenishment: consumables at or below their reorder level with a suggested order
+  (the reorder quantity, else enough to reach twice the level). Ticked ones become draft
+  purchase orders, one per vendor, priced from the consumable's unit cost.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

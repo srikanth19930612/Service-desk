@@ -372,6 +372,21 @@ function AssetTreeNav({
         </Link>
       </li>
       <li>
+        <Link href="/assets/replenishment" className={item(false)}>
+          Replenishment
+        </Link>
+      </li>
+      <li>
+        <Link href="/assets/acknowledgements" className={item(false)}>
+          Acknowledgements
+        </Link>
+      </li>
+      <li>
+        <Link href="/assets/allocation" className={item(false)}>
+          Allocation
+        </Link>
+      </li>
+      <li>
         <Link href="/assets/software" className={item(false)}>
           Software and licences
         </Link>

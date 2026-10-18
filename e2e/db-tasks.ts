@@ -32,7 +32,7 @@ async function cleanup() {
   await db.emailMessage.deleteMany({ where: { entityType: "Release", entityId: { in: releaseIds } } });
   await db.release.deleteMany({ where: { id: { in: releaseIds } } });
   await db.changeWindow.deleteMany({ where: { name: { startsWith: "E2E " } } });
-  const pos = await db.purchaseOrder.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
+  const pos = await db.purchaseOrder.findMany({ where: { OR: [{ title: { startsWith: "E2E " } }, { title: { startsWith: "Restock: E2E " } }] }, select: { id: true } });
   const contracts = await db.contract.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
   const projects = await db.project.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
   const schedules = await db.maintenanceSchedule.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });

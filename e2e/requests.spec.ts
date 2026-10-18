@@ -137,6 +137,8 @@ const ADMIN_PAGES = [
   ["/admin/life-cycles", "Request life cycles"],
   ["/admin/life-cycles/new", "New life cycle"],
   ["/requests?view=archived", "Archived requests"],
+  ["/team", "Team"],
+  ["/admin/lookups/unavailability-types", "Unavailability types"],
   ["/admin/purchase-approvals/new", "New approval level"],
   ["/assets/audits", "Physical audits"],
   ["/projects/resources", "Project resources"],

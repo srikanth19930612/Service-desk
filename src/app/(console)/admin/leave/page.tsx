@@ -7,22 +7,27 @@ import { addLeave, deleteLeave } from "./actions";
 
 export default async function LeavePage() {
   await requireAdmin("admin.automation");
-  const [entries, technicians] = await Promise.all([
+  const [entries, technicians, types] = await Promise.all([
     db.technicianUnavailability.findMany({
       where: { endsAt: { gt: daysAgo(30) } },
       orderBy: { startsAt: "asc" },
-      include: { user: { select: { name: true } } },
+      include: { user: { select: { name: true } }, type: { select: { name: true } } },
     }),
+    db.unavailabilityType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     db.user.findMany({ where: { userType: "TECHNICIAN", isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   const now = new Date();
   return (
     <div>
-      <PageHeader title="Technician leave" description="Auto-assign skips technicians while they are on leave." />
-      <Table head={["Technician", "From", "Until", "Reason", ""]} empty="No leave recorded.">
+      <PageHeader
+        title="Technician leave"
+        description="Auto-assign skips technicians while they are on leave. Technicians can also add their own on My account. Types are listed under Unavailability types."
+      />
+      <Table head={["Technician", "Type", "From", "Until", "Reason", ""]} empty="No leave recorded.">
         {entries.map((e) => (
           <tr key={e.id} className={e.startsAt <= now && e.endsAt > now ? "bg-amber-50" : undefined}>
             <Td>{e.user.name}</Td>
+            <Td>{e.type?.name ?? ""}</Td>
             <Td>{formatDateTime(e.startsAt)}</Td>
             <Td>{formatDateTime(e.endsAt)}</Td>
             <Td>{e.reason ?? ""}</Td>
@@ -38,8 +43,12 @@ export default async function LeavePage() {
           <Select name="userId" options={technicians.map((t) => ({ value: t.id, label: t.name }))} placeholder="— choose —" />
           <FieldError name="userId" />
         </Field>
+        <Field label="Type" name="typeId">
+          <Select name="typeId" options={types.map((t) => ({ value: t.id, label: t.name }))} placeholder="— None —" />
+          <FieldError name="typeId" />
+        </Field>
         <Field label="Reason" name="reason">
-          <Input name="reason" />
+          <Input name="reason" maxLength={200} />
         </Field>
         <Field label="From" name="startsAt">
           <Input name="startsAt" type="datetime-local" />

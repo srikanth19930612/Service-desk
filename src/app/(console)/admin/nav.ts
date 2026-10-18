@@ -119,6 +119,7 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/auto-assign", label: "Technician auto-assign" },
       { href: "/admin/notifications", label: "Notification templates" },
       { href: "/admin/leave", label: "Technician leave" },
+      { href: "/admin/lookups/unavailability-types", label: "Unavailability types" },
     ],
   },
   {

@@ -1,3 +1,4 @@
+import { trackView } from "@/lib/recent";
 import { ResourceTable } from "@/components/resource-table";
 import { resourceLoad } from "@/lib/projects/resources";
 import Link from "next/link";
@@ -56,6 +57,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       })
     : null;
   if (!p) notFound();
+  await trackView(user.id, "Project", p.id);
   const editScope = projectWhereFor(user, "edit");
   const deleteScope = projectWhereFor(user, "delete");
   const [canEdit, canDelete, settings, managesPeople, worklogTypes] = await Promise.all([

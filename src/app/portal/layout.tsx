@@ -3,6 +3,7 @@ import { NotificationBell } from "@/components/header-tools";
 import { UserMenu } from "@/components/user-menu";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { approverIdsFor } from "@/lib/delegation";
 import { unreadCount } from "@/lib/notifications";
 import { getSetting } from "@/lib/settings";
 
@@ -10,7 +11,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
   const user = await requireUser();
   const kb = await getSetting("solutions");
   const pendingApprovals = await db.approval.count({
-    where: { approverId: user.id, status: "PENDING", stage: { isActive: true, request: { isDeleted: false } } },
+    where: { approverId: { in: await approverIdsFor(db, user.id) }, status: "PENDING", stage: { isActive: true, request: { isDeleted: false } } },
   });
   const unread = await unreadCount(user.id);
   const nav = [

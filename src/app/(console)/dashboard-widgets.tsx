@@ -7,8 +7,10 @@ import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import type { WidgetKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
+import { approverIdsFor } from "@/lib/delegation";
 import { listTasks } from "@/lib/my-tasks";
 import { problemWhereFor } from "@/lib/problems/scope";
+import { onlineTechnicians } from "@/lib/presence";
 import { myReminders } from "@/lib/reminders";
 import { formatRef } from "@/lib/requests/ref";
 import { appTimeZone, formatDateTime } from "@/lib/time";
@@ -54,6 +56,8 @@ export function Widget({ k, ctx }: { k: WidgetKey; ctx: WidgetCtx }) {
       return <MyTasks ctx={ctx} />;
     case "itsm":
       return <Itsm ctx={ctx} />;
+    case "online":
+      return <Online ctx={ctx} />;
   }
 }
 
@@ -87,7 +91,7 @@ async function Tiles({ ctx }: { ctx: WidgetCtx }) {
     db.request.count({ where: { AND: [open, { technicianId: user.id }, { resolutionDueAt: { gte: start.toJSDate(), lt: start.plus({ days: 1 }).toJSDate() } }] } }),
     db.request.count({ where: { AND: [open, { technicianId: null }] } }),
     db.request.count({ where: { AND: [open, { status: { stopTimer: true } }] } }),
-    db.approval.count({ where: { approverId: user.id, status: "PENDING", stage: { isActive: true } } }),
+    approverIdsFor(db, user.id).then((ids) => db.approval.count({ where: { approverId: { in: ids }, status: "PENDING", stage: { isActive: true } } })),
   ]);
   return (
     <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -260,6 +264,35 @@ async function Overdue({ ctx }: { ctx: WidgetCtx }) {
   return (
     <Frame title="Overdue">
       <RequestList rows={rows} settings={ctx.settings} empty="Nothing overdue." />
+    </Frame>
+  );
+}
+
+async function Online({ ctx }: { ctx: WidgetCtx }) {
+  const [online, away] = await Promise.all([
+    onlineTechnicians(ctx.now),
+    db.technicianUnavailability.count({ where: { startsAt: { lte: ctx.now }, endsAt: { gt: ctx.now }, user: { isActive: true } } }),
+  ]);
+  return (
+    <Frame
+      title={`Online technicians (${online.length})`}
+      action={
+        <Link href="/team" className="text-sm text-indigo-700 hover:underline">
+          Team
+        </Link>
+      }
+    >
+      {online.length === 0 ? <p className="text-sm text-slate-500">Nobody is online.</p> : null}
+      <ul className="space-y-1 text-sm">
+        {online.slice(0, 10).map((t) => (
+          <li key={t.id}>
+            <span className="mr-2 inline-block h-2 w-2 rounded-full bg-green-500" aria-hidden />
+            {t.name}
+            {t.groups.length ? <span className="ml-1 text-xs text-slate-500">{t.groups.join(", ")}</span> : null}
+          </li>
+        ))}
+      </ul>
+      {away ? <p className="mt-2 text-xs text-slate-500">{away} on leave now.</p> : null}
     </Frame>
   );
 }

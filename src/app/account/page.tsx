@@ -1,15 +1,24 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
-import { ActionForm } from "@/components/action-form";
-import { Field, Select } from "@/components/ui";
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { Field, Input, Select, Table, Td } from "@/components/ui";
+import { formatDateTime } from "@/lib/time";
 import { accentOf, ACCENTS, themeOf, THEMES } from "@/lib/appearance";
 import { db } from "@/lib/db";
-import { saveAppearance } from "./actions";
+import { addDelegationAction, addMyLeave, endDelegationAction, removeMyLeave, saveAppearance } from "./actions";
 import { ChangePasswordForm } from "./change-password-form";
 
 export default async function AccountPage() {
   const user = await requireUser();
-  const look = await db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true } });
+  const now = new Date();
+  const isTechnician = user.userType === "TECHNICIAN";
+  const [look, given, received, leave, types] = await Promise.all([
+    db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true } }),
+    db.approvalDelegation.findMany({ where: { delegatorId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegate: { select: { name: true, email: true } } } }),
+    db.approvalDelegation.findMany({ where: { delegateId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegator: { select: { name: true } } } }),
+    isTechnician ? db.technicianUnavailability.findMany({ where: { userId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { type: { select: { name: true } } } }) : [],
+    isTechnician ? db.unavailabilityType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
+  ]);
   return (
     <main className="mx-auto max-w-3xl px-4 py-10">
       <Link href={user.userType === "TECHNICIAN" ? "/" : "/portal"} className="text-sm text-indigo-700 underline">
@@ -31,6 +40,98 @@ export default async function AccountPage() {
           <Select name="uiAccent" defaultValue={accentOf(look?.uiAccent)} options={Object.entries(ACCENTS).map(([value, label]) => ({ value, label }))} />
         </Field>
       </ActionForm>
+      <h2 className="mt-8 mb-2 text-lg font-semibold">Approval delegation</h2>
+      <p className="mb-3 text-sm text-slate-600">
+        While you are away, someone else can decide your request approvals and CAB votes. You can still decide them yourself; the history shows who acted.
+      </p>
+      {given.length ? (
+        <Table head={["Delegated to", "From", "Until", ""]}>
+          {given.map((d) => (
+            <tr key={d.id}>
+              <Td>
+                {d.delegate.name} <span className="text-xs text-slate-500">{d.delegate.email}</span>
+              </Td>
+              <Td>{formatDateTime(d.startsAt)}</Td>
+              <Td>{formatDateTime(d.endsAt)}</Td>
+              <Td className="text-right">
+                <ConfirmButton action={endDelegationAction.bind(null, d.id)} label={d.startsAt > now ? "Remove" : "End now"} variant="ghost" />
+              </Td>
+            </tr>
+          ))}
+        </Table>
+      ) : null}
+      <ActionForm action={addDelegationAction} submitLabel="Delegate approvals" className="mt-3 grid max-w-3xl gap-3 sm:grid-cols-2">
+        <Field label="Delegate to (email)" name="delegateEmail">
+          <Input name="delegateEmail" type="email" autoComplete="off" />
+          <FieldError name="delegateEmail" />
+        </Field>
+        <Field label="Reason (optional)" name="reason">
+          <Input name="reason" maxLength={200} />
+        </Field>
+        <Field label="From" name="startsAt" id="delegation-from">
+          <Input id="delegation-from" name="startsAt" type="datetime-local" />
+          <FieldError name="startsAt" />
+        </Field>
+        <Field label="Until" name="endsAt" id="delegation-until">
+          <Input id="delegation-until" name="endsAt" type="datetime-local" />
+          <FieldError name="endsAt" />
+        </Field>
+      </ActionForm>
+      {received.length ? (
+        <div className="mt-4 text-sm">
+          <h3 className="font-medium">Covering for</h3>
+          <ul className="mt-1 list-inside list-disc text-slate-700">
+            {received.map((d) => (
+              <li key={d.id}>
+                {d.delegator.name}, {formatDateTime(d.startsAt)} – {formatDateTime(d.endsAt)}
+              </li>
+            ))}
+          </ul>
+          <Link href="/approvals" className="text-indigo-700 underline">
+            Open my approvals
+          </Link>
+        </div>
+      ) : null}
+
+      {isTechnician ? (
+        <>
+          <h2 className="mt-8 mb-2 text-lg font-semibold">My leave</h2>
+          <p className="mb-3 text-sm text-slate-600">Auto-assign skips you while you are away, and the scheduler shows it.</p>
+          {leave.length ? (
+            <Table head={["Type", "From", "Until", "Reason", ""]}>
+              {leave.map((e) => (
+                <tr key={e.id}>
+                  <Td>{e.type?.name ?? ""}</Td>
+                  <Td>{formatDateTime(e.startsAt)}</Td>
+                  <Td>{formatDateTime(e.endsAt)}</Td>
+                  <Td>{e.reason ?? ""}</Td>
+                  <Td className="text-right">
+                    <ConfirmButton action={removeMyLeave.bind(null, e.id)} label="Remove" variant="ghost" />
+                  </Td>
+                </tr>
+              ))}
+            </Table>
+          ) : null}
+          <ActionForm action={addMyLeave} submitLabel="Add leave" className="mt-3 grid max-w-3xl gap-3 sm:grid-cols-2">
+            <Field label="Type" name="typeId" id="leave-type">
+              <Select id="leave-type" name="typeId" options={types.map((t) => ({ value: t.id, label: t.name }))} placeholder="— None —" />
+              <FieldError name="typeId" />
+            </Field>
+            <Field label="Reason (optional)" name="reason" id="leave-reason">
+              <Input id="leave-reason" name="reason" maxLength={200} />
+            </Field>
+            <Field label="Away from" name="startsAt" id="leave-from">
+              <Input id="leave-from" name="startsAt" type="datetime-local" />
+              <FieldError name="startsAt" />
+            </Field>
+            <Field label="Back on" name="endsAt" id="leave-until">
+              <Input id="leave-until" name="endsAt" type="datetime-local" />
+              <FieldError name="endsAt" />
+            </Field>
+          </ActionForm>
+        </>
+      ) : null}
+
       <h2 className="mt-8 mb-4 text-lg font-semibold">Change password</h2>
       <ChangePasswordForm />
     </main>

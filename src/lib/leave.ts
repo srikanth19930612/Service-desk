@@ -1,0 +1,65 @@
+// Technician unavailability (leave). Admins enter it for anyone; technicians enter and remove
+// their own. Auto-assign and the availability chart read it.
+import * as z from "zod";
+import { audit } from "@/lib/audit";
+import { db } from "@/lib/db";
+import { fromLocalInput } from "@/lib/local-time";
+
+const localDate = z
+  .string()
+  .min(1, { error: "Required." })
+  .transform((v, ctx) => {
+    const d = fromLocalInput(v);
+    if (Number.isNaN(d.getTime())) {
+      ctx.addIssue({ code: "custom", message: "Pick a date and time." });
+      return z.NEVER;
+    }
+    return d;
+  });
+
+export const LeaveFields = z
+  .object({
+    startsAt: localDate,
+    endsAt: localDate,
+    typeId: z
+      .string()
+      .optional()
+      .transform((v) => v || null),
+    reason: z
+      .string()
+      .trim()
+      .max(200)
+      .optional()
+      .transform((v) => v || null),
+  })
+  .refine((v) => v.endsAt > v.startsAt, { path: ["endsAt"], error: "Must be after the start." })
+  .refine((v) => v.endsAt.getTime() - v.startsAt.getTime() <= 366 * 86_400_000, { path: ["endsAt"], error: "A year at most." });
+export type LeaveInput = z.infer<typeof LeaveFields>;
+
+export class LeaveError extends Error {
+  constructor(
+    message: string,
+    public fieldErrors?: Record<string, string[]>,
+  ) {
+    super(message);
+  }
+}
+
+export async function addLeaveFor(userId: string, input: LeaveInput, actorId: string) {
+  const [person, type] = await Promise.all([
+    db.user.findUnique({ where: { id: userId }, select: { isActive: true, userType: true } }),
+    input.typeId ? db.unavailabilityType.findUnique({ where: { id: input.typeId }, select: { isActive: true } }) : null,
+  ]);
+  if (!person?.isActive || person.userType !== "TECHNICIAN") throw new LeaveError("Choose an active technician.", { userId: ["Choose an active technician."] });
+  if (input.typeId && !type?.isActive) throw new LeaveError("Choose an active type.", { typeId: ["Choose an active type."] });
+  const row = await db.technicianUnavailability.create({ data: { userId, ...input, createdById: actorId } });
+  await audit({ actorId, action: "create", entityType: "TechnicianUnavailability", entityId: row.id, changes: { userId, ...input } });
+  return row;
+}
+
+/** Removes an entry. With `ownerId`, only that technician's own entries can be removed. */
+export async function removeLeave(id: string, actorId: string, ownerId?: string) {
+  const done = await db.technicianUnavailability.deleteMany({ where: { id, ...(ownerId ? { userId: ownerId } : {}) } });
+  if (!done.count) throw new LeaveError("That entry is not yours to remove.");
+  await audit({ actorId, action: "delete", entityType: "TechnicianUnavailability", entityId: id });
+}

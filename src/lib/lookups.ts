@@ -116,6 +116,10 @@ export const LOOKUPS: Record<string, LookupConfig> = {
   "change-closure-codes": helpdeskList("Change closure codes", "closure code", "How a change ended.", db.changeClosureCode),
   "release-closure-codes": helpdeskList("Release closure codes", "closure code", "How a release ended.", db.releaseClosureCode),
   "worklog-types": helpdeskList("Worklog types", "worklog type", "Kinds of time logged on requests.", db.worklogType),
+  "unavailability-types": {
+    ...helpdeskList("Unavailability types", "unavailability type", "Kinds of technician leave, such as holiday, sick leave or training.", db.unavailabilityType, [color]),
+    area: "admin.automation",
+  },
 };
 
 LOOKUPS["change-types"].validate = async (data) => {

@@ -1,3 +1,4 @@
+import { trackView } from "@/lib/recent";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -61,6 +62,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
   const deleteScope = problemWhereFor(user, "delete");
   if (!problem && deleteScope) problem = await db.problem.findFirst({ where: { ...deleteScope, isDeleted: true, number }, include });
   if (!problem) notFound();
+  await trackView(user.id, "Problem", problem.id);
 
   const editScope = problemWhereFor(user, "edit");
   const [settings, requestSettings, options, canEditRow] = await Promise.all([

@@ -5,6 +5,7 @@ import { UserMenu } from "@/components/user-menu";
 import { requireUser } from "@/lib/auth/session";
 import { impactAnalysis } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
+import { delegatorsOf } from "@/lib/delegation";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -15,11 +16,15 @@ import { decide } from "../(console)/requests/[number]/actions";
 export default async function MyApprovalsPage() {
   const user = await requireUser();
   const isTechnician = user.userType === "TECHNICIAN";
+  // Approvals of people who delegated theirs to this person are shown too, marked as such.
+  const delegators = await delegatorsOf(db, user.id);
+  const approverIds = [user.id, ...delegators.map((d) => d.id)];
+  const onBehalf = (approverId: string) => (approverId === user.id ? null : delegators.find((d) => d.id === approverId)?.name);
   const [settings, itsm, cabVotes, pending] = await Promise.all([
     getSetting("requests"),
     getSetting("itsm"),
     db.cabVote.findMany({
-      where: { approverId: user.id, decision: "PENDING", round: { isCurrent: true, status: "PENDING", change: { isDeleted: false, stage: "cab" } } },
+      where: { approverId: { in: approverIds }, decision: "PENDING", round: { isCurrent: true, status: "PENDING", change: { isDeleted: false, stage: "cab" } } },
       orderBy: { round: { createdAt: "asc" } },
       include: {
         round: {
@@ -37,7 +42,7 @@ export default async function MyApprovalsPage() {
       },
     }),
     db.approval.findMany({
-      where: { approverId: user.id, status: "PENDING", stage: { isActive: true, request: { isDeleted: false } } },
+      where: { approverId: { in: approverIds }, status: "PENDING", stage: { isActive: true, request: { isDeleted: false } } },
       orderBy: { createdAt: "asc" },
       include: {
         stage: { include: { request: { include: { requester: { select: { name: true } }, priority: { select: { name: true } } } } } },
@@ -77,7 +82,7 @@ export default async function MyApprovalsPage() {
                   <span className="font-medium">{title}</span>
                 )}
                 <span className="text-xs text-slate-500">
-                  CAB decision ({v.round.cabName}) · {c.changeType?.name ?? "Change"}
+                  {onBehalf(v.approverId) ? `On behalf of ${onBehalf(v.approverId)} · ` : ""}CAB decision ({v.round.cabName}) · {c.changeType?.name ?? "Change"}
                   {c.risk ? ` · ${c.risk.name} risk` : ""} · owner {c.owner?.name ?? "not set"}
                 </span>
               </div>
@@ -130,7 +135,7 @@ export default async function MyApprovalsPage() {
                   <span className="font-medium">{title}</span>
                 )}
                 <span className="text-xs text-slate-500">
-                  Stage {a.stage.stage} · requested {formatDateTime(a.createdAt)} · raised by {r.requester.name}
+                  {onBehalf(a.approverId) ? `On behalf of ${onBehalf(a.approverId)} · ` : ""}Stage {a.stage.stage} · requested {formatDateTime(a.createdAt)} · raised by {r.requester.name}
                   {r.priority ? ` · ${r.priority.name} priority` : ""}
                 </span>
               </div>

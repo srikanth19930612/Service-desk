@@ -1,5 +1,6 @@
 // Change service: the only code that creates or changes changes. Stage moves, CAB rounds
 // and votes, schedule checks, links and notifications all live here.
+import { actingFor, delegatesOf } from "@/lib/delegation";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -168,7 +169,12 @@ async function notifyRoles(tx: Tx, changeId: string, roles: string[], subjectLin
     const id = (change as Record<string, unknown>)[r.field] as string | null;
     if (roles.includes(r.key) && id) ids.add(id);
   }
-  if (roles.includes("cab")) for (const m of change.cab?.members ?? []) if (m.user.isActive) ids.add(m.user.id);
+  if (roles.includes("cab")) {
+    const members = (change.cab?.members ?? []).filter((m) => m.user.isActive).map((m) => m.user.id);
+    members.forEach((id) => ids.add(id));
+    // People covering for CAB members right now hear about it too.
+    for (const d of await delegatesOf(tx, members)) ids.add(d.id);
+  }
   if (actor.id) ids.delete(actor.id);
   if (!ids.size) return;
   const users = await tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { email: true, userType: true } });
@@ -455,14 +461,16 @@ export async function castVote(voteId: string, decision: "APPROVED" | "REJECTED"
   if (decision === "REJECTED" && !comment?.trim()) throw new ChangeError("Say why you reject the change.", { comment: ["Say why you reject the change."] });
   return db.$transaction(async (tx) => {
     const vote = await tx.cabVote.findUnique({ where: { id: voteId }, include: { round: { include: { change: true } } } });
-    if (!vote || vote.approverId !== actor.id) throw new ChangeError("That decision is not yours to make.");
+    const acting = vote ? await actingFor(tx, vote.approverId, actor.id) : null;
+    if (!vote || !acting) throw new ChangeError("That decision is not yours to make.");
     const { round } = vote;
     if (!round.isCurrent || round.status !== "PENDING" || round.change.isDeleted || round.change.stage !== "cab") {
       throw new ChangeError("This CAB evaluation is already closed.");
     }
     const n = await tx.cabVote.updateMany({ where: { id: voteId, decision: "PENDING" }, data: { decision, comment: comment || null, decidedAt: new Date() } });
     if (n.count !== 1) throw new ChangeError("You have already decided on this change.");
-    await recordWork(tx, owner(round.changeId), actor, decision === "APPROVED" ? "cab.approved_vote" : "cab.rejected_vote", { detail: comment ?? undefined });
+    const detail = [acting.onBehalfOf ? `On behalf of ${acting.onBehalfOf}.` : null, comment].filter(Boolean).join(" ") || undefined;
+    await recordWork(tx, owner(round.changeId), actor, decision === "APPROVED" ? "cab.approved_vote" : "cab.rejected_vote", { detail });
 
     const votes = await tx.cabVote.findMany({ where: { roundId: round.id } });
     const outcome =

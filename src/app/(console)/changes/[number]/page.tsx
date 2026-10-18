@@ -1,3 +1,4 @@
+import { trackView } from "@/lib/recent";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -123,6 +124,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
   const deleteScope = changeWhereFor(user, "delete");
   if (!change && deleteScope) change = await db.change.findFirst({ where: { ...deleteScope, isDeleted: true, number }, include });
   if (!change) notFound();
+  await trackView(user.id, "Change", change.id);
 
   const editScope = changeWhereFor(user, "edit");
   const [settings, options, editable, conflicts, overlapping] = await Promise.all([

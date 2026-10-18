@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { HeaderTools, NotificationBell } from "@/components/header-tools";
+import { RecentMenu } from "@/components/recent-menu";
 import { UserMenu } from "@/components/user-menu";
+import { db } from "@/lib/db";
+import { ONLINE_WINDOW_MS } from "@/lib/presence";
+import { recentFor } from "@/lib/recent";
 import { can, requireUser } from "@/lib/auth/session";
 import { unreadCount } from "@/lib/notifications";
 import { quickCreateItems } from "@/lib/quick-create";
@@ -25,7 +29,12 @@ export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
   if (user.userType !== "TECHNICIAN") redirect("/portal");
   const isAdmin = user.grants.some((g) => g.module.startsWith("admin."));
-  const unread = await unreadCount(user.id);
+  const now = new Date();
+  const [unread, recent, online] = await Promise.all([
+    unreadCount(user.id),
+    recentFor(user),
+    db.user.count({ where: { userType: "TECHNICIAN", isActive: true, sessions: { some: { lastSeenAt: { gt: new Date(now.getTime() - ONLINE_WINDOW_MS) }, expiresAt: { gt: now } } } } }),
+  ]);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -47,6 +56,11 @@ export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
             ) : null}
           </nav>
           <HeaderTools createItems={quickCreateItems(user)} />
+          <RecentMenu items={recent} />
+          <Link href="/team" className="rounded-md px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-100" aria-label={`Team, ${online} technician${online === 1 ? "" : "s"} online`}>
+            <span className="mr-1 inline-block h-2 w-2 rounded-full bg-green-500" aria-hidden />
+            {online}
+          </Link>
           <NotificationBell href="/notifications" unread={unread} />
           <UserMenu name={user.name} email={user.email} />
         </div>

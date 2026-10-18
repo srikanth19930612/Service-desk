@@ -1,3 +1,4 @@
+import { trackView } from "@/lib/recent";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmButton } from "@/components/action-form";
@@ -51,6 +52,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   if (!scope || !Number.isInteger(number)) notFound();
   const request = await db.request.findFirst({ where: { AND: [scope, { number }] }, include: REQUEST_DETAIL_INCLUDE });
   if (!request) notFound();
+  await trackView(user.id, "Request", request.id);
 
   const [settings, allOptions, reminders, shares, counts, previous] = await Promise.all([
     getSetting("requests"),

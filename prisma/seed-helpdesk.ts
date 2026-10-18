@@ -106,6 +106,13 @@ export async function seedHelpdesk(db: PrismaClient) {
     { name: "On-site visit" },
     { name: "Travel" },
   ]);
+  await upsertNamed(db.unavailabilityType, [
+    { name: "Holiday", description: "Planned time off" },
+    { name: "Sick leave", description: "Unwell and away" },
+    { name: "Training", description: "On a course or at an event" },
+    { name: "Personal", description: "Personal or family matters" },
+    { name: "Business trip", description: "Travelling for work" },
+  ]);
 
   const tree: Record<string, Record<string, string[]>> = {
     Hardware: { Laptop: ["Battery", "Screen", "Keyboard"], Desktop: ["Will not start", "Peripherals"], Printer: ["Paper jam", "Toner", "Driver"] },

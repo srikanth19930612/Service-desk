@@ -1,4 +1,5 @@
 // Request sub-records: tasks, worklogs, approvals, links, followers, merge, trash.
+import { actingFor, delegatesOf } from "@/lib/delegation";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -151,13 +152,17 @@ async function notifyStageApprovers(tx: Tx, requestId: string, stage: number, ac
   });
   if (!row) return;
   const full = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
-  await notifyRequest(tx, "approval.requested.approver", full, row.approvals.map((a) => a.approver.email), settings, { "actor.name": actor.name });
+  // Whoever covers for an approver right now hears about it too.
+  const delegates = await delegatesOf(tx, row.approvals.map((a) => a.approverId));
+  const to = [...new Set([...row.approvals.map((a) => a.approver.email), ...delegates.map((d) => d.email)])];
+  await notifyRequest(tx, "approval.requested.approver", full, to, settings, { "actor.name": actor.name });
 }
 
 export async function decideApproval(approvalId: string, decision: "APPROVED" | "REJECTED", comment: string | null, actor: Actor) {
   return db.$transaction(async (tx) => {
     const approval = await tx.approval.findUniqueOrThrow({ where: { id: approvalId }, include: { stage: true } });
-    if (approval.approverId !== actor.id) throw new RequestError("This approval is assigned to someone else.");
+    const acting = await actingFor(tx, approval.approverId, actor.id);
+    if (!acting) throw new RequestError("This approval is assigned to someone else.");
     if (approval.status !== "PENDING" || !approval.stage.isActive) throw new RequestError("This approval is no longer waiting for you.");
     const approvalSettings = await getSetting("approvals", tx);
     const settings = await getSetting("requests", tx);
@@ -165,7 +170,7 @@ export async function decideApproval(approvalId: string, decision: "APPROVED" | 
 
     await tx.approval.update({ where: { id: approvalId }, data: { status: decision, comment: comment?.trim() || null, actedAt: new Date() } });
     const requestId = approval.stage.requestId;
-    await recordHistory(tx, requestId, actor, `approval.${decision.toLowerCase()}`, { stage: approval.stage.stage, comment });
+    await recordHistory(tx, requestId, actor, `approval.${decision.toLowerCase()}`, { stage: approval.stage.stage, comment, ...(acting.onBehalfOf ? { onBehalfOf: acting.onBehalfOf } : {}) });
 
     let outcome: "APPROVED" | "REJECTED" | null = null;
     if (decision === "REJECTED") {

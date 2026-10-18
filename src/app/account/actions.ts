@@ -9,6 +9,9 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { accentOf, themeOf } from "@/lib/appearance";
 import type { FormState } from "@/lib/form";
+import { addDelegation, DelegationError, endDelegation } from "@/lib/delegation";
+import { addLeaveFor, LeaveError, LeaveFields, removeLeave } from "@/lib/leave";
+import { fromLocalInput } from "@/lib/local-time";
 
 export type ChangePasswordState =
   | { ok?: boolean; error?: string; fieldErrors?: Record<string, string[]> }
@@ -46,4 +49,69 @@ export async function saveAppearance(_: FormState, formData: FormData): Promise<
   // The whole app re-renders with the new look.
   revalidatePath("/", "layout");
   return { ok: true, message: "Appearance saved." };
+}
+
+// Approval delegation ---------------------------------------------------------------------
+
+export async function addDelegationAction(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const email = String(formData.get("delegateEmail") ?? "").trim().toLowerCase();
+  const startsAt = fromLocalInput(String(formData.get("startsAt") ?? ""));
+  const endsAt = fromLocalInput(String(formData.get("endsAt") ?? ""));
+  const errors: Record<string, string[]> = {};
+  if (!email) errors.delegateEmail = ["Enter their email address."];
+  if (Number.isNaN(startsAt.getTime())) errors.startsAt = ["Pick a date and time."];
+  if (Number.isNaN(endsAt.getTime())) errors.endsAt = ["Pick a date and time."];
+  if (Object.keys(errors).length) return { fieldErrors: errors };
+  const delegate = await db.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
+  if (!delegate) return { fieldErrors: { delegateEmail: ["No active person has that email address."] } };
+  try {
+    await addDelegation(me.id, { delegateId: delegate.id, startsAt, endsAt, reason: String(formData.get("reason") ?? "").trim().slice(0, 200) || null });
+  } catch (err) {
+    if (err instanceof DelegationError) return { error: err.message, fieldErrors: err.fieldErrors?.delegateId ? { delegateEmail: err.fieldErrors.delegateId } : err.fieldErrors };
+    throw err;
+  }
+  revalidatePath("/account");
+  return { ok: true, message: "Approvals delegated." };
+}
+
+export async function endDelegationAction(id: string): Promise<FormState> {
+  const me = await requireUser();
+  try {
+    await endDelegation(me.id, id);
+  } catch (err) {
+    if (err instanceof DelegationError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/account");
+  return { ok: true };
+}
+
+// Own leave (technicians) ------------------------------------------------------------------
+
+export async function addMyLeave(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  if (me.userType !== "TECHNICIAN") return { error: "Only technicians record leave." };
+  const parsed = LeaveFields.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors as Record<string, string[]> };
+  try {
+    await addLeaveFor(me.id, parsed.data, me.id);
+  } catch (err) {
+    if (err instanceof LeaveError) return { error: err.message, fieldErrors: err.fieldErrors };
+    throw err;
+  }
+  revalidatePath("/account");
+  return { ok: true, message: "Added. Auto-assign will skip you during that time." };
+}
+
+export async function removeMyLeave(id: string): Promise<FormState> {
+  const me = await requireUser();
+  try {
+    await removeLeave(id, me.id, me.id);
+  } catch (err) {
+    if (err instanceof LeaveError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/account");
+  return { ok: true };
 }

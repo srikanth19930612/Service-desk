@@ -1,6 +1,7 @@
 import { ActionForm, FieldError } from "@/components/action-form";
 import { Badge, Card, Field, Select, Textarea } from "@/components/ui";
 import { db } from "@/lib/db";
+import { approverIdsFor } from "@/lib/delegation";
 import { formatDateTime } from "@/lib/time";
 import { decide, requestApproval } from "../actions";
 
@@ -21,13 +22,15 @@ export async function ApprovalsTab({
   canEdit: boolean;
   timeZone?: string;
 }) {
-  const [stages, approvers] = await Promise.all([
+  const [stages, approvers, actFor] = await Promise.all([
     db.approvalStage.findMany({
       where: { requestId },
       orderBy: { stage: "asc" },
       include: { approvals: { include: { approver: { select: { name: true, email: true } } } } },
     }),
     db.user.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 500 }),
+    // The viewer decides their own approvals and those delegated to them.
+    approverIdsFor(db, userId),
   ]);
   const approverOptions = approvers.map((a) => ({ value: a.id, label: `${a.name} (${a.email})` }));
 
@@ -50,7 +53,7 @@ export async function ApprovalsTab({
                   {a.actedAt ? <span className="text-xs text-slate-500">{formatDateTime(a.actedAt, timeZone)}</span> : null}
                 </div>
                 {a.comment ? <p className="mt-1 whitespace-pre-wrap text-slate-600">{a.comment}</p> : null}
-                {a.approverId === userId && a.status === "PENDING" && s.isActive ? (
+                {actFor.includes(a.approverId) && a.status === "PENDING" && s.isActive ? (
                   <ActionForm action={decide.bind(null, requestId, a.id)} submitLabel="Submit decision" className="mt-2 max-w-lg space-y-2">
                     <Field label="Decision" name="decision">
                       <Select

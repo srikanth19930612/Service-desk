@@ -595,6 +595,26 @@ From the pin-to-pin review (docs/audit/10-pin-to-pin-review.md, items 1 to 4).
   technician a message; a "Previous requests" panel lists the requester's last five other
   requests the viewer may see.
 
+## Phase 18 — Delegation, own leave, online technicians, broadcasts, recent items (built)
+From the pin-to-pin review, items 5 to 8.
+- Approval delegation (My account, for everyone): hand your request approvals and CAB votes
+  to another person for a period (up to a year, one at a time). Both of you can decide
+  while it runs; the delegate sees them on My approvals marked "on behalf of", gets the
+  approval emails, and the history records who acted for whom. Delegations do not chain.
+  Purchase approval levels keep their own approver lists and are not delegated.
+- Leave: technicians add and remove their own leave on My account; admins still manage
+  everyone's. Each entry can have a type from the new "Unavailability types" list (seeded:
+  holiday, sick leave, training, personal, business trip). Auto-assign and the scheduler
+  already read leave.
+- Team page and header count: technicians with a session active in the last 10 minutes
+  are online (sessions refresh every 5 minutes), with their groups and open requests, and
+  who is on leave now. Also a dashboard widget.
+- Broadcast: technicians who may assign requests, and admins, send a message to all
+  technicians or one group; it lands in each bell and on the Team page. Audited.
+- Recent items: the header lists the last 10 requests, problems, changes, releases,
+  assets, CIs and projects the person opened. Only ids are kept and access is checked
+  again when the list is shown.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

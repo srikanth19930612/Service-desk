@@ -1,3 +1,4 @@
+import { trackView } from "@/lib/recent";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import { ciFieldDefs } from "@/lib/record-fields";
 import Link from "next/link";
@@ -43,6 +44,7 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
       })
     : null;
   if (!ci || !scope) notFound();
+  await trackView(user.id, "Ci", ci.id);
   const editScope = ciWhereFor(user, "edit");
   const deleteScope = ciWhereFor(user, "delete");
   const [canEdit, canDelete, types] = await Promise.all([

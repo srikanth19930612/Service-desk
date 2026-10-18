@@ -16,6 +16,7 @@ export const WIDGETS = [
   { key: "unassigned", label: "Unassigned requests", description: "The oldest open requests with no technician.", size: "half" },
   { key: "my-tasks", label: "My open tasks", description: "Tasks and activities you own, soonest due first.", size: "half" },
   { key: "itsm", label: "Problems and changes", description: "Open and unassigned problems, changes waiting for CAB and starting this week.", size: "half" },
+  { key: "online", label: "Online technicians", description: "Technicians signed in and active in the last few minutes, and who is away.", size: "half" },
 ] as const;
 export type WidgetKey = (typeof WIDGETS)[number]["key"];
 

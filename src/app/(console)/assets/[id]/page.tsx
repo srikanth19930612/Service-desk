@@ -1,3 +1,4 @@
+import { trackView } from "@/lib/recent";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -78,6 +79,7 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
   const deleteScope = assetWhereFor(user, "delete");
   if (!asset && deleteScope) asset = await db.asset.findFirst({ where: { ...deleteScope, isDeleted: true, id }, include });
   if (!asset) notFound();
+  await trackView(user.id, "Asset", asset.id);
 
   const editScope = assetWhereFor(user, "edit");
   const [editable, settings] = await Promise.all([editScope ? db.asset.count({ where: { AND: [editScope, { id }] } }) : 0, getSetting("assets")]);

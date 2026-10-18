@@ -1,3 +1,4 @@
+import { trackView } from "@/lib/recent";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -78,6 +79,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
   const deleteScope = releaseWhereFor(user, "delete");
   if (!release && deleteScope) release = await db.release.findFirst({ where: { ...deleteScope, isDeleted: true, number }, include });
   if (!release) notFound();
+  await trackView(user.id, "Release", release.id);
 
   const editScope = releaseWhereFor(user, "edit");
   const [settings, options, editable] = await Promise.all([

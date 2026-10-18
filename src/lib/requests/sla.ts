@@ -13,7 +13,7 @@ import { evaluateCriteria, parseCriteria, type CriteriaSubject } from "./criteri
 
 type Tx = Prisma.TransactionClient | typeof db;
 
-export type SlaTargets = Pick<Sla, "responseMinutes" | "resolutionMinutes" | "ignoreOperationalHours" | "includeHolidays">;
+export type SlaTargets = Pick<Sla, "responseMinutes" | "resolutionMinutes" | "ignoreOperationalHours" | "includeHolidays"> & Partial<Pick<Sla, "includeWeekends">>;
 
 export type SlaState = {
   responseDueAt: Date | null;
@@ -27,6 +27,7 @@ export type SlaState = {
 const clockOptions = (sla: SlaTargets): ClockOptions => ({
   ignoreOperationalHours: sla.ignoreOperationalHours,
   includeHolidays: sla.includeHolidays,
+  includeWeekends: sla.includeWeekends ?? true,
 });
 
 /** Due dates for a clock that starts at `start`. */

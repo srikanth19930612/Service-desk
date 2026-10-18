@@ -24,6 +24,7 @@ const SlaSchema = z.object({
   resolutionMinutes: z.number().int().min(1, { error: "Set a resolution target." }).max(525_600),
   ignoreOperationalHours: z.boolean(),
   includeHolidays: z.boolean(),
+  includeWeekends: z.boolean(),
   isActive: z.boolean(),
   sortOrder: z.number().int().min(0),
 });
@@ -66,6 +67,7 @@ export async function saveSla(id: string | null, _: FormState, formData: FormDat
     resolutionMinutes: minutesFrom(raw, "resolution"),
     ignoreOperationalHours: raw.ignoreOperationalHours === "on",
     includeHolidays: raw.includeHolidays === "on",
+    includeWeekends: raw.includeWeekends === "on",
     isActive: raw.isActive === "on",
     sortOrder: num(raw.sortOrder),
   });

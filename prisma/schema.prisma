@@ -78,6 +78,7 @@ model OperationalHours {
   is24x7      Boolean                @default(false)
   isDefault   Boolean                @default(false)
   days        OperationalHoursDay[]
+  exceptions  OperationalHoursException[]
   sites       Site[]
   createdAt   DateTime               @default(now())
   updatedAt   DateTime               @updatedAt
@@ -148,6 +149,9 @@ model User {
   savedViews        SavedView[]
   notifications     Notification[]
   id                 String              @id @default(cuid())
+  /// Additional field values (RecordField, module USER).
+  customFields        Json                 @default("{}")
+  importRuns          ImportRun[]
   /// Text size preference: small, normal or large.
   uiFontSize          String?
   delegationsGiven    ApprovalDelegation[] @relation("DelegationFrom")
@@ -1012,6 +1016,8 @@ model Sla {
   ignoreOperationalHours Boolean         @default(false)
   /// When true, holidays count as working days.
   includeHolidays        Boolean         @default(false)
+  /// With ignoreOperationalHours: when true, weekends (non-working weekdays) count too.
+  includeWeekends        Boolean         @default(false)
   isActive               Boolean         @default(true)
   sortOrder              Int             @default(0)
   escalations            SlaEscalation[]
@@ -2973,6 +2979,7 @@ enum RecordFieldModule {
   CONTRACT
   PURCHASE
   SOLUTION
+  USER
 }
 
 /// An additional field on problems, changes, releases or assets (request fields are CustomField).
@@ -3310,4 +3317,56 @@ model SolutionTemplate {
   isActive  Boolean        @default(true)
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Phase 20: special hours, mail filter, import history
+// ---------------------------------------------------------------------------
+
+/// Different hours on one date (or a closed day) for an operational-hours calendar.
+model OperationalHoursException {
+  id                 String           @id @default(cuid())
+  operationalHoursId String
+  operationalHours   OperationalHours @relation(fields: [operationalHoursId], references: [id], onDelete: Cascade)
+  date               DateTime         @db.Date
+  isWorkingDay       Boolean          @default(true)
+  startMinute        Int              @default(540)
+  endMinute          Int              @default(1080)
+  note               String?
+
+  @@unique([operationalHoursId, date])
+}
+
+enum MailFilterKind {
+  SENDER
+  DOMAIN
+  SUBJECT
+}
+
+/// Incoming email matching an active rule is kept in the mailbox but never becomes a request.
+model MailFilterRule {
+  id        String         @id @default(cuid())
+  kind      MailFilterKind
+  /// An address (SENDER), a domain (DOMAIN) or words the subject contains (SUBJECT).
+  value     String
+  note      String?
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now())
+
+  @@unique([kind, value])
+}
+
+/// One CSV import: what was loaded, by whom, and how many rows were added or updated.
+model ImportRun {
+  id          String   @id @default(cuid())
+  module      String
+  fileName    String
+  rows        Int
+  created     Int
+  updated     Int
+  createdById String?
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
 }

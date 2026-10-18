@@ -73,3 +73,43 @@ export async function deleteHours(id: string): Promise<FormState> {
   revalidatePath("/admin/operational-hours");
   redirect("/admin/operational-hours");
 }
+
+// Special hours on given dates ----------------------------------------------------------------
+
+/** Adds (or replaces) the hours for one date; "closed" makes it a non-working day. */
+export async function saveSpecialHours(hoursId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireAdmin("admin.organization");
+  const raw = formToObject(formData);
+  const date = String(raw.date ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { fieldErrors: { date: ["Pick a date."] } };
+  const closed = raw.closed === "on";
+  let startMinute = 0;
+  let endMinute = 0;
+  if (!closed) {
+    const s = time.safeParse(raw.start);
+    const e = time.safeParse(raw.end);
+    if (!s.success || !e.success) return { fieldErrors: { start: ["Use HH:MM for both times."] } };
+    startMinute = toMinutes(s.data);
+    endMinute = toMinutes(e.data);
+    if (endMinute <= startMinute) return { fieldErrors: { start: ["The end must be after the start."] } };
+  }
+  const note = String(raw.note ?? "").trim().slice(0, 200) || null;
+  const data = { isWorkingDay: !closed, startMinute, endMinute, note };
+  const day = new Date(`${date}T00:00:00Z`);
+  const row = await db.operationalHoursException.upsert({
+    where: { operationalHoursId_date: { operationalHoursId: hoursId, date: day } },
+    create: { operationalHoursId: hoursId, date: day, ...data },
+    update: data,
+  });
+  await audit({ actorId: user.id, action: "update", entityType: "OperationalHours", entityId: hoursId, changes: { specialDate: date, ...data, exceptionId: row.id } });
+  revalidatePath(`/admin/operational-hours/${hoursId}`);
+  return { ok: true, message: "Special hours saved. New SLA clocks use them." };
+}
+
+export async function deleteSpecialHours(hoursId: string, exceptionId: string): Promise<FormState> {
+  const user = await requireAdmin("admin.organization");
+  await db.operationalHoursException.deleteMany({ where: { id: exceptionId, operationalHoursId: hoursId } });
+  await audit({ actorId: user.id, action: "update", entityType: "OperationalHours", entityId: hoursId, changes: { removedSpecialDate: exceptionId } });
+  revalidatePath(`/admin/operational-hours/${hoursId}`);
+  return { ok: true };
+}

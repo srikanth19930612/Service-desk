@@ -1,7 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 
 export const REQUEST_DETAIL_INCLUDE = {
-  requester: { select: { id: true, name: true, email: true, phone: true, mobile: true, jobTitle: true, department: { select: { name: true } }, site: { select: { name: true } } } },
+  requester: { select: { id: true, name: true, email: true, phone: true, mobile: true, jobTitle: true, customFields: true, department: { select: { name: true } }, site: { select: { name: true } } } },
   technician: { select: { id: true, name: true } },
   createdBy: { select: { name: true } },
   group: { select: { id: true, name: true } },

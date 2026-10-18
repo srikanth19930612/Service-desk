@@ -104,3 +104,23 @@ describe("isWithinBusinessHours", () => {
     expect(isWithinBusinessHours(iso("2026-10-17T04:30:00Z"), ist)).toBe(false); // Saturday
   });
 });
+
+describe("round the clock with weekends and holidays kept out, and special dates", () => {
+  it("counts every hour but skips weekends and holidays when told to", () => {
+    // Fri 2026-10-16 22:00 IST (16:30Z) + 6h: Sat and Sun skipped -> Mon 04:00 IST (Sun 22:30Z)
+    const opts = { ignoreOperationalHours: true, includeWeekends: false, includeHolidays: true };
+    expect(addBusinessMinutes(iso("2026-10-16T16:30:00Z"), 360, ist, opts).toISOString()).toBe("2026-10-18T22:30:00.000Z");
+    const withHoliday = { ...ist, holidays: [{ date: "2026-10-19", recurring: false }] };
+    // Monday is a holiday too -> Tue 04:00 IST
+    expect(addBusinessMinutes(iso("2026-10-16T16:30:00Z"), 360, withHoliday, { ...opts, includeHolidays: false }).toISOString()).toBe("2026-10-19T22:30:00.000Z");
+  });
+
+  it("uses special hours on a date instead of that weekday's", () => {
+    // Wed 2026-10-14 open 13:00-15:00 only; start 10:00 IST, 60 min -> 14:00 IST (08:30Z)
+    const cal = { ...ist, exceptions: [{ date: "2026-10-14", isWorkingDay: true, startMinute: 13 * 60, endMinute: 15 * 60 }] };
+    expect(addBusinessMinutes(iso("2026-10-14T04:30:00Z"), 60, cal).toISOString()).toBe("2026-10-14T08:30:00.000Z");
+    // A closed Wednesday moves the work to Thursday 10:00 IST (04:30Z)
+    const closed = { ...ist, exceptions: [{ date: "2026-10-14", isWorkingDay: false, startMinute: 0, endMinute: 0 }] };
+    expect(addBusinessMinutes(iso("2026-10-14T04:30:00Z"), 60, closed).toISOString()).toBe("2026-10-15T04:30:00.000Z");
+  });
+});

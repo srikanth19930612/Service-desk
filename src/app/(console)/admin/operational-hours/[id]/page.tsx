@@ -1,17 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Checkbox, Field, Input, PageHeader, Textarea } from "@/components/ui";
+import { Card, Checkbox, Field, Input, PageHeader, Table, Td, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { WEEKDAYS, formatMinutes } from "@/lib/time";
-import { deleteHours, saveHours } from "../actions";
+import { deleteHours, deleteSpecialHours, saveHours, saveSpecialHours } from "../actions";
 
 export default async function HoursEdit({ params }: PageProps<"/admin/operational-hours/[id]">) {
   await requireAdmin("admin.organization");
   const { id } = await params;
   const isNew = id === "new";
-  const row = isNew ? null : await db.operationalHours.findUnique({ where: { id }, include: { days: true } });
+  const row = isNew ? null : await db.operationalHours.findUnique({ where: { id }, include: { days: true, exceptions: { orderBy: { date: "asc" } } } });
   if (!isNew && !row) notFound();
   const day = (weekday: number) =>
     row?.days.find((d) => d.weekday === weekday) ?? {
@@ -61,6 +61,46 @@ export default async function HoursEdit({ params }: PageProps<"/admin/operationa
           </div>
         </fieldset>
       </ActionForm>
+
+      {row ? (
+        <section className="mt-8 max-w-3xl space-y-3">
+          <h2 className="font-semibold">Special operational hours</h2>
+          <p className="text-sm text-slate-500">Different hours, or a closed day, on particular dates (for example a half day before a festival). They replace that weekday&apos;s hours.</p>
+          <Table head={["Date", "Hours", "Note", ""]} empty="No special dates.">
+            {row.exceptions.map((e) => (
+              <tr key={e.id}>
+                <Td>{e.date.toISOString().slice(0, 10)}</Td>
+                <Td>{e.isWorkingDay ? `${formatMinutes(e.startMinute)}–${formatMinutes(e.endMinute)}` : "Closed"}</Td>
+                <Td>{e.note ?? ""}</Td>
+                <Td className="text-right">
+                  <ConfirmButton action={deleteSpecialHours.bind(null, row.id, e.id)} label="Remove" variant="ghost" />
+                </Td>
+              </tr>
+            ))}
+          </Table>
+          <Card className="p-4">
+            <ActionForm action={saveSpecialHours.bind(null, row.id)} submitLabel="Save special hours" className="grid gap-3 sm:grid-cols-4">
+              <Field label="Date" name="date" id="special-date">
+                <Input id="special-date" name="date" type="date" />
+                <FieldError name="date" />
+              </Field>
+              <Field label="Opens" name="start" id="special-start">
+                <Input id="special-start" name="start" type="time" defaultValue="09:00" />
+                <FieldError name="start" />
+              </Field>
+              <Field label="Closes" name="end" id="special-end">
+                <Input id="special-end" name="end" type="time" defaultValue="13:00" />
+              </Field>
+              <Field label="Note" name="note" id="special-note">
+                <Input id="special-note" name="note" maxLength={200} />
+              </Field>
+              <div className="sm:col-span-4">
+                <Checkbox name="closed" label="Closed all day" />
+              </div>
+            </ActionForm>
+          </Card>
+        </section>
+      ) : null}
     </div>
   );
 }

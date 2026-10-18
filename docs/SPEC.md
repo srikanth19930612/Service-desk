@@ -645,6 +645,25 @@ From the pin-to-pin review, items 9 to 17.
 Still pending against the reference: the screens listed as left out in
 docs/audit/10-pin-to-pin-review.md, and canvas-style editors (life cycles, workflows).
 
+## Phase 20 — Mail filter, SLA weekends, special hours, import wizard, user fields (built)
+From the second review (docs/audit/11-second-review.md, items 1 to 5).
+- Mail filter (Admin > Data): rules on the sender address, sender domain (sub-domains too)
+  or words in the subject. Matching mail never becomes a new request; it stays in the
+  mailbox as ignored with the rule named. Replies to existing requests are not filtered.
+- SLAs: "resolve irrespective of operational hours" now counts every hour of the day and,
+  like the reference, still skips weekends and holidays unless "including weekends" /
+  "including holidays" are ticked. Existing round-the-clock SLAs were migrated with both
+  ticked, so their due dates do not change.
+- Special operational hours: per calendar, different hours or a closed day on a date; they
+  replace that weekday's hours in SLA clocks.
+- Import data (Admin > Data): sites, departments (by name and site), technician groups,
+  categories (category, sub category and item trees), vendors, and past requests (with
+  their own dates and status, requester and technician by email, no emails or SLA). Check
+  first, then all rows or none; a sample file per kind. Import history lists every import
+  (these, users and assets) with file, counts and who ran it.
+- Additional fields on users (requesters and technicians): set on the admin user form and
+  shown on the request page with the requester.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

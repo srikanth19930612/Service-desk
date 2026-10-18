@@ -130,6 +130,9 @@ export const ADMIN_SECTIONS: {
     links: [
       { href: "/admin/audit-log", label: "Audit log" },
       { href: "/admin/mailbox", label: "Mailbox" },
+      { href: "/admin/mail-filter", label: "Mail filter" },
+      { href: "/admin/import", label: "Import data" },
+      { href: "/admin/import-history", label: "Import history" },
     ],
   },
 ];

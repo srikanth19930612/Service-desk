@@ -1,3 +1,5 @@
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -117,6 +119,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           </div>
         ) : null}
 
+        <RecordFieldInputs defs={await recordFieldDefs("USER")} values={user?.customFields ?? {}} />
         <div className="space-y-2">
           <Checkbox name="isActive" label="Active" defaultChecked={user?.isActive ?? true} />
           <Checkbox name="loginEnabled" label="Can sign in" defaultChecked={user?.loginEnabled ?? true} />

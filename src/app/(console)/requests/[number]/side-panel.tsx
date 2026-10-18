@@ -1,3 +1,4 @@
+import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Card, Field, Input, Select } from "@/components/ui";
@@ -105,6 +106,9 @@ export function SidePanel({
           <Link href={`/requests?view=all&q=${encodeURIComponent(request.requester.email)}`} className="mt-1 inline-block text-xs text-indigo-700 hover:underline">
             Previous requests
           </Link>
+        </div>
+        <div className="mt-2">
+          <RecordFieldValues module="USER" values={request.requester.customFields} />
         </div>
       </Card>
 

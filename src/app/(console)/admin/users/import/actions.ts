@@ -1,5 +1,6 @@
 "use server";
 
+import { recordImportRun } from "@/lib/imports/wizard";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/session";
 import { applyUserImport, validateUserImport, type UserImportRow } from "@/lib/users/import";
@@ -22,6 +23,7 @@ export async function importUsers(_: UserImportState, formData: FormData): Promi
     return { rows: preview(bad.length ? bad : rows), total: rows.length, error: bad.length ? `${bad.length} row(s) need fixing. Nothing was imported.` : undefined };
   }
   const done = await applyUserImport(rows, admin.id, { invite: formData.get("invite") === "on" });
+  await recordImportRun("users", file.name, rows.length, done.created, done.updated, admin.id);
   revalidatePath("/admin/users");
   return { done, total: rows.length };
 }

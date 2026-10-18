@@ -1,5 +1,6 @@
 "use server";
 
+import { applyRecordFields, readRecordFieldInput } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
@@ -27,6 +28,12 @@ const UserSchema = z.object({
   sendInvite: zCheckbox,
 });
 
+class UserFieldError extends Error {
+  constructor(public fieldErrors: Record<string, string[]>) {
+    super("Check the highlighted fields.");
+  }
+}
+
 export async function saveUser(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin("admin.users");
   const parsed = parseForm(UserSchema, formData);
@@ -45,7 +52,11 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
   let savedId: string;
   try {
     savedId = await db.$transaction(async (tx) => {
-      const user = id ? await tx.user.update({ where: { id }, data }) : await tx.user.create({ data });
+      const current = id ? await tx.user.findUnique({ where: { id }, select: { customFields: true } }) : null;
+      const cf = await applyRecordFields(tx, "USER", readRecordFieldInput(formData), current?.customFields ?? {});
+      if (cf?.errors) throw new UserFieldError(cf.errors);
+      const withFields = { ...data, ...(cf ? { customFields: cf.values } : {}) };
+      const user = id ? await tx.user.update({ where: { id }, data: withFields }) : await tx.user.create({ data: withFields });
       await tx.userRole.deleteMany({ where: { userId: user.id } });
       await tx.userRole.createMany({ data: roles.map((roleId) => ({ userId: user.id, roleId })) });
       await tx.technicianGroupMember.deleteMany({ where: { userId: user.id } });
@@ -61,6 +72,7 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
       return user.id;
     });
   } catch (err) {
+    if (err instanceof UserFieldError) return { error: "Check the highlighted fields.", fieldErrors: err.fieldErrors };
     return dbErrorToState(err, "email");
   }
   revalidatePath("/admin/users");

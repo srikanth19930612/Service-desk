@@ -1,4 +1,5 @@
 // Turns received emails into new requests or replies on existing ones.
+import { activeFilterRules, FILTER_KIND_LABEL, matchFilter } from "@/lib/mail/filter";
 import type { EmailMessage } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { defaultFrom, requestIdFromReferences } from "@/lib/mail/outbox";
@@ -149,6 +150,8 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; igno
 
   // 2. New request.
   if (!settings.createFromEmail) return { ignored: "Creating requests from email is turned off" };
+  const blocked = matchFilter(await activeFilterRules(), { from, subject: msg.subject });
+  if (blocked) return { ignored: `Blocked by the mail filter (${FILTER_KIND_LABEL[blocked.kind].toLowerCase()} "${blocked.value}")` };
   let requester = sender;
   if (!requester) {
     if (!settings.acceptUnknownSenders) return { ignored: "Sender is not a known user" };

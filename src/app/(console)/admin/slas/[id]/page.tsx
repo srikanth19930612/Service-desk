@@ -90,8 +90,9 @@ export default async function SlaEdit({ params, searchParams }: PageProps<"/admi
           <DurationInputs prefix="response" minutes={sla?.responseMinutes} label="Respond within (0 = no target)" />
           <DurationInputs prefix="resolution" minutes={sla?.resolutionMinutes ?? 480} label="Resolve within" />
           <FieldError name="resolutionMinutes" />
-          <Checkbox name="ignoreOperationalHours" label="Count around the clock (ignore operational hours, weekends and holidays)" defaultChecked={sla?.ignoreOperationalHours} />
-          <Checkbox name="includeHolidays" label="Count holidays as working days" defaultChecked={sla?.includeHolidays} />
+          <Checkbox name="ignoreOperationalHours" label="Resolve irrespective of operational hours (count every hour of the day)" defaultChecked={sla?.ignoreOperationalHours} />
+          <Checkbox name="includeHolidays" label="Including holidays (count holidays as working days)" defaultChecked={sla?.includeHolidays} />
+          <Checkbox name="includeWeekends" label="Including weekends (with the option above: count non-working days too)" defaultChecked={sla?.includeWeekends} />
         </div>
 
         <div className="space-y-3">

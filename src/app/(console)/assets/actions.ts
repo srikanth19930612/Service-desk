@@ -1,5 +1,6 @@
 "use server";
 
+import { recordImportRun } from "@/lib/imports/wizard";
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -141,6 +142,7 @@ export async function importAssets(_: ImportState, formData: FormData): Promise<
   }
   try {
     const done = await applyImport(rows, actorOf(user), { acknowledge: formData.get("acknowledge") === "on" });
+    await recordImportRun("assets", file.name, rows.length, done.created, done.updated, user.id);
     revalidatePath("/assets");
     return { done, total: rows.length };
   } catch (err) {

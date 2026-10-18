@@ -36,6 +36,9 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
           owner: { select: { name: true } },
           renewedFrom: { select: { id: true, number: true } },
           renewedBy: { select: { id: true, number: true } },
+          parent: { select: { id: true, number: true, name: true } },
+          children: { where: { isDeleted: false }, select: { id: true, number: true, name: true, startDate: true, endDate: true, notifyDaysBefore: true }, orderBy: { number: "asc" } },
+          sites: { include: { site: { select: { name: true } } } },
         },
       })
     : null;
@@ -67,7 +70,7 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
           </div>
           <h1 className="mt-1 text-xl font-semibold text-slate-900">{c.name}</h1>
           <p className="text-sm text-slate-500">
-            {c.vendor?.name ?? "No vendor"} · {day(c.startDate)} to {day(c.endDate)}
+            {c.vendor?.name ?? "No vendor"} · {day(c.startDate)} to {c.endDate ? day(c.endDate) : "no end date (indefinite)"}
             {c.value !== null ? ` · value ${money(c.value)}` : ""}
           </p>
           <p className="text-sm text-slate-500">
@@ -89,7 +92,22 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
               </Link>
             </p>
           ) : null}
+          {c.parent ? (
+            <p className="text-sm">
+              Part of{" "}
+              <Link href={`/contracts/${c.parent.id}`} className="text-indigo-700 hover:underline">
+                {ref(c.parent.number)} {c.parent.name}
+              </Link>
+            </p>
+          ) : null}
+          {c.sites.length ? <p className="text-sm text-slate-500">Sites: {c.sites.map((s) => s.site.name).join(", ")}</p> : null}
           {c.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{c.description}</p> : null}
+          {c.supportDetails ? (
+            <div className="mt-2 max-w-3xl text-sm">
+              <div className="text-xs font-medium text-slate-500">Support details</div>
+              <p className="whitespace-pre-wrap text-slate-700">{c.supportDetails}</p>
+            </div>
+          ) : null}
           <RecordFieldValues module="CONTRACT" values={c.customFields} />
         </div>
         <div className="flex gap-2">
@@ -102,7 +120,32 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
         </div>
       </div>
 
-      {canEdit && !c.renewedBy && can(user, "contracts", "create") ? (
+      {c.children.length ? (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Child contracts</h2>
+          <Table head={["Contract", "Ends", "State"]}>
+            {c.children.map((k) => {
+              const st = contractState(k);
+              return (
+                <tr key={k.id}>
+                  <Td>
+                    <Link href={`/contracts/${k.id}`} className="text-indigo-700 hover:underline">
+                      {ref(k.number)}
+                    </Link>{" "}
+                    {k.name}
+                  </Td>
+                  <Td>{k.endDate ? day(k.endDate) : "No end date"}</Td>
+                  <Td>
+                    <Badge color={CONTRACT_STATE_LABEL[st].color}>{CONTRACT_STATE_LABEL[st].label}</Badge>
+                  </Td>
+                </tr>
+              );
+            })}
+          </Table>
+        </section>
+      ) : null}
+
+      {canEdit && !c.renewedBy && c.endDate && can(user, "contracts", "create") ? (
         <Card className="p-4">
           <h2 className="mb-2 text-sm font-semibold">Renew</h2>
           <ActionForm action={renewAction.bind(null, id)} submitLabel="Renew" className="flex flex-wrap items-end gap-3">

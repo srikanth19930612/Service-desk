@@ -1,3 +1,9 @@
+import { linkProjectAction, unlinkProjectAction } from "../actions";
+import { formatRef } from "@/lib/requests/ref";
+import { changeWhereFor } from "@/lib/changes/scope";
+import { requestWhereFor } from "@/lib/requests/scope";
+import { moneyFormatter } from "@/lib/money";
+import { totalCost } from "@/lib/costs";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import { trackView } from "@/lib/recent";
 import { ResourceTable } from "@/components/resource-table";
@@ -23,6 +29,7 @@ const TABS = [
   ["resources", "Resources"],
   ["notes", "Notes"],
   ["time", "Time spent"],
+  ["associations", "Associations"],
   ["history", "History"],
 ] as const;
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
@@ -95,6 +102,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             Manager {p.owner?.name ?? "not set"} · {day(p.startDate)} to {day(p.endDate)}
             {p.estimatedHours ? ` · ${p.estimatedHours} h estimated` : ""}
           </p>
+          <ProjectFacts id={p.id} />
           {p.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{p.description}</p> : null}
           <RecordFieldValues module="PROJECT" values={p.customFields} />
         </div>
@@ -176,6 +184,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         <NotesTab owner={owner} userId={user.id} canEdit={canEdit} />
       ) : tab === "time" ? (
         <TimeTab owner={owner} userId={user.id} canEdit={canEdit} types={worklogTypes.map((t) => ({ value: t.id, label: t.name }))} />
+      ) : tab === "associations" ? (
+        <ProjectAssociations projectId={p.id} canEdit={canEdit} />
       ) : tab === "history" ? (
         <HistoryTab entity={{ type: "Project", id }} labels={HISTORY} />
       ) : (
@@ -273,4 +283,121 @@ function TaskFields({
 async function ProjectTypeBadge({ id }: { id: string }) {
   const t = await db.projectType.findUnique({ where: { id }, select: { name: true, color: true } });
   return t ? <Badge color={t.color}>{t.name}</Badge> : null;
+}
+
+/** Code, priority, requester, department, site, costs and actual dates. */
+async function ProjectFacts({ id }: { id: string }) {
+  const [p, money, logged] = await Promise.all([
+    db.project.findUniqueOrThrow({
+      where: { id },
+      select: {
+        code: true,
+        estimatedCost: true,
+        actualStart: true,
+        actualEnd: true,
+        priority: { select: { name: true, color: true } },
+        requester: { select: { name: true } },
+        department: { select: { name: true } },
+        site: { select: { name: true } },
+      },
+    }),
+    moneyFormatter(),
+    db.timeEntry.findMany({ where: { projectId: id }, select: { cost: true, otherCharges: true } }),
+  ]);
+  const facts = [
+    ["Code", p.code],
+    ["Priority", p.priority?.name],
+    ["Requester", p.requester?.name],
+    ["Department", p.department?.name],
+    ["Site", p.site?.name],
+    ["Estimated cost", p.estimatedCost != null ? money(p.estimatedCost) : null],
+    ["Actual cost", logged.length ? money(totalCost(logged)) : null],
+    ["Actual start", p.actualStart ? day(p.actualStart) : null],
+    ["Actual end", p.actualEnd ? day(p.actualEnd) : null],
+  ].filter(([, v]) => v);
+  if (!facts.length) return null;
+  return (
+    <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      {facts.map(([label, value]) => (
+        <div key={label as string}>
+          <dt className="inline text-slate-500">{label}: </dt>
+          <dd className="inline">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+async function ProjectAssociations({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
+  const user = await requireUser();
+  const [requests, changes, settings, itsm] = await Promise.all([
+    db.projectRequest.findMany({ where: { projectId }, include: { request: { select: { id: true, number: true, kind: true, subject: true, status: { select: { name: true } } } } } }),
+    db.projectChange.findMany({ where: { projectId }, include: { change: { select: { id: true, number: true, title: true, status: { select: { name: true } } } } } }),
+    getSetting("requests"),
+    getSetting("itsm"),
+  ]);
+  // Only what the viewer may open is listed.
+  const rScope = requestWhereFor(user, "view");
+  const cScope = changeWhereFor(user, "view");
+  const visibleR = rScope ? new Set((await db.request.findMany({ where: { AND: [rScope, { id: { in: requests.map((r) => r.requestId) } }] }, select: { id: true } })).map((x) => x.id)) : new Set<string>();
+  const visibleC = cScope ? new Set((await db.change.findMany({ where: { AND: [cScope, { id: { in: changes.map((c) => c.changeId) } }] }, select: { id: true } })).map((x) => x.id)) : new Set<string>();
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card className="space-y-3 p-4">
+        <h2 className="text-sm font-semibold">Requests</h2>
+        <Table head={["Request", "Status", ""]} empty="No requests linked.">
+          {requests
+            .filter((r) => visibleR.has(r.requestId))
+            .map((r) => (
+              <tr key={r.requestId}>
+                <Td>
+                  <Link href={`/requests/${r.request.number}`} className="text-indigo-700 hover:underline">
+                    {formatRef(r.request, settings)}
+                  </Link>{" "}
+                  {r.request.subject}
+                </Td>
+                <Td>{r.request.status.name}</Td>
+                <Td className="text-right">{canEdit ? <ConfirmButton action={unlinkProjectAction.bind(null, projectId, "request", r.requestId)} label="Unlink" variant="ghost" /> : null}</Td>
+              </tr>
+            ))}
+        </Table>
+        {canEdit ? (
+          <ActionForm action={linkProjectAction.bind(null, projectId, "request")} submitLabel="Link request" className="flex items-end gap-2">
+            <Field label="Request number" name="number" id="link-request">
+              <Input id="link-request" name="number" placeholder="e.g. 42" className="w-32" />
+              <FieldError name="number" />
+            </Field>
+          </ActionForm>
+        ) : null}
+      </Card>
+      <Card className="space-y-3 p-4">
+        <h2 className="text-sm font-semibold">Changes</h2>
+        <Table head={["Change", "Status", ""]} empty="No changes linked.">
+          {changes
+            .filter((c) => visibleC.has(c.changeId))
+            .map((c) => (
+              <tr key={c.changeId}>
+                <Td>
+                  <Link href={`/changes/${c.change.number}`} className="text-indigo-700 hover:underline">
+                    {itsm.changePrefix}
+                    {c.change.number}
+                  </Link>{" "}
+                  {c.change.title}
+                </Td>
+                <Td>{c.change.status.name}</Td>
+                <Td className="text-right">{canEdit ? <ConfirmButton action={unlinkProjectAction.bind(null, projectId, "change", c.changeId)} label="Unlink" variant="ghost" /> : null}</Td>
+              </tr>
+            ))}
+        </Table>
+        {canEdit ? (
+          <ActionForm action={linkProjectAction.bind(null, projectId, "change")} submitLabel="Link change" className="flex items-end gap-2">
+            <Field label="Change number" name="number" id="link-change">
+              <Input id="link-change" name="number" placeholder="e.g. 7" className="w-32" />
+              <FieldError name="number" />
+            </Field>
+          </ActionForm>
+        ) : null}
+      </Card>
+    </div>
+  );
 }

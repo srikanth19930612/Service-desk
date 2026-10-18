@@ -57,7 +57,7 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
             </Td>
             <Td>{c.vendor?.name ?? "—"}</Td>
             <Td>{c.contractType?.name ?? "—"}</Td>
-            <Td className="whitespace-nowrap">{day(c.endDate)}</Td>
+            <Td className="whitespace-nowrap">{c.endDate ? day(c.endDate) : "No end date"}</Td>
             <Td>
               <Badge color={CONTRACT_STATE_LABEL[state].color}>{CONTRACT_STATE_LABEL[state].label}</Badge>
             </Td>

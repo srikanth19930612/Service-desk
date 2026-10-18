@@ -13,9 +13,14 @@ export function ProjectForm({
   templateId,
   additional,
   types = [],
+  lists,
+  requester,
 }: {
   /** Active project types. */
   types?: { value: string; label: string }[];
+  /** Priorities, departments and sites to choose from. */
+  lists?: { priority: { value: string; label: string }[]; department: { value: string; label: string }[]; site: { value: string; label: string }[] };
+  requester?: { id: string; name: string; email: string } | null;
   /** Additional fields (RecordFieldInputs), shown at the end of the form. */
   additional?: React.ReactNode;
   action: Parameters<typeof ActionForm>[0]["action"];
@@ -37,6 +42,12 @@ export function ProjectForm({
         <Field label="Type" name="typeId">
           <Select name="typeId" options={types} placeholder="— None —" defaultValue={v("typeId")} />
         </Field>
+        <Field label="Project code" name="code">
+          <Input name="code" defaultValue={v("code")} maxLength={60} />
+        </Field>
+        <Field label="Priority" name="priorityId">
+          <Select name="priorityId" options={lists?.priority ?? []} placeholder="— None —" defaultValue={v("priorityId")} />
+        </Field>
         <Field label="Status" name="status">
           <Select name="status" options={Object.entries(PROJECT_STATUS_LABEL).map(([value, s]) => ({ value, label: s.label }))} defaultValue={v("status") || "PLANNED"} />
         </Field>
@@ -44,6 +55,20 @@ export function ProjectForm({
           <span className="block text-sm font-medium text-slate-700">Project manager</span>
           <UserPicker name="ownerId" initial={owner} label="Project manager" />
         </div>
+        <div>
+          <span className="block text-sm font-medium text-slate-700">Project requester</span>
+          <UserPicker name="requesterId" initial={requester ?? null} label="Project requester" />
+        </div>
+        <Field label="Department" name="departmentId">
+          <Select name="departmentId" options={lists?.department ?? []} placeholder="— None —" defaultValue={v("departmentId")} />
+        </Field>
+        <Field label="Site" name="siteId">
+          <Select name="siteId" options={lists?.site ?? []} placeholder="— None —" defaultValue={v("siteId")} />
+        </Field>
+        <Field label="Estimated cost" name="estimatedCost">
+          <Input name="estimatedCost" inputMode="decimal" defaultValue={v("estimatedCost")} />
+          <FieldError name="estimatedCost" />
+        </Field>
         <Field label="Starts" name="startDate">
           <Input name="startDate" type="date" defaultValue={day(values.startDate)} />
         </Field>

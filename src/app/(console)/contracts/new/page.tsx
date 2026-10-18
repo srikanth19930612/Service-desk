@@ -31,6 +31,9 @@ export default async function NewContractPage({ searchParams }: PageProps<"/cont
       <PageHeader title="New contract" />
       <StartFromTemplate templates={templates} current={template} note={template?.durationMonths ? `Starts today and runs ${template.durationMonths} month(s); change the dates as needed.` : undefined} />
       <ContractForm
+        parents={(await db.contract.findMany({ where: { isDeleted: false }, orderBy: { name: "asc" }, select: { id: true, name: true } })).filter((x) => x.id !== null).map((x) => ({ value: x.id, label: x.name }))}
+        sites={(await db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name }))}
+        siteIds={[]}
         key={template?.id ?? "blank"}
         action={saveContractAction.bind(null, null)}
         types={opt(types)}

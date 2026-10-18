@@ -57,6 +57,12 @@ export const ProjectSchema = z
     startDate: optDate,
     endDate: optDate,
     estimatedHours: z.coerce.number().int().min(0).max(1_000_000).nullish(),
+    code: z.string().trim().max(60).nullish(),
+    priorityId: z.string().min(1).nullish(),
+    requesterId: z.string().min(1).nullish(),
+    departmentId: z.string().min(1).nullish(),
+    siteId: z.string().min(1).nullish(),
+    estimatedCost: z.coerce.number().min(0).max(1_000_000_000_000).nullish(),
   })
   .refine((p) => !p.startDate || !p.endDate || p.endDate >= p.startDate, { path: ["endDate"], error: "The end is before the start." });
 export type ProjectInput = z.input<typeof ProjectSchema>;
@@ -83,7 +89,22 @@ const TRACKED: Record<string, { label: string; ref?: string }> = {
   startDate: { label: "Starts" },
   endDate: { label: "Ends" },
   estimatedHours: { label: "Estimated hours" },
+  code: { label: "Project code" },
+  priorityId: { label: "Priority", ref: "priority" },
+  requesterId: { label: "Requester", ref: "user" },
+  departmentId: { label: "Department", ref: "department" },
+  siteId: { label: "Site", ref: "site" },
+  estimatedCost: { label: "Estimated cost" },
 };
+
+/** Actual start is set the first time a project is active; actual end when it is completed. Pure. */
+export function actualDates(before: { status: string; actualStart: Date | null; actualEnd: Date | null } | null, status: string, now: Date) {
+  const started = status === "ACTIVE" || status === "ON_HOLD" || status === "COMPLETED";
+  return {
+    actualStart: before?.actualStart ?? (started ? now : null),
+    actualEnd: status === "COMPLETED" ? (before?.status === "COMPLETED" ? (before.actualEnd ?? now) : now) : null,
+  };
+}
 
 function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
   const r = schema.safeParse(input);
@@ -113,7 +134,7 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
       const cf = await applyRecordFields(tx, "PROJECT", options.custom, {});
       if (cf?.errors) throw new ProjectError("Check the highlighted fields.", cf.errors);
       const p = await tx.project.create({
-        data: { ...data, customFields: cf?.values ?? {}, ownerId, templateId: template?.id ?? null, number: Number(nextval), createdById: actor.id, members: { create: { userId: ownerId, role: "MANAGER" } } },
+        data: { ...data, ...actualDates(null, data.status, new Date()), customFields: cf?.values ?? {}, ownerId, templateId: template?.id ?? null, number: Number(nextval), createdById: actor.id, members: { create: { userId: ownerId, role: "MANAGER" } } },
       });
       await audit(tx, p.id, actor, "project.created", template ? { detail: `From template "${template.name}".` } : undefined);
       if (template) {
@@ -146,7 +167,7 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
     const cf = await applyRecordFields(tx, "PROJECT", options.custom, current.customFields);
     if (cf?.errors) throw new ProjectError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
-    const p = await tx.project.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
+    const p = await tx.project.update({ where: { id }, data: { ...data, ...actualDates(current, data.status, new Date()), ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
     if (data.ownerId) await tx.projectMember.upsert({ where: { projectId_userId: { projectId: id, userId: data.ownerId } }, update: { role: "MANAGER" }, create: { projectId: id, userId: data.ownerId, role: "MANAGER" } });
     if (changes.length) await audit(tx, id, actor, "project.updated", { changes });
     return p;

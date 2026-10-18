@@ -42,6 +42,12 @@ export default async function NewProjectPage({ searchParams }: PageProps<"/proje
         </Card>
       ) : null}
       <ProjectForm
+        lists={{
+          priority: (await db.priority.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name })),
+          department: (await db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name })),
+          site: (await db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name })),
+        }}
+        requester={null}
         types={(await db.projectType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] })).map((t) => ({ value: t.id, label: t.name }))}
         key={template?.id ?? "blank"}
         templateId={template?.id}

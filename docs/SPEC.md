@@ -728,6 +728,19 @@ From the third review, items 7 to 9.
   (the reorder quantity, else enough to reach twice the level). Ticked ones become draft
   purchase orders, one per vendor, priced from the consumable's unit cost.
 
+## Phase 26 — Project details and associations, contract terms and relationships (built)
+From the fourth review (docs/audit/13-fourth-review.md).
+- Projects keep a code, priority, requester, department, site and estimated cost; the
+  actual cost is the cost of the time logged on them. Actual start is set the first time a
+  project becomes active and actual end when it is completed (reopening clears it).
+- The project list shows milestones and tasks done out of the total, and how many days a
+  late project is behind.
+- Associations tab: link requests and changes to a project by number; the request or change
+  shows the project it belongs to. Only records the viewer may see are listed or linked.
+- Contracts can have no end date (an indefinite term: always active, never reminded, no
+  renewal), a parent contract with its children listed, the sites they cover, and support
+  details. A missing end date without the indefinite box is still refused.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -25,6 +25,7 @@ export async function saveContractAction(id: string | null, _: FormState, formDa
   if (id ? !(await guard(user, id, "edit")) : !can(user, "contracts", "create")) return { error: "You cannot change contracts." };
   const raw = formToObject(formData);
   const s = (k: string) => (String(raw[k] ?? "").trim() === "" ? null : String(raw[k]).trim());
+  if (!s("endDate") && formData.get("indefinite") !== "on") return { fieldErrors: { endDate: ["Pick an end date, or tick \"No end date\"."] } };
   let contractId: string;
   try {
     contractId = (
@@ -37,13 +38,15 @@ export async function saveContractAction(id: string | null, _: FormState, formDa
           vendorId: s("vendorId"),
           ownerId: s("ownerId"),
           startDate: s("startDate") as never,
-          endDate: s("endDate") as never,
+          endDate: (formData.get("indefinite") === "on" ? null : s("endDate")) as never,
           value: s("value"),
           notifyDaysBefore: s("notifyDaysBefore") ?? 30,
           notifyUserIds: formData.getAll("notifyUserIds").map(String).filter(Boolean),
+          supportDetails: s("supportDetails"),
+          parentId: s("parentId"),
         },
         actorOf(user),
-        { custom: readRecordFieldInput(formData) },
+        { custom: readRecordFieldInput(formData), siteIds: formData.getAll("siteIds").map(String).filter(Boolean) },
       )
     ).id;
   } catch (err) {

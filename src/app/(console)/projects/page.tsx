@@ -27,11 +27,17 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
     db.project.findMany({
       where: { AND: [scope, byView[view]] },
       orderBy: [{ endDate: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
-      include: { owner: { select: { name: true } }, tasks: { select: { percent: true, estimatedHours: true } }, _count: { select: { members: true } } },
+      include: {
+        owner: { select: { name: true } },
+        tasks: { select: { percent: true, estimatedHours: true, status: true } },
+        milestones: { select: { done: true } },
+        _count: { select: { members: true } },
+      },
       take: 500,
     }),
     getSetting("operations"),
   ]);
+  const now = new Date();
   return (
     <div>
       <PageHeader title="Projects" description="Bigger pieces of work with milestones, tasks and a timeline." actions={
@@ -49,7 +55,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
           </Link>
         ))}
       </nav>
-      <Table head={["Number", "Title", "Status", "Progress", "Manager", "Members", "Ends"]} empty="No projects here.">
+      <Table head={["Number", "Title", "Status", "Progress", "Milestones", "Tasks", "Manager", "Ends"]} empty="No projects here.">
         {rows.map((p) => (
           <tr key={p.id}>
             <Td className="whitespace-nowrap text-slate-500">
@@ -65,9 +71,15 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
               <Badge color={PROJECT_STATUS_LABEL[p.status].color}>{PROJECT_STATUS_LABEL[p.status].label}</Badge>
             </Td>
             <Td className="tabular-nums">{projectProgress(p.tasks)}%</Td>
+            <Td className="tabular-nums">{p.milestones.length ? `${p.milestones.filter((m) => m.done).length}/${p.milestones.length}` : "—"}</Td>
+            <Td className="tabular-nums">{p.tasks.length ? `${p.tasks.filter((t) => t.status === "COMPLETED").length}/${p.tasks.length}` : "—"}</Td>
             <Td>{p.owner?.name ?? "—"}</Td>
-            <Td className="tabular-nums">{p._count.members}</Td>
-            <Td className="whitespace-nowrap">{day(p.endDate)}</Td>
+            <Td className="whitespace-nowrap">
+              {day(p.endDate)}
+              {p.endDate && p.endDate < now && p.status !== "COMPLETED" && p.status !== "CANCELLED" ? (
+                <span className="ml-1 text-xs text-red-700">({Math.ceil((now.getTime() - p.endDate.getTime()) / 86_400_000)} days late)</span>
+              ) : null}
+            </Td>
           </tr>
         ))}
       </Table>

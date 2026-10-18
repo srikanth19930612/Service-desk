@@ -29,10 +29,11 @@ export function contractWhereFor(user: ScopedUser, action: string): Prisma.Contr
 
 export type ContractState = "UPCOMING" | "ACTIVE" | "EXPIRING" | "EXPIRED";
 
-/** Status from the dates. "Expiring" means inside the reminder period. Pure. */
-export function contractState(c: { startDate: Date; endDate: Date; notifyDaysBefore: number }, now = new Date()): ContractState {
-  const endOfDay = new Date(c.endDate.getTime() + 86_400_000 - 1);
+/** Status from the dates. "Expiring" means inside the reminder period. No end date: an indefinite term. Pure. */
+export function contractState(c: { startDate: Date; endDate: Date | null; notifyDaysBefore: number }, now = new Date()): ContractState {
   if (now < c.startDate) return "UPCOMING";
+  if (!c.endDate) return "ACTIVE";
+  const endOfDay = new Date(c.endDate.getTime() + 86_400_000 - 1);
   if (now > endOfDay) return "EXPIRED";
   if (c.endDate.getTime() - now.getTime() <= c.notifyDaysBefore * 86_400_000) return "EXPIRING";
   return "ACTIVE";
@@ -66,12 +67,15 @@ export const ContractSchema = z
     vendorId: z.string().min(1).nullish(),
     ownerId: z.string().min(1).nullish(),
     startDate: z.coerce.date({ error: "Pick a start date." }),
-    endDate: z.coerce.date({ error: "Pick an end date." }),
+    /** Null: an indefinite term. */
+    endDate: z.coerce.date({ error: "Pick an end date." }).nullish(),
     value: money,
     notifyDaysBefore: z.coerce.number().int().min(0).max(365).default(30),
     notifyUserIds: z.array(z.string().min(1)).max(20).default([]),
+    supportDetails: z.string().trim().max(10_000).nullish(),
+    parentId: z.string().min(1).nullish(),
   })
-  .refine((c) => c.endDate >= c.startDate, { path: ["endDate"], error: "The end date is before the start date." });
+  .refine((c) => !c.endDate || c.endDate >= c.startDate, { path: ["endDate"], error: "The end date is before the start date." });
 export type ContractInput = z.input<typeof ContractSchema>;
 
 const TRACKED: Record<string, { label: string; ref?: string }> = {
@@ -83,6 +87,7 @@ const TRACKED: Record<string, { label: string; ref?: string }> = {
   startDate: { label: "Starts" },
   endDate: { label: "Ends" },
   value: { label: "Value" },
+  parentId: { label: "Parent contract" },
   notifyDaysBefore: { label: "Remind days before" },
 };
 
@@ -100,14 +105,21 @@ export async function contractRef(number: number) {
   return `${(await getSetting("operations")).contractPrefix}${number}`;
 }
 
-export async function saveContract(id: string | null, input: ContractInput, actor: Actor, options: { custom?: Record<string, unknown> } = {}) {
+export async function saveContract(id: string | null, input: ContractInput, actor: Actor, options: { custom?: Record<string, unknown>; siteIds?: string[] } = {}) {
   const data = parse(input);
+  if (data.parentId) {
+    // A parent must exist and must not be this contract or one of its own children.
+    const parent = await db.contract.findFirst({ where: { id: data.parentId, isDeleted: false }, select: { id: true, parentId: true } });
+    if (!parent || parent.id === id || (id && parent.parentId === id)) throw new ContractError("Check the highlighted fields.", { parentId: ["Choose another contract."] });
+  }
+  const siteIds = options.siteIds ? (await db.site.findMany({ where: { id: { in: options.siteIds } }, select: { id: true } })).map((s) => s.id) : null;
   return db.$transaction(async (tx) => {
     if (!id) {
       const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('contract_number_seq')`;
       const cf = await applyRecordFields(tx, "CONTRACT", options.custom, {});
       if (cf?.errors) throw new ContractError("Check the highlighted fields.", cf.errors);
       const c = await tx.contract.create({ data: { ...data, customFields: cf?.values ?? {}, number: Number(nextval), createdById: actor.id, ownerId: data.ownerId ?? actor.id } });
+      if (siteIds) await tx.contractSite.createMany({ data: siteIds.map((siteId) => ({ contractId: c.id, siteId })) });
       await audit(tx, c.id, actor, "contract.created");
       return c;
     }
@@ -118,6 +130,10 @@ export async function saveContract(id: string | null, input: ContractInput, acto
     if (cf?.errors) throw new ContractError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
     const c = await tx.contract.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
+    if (siteIds) {
+      await tx.contractSite.deleteMany({ where: { contractId: id } });
+      await tx.contractSite.createMany({ data: siteIds.map((siteId) => ({ contractId: id, siteId })) });
+    }
     if (changes.length) await audit(tx, id, actor, "contract.updated", { changes });
     return c;
   });
@@ -129,6 +145,7 @@ export async function renewContract(id: string, endDate: Date, actor: Actor) {
     const old = await tx.contract.findUnique({ where: { id }, include: { renewedBy: true, assets: true } });
     if (!old || old.isDeleted) throw new ContractError("That contract no longer exists.");
     if (old.renewedBy) throw new ContractError("This contract has already been renewed.");
+    if (!old.endDate) throw new ContractError("A contract with no end date does not need renewing.");
     const startDate = new Date(old.endDate.getTime() + 86_400_000);
     if (endDate < startDate) throw new ContractError("The new end date must be after the current end date.", { endDate: ["After the current end date."] });
     const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('contract_number_seq')`;
@@ -145,6 +162,8 @@ export async function renewContract(id: string, endDate: Date, actor: Actor) {
         value: old.value,
         notifyDaysBefore: old.notifyDaysBefore,
         notifyUserIds: old.notifyUserIds,
+        supportDetails: old.supportDetails,
+        parentId: old.parentId,
         renewedFromId: old.id,
         createdById: actor.id,
         assets: { create: old.assets.map((a) => ({ assetId: a.assetId })) },
@@ -178,23 +197,25 @@ export async function linkAsset(contractId: string, assetId: string, actor: Acto
  */
 export async function sendContractReminders(now = new Date()) {
   const candidates = await db.contract.findMany({
-    where: { isDeleted: false, endDate: { gte: new Date(now.getTime() - 86_400_000) }, renewedBy: null },
+    // Contracts with no end date never need a reminder.
+    where: { isDeleted: false, endDate: { not: null, gte: new Date(now.getTime() - 86_400_000) }, renewedBy: null },
     include: { owner: { select: { id: true } }, vendor: { select: { name: true } } },
   });
   let sent = 0;
   for (const c of candidates) {
-    if (contractState(c, now) !== "EXPIRING") continue;
+    if (!c.endDate || contractState(c, now) !== "EXPIRING") continue;
     if (c.remindedForEnd && c.remindedForEnd.getTime() === c.endDate.getTime()) continue;
     // Claim it so two workers do not both send.
-    const claim = await db.contract.updateMany({ where: { id: c.id, OR: [{ remindedForEnd: null }, { remindedForEnd: { not: c.endDate } }] }, data: { remindedForEnd: c.endDate } });
+    const end = c.endDate;
+    const claim = await db.contract.updateMany({ where: { id: c.id, OR: [{ remindedForEnd: null }, { remindedForEnd: { not: end } }] }, data: { remindedForEnd: end } });
     if (claim.count !== 1) continue;
     const ids = [...new Set([c.ownerId, ...c.notifyUserIds].filter((x): x is string => Boolean(x)))];
     const users = await db.user.findMany({ where: { id: { in: ids }, isActive: true, userType: "TECHNICIAN" }, select: { email: true } });
     if (!users.length) continue;
     const ref = await contractRef(c.number);
     const url = `${appUrl()}/contracts/${c.id}`;
-    const days = Math.max(0, Math.ceil((c.endDate.getTime() - now.getTime()) / 86_400_000));
-    const lines = [`${c.name}${c.vendor ? ` (${c.vendor.name})` : ""} ends in ${days} day${days === 1 ? "" : "s"}, on ${c.endDate.toISOString().slice(0, 10)}.`, "Renew it, or let it end on purpose."];
+    const days = Math.max(0, Math.ceil((end.getTime() - now.getTime()) / 86_400_000));
+    const lines = [`${c.name}${c.vendor ? ` (${c.vendor.name})` : ""} ends in ${days} day${days === 1 ? "" : "s"}, on ${end.toISOString().slice(0, 10)}.`, "Renew it, or let it end on purpose."];
     await enqueueEmail({
       to: users.map((u) => u.email),
       subject: `[${ref}] Contract ending soon: ${c.name}`,

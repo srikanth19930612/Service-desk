@@ -1,3 +1,4 @@
+import { ProjectLinks } from "@/components/project-links";
 import { trackView } from "@/lib/recent";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -176,6 +177,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
               />
               <ProblemCard request={request} user={user} canEdit={canEdit} />
               <ChangesCard request={request} user={user} />
+              <ProjectLinks user={user} requestId={request.id} />
               <RequestAssetsPanel requestId={request.id} canEdit={canEdit} user={user} />
             </div>
           ) : tab === "checklists" ? (

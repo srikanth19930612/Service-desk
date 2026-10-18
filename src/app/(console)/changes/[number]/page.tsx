@@ -1,3 +1,4 @@
+import { ProjectLinks } from "@/components/project-links";
 import { trackView } from "@/lib/recent";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
@@ -283,6 +284,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
       ) : null}
 
       <RecordFieldValues module="CHANGE" values={change.customFields} />
+      <ProjectLinks user={user} changeId={change.id} />
       <nav className="flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="Change sections">
         {TABS.map(([key, label]) => (
           <Link

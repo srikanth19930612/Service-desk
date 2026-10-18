@@ -13,7 +13,7 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
   const user = await requireUser();
   const { id } = await params;
   const scope = projectWhereFor(user, "edit");
-  const p = scope ? await db.project.findFirst({ where: { AND: [scope, { id }] }, include: { owner: { select: { id: true, name: true, email: true } } } }) : null;
+  const p = scope ? await db.project.findFirst({ where: { AND: [scope, { id }] }, include: { requester: { select: { id: true, name: true, email: true } }, owner: { select: { id: true, name: true, email: true } } } }) : null;
   if (!p) notFound();
   return (
     <div>
@@ -22,6 +22,12 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
       </Link>
       <PageHeader title={`Edit ${p.title}`} />
       <ProjectForm
+        lists={{
+          priority: (await db.priority.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name })),
+          department: (await db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name })),
+          site: (await db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name })),
+        }}
+        requester={p.requester}
         types={(await db.projectType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] })).map((t) => ({ value: t.id, label: t.name }))}
         action={saveProjectAction.bind(null, id)}
         values={p}

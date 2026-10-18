@@ -13,7 +13,7 @@ export default async function EditContractPage({ params }: PageProps<"/contracts
   const user = await requireUser();
   const { id } = await params;
   const scope = contractWhereFor(user, "edit");
-  const contract = scope ? await db.contract.findFirst({ where: { AND: [scope, { id }] }, include: { owner: { select: { id: true, name: true, email: true } } } }) : null;
+  const contract = scope ? await db.contract.findFirst({ where: { AND: [scope, { id }] }, include: { sites: { select: { siteId: true } }, owner: { select: { id: true, name: true, email: true } } } }) : null;
   if (!contract) notFound();
   const [types, vendors, techs] = await Promise.all([
     db.contractType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
@@ -28,6 +28,9 @@ export default async function EditContractPage({ params }: PageProps<"/contracts
       </Link>
       <PageHeader title={`Edit ${contract.name}`} />
       <ContractForm
+        parents={(await db.contract.findMany({ where: { isDeleted: false }, orderBy: { name: "asc" }, select: { id: true, name: true } })).filter((x) => x.id !== contract.id).map((x) => ({ value: x.id, label: x.name }))}
+        sites={(await db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name }))}
+        siteIds={contract.sites.map((s) => s.siteId)}
         action={saveContractAction.bind(null, id)}
         types={opt(types)}
         vendors={opt(vendors)}

@@ -1,5 +1,6 @@
 "use server";
 
+import { linkToProject, unlinkFromProject } from "@/lib/projects/links";
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -44,6 +45,12 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
           startDate: s("startDate") as never,
           endDate: s("endDate") as never,
           estimatedHours: s("estimatedHours"),
+          code: s("code"),
+          priorityId: s("priorityId"),
+          requesterId: s("requesterId"),
+          departmentId: s("departmentId"),
+          siteId: s("siteId"),
+          estimatedCost: s("estimatedCost"),
         },
         actorOf(user),
         { templateId: s("templateId") ?? undefined, custom: readRecordFieldInput(formData) },
@@ -129,4 +136,13 @@ export async function trashProjectAction(id: string): Promise<FormState> {
   await trashProject(id, actorOf(user));
   revalidatePath("/projects");
   redirect("/projects");
+}
+
+export async function linkProjectAction(id: string, kind: "request" | "change", _: FormState, formData: FormData): Promise<FormState> {
+  const number = Number(String(formData.get("number") ?? "").replace(/\D/g, ""));
+  return step(id, (u) => linkToProject(id, kind, number, u), kind === "request" ? "Request linked." : "Change linked.");
+}
+
+export async function unlinkProjectAction(id: string, kind: "request" | "change", recordId: string): Promise<FormState> {
+  return step(id, (u) => unlinkFromProject(id, kind, recordId, u.id));
 }

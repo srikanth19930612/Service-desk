@@ -9,6 +9,9 @@ export function ContractForm({
   action,
   types,
   vendors,
+  parents = [],
+  sites = [],
+  siteIds = [],
   technicians,
   values,
   owner,
@@ -20,6 +23,10 @@ export function ContractForm({
   action: Parameters<typeof ActionForm>[0]["action"];
   types: Opt[];
   vendors: Opt[];
+  /** Other contracts that can be the parent, and the sites a contract can cover. */
+  parents?: Opt[];
+  sites?: Opt[];
+  siteIds?: string[];
   technicians: Opt[];
   values: Record<string, unknown>;
   owner: { id: string; name: string; email: string } | null;
@@ -47,6 +54,9 @@ export function ContractForm({
         <Field label="Ends" name="endDate">
           <Input name="endDate" type="date" defaultValue={v("endDate")} />
           <FieldError name="endDate" />
+          <label className="mt-1 flex items-center gap-2 text-xs text-slate-600">
+            <input type="checkbox" name="indefinite" defaultChecked={Boolean(values.id) && !values.endDate} /> No end date (indefinite term)
+          </label>
         </Field>
         <Field label="Value" name="value">
           <Input name="value" inputMode="decimal" defaultValue={v("value")} />
@@ -70,6 +80,26 @@ export function ContractForm({
           </select>
         </Field>
       </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Parent contract" name="parentId" hint="For a contract that is part of a larger agreement.">
+          <Select name="parentId" options={parents} placeholder="— None —" defaultValue={v("parentId")} />
+          <FieldError name="parentId" />
+        </Field>
+        <fieldset className="min-w-0">
+          <legend className="text-sm font-medium text-slate-700">Sites covered</legend>
+          <div className="mt-1 grid max-h-32 gap-1 overflow-y-auto rounded-md border border-slate-200 p-2 sm:grid-cols-2">
+            {sites.map((s) => (
+              <label key={s.value} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="siteIds" value={s.value} defaultChecked={siteIds.includes(s.value)} />
+                {s.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+      <Field label="Support details" name="supportDetails" hint="What the vendor provides, contacts, response times.">
+        <Textarea name="supportDetails" rows={3} defaultValue={v("supportDetails")} />
+      </Field>
       <Field label="Description" name="description">
         <Textarea name="description" rows={3} defaultValue={v("description")} />
       </Field>

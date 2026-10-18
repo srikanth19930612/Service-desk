@@ -34,6 +34,8 @@ model Site {
   changes            Change[]
   problems           Problem[]
   name                String              @unique
+  projects            Project[]
+  contractSites       ContractSite[]
   description         String?
   timeZone            String              @default("Asia/Kolkata")
   isActive            Boolean             @default(true)
@@ -64,6 +66,7 @@ model Department {
   head        User?    @relation("DepartmentHead", fields: [headId], references: [id], onDelete: SetNull)
   users       User[]   @relation("DepartmentMembers")
   requests    Request[]
+  projects    Project[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -150,6 +153,7 @@ model User {
   savedViews        SavedView[]
   notifications     Notification[]
   id                 String              @id @default(cuid())
+  requestedProjects   Project[]            @relation("ProjectRequester")
   /// Technician cost per hour, for the cost of logged time.
   costPerHour         Decimal?             @db.Decimal(10, 2)
   orgRoles            OrgRoleHolder[]
@@ -508,6 +512,7 @@ model Priority {
   isActive    Boolean          @default(true)
   sortOrder   Int              @default(0)
   requests    Request[]
+  projects    Project[]
   matrix      PriorityMatrix[]
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
@@ -732,6 +737,7 @@ model Request {
   shares            RequestShare[]
   /// Set when a closed request is moved out of the working lists (see the archive setting).
   archivedAt        DateTime?
+  projectLinks      ProjectRequest[]
   /// Set when the requester writes and cleared when a technician replies ("awaiting update").
   awaitingSince     DateTime?
   /// Request metrics kept as the request changes (for reports).
@@ -1594,6 +1600,7 @@ enum CabStatus {
 
 model Change {
   id               String             @id @default(cuid())
+  projectLinks     ProjectChange[]
   /// Additional fields (RecordField keys of this module).
   customFields     Json                @default("{}")
   ciLinks          ChangeCi[]
@@ -2355,8 +2362,14 @@ model Contract {
   ownerId          String?
   owner            User?           @relation("ContractOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   startDate        DateTime
-  endDate          DateTime
+  /// Null: an indefinite term (no end date).
+  endDate          DateTime?
   value            Decimal?        @db.Decimal(12, 2)
+  supportDetails   String?
+  parentId         String?
+  parent           Contract?       @relation("ContractParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children         Contract[]      @relation("ContractParent")
+  sites            ContractSite[]
   /// Remind this many days before the end date.
   notifyDaysBefore Int             @default(30)
   notifyUserIds    String[]        @default([])
@@ -2574,6 +2587,22 @@ model Project {
   startDate      DateTime?
   endDate        DateTime?
   estimatedHours Int?
+  /// Details kept like the reference's project form.
+  code           String?
+  priorityId     String?
+  priority       Priority?          @relation(fields: [priorityId], references: [id], onDelete: SetNull)
+  requesterId    String?
+  requester      User?              @relation("ProjectRequester", fields: [requesterId], references: [id], onDelete: SetNull)
+  departmentId   String?
+  department     Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  siteId         String?
+  site           Site?              @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  estimatedCost  Decimal?           @db.Decimal(14, 2)
+  /// Set when the project first becomes active, and when it is completed.
+  actualStart    DateTime?
+  actualEnd      DateTime?
+  requestLinks   ProjectRequest[]
+  changeLinks    ProjectChange[]
   isDeleted      Boolean            @default(false)
   createdById    String?
   members        ProjectMember[]
@@ -3512,4 +3541,39 @@ model PurchasePayment {
   createdAt   DateTime         @default(now())
 
   @@index([orderId])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 26: project associations, contract sites
+// ---------------------------------------------------------------------------
+
+model ProjectRequest {
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requestId String
+  request   Request  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([projectId, requestId])
+  @@index([requestId])
+}
+
+model ProjectChange {
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  changeId  String
+  change    Change   @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([projectId, changeId])
+  @@index([changeId])
+}
+
+model ContractSite {
+  contractId String
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  siteId     String
+  site       Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([contractId, siteId])
 }

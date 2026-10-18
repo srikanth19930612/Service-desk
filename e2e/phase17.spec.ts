@@ -40,6 +40,6 @@ test("a life cycle limits a request's next statuses; time in status and follower
   await page.getByText("More actions").click();
   await page.getByLabel("Follower").selectOption({ label: "E2E Tech" });
   await page.getByRole("button", { name: "Add follower" }).click();
-  await expect(page.getByRole("list", { name: "Followers" }).getByText("E2E Tech")).toBeVisible();
+  await expect(page.getByRole("list", { name: "People following this request" }).getByText("E2E Tech")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Previous requests from E2E Requester" })).toBeVisible();
 });

@@ -11,7 +11,10 @@ export function ProjectForm({
   owner,
   submitLabel,
   templateId,
+  additional,
 }: {
+  /** Additional fields (RecordFieldInputs), shown at the end of the form. */
+  additional?: React.ReactNode;
   action: Parameters<typeof ActionForm>[0]["action"];
   values: Record<string, unknown>;
   owner: { id: string; name: string; email: string } | null;
@@ -49,6 +52,7 @@ export function ProjectForm({
       <Field label="Description" name="description">
         <Textarea name="description" rows={4} defaultValue={v("description")} />
       </Field>
+      {additional}
     </ActionForm>
   );
 }

@@ -10,7 +10,7 @@ import { appTimeZone } from "@/lib/time";
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MAX_PER_DAY = 6;
 
-type Run = { id: string; name: string; kind: "REQUEST" | "CHANGE"; at: DateTime };
+type Run = { id: string; name: string; kind: "REQUEST" | "CHANGE" | "TASK"; at: DateTime };
 
 export default async function MaintenanceCalendar({ searchParams }: PageProps<"/maintenance/calendar">) {
   const user = await requireUser();
@@ -97,7 +97,7 @@ export default async function MaintenanceCalendar({ searchParams }: PageProps<"/
         {inMonth.map((r, i) => (
           <li key={`${r.id}-${i}`} className="rounded-md border border-slate-200 bg-white p-2 text-sm">
             <div className="text-xs text-slate-500">
-              {r.at.toFormat("ccc d LLL")} · {r.kind === "CHANGE" ? "Change" : "Request"}
+              {r.at.toFormat("ccc d LLL")} · {r.kind === "CHANGE" ? "Change" : r.kind === "TASK" ? "Task" : "Request"}
             </div>
             {runLink(r)}
           </li>

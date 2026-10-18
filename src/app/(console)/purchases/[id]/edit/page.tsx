@@ -1,3 +1,5 @@
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
@@ -25,7 +27,14 @@ export default async function EditPurchasePage({ params }: PageProps<"/purchases
         ← {po.title}
       </Link>
       <PageHeader title={`Edit ${po.title}`} description={po.status === "REJECTED" ? "Saving returns the order to draft so it can be sent again." : undefined} />
-      <PurchaseForm action={savePurchaseAction.bind(null, id)} options={await loadPurchaseOptions()} values={po} lines={po.lines} submitLabel="Save draft" />
+      <PurchaseForm
+        action={savePurchaseAction.bind(null, id)}
+        options={await loadPurchaseOptions()}
+        values={po}
+        lines={po.lines}
+        submitLabel="Save draft"
+        additional={<RecordFieldInputs defs={await recordFieldDefs("PURCHASE")} values={po.customFields} />}
+      />
     </div>
   );
 }

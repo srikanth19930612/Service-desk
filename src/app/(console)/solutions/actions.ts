@@ -1,5 +1,6 @@
 "use server";
 
+import { readRecordFieldInput } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
@@ -62,13 +63,13 @@ export async function saveSolution(id: string | null, fromRequestId: string | nu
   let number: number;
   try {
     if (id) {
-      number = (await updateSolution(id, readInput(formData), actorOf(user), { submit, canApprove })).number;
+      number = (await updateSolution(id, readInput(formData), actorOf(user), { submit, canApprove, custom: readRecordFieldInput(formData) })).number;
     } else {
       const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
       const fileError = validateFiles(files);
       if (fileError) return { fieldErrors: { files: [fileError] } };
       const stored = files.length ? await saveFiles(files) : [];
-      number = (await createSolution(readInput(formData), actorOf(user), { submit, canApprove, fromRequestId: fromRequestId ?? undefined, files: stored })).number;
+      number = (await createSolution(readInput(formData), actorOf(user), { submit, canApprove, fromRequestId: fromRequestId ?? undefined, files: stored, custom: readRecordFieldInput(formData) })).number;
     }
   } catch (err) {
     return fail(err);

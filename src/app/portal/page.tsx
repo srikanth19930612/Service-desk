@@ -24,6 +24,7 @@ export default async function PortalHome() {
     db.announcement.findMany({
       where: { showToRequesters: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
       orderBy: { startsAt: "desc" },
+      include: { type: { select: { name: true, color: true } } },
       take: 3,
     }),
   ]);
@@ -55,7 +56,9 @@ export default async function PortalHome() {
         <section className="space-y-2">
           {announcements.map((a) => (
             <Card key={a.id} className="border-amber-200 bg-amber-50 p-4">
-              <div className="font-medium">{a.title}</div>
+              <div className="font-medium">
+                {a.type ? <Badge color={a.type.color ?? undefined}>{a.type.name}</Badge> : null} {a.title}
+              </div>
               <p className="mt-1 line-clamp-3 text-sm whitespace-pre-wrap text-slate-700">{a.body}</p>
             </Card>
           ))}

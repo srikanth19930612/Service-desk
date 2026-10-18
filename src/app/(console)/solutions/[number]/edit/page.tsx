@@ -1,3 +1,5 @@
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui";
@@ -54,6 +56,7 @@ export default async function EditSolutionPage({ params }: PageProps<"/solutions
         values={values}
         showFiles={false}
         published={published}
+        additional={<RecordFieldInputs defs={await recordFieldDefs("SOLUTION")} values={solution.customFields} />}
         submitLabel={direct ? "Save and publish" : published ? "Propose changes for approval" : "Save and submit for approval"}
       />
     </div>

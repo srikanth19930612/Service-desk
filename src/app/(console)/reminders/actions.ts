@@ -1,5 +1,6 @@
 "use server";
 
+import { problemWhereFor } from "@/lib/problems/scope";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -39,4 +40,24 @@ export async function deleteReminderAction(id: string): Promise<FormState> {
   revalidatePath("/");
   revalidatePath("/requests/[number]", "page");
   return { ok: true, message: "Reminder removed." };
+}
+
+/** A reminder about a problem the person may see. */
+export async function addProblemReminderAction(problemId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (user.userType !== "TECHNICIAN") return { error: "Reminders are for technicians." };
+  const parsed = parseForm(ReminderSchema, formData);
+  if (!parsed.ok) return parsed.state;
+  const scope = problemWhereFor(user, "view");
+  const problem = scope ? await db.problem.findFirst({ where: { AND: [scope, { id: problemId }] }, select: { number: true } }) : null;
+  if (!problem) return { error: "That problem is not available." };
+  try {
+    await addReminder(user.id, parsed.data, null, problemId);
+  } catch (err) {
+    if (err instanceof ReminderError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/reminders");
+  revalidatePath(`/problems/${problem.number}`);
+  return { ok: true, message: "Reminder set." };
 }

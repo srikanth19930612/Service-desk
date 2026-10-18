@@ -95,7 +95,7 @@ export function MoreActions({
               </Field>
             </ActionForm>
             {followers.length ? (
-              <ul className="space-y-1 text-sm" aria-label="Followers">
+              <ul className="space-y-1 text-sm" aria-label="People following this request">
                 {followers.map((f) => (
                   <li key={f.userId} className="flex items-center justify-between gap-2">
                     <span>{f.name}</span>

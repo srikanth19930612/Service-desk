@@ -52,6 +52,12 @@ portal settings, approval settings.
 16. CSV import of requesters and technicians (go-live data load).
 17. Font size preference.
 
+## Status after Phases 17 to 19 (2026-10-18)
+All seventeen gaps above are built: 1 to 4 in Phase 17, 5 to 8 in Phase 18 and 9 to 17
+in Phase 19 (see docs/SPEC.md). Differences that remain on purpose: life cycles are edited
+as a form, not on a canvas; delegation covers request approvals and CAB votes, not
+purchase approval levels; reports show amounts without a currency symbol.
+
 ## Left out (separate decisions, as before)
 Probes and discovery, SCCM, sandbox, telephony, chat, SMS, AI (Zia, predictions,
 chatbot), custom scripts, custom functions, custom modules, marketplace, Analytics Plus,

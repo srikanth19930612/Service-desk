@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DateTime } from "luxon";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Checkbox, Field, Input, PageHeader, Textarea } from "@/components/ui";
+import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { deleteAnnouncement, saveAnnouncement } from "../actions";
@@ -15,7 +15,10 @@ export default async function AnnouncementEdit({ params }: PageProps<"/admin/ann
   await requireAdmin("admin.portal");
   const { id } = await params;
   const isNew = id === "new";
-  const row = isNew ? null : await db.announcement.findUnique({ where: { id } });
+  const [row, types] = await Promise.all([
+    isNew ? null : db.announcement.findUnique({ where: { id } }),
+    db.announcementType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+  ]);
   if (!isNew && !row) notFound();
 
   return (
@@ -31,6 +34,9 @@ export default async function AnnouncementEdit({ params }: PageProps<"/admin/ann
         <Field label="Title" name="title">
           <Input name="title" defaultValue={row?.title} />
           <FieldError name="title" />
+        </Field>
+        <Field label="Type" name="typeId" hint="Kinds of announcement are listed under Announcement types.">
+          <Select name="typeId" options={types.map((t) => ({ value: t.id, label: t.name }))} placeholder="— None —" defaultValue={row?.typeId ?? ""} />
         </Field>
         <Field label="Message" name="body">
           <Textarea name="body" rows={8} defaultValue={row?.body} />

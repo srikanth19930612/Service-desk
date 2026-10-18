@@ -18,6 +18,10 @@ export const RECORD_MODULES: { module: RecordFieldModule; label: string; singula
   { module: "RELEASE", label: "Releases", singular: "release" },
   { module: "ASSET", label: "Assets", singular: "asset" },
   { module: "CI", label: "CIs (by CI type)", singular: "CI" },
+  { module: "PROJECT", label: "Projects", singular: "project" },
+  { module: "CONTRACT", label: "Contracts", singular: "contract" },
+  { module: "PURCHASE", label: "Purchase orders", singular: "purchase order" },
+  { module: "SOLUTION", label: "Solutions", singular: "solution" },
 ];
 
 /** The submitted CI type the fields were shown for (CI forms only). */

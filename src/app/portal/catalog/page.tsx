@@ -1,3 +1,4 @@
+import { moneyFormatter } from "@/lib/money";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
@@ -5,6 +6,7 @@ import { loadPortalProfile, visibleTemplates } from "@/lib/portal";
 import { getSetting } from "@/lib/settings";
 
 export default async function CatalogPage({ searchParams }: PageProps<"/portal/catalog">) {
+  const money = await moneyFormatter();
   const user = await requireUser();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().toLowerCase() : "";
@@ -54,7 +56,7 @@ export default async function CatalogPage({ searchParams }: PageProps<"/portal/c
                   {t.description ? <p className="mt-1 text-sm text-slate-600">{t.description}</p> : null}
                   {portal.showCosts && t.cost ? (
                     <p className="mt-2 text-xs text-slate-500">
-                      Cost: {Number(t.cost).toFixed(2)}
+                      Cost: {money(t.cost)}
                       {t.costNote ? ` · ${t.costNote}` : ""}
                     </p>
                   ) : null}

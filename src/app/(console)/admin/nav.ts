@@ -44,7 +44,7 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/lookups/task-types", label: "Task types" },
       { href: "/admin/lookups/worklog-types", label: "Worklog types" },
       { href: "/admin/custom-fields", label: "Additional request fields" },
-      { href: "/admin/record-fields", label: "Additional fields: problems, changes, releases, assets, CIs" },
+      { href: "/admin/record-fields", label: "Additional fields on other records (problems, changes, assets, CIs, projects, contracts, orders, solutions)" },
       { href: "/admin/request-settings", label: "Request settings" },
     ],
   },
@@ -83,7 +83,7 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/lookups/contract-types", label: "Contract types" },
       { href: "/admin/lookups/cost-centers", label: "Cost centres" },
       { href: "/admin/lookups/gl-codes", label: "GL codes" },
-      { href: "/admin/operations-settings", label: "Contract, purchase and project numbers" },
+      { href: "/admin/operations-settings", label: "Contract, purchase and project settings" },
       { href: "/admin/operations-templates", label: "Project, purchase order and contract templates" },
       { href: "/admin/purchase-approvals", label: "Purchase approval levels" },
     ],
@@ -106,6 +106,8 @@ export const ADMIN_SECTIONS: {
     links: [
       { href: "/admin/portal-settings", label: "Portal and survey settings" },
       { href: "/admin/announcements", label: "Announcements" },
+      { href: "/admin/lookups/announcement-types", label: "Announcement types" },
+      { href: "/admin/lookups/solution-templates", label: "Solution templates" },
       { href: "/admin/lookups/survey-questions", label: "Survey questions" },
       { href: "/admin/survey-results", label: "Survey results" },
     ],
@@ -125,6 +127,9 @@ export const ADMIN_SECTIONS: {
   {
     title: "Data",
     module: "admin.data",
-    links: [{ href: "/admin/audit-log", label: "Audit log" }],
+    links: [
+      { href: "/admin/audit-log", label: "Audit log" },
+      { href: "/admin/mailbox", label: "Mailbox" },
+    ],
   },
 ];

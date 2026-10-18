@@ -1,3 +1,5 @@
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { StartFromTemplate } from "@/components/start-from-template";
@@ -37,6 +39,7 @@ export default async function NewContractPage({ searchParams }: PageProps<"/cont
         values={template ? contractFormValues(template, appTimeZone()) : {}}
         owner={{ id: user.id, name: user.name, email: user.email }}
         submitLabel="Add contract"
+        additional={<RecordFieldInputs defs={await recordFieldDefs("CONTRACT")} values={{}} />}
       />
     </div>
   );

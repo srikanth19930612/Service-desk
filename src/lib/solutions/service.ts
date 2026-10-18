@@ -1,4 +1,5 @@
 // Knowledge base: create, edit, approve, search and rate solutions.
+import { applyRecordFields } from "@/lib/record-fields";
 import { DateTime } from "luxon";
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
@@ -123,10 +124,12 @@ async function supersedePending(tx: Tx, solutionId: string) {
 export async function createSolution(
   input: SolutionInput,
   actor: Actor,
-  options: { submit?: boolean; canApprove?: boolean; fromRequestId?: string; files?: StoredFile[] } = {},
+  options: { submit?: boolean; canApprove?: boolean; fromRequestId?: string; files?: StoredFile[]; custom?: Record<string, unknown> } = {},
 ) {
   const parsed = SolutionInputSchema.safeParse(input);
   if (!parsed.success) throw new SolutionError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
+  const cf = await applyRecordFields(db, "SOLUTION", options.custom, {});
+  if (cf?.errors) throw new SolutionError("Check the highlighted fields.", cf.errors);
   const settings = await getSetting("solutions");
   const status = !options.submit ? "DRAFT" : !settings.requireApproval || options.canApprove ? "APPROVED" : "PENDING_APPROVAL";
   try {
@@ -138,6 +141,7 @@ export async function createSolution(
       const s = await tx.solution.create({
         data: {
           ...parsed.data,
+          customFields: cf?.values ?? {},
           reviewAt,
           number: Number(nextval),
           status,
@@ -171,7 +175,7 @@ export async function updateSolution(
   id: string,
   input: SolutionInput,
   actor: Actor,
-  options: { submit?: boolean; canApprove?: boolean; note?: string } = {},
+  options: { submit?: boolean; canApprove?: boolean; note?: string; custom?: Record<string, unknown> } = {},
 ): Promise<{ number: number; status: string; pendingRevision: boolean }> {
   const parsed = SolutionInputSchema.safeParse(input);
   if (!parsed.success) throw new SolutionError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
@@ -180,11 +184,15 @@ export async function updateSolution(
   if (current.isDeleted) throw new SolutionError("This solution is in the trash.");
   const direct = !settings.requireApproval || options.canApprove;
   const { reviewAt, expiresAt, ...content } = parsed.data;
+  // Additional fields, like the review and expiry dates, are housekeeping: they apply at once.
+  const cf = await applyRecordFields(db, "SOLUTION", options.custom, current.customFields);
+  if (cf?.errors) throw new SolutionError("Check the highlighted fields.", cf.errors);
+  const housekeeping = cf ? { customFields: cf.values } : {};
 
   if (current.status === "APPROVED" && !direct) {
     const created = await db
       .$transaction(async (tx) => {
-        await tx.solution.update({ where: { id }, data: { reviewAt, expiresAt } });
+        await tx.solution.update({ where: { id }, data: { reviewAt, expiresAt, ...housekeeping } });
         if (sameSnapshot(current, content)) return null;
         const pending = await tx.solutionRevision.findFirst({ where: { solutionId: id, status: "PENDING" } });
         const rev = pending
@@ -213,6 +221,7 @@ export async function updateSolution(
       where: { id },
       data: {
         ...parsed.data,
+        ...housekeeping,
         status,
         ...(status === "APPROVED" && current.status !== "APPROVED" ? { approvedById: actor.id, approvedAt: new Date(), reviewComment: null } : {}),
       },

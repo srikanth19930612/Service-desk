@@ -113,6 +113,8 @@ export const SETTINGS = {
     contractPrefix: z.string().max(10).default("CT-"),
     purchasePrefix: z.string().max(10).default("PO-"),
     projectPrefix: z.string().max(10).default("PRJ-"),
+    /** ISO code of the currency amounts are shown in. */
+    currency: z.enum(["INR", "USD", "EUR", "GBP", "AED", "SAR", "SGD", "AUD", "CAD", "JPY", "ZAR"]).default("INR"),
   }),
   autoAssign: z.object({
     enabled: z.boolean().default(false),

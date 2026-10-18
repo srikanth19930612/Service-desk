@@ -1,5 +1,6 @@
 // Projects with members, milestones and tasks. Notes and time entries use the shared work
 // tables. Projects have no site or group: anything narrower than ALL means "a member".
+import { applyRecordFields } from "@/lib/record-fields";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -97,7 +98,7 @@ export async function projectRef(number: number) {
   return `${(await getSetting("operations")).projectPrefix}${number}`;
 }
 
-export async function saveProject(id: string | null, input: ProjectInput, actor: Actor, options: { templateId?: string } = {}) {
+export async function saveProject(id: string | null, input: ProjectInput, actor: Actor, options: { templateId?: string; custom?: Record<string, unknown> } = {}) {
   const template = !id && options.templateId ? await db.projectTemplate.findFirst({ where: { id: options.templateId, isActive: true } }) : null;
   if (!id && options.templateId && !template) throw new ProjectError("That project template is no longer available.");
   // Template values fill what the form left empty.
@@ -108,8 +109,10 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
     if (!id) {
       const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('project_number_seq')`;
       const ownerId = data.ownerId ?? actor.id;
+      const cf = await applyRecordFields(tx, "PROJECT", options.custom, {});
+      if (cf?.errors) throw new ProjectError("Check the highlighted fields.", cf.errors);
       const p = await tx.project.create({
-        data: { ...data, ownerId, templateId: template?.id ?? null, number: Number(nextval), createdById: actor.id, members: { create: { userId: ownerId, role: "MANAGER" } } },
+        data: { ...data, customFields: cf?.values ?? {}, ownerId, templateId: template?.id ?? null, number: Number(nextval), createdById: actor.id, members: { create: { userId: ownerId, role: "MANAGER" } } },
       });
       await audit(tx, p.id, actor, "project.created", template ? { detail: `From template "${template.name}".` } : undefined);
       if (template) {
@@ -139,7 +142,10 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
     const current = await tx.project.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ProjectError("That project no longer exists.");
     const changes = await diffFields(tx, TRACKED, current, data);
-    const p = await tx.project.update({ where: { id }, data });
+    const cf = await applyRecordFields(tx, "PROJECT", options.custom, current.customFields);
+    if (cf?.errors) throw new ProjectError("Check the highlighted fields.", cf.errors);
+    if (cf) changes.push(...cf.changes);
+    const p = await tx.project.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
     if (data.ownerId) await tx.projectMember.upsert({ where: { projectId_userId: { projectId: id, userId: data.ownerId } }, update: { role: "MANAGER" }, create: { projectId: id, userId: data.ownerId, role: "MANAGER" } });
     if (changes.length) await audit(tx, id, actor, "project.updated", { changes });
     return p;

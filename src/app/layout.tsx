@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { connection } from "next/server";
-import { accentOf, themeOf } from "@/lib/appearance";
+import { accentOf, fontSizeOf, themeOf } from "@/lib/appearance";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import "./globals.css";
@@ -27,12 +27,13 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   await connection();
   // The signed-in person's appearance; everyone else follows their device.
   const user = await getCurrentUser();
-  const look = user ? await db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true } }) : null;
+  const look = user ? await db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true, uiFontSize: true } }) : null;
   return (
     <html
       lang="en"
       data-theme={themeOf(look?.uiTheme)}
       data-accent={accentOf(look?.uiAccent)}
+      data-font={fontSizeOf(look?.uiFontSize)}
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>

@@ -7,7 +7,7 @@ import { hashToken, requireUser, SESSION_COOKIE } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { accentOf, themeOf } from "@/lib/appearance";
+import { accentOf, fontSizeOf, themeOf } from "@/lib/appearance";
 import type { FormState } from "@/lib/form";
 import { addDelegation, DelegationError, endDelegation } from "@/lib/delegation";
 import { addLeaveFor, LeaveError, LeaveFields, removeLeave } from "@/lib/leave";
@@ -45,7 +45,7 @@ export async function changePassword(_: ChangePasswordState, formData: FormData)
 
 export async function saveAppearance(_: FormState, formData: FormData): Promise<FormState> {
   const me = await requireUser();
-  await db.user.update({ where: { id: me.id }, data: { uiTheme: themeOf(formData.get("uiTheme")), uiAccent: accentOf(formData.get("uiAccent")) } });
+  await db.user.update({ where: { id: me.id }, data: { uiTheme: themeOf(formData.get("uiTheme")), uiAccent: accentOf(formData.get("uiAccent")), uiFontSize: fontSizeOf(formData.get("uiFontSize")) } });
   // The whole app re-renders with the new look.
   revalidatePath("/", "layout");
   return { ok: true, message: "Appearance saved." };

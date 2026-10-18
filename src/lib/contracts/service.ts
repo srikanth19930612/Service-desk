@@ -1,5 +1,6 @@
 // Contracts: create, edit, renew, link assets, and renewal reminders.
 // Contracts have no site or group, so SITE and GROUP grants are treated like OWN (the owner).
+import { applyRecordFields } from "@/lib/record-fields";
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -99,19 +100,24 @@ export async function contractRef(number: number) {
   return `${(await getSetting("operations")).contractPrefix}${number}`;
 }
 
-export async function saveContract(id: string | null, input: ContractInput, actor: Actor) {
+export async function saveContract(id: string | null, input: ContractInput, actor: Actor, options: { custom?: Record<string, unknown> } = {}) {
   const data = parse(input);
   return db.$transaction(async (tx) => {
     if (!id) {
       const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('contract_number_seq')`;
-      const c = await tx.contract.create({ data: { ...data, number: Number(nextval), createdById: actor.id, ownerId: data.ownerId ?? actor.id } });
+      const cf = await applyRecordFields(tx, "CONTRACT", options.custom, {});
+      if (cf?.errors) throw new ContractError("Check the highlighted fields.", cf.errors);
+      const c = await tx.contract.create({ data: { ...data, customFields: cf?.values ?? {}, number: Number(nextval), createdById: actor.id, ownerId: data.ownerId ?? actor.id } });
       await audit(tx, c.id, actor, "contract.created");
       return c;
     }
     const current = await tx.contract.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ContractError("That contract no longer exists.");
     const changes = await diffFields(tx, TRACKED, current, data);
-    const c = await tx.contract.update({ where: { id }, data });
+    const cf = await applyRecordFields(tx, "CONTRACT", options.custom, current.customFields);
+    if (cf?.errors) throw new ContractError("Check the highlighted fields.", cf.errors);
+    if (cf) changes.push(...cf.changes);
+    const c = await tx.contract.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
     if (changes.length) await audit(tx, id, actor, "contract.updated", { changes });
     return c;
   });

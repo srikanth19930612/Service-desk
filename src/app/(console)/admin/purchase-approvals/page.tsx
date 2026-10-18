@@ -1,3 +1,4 @@
+import { moneyFormatter } from "@/lib/money";
 import Link from "next/link";
 import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
@@ -9,6 +10,7 @@ export default async function PurchaseApprovalsAdmin() {
     db.purchaseApprovalLevel.findMany({ orderBy: [{ minTotal: "asc" }, { sortOrder: "asc" }] }),
     db.user.findMany({ where: { userType: "TECHNICIAN" }, select: { id: true, name: true } }),
   ]);
+  const money = await moneyFormatter();
   const names = (ids: string[]) => (ids.length ? ids.map((id) => users.find((u) => u.id === id)?.name ?? "Unknown").join(", ") : "Anyone who may approve purchases");
   return (
     <div>
@@ -25,7 +27,7 @@ export default async function PurchaseApprovalsAdmin() {
                 {l.name}
               </Link>
             </Td>
-            <Td className="tabular-nums">{Number(l.minTotal).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</Td>
+            <Td className="tabular-nums">{money(l.minTotal)}</Td>
             <Td>{names(l.approverIds)}</Td>
             <Td>{l.isActive ? null : <Badge color="#94a3b8">Inactive</Badge>}</Td>
           </tr>

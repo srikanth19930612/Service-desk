@@ -2,6 +2,8 @@
 // Approvers need purchases.approve and can never approve their own order. Receiving creates
 // in-store assets for lines with a product, once, inside the same transaction.
 // Purchase orders have no group; SITE uses the order's site; GROUP is treated like OWN.
+import { formatMoney } from "@/lib/money";
+import { applyRecordFields } from "@/lib/record-fields";
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { createAsset } from "@/lib/assets/service";
@@ -87,23 +89,27 @@ export const PURCHASE_LINE_ROWS = 8;
 export const orderTotal = (lines: { quantity: number; unitPrice: Prisma.Decimal | number }[]) => lines.reduce((s, l) => s + l.quantity * Number(l.unitPrice), 0);
 
 /** Creates a draft, or replaces a draft's (or rejected order's) details and lines. */
-export async function savePurchase(id: string | null, input: PurchaseInput, actor: Actor) {
+export async function savePurchase(id: string | null, input: PurchaseInput, actor: Actor, options: { custom?: Record<string, unknown> } = {}) {
   const { lines, ...data } = parse(input);
   return db.$transaction(async (tx) => {
     const lineData = lines.map((l, i) => ({ ...l, unitPrice: new Prisma.Decimal(l.unitPrice.toFixed(2)), sortOrder: i }));
     if (!id) {
       const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('po_number_seq')`;
-      const po = await tx.purchaseOrder.create({ data: { ...data, number: Number(nextval), requestedById: actor.id, lines: { create: lineData } } });
+      const cf = await applyRecordFields(tx, "PURCHASE", options.custom, {});
+      if (cf?.errors) throw new PurchaseError("Check the highlighted fields.", cf.errors);
+      const po = await tx.purchaseOrder.create({ data: { ...data, customFields: cf?.values ?? {}, number: Number(nextval), requestedById: actor.id, lines: { create: lineData } } });
       await audit(tx, po.id, actor, "purchase.created");
       return po;
     }
     const current = await tx.purchaseOrder.findUnique({ where: { id } });
     if (!current) throw new PurchaseError("That order no longer exists.");
     if (current.status !== "DRAFT" && current.status !== "REJECTED") throw new PurchaseError("Only draft or rejected orders can be changed.");
+    const cf = await applyRecordFields(tx, "PURCHASE", options.custom, current.customFields);
+    if (cf?.errors) throw new PurchaseError("Check the highlighted fields.", cf.errors);
     await tx.purchaseLine.deleteMany({ where: { orderId: id } });
     const po = await tx.purchaseOrder.update({
       where: { id },
-      data: { ...data, status: "DRAFT", decidedAt: null, decisionComment: null, approvedById: null, lines: { create: lineData } },
+      data: { ...data, ...(cf ? { customFields: cf.values } : {}), status: "DRAFT", decidedAt: null, decisionComment: null, approvedById: null, lines: { create: lineData } },
     });
     await audit(tx, id, actor, "purchase.updated");
     return po;
@@ -129,7 +135,7 @@ async function askStep(tx: Tx, po: { id: string; number: number; title: string; 
   if (!approvers.length) return;
   const ref = await purchaseRef(po.number);
   const url = `${appUrl()}/purchases/${po.id}`;
-  const lines = [`${actor.name} asks for approval of ${ref}: ${po.title}.`, `Approval step: ${step.levelName}.`, `Total: ${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}.`];
+  const lines = [`${actor.name} asks for approval of ${ref}: ${po.title}.`, `Approval step: ${step.levelName}.`, `Total: ${formatMoney(total, (await getSetting("operations")).currency)}.`];
   await enqueueEmail(
     {
       to: approvers.map((a) => a.email),

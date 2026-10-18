@@ -1,3 +1,5 @@
+import { ReminderForm, ReminderList } from "@/components/reminders";
+import { myReminders } from "@/lib/reminders";
 import { trackView } from "@/lib/recent";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -65,11 +67,12 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
   await trackView(user.id, "Problem", problem.id);
 
   const editScope = problemWhereFor(user, "edit");
-  const [settings, requestSettings, options, canEditRow] = await Promise.all([
+  const [settings, requestSettings, options, canEditRow, reminders] = await Promise.all([
     getSetting("itsm"),
     getSetting("requests"),
     loadProblemOptions(),
     editScope ? db.problem.count({ where: { AND: [editScope, { id: problem.id }] } }) : 0,
+    myReminders(user.id, { problemId: problem.id, take: 20 }),
   ]);
   const canEdit = canEditRow > 0;
   const canClose = can(user, "problems", "close");
@@ -111,6 +114,18 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
                 <ConfirmButton action={pickUpProblem.bind(null, problem.id)} label="Pick up" />
               ) : null}
               {deleteScope ? <ConfirmButton action={trashProblemAction.bind(null, problem.id)} label="Move to trash" variant="ghost" confirm="Move this problem to the trash?" /> : null}
+              <Link href={`/print/problems/${number}`} target="_blank" className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">
+                Print
+              </Link>
+              <details className="relative">
+                <summary className="cursor-pointer list-none rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
+                  Reminders{reminders.length ? ` · ${reminders.length}` : ""}
+                </summary>
+                <div className="absolute right-0 z-20 mt-1 w-[min(20rem,calc(100vw-2rem))] space-y-3 rounded-md border border-slate-200 bg-white p-3 shadow-lg">
+                  <ReminderForm problemId={problem.id} idPrefix="problem-reminder" defaultNote="Follow up" />
+                  {reminders.length ? <ReminderList rows={reminders} settings={requestSettings} showRequest={false} /> : null}
+                </div>
+              </details>
             </>
           )}
         </div>

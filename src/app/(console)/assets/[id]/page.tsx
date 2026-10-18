@@ -1,3 +1,4 @@
+import { moneyFormatter } from "@/lib/money";
 import { trackView } from "@/lib/recent";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -47,7 +48,6 @@ const HISTORY_LABELS: Record<string, string> = {
   "asset.audited": "Physical audit",
 };
 
-const money = (n: number | null) => (n === null ? "—" : n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const day = (d: Date | null) => (d ? formatDateTime(d).split(",")[0] : "—");
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -60,6 +60,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export default async function AssetPage({ params, searchParams }: PageProps<"/assets/[id]">) {
+  const money = await moneyFormatter();
   const user = await requireUser();
   const { id } = await params;
   const tab = String((await searchParams).tab ?? "details");

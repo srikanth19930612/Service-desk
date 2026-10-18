@@ -43,7 +43,10 @@ export async function saveAnnouncement(id: string | null, _: FormState, formData
   const admin = await requireAdmin("admin.portal");
   const parsed = parseForm(AnnouncementSchema, formData);
   if (!parsed.ok) return parsed.state;
-  const data = { ...parsed.data, startsAt: parsed.data.startsAt! };
+  // Type: only an active one; anything else posted is dropped.
+  const askedType = String(formData.get("typeId") ?? "");
+  const typeId = askedType ? ((await db.announcementType.findFirst({ where: { id: askedType, isActive: true }, select: { id: true } }))?.id ?? null) : null;
+  const data = { ...parsed.data, startsAt: parsed.data.startsAt!, typeId };
   const row = id
     ? await db.announcement.update({ where: { id }, data })
     : await db.announcement.create({ data: { ...data, createdById: admin.id } });

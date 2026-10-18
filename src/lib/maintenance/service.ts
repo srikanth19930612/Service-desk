@@ -4,6 +4,7 @@
 // missed period, then jumps to its next future run.
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { createScheduledActivity } from "@/lib/activities";
 import { createChange } from "@/lib/changes/service";
 import { occurrences, type WindowDef } from "@/lib/changes/windows";
 import { db } from "@/lib/db";
@@ -21,7 +22,7 @@ export class MaintenanceError extends Error {
 export const MaintenanceSchema = z
   .object({
     name: z.string().trim().min(1, { error: "Enter a name." }).max(120),
-    kind: z.enum(["REQUEST", "CHANGE"]),
+    kind: z.enum(["REQUEST", "CHANGE", "TASK"]),
     subject: z.string().trim().min(1, { error: "Enter what each record is called." }).max(250),
     description: z.string().trim().max(10_000).nullish(),
     requesterId: z.string({ error: "Choose a requester." }).min(1, { error: "Choose a requester." }),
@@ -72,7 +73,8 @@ export async function saveSchedule(id: string | null, input: MaintenanceInput, a
   const r = MaintenanceSchema.safeParse(input);
   if (!r.success) throw new MaintenanceError("Check the highlighted fields.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
   const data = r.data;
-  if (data.kind === "REQUEST" && data.changeTypeId) data.changeTypeId = null;
+  if (data.kind !== "CHANGE" && data.changeTypeId) data.changeTypeId = null;
+  if (data.kind === "TASK" && !data.technicianId && !data.groupId) throw new MaintenanceError("A task needs a technician or a group to own it.", { technicianId: ["Choose a technician or a group."] });
   const requester = await db.user.findUnique({ where: { id: data.requesterId }, select: { isActive: true } });
   if (!requester?.isActive) throw new MaintenanceError("The requester must be an active person.", { requesterId: ["Choose an active person."] });
   // The first run counts if it is still ahead.
@@ -84,7 +86,15 @@ export async function saveSchedule(id: string | null, input: MaintenanceInput, a
 }
 
 /** Raises the record for one run. Goes through the normal services so SLAs, rules and auto-assign apply. */
-async function raise(s: Prisma.MaintenanceScheduleGetPayload<{ include: { template: true; requester: { select: { name: true } } } }>) {
+async function raise(s: Prisma.MaintenanceScheduleGetPayload<{ include: { template: true; requester: { select: { name: true } } } }>, now: Date) {
+  if (s.kind === "TASK") {
+    // Due a day after the run, so it shows on the owner's task list straight away.
+    const a = await createScheduledActivity(
+      { title: s.subject, description: s.description, ownerId: s.technicianId, groupId: s.groupId, dueAt: new Date(now.getTime() + 86_400_000) },
+      `Maintenance schedule "${s.name}"`,
+    );
+    return `task "${a.title}"`;
+  }
   if (s.kind === "CHANGE") {
     const { change } = await createChange(
       { title: s.subject, description: s.description, changeTypeId: s.changeTypeId, groupId: s.groupId, ownerId: s.technicianId, requesterId: s.requesterId, priorityId: s.priorityId },
@@ -126,7 +136,7 @@ export async function runDueMaintenance(now = new Date(), batch = 20) {
     });
     if (claim.count !== 1) continue;
     try {
-      const what = await raise(s);
+      const what = await raise(s, now);
       await audit(db, s.id, null, "maintenance.run", `Raised ${what}`);
       raised++;
     } catch (err) {
@@ -147,7 +157,7 @@ export async function generateNow(id: string, actorId: string, now = new Date())
   if (s.lastRunAt && now.getTime() - s.lastRunAt.getTime() < 10_000) throw new MaintenanceError("This schedule raised a record a moment ago.");
   const claim = await db.maintenanceSchedule.updateMany({ where: { id, lastRunAt: s.lastRunAt }, data: { lastRunAt: now, runCount: { increment: 1 } } });
   if (claim.count !== 1) throw new MaintenanceError("This schedule raised a record a moment ago.");
-  const what = await raise(s);
+  const what = await raise(s, now);
   await audit(db, s.id, actorId, "maintenance.generated", `Raised ${what}`);
   return what;
 }

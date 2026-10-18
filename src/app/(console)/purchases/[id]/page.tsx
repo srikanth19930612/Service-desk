@@ -1,3 +1,5 @@
+import { moneyFormatter } from "@/lib/money";
+import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -10,7 +12,6 @@ import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { cancelAction, decideAction, orderedAction, receiveAction, submitAction } from "../actions";
 
-const money = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const HISTORY = {
   "purchase.created": "Order raised",
   "purchase.updated": "Updated",
@@ -24,6 +25,7 @@ const HISTORY = {
 };
 
 export default async function PurchasePage({ params }: PageProps<"/purchases/[id]">) {
+  const money = await moneyFormatter();
   const user = await requireUser();
   const { id } = await params;
   const scope = purchaseWhereFor(user, "view");
@@ -183,6 +185,7 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
         </Table>
       </ActionForm>
       {po.notes ? <p className="text-sm whitespace-pre-wrap text-slate-700">{po.notes}</p> : null}
+      <RecordFieldValues module="PURCHASE" values={po.customFields} />
       <section>
         <h2 className="mb-2 font-semibold">History</h2>
         <HistoryTab entity={{ type: "PurchaseOrder", id }} labels={HISTORY} />

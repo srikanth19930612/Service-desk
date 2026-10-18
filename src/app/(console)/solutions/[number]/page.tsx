@@ -1,3 +1,4 @@
+import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -107,6 +108,7 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
       <Card className="p-5">
         {/* Plain text only: never rendered as HTML. */}
         <div className="text-sm leading-relaxed whitespace-pre-wrap">{solution.content}</div>
+        <RecordFieldValues module="SOLUTION" values={solution.customFields} />
         {solution.attachments.length ? (
           <ul className="mt-4 flex flex-wrap gap-2 text-xs">
             {solution.attachments.map((a) => (

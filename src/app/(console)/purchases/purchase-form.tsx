@@ -13,7 +13,10 @@ export function PurchaseForm({
   values,
   lines,
   submitLabel,
+  additional,
 }: {
+  /** Additional fields (RecordFieldInputs), shown at the end of the form. */
+  additional?: React.ReactNode;
   action: Parameters<typeof ActionForm>[0]["action"];
   options: { vendor: Opt[]; costCenter: Opt[]; glCode: Opt[]; site: Opt[]; product: Opt[] };
   values: Record<string, unknown>;
@@ -89,6 +92,7 @@ export function PurchaseForm({
       <Field label="Notes" name="notes">
         <Textarea name="notes" rows={3} defaultValue={v("notes")} />
       </Field>
+      {additional}
     </ActionForm>
   );
 }

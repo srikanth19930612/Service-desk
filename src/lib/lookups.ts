@@ -130,6 +130,28 @@ LOOKUPS["change-types"].validate = async (data) => {
   return wf.stages.includes("cab") ? null : { workflowId: "A change type's default workflow must include CAB evaluation. Use a pre-approved change template for standard changes." };
 };
 
+LOOKUPS["announcement-types"] = {
+  ...helpdeskList("Announcement types", "announcement type", "Kinds of announcement, such as outage, planned maintenance or news, shown as a label.", db.announcementType, [color]),
+  area: "admin.portal",
+};
+
+LOOKUPS["solution-templates"] = {
+  title: "Solution templates",
+  singular: "solution template",
+  description: "Starting points for new solutions: a title, an outline of the text and a topic.",
+  area: "admin.portal",
+  fields: [
+    { name: "name", label: "Name", type: "text", required: true },
+    { name: "title", label: "Title of new solutions", type: "text" },
+    { name: "content", label: "Outline", type: "textarea", hint: "For example the headings Symptoms, Cause and Fix." },
+    { name: "topicId", label: "Topic", type: "ref", load: async () => (await db.solutionTopic.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((t) => ({ value: t.id, label: t.name })) },
+    active,
+  ],
+  columns: ["name", "title", "isActive"],
+  delegate: d(db.solutionTemplate),
+  orderBy: { name: "asc" },
+};
+
 LOOKUPS["service-categories"] = {
   title: "Service categories",
   singular: "service category",

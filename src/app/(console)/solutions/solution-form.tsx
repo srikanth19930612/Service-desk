@@ -21,7 +21,10 @@ export function SolutionForm({
   showFiles,
   submitLabel,
   published = false,
+  additional,
 }: {
+  /** Additional fields (RecordFieldInputs), shown before the buttons. */
+  additional?: React.ReactNode;
   action: Parameters<typeof ActionForm>[0]["action"];
   topics: TopicNode[];
   values: Values;
@@ -69,6 +72,7 @@ export function SolutionForm({
           <FieldError name="files" />
         </Field>
       ) : null}
+      {additional}
       {/* Save draft comes first so that pressing Enter in a field never publishes. A published
           article has no draft state, so it gets the one button. */}
       <div className="flex flex-wrap gap-2">

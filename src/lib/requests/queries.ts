@@ -13,6 +13,7 @@ export const VIEWS = {
   on_hold: "On hold",
   pending_approval: "Pending approval",
   created_today: "Created today",
+  awaiting: "Awaiting update",
   following: "Following",
   shared: "Shared with me",
   completed: "Completed",
@@ -91,6 +92,8 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     on_hold: { status: { statusType: "IN_PROGRESS", stopTimer: true } },
     pending_approval: { approvalStatus: "PENDING" },
     created_today: { createdAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } },
+    // The requester wrote and no technician has replied since.
+    awaiting: { ...inProgress, awaitingSince: { not: null } },
     following: { followers: { some: { userId: user.id } } },
     shared: { shares: { some: { userId: user.id } } },
     completed: { status: { statusType: "COMPLETED" } },

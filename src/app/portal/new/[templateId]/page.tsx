@@ -1,3 +1,4 @@
+import { moneyFormatter } from "@/lib/money";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, FieldError } from "@/components/action-form";
@@ -17,6 +18,7 @@ import { getSetting } from "@/lib/settings";
 import { submitPortalRequest } from "../../actions";
 
 export default async function PortalNewRequest({ params }: PageProps<"/portal/new/[templateId]">) {
+  const money = await moneyFormatter();
   const user = await requireUser();
   const { templateId } = await params;
   const profile = await loadPortalProfile(user.id);
@@ -50,7 +52,7 @@ export default async function PortalNewRequest({ params }: PageProps<"/portal/ne
       {needsApproval ? <p className="mb-4 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-800">This request needs approval before work starts. We will email you when it is approved.</p> : null}
       {portal.showCosts && template.cost ? (
         <p className="mb-4 text-sm text-slate-600">
-          Cost: {Number(template.cost).toFixed(2)}
+          Cost: {money(template.cost)}
           {template.costNote ? ` · ${template.costNote}` : ""}
         </p>
       ) : null}

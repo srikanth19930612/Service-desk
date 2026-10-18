@@ -1,3 +1,4 @@
+import { RecordFieldValues } from "@/components/record-field-inputs";
 import { trackView } from "@/lib/recent";
 import { ResourceTable } from "@/components/resource-table";
 import { resourceLoad } from "@/lib/projects/resources";
@@ -94,6 +95,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             {p.estimatedHours ? ` · ${p.estimatedHours} h estimated` : ""}
           </p>
           {p.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{p.description}</p> : null}
+          <RecordFieldValues module="PROJECT" values={p.customFields} />
         </div>
         <div className="flex gap-2">
           {canEdit ? (

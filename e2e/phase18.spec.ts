@@ -46,5 +46,5 @@ test("an approver delegates approvals; the team page shows who is online and sen
   await expect(page.getByRole("heading", { level: 1, name: "E2E Recently opened request" })).toBeVisible();
   await page.goto("/");
   await page.getByText("Recent", { exact: true }).click();
-  await expect(page.getByRole("list", { name: "Recent items" }).getByRole("link", { name: /E2E Recently opened request/ })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Recently viewed" }).getByRole("link", { name: /E2E Recently opened request/ })).toBeVisible();
 });

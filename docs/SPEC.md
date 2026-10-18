@@ -615,6 +615,36 @@ From the pin-to-pin review, items 5 to 8.
   assets, CIs and projects the person opened. Only ids are kept and access is checked
   again when the list is shown.
 
+## Phase 19 — The rest of the review list (built)
+From the pin-to-pin review, items 9 to 17.
+- Maintenance schedules can raise a task (an activity) as well as a request or a change.
+  A task needs a technician or a group to own it and is due a day after the run.
+- Home dashboard: filter every widget by site and/or group; new widgets "SLA violations
+  by technician" (last 30 days, resolution and response) and "Requests completed in the
+  last 20 days"; an "Awaiting my update" counter. A request awaits an update from the
+  moment its requester writes until a technician replies (notes do not count); the
+  "Awaiting update" request view lists them.
+- Additional fields now also on projects, contracts, purchase orders and solutions (same
+  admin screen). On a published solution they change at once, like the review date,
+  rather than waiting for the revision approval.
+- Problems: reminders (emailed with a link to the problem) and a printable page. The print
+  page lists only the linked requests the viewer may see.
+- Currency: chosen under Contract, purchase and project settings (INR by default) and used
+  for asset costs and book values, order totals and lines, contract values, approval
+  levels, approval emails and portal service costs. Report measures keep plain numbers.
+- Announcement types (outage, planned maintenance, news by default) shown as a label in
+  the portal; solution templates (name, title, outline, topic) offered on New solution.
+- Admin > Data > Mailbox: received, sent, waiting and failed emails with search and paging;
+  each opens as plain text (HTML is never rendered there); failed ones can be sent again.
+- Admin > Users > Import from CSV: check the file first, then every row is written or none.
+  People are matched by email and only filled-in cells change; technicians need roles;
+  roles, groups, sites and departments are matched by name; passwords are never imported
+  and new people can be emailed the usual invitation.
+- Text size (small, normal, large) on My account, next to theme and accent.
+
+Still pending against the reference: the screens listed as left out in
+docs/audit/10-pin-to-pin-review.md, and canvas-style editors (life cycles, workflows).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

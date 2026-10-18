@@ -1,3 +1,4 @@
+import { moneyFormatter } from "@/lib/money";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
@@ -12,6 +13,7 @@ const VIEWS = { open: "Open", approval: "Waiting for approval", receiving: "To r
 type View = keyof typeof VIEWS;
 
 export default async function PurchasesPage({ searchParams }: PageProps<"/purchases">) {
+  const money = await moneyFormatter();
   const user = await requireUser();
   const scope = purchaseWhereFor(user, "view");
   if (!scope) redirect("/forbidden");
@@ -60,7 +62,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
               </Link>
             </Td>
             <Td>{p.vendor?.name ?? "—"}</Td>
-            <Td className="tabular-nums">{orderTotal(p.lines).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</Td>
+            <Td className="tabular-nums">{money(orderTotal(p.lines))}</Td>
             <Td>
               <Badge color={PURCHASE_STATUS_LABEL[p.status].color}>{PURCHASE_STATUS_LABEL[p.status].label}</Badge>
             </Td>

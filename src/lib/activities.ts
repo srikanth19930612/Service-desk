@@ -107,3 +107,15 @@ export async function deleteActivity(id: string, actor: ActivityUser) {
   if (!count) throw new ActivityError("Only the person who created an activity can delete it.");
   await audit({ actorId: actor.id, action: "activity.deleted", entityType: "Activity", entityId: id });
 }
+
+/** An activity raised by the system (a maintenance schedule), not by a person. */
+export async function createScheduledActivity(input: { title: string; description: string | null; ownerId: string | null; groupId: string | null; dueAt: Date | null }, source: string) {
+  const data = parse(input) as z.output<typeof ActivitySchema>;
+  await checkPeople(data);
+  return db.$transaction(async (tx) => {
+    const a = await tx.activity.create({ data: { ...data, status: "OPEN" } });
+    await tx.auditLog.create({ data: { actorType: "system", action: "activity.created", entityType: "Activity", entityId: a.id, changes: { title: a.title, source } } });
+    await notifyOwner(tx, a, { id: "", name: source, userType: "TECHNICIAN", groupIds: [] });
+    return a;
+  });
+}

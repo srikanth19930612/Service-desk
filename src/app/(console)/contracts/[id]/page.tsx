@@ -1,3 +1,5 @@
+import { moneyFormatter } from "@/lib/money";
+import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -21,6 +23,7 @@ const HISTORY = {
 };
 
 export default async function ContractPage({ params }: PageProps<"/contracts/[id]">) {
+  const money = await moneyFormatter();
   const user = await requireUser();
   const { id } = await params;
   const scope = contractWhereFor(user, "view");
@@ -65,7 +68,7 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
           <h1 className="mt-1 text-xl font-semibold text-slate-900">{c.name}</h1>
           <p className="text-sm text-slate-500">
             {c.vendor?.name ?? "No vendor"} · {day(c.startDate)} to {day(c.endDate)}
-            {c.value !== null ? ` · value ${Number(c.value).toLocaleString("en-IN", { minimumFractionDigits: 2 })}` : ""}
+            {c.value !== null ? ` · value ${money(c.value)}` : ""}
           </p>
           <p className="text-sm text-slate-500">
             Reminder {c.notifyDaysBefore} days before the end to {[c.owner?.name, ...notifyUsers.map((u) => u.name)].filter(Boolean).join(", ") || "nobody"}
@@ -87,6 +90,7 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
             </p>
           ) : null}
           {c.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{c.description}</p> : null}
+          <RecordFieldValues module="CONTRACT" values={c.customFields} />
         </div>
         <div className="flex gap-2">
           {canEdit ? (

@@ -13,7 +13,10 @@ export function ContractForm({
   values,
   owner,
   submitLabel,
+  additional,
 }: {
+  /** Additional fields (RecordFieldInputs), shown at the end of the form. */
+  additional?: React.ReactNode;
   action: Parameters<typeof ActionForm>[0]["action"];
   types: Opt[];
   vendors: Opt[];
@@ -70,6 +73,7 @@ export function ContractForm({
       <Field label="Description" name="description">
         <Textarea name="description" rows={3} defaultValue={v("description")} />
       </Field>
+      {additional}
     </ActionForm>
   );
 }

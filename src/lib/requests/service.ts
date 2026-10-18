@@ -685,6 +685,9 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
         where: { id: requestId },
         data: {
           lastActivityAt: now,
+          // "Awaiting update": the requester wrote and no technician has replied since.
+          ...(input.kind === "REQUESTER_MESSAGE" && !request.awaitingSince ? { awaitingSince: now } : {}),
+          ...(input.kind === "REPLY" ? { awaitingSince: null } : {}),
           ...(isTechResponse && !request.firstRespondedAt && actor.id !== request.requesterId ? { firstRespondedAt: now, isResponseOverdue: false } : {}),
         },
       });

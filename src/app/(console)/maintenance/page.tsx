@@ -42,7 +42,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
               </Link>
               <div className="text-xs text-slate-500">{m.subject}</div>
             </Td>
-            <Td>{m.kind === "CHANGE" ? "Change" : "Request"}</Td>
+            <Td>{m.kind === "CHANGE" ? "Change" : m.kind === "TASK" ? "Task" : "Request"}</Td>
             <Td className="whitespace-nowrap">{m.nextRunAt ? formatDateTime(m.nextRunAt) : "—"}</Td>
             <Td className="whitespace-nowrap">{m.lastRunAt ? formatDateTime(m.lastRunAt) : "Never"}</Td>
             <Td className="tabular-nums">{m.runCount}</Td>

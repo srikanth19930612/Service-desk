@@ -42,6 +42,7 @@ export function MaintenanceForm({
             options={[
               { value: "REQUEST", label: "A request" },
               { value: "CHANGE", label: "A change" },
+              { value: "TASK", label: "A task (activity)" },
             ]}
             defaultValue={v("kind") || "REQUEST"}
           />

@@ -1,3 +1,5 @@
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { StartFromTemplate } from "@/components/start-from-template";
@@ -33,6 +35,7 @@ export default async function NewPurchasePage({ searchParams }: PageProps<"/purc
         values={template ? purchaseTemplateDefaults(template.defaults) : {}}
         lines={lines}
         submitLabel="Save draft"
+        additional={<RecordFieldInputs defs={await recordFieldDefs("PURCHASE")} values={{}} />}
       />
     </div>
   );

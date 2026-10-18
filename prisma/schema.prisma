@@ -148,6 +148,8 @@ model User {
   savedViews        SavedView[]
   notifications     Notification[]
   id                 String              @id @default(cuid())
+  /// Text size preference: small, normal or large.
+  uiFontSize          String?
   delegationsGiven    ApprovalDelegation[] @relation("DelegationFrom")
   delegationsReceived ApprovalDelegation[] @relation("DelegationTo")
   recentItems         RecentItem[]
@@ -718,6 +720,8 @@ model Request {
   shares            RequestShare[]
   /// Set when a closed request is moved out of the working lists (see the archive setting).
   archivedAt        DateTime?
+  /// Set when the requester writes and cleared when a technician replies ("awaiting update").
+  awaitingSince     DateTime?
   reminders         Reminder[]
   consumableMovements ConsumableMovement[]
   id                String           @id @default(cuid())
@@ -1110,6 +1114,8 @@ model Announcement {
   id               String    @id @default(cuid())
   title            String
   body             String
+  typeId           String?
+  type             AnnouncementType? @relation(fields: [typeId], references: [id], onDelete: SetNull)
   /// Shown on the requester portal as well as the technician console.
   showToRequesters Boolean   @default(true)
   startsAt         DateTime  @default(now())
@@ -1157,6 +1163,7 @@ model SurveyResponse {
 
 model SolutionTopic {
   id          String          @id @default(cuid())
+  templates   SolutionTemplate[]
   name        String
   description String?
   parentId    String?
@@ -1185,6 +1192,8 @@ model Solution {
   title          String
   /// Plain text with line breaks; never rendered as HTML.
   content        String
+  /// Additional field values (RecordField, module SOLUTION).
+  customFields   Json               @default("{}")
   keywords       String[]           @default([])
   topicId        String?
   topic          SolutionTopic?     @relation(fields: [topicId], references: [id], onDelete: SetNull)
@@ -1273,6 +1282,7 @@ model Problem {
   templateId       String?
   template         ProblemTemplate?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
   id               String              @id @default(cuid())
+  reminders        Reminder[]
   /// Additional fields (RecordField keys of this module).
   customFields     Json                @default("{}")
   ciLinks          ProblemCi[]
@@ -2306,6 +2316,8 @@ model Contract {
   number           Int             @unique
   name             String
   description      String?
+  /// Additional field values (RecordField, module CONTRACT).
+  customFields   Json               @default("{}")
   contractTypeId   String?
   contractType     ContractType?   @relation(fields: [contractTypeId], references: [id], onDelete: SetNull)
   vendorId         String?
@@ -2386,6 +2398,8 @@ model PurchaseOrder {
   /// From po_number_seq.
   number          Int            @unique
   title           String
+  /// Additional field values (RecordField, module PURCHASE).
+  customFields   Json               @default("{}")
   status          PurchaseStatus @default(DRAFT)
   vendorId        String?
   vendor          Vendor?        @relation(fields: [vendorId], references: [id], onDelete: SetNull)
@@ -2436,6 +2450,8 @@ model PurchaseLine {
 enum MaintenanceKind {
   REQUEST
   CHANGE
+  /// A standalone task (activity) for the technician or group.
+  TASK
 }
 
 /// Creates a request or a change on a schedule (preventive or routine work).
@@ -2502,6 +2518,8 @@ model Project {
   number         Int                @unique
   title          String
   description    String?
+  /// Additional field values (RecordField, module PROJECT).
+  customFields   Json               @default("{}")
   status         ProjectStatus      @default(PLANNED)
   ownerId        String?
   owner          User?              @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
@@ -2799,6 +2817,9 @@ model Reminder {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   requestId String?
   request   Request?  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  /// A reminder about a problem instead of a request.
+  problemId String?
+  problem   Problem?  @relation(fields: [problemId], references: [id], onDelete: Cascade)
   note      String
   remindAt  DateTime
   sentAt    DateTime?
@@ -2948,6 +2969,10 @@ enum RecordFieldModule {
   RELEASE
   ASSET
   CI
+  PROJECT
+  CONTRACT
+  PURCHASE
+  SOLUTION
 }
 
 /// An additional field on problems, changes, releases or assets (request fields are CustomField).
@@ -3254,4 +3279,35 @@ model RecentItem {
 
   @@id([userId, entityType, entityId])
   @@index([userId, viewedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 19: announcement types, solution templates
+// ---------------------------------------------------------------------------
+
+/// Kinds of announcement (outage, maintenance, news...), shown as a coloured label.
+model AnnouncementType {
+  id            String         @id @default(cuid())
+  name          String         @unique
+  description   String?
+  color         String?
+  isActive      Boolean        @default(true)
+  sortOrder     Int            @default(0)
+  announcements Announcement[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+/// A starting point for new solutions: a title pattern, body outline, topic and keywords.
+model SolutionTemplate {
+  id        String         @id @default(cuid())
+  name      String         @unique
+  title     String         @default("")
+  content   String         @default("")
+  keywords  String[]       @default([])
+  topicId   String?
+  topic     SolutionTopic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
 }

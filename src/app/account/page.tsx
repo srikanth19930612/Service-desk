@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth/session";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Field, Input, Select, Table, Td } from "@/components/ui";
 import { formatDateTime } from "@/lib/time";
-import { accentOf, ACCENTS, themeOf, THEMES } from "@/lib/appearance";
+import { accentOf, ACCENTS, FONT_SIZES, fontSizeOf, themeOf, THEMES } from "@/lib/appearance";
 import { db } from "@/lib/db";
 import { addDelegationAction, addMyLeave, endDelegationAction, removeMyLeave, saveAppearance } from "./actions";
 import { ChangePasswordForm } from "./change-password-form";
@@ -13,7 +13,7 @@ export default async function AccountPage() {
   const now = new Date();
   const isTechnician = user.userType === "TECHNICIAN";
   const [look, given, received, leave, types] = await Promise.all([
-    db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true } }),
+    db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true, uiFontSize: true } }),
     db.approvalDelegation.findMany({ where: { delegatorId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegate: { select: { name: true, email: true } } } }),
     db.approvalDelegation.findMany({ where: { delegateId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegator: { select: { name: true } } } }),
     isTechnician ? db.technicianUnavailability.findMany({ where: { userId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { type: { select: { name: true } } } }) : [],
@@ -38,6 +38,9 @@ export default async function AccountPage() {
         </Field>
         <Field label="Accent colour" name="uiAccent">
           <Select name="uiAccent" defaultValue={accentOf(look?.uiAccent)} options={Object.entries(ACCENTS).map(([value, label]) => ({ value, label }))} />
+        </Field>
+        <Field label="Text size" name="uiFontSize">
+          <Select name="uiFontSize" defaultValue={fontSizeOf(look?.uiFontSize)} options={Object.entries(FONT_SIZES).map(([value, label]) => ({ value, label }))} />
         </Field>
       </ActionForm>
       <h2 className="mt-8 mb-2 text-lg font-semibold">Approval delegation</h2>

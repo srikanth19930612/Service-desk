@@ -1,3 +1,5 @@
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Button, Card, PageHeader, Select } from "@/components/ui";
@@ -46,6 +48,7 @@ export default async function NewProjectPage({ searchParams }: PageProps<"/proje
         values={template ? projectTemplateDefaults(template.defaults) : {}}
         owner={{ id: user.id, name: user.name, email: user.email }}
         submitLabel="Create project"
+        additional={<RecordFieldInputs defs={await recordFieldDefs("PROJECT")} values={{}} />}
       />
     </div>
   );

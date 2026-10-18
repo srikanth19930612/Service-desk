@@ -58,6 +58,10 @@ export function Widget({ k, ctx }: { k: WidgetKey; ctx: WidgetCtx }) {
       return <Itsm ctx={ctx} />;
     case "online":
       return <Online ctx={ctx} />;
+    case "sla-by-technician":
+      return <SlaByTechnician ctx={ctx} />;
+    case "completed":
+      return <Completed ctx={ctx} />;
   }
 }
 
@@ -85,22 +89,24 @@ function Tile({ label, value, href, tone }: { label: string; value: number; href
 async function Tiles({ ctx }: { ctx: WidgetCtx }) {
   const { user, open, overdue } = ctx;
   const start = DateTime.fromJSDate(ctx.now, { zone: appTimeZone() }).startOf("day");
-  const [mine, myOverdue, today, unassigned, onHold, approvals] = await Promise.all([
+  const [mine, myOverdue, today, unassigned, onHold, approvals, awaiting] = await Promise.all([
     db.request.count({ where: { AND: [open, { technicianId: user.id }] } }),
     db.request.count({ where: { AND: [open, { technicianId: user.id }, overdue] } }),
     db.request.count({ where: { AND: [open, { technicianId: user.id }, { resolutionDueAt: { gte: start.toJSDate(), lt: start.plus({ days: 1 }).toJSDate() } }] } }),
     db.request.count({ where: { AND: [open, { technicianId: null }] } }),
     db.request.count({ where: { AND: [open, { status: { stopTimer: true } }] } }),
     approverIdsFor(db, user.id).then((ids) => db.approval.count({ where: { approverId: { in: ids }, status: "PENDING", stage: { isActive: true } } })),
+    db.request.count({ where: { AND: [open, { technicianId: user.id, awaitingSince: { not: null } }] } }),
   ]);
   return (
-    <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <div className="grid gap-3 sm:grid-cols-4 lg:grid-cols-7">
       <Tile label="My open" value={mine} href="/requests?view=mine" />
       <Tile label="My overdue" value={myOverdue} href={`/requests?view=overdue&technician=${user.id}`} tone="alert" />
       <Tile label="My due today" value={today} href={`/requests?view=due_today&technician=${user.id}`} />
       <Tile label="Unassigned" value={unassigned} href="/requests?view=unassigned" />
       <Tile label="On hold" value={onHold} href="/requests?view=on_hold" />
       <Tile label="My approvals" value={approvals} href="/approvals" />
+      <Tile label="Awaiting my update" value={awaiting} href={`/requests?view=awaiting&technician=${user.id}`} tone="alert" />
     </div>
   );
 }
@@ -221,6 +227,74 @@ async function Received({ ctx }: { ctx: WidgetCtx }) {
   return (
     <Frame title="Requests received in the last 7 days">
       <Bars label="Requests received per day" rows={bars} />
+    </Frame>
+  );
+}
+
+async function SlaByTechnician({ ctx }: { ctx: WidgetCtx }) {
+  const since = new Date(ctx.now.getTime() - 30 * 86_400_000);
+  const where = { AND: [ctx.scope, { createdAt: { gte: since } }] };
+  const [resolution, response, technicians] = await Promise.all([
+    db.request.groupBy({ by: ["technicianId"], where: { AND: [where, { isOverdue: true }] }, _count: { _all: true } }),
+    db.request.groupBy({ by: ["technicianId"], where: { AND: [where, { isResponseOverdue: true }] }, _count: { _all: true } }),
+    db.user.findMany({ where: { userType: "TECHNICIAN" }, select: { id: true, name: true } }),
+  ]);
+  const ids = [...new Set([...resolution, ...response].map((r) => r.technicianId))];
+  const rows = ids
+    .map((id) => ({
+      id,
+      name: id ? (technicians.find((t) => t.id === id)?.name ?? "Unknown") : "Unassigned",
+      resolution: resolution.find((r) => r.technicianId === id)?._count._all ?? 0,
+      response: response.find((r) => r.technicianId === id)?._count._all ?? 0,
+    }))
+    .sort((a, b) => b.resolution + b.response - (a.resolution + a.response));
+  return (
+    <Frame title="SLA violations by technician (30 days)">
+      {rows.length === 0 ? (
+        <p className="text-sm text-slate-500">No SLA violations in the last 30 days.</p>
+      ) : (
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+            <tr>
+              <th className="py-1">Technician</th>
+              <th className="py-1 text-right">Resolution missed</th>
+              <th className="py-1 text-right">Response missed</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((r) => (
+              <tr key={r.id ?? "none"}>
+                <td className="py-1.5">{r.name}</td>
+                <td className="py-1.5 text-right tabular-nums">{r.resolution}</td>
+                <td className="py-1.5 text-right tabular-nums">{r.response}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Frame>
+  );
+}
+
+async function Completed({ ctx }: { ctx: WidgetCtx }) {
+  const zone = appTimeZone();
+  const today = DateTime.fromJSDate(ctx.now, { zone }).startOf("day");
+  const from = today.minus({ days: 19 });
+  const rows = await db.request.findMany({
+    where: { AND: [ctx.scope, { status: { statusType: "COMPLETED" } }, { OR: [{ resolvedAt: { gte: from.toJSDate() } }, { closedAt: { gte: from.toJSDate() } }] }] },
+    select: { resolvedAt: true, closedAt: true },
+    take: 20_000,
+  });
+  const days = Array.from({ length: 20 }, (_, i) => from.plus({ days: i }));
+  const doneAt = (r: { resolvedAt: Date | null; closedAt: Date | null }) => r.resolvedAt ?? r.closedAt!;
+  const bars = days.map((d) => ({
+    key: d.toISODate()!,
+    label: d.toFormat("d LLL"),
+    value: rows.filter((r) => DateTime.fromJSDate(doneAt(r), { zone }).hasSame(d, "day")).length,
+  }));
+  return (
+    <Frame title={`Requests completed in the last 20 days (${rows.length})`}>
+      <Bars label="Requests completed per day" rows={bars} />
     </Frame>
   );
 }

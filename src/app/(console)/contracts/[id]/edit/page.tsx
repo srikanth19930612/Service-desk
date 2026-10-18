@@ -1,3 +1,5 @@
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
@@ -33,6 +35,7 @@ export default async function EditContractPage({ params }: PageProps<"/contracts
         values={contract}
         owner={contract.owner}
         submitLabel="Save changes"
+        additional={<RecordFieldInputs defs={await recordFieldDefs("CONTRACT")} values={contract.customFields} />}
       />
     </div>
   );

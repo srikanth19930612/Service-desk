@@ -1,5 +1,6 @@
 "use server";
 
+import { readRecordFieldInput } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
@@ -56,6 +57,7 @@ export async function savePurchaseAction(id: string | null, _: FormState, formDa
         id,
         { title: s("title") ?? "", vendorId: s("vendorId"), costCenterId: s("costCenterId"), glCodeId: s("glCodeId"), siteId: s("siteId"), expectedAt: s("expectedAt") as never, notes: s("notes"), lines },
         actorOf(user),
+        { custom: readRecordFieldInput(formData) },
       )
     ).id;
   } catch (err) {

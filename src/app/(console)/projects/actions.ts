@@ -1,5 +1,6 @@
 "use server";
 
+import { readRecordFieldInput } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
@@ -43,7 +44,7 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
           estimatedHours: s("estimatedHours"),
         },
         actorOf(user),
-        { templateId: s("templateId") ?? undefined },
+        { templateId: s("templateId") ?? undefined, custom: readRecordFieldInput(formData) },
       )
     ).id;
   } catch (err) {

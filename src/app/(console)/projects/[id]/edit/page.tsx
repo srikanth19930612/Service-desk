@@ -1,3 +1,5 @@
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
@@ -19,7 +21,13 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
         ← {p.title}
       </Link>
       <PageHeader title={`Edit ${p.title}`} />
-      <ProjectForm action={saveProjectAction.bind(null, id)} values={p} owner={p.owner} submitLabel="Save changes" />
+      <ProjectForm
+        action={saveProjectAction.bind(null, id)}
+        values={p}
+        owner={p.owner}
+        submitLabel="Save changes"
+        additional={<RecordFieldInputs defs={await recordFieldDefs("PROJECT")} values={p.customFields} />}
+      />
     </div>
   );
 }

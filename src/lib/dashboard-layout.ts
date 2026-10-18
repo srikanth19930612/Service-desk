@@ -16,6 +16,8 @@ export const WIDGETS = [
   { key: "unassigned", label: "Unassigned requests", description: "The oldest open requests with no technician.", size: "half" },
   { key: "my-tasks", label: "My open tasks", description: "Tasks and activities you own, soonest due first.", size: "half" },
   { key: "itsm", label: "Problems and changes", description: "Open and unassigned problems, changes waiting for CAB and starting this week.", size: "half" },
+  { key: "sla-by-technician", label: "SLA violations by technician", description: "Requests raised in the last 30 days that missed their resolution or response target, per technician.", size: "half" },
+  { key: "completed", label: "Requests completed in the last 20 days", description: "Requests resolved or closed per day.", size: "half" },
   { key: "online", label: "Online technicians", description: "Technicians signed in and active in the last few minutes, and who is away.", size: "half" },
 ] as const;
 export type WidgetKey = (typeof WIDGETS)[number]["key"];

@@ -221,3 +221,11 @@ body {
   :root[data-theme="system"] .text-green-600 { color: oklch(79.2% 0.209 151.711); }
   :root[data-theme="system"] .text-sky-600 { color: oklch(74.6% 0.16 232.661); }
 }
+
+/* Text size preference: everything is sized in rem, so the root size scales the whole app. */
+html[data-font="small"] {
+  font-size: 87.5%;
+}
+html[data-font="large"] {
+  font-size: 112.5%;
+}

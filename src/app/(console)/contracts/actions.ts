@@ -1,5 +1,6 @@
 "use server";
 
+import { readRecordFieldInput } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { assetWhereFor } from "@/lib/assets/scope";
@@ -42,6 +43,7 @@ export async function saveContractAction(id: string | null, _: FormState, formDa
           notifyUserIds: formData.getAll("notifyUserIds").map(String).filter(Boolean),
         },
         actorOf(user),
+        { custom: readRecordFieldInput(formData) },
       )
     ).id;
   } catch (err) {

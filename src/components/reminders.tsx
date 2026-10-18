@@ -2,18 +2,36 @@ import Link from "next/link";
 import { DateTime } from "luxon";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Field, Input } from "@/components/ui";
-import { addReminderAction, deleteReminderAction } from "@/app/(console)/reminders/actions";
+import { addProblemReminderAction, addReminderAction, deleteReminderAction } from "@/app/(console)/reminders/actions";
 import { formatRef } from "@/lib/requests/ref";
 import { appTimeZone, formatDateTime } from "@/lib/time";
 
 type Settings = Parameters<typeof formatRef>[1];
-type Row = { id: string; note: string; remindAt: Date; request: { number: number; kind: "INCIDENT" | "SERVICE_REQUEST"; subject: string } | null };
+type Row = {
+  id: string;
+  note: string;
+  remindAt: Date;
+  request: { number: number; kind: "INCIDENT" | "SERVICE_REQUEST"; subject: string } | null;
+  problem?: { number: number; title: string } | null;
+};
 
 const inAnHour = () => DateTime.now().setZone(appTimeZone()).plus({ hours: 1 }).startOf("minute").toFormat("yyyy-MM-dd'T'HH:mm");
 
-export function ReminderForm({ requestId = null, idPrefix = "reminder", defaultNote = "" }: { requestId?: string | null; idPrefix?: string; defaultNote?: string }) {
+export function ReminderForm({
+  requestId = null,
+  problemId = null,
+  idPrefix = "reminder",
+  defaultNote = "",
+}: {
+  requestId?: string | null;
+  /** A reminder about a problem instead of a request. */
+  problemId?: string | null;
+  idPrefix?: string;
+  defaultNote?: string;
+}) {
+  const action = problemId ? addProblemReminderAction.bind(null, problemId) : addReminderAction.bind(null, requestId);
   return (
-    <ActionForm action={addReminderAction.bind(null, requestId)} submitLabel="Remind me" className="space-y-2">
+    <ActionForm action={action} submitLabel="Remind me" className="space-y-2">
       <Field label="Remind me about" name="note" id={`${idPrefix}-note`}>
         <Input id={`${idPrefix}-note`} name="note" maxLength={500} defaultValue={defaultNote} />
         <FieldError name="note" />
@@ -41,6 +59,14 @@ export function ReminderList({ rows, settings, timeZone, showRequest = true }: {
                   {" · "}
                   <Link href={`/requests/${r.request.number}`} className="text-indigo-700 hover:underline">
                     {formatRef(r.request, settings)}
+                  </Link>
+                </>
+              ) : null}
+              {showRequest && r.problem ? (
+                <>
+                  {" · "}
+                  <Link href={`/problems/${r.problem.number}`} className="text-indigo-700 hover:underline">
+                    Problem #{r.problem.number}
                   </Link>
                 </>
               ) : null}

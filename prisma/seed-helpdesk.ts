@@ -113,6 +113,16 @@ export async function seedHelpdesk(db: PrismaClient) {
     { name: "Personal", description: "Personal or family matters" },
     { name: "Business trip", description: "Travelling for work" },
   ]);
+  await upsertNamed(db.announcementType, [
+    { name: "Outage", description: "A service is down", color: "#dc2626" },
+    { name: "Planned maintenance", description: "Work that will interrupt a service", color: "#d97706" },
+    { name: "News", description: "General information", color: "#2563eb" },
+  ]);
+  await db.solutionTemplate.upsert({
+    where: { name: "How-to article" },
+    update: {},
+    create: { name: "How-to article", title: "How to ", content: "Applies to:\n\nSymptoms:\n\nCause:\n\nSteps:\n1. \n2. \n3. \n" },
+  });
 
   const tree: Record<string, Record<string, string[]>> = {
     Hardware: { Laptop: ["Battery", "Screen", "Keyboard"], Desktop: ["Will not start", "Peripherals"], Printer: ["Paper jam", "Toner", "Driver"] },

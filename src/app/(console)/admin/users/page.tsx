@@ -38,7 +38,14 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
       <PageHeader
         title={title}
         description={`${total} ${title.toLowerCase()}`}
-        actions={<ButtonLink href={`/admin/users/new?type=${type}`}>New {type === "TECHNICIAN" ? "technician" : "requester"}</ButtonLink>}
+        actions={
+          <div className="flex gap-2">
+            <ButtonLink href="/admin/users/import" variant="secondary">
+              Import from CSV
+            </ButtonLink>
+            <ButtonLink href={`/admin/users/new?type=${type}`}>New {type === "TECHNICIAN" ? "technician" : "requester"}</ButtonLink>
+          </div>
+        }
       />
       <form className="mb-4 flex gap-2">
         <input type="hidden" name="type" value={type} />

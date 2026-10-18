@@ -202,11 +202,15 @@ async function enteredStatus(tx: Tx, changeId: string, status: { name: string; n
 
 // Create and update -----------------------------------------------------------------
 
-/** The change type's default workflow, else the oldest active normal workflow. */
+/**
+ * The change type's default workflow, else the oldest active normal workflow. Defaults always
+ * include CAB evaluation: skipping it takes a pre-approved template or a change approver.
+ * A type still pointing at a workflow without CAB (saved before this rule) is ignored.
+ */
 async function defaultWorkflowId(tx: Tx, changeTypeId: string | null | undefined) {
   const type = changeTypeId ? await tx.changeType.findUnique({ where: { id: changeTypeId }, include: { workflow: true } }) : null;
-  if (type?.workflow?.isActive) return type.workflow.id;
-  return (await tx.changeWorkflow.findFirst({ where: { isActive: true, kind: "GENERAL" }, orderBy: { createdAt: "asc" } }))?.id;
+  if (type?.workflow?.isActive && type.workflow.stages.includes("cab")) return type.workflow.id;
+  return (await tx.changeWorkflow.findFirst({ where: { isActive: true, kind: "GENERAL", stages: { has: "cab" } }, orderBy: { createdAt: "asc" } }))?.id;
 }
 
 export type WorkflowOptions = {

@@ -61,12 +61,35 @@ export async function seedChanges(db: PrismaClient, adminId: string | null) {
     workflows[w.kind] = (await db.changeWorkflow.upsert({ where: { name: w.name }, update: {}, create: w })).id;
   }
   const types = [
-    { name: "Standard", description: "Routine, low risk and pre-approved", color: "#65a30d", workflowId: workflows.STANDARD },
+    // Type defaults always include CAB; pre-approved work uses a standard change template.
+    { name: "Standard", description: "Routine and low risk; start it from a standard change template to skip CAB", color: "#65a30d", workflowId: workflows.GENERAL },
     { name: "Minor", description: "Small impact; the change manager can approve", color: "#ca8a04", workflowId: workflows.GENERAL },
     { name: "Major", description: "Wide impact or big effort; needs the CAB", color: "#dc2626", workflowId: workflows.GENERAL },
     { name: "Emergency", description: "Must happen now to stop or prevent an outage", color: "#9333ea", workflowId: workflows.EMERGENCY, isEmergency: true },
   ];
   for (const [i, t] of types.entries()) await db.changeType.upsert({ where: { name: t.name }, update: {}, create: { ...t, sortOrder: i } });
+  // A sample standard change: pre-approved, so it uses the workflow without CAB evaluation.
+  const standardType = await db.changeType.findUnique({ where: { name: "Standard" } });
+  await db.changeTemplate.upsert({
+    where: { name: "Restart a service (standard change)" },
+    update: {},
+    create: {
+      name: "Restart a service (standard change)",
+      description: "Routine restart of a single service during working hours.",
+      preApproved: true,
+      workflowId: workflows.STANDARD,
+      changeTypeId: standardType?.id ?? null,
+      defaults: {
+        title: "Restart a service",
+        rolloutPlan: "Tell the users of the service, restart it, and check it answers again.",
+        backoutPlan: "If it does not come back, restore the previous configuration and restart again.",
+      },
+      tasks: [
+        { stage: "implementation", title: "Restart the service" },
+        { stage: "implementation", title: "Check the service answers and tell the users" },
+      ],
+    },
+  });
   await upsertNamed(db.changeRisk, [
     { name: "Low", description: "Unlikely to cause trouble; easy to undo", color: "#16a34a" },
     { name: "Medium", description: "Some chance of disruption", color: "#d97706" },

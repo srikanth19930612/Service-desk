@@ -342,9 +342,13 @@ Built and tested (unit, integration and browser tests):
   to stages, chosen when starting a change. A pre-approved template is a standard change: it
   must use a workflow without CAB evaluation, and changes created from it get that workflow
   without a change approver choosing it; other templates must use a workflow with CAB
-  evaluation. Note that a change type can also default to a workflow without CAB evaluation
-  (the seeded "Standard" type does), and choosing that type has the same effect, as it did
-  before Phase 8. The rule is checked when the template is saved and again when a change is
+  evaluation. A change type's default workflow must include CAB evaluation (refused when the
+  type is saved, ignored at run time if an older type still points elsewhere, and existing
+  types were moved to the normal workflow by a migration), so choosing a type such as
+  "Standard" never skips CAB: that takes a pre-approved template or a change approver picking
+  the workflow. A sample pre-approved template, "Restart a service (standard change)", is
+  seeded. Preventive maintenance that raises changes uses the type's default, so those changes
+  now go through CAB evaluation too. The rule is checked when the template is saved and again when a change is
   created (a workflow edited later cannot open a gap), and a change can never be switched
   onto a template after it exists. Standard changes are marked on the change page.
 - Department requests in the portal (Admin → Portal settings, off by default): requesters

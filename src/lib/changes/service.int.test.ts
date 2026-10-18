@@ -136,9 +136,10 @@ describe("change engine", () => {
     const { change } = await createChange({ title: "INTCH Sneaky standard", changeTypeId: major, workflowId: standard }, owner);
     const wf = await db.changeWorkflow.findUniqueOrThrow({ where: { id: change.workflowId } });
     expect(wf.stages).toContain("cab");
-    // Switching the type in submission brings that type's workflow.
+    // Switching the type in submission brings that type's workflow, which always includes CAB
+    // (even the Standard type: skipping CAB takes a pre-approved template or an approver).
     await updateChange(change.id, { changeTypeId: std }, owner);
-    expect((await db.change.findUniqueOrThrow({ where: { id: change.id }, include: { workflow: true } })).workflow.stages).not.toContain("cab");
+    expect((await db.change.findUniqueOrThrow({ where: { id: change.id }, include: { workflow: true } })).workflow.stages).toContain("cab");
     await updateChange(change.id, { changeTypeId: major, workflowId: standard }, owner);
     expect((await db.change.findUniqueOrThrow({ where: { id: change.id }, include: { workflow: true } })).workflow.stages).toContain("cab");
     // After submission the type is fixed for non-approvers.

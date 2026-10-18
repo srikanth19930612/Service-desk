@@ -85,7 +85,21 @@ test("a change scheduled in a freeze window is flagged and shows on the calendar
 
 test("a technician runs a standard change: stage tasks gate the move, then it closes", async ({ page }) => {
   await asTech(page);
-  const url = await createChange(page, "E2E Rotate the web certificates", { type: "Standard" });
+  // Picking the Standard type no longer skips CAB; the pre-approved template does.
+  await page.goto("/changes/new");
+  await page.getByLabel("Title").fill("E2E Type alone keeps CAB");
+  await page.getByLabel("Change type").selectOption({ label: "Standard" });
+  await page.getByRole("button", { name: "Create change" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "E2E Type alone keeps CAB" })).toBeVisible();
+  await expect(page.locator("ol[aria-label=Stages] li")).toContainText(["CAB evaluation"]);
+
+  await page.goto("/changes/new");
+  await page.getByRole("link", { name: /Restart a service \(standard change\)/ }).click();
+  await expect(page).toHaveURL(/template=/);
+  await page.getByLabel("Title").fill("E2E Rotate the web certificates");
+  await page.getByRole("button", { name: "Create change" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "E2E Rotate the web certificates" })).toBeVisible();
+  const url = page.url();
   await expect(page.locator("ol[aria-label=Stages] li")).toHaveText(["Submission", "Implementation", "Close"]);
   await page.getByRole("button", { name: "Move to Implementation" }).click();
   await expect(page.locator("[aria-current=step]")).toHaveText("Implementation");
@@ -97,8 +111,13 @@ test("a technician runs a standard change: stage tasks gate the move, then it cl
   await expect(impl.getByText("Install the new certificate")).toBeVisible();
   await page.getByRole("button", { name: "Move to Close" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Finish the Implementation tasks first." })).toBeVisible();
-  await impl.getByRole("button", { name: "Complete" }).click();
-  await expect(impl.getByText("Completed")).toBeVisible();
+  // The template brought two Implementation tasks of its own; finish all of them.
+  const complete = impl.getByRole("button", { name: "Complete" });
+  await expect(complete).toHaveCount(3);
+  for (let left = 3; left > 0; left--) {
+    await complete.first().click();
+    await expect(complete).toHaveCount(left - 1);
+  }
   await page.getByRole("button", { name: "Move to Close" }).click();
   await expect(page.locator("[aria-current=step]")).toHaveText("Close");
   // Technicians finish their own changes.
@@ -146,5 +165,7 @@ test("change admin pages and the calendar render", async ({ page }) => {
   await page.goto("/admin/change-statuses");
   await expect(page.getByText("Waiting for CAB")).toBeVisible();
   await page.goto("/admin/lookups/change-types");
-  await expect(page.getByRole("cell", { name: "Standard change" })).toBeVisible();
+  // Type defaults always include CAB evaluation.
+  await expect(page.getByRole("cell", { name: "Emergency change" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Standard change" })).toHaveCount(0);
 });

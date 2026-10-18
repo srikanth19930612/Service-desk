@@ -36,6 +36,8 @@ export type LookupConfig = {
   columns: string[];
   delegate: () => LookupDelegate;
   orderBy: unknown;
+  /** Extra checks before saving: field name -> message. */
+  validate?: (data: Record<string, unknown>) => Promise<Record<string, string> | null>;
 };
 
 const nameDesc: LookupField[] = [
@@ -102,7 +104,10 @@ export const LOOKUPS: Record<string, LookupConfig> = {
       name: "workflowId",
       label: "Default workflow",
       type: "ref",
-      load: async () => (await db.changeWorkflow.findMany({ where: { isActive: true }, orderBy: { name: "asc" } })).map((w) => ({ value: w.id, label: w.name })),
+      // Only workflows with CAB evaluation: skipping CAB takes a pre-approved change template
+      // or a change approver, never just the choice of a change type.
+      load: async () =>
+        (await db.changeWorkflow.findMany({ where: { isActive: true, stages: { has: "cab" } }, orderBy: { name: "asc" } })).map((w) => ({ value: w.id, label: w.name })),
     },
     { name: "isEmergency", label: "Emergency", type: "checkbox", hint: "Emergency changes are never blocked by freeze windows." },
   ]),
@@ -111,6 +116,14 @@ export const LOOKUPS: Record<string, LookupConfig> = {
   "change-closure-codes": helpdeskList("Change closure codes", "closure code", "How a change ended.", db.changeClosureCode),
   "release-closure-codes": helpdeskList("Release closure codes", "closure code", "How a release ended.", db.releaseClosureCode),
   "worklog-types": helpdeskList("Worklog types", "worklog type", "Kinds of time logged on requests.", db.worklogType),
+};
+
+LOOKUPS["change-types"].validate = async (data) => {
+  const id = typeof data.workflowId === "string" ? data.workflowId : null;
+  if (!id) return null;
+  const wf = await db.changeWorkflow.findUnique({ where: { id }, select: { stages: true, isActive: true } });
+  if (!wf?.isActive) return { workflowId: "Choose an active workflow." };
+  return wf.stages.includes("cab") ? null : { workflowId: "A change type's default workflow must include CAB evaluation. Use a pre-approved change template for standard changes." };
 };
 
 LOOKUPS["service-categories"] = {

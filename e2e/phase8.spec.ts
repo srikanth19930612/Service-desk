@@ -19,7 +19,7 @@ test("a pre-approved change template gives technicians a standard change without
   await page.getByLabel("Workflow", { exact: true }).selectOption({ label: "Standard change (Submission → Implementation → Close)" });
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("link", { name: "E2E Restart the print spooler" })).toBeVisible();
-  await expect(page.getByText("Pre-approved", { exact: true })).toBeVisible();
+  await expect(page.getByRole("row", { name: /E2E Restart the print spooler/ }).getByText("Pre-approved", { exact: true })).toBeVisible();
 
   // A technician (not a change approver) uses it.
   const ctx = await browser.newContext();

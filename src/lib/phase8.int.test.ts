@@ -180,6 +180,16 @@ describe("change templates", () => {
     expect(after.workflowId).toBe(normal.workflowId);
     expect((await db.change.findUniqueOrThrow({ where: { id: normal.id } })).templateId).toBe(sneaky.id);
 
+    // Choosing a change type never skips CAB: type defaults must include it, even the
+    // "Standard" type, and saving a type with a no-CAB default is refused.
+    const standardType = await db.changeType.findUniqueOrThrow({ where: { name: "Standard" } });
+    const { change: typed } = await createChange({ title: "INTP8 standard type", changeTypeId: standardType.id }, who, { canChooseWorkflow: false });
+    expect((await db.changeWorkflow.findUniqueOrThrow({ where: { id: typed.workflowId } })).stages).toContain("cab");
+    const { LOOKUPS } = await import("@/lib/lookups");
+    expect(await LOOKUPS["change-types"].validate!({ workflowId: standard.id })).toMatchObject({ workflowId: expect.stringMatching(/must include CAB/) });
+    const normalWf = await db.changeWorkflow.findFirstOrThrow({ where: { name: "Normal change" } });
+    expect(await LOOKUPS["change-types"].validate!({ workflowId: normalWf.id })).toBeNull();
+
     await db.changeTemplate.update({ where: { id: std.id }, data: { isActive: false } });
     await expect(createChange({ title: "INTP8 inactive" }, who, { templateId: std.id })).rejects.toThrow(/no longer available/);
   });

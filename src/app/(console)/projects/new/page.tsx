@@ -42,6 +42,7 @@ export default async function NewProjectPage({ searchParams }: PageProps<"/proje
         </Card>
       ) : null}
       <ProjectForm
+        types={(await db.projectType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] })).map((t) => ({ value: t.id, label: t.name }))}
         key={template?.id ?? "blank"}
         templateId={template?.id}
         action={saveProjectAction.bind(null, null)}

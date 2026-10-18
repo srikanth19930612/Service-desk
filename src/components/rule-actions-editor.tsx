@@ -59,7 +59,7 @@ export function RuleActionsEditor({ name, initial, options }: { name: string; in
           ) : (
             <div className="grid w-full max-w-2xl gap-2">
               <label>
-                <span className="text-slate-600">Send email to (comma separated: requester, technician, group or email addresses)</span>
+                <span className="text-slate-600">Send email to (comma separated: requester, technician, group, role:Role name, or email addresses)</span>
                 <input
                   value={a.to.join(", ")}
                   onChange={(e) => update(i, { ...a, to: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}

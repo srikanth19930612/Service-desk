@@ -71,6 +71,7 @@ async function cleanup() {
   await db.customField.deleteMany({ where: { label: { startsWith: "E2E " } } });
   await db.requestTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.lifeCycle.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.orgRole.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.importRun.deleteMany({ where: { fileName: { startsWith: "e2e-" } } });
   await db.mailFilterRule.deleteMany({ where: { note: { startsWith: "E2E " } } });
   await db.notification.deleteMany({ where: { entityType: "Broadcast", body: { startsWith: "E2E " } } });

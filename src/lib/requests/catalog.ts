@@ -27,6 +27,8 @@ export const ApproverRuleSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("manager") }),
   z.object({ type: z.literal("department_head") }),
   z.object({ type: z.literal("user"), userId: z.string().min(1) }),
+  /** Whoever holds this organisation role for the request (its site, department, group). */
+  z.object({ type: z.literal("org_role"), roleId: z.string().min(1) }),
 ]);
 export const ApprovalConfigSchema = z.array(z.object({ approvers: z.array(ApproverRuleSchema).min(1).max(10) })).max(3);
 export type ApprovalConfig = z.infer<typeof ApprovalConfigSchema>;
@@ -100,7 +102,7 @@ export function readAnswers(questions: Question[], form: FormData): { answers: A
 /** Turns approval rules into approver ids per stage. Stages with nobody resolvable are dropped. */
 export function resolveApprovers(
   config: ApprovalConfig,
-  requester: { id: string; reportingToId: string | null; departmentHeadId: string | null },
+  requester: { id: string; reportingToId: string | null; departmentHeadId: string | null; orgRoleHolders?: Record<string, string> },
   activeUserIds: Set<string>,
 ): string[][] {
   return config
@@ -108,7 +110,15 @@ export function resolveApprovers(
       [
         ...new Set(
           stage.approvers
-            .map((a) => (a.type === "manager" ? requester.reportingToId : a.type === "department_head" ? requester.departmentHeadId : a.userId))
+            .map((a) =>
+              a.type === "manager"
+                ? requester.reportingToId
+                : a.type === "department_head"
+                  ? requester.departmentHeadId
+                  : a.type === "org_role"
+                    ? (requester.orgRoleHolders?.[a.roleId] ?? null)
+                    : a.userId,
+            )
             .filter((id): id is string => Boolean(id) && activeUserIds.has(id!)),
         ),
       ],

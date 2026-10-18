@@ -1,5 +1,6 @@
 // Template-driven setup that runs inside the request-creation transaction:
 // automatic tasks and the approval plan. No dependency on the request service.
+import { holdersFor, type OrgContext } from "@/lib/org-roles";
 import type { Prisma, RequestTemplate } from "@/generated/prisma/client";
 import { parseApprovalConfig, parseTaskTemplates, resolveApprovers } from "./catalog";
 import { recordHistory } from "./history";
@@ -20,19 +21,24 @@ export async function planApprovals(
   tx: Tx,
   template: Pick<RequestTemplate, "approvalConfig"> | null,
   requester: { id: string; reportingToId: string | null; departmentId: string | null },
+  /** Where the request sits, for approvers named by organisation role. */
+  context: OrgContext = { siteId: null, departmentId: requester.departmentId, groupId: null },
 ): Promise<ApprovalPlan> {
   const config = parseApprovalConfig(template?.approvalConfig);
   if (config.length === 0) return { configured: false, stages: [], missing: false };
   const head = requester.departmentId
     ? (await tx.department.findUnique({ where: { id: requester.departmentId }, select: { headId: true } }))?.headId ?? null
     : null;
+  const roleIds = config.flatMap((s) => s.approvers.flatMap((a) => (a.type === "org_role" ? [a.roleId] : [])));
+  const orgRoleHolders = await holdersFor(tx, roleIds, context);
   const candidateIds = [
     requester.reportingToId,
     head,
+    ...Object.values(orgRoleHolders),
     ...config.flatMap((s) => s.approvers.map((a) => (a.type === "user" ? a.userId : null))),
   ].filter((x): x is string => Boolean(x));
   const active = await tx.user.findMany({ where: { id: { in: candidateIds }, isActive: true }, select: { id: true } });
-  const stages = resolveApprovers(config, { id: requester.id, reportingToId: requester.reportingToId, departmentHeadId: head }, new Set(active.map((u) => u.id)));
+  const stages = resolveApprovers(config, { id: requester.id, reportingToId: requester.reportingToId, departmentHeadId: head, orgRoleHolders }, new Set(active.map((u) => u.id)));
   // Fail closed: every configured stage must have at least one approver.
   return { configured: true, stages, missing: stages.length < config.length };
 }

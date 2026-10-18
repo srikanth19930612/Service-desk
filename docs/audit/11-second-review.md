@@ -24,7 +24,7 @@ Phase 21 — organisation and approvals
    group level (CEO, Site Manager, Department Head, Group Head…), each held by one person
    per scope; usable as approvers on request templates ("the department head of the
    requester's department") and as notification recipients in business rules.
-7. Project types, custom project statuses and project roles as admin lists.
+7. Project types as an admin list (statuses and roles stay fixed: they drive permissions).
 8. Closure rules for problems, changes and releases (fields required before closing).
 9. Announcement templates.
 

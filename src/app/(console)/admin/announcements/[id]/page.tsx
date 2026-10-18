@@ -11,14 +11,19 @@ import { deleteAnnouncement, saveAnnouncement } from "../actions";
 const ZONE = appTimeZone();
 const local = (d: Date | null | undefined) => (d ? DateTime.fromJSDate(d, { zone: ZONE }).toFormat("yyyy-LL-dd'T'HH:mm") : "");
 
-export default async function AnnouncementEdit({ params }: PageProps<"/admin/announcements/[id]">) {
+export default async function AnnouncementEdit({ params, searchParams }: PageProps<"/admin/announcements/[id]">) {
   await requireAdmin("admin.portal");
   const { id } = await params;
+  const sp = await searchParams;
   const isNew = id === "new";
-  const [row, types] = await Promise.all([
+  const [found, types, templates] = await Promise.all([
     isNew ? null : db.announcement.findUnique({ where: { id } }),
     db.announcementType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    isNew ? db.announcementTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }) : [],
   ]);
+  // A new announcement can start from a template's title, message and type.
+  const template = isNew && typeof sp.template === "string" ? templates.find((t) => t.id === sp.template) : undefined;
+  const row = found ?? (template ? { title: template.title, body: template.body, typeId: template.typeId, startsAt: new Date(), endsAt: null, showToRequesters: true } : null);
   if (!isNew && !row) notFound();
 
   return (
@@ -27,10 +32,24 @@ export default async function AnnouncementEdit({ params }: PageProps<"/admin/ann
         ← Announcements
       </Link>
       <PageHeader
-        title={isNew ? "New announcement" : row!.title}
+        title={isNew ? "New announcement" : found!.title}
         actions={!isNew ? <ConfirmButton action={deleteAnnouncement.bind(null, id)} label="Delete" variant="danger" confirm="Delete this announcement?" /> : null}
       />
-      <ActionForm action={saveAnnouncement.bind(null, isNew ? null : id)}>
+      {templates.length ? (
+        <nav className="mb-4 flex flex-wrap items-center gap-2 text-sm" aria-label="Start from a template">
+          <span className="text-slate-500">Start from:</span>
+          {templates.map((t) => (
+            <Link
+              key={t.id}
+              href={`/admin/announcements/new?template=${t.id}`}
+              className={`rounded-full border px-3 py-1 ${t.id === template?.id ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}
+            >
+              {t.name}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
+      <ActionForm key={template?.id ?? "blank"} action={saveAnnouncement.bind(null, isNew ? null : id)}>
         <Field label="Title" name="title">
           <Input name="title" defaultValue={row?.title} />
           <FieldError name="title" />

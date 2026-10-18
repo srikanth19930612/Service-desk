@@ -51,9 +51,11 @@ export function QuestionsEditor({ initial }: { initial: Question[] }) {
 }
 
 /** Approval stages; posted as JSON in the hidden input "approvalConfig". */
-export function ApprovalsEditor({ initial, people }: { initial: ApprovalConfig; people: Option[] }) {
+export function ApprovalsEditor({ initial, people, roles = [] }: { initial: ApprovalConfig; people: Option[]; roles?: Option[] }) {
   const [stages, setStages] = useState(initial);
-  const encode = (a: ApprovalConfig[number]["approvers"][number]) => (a.type === "user" ? `user:${a.userId}` : a.type);
+  const encode = (a: ApprovalConfig[number]["approvers"][number]) => (a.type === "user" ? `user:${a.userId}` : a.type === "org_role" ? `role:${a.roleId}` : a.type);
+  const decode = (v: string): ApprovalConfig[number]["approvers"][number] =>
+    v.startsWith("user:") ? { type: "user", userId: v.slice(5) } : v.startsWith("role:") ? { type: "org_role", roleId: v.slice(5) } : { type: v as "manager" | "department_head" };
   return (
     <div className="space-y-3">
       <input type="hidden" name="approvalConfig" value={JSON.stringify(stages)} />
@@ -70,9 +72,7 @@ export function ApprovalsEditor({ initial, people }: { initial: ApprovalConfig; 
                 xs.map((x, j) =>
                   j === i
                     ? {
-                        approvers: [...e.target.selectedOptions].map((o) =>
-                          o.value.startsWith("user:") ? { type: "user" as const, userId: o.value.slice(5) } : { type: o.value as "manager" | "department_head" },
-                        ),
+                        approvers: [...e.target.selectedOptions].map((o) => decode(o.value)),
                       }
                     : x,
                 ),
@@ -82,6 +82,11 @@ export function ApprovalsEditor({ initial, people }: { initial: ApprovalConfig; 
           >
             <option value="manager">Requester manager</option>
             <option value="department_head">Department head</option>
+            {roles.map((r) => (
+              <option key={r.value} value={`role:${r.value}`}>
+                Role: {r.label}
+              </option>
+            ))}
             {people.map((p) => (
               <option key={p.value} value={`user:${p.value}`}>
                 {p.label}

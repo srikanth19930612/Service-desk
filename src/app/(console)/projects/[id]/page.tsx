@@ -87,6 +87,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               {p.number}
             </span>
             <Badge color={PROJECT_STATUS_LABEL[p.status].color}>{PROJECT_STATUS_LABEL[p.status].label}</Badge>
+            {p.typeId ? <ProjectTypeBadge id={p.typeId} /> : null}
             <span>{progress}% done</span>
           </div>
           <h1 className="mt-1 text-xl font-semibold text-slate-900">{p.title}</h1>
@@ -267,4 +268,9 @@ function TaskFields({
       </Field>
     </ActionForm>
   );
+}
+
+async function ProjectTypeBadge({ id }: { id: string }) {
+  const t = await db.projectType.findUnique({ where: { id }, select: { name: true, color: true } });
+  return t ? <Badge color={t.color}>{t.name}</Badge> : null;
 }

@@ -664,6 +664,20 @@ From the second review (docs/audit/11-second-review.md, items 1 to 5).
 - Additional fields on users (requesters and technicians): set on the admin user form and
   shown on the request page with the requester.
 
+## Phase 21 — Organization roles, project types, closure rules, announcement templates (built)
+From the second review, items 6 to 9.
+- Organization roles (Admin > Organization): roles at organisation, region, site,
+  department or technician-group level (seeded: CEO, CIO, Regional Manager, Site Manager,
+  Department Head, Group Head), each held by one person per scope. Request templates can
+  name a role as an approver; the holder is found for the request's own site (and its
+  region), department and group, and a stage with nobody is skipped as before. Business
+  rules can email "role:Role name".
+- Project types (seeded: infrastructure, rollout, upgrade) chosen on the project form and
+  shown on the project. Project statuses and roles stay fixed (they drive permissions).
+- Closure rules (ITSM settings): optionally require a closure code to close a problem or
+  to complete a change or a release.
+- Announcement templates (title, message, type); a new announcement can start from one.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

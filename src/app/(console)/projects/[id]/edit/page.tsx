@@ -22,6 +22,7 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
       </Link>
       <PageHeader title={`Edit ${p.title}`} />
       <ProjectForm
+        types={(await db.projectType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] })).map((t) => ({ value: t.id, label: t.name }))}
         action={saveProjectAction.bind(null, id)}
         values={p}
         owner={p.owner}

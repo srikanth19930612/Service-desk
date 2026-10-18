@@ -93,8 +93,9 @@ function parse(schema: z.ZodType, input: unknown) {
 }
 
 /** Rules that depend on more than one field. Returns field errors, or null when valid. */
-function checkRules(p: z.infer<typeof ProblemSchema>, requireRootCause: boolean) {
+function checkRules(p: z.infer<typeof ProblemSchema>, requireRootCause: boolean, requireClosureCode = false) {
   const errors: Record<string, string[]> = {};
+  if (p.status === "CLOSED" && requireClosureCode && !p.closureCodeId) errors.closureCodeId = ["Choose a closure code before closing."];
   if (p.knownError && !p.workaround?.trim()) errors.workaround = ["A known error needs a workaround."];
   if (p.status && DONE.slice(0, 2).includes(p.status) && requireRootCause) {
     if (!p.rootCause?.trim()) errors.rootCause = ["Record the root cause before resolving or closing."];
@@ -137,7 +138,7 @@ export async function createProblem(input: ProblemInput, actor: ProblemActor, op
   const cf = await applyRecordFields(db, "PROBLEM", options.custom, {});
   if (cf?.errors) throw new ProblemError("Check the highlighted fields.", cf.errors);
   const settings = await getSetting("itsm");
-  const ruleErrors = checkRules(data, settings.problemRequireRootCause);
+  const ruleErrors = checkRules(data, settings.problemRequireRootCause, settings.problemRequireClosureCode);
   if (ruleErrors) throw new ProblemError(Object.values(ruleErrors).flat().join(" "), ruleErrors);
   const template = options.templateId ? await db.problemTemplate.findFirst({ where: { id: options.templateId, isActive: true } }) : null;
   if (options.templateId && !template) throw new ProblemError("That problem template is no longer available.");
@@ -167,7 +168,7 @@ export async function updateProblem(id: string, patch: ProblemPatch, actor: Prob
     const current = await tx.problem.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ProblemError("That problem no longer exists.");
     const merged = { ...current, ...data } as z.infer<typeof ProblemSchema>;
-    const ruleErrors = checkRules(merged, settings.problemRequireRootCause);
+    const ruleErrors = checkRules(merged, settings.problemRequireRootCause, settings.problemRequireClosureCode);
     if (ruleErrors) throw new ProblemError(Object.values(ruleErrors).flat().join(" "), ruleErrors);
     const changes = (await diffFields(tx, TRACKED, current, data)).map((c) =>
       c.field === "status"

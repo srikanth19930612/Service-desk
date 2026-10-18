@@ -118,6 +118,21 @@ export async function seedHelpdesk(db: PrismaClient) {
     { name: "Planned maintenance", description: "Work that will interrupt a service", color: "#d97706" },
     { name: "News", description: "General information", color: "#2563eb" },
   ]);
+  for (const [name, level] of [
+    ["CEO", "ORGANIZATION"],
+    ["CIO", "ORGANIZATION"],
+    ["Regional Manager", "REGION"],
+    ["Site Manager", "SITE"],
+    ["Department Head", "DEPARTMENT"],
+    ["Group Head", "GROUP"],
+  ] as const) {
+    await db.orgRole.upsert({ where: { name }, update: {}, create: { name, level } });
+  }
+  await upsertNamed(db.projectType, [
+    { name: "Infrastructure", description: "Networks, servers and data centres" },
+    { name: "Rollout", description: "Deploying something to many people or sites" },
+    { name: "Upgrade", description: "Moving to a newer version" },
+  ]);
   await db.solutionTemplate.upsert({
     where: { name: "How-to article" },
     update: {},

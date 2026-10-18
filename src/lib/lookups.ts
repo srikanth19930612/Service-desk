@@ -152,6 +152,28 @@ LOOKUPS["solution-templates"] = {
   orderBy: { name: "asc" },
 };
 
+LOOKUPS["project-types"] = {
+  ...helpdeskList("Project types", "project type", "Kinds of project, such as infrastructure, rollout or upgrade.", db.projectType, [color]),
+  area: "admin.assets",
+};
+
+LOOKUPS["announcement-templates"] = {
+  title: "Announcement templates",
+  singular: "announcement template",
+  description: "Starting points for announcements: a title, a message and a type.",
+  area: "admin.portal",
+  fields: [
+    { name: "name", label: "Name", type: "text", required: true },
+    { name: "title", label: "Title", type: "text" },
+    { name: "body", label: "Message", type: "textarea" },
+    { name: "typeId", label: "Type", type: "ref", load: async () => (await db.announcementType.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } })).map((t) => ({ value: t.id, label: t.name })) },
+    active,
+  ],
+  columns: ["name", "title", "isActive"],
+  delegate: d(db.announcementTemplate),
+  orderBy: { name: "asc" },
+};
+
 LOOKUPS["service-categories"] = {
   title: "Service categories",
   singular: "service category",

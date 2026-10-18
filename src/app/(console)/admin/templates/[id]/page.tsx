@@ -14,7 +14,7 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
   await requireAdmin("admin.templates");
   const { id } = await params;
   const isNew = id === "new";
-  const [template, options, serviceCategories, userGroupRows, peopleRows, customFields, lifeCycles] = await Promise.all([
+  const [template, options, serviceCategories, userGroupRows, peopleRows, customFields, lifeCycles, orgRoles] = await Promise.all([
     isNew ? null : db.requestTemplate.findUnique({ where: { id } }),
     loadRequestOptions(),
     db.serviceCategory.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
@@ -22,6 +22,7 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
     db.user.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 1000 }),
     db.customField.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
     db.lifeCycle.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
+    db.orgRole.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   if (!isNew && !template) notFound();
   const userGroups = userGroupRows.map((g) => ({ value: g.id, label: g.name }));
@@ -103,7 +104,7 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
           </div>
           <div>
             <h3 className="mb-2 text-sm font-medium">Approvals (started automatically when the request is submitted)</h3>
-            <ApprovalsEditor initial={parseApprovalConfig(template?.approvalConfig)} people={people} />
+            <ApprovalsEditor initial={parseApprovalConfig(template?.approvalConfig)} people={people} roles={orgRoles.map((r) => ({ value: r.id, label: r.name }))} />
             <FieldError name="approvalConfig" />
           </div>
           <div>

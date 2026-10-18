@@ -2,6 +2,7 @@
 // UI actions, bulk actions, inbound email and worker jobs all call these functions, so
 // defaults, the priority matrix, business rules, auto-assign, SLA, history and notifications
 // always run, inside one transaction.
+import { holderEmailsByName } from "@/lib/org-roles";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { checkMove, moverOf, transitionsForTemplate } from "./life-cycle";
@@ -211,7 +212,10 @@ async function sendRuleNotifications(
       if (target === "requester") addresses.push(request.requester.email);
       else if (target === "technician" && request.technician) addresses.push(request.technician.email);
       else if (target === "group" && request.groupId) addresses.push(...(await groupAddresses(tx, request.groupId)));
-      else if (target.includes("@")) addresses.push(target);
+      else if (target.toLowerCase().startsWith("role:")) {
+        const ctx = { siteId: request.siteId ?? null, departmentId: request.departmentId ?? null, groupId: request.groupId ?? null };
+        addresses.push(...(await holderEmailsByName(tx, [target.slice(5).trim()], ctx)));
+      } else if (target.includes("@")) addresses.push(target);
       else {
         const u = await tx.user.findUnique({ where: { id: target }, select: { email: true, isActive: true } });
         if (u?.isActive) addresses.push(u.email);
@@ -293,7 +297,11 @@ export async function createRequest(
       f.departmentId ??= requester.departmentId;
 
       // Template approvals are planned up front so the request starts in the waiting status.
-      const plan = await planApprovals(tx, template, requester);
+      const plan = await planApprovals(tx, template, requester, {
+        siteId: (f.siteId as string | null) ?? null,
+        departmentId: (f.departmentId as string | null) ?? null,
+        groupId: (f.groupId as string | null) ?? null,
+      });
       if (plan.configured) {
         const approvalSettings = await getSetting("approvals", tx);
         if (approvalSettings.pendingStatus) f.statusId = (await statusByKey(tx, approvalSettings.pendingStatus)).id;

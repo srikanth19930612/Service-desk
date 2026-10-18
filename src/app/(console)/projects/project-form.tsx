@@ -12,7 +12,10 @@ export function ProjectForm({
   submitLabel,
   templateId,
   additional,
+  types = [],
 }: {
+  /** Active project types. */
+  types?: { value: string; label: string }[];
   /** Additional fields (RecordFieldInputs), shown at the end of the form. */
   additional?: React.ReactNode;
   action: Parameters<typeof ActionForm>[0]["action"];
@@ -30,6 +33,9 @@ export function ProjectForm({
         <Field label="Title" name="title">
           <Input name="title" defaultValue={v("title")} />
           <FieldError name="title" />
+        </Field>
+        <Field label="Type" name="typeId">
+          <Select name="typeId" options={types} placeholder="— None —" defaultValue={v("typeId")} />
         </Field>
         <Field label="Status" name="status">
           <Select name="status" options={Object.entries(PROJECT_STATUS_LABEL).map(([value, s]) => ({ value, label: s.label }))} defaultValue={v("status") || "PLANNED"} />

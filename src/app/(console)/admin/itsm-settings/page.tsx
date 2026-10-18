@@ -32,6 +32,9 @@ export default async function ItsmSettingsPage() {
             label="A problem needs a root cause and a resolution before it is resolved or closed"
             defaultChecked={itsm.problemRequireRootCause}
           />
+          <Checkbox name="problemRequireClosureCode" label="A problem needs a closure code before it is closed" defaultChecked={itsm.problemRequireClosureCode} />
+          <Checkbox name="changeRequireClosureCode" label="A change needs a closure code before it is completed" defaultChecked={itsm.changeRequireClosureCode} />
+          <Checkbox name="releaseRequireClosureCode" label="A release needs a closure code before it is completed" defaultChecked={itsm.releaseRequireClosureCode} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="CAB decision" name="cabRule">
               <Select

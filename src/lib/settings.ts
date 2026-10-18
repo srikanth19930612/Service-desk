@@ -93,6 +93,10 @@ export const SETTINGS = {
     releasePrefix: z.string().max(10).default("RL-"),
     /** A problem needs a root cause and a resolution before it can be resolved or closed. */
     problemRequireRootCause: z.boolean().default(true),
+    /** Closing rules: a closure code is needed to close a problem / complete a change or release. */
+    problemRequireClosureCode: z.boolean().default(false),
+    changeRequireClosureCode: z.boolean().default(false),
+    releaseRequireClosureCode: z.boolean().default(false),
     /** CAB decision: every member must approve, or the first decision wins. */
     cabRule: z.enum(["ALL", "ANY"]).default("ALL"),
     /** What happens when a change is scheduled inside a freeze window (emergency changes are exempt). */

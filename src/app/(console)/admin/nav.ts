@@ -13,6 +13,7 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/departments", label: "Departments" },
       { href: "/admin/operational-hours", label: "Operational hours" },
       { href: "/admin/holidays", label: "Holiday groups" },
+      { href: "/admin/org-roles", label: "Organization roles" },
     ],
   },
   {
@@ -84,6 +85,7 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/lookups/cost-centers", label: "Cost centres" },
       { href: "/admin/lookups/gl-codes", label: "GL codes" },
       { href: "/admin/operations-settings", label: "Contract, purchase and project settings" },
+      { href: "/admin/lookups/project-types", label: "Project types" },
       { href: "/admin/operations-templates", label: "Project, purchase order and contract templates" },
       { href: "/admin/purchase-approvals", label: "Purchase approval levels" },
     ],
@@ -107,6 +109,7 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/portal-settings", label: "Portal and survey settings" },
       { href: "/admin/announcements", label: "Announcements" },
       { href: "/admin/lookups/announcement-types", label: "Announcement types" },
+      { href: "/admin/lookups/announcement-templates", label: "Announcement templates" },
       { href: "/admin/lookups/solution-templates", label: "Solution templates" },
       { href: "/admin/lookups/survey-questions", label: "Survey questions" },
       { href: "/admin/survey-results", label: "Survey results" },

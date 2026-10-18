@@ -52,6 +52,7 @@ export const ProjectSchema = z
     title: z.string().trim().min(1, { error: "Enter a title." }).max(200),
     description: z.string().trim().max(20_000).nullish(),
     status: z.enum(["PLANNED", "ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED"]).default("PLANNED"),
+    typeId: z.string().min(1).nullish(),
     ownerId: z.string().min(1).nullish(),
     startDate: optDate,
     endDate: optDate,

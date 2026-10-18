@@ -149,6 +149,7 @@ model User {
   savedViews        SavedView[]
   notifications     Notification[]
   id                 String              @id @default(cuid())
+  orgRoles            OrgRoleHolder[]
   /// Additional field values (RecordField, module USER).
   customFields        Json                 @default("{}")
   importRuns          ImportRun[]
@@ -2523,6 +2524,8 @@ model Project {
   /// From project_number_seq.
   number         Int                @unique
   title          String
+  typeId         String?
+  type           ProjectType?       @relation(fields: [typeId], references: [id], onDelete: SetNull)
   description    String?
   /// Additional field values (RecordField, module PROJECT).
   customFields   Json               @default("{}")
@@ -3301,6 +3304,7 @@ model AnnouncementType {
   isActive      Boolean        @default(true)
   sortOrder     Int            @default(0)
   announcements Announcement[]
+  templates     AnnouncementTemplate[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 }
@@ -3369,4 +3373,66 @@ model ImportRun {
   createdAt   DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 21: organisation roles, project types, announcement templates
+// ---------------------------------------------------------------------------
+
+enum OrgRoleLevel {
+  ORGANIZATION
+  REGION
+  SITE
+  DEPARTMENT
+  GROUP
+}
+
+/// A role in the organisation (CEO, Site Manager, Department Head...), held by one person
+/// per region, site, department or technician group (or once for the organisation).
+model OrgRole {
+  id          String          @id @default(cuid())
+  name        String          @unique
+  level       OrgRoleLevel
+  description String?
+  isActive    Boolean         @default(true)
+  holders     OrgRoleHolder[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model OrgRoleHolder {
+  id      String  @id @default(cuid())
+  roleId  String
+  role    OrgRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  /// The region, site, department or group id; "ORG" for organisation-level roles.
+  scopeId String
+  userId  String
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, scopeId])
+}
+
+model ProjectType {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  color       String?
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  projects    Project[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+/// A starting point for announcements: title, message and type.
+model AnnouncementTemplate {
+  id        String            @id @default(cuid())
+  name      String            @unique
+  title     String            @default("")
+  body      String            @default("")
+  typeId    String?
+  type      AnnouncementType? @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  isActive  Boolean           @default(true)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
 }

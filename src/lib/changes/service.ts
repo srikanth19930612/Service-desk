@@ -362,6 +362,9 @@ export async function setStatus(id: string, statusId: string, comment: string | 
     if (status.systemKey === "close.completed" && (await openTaskCount(tx, owner(id))) > 0) {
       throw new ChangeError("Complete or cancel every task before completing the change.");
     }
+    if (status.systemKey === "close.completed" && !current.closureCodeId && (await getSetting("itsm", tx)).changeRequireClosureCode) {
+      throw new ChangeError("Set a closure code (Edit) before completing the change.");
+    }
     await moveGuarded(tx, current, { statusId: status.id, statusComment: comment, completedAt: finishing ? new Date() : null });
     const from = await tx.stageStatus.findUniqueOrThrow({ where: { id: current.statusId } });
     await recordWork(tx, owner(id), actor, "change.status", { changes: [{ field: "statusId", label: "Status", from: from.name, to: status.name }], detail: comment ?? undefined });

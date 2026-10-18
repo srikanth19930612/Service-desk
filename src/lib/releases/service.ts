@@ -202,6 +202,9 @@ export async function setReleaseStatus(id: string, statusId: string, comment: st
     if (status.systemKey === "closure.completed" && (await openTaskCount(tx, owner(id))) > 0) {
       throw new ReleaseError("Complete or cancel every task before completing the release.");
     }
+    if (status.systemKey === "closure.completed" && !current.closureCodeId && (await getSetting("itsm", tx)).releaseRequireClosureCode) {
+      throw new ReleaseError("Set a closure code (Edit) before completing the release.");
+    }
     await moveGuarded(tx, current, { statusId: status.id, statusComment: comment, completedAt: finishing ? new Date() : null });
     const from = await tx.stageStatus.findUniqueOrThrow({ where: { id: current.statusId } });
     await recordWork(tx, owner(id), actor, "release.status", { changes: [{ field: "statusId", label: "Status", from: from.name, to: status.name }], detail: comment ?? undefined });

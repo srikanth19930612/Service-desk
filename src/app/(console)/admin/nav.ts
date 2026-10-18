@@ -14,6 +14,7 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/operational-hours", label: "Operational hours" },
       { href: "/admin/holidays", label: "Holiday groups" },
       { href: "/admin/org-roles", label: "Organization roles" },
+      { href: "/admin/appearance", label: "Appearance and navigation" },
     ],
   },
   {

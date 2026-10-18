@@ -131,8 +131,9 @@ enum UserType {
 
 model User {
   /// Appearance: "system" (follow the device), "light" or "dark"; and the accent colour.
-  uiTheme           String               @default("system")
-  uiAccent          String               @default("indigo")
+  /// Null: the organisation default (Admin > Appearance).
+  uiTheme           String?
+  uiAccent          String?
   auditsCreated     AssetAudit[]         @relation("AuditCreator")
   auditsFound       AssetAuditItem[]     @relation("AuditFoundBy")
   purchaseDecisions PurchaseApproval[]   @relation("PurchaseDecider")
@@ -155,6 +156,10 @@ model User {
   importRuns          ImportRun[]
   /// Text size preference: small, normal or large.
   uiFontSize          String?
+  /// Personal order of the top navigation tabs ({ order, more }); null follows the organisation.
+  navTabs             Json?
+  /// "Do not disturb": no bell notices (emails still arrive).
+  notificationsPaused Boolean              @default(false)
   delegationsGiven    ApprovalDelegation[] @relation("DelegationFrom")
   delegationsReceived ApprovalDelegation[] @relation("DelegationTo")
   recentItems         RecentItem[]

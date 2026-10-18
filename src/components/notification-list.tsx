@@ -1,19 +1,27 @@
 import { ConfirmButton } from "@/components/action-form";
 import { Card, PageHeader } from "@/components/ui";
-import { markAllNotificationsRead, openNotification } from "@/app/notifications-actions";
+import { deleteReadNotifications, markAllNotificationsRead, openNotification, toggleDoNotDisturb } from "@/app/notifications-actions";
+import { db } from "@/lib/db";
 import { recentNotifications } from "@/lib/notifications";
 import { formatDateTime } from "@/lib/time";
 
 /** The person's recent notices, newest first. Opening one marks it read. */
 export async function NotificationList({ userId, listPath }: { userId: string; listPath: string }) {
-  const rows = await recentNotifications(userId, 100);
+  const [rows, me] = await Promise.all([recentNotifications(userId, 100), db.user.findUnique({ where: { id: userId }, select: { notificationsPaused: true } })]);
   const unread = rows.filter((r) => !r.readAt).length;
+  const paused = me?.notificationsPaused ?? false;
   return (
     <div className="space-y-4">
       <PageHeader
         title="Notifications"
-        description={unread ? `${unread} unread` : "You are all caught up."}
-        actions={unread ? <ConfirmButton action={markAllNotificationsRead.bind(null, listPath)} label="Mark all as read" variant="secondary" /> : null}
+        description={`${unread ? `${unread} unread` : "You are all caught up."}${paused ? " Do not disturb is on: new notices are not added here (emails still arrive)." : ""}`}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {unread ? <ConfirmButton action={markAllNotificationsRead.bind(null, listPath)} label="Mark all as read" variant="secondary" /> : null}
+            {rows.length > unread ? <ConfirmButton action={deleteReadNotifications.bind(null, listPath)} label="Delete all read" variant="ghost" confirm="Delete every notice you have read?" /> : null}
+            <ConfirmButton action={toggleDoNotDisturb.bind(null, listPath)} label={paused ? "Turn off do not disturb" : "Do not disturb"} variant="ghost" />
+          </div>
+        }
       />
       {rows.length === 0 ? (
         <p className="text-sm text-slate-500">Nothing yet. Updates about your work appear here as well as by email.</p>

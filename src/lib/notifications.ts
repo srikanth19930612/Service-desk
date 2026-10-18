@@ -15,7 +15,8 @@ export async function noticesForEmail(
   appUrl: string,
 ) {
   if (email.entityType && SKIP_ENTITY_TYPES.has(email.entityType)) return 0;
-  const users = await tx.user.findMany({ where: { email: { in: email.to }, isActive: true }, select: { id: true } });
+  // People on "do not disturb" get the email only.
+  const users = await tx.user.findMany({ where: { email: { in: email.to }, isActive: true, notificationsPaused: false }, select: { id: true } });
   if (users.length === 0) return 0;
   const link = noticeLink(email.text, appUrl);
   const body = noticeBody(email.text);
@@ -44,6 +45,8 @@ export async function markRead(userId: string, id: string) {
   await db.notification.updateMany({ where: { id, userId, readAt: null }, data: { readAt: new Date() } });
   return n.link;
 }
+
+export const deleteRead = (userId: string) => db.notification.deleteMany({ where: { userId, readAt: { not: null } } });
 
 export const markAllRead = (userId: string) => db.notification.updateMany({ where: { userId, readAt: null }, data: { readAt: new Date() } });
 

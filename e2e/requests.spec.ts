@@ -141,6 +141,7 @@ const ADMIN_PAGES = [
   ["/admin/mailbox", "Mailbox"],
   ["/admin/mail-filter", "Mail filter"],
   ["/admin/org-roles", "Organization roles"],
+  ["/admin/appearance", "Appearance and navigation"],
   ["/admin/org-roles/new", "New organization role"],
   ["/admin/lookups/project-types", "Project types"],
   ["/admin/lookups/announcement-templates", "Announcement templates"],

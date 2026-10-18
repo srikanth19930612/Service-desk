@@ -3,22 +3,28 @@ import { requireUser } from "@/lib/auth/session";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Field, Input, Select, Table, Td } from "@/components/ui";
 import { formatDateTime } from "@/lib/time";
-import { accentOf, ACCENTS, FONT_SIZES, fontSizeOf, themeOf, THEMES } from "@/lib/appearance";
+import { ACCENTS, FONT_SIZES, THEMES } from "@/lib/appearance";
+import { NavTabsForm } from "@/components/nav-tabs-form";
+import { parseNavLayout } from "@/lib/nav-tabs";
+import { getSetting } from "@/lib/settings";
 import { db } from "@/lib/db";
-import { addDelegationAction, addMyLeave, endDelegationAction, removeMyLeave, saveAppearance } from "./actions";
+import { addDelegationAction, addMyLeave, endDelegationAction, removeMyLeave, saveAppearance, saveMyTabs } from "./actions";
 import { ChangePasswordForm } from "./change-password-form";
 
 export default async function AccountPage() {
   const user = await requireUser();
   const now = new Date();
   const isTechnician = user.userType === "TECHNICIAN";
-  const [look, given, received, leave, types] = await Promise.all([
-    db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true, uiFontSize: true } }),
+  const [look, given, received, leave, types, org, navSetting] = await Promise.all([
+    db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true, uiFontSize: true, navTabs: true } }),
     db.approvalDelegation.findMany({ where: { delegatorId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegate: { select: { name: true, email: true } } } }),
     db.approvalDelegation.findMany({ where: { delegateId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegator: { select: { name: true } } } }),
     isTechnician ? db.technicianUnavailability.findMany({ where: { userId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { type: { select: { name: true } } } }) : [],
     isTechnician ? db.unavailabilityType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
+    getSetting("appearance"),
+    getSetting("navigation"),
   ]);
+  const orgDefault = (label: string) => ({ value: "", label: `Organisation default (${label})` });
   return (
     <main className="mx-auto max-w-3xl px-4 py-10">
       <Link href={user.userType === "TECHNICIAN" ? "/" : "/portal"} className="text-sm text-indigo-700 underline">
@@ -32,17 +38,40 @@ export default async function AccountPage() {
         <dd>{user.email}</dd>
       </dl>
       <h2 className="mt-8 mb-4 text-lg font-semibold">Appearance</h2>
-      <ActionForm action={saveAppearance} submitLabel="Save appearance" className="max-w-md space-y-3">
-        <Field label="Theme" name="uiTheme">
-          <Select name="uiTheme" defaultValue={themeOf(look?.uiTheme)} options={Object.entries(THEMES).map(([value, label]) => ({ value, label }))} />
-        </Field>
-        <Field label="Accent colour" name="uiAccent">
-          <Select name="uiAccent" defaultValue={accentOf(look?.uiAccent)} options={Object.entries(ACCENTS).map(([value, label]) => ({ value, label }))} />
-        </Field>
-        <Field label="Text size" name="uiFontSize">
-          <Select name="uiFontSize" defaultValue={fontSizeOf(look?.uiFontSize)} options={Object.entries(FONT_SIZES).map(([value, label]) => ({ value, label }))} />
-        </Field>
-      </ActionForm>
+      {org.allowPersonal ? (
+        <ActionForm action={saveAppearance} submitLabel="Save appearance" className="max-w-md space-y-3">
+          <Field label="Theme" name="uiTheme">
+            <Select name="uiTheme" defaultValue={look?.uiTheme ?? ""} options={[orgDefault(THEMES[org.theme]), ...Object.entries(THEMES).map(([value, label]) => ({ value, label }))]} />
+          </Field>
+          <Field label="Accent colour" name="uiAccent">
+            <Select name="uiAccent" defaultValue={look?.uiAccent ?? ""} options={[orgDefault(ACCENTS[org.accent]), ...Object.entries(ACCENTS).map(([value, label]) => ({ value, label }))]} />
+          </Field>
+          <Field label="Text size" name="uiFontSize">
+            <Select name="uiFontSize" defaultValue={look?.uiFontSize ?? ""} options={[orgDefault(FONT_SIZES[org.fontSize]), ...Object.entries(FONT_SIZES).map(([value, label]) => ({ value, label }))]} />
+          </Field>
+        </ActionForm>
+      ) : (
+        <p className="text-sm text-slate-600">Your organisation sets the theme, colour and text size for everyone.</p>
+      )}
+      {isTechnician && org.allowPersonal ? (
+        <>
+          <h2 className="mt-8 mb-2 text-lg font-semibold">Navigation tabs</h2>
+          <p className="mb-3 text-sm text-slate-600">Choose the order of the tabs at the top and which ones go under More.</p>
+          <NavTabsForm
+            action={saveMyTabs}
+            layout={parseNavLayout(look?.navTabs) ?? parseNavLayout(navSetting)}
+            submitLabel="Save tabs"
+            extra={
+              look?.navTabs ? (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="reset" value="1" /> Go back to the organisation&apos;s tabs
+                </label>
+              ) : null
+            }
+          />
+        </>
+      ) : null}
+
       <h2 className="mt-8 mb-2 text-lg font-semibold">Approval delegation</h2>
       <p className="mb-3 text-sm text-slate-600">
         While you are away, someone else can decide your request approvals and CAB votes. You can still decide them yourself; the history shows who acted.

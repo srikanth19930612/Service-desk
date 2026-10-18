@@ -1,5 +1,8 @@
 "use server";
 
+import { Prisma } from "@/generated/prisma/client";
+import { navLayoutFromForm } from "@/lib/nav-tabs";
+import { getSetting } from "@/lib/settings";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { hashPassword, PasswordSchema, verifyPassword } from "@/lib/auth/password";
@@ -45,7 +48,10 @@ export async function changePassword(_: ChangePasswordState, formData: FormData)
 
 export async function saveAppearance(_: FormState, formData: FormData): Promise<FormState> {
   const me = await requireUser();
-  await db.user.update({ where: { id: me.id }, data: { uiTheme: themeOf(formData.get("uiTheme")), uiAccent: accentOf(formData.get("uiAccent")), uiFontSize: fontSizeOf(formData.get("uiFontSize")) } });
+  if (!(await getSetting("appearance")).allowPersonal) return { error: "Your organisation sets the appearance for everyone." };
+  // An empty choice follows the organisation default.
+  const pick = <T,>(key: string, of: (v: unknown) => T) => (formData.get(key) ? of(formData.get(key)) : null);
+  await db.user.update({ where: { id: me.id }, data: { uiTheme: pick("uiTheme", themeOf), uiAccent: pick("uiAccent", accentOf), uiFontSize: pick("uiFontSize", fontSizeOf) } });
   // The whole app re-renders with the new look.
   revalidatePath("/", "layout");
   return { ok: true, message: "Appearance saved." };
@@ -114,4 +120,14 @@ export async function removeMyLeave(id: string): Promise<FormState> {
   }
   revalidatePath("/account");
   return { ok: true };
+}
+
+// Navigation tabs --------------------------------------------------------------------------
+
+export async function saveMyTabs(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  if (!(await getSetting("appearance")).allowPersonal) return { error: "Your organisation sets the navigation for everyone." };
+  await db.user.update({ where: { id: me.id }, data: { navTabs: formData.get("reset") === "1" ? Prisma.DbNull : navLayoutFromForm(formData) } });
+  revalidatePath("/", "layout");
+  return { ok: true, message: formData.get("reset") === "1" ? "Back to the organisation's tabs." : "Tabs saved." };
 }

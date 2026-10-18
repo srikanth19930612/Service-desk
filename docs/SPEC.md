@@ -678,6 +678,18 @@ From the second review, items 6 to 9.
   to complete a change or a release.
 - Announcement templates (title, message, type); a new announcement can start from one.
 
+## Phase 22 — Organisation look, navigation tabs, notification options (built)
+From the second review, items 10 to 12.
+- Admin > Organization > Appearance and navigation: the organisation's theme, accent and
+  text size, and whether people may choose their own. People's own choices now default to
+  "organisation default" (existing accounts on the old defaults were moved to it, so
+  nothing changed on screen).
+- Navigation tabs: the organisation sets the order of the console's top tabs and which go
+  under a More menu; technicians may set their own on My account and go back to the
+  organisation's. Home always stays in view; tabs a person cannot open never show.
+- Notifications: "Do not disturb" stops new bell notices (emails still arrive) and
+  "Delete all read" clears read notices.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

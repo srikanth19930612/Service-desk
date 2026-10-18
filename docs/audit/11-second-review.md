@@ -36,6 +36,10 @@ Phase 22 — look and navigation
 12. Notifications: "do not disturb" (no bell notices, emails unaffected), "delete all
     read".
 
+## Status (2026-10-18)
+All twelve gaps above are built: 1 to 5 in Phase 20, 6 to 9 in Phase 21 and 10 to 12 in
+Phase 22 (see docs/SPEC.md).
+
 ## Already matched (spot-checked this pass)
 Instance settings, regions, sites, operational hours, holiday groups, unavailability
 types, departments, currency (single currency), roles, users, user groups, technician

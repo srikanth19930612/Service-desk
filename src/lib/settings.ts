@@ -120,6 +120,18 @@ export const SETTINGS = {
     /** ISO code of the currency amounts are shown in. */
     currency: z.enum(["INR", "USD", "EUR", "GBP", "AED", "SAR", "SGD", "AUD", "CAD", "JPY", "ZAR"]).default("INR"),
   }),
+  appearance: z.object({
+    /** The organisation's look; people use it unless they choose their own. */
+    theme: z.enum(["system", "light", "dark"]).default("system"),
+    accent: z.enum(["indigo", "blue", "teal", "violet", "rose"]).default("indigo"),
+    fontSize: z.enum(["small", "normal", "large"]).default("normal"),
+    /** When false, everyone sees the organisation's look and navigation. */
+    allowPersonal: z.boolean().default(true),
+  }),
+  navigation: z.object({
+    order: z.array(z.string().max(40)).max(30).default([]),
+    more: z.array(z.string().max(40)).max(30).default([]),
+  }),
   autoAssign: z.object({
     enabled: z.boolean().default(false),
     appliesTo: z.enum(["INCIDENT", "BOTH"]).default("BOTH"),

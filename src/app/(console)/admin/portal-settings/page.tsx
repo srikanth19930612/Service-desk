@@ -1,5 +1,11 @@
 import { ActionForm, FieldError } from "@/components/action-form";
-import { Card, Checkbox, Field, Input, PageHeader, Textarea } from "@/components/ui";
+import { Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
+
+const SCOPES = [
+  { value: "department", label: "People in their department" },
+  { value: "site", label: "People at their site" },
+  { value: "all", label: "Everyone" },
+];
 import { requireAdmin } from "@/lib/auth/session";
 import { getSetting } from "@/lib/settings";
 import { saveSettingsForm } from "../request-settings/actions";
@@ -20,8 +26,62 @@ export default async function PortalSettingsPage() {
           <Checkbox name="allowClose" label="Requesters can confirm a fix and close their resolved requests" defaultChecked={portal.allowClose} />
           <Checkbox name="allowCancel" label="Requesters can cancel their open requests" defaultChecked={portal.allowCancel} />
           <Checkbox name="showApprovals" label="Show approval progress to requesters" defaultChecked={portal.showApprovals} />
-          <Checkbox name="allowOnBehalf" label="Requesters can raise requests for colleagues in their department" defaultChecked={portal.allowOnBehalf} />
-          <Checkbox name="showCosts" label="Show service costs in the catalog" defaultChecked={portal.showCosts} />
+          <Checkbox name="allowOnBehalf" label="Requesters can raise requests for other people" defaultChecked={portal.allowOnBehalf} />
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Raise requests on behalf of" name="onBehalfScope">
+              <Select name="onBehalfScope" defaultValue={portal.onBehalfScope} options={SCOPES} />
+            </Field>
+            <Field label="Cancelling" name="cancelMode">
+              <Select
+                name="cancelMode"
+                defaultValue={portal.cancelMode}
+                options={[
+                  { value: "direct", label: "Requesters cancel directly" },
+                  { value: "request", label: "Requesters ask the technician to cancel" },
+                ]}
+              />
+            </Field>
+            <Field label="Requesters edit their open requests" name="editOwn">
+              <Select
+                name="editOwn"
+                defaultValue={portal.editOwn}
+                options={[
+                  { value: "none", label: "No" },
+                  { value: "incident", label: "Incidents only" },
+                  { value: "service", label: "Service requests only" },
+                  { value: "both", label: "Incidents and service requests" },
+                ]}
+              />
+            </Field>
+          </div>
+          <Checkbox name="allowRecipients" label="Requesters can add people to keep informed when they reply" defaultChecked={portal.allowRecipients} />
+          <Field label="People they can add" name="recipientScope">
+            <Select name="recipientScope" defaultValue={portal.recipientScope} options={SCOPES} />
+          </Field>
+          <Checkbox name="requesterReminders" label="Requesters can set reminders on their requests" defaultChecked={portal.requesterReminders} />
+          <Checkbox name="hideDefaultTemplate" label="Do not show the default template to requesters" defaultChecked={portal.hideDefaultTemplate} />
+          <Checkbox name="allowProfileEdit" label="People can edit their own phone, mobile and job title" defaultChecked={portal.allowProfileEdit} />
+          <Checkbox name="showCosts" label="Show service costs to requesters in the catalog" defaultChecked={portal.showCosts} />
+          <Checkbox name="showCostsToApprovers" label="Show service costs to approvers" defaultChecked={portal.showCostsToApprovers} />
+          <fieldset>
+            <legend className="text-sm font-medium text-slate-700">Portal search looks in</legend>
+            <input type="hidden" name="searchModules" value="" />
+            <div className="mt-1 flex flex-wrap gap-4 text-sm">
+              {(
+                [
+                  ["announcements", "Announcements"],
+                  ["solutions", "Solutions"],
+                  ["templates", "Request templates"],
+                  ["requests", "Their own requests"],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} className="flex items-center gap-2">
+                  <input type="checkbox" name="searchModules" value={value} defaultChecked={portal.searchModules.includes(value)} />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <Checkbox
             name="showDepartmentRequests"
             label="Requesters can read requests raised in their department (they cannot reply, close or cancel them; internal notes stay hidden)"

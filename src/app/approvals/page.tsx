@@ -1,3 +1,4 @@
+import { moneyFormatter } from "@/lib/money";
 import Link from "next/link";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { Card, Field, PageHeader, Select, Textarea } from "@/components/ui";
@@ -20,7 +21,7 @@ export default async function MyApprovalsPage() {
   const delegators = await delegatorsOf(db, user.id);
   const approverIds = [user.id, ...delegators.map((d) => d.id)];
   const onBehalf = (approverId: string) => (approverId === user.id ? null : delegators.find((d) => d.id === approverId)?.name);
-  const [settings, itsm, cabVotes, pending] = await Promise.all([
+  const [settings, itsm, cabVotes, pending, portal, money] = await Promise.all([
     getSetting("requests"),
     getSetting("itsm"),
     db.cabVote.findMany({
@@ -45,9 +46,11 @@ export default async function MyApprovalsPage() {
       where: { approverId: { in: approverIds }, status: "PENDING", stage: { isActive: true, request: { isDeleted: false } } },
       orderBy: { createdAt: "asc" },
       include: {
-        stage: { include: { request: { include: { requester: { select: { name: true } }, priority: { select: { name: true } } } } } },
+        stage: { include: { request: { include: { requester: { select: { name: true } }, priority: { select: { name: true } }, template: { select: { cost: true, costNote: true } } } } } },
       },
     }),
+    getSetting("portal"),
+    moneyFormatter(),
   ]);
 
   return (
@@ -140,6 +143,12 @@ export default async function MyApprovalsPage() {
                 </span>
               </div>
               {r.description ? <p className="mt-2 line-clamp-6 text-sm whitespace-pre-wrap text-slate-600">{r.description}</p> : null}
+              {portal.showCostsToApprovers && r.template?.cost ? (
+                <p className="mt-1 text-sm text-slate-700">
+                  Cost: {money(r.template.cost)}
+                  {r.template.costNote ? ` · ${r.template.costNote}` : ""}
+                </p>
+              ) : null}
               <ActionForm action={decide.bind(null, r.id, a.id)} submitLabel="Submit decision" className="mt-3 grid gap-3 sm:grid-cols-[12rem_1fr]">
                 <Field label="Decision" name="decision" id={`decision-${a.id}`}>
                   <Select

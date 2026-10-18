@@ -753,6 +753,26 @@ From the fifth review (docs/audit/14-fifth-review.md).
   and approvers always can. The portal is unchanged (public articles only).
 - The request list filters by service category (of the request's template).
 
+## Phase 28 — Self-service portal settings (built)
+From the sixth review (docs/audit/15-sixth-review.md). All new settings are on Admin >
+Portal settings and are off (or unchanged) by default.
+- Raising requests on behalf of others: the people to choose from are the requester's
+  department, site or everyone; the server checks the chosen person against the same scope.
+- Cancelling: requesters either cancel directly, or only ask the technician to cancel (a
+  requester message on the request; the status does not change).
+- Requesters can edit the subject and description of their own open requests: off,
+  incidents only, service requests only, or both. Edits go through the normal update path.
+- The default template can be hidden from the portal catalog.
+- Requesters can set reminders on their own requests; they are listed on the request and
+  under My reminders, and the reminder email links to the portal, not the console.
+- Requesters can add people to keep informed when they reply, chosen from their
+  department, site or everyone; those people are added to the request's notify list.
+- Service costs can be shown to approvers on their approvals page (requesters already had
+  this in the catalog).
+- Portal search can be limited to any of announcements, solutions, templates and the
+  requester's own requests.
+- People can edit their own phone, mobile and job title on My account.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

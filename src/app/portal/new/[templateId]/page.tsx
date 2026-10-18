@@ -9,7 +9,7 @@ import { SolutionSuggestions } from "@/components/solution-suggestions";
 import { Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { loadPortalProfile, visibleTemplates } from "@/lib/portal";
+import { loadPortalProfile, peopleInScope, visibleTemplates } from "@/lib/portal";
 import { parseApprovalConfig, parseQuestions } from "@/lib/requests/catalog";
 import { formFieldsFor, templateOverrides } from "@/lib/requests/custom-fields";
 import { formRulesForPage } from "@/lib/requests/form-rules-page";
@@ -30,14 +30,8 @@ export default async function PortalNewRequest({ params }: PageProps<"/portal/ne
     db.customField.findMany({ where: { isActive: true, showInPortal: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
   ]);
   const solutionsInPortal = solutionSettings.portalSearch;
-  const colleagues =
-    portal.allowOnBehalf && profile.departmentId
-      ? await db.user.findMany({
-          where: { departmentId: profile.departmentId, isActive: true, NOT: { id: user.id } },
-          orderBy: { name: "asc" },
-          select: { id: true, name: true },
-        })
-      : [];
+  const onBehalfScope = portal.allowOnBehalf ? peopleInScope(profile, portal.onBehalfScope) : null;
+  const colleagues = onBehalfScope ? await db.user.findMany({ where: onBehalfScope, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 500 }) : [];
   const defaults = parseDefaults(template.defaults);
   const config = parseFieldConfig(template.fieldConfig);
   const formRules = await formRulesForPage(template.kind, template.id, config, customDefs);

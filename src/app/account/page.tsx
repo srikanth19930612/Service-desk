@@ -1,3 +1,4 @@
+import { saveProfile } from "@/app/portal/actions";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -15,7 +16,7 @@ export default async function AccountPage() {
   const user = await requireUser();
   const now = new Date();
   const isTechnician = user.userType === "TECHNICIAN";
-  const [look, given, received, leave, types, org, navSetting] = await Promise.all([
+  const [look, given, received, leave, types, org, navSetting, portalSettings, me] = await Promise.all([
     db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true, uiFontSize: true, navTabs: true } }),
     db.approvalDelegation.findMany({ where: { delegatorId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegate: { select: { name: true, email: true } } } }),
     db.approvalDelegation.findMany({ where: { delegateId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegator: { select: { name: true } } } }),
@@ -23,6 +24,8 @@ export default async function AccountPage() {
     isTechnician ? db.unavailabilityType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
     getSetting("appearance"),
     getSetting("navigation"),
+    getSetting("portal"),
+    db.user.findUnique({ where: { id: user.id }, select: { phone: true, mobile: true, jobTitle: true } }),
   ]);
   const orgDefault = (label: string) => ({ value: "", label: `Organisation default (${label})` });
   return (
@@ -37,6 +40,22 @@ export default async function AccountPage() {
         <dt className="text-slate-500">Email</dt>
         <dd>{user.email}</dd>
       </dl>
+      {portalSettings.allowProfileEdit ? (
+        <>
+          <h2 className="mt-8 mb-4 text-lg font-semibold">My details</h2>
+          <ActionForm action={saveProfile} submitLabel="Save details" className="grid max-w-3xl gap-3 sm:grid-cols-3">
+            <Field label="Phone" name="phone" id="profile-phone">
+              <Input id="profile-phone" name="phone" defaultValue={me?.phone ?? ""} maxLength={50} />
+            </Field>
+            <Field label="Mobile" name="mobile" id="profile-mobile">
+              <Input id="profile-mobile" name="mobile" defaultValue={me?.mobile ?? ""} maxLength={50} />
+            </Field>
+            <Field label="Job title" name="jobTitle" id="profile-job">
+              <Input id="profile-job" name="jobTitle" defaultValue={me?.jobTitle ?? ""} maxLength={100} />
+            </Field>
+          </ActionForm>
+        </>
+      ) : null}
       <h2 className="mt-8 mb-4 text-lg font-semibold">Appearance</h2>
       {org.allowPersonal ? (
         <ActionForm action={saveAppearance} submitLabel="Save appearance" className="max-w-md space-y-3">

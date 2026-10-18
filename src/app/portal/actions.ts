@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { formToObject, type FormState } from "@/lib/form";
-import { loadPortalProfile, portalRequestWhere, visibleTemplates } from "@/lib/portal";
+import { formToObject, parseForm, type FormState } from "@/lib/form";
+import { loadPortalProfile, mayEditOwn, peopleInScope, portalRequestWhere, visibleTemplates } from "@/lib/portal";
+import { addReminder, ReminderError, ReminderSchema } from "@/lib/reminders";
 import { readAnswers, parseQuestions } from "@/lib/requests/catalog";
 import { readCustomInput } from "@/lib/requests/custom-fields";
 import { addComment, createRequest, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
@@ -25,14 +26,13 @@ export async function submitPortalRequest(templateId: string, _: FormState, form
   if (!template) return { error: "This service is not available to you." };
   const portal = await getSetting("portal");
 
-  // Raising for a colleague: only in the same department, and only when allowed.
+  // Raising for someone else: only when allowed, and only within the allowed scope.
   let requesterId = user.id;
   const onBehalf = String(formData.get("onBehalfOf") ?? "");
   if (onBehalf) {
-    const colleague = await db.user.findUnique({ where: { id: onBehalf }, select: { departmentId: true, isActive: true } });
-    if (!portal.allowOnBehalf || !profile.departmentId || colleague?.departmentId !== profile.departmentId || !colleague.isActive) {
-      return { fieldErrors: { onBehalfOf: ["You cannot raise requests for this person."] } };
-    }
+    const scope = portal.allowOnBehalf ? peopleInScope(profile, portal.onBehalfScope) : null;
+    const allowed = scope ? await db.user.count({ where: { AND: [scope, { id: onBehalf }] } }) : 0;
+    if (!allowed) return { fieldErrors: { onBehalfOf: ["You cannot raise requests for this person."] } };
     requesterId = onBehalf;
   }
 
@@ -91,14 +91,26 @@ export async function portalReply(id: string, _: FormState, formData: FormData):
   const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   const fileError = validateFiles(files);
   if (fileError) return { fieldErrors: { files: [fileError] } };
+  // People to keep informed: only within the allowed scope.
+  const asked = formData.getAll("recipients").map(String).filter(Boolean);
+  let added: string[] = [];
+  if (asked.length) {
+    const portal = await getSetting("portal");
+    const scope = portal.allowRecipients ? peopleInScope(await loadPortalProfile(user.id), portal.recipientScope) : null;
+    if (!scope) return { fieldErrors: { recipients: ["You cannot add people here."] } };
+    added = (await db.user.findMany({ where: { AND: [scope, { id: { in: asked } }] }, select: { email: true } })).map((u) => u.email);
+  }
   try {
     const stored = files.length ? await saveFiles(files) : [];
-    await addComment(id, { kind: "REQUESTER_MESSAGE", body: String(formData.get("body") ?? "") }, { id: user.id, name: user.name, type: "user" }, stored);
+    const actor: Actor = { id: user.id, name: user.name, type: "user" };
+    await addComment(id, { kind: "REQUESTER_MESSAGE", body: String(formData.get("body") ?? "") }, actor, stored);
+    const merged = [...new Set([...request.emailsToNotify, ...added])];
+    if (merged.length !== request.emailsToNotify.length) await updateRequest(id, { emailsToNotify: merged }, actor, { reason: "Requester added people to keep informed", freeMove: true });
   } catch (err) {
     return fail(err);
   }
   revalidatePath(`/portal/requests/${request.number}`);
-  return { ok: true, message: "Message sent." };
+  return { ok: true, message: added.length ? `Message sent. ${added.length} more ${added.length === 1 ? "person is" : "people are"} kept informed.` : "Message sent." };
 }
 
 export async function portalCloseOrCancel(id: string, action: "close" | "cancel", _: FormState, formData: FormData): Promise<FormState> {
@@ -113,6 +125,15 @@ export async function portalCloseOrCancel(id: string, action: "close" | "cancel"
     if (!portal.allowClose || request.status.systemKey !== "resolved") return { error: "This request cannot be closed now." };
   } else if (!portal.allowCancel || request.status.statusType === "COMPLETED") {
     return { error: "This request cannot be cancelled now." };
+  } else if (portal.cancelMode === "request") {
+    // Only ask: the technician decides and cancels.
+    try {
+      await addComment(id, { kind: "REQUESTER_MESSAGE", body: `Please cancel this request.${note ? `\n\nReason: ${note}` : ""}` }, actor);
+    } catch (err) {
+      return fail(err);
+    }
+    revalidatePath(`/portal/requests/${request.number}`);
+    return { ok: true, message: "We have asked the technician to cancel it." };
   }
   const target = await db.status.findUniqueOrThrow({ where: { systemKey: action === "close" ? "closed" : "canceled" } });
   try {
@@ -129,4 +150,51 @@ export async function portalCloseOrCancel(id: string, action: "close" | "cancel"
   }
   revalidatePath(`/portal/requests/${request.number}`);
   return { ok: true, message: action === "close" ? "Thanks for confirming. The request is closed." : "Your request has been cancelled." };
+}
+
+/** A requester edits the subject and description of their own open request, when allowed. */
+export async function portalEdit(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const request = await ownRequest(user.id, id);
+  if (!request) return { error: "Request not found." };
+  const portal = await getSetting("portal");
+  if (!mayEditOwn(portal.editOwn, request.kind) || request.status.statusType === "COMPLETED") return { error: "This request cannot be edited now." };
+  const subject = String(formData.get("subject") ?? "").trim();
+  if (!subject) return { fieldErrors: { subject: ["Enter a subject."] } };
+  try {
+    await updateRequest(id, { subject, description: String(formData.get("description") ?? "").trim() || null }, { id: user.id, name: user.name, type: "user" }, { reason: "Edited by the requester", audience: "portal" });
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/portal/requests/${request.number}`);
+  return { ok: true, message: "Saved." };
+}
+
+/** A reminder on the requester's own request (when the portal allows it). */
+export async function portalReminder(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const request = await ownRequest(user.id, id);
+  if (!request) return { error: "Request not found." };
+  if (!(await getSetting("portal")).requesterReminders) return { error: "Reminders are not available." };
+  const parsed = parseForm(ReminderSchema, formData);
+  if (!parsed.ok) return parsed.state;
+  try {
+    await addReminder(user.id, parsed.data, id);
+  } catch (err) {
+    if (err instanceof ReminderError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath(`/portal/requests/${request.number}`);
+  revalidatePath("/portal/reminders");
+  return { ok: true, message: "Reminder set." };
+}
+
+/** People can change their own contact details, when allowed. */
+export async function saveProfile(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await getSetting("portal")).allowProfileEdit) return { error: "Your details are kept by the service desk." };
+  const clip = (k: string, n: number) => String(formData.get(k) ?? "").trim().slice(0, n) || null;
+  await db.user.update({ where: { id: user.id }, data: { phone: clip("phone", 50), mobile: clip("mobile", 50), jobTitle: clip("jobTitle", 100) } });
+  revalidatePath("/account");
+  return { ok: true, message: "Details saved." };
 }

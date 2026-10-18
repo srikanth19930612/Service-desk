@@ -16,8 +16,9 @@ export type PortalProfile = Awaited<ReturnType<typeof loadPortalProfile>>;
 
 /** Active templates offered in the portal that this requester may use. */
 export async function visibleTemplates(profile: PortalProfile) {
+  const { hideDefaultTemplate } = await getSetting("portal");
   const templates = await db.requestTemplate.findMany({
-    where: { isActive: true, showToRequester: true },
+    where: { isActive: true, showToRequester: true, ...(hideDefaultTemplate ? { isDefault: false } : {}) },
     orderBy: [{ kind: "asc" }, { name: "asc" }],
     include: { serviceCategory: true },
   });
@@ -64,3 +65,18 @@ export function portalStatus(status: { name: string; systemKey: string | null; s
   if (status.stopTimer) return "Waiting";
   return status.name;
 }
+
+/** Active people in a requester's department, site or the whole organisation (not themself). */
+export function peopleInScope(profile: { id: string; departmentId: string | null; siteId: string | null }, scope: "department" | "site" | "all"): Prisma.UserWhereInput | null {
+  if (scope === "department" && !profile.departmentId) return null;
+  if (scope === "site" && !profile.siteId) return null;
+  return {
+    isActive: true,
+    NOT: { id: profile.id },
+    ...(scope === "department" ? { departmentId: profile.departmentId } : scope === "site" ? { siteId: profile.siteId } : {}),
+  };
+}
+
+/** Whether requesters may edit the subject and description of this kind of request. Pure. */
+export const mayEditOwn = (setting: "none" | "incident" | "service" | "both", kind: "INCIDENT" | "SERVICE_REQUEST") =>
+  setting === "both" || (setting === "incident" && kind === "INCIDENT") || (setting === "service" && kind === "SERVICE_REQUEST");

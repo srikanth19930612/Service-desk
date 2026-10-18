@@ -69,6 +69,28 @@ export const SETTINGS = {
      */
     showDepartmentRequests: z.boolean().default(false),
     welcomeText: z.string().max(500).default("How can we help you today?"),
+    /** Who a requester may raise requests for (when allowOnBehalf is on). */
+    onBehalfScope: z.enum(["department", "site", "all"]).default("department"),
+    /** "direct": the requester cancels; "request": the requester asks the technician to. */
+    cancelMode: z.enum(["direct", "request"]).default("direct"),
+    /** Requesters editing the subject and description of their own open requests. */
+    editOwn: z.enum(["none", "incident", "service", "both"]).default("none"),
+    /** Hide the default template from the portal catalog. */
+    hideDefaultTemplate: z.boolean().default(false),
+    /** Requesters can set reminders on their own requests. */
+    requesterReminders: z.boolean().default(false),
+    /** Requesters can add people to keep informed when they reply, chosen from this scope. */
+    allowRecipients: z.boolean().default(false),
+    recipientScope: z.enum(["department", "site", "all"]).default("department"),
+    /** Show the service cost to approvers on their approvals page. */
+    showCostsToApprovers: z.boolean().default(false),
+    /** What portal search looks in. */
+    searchModules: z.preprocess(
+      (v) => (v === undefined ? undefined : (Array.isArray(v) ? v : [v]).filter((x) => x !== "")),
+      z.array(z.enum(["announcements", "solutions", "templates", "requests"])).default(["announcements", "solutions", "templates", "requests"]),
+    ),
+    /** People can change their own phone, mobile and job title on My account. */
+    allowProfileEdit: z.boolean().default(false),
   }),
   solutions: z.object({
     /** New and changed articles need approval before they are published. */

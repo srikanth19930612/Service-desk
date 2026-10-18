@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ActionForm, FieldError } from "@/components/action-form";
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CustomFieldValues } from "@/components/custom-field-inputs";
 import { AnswerList } from "@/components/question-fields";
-import { Badge, Card, Field, Textarea } from "@/components/ui";
+import { Badge, Card, Field, Input, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { portalStatus, portalVisibleWhere, PUBLIC_COMMENTS } from "@/lib/portal";
+import { loadPortalProfile, mayEditOwn, peopleInScope, portalStatus, portalVisibleWhere, PUBLIC_COMMENTS } from "@/lib/portal";
+import { myReminders } from "@/lib/reminders";
+import { deleteReminderAction } from "@/app/(console)/reminders/actions";
 import { parseValues } from "@/lib/requests/custom-fields";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { portalCloseOrCancel, portalReply } from "../../actions";
+import { portalCloseOrCancel, portalEdit, portalReminder, portalReply } from "../../actions";
 
 export default async function PortalRequestPage({ params, searchParams }: PageProps<"/portal/requests/[number]">) {
   const user = await requireUser();
@@ -34,17 +36,24 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
     },
   });
   if (!request) notFound();
-  const [settings, portal, portalFields] = await Promise.all([
+  const [settings, portal, portalFields, profile] = await Promise.all([
     getSetting("requests"),
     getSetting("portal"),
     // Requesters only see the additional fields shown in the portal.
     db.customField.findMany({ where: { showInPortal: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
+    loadPortalProfile(user.id),
   ]);
   const ref = formatRef(request, settings);
   const completed = request.status.statusType === "COMPLETED";
   // A department colleague's request is read-only: replying, closing and cancelling stay with
   // the person it is for and whoever raised it (the server actions check the same).
   const mine = request.requesterId === user.id || request.createdById === user.id;
+  const canEditOwn = mine && !completed && mayEditOwn(portal.editOwn, request.kind);
+  const recipientScope = mine && portal.allowRecipients ? peopleInScope(profile, portal.recipientScope) : null;
+  const [recipients, reminders] = await Promise.all([
+    recipientScope ? db.user.findMany({ where: recipientScope, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 300 }) : [],
+    mine && portal.requesterReminders ? myReminders(user.id, { requestId: request.id, take: 20 }) : [],
+  ]);
 
   return (
     <div className="space-y-5">
@@ -70,6 +79,50 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         </p>
         {!mine ? <p className="mt-1 text-xs text-slate-500">You can read this request because it was raised in your department.</p> : null}
       </div>
+
+      {canEditOwn ? (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-indigo-700">Edit this request</summary>
+          <ActionForm action={portalEdit.bind(null, request.id)} submitLabel="Save" className="mt-2 max-w-2xl space-y-2">
+            <Field label="Subject" name="subject" id="edit-subject">
+              <Input id="edit-subject" name="subject" defaultValue={request.subject} maxLength={250} />
+              <FieldError name="subject" />
+            </Field>
+            <Field label="Description" name="description" id="edit-description">
+              <Textarea id="edit-description" name="description" rows={4} defaultValue={request.description ?? ""} />
+            </Field>
+          </ActionForm>
+        </details>
+      ) : null}
+      {mine && portal.requesterReminders ? (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-indigo-700">Remind me{reminders.length ? ` · ${reminders.length}` : ""}</summary>
+          <div className="mt-2 max-w-lg space-y-2">
+            <ActionForm action={portalReminder.bind(null, request.id)} submitLabel="Remind me" className="space-y-2">
+              <Field label="Remind me about" name="note" id="portal-reminder-note">
+                <Input id="portal-reminder-note" name="note" defaultValue="Check on this request" maxLength={500} />
+                <FieldError name="note" />
+              </Field>
+              <Field label="When" name="remindAt" id="portal-reminder-at">
+                <Input id="portal-reminder-at" name="remindAt" type="datetime-local" />
+                <FieldError name="remindAt" />
+              </Field>
+            </ActionForm>
+            {reminders.length ? (
+              <ul className="space-y-1">
+                {reminders.map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-2">
+                    <span>
+                      {r.note} <span className="text-xs text-slate-500">{formatDateTime(r.remindAt)}</span>
+                    </span>
+                    <ConfirmButton action={deleteReminderAction.bind(null, r.id)} label="Remove" variant="ghost" />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        </details>
+      ) : null}
 
       {mine && request.status.systemKey === "resolved" && portal.allowClose ? (
         <Card className="border-green-200 bg-green-50 p-4">
@@ -165,6 +218,20 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                 <input id="files" name="files" type="file" multiple className="mt-1 block text-sm" />
                 <FieldError name="files" />
               </Field>
+              {recipients.length ? (
+                <Field label="Also keep informed" name="recipients" id="portal-recipients" hint="They get the updates on this request by email. Hold Ctrl to pick several.">
+                  <select id="portal-recipients" name="recipients" multiple className="mt-1 block h-28 w-full rounded-md border border-slate-300 px-2 py-1 text-sm">
+                    {recipients
+                      .filter((p) => !request.emailsToNotify.includes(p.email))
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </select>
+                  <FieldError name="recipients" />
+                </Field>
+              ) : null}
             </ActionForm>
           </Card>
         ) : null}
@@ -172,8 +239,12 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
 
       {mine && !completed && portal.allowCancel ? (
         <details className="text-sm">
-          <summary className="cursor-pointer text-slate-600">Cancel this request</summary>
-          <ActionForm action={portalCloseOrCancel.bind(null, request.id, "cancel")} submitLabel="Cancel request" className="mt-2 max-w-lg space-y-2">
+          <summary className="cursor-pointer text-slate-600">{portal.cancelMode === "request" ? "Ask to cancel this request" : "Cancel this request"}</summary>
+          <ActionForm
+            action={portalCloseOrCancel.bind(null, request.id, "cancel")}
+            submitLabel={portal.cancelMode === "request" ? "Ask to cancel" : "Cancel request"}
+            className="mt-2 max-w-lg space-y-2"
+          >
             <Field label="Reason (optional)" name="note">
               <Textarea name="note" rows={2} />
             </Field>

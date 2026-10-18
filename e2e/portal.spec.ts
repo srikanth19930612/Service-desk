@@ -144,7 +144,7 @@ test("raising a request for a colleague when the setting allows it", async ({ pa
   await asAdmin(admin);
   const toggle = async (on: boolean) => {
     await admin.goto("/admin/portal-settings");
-    const box = admin.getByLabel("Requesters can raise requests for colleagues in their department");
+    const box = admin.getByLabel("Requesters can raise requests for other people");
     if (on) await box.check();
     else await box.uncheck();
     await admin.getByRole("button", { name: "Save" }).first().click();

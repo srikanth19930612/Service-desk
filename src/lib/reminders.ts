@@ -68,7 +68,7 @@ export async function sendDueReminders(now = new Date()) {
     orderBy: { remindAt: "asc" },
     take: 200,
     include: {
-      user: { select: { email: true, isActive: true } },
+      user: { select: { email: true, isActive: true, userType: true } },
       request: { select: { id: true, number: true, kind: true, subject: true, isDeleted: true } },
       problem: { select: { number: true, title: true, isDeleted: true } },
     },
@@ -83,7 +83,7 @@ export async function sendDueReminders(now = new Date()) {
       const req = r.request && !r.request.isDeleted ? r.request : null;
       const problem = !req && r.problem && !r.problem.isDeleted ? r.problem : null;
       const ref = req ? formatRef(req, settings) : problem ? `${itsm.problemPrefix}${problem.number}` : null;
-      const url = req ? `${appUrl()}/requests/${req.number}` : problem ? `${appUrl()}/problems/${problem.number}` : `${appUrl()}/reminders`;
+      const url = req ? `${appUrl()}${r.user.userType === "TECHNICIAN" ? "/requests" : "/portal/requests"}/${req.number}` : problem ? `${appUrl()}/problems/${problem.number}` : `${appUrl()}/reminders`;
       const about = req ? [`About ${ref}: ${req.subject}`] : problem ? [`About ${ref}: ${problem.title}`] : [];
       const lines = [r.note, ...about, `Set for ${formatDateTime(r.remindAt)}.`];
       await enqueueEmail(

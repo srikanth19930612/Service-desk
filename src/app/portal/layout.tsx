@@ -9,7 +9,7 @@ import { getSetting } from "@/lib/settings";
 
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
   const user = await requireUser();
-  const kb = await getSetting("solutions");
+  const [kb, portalSettings] = await Promise.all([getSetting("solutions"), getSetting("portal")]);
   const pendingApprovals = await db.approval.count({
     where: { approverId: { in: await approverIdsFor(db, user.id) }, status: "PENDING", stage: { isActive: true, request: { isDeleted: false } } },
   });
@@ -21,6 +21,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
     { href: "/portal/assets", label: "My assets" },
     ...(kb.portalSearch ? [{ href: "/portal/solutions", label: "Knowledge base" }] : []),
     { href: "/portal/announcements", label: "Announcements" },
+    ...(portalSettings.requesterReminders ? [{ href: "/portal/reminders", label: "Reminders" }] : []),
   ];
   return (
     <div className="flex min-h-screen flex-col">

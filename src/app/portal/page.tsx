@@ -38,7 +38,7 @@ export default async function PortalHome() {
 
   return (
     <div className="space-y-8">
-      <section className="rounded-xl bg-indigo-700 px-6 py-8 text-white">
+      <section className="rounded-xl bg-indigo-600 px-6 py-8 text-white">
         <h1 className="text-2xl font-semibold">Hello {user.name.split(" ")[0]}. {portal.welcomeText}</h1>
         <form action="/portal/search" className="mt-4 flex max-w-xl gap-2">
           <input

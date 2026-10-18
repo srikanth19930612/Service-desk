@@ -557,9 +557,22 @@ Still pending against the reference after Phase 14: see the Phase 15 section.
   do (estimate less the percent done), overdue tasks and time logged, on each project's
   Resources tab and across all planned, active and on-hold projects.
 
-Still pending against the reference after Phase 15: dark mode and themes; and the reference
-screens not yet read in detail (template form designer, life-cycle editor, SLA escalations,
-report builder, asset and CMDB screens, workflow designer).
+Still pending against the reference after Phase 15: see the Phase 16 section.
+
+## Phase 16 — Dark mode and accent colours (built)
+- Each person chooses, on My account, a theme (follow the device, light or dark) and an
+  accent colour (indigo, blue, teal, violet or rose). The choice is applied on every page,
+  console and portal; signed-out pages follow the device.
+- Done in the stylesheet, not per page: the colour scales the app uses (slate, the accent,
+  red, amber, green, sky) swap their light and dark ends in dark mode, white surfaces
+  become dark ones, and mid-tone text turns lighter to stay readable. A browser test checks
+  that page text keeps at least WCAG AA contrast in dark mode on the main pages.
+- Colours chosen by admins (statuses, priorities) appear only as dots and stripes, so they
+  read on either background.
+
+Still pending against the reference after Phase 16: the reference screens not yet read in
+detail (template form designer, life-cycle editor, SLA escalations, report builder, asset
+and CMDB screens, workflow designer) need a read-only pass to confirm the details match.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

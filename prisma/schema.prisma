@@ -129,6 +129,9 @@ enum UserType {
 }
 
 model User {
+  /// Appearance: "system" (follow the device), "light" or "dark"; and the accent colour.
+  uiTheme           String               @default("system")
+  uiAccent          String               @default("indigo")
   auditsCreated     AssetAudit[]         @relation("AuditCreator")
   auditsFound       AssetAuditItem[]     @relation("AuditFoundBy")
   purchaseDecisions PurchaseApproval[]   @relation("PurchaseDecider")

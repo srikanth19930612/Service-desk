@@ -21,10 +21,10 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
   const sp = await searchParams;
   const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "open") as View;
   const byView: Record<View, Prisma.PurchaseOrderWhereInput> = {
-    open: { status: { notIn: ["RECEIVED", "CANCELLED"] } },
+    open: { status: { notIn: ["RECEIVED", "CLOSED", "CANCELLED"] } },
     approval: { status: "PENDING_APPROVAL" },
     receiving: { status: { in: ["ORDERED", "PARTLY_RECEIVED"] } },
-    closed: { status: { in: ["RECEIVED", "CANCELLED"] } },
+    closed: { status: { in: ["RECEIVED", "CLOSED", "CANCELLED"] } },
     all: {},
   };
   const [rows, settings] = await Promise.all([

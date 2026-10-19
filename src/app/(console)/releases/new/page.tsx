@@ -11,6 +11,7 @@ import { ReleaseForm } from "../release-form";
 import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
+import { ModuleFormRules } from "@/components/module-form-rules";
 
 export default async function NewReleasePage({ searchParams }: PageProps<"/releases/new">) {
   const user = await requireUser();
@@ -58,7 +59,7 @@ export default async function NewReleasePage({ searchParams }: PageProps<"/relea
         </Card>
       ) : null}
       <ReleaseForm
-        additional={<RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={{}} />}
+        additional={<><RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={{}} /><ModuleFormRules module="RELEASE" templateId={template?.id ?? null} isCreate /></>}
         involved={{ options: await involvedOptions(user), assetIds: [], ciIds: [] }}
         key={template?.id ?? "blank"}
         templateId={template?.id}

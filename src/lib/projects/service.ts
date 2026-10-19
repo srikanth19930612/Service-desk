@@ -11,6 +11,7 @@ import { diffFields } from "@/lib/requests/history";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { planDates, projectTemplateDefaults, templateMilestones, templateTasks } from "./templates";
+import { completeMessage, missingToComplete, TaskFieldsSchema } from "@/lib/tasks/fields";
 
 type Tx = Prisma.TransactionClient;
 export type Actor = { id: string; name: string; type: "user" };
@@ -82,8 +83,11 @@ export const TaskSchema = z
     dueDate: optDate,
     percent: z.coerce.number().int().min(0).max(100).default(0),
     estimatedHours: z.coerce.number().int().min(0).max(100_000).nullish(),
+    // The task fields every kind of task shares (start / due / percent / estimate above stand in for the rest).
+    ...TaskFieldsSchema.pick({ priorityId: true, taskTypeId: true, groupId: true, actualStart: true, actualEnd: true, additionalCost: true, notifyBeforeMinutes: true }).shape,
   })
-  .refine((t) => !t.startDate || !t.dueDate || t.dueDate >= t.startDate, { path: ["dueDate"], error: "Due before it starts." });
+  .refine((t) => !t.startDate || !t.dueDate || t.dueDate >= t.startDate, { path: ["dueDate"], error: "Due before it starts." })
+  .refine((t) => !t.actualStart || !t.actualEnd || t.actualEnd >= t.actualStart, { path: ["actualEnd"], error: "The actual end is before the start." });
 export type TaskInput = z.input<typeof TaskSchema>;
 
 const TRACKED: Record<string, { label: string; ref?: string }> = {
@@ -267,14 +271,26 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
         { entityType: "Project", entityId: projectId, link: { label: "Open the project", url: `${appUrl()}/projects/${projectId}?tab=tasks` } },
       );
     };
+    // Task closure rules: a person finishing a task must have filled the mandatory fields.
+    const checkClosable = async (before: Record<string, unknown> | null) => {
+      if (status !== "COMPLETED" || before?.status === "COMPLETED") return;
+      const merged = { ...(before ?? {}), ...data };
+      const missing = missingToComplete(
+        { ...merged, scheduledStart: merged.startDate as Date | null, scheduledEnd: merged.dueDate as Date | null, estimatedMinutes: merged.estimatedHours ? Number(merged.estimatedHours) * 60 : null },
+        (await getSetting("closureRules", tx)).task.requiredFields,
+      );
+      if (missing.length) throw new ProjectError(completeMessage(missing), { percent: [completeMessage(missing)] });
+    };
     if (taskId) {
       const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
       if (!t) throw new ProjectError("That task no longer exists.");
+      await checkClosable(t);
       await tx.projectTask.update({ where: { id: taskId }, data: { ...data, status } });
       await audit(tx, projectId, actor, "project.task_updated", { detail: `${data.title} (${data.percent}%)` });
       await notifyOwner(t.ownerId);
       return t;
     }
+    await checkClosable(null);
     const n = await tx.projectTask.count({ where: { projectId } });
     const t = await tx.projectTask.create({ data: { ...data, status, projectId, sortOrder: n } });
     await audit(tx, projectId, actor, "project.task_added", { detail: data.title });

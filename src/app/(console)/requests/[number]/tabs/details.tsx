@@ -11,6 +11,8 @@ import { db } from "@/lib/db";
 import { searchSolutions, solutionRef, type SolutionViewer } from "@/lib/solutions/service";
 import { applySolution, resolveRequest } from "../actions";
 import type { RequestDetail } from "../detail-data";
+import { AcknowledgeBox } from "@/components/acknowledge-box";
+import { getSetting } from "@/lib/settings";
 
 function Item({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -42,6 +44,7 @@ export async function DetailsTab({
   resolutionTemplates?: FilledTemplate[];
 }) {
   const completed = request.status.statusType === "COMPLETED";
+  const askAcknowledgement = (await getSetting("closureRules")).request.confirmAcknowledgement;
   const [found, linked, customDefs] = await Promise.all([
     solutionQuery ? searchSolutions({ q: solutionQuery, status: "APPROVED", limit: 5, viewer: solutionViewer }) : null,
     db.requestSolution.findMany({
@@ -133,8 +136,10 @@ export async function DetailsTab({
                 <Textarea name="closureComments" rows={2} defaultValue={request.closureComments ?? ""} />
               </Field>
             ) : null}
+            {canClose ? <AcknowledgeBox show={askAcknowledgement} id="resolve-ack" /> : null}
             <FieldError name="statusId" />
             <FieldError name="categoryId" />
+            <FieldError name="closureComments" />
           </ActionForm>
         ) : (
           <p className="text-sm whitespace-pre-wrap">{request.resolution || "No resolution yet."}</p>

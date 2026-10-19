@@ -253,7 +253,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           <RequestPreview number={p.open} user={user} prefixes={settings} />
         </div>
       ) : (
-        <RequestTable rows={rows} filters={filters} columns={shown.map((c) => ({ key: c.key, label: c.label }))} options={{
+        <RequestTable askAcknowledgement={(await getSetting("closureRules")).request.confirmAcknowledgement} rows={rows} filters={filters} columns={shown.map((c) => ({ key: c.key, label: c.label }))} options={{
             status: options.status,
             group: options.group,
             technician: options.technician,

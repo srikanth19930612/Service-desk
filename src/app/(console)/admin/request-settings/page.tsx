@@ -68,11 +68,30 @@ export default async function RequestSettingsPage() {
               </Field>
             </div>
           </div>
+          <div className="mt-6 space-y-3 border-t border-sd-border pt-4">
+            <h3 className="text-sm font-semibold">Status changes and worklogs</h3>
+            <Field label="Ask for a reason when the status changes" name="statusChangeReason">
+              <Select
+                name="statusChangeReason"
+                defaultValue={requests.statusChangeReason}
+                options={[
+                  { value: "NONE", label: "Never" },
+                  { value: "ON_HOLD", label: "To an on-hold status (one that stops the timer)" },
+                  { value: "ANY", label: "To any status" },
+                ]}
+              />
+            </Field>
+            <Checkbox name="statusReasonRequired" label="The reason is mandatory" defaultChecked={requests.statusReasonRequired} />
+            <Checkbox name="blockWorklogOnClosed" label="Prevent adding worklogs to closed requests, problems, changes, releases and projects" defaultChecked={requests.blockWorklogOnClosed} />
+          </div>
         </ActionForm>
       </Card>
 
       <Card className="p-5">
-        <h2 className="mb-4 font-semibold">Closing requests</h2>
+        <h2 className="mb-1 font-semibold">Closing requests</h2>
+        <p className="mb-4 text-xs text-slate-500">
+          More rules (mandatory fields, checklists, acknowledgement, closing when tasks finish) are under <a href="/admin/closure-rules" className="text-indigo-700 hover:underline">Closure rules</a>.
+        </p>
         <ActionForm action={saveSettingsForm.bind(null, "closure")}>
           <Checkbox name="requireResolution" label="Require a resolution before resolving or closing" defaultChecked={closure.requireResolution} />
           <Checkbox name="requireClosureCode" label="Require a closure code when closing" defaultChecked={closure.requireClosureCode} />
@@ -93,6 +112,20 @@ export default async function RequestSettingsPage() {
         <h2 className="mb-4 font-semibold">Approvals</h2>
         <ActionForm action={saveSettingsForm.bind(null, "approvals")}>
           <Checkbox name="requireComments" label="Approvers must add a comment" defaultChecked={approvals.requireComments} />
+          <Checkbox name="notifyOtherApprovers" label="Tell the other approvers of a stage when one of them acts" defaultChecked={approvals.notifyOtherApprovers} />
+          <Checkbox name="autoApproveRequester" label="Approve automatically when the approver is the requester" defaultChecked={approvals.autoApproveRequester} />
+          <Checkbox name="autoApproveTechnician" label="Approve automatically when the approver is the assigned technician" defaultChecked={approvals.autoApproveTechnician} />
+          <Checkbox name="autoApproveEarlier" label="Approve automatically when the same approver approved an earlier stage" defaultChecked={approvals.autoApproveEarlier} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Remind pending approvers daily for (days, 0 = never)" name="reminderDays">
+              <Input name="reminderDays" type="number" min={0} max={9} defaultValue={approvals.reminderDays} className="w-28" />
+              <FieldError name="reminderDays" />
+            </Field>
+            <Field label="Reminder hour (0-23)" name="reminderHour">
+              <Input name="reminderHour" type="number" min={0} max={23} defaultValue={approvals.reminderHour} className="w-28" />
+              <FieldError name="reminderHour" />
+            </Field>
+          </div>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="While waiting for approval" name="pendingStatus">
               <Select name="pendingStatus" options={STATUS_OPTIONS} placeholder="— Leave unchanged —" defaultValue={approvals.pendingStatus ?? ""} />

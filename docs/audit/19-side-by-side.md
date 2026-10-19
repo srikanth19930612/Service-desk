@@ -4,7 +4,9 @@ Updated 2026-10-19 after Phase 33: the rows marked "Phase 33" below moved from �
 (request views and layouts, quick actions, announcement from a request, release and contract
 associations, portal navigation and footer, downtime types, manufacturers and software
 categories, additional fields on tasks and licences, notification rules for projects,
-solutions, CMDB and tasks); the scoreboard counts them.
+solutions, CMDB and tasks); the scoreboard counts them. The 🔧 rows (record fields migrated in
+Phase 31) were built in Phase 32 and now count as ✅. docs/audit/20-deep-review.md has the
+deeper second reading of 2026-10-19.
 
 Every module, screen, action and Setup option seen in the reference (audits 00–18, the admin
 search index read on 2026-10-18, and the forms opened with write access) against what this
@@ -21,14 +23,14 @@ Middle: ours. Right: status.
 | Area | ✅ | 🟡 | 🔧 | ❌ | ⛔ |
 | --- | --- | --- | --- | --- | --- |
 | Home and header | 14 | 2 | 0 | 1 | 2 |
-| Requests | 63 | 9 | 1 | 3 | 3 |
+| Requests | 64 | 9 | 0 | 3 | 3 |
 | Self-service portal | 23 | 1 | 0 | 0 | 2 |
-| Problems, changes, releases | 33 | 3 | 6 | 2 | 1 |
-| Projects, maintenance, purchases, contracts | 26 | 3 | 6 | 1 | 0 |
-| Solutions | 16 | 0 | 2 | 0 | 1 |
-| Assets and CMDB | 27 | 5 | 3 | 2 | 2 |
+| Problems, changes, releases | 41 | 3 | 0 | 0 | 1 |
+| Projects, maintenance, purchases, contracts | 34 | 2 | 0 | 0 | 0 |
+| Solutions | 18 | 0 | 0 | 0 | 1 |
+| Assets and CMDB | 30 | 5 | 0 | 2 | 2 |
 | Reports | 12 | 2 | 0 | 1 | 1 |
-| Setup (every node) | 115 | 24 | 0 | 12 | 34 |
+| Setup (every node) | 118 | 24 | 0 | 9 | 34 |
 
 ---
 
@@ -60,7 +62,7 @@ Middle: ours. Right: status.
 | --- | --- | --- |
 | Views: open, my open, unassigned, overdue, due today, on hold, pending approval, created today, awaiting update, following, shared with me, completed, all | Same views | ✅ |
 | Views: approved by me, rejected by me | Yes (Phase 33) | ✅ |
-| View: raised by my direct reportees | — | 🔧 (direct-reportee visibility, Phase 31) |
+| View: raised by my direct reportees | Yes (Phase 34) | ✅ |
 | Views: from maintenance, updated by me, my pending requests or tasks | Yes (Phase 33) | ✅ |
 | Type filter: incidents / service requests / both | Kind filter | ✅ |
 | Trash and archive | Trash view; archived requests (archive after N days) | ✅ |
@@ -140,13 +142,13 @@ Middle: ours. Right: status.
 | --- | --- | --- |
 | Problems: list, views, bulk pick up / assign / delete, templates | Yes | ✅ |
 | Problem fields: reported by, impact, urgency, priority, site, group, technician, status, category tree, due by, closed date, services affected, title, description, attachments, known error | Yes | ✅ |
-| Problem: assets involved | — | 🔧 Phase 31 |
+| Problem: assets involved | Yes (Phase 32) | ✅ |
 | Problem: CIs involved | Yes | ✅ |
 | Problem tabs: analysis, solution, incidents, changes, tasks, worklogs, notes, history, reminders, approvals | Analysis, solution, incidents, changes, tasks, time, notes, history | 🟡 no reminders / approvals on problems |
-| Problem life cycle / workflow | — | ❌ |
+| Problem life cycle / workflow | Problem life cycles with transition buttons; no visual workflow (Phase 34) | ✅ |
 | Changes: list, views, stages with statuses, status comments, stage tasks and approvals, CAB voting | Yes | ✅ |
 | Change fields: requester, type, retrospective, impact, urgency, priority, risk, site, group, owner, manager, stage, status, category tree, scheduled start/end, services affected, reason, title, description, attachments, plans, downtime, closure code | Yes | ✅ |
-| Change: assets involved; change approver role | — | 🔧 Phase 31 |
+| Change: assets involved; change approver role | Yes (Phase 32) | ✅ |
 | Change roles: implementer, reviewer, line manager, UAT owner | Yes | ✅ |
 | Change workflows (which stages apply; standard changes skip CAB) | Yes | ✅ |
 | Visual workflow designer | Stage checklists | ⛔ |
@@ -154,23 +156,23 @@ Middle: ours. Right: status.
 | Change associations: requests, problems, releases, projects, CIs | Yes | ✅ |
 | Change templates with plans, tasks, workflow; pre-approved templates | Yes | ✅ |
 | Releases: stages, statuses, roles (engineer, manager, reviewer, UAT owner, dev head, QA manager), plans, closure codes, templates, linked changes | Yes | ✅ |
-| Release fields: type, impact, urgency, category tree, reason for change, assets, CIs | — | 🔧 Phase 31 |
-| Problem / change / release form rules | Request form rules only | ❌ |
+| Release fields: type, impact, urgency, category tree, reason for change, assets, CIs | Yes (Phase 32) | ✅ |
+| Problem / change / release form rules | Yes, per module and template (Phase 34) | ✅ |
 
 ## 5. Projects, maintenance, purchases, contracts
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
 | Projects: milestones, tasks, members and roles, Gantt, timesheets, templates, ID prefix, resources | Yes | ✅ |
 | Project fields: code, priority, requester, department, site, estimated hours/cost, actual start/end | Yes | ✅ |
-| Project fields: % completed, projected end, actual hours and cost | — | 🔧 Phase 31 |
+| Project fields: % completed, projected end, actual hours and cost | Yes (Phase 32) | ✅ |
 | Project types; project statuses; project roles (admin lists) | Types editable; statuses and roles fixed | 🟡 |
 | Maintenance: scheduled requests and changes (daily / weekly / monthly / once), calendar, "generate now" | Yes | ✅ |
-| Maintenance for tasks | — | ❌ |
+| Maintenance for tasks | Scheduled standalone tasks (built before Phase 34, found in the deep review) | ✅ |
 | Purchase orders: vendors, lines, cost centres, GL codes, approval levels, receiving into assets, invoices, payments, totals with tax and shipping | Yes | ✅ |
-| PO fields: owner, currency per order, cost centre and GL code per line | — | 🔧 Phase 31 |
-| PO closure rules | — | 🟡 statuses only |
+| PO fields: owner, currency per order, cost centre and GL code per line | Yes (Phase 32) | ✅ |
+| PO closure rules | Closed status with required fields (Phase 34) | ✅ |
 | Contracts: types, vendor, owner, term (definite / indefinite), parent, sites, support details, assets, renewal with history, expiry reminders to users | Yes | ✅ |
-| Contract: emails to notify, create request before expiry, auto-renewal, licences | — | 🔧 Phase 31 |
+| Contract: emails to notify, create request before expiry, auto-renewal, licences | Yes (Phase 32) | ✅ |
 | Contract, purchase order, project templates | Yes | ✅ |
 | Currency and exchange rates | One organisation currency | 🟡 |
 
@@ -181,7 +183,7 @@ Middle: ours. Right: status.
 | Approval flow (unapproved → pending → approved / rejected); revisions of published articles | Yes | ✅ |
 | Views: all, approved, pending, unapproved, due for review, expiring, rejected, expired, trashed | Yes | ✅ |
 | Share with technician groups; publish to portal | Yes | ✅ |
-| Restrict to requester user groups; internal comments | — | 🔧 Phase 31 |
+| Restrict to requester user groups; internal comments | Yes (Phase 32) | ✅ |
 | Helpful votes, view counts, create from a request's resolution, portal search, feedback | Yes | ✅ |
 | Solution templates | Yes | ✅ |
 | Rich-text content | Plain text | ⛔ (editor) |
@@ -198,7 +200,7 @@ Middle: ours. Right: status.
 | Software: titles, installations, licences, allocations, compliance | Yes | ✅ |
 | Licence keys (several per licence), licence types, software types and categories, manufacturers | One key; types as a field | 🟡 |
 | Consumables: quantity, cost, vendor, site, movements, reorder level | Yes | ✅ |
-| Consumables: batches, barcode, location | — | 🔧 Phase 31 |
+| Consumables: batches, barcode, location | Yes (Phase 32) | ✅ |
 | CMDB: CI types, relationship types, relationship map, impact analysis, CIs tied to assets, links from problems and changes | Yes | ✅ |
 | CI states as a lookup; sync rules | Fixed statuses; no sync | 🟡 / ⛔ |
 | Asset auto-assign | — | ❌ |
@@ -236,7 +238,7 @@ Middle: ours. Right: status.
 | --- | --- | --- |
 | Roles (permission matrix, scopes) | Roles | ✅ |
 | Users: all / requesters / technicians; import; additional fields | Technicians, Requesters, import, user fields | ✅ |
-| Requester / technician fields: first and last name, description, VIP, reportee visibility, SMS address | — | 🔧 Phase 31 |
+| Requester / technician fields: first and last name, description, VIP, reportee visibility, SMS address | Yes (Phase 32) | ✅ |
 | User groups (static and criteria-based) | User groups | ✅ |
 | Technician groups: active / inactive, members, email, auto-assign | Technician groups | ✅ |
 | Fine-grained access (asset, CMDB) | — | ⛔ |
@@ -282,7 +284,7 @@ Middle: ours. Right: status.
 | Task templates; task layout | Task templates | 🟡 no layout editor |
 | Reply, resolution, announcement templates | Yes | ✅ |
 | Form rules: incident, service request | Yes | ✅ |
-| Form rules: problem, change, release | — | ❌ |
+| Form rules: problem, change, release | Yes (Phase 34) | ✅ |
 | Custom scripts | — | ⛔ |
 | Details page layouts (technician / requester) | — | ❌ (deferred) |
 
@@ -292,7 +294,7 @@ Middle: ours. Right: status.
 | Business rules (criteria, execute during hours, cascade, order) | Yes | ✅ |
 | SLAs for incidents and service requests: criteria, response / resolution, hours, holidays, weekends, escalations | Yes | ✅ |
 | Life cycles: request | Yes | ✅ |
-| Life cycles: problem, asset | — | ❌ |
+| Life cycles: problem, asset | Yes (Phase 34) | ✅ |
 | Triggers (create / edit / delete, hours, conditions, custom actions) | Yes | ✅ |
 | Schedules (custom functions on a calendar) | — | ⛔ |
 | Custom actions: notification, approval, field update, timer, task, checklist, webhook | Yes | ✅ |
@@ -300,7 +302,7 @@ Middle: ours. Right: status.
 | Notification rules: request, problem, change, release, purchase, contract, asset | Yes (editable per event) | ✅ |
 | Notification rules: project, solution, CMDB, task, other | Project, solution, CMDB and task modules (Phase 33) | ✅ |
 | Closure rules: request, problem, change, release | Yes | ✅ |
-| Closure rules: purchase order, task | — | ❌ |
+| Closure rules: purchase order, task | Yes, plus wider request, problem, change and release rules (Phase 34) | ✅ |
 | Delegation | Yes | ✅ |
 | Technician auto-assign (round robin / load, availability, exclusions) | Yes | ✅ |
 | Asset auto-assign | — | ❌ |

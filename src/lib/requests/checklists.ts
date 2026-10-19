@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { recordHistory } from "./history";
 import { RequestError, type Actor } from "./service";
 import { saveTask } from "./service-extras";
+import { autoCompleteRequest } from "./auto-complete";
 
 export type ChecklistItem = { text: string; done: boolean; doneBy?: string | null; doneAt?: string | null };
 
@@ -44,6 +45,8 @@ export async function setChecklistItem(requestId: string, checklistId: string, i
     await tx.requestChecklist.update({ where: { id: c.id }, data: { items } });
     await recordHistory(tx, requestId, actor, done ? "checklist.done" : "checklist.undone", { name: c.name, item: items[index].text });
   });
+  // Closure rule: a completed checklist may complete the request.
+  if (done) await autoCompleteRequest(requestId);
 }
 
 export async function removeChecklist(requestId: string, checklistId: string, actor: Actor) {
@@ -67,6 +70,10 @@ export async function addTaskFromTemplate(requestId: string, templateId: string,
       description: t.description,
       groupId: t.groupId,
       taskTypeId: t.taskTypeId,
+      priorityId: t.priorityId,
+      estimatedMinutes: t.estimatedMinutes,
+      additionalCost: t.additionalCost,
+      notifyBeforeMinutes: t.notifyBeforeMinutes,
       ownerId: null,
       dueAt: t.dueInHours ? new Date(Date.now() + t.dueInHours * 3_600_000) : null,
     },

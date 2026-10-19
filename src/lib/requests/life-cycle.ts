@@ -44,7 +44,7 @@ export function allowedTargets(transitions: Transition[], from: string, who: Mov
 export type MoveCheck = { ok: true } | { ok: false; message: string; errors: Record<string, string[]> };
 
 /** Checks one move against the cycle, using the request as it will be after the edit. */
-export function checkMove(transitions: Transition[], from: string, to: string, who: Mover, next: Record<string, unknown>): MoveCheck {
+export function checkMove(transitions: Transition[], from: string, to: string, who: Mover, next: Record<string, unknown>, fieldLabels: Record<string, string> = LIFE_CYCLE_FIELDS): MoveCheck {
   if (from === to || !transitions.length || !inCycle(transitions, from)) return { ok: true };
   const t = transitions.find((x) => x.fromStatusId === from && x.toStatusId === to);
   if (!t) return { ok: false, message: "The life cycle does not allow this status change.", errors: { statusId: ["Not an allowed next status."] } };
@@ -54,9 +54,9 @@ export function checkMove(transitions: Transition[], from: string, to: string, w
   }
   const errors: Record<string, string[]> = {};
   for (const f of t.requiredFields) {
-    if (!isLifeCycleField(f)) continue;
+    if (!(f in fieldLabels)) continue;
     const v = next[f];
-    if (v === null || v === undefined || (typeof v === "string" && !v.trim())) errors[f] = [`Fill in ${LIFE_CYCLE_FIELDS[f].toLowerCase()} to make this change.`];
+    if (v === null || v === undefined || (typeof v === "string" && !v.trim())) errors[f] = [`Fill in ${fieldLabels[f].toLowerCase()} to make this change.`];
   }
   if (Object.keys(errors).length) return { ok: false, message: "Fill in the fields this status change needs.", errors };
   return { ok: true };

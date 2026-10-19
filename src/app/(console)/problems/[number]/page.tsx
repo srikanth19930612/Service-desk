@@ -19,8 +19,9 @@ import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { linkRequestToProblem, pickUpProblem, restoreProblemAction, saveSection, trashProblemAction, unlinkRequestFromProblem } from "../actions";
+import { linkRequestToProblem, pickUpProblem, problemTransitionAction, restoreProblemAction, revokeLifeCycleAction, saveSection, trashProblemAction, unlinkRequestFromProblem } from "../actions";
 import { RecordFieldValues } from "@/components/record-field-inputs";
+import { problemMoveButtons } from "@/lib/problems/life-cycle";
 
 const TABS = [
   ["details", "Details"],
@@ -62,6 +63,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
     subCategory: { select: { name: true } },
     item: { select: { name: true } },
     closureCode: { select: { name: true } },
+    lifeCycle: { select: { name: true } },
   } as const;
   let problem = await db.problem.findFirst({ where: { AND: [scope, { number }] }, include });
   // Trashed problems are visible to people who may restore them.
@@ -83,6 +85,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
   const ref = `${settings.problemPrefix}${problem.number}`;
   const owner = { kind: "problem" as const, id: problem.id };
   const status = PROBLEM_STATUS_LABEL[problem.status];
+  const moves = await db.$transaction((tx) => problemMoveButtons(tx, problem, user.id));
 
   // The properties column, beside every tab, as the reference shows it.
   const properties = (
@@ -162,6 +165,26 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
       current={tab}
       aside={properties}
     >
+      {moves !== null ? (
+        <div className="flex flex-wrap items-center gap-4 rounded-lg border border-sd-border bg-indigo-50/60 px-4 py-3" aria-label="Life cycle">
+          <div>
+            <div className="text-xs text-sd-muted">Status</div>
+            <Badge color={status.color}>{status.label}</Badge>
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-xs text-sd-muted">Transitions {problem.lifeCycle ? `(${problem.lifeCycle.name})` : ""}</div>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {moves.length === 0 ? <span className="text-[13px] text-slate-500">No move is open to you from this status.</span> : null}
+              {canEdit
+                ? moves.map((m) => (
+                    <ConfirmButton key={m.toStatusId} action={problemTransitionAction.bind(null, problem.id, m.toStatusId)} label={m.label ?? PROBLEM_STATUS_LABEL[m.toStatusId as keyof typeof PROBLEM_STATUS_LABEL].label} />
+                  ))
+                : null}
+            </div>
+          </div>
+          {canEdit ? <ConfirmButton action={revokeLifeCycleAction.bind(null, problem.id)} label="Revoke life cycle" variant="ghost" confirm="Let this problem change status freely from now on?" /> : null}
+        </div>
+      ) : null}
       <RecordFieldValues module="PROBLEM" values={problem.customFields} />
 
       {tab === "analysis" ? (

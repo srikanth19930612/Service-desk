@@ -22,6 +22,7 @@ export const VIEWS = {
   updated_by_me: "Updated by me",
   my_pending: "My pending requests or tasks",
   from_maintenance: "From maintenance",
+  reportees: "Raised by my direct reportees",
   completed: "Completed",
   all: "All requests",
   archived: "Archived requests",
@@ -136,6 +137,7 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     updated_by_me: { id: { in: extra.updatedIds ?? [] } },
     // Open requests the person raised, or with an open task of theirs.
     my_pending: { OR: [{ ...inProgress, requesterId: user.id }, { tasks: { some: { ownerId: user.id, status: { notIn: ["COMPLETED", "CANCELED"] } } } }] },
+    reportees: { requester: { reportingToId: user.id } },
     from_maintenance: { id: { in: extra.maintenanceIds ?? [] } },
     completed: { status: { statusType: "COMPLETED" } },
     all: {},

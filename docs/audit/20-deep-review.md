@@ -1,0 +1,132 @@
+# Deep review: every Setup page and module, read again (2026-10-19)
+
+The reference (ManageEngine ServiceDesk Plus Cloud, the demo instance "SV network") was read
+page by page with write access granted for this demo. Setup pages were opened from the full
+menu, the "New" forms opened where a page has one, and each module's list, record page,
+"Actions" menu, tabs and side panel were read. Nothing was saved in the reference.
+
+Our own application was checked the same day by a crawler that signed in as an
+administrator and as a requester and followed links, opening at most two pages of each kind:
+about 450 console pages and 15 portal pages, with no HTTP errors, no browser console errors and
+no error pages. It stopped at its page cap with links still queued, and it only opened pages:
+no form was submitted, so it says nothing about actions (the browser test suite covers those).
+
+Status: ✅ we match · 🟡 we have it with fewer options · ❌ missing · ⛔ needs a decision
+(scripting, AI, discovery agents, telephony, third-party services). "P34", "P35" and "P36" name
+the phase that builds the row.
+
+## 1. What the reference has that we still lack
+
+### Closure rules (Automation > Closure Rules)
+| Reference | Ours | Status |
+| --- | --- | --- |
+| Request: mandatory fields for closing, from every standard field (mode, level, group, technician, category, sub category, item, priority, description, resolution, worklog, urgency, impact, request type, attachments) and every additional field | Resolution, closure code, category | ✅ (Phase 34) |
+| Request: associated tasks closed, child requests closed, checklists 100 % | Tasks closed, checklists 100 % (Phase 34); we have no parent/child requests | 🟡 |
+| Request: prompt the technician to confirm the requester acknowledged the fix, with "mandate closure code" and "mandate closure comments" | — | ✅ (Phase 34) |
+| Request: closing process manual or automated; move the request to Closed or Resolved when every task / every checklist is done | Auto-close resolved after N days | ✅ (Phase 34) |
+| Problem: mandatory fields for closing (resolution, category tree, services affected, impact, urgency, priority, assets, CIs, root cause, workaround, symptoms, impact details, technician, group, description, reported by, worklog); tasks closed; at least one change, changes closed; at least one request; every approval level approved; closure confirmation with mandatory code / comments | Root cause and resolution, closure code | ✅ (Phase 34) |
+| Change and release: mandatory fields and rules PER STAGE (submission: category tree, type, urgency, priority, impact, risk, services, assets, reason; planning: rollout, backout, impact details, checklist; implementation: worklog; UAT: actual start / end, description, test plans; testing: test cases), stage tasks completed, stage approvals approved | Closure code; tasks per stage | ✅ (Phase 34) |
+| Purchase order: required by, cost centre, GL code mandatory before closing | — | ✅ (Phase 34) |
+| Task: mandatory fields for closing (estimated effort, group, priority, owner, scheduled start / end, actual start / end, task type, description, comments, worklog, additional cost); which status counts as completed | — | ✅ (Phase 34) |
+
+### Tasks (Templates & Forms > Task Template & Layout)
+| Reference | Ours | Status |
+| --- | --- | --- |
+| One task layout for every module: title, rich description, scheduled start / end, actual start / end, group, owner, priority, additional cost, notify before scheduled start (never … 1 week), estimated effort (days / hours / minutes), status, task type, % completed | Request tasks: title, description, owner, group, type, due date. Problem / change / release tasks: title, description, owner, due date. Project tasks: dates, %, estimated hours | ✅ (Phase 34) |
+| Task templates name the modules they apply to and carry every task field | Name, title, description, type, group, due in hours | ✅ (Phase 34) |
+
+### Life cycles (Automation > Life Cycles)
+| Reference | Ours | Status |
+| --- | --- | --- |
+| Request life cycles | Yes | ✅ |
+| Problem life cycles: allowed status moves shown as buttons on the problem ("Analyse root cause"), "Revoke life cycle" in Actions | — | ✅ (Phase 34) |
+| Asset life cycles: name, description, applies to product types, moves between asset states, published or draft | — | ✅ (Phase 34) |
+
+### Form rules (Templates & Forms > Form Rules)
+| Reference | Ours | Status |
+| --- | --- | --- |
+| Modules: incident, service request, problem, change, release; rule applies to technicians or requesters, to selected or all templates, on the new and / or edit form, on load / field change / submit; criteria; actions hide, show, enable, disable, mandate, non-mandate, clear options, add options, set value | Incident and service request | ✅ (Phase 34) |
+
+### Request settings, approvals, archive (General Settings)
+| Reference | Ours | Status |
+| --- | --- | --- |
+| Prompt for a reason when the status changes (to on hold / to any status; mandatory) | — | ✅ (Phase 34) |
+| Worklog: no worklogs on closed requests, problems, changes and releases | — | ✅ (Phase 34) |
+| Technicians may reopen a request when a reply comes by email; reopen rules per completed status | Reopen within N days, one status | 🟡 P35 |
+| Change settings: block operations on a closed change | — | ✅ (Phase 34) |
+| Approvals: notify the other pending approvers when one acts; auto-approve when the approver is the requester or the technician; auto-approve when the same approver approved an earlier level; restart approval of a service request after it is updated | All but the restart after an update (Phase 34) | 🟡 |
+| Approval reminders every day for N operational days at a set time | — | ✅ (Phase 34) |
+| Data archive by status set and created / closed date, with exclusions | Archive N days after closing | 🟡 P35 |
+| Quick incident for technicians, technicians in the requester list, SLA choice for service requests, Zia options, Zoho Directory sync | — | ⛔ / later |
+
+### Notification rules (Automation > Notification Rules)
+| Reference | Ours | Status |
+| --- | --- | --- |
+| About fifty request events (Phase 34 added eleven; still missing: chosen technicians on close / cancel / reopen, unpicked requests to the group, mentions, need-more-info, SLA changed): requester told on update, assignment, cancellation rejected, cancelled request reopened, rejected email request, public note, approval decided, SLA changed; people copied on the email on create / resolve / close; chosen technicians on create, close, cancel, cancel flag and reopen; group members on unpicked and updated requests; technician on follower added or removed; approvals (automated approval matched, chosen users when an approver acts, need-more-info both ways); mention in a note; followers on update, reply, requester reply, note, removed | Nineteen request events | ✅ (Phase 34) |
+| Junk notification filter: requests matching criteria send no notifications | — | ✅ (Phase 34) |
+| Projects: assigned, re-assigned, comments added / edited / deleted / replied, change owner told when a project it started closes; milestones assigned and re-assigned; and the same depth for releases, solutions, assets, CMDB, purchases, contracts and tasks | One to three events per module | 🟡 P35 |
+| Problem: incident attached / detached, group members on a new problem, new response; closure mail to the incidents' technicians and requesters | Assigned | 🟡 P35 |
+| Change: removed from a role, problem / incident / project attached or detached, CI downtime scheduled or cancelled | Status, role given | 🟡 P35 |
+
+### Other settings read in the second pass
+| Reference | Ours | Status |
+| --- | --- | --- |
+| Business rules also run when a request is deleted, and can abort processing | Created / edited; stop after a match | 🟡 P35 |
+| Unavailability types are "leave" or "non-leave" (meeting, away) | Name and colour | 🟡 P35 |
+| Solution settings: ID prefix and start, approvers may approve their own, only approved solutions in suggestions, hide suggestions on the request form, requesters may not comment, hide Solutions from requesters, versioning on / off | Approval, review months, portal search | 🟡 P35 |
+| Announcements: banner, priority, module they belong to, access level, comments, views, followers | Title, body, type, dates, show to requesters | 🟡 P35 |
+| Home tabs: dashboard, scheduler, technician availability chart, tasks, reminders, announcements | Dashboard, scheduler, team, tasks, reminders, announcements | 🟡 P36 (availability chart) |
+
+### Lists we keep fixed, the reference lets admins edit
+| Reference | Ours | Status |
+| --- | --- | --- |
+| Project statuses, project roles | Fixed | 🟡 P35 |
+| Change roles, release roles | Fixed | 🟡 P35 |
+| CI states | Fixed | 🟡 P35 |
+| Software licence types: track by computer / user / CAL, installations allowed (single, volume, unlimited, OEM), perpetual, free; ten defaults | Four fixed kinds | 🟡 P35 |
+| Service types (others, training / consultancy, labour, infrastructure, annual maintenance) and services (part number, type, GL code) bought on purchase orders | — | ❌ P35 |
+
+### Record actions
+| Reference | Ours | Status |
+| --- | --- | --- |
+| Copy a problem, a change, a project (also "copy as project template"), an asset; duplicate a purchase order | Duplicate request | 🟡 P35 |
+| Linked changes; parent release and sub releases; problems caused by / that initiated a release; projects caused by a change | Change–release, request–release links | 🟡 P35 |
+| Problem: notify the incidents' technicians or requesters; send notification; reminders, approvals, conversations and announcements tabs | Analysis, solution, incidents, changes, tasks, time, notes, history | 🟡 P35 |
+| Change: enter impact / rollout / backout / checklist / review details from Actions; refresh schedule conflicts; reminders and announcements | Planning fields and conflicts | 🟡 P35 |
+| Asset: mark as loanable, email the user, raise an incident or service request from the asset, age shown | Loans, assignment | 🟡 P35 |
+| Request maintenance uses the whole request form (request type, mode, level, impact, urgency, category tree, asset, emails to notify, attachments, resolution, `$` variables in the subject) | Subject, requester, template, group, technician, priority | 🟡 P35 |
+| Purchase defaults: sales tax rate, signing authority, tax on shipping, shipping and billing address, cost centre, approvers, terms, remarks, "PO owner as approver", approver limit | Partly on the order form | 🟡 P35 |
+| Contract expiry request template | Fixed template | 🟡 P35 |
+| CMDB business views (a diagram built from a base CI) | Relationship map per CI | 🟡 P35 |
+
+### Look and layout (the console and the portal)
+The reference's screens were read for the rework in P36: the list toolbar and view header,
+two-line rows with progress rings on problems, changes and projects, the change and release
+stage navigator on the left of the record, the record "Actions" menus grouped under headings
+(Approve, Notify, Resolution, Conflict, Raise request), the status band with life-cycle
+buttons on problems, the assets and CMDB tree panel on the left, the asset age and scan
+cards, the activities list with calendar-style due chips, the "delay by 9 hrs 13 mins"
+figure, unread requests in bold, the presence dot beside technicians and the VIP shield.
+These are layout work for P36 and are not repeated row by row here.
+
+## 2. Re-read today and matching
+Sites, operational hours (with special hours), organization roles, roles (the reference's
+fixed SD roles map to our permission sets), users and the technician form (SMS address, cost
+per hour, VIP, login, site and group association), user groups, technician groups, mail
+server settings, mail addresses, mail box, mail filter, email command, the helpdesk lists
+(category with default technician, status with stop-timer and colour, level, mode, impact,
+urgency, priority, matrix, request type, task type, worklog type, closure code, downtime
+type), change types, CAB, risk, reasons, change and release stages and statuses, product
+types, products, vendors, software types and categories, manufacturers, asset states, asset
+acknowledgement, CI types, relationship types, cost centres, GL codes, contract types,
+additional fields per module, purchase invoices and payments, project milestones, Gantt and
+resources, activities with standalone tasks, maintenance for tasks.
+
+Instance settings stay 🟡: the reference adds more currencies with exchange rates and the
+first day of the week.
+
+## 3. Left out (needs your decision)
+Workflows (visual designer), custom scripts and functions, schedules of custom functions,
+details page layout designer, subform types, sandbox, probes and network / domain scans,
+SCCM, asset auto-assign (needs scan data), remote control, telephony and chat, SMS, Zia,
+Analytics Plus, marketplace and custom modules.

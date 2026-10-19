@@ -9,6 +9,7 @@ import type { SettingValue } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { link, linkContractAction, linkReleaseAction, mergeInto, quickUpdate, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
 import type { RequestAssociations, RequestDetail } from "./detail-data";
+import { AcknowledgeBox } from "@/components/acknowledge-box";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -50,7 +51,10 @@ export function SidePanel({
   summary,
   prefixes,
   associations,
+  askAcknowledgement = false,
 }: {
+  /** Closure rule: ask whether the requester accepted the fix when completing. */
+  askAcknowledgement?: boolean;
   /** Record prefixes for releases and contracts, as set in Setup. */
   prefixes: { release: string; contract: string };
   associations: RequestAssociations;
@@ -121,6 +125,16 @@ export function SidePanel({
                 </select>
               </Prop>
               <FieldError name="resolution" />
+              <AcknowledgeBox show={askAcknowledgement} id="panel-ack" />
+              {settings.statusChangeReason !== "NONE" ? (
+                <div className="py-2">
+                  <label htmlFor="panel-reason" className="block text-[12px] text-sd-muted">
+                    Reason for a status change{settings.statusReasonRequired ? " *" : ""}
+                  </label>
+                  <input id="panel-reason" name="reason" maxLength={500} className="mt-1 h-[28px] w-full rounded border border-sd-input px-2 text-[13px]" />
+                  <FieldError name="reason" />
+                </div>
+              ) : null}
             </ActionForm>
           ) : (
             <>

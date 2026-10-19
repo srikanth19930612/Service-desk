@@ -11,7 +11,11 @@ export default async function ProblemTemplateEdit({ params }: PageProps<"/admin/
   await requireAdmin("admin.templates");
   const { id } = await params;
   const isNew = id === "new";
-  const [row, options] = await Promise.all([isNew ? null : db.problemTemplate.findUnique({ where: { id } }), loadProblemOptions()]);
+  const [row, options, cycles] = await Promise.all([
+    isNew ? null : db.problemTemplate.findUnique({ where: { id } }),
+    loadProblemOptions(),
+    db.problemLifeCycle.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
   if (!isNew && !row) notFound();
   const d = templateDefaults(row?.defaults);
   const pick = (key: TemplateField, label: string, opts: { value: string; label: string }[]) => (
@@ -62,6 +66,9 @@ export default async function ProblemTemplateEdit({ params }: PageProps<"/admin/
         <div className="flex items-end gap-6">
           <Field label="Order" name="sortOrder">
             <Input name="sortOrder" type="number" min={0} defaultValue={row?.sortOrder ?? 0} className="w-28" />
+          </Field>
+          <Field label="Life cycle" name="lifeCycleId" hint="Problems made from this template may only make the status moves it allows.">
+            <Select name="lifeCycleId" options={cycles.map((c) => ({ value: c.id, label: c.name }))} placeholder="— None (any status change) —" defaultValue={row?.lifeCycleId ?? ""} />
           </Field>
           <Checkbox name="isActive" label="Active" defaultChecked={row?.isActive ?? true} />
         </div>

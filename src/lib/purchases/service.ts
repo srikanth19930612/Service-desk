@@ -50,6 +50,7 @@ export const PURCHASE_STATUS_LABEL = {
   ORDERED: { label: "Ordered", color: "#2563eb" },
   PARTLY_RECEIVED: { label: "Partly received", color: "#7c3aed" },
   RECEIVED: { label: "Received", color: "#475569" },
+  CLOSED: { label: "Closed", color: "#334155" },
   CANCELLED: { label: "Cancelled", color: "#94a3b8" },
 } as const;
 
@@ -82,6 +83,8 @@ export const PurchaseSchema = z.object({
   glCodeId: z.string().min(1).nullish(),
   siteId: z.string().min(1).nullish(),
   expectedAt: z.coerce.date().nullish(),
+  /** When the goods or services are needed. */
+  requiredBy: z.coerce.date().nullish(),
   notes: z.string().trim().max(5000).nullish(),
   lines: z.array(LineSchema).max(100),
   discountPercent: percent,
@@ -255,6 +258,26 @@ export async function markOrdered(id: string, actor: Actor) {
   await db.$transaction(async (tx) => {
     await move(tx, id, ["APPROVED"], { status: "ORDERED", orderedAt: new Date() });
     await audit(tx, id, actor, "purchase.ordered");
+  });
+}
+
+/**
+ * Closes a received (or partly received) order: nothing more is expected. Purchase order
+ * closure rules (Setup > Closure rules) list what must be filled in first.
+ */
+export async function closePurchase(id: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { lines: { select: { costCenterId: true, glCodeId: true } } } });
+    if (!po) throw new PurchaseError("That order no longer exists.");
+    const rules = (await getSetting("closureRules", tx)).purchase.requiredFields;
+    const missing = [
+      rules.includes("requiredBy") && !po.requiredBy ? "a required-by date" : "",
+      rules.includes("costCenter") && po.lines.some((l) => !l.costCenterId) ? "a cost centre on every line" : "",
+      rules.includes("glCode") && po.lines.some((l) => !l.glCodeId) ? "a GL code on every line" : "",
+    ].filter(Boolean);
+    if (missing.length) throw new PurchaseError(`Add ${missing.join(", ")} before closing the order.`);
+    await move(tx, id, ["RECEIVED", "PARTLY_RECEIVED"], { status: "CLOSED", closedAt: new Date() });
+    await audit(tx, id, actor, "purchase.closed");
   });
 }
 

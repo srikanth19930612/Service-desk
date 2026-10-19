@@ -6,6 +6,7 @@ import { ActivityError, createActivity, deleteActivity, updateActivity, type Act
 import { requireUser } from "@/lib/auth/session";
 import type { FormState } from "@/lib/form";
 import { fromLocalInput } from "@/lib/local-time";
+import { readTaskFields } from "@/lib/tasks/fields";
 
 const fail = (err: unknown): FormState => {
   if (err instanceof ActivityError) return { error: err.message, fieldErrors: err.fieldErrors };
@@ -24,6 +25,7 @@ export async function saveActivityAction(id: string | null, _: FormState, formDa
     groupId: s("groupId"),
     dueAt: due ? fromLocalInput(due) : null,
     ...(status ? { status: status as ActivityInput["status"] } : {}),
+    ...(readTaskFields(formData) as Partial<ActivityInput>),
   };
   let savedId: string;
   try {

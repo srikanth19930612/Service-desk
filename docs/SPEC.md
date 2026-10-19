@@ -945,6 +945,46 @@ The ❌ rows of docs/audit/19 that a service desk notices first, built end to en
   services and service types, licence types as a list, vendor additional fields, report
   settings, translations and details page layouts.
 
+## Phase 34 — The rules from the deep review (backend)
+The rule-type gaps of docs/audit/20-deep-review.md, built end to end with tests
+(`src/lib/phase34.int.test.ts`, `e2e/phase34.spec.ts`).
+- Tasks: one set of fields for every kind of task (request tasks, tasks on problems,
+  changes and releases, project tasks and standalone tasks): priority, task type, group,
+  scheduled and actual start / end, estimated effort, % completed, additional cost and
+  "notify before scheduled start" (a worker job, `tasks.start-reminders`, tells the owner once
+  per start). Tasks can be edited in place ("Edit details"). Task templates carry the same
+  fields and name the modules they are offered in (`src/lib/tasks/fields.ts`).
+- Closure rules (Setup > Closure rules, one tab per module, `src/lib/closure-rules.ts`):
+  requests (mandatory standard and additional fields, worklog, attachments, checklists done,
+  "confirm the requester accepted the fix", mandatory closure comments, and moving the
+  request to Resolved / Closed on its own when every task or checklist is finished);
+  problems (mandatory fields, tasks closed, at least one change / changes closed, at least
+  one request, closure comments); changes and releases per stage (fields that must be filled
+  before the record leaves the stage or completes); purchase orders (required by, cost centre
+  and GL code before closing; orders gain a Closed status and a required-by date); tasks
+  (mandatory fields before completing). People are held back; automation never is.
+- Life cycles for problems and assets beside the request ones (Setup > Life cycles): allowed
+  moves with button text, required fields and groups for problems (attached to problem
+  templates and shown as transition buttons on the problem, with "Revoke life cycle"), and
+  allowed state moves per product type for assets (the asset form offers only those; bulk
+  "modify state" is checked too; built-in flows such as assigning and loans are not).
+- Form rules for problems, changes and releases (Setup > Form rules, one tab per module):
+  rules per template, on the new and / or edit form, with conditions on the fields those
+  forms have; applied in the browser and again by the save actions
+  (`src/lib/form-rule-modules.ts`).
+- Request settings: ask for a reason when the status changes (to an on-hold status or to
+  any, optionally mandatory); no worklogs on closed requests, problems, changes, releases and
+  projects. ITSM settings: lock closed changes (no more tasks, notes or time).
+- Approval settings: approve automatically when the approver is the requester or the
+  technician, or approved an earlier stage; tell the other approvers when one acts; daily
+  reminders at a set hour for up to N days (`approvals.reminders`).
+- Notifications: events can ship switched off (`defaultEnabled: false`); new request events
+  (assigned / updated / public note to the requester, copied addresses on create / resolve /
+  close, followers on updates and conversations, removed as a follower, group on updates,
+  another approver acted, approval reminder); a junk notification filter silences requests
+  matching conditions.
+- Request list view "Raised by my direct reportees".
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

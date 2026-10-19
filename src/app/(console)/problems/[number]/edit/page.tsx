@@ -13,6 +13,7 @@ import { linkedAssetIds } from "@/lib/assets/links";
 import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
+import { ModuleFormRules } from "@/components/module-form-rules";
 
 export default async function EditProblemPage({ params }: PageProps<"/problems/[number]/edit">) {
   const user = await requireUser();
@@ -36,7 +37,7 @@ export default async function EditProblemPage({ params }: PageProps<"/problems/[
       }
     >
       <ProblemForm
-        additional={<RecordFieldInputs defs={await recordFieldDefs("PROBLEM")} values={problem.customFields} />}
+        additional={<><RecordFieldInputs defs={await recordFieldDefs("PROBLEM")} values={problem.customFields} /><ModuleFormRules module="PROBLEM" templateId={problem.templateId} isCreate={false} /></>}
         involved={{ options: await involvedOptions(user), assetIds: await linkedAssetIds("problem", problem.id), ciIds: await linkedCiIds("problem", problem.id) }}
         action={saveProblem.bind(null, problem.id, null)}
         options={options}

@@ -34,10 +34,13 @@ export function CriteriaEditor({
   initial,
   options,
   customFields = [],
+  fields,
 }: {
   name: string;
   initial: Criteria;
   options: CriteriaOptions;
+  /** Only these standard fields can be tested (default: every request field). */
+  fields?: CriteriaField[];
   customFields?: CriteriaCustomField[];
 }) {
   const [match, setMatch] = useState<Criteria["match"]>(initial.match);
@@ -81,7 +84,7 @@ export function CriteriaEditor({
               }}
               className="rounded border border-slate-300 px-2 py-1"
             >
-              {EDITABLE_FIELDS.map((f) => (
+              {EDITABLE_FIELDS.filter((f) => !fields || fields.includes(f)).map((f) => (
                 <option key={f} value={f}>
                   {CRITERIA_FIELDS[f].label}
                 </option>

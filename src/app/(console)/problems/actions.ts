@@ -10,18 +10,9 @@ import { formToObject, type FormState } from "@/lib/form";
 import { readInvolved } from "@/lib/involved";
 import { PROBLEM_STATUSES } from "@/lib/problems/labels";
 import { oneProblemWhere, problemWhereFor } from "@/lib/problems/scope";
-import {
-  createProblem,
-  linkRequest,
-  ProblemError,
-  restoreProblem,
-  trashProblem,
-  unlinkRequest,
-  updateProblem,
-  type ProblemPatch,
-  type ProblemActor,
-} from "@/lib/problems/service";
+import { ProblemError, createProblem, linkRequest, restoreProblem, revokeProblemLifeCycle, trashProblem, type ProblemActor, type ProblemPatch, unlinkRequest, updateProblem } from "@/lib/problems/service";
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
+import { checkModuleFormRules } from "@/lib/form-rule-modules";
 
 const actorOf = (u: CurrentUser): ProblemActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -62,6 +53,10 @@ async function guard(user: CurrentUser, id: string, action: string) {
 
 export async function saveProblem(id: string | null, fromRequestId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
+  // Form rules: fill-ins go into the form data, missing mandatory fields come back as errors.
+  const ruleTemplate = id ? ((await db.problem.findUnique({ where: { id }, select: { templateId: true } }))?.templateId ?? null) : String(formData.get("templateId") ?? "") || null;
+  const ruleErrors = await checkModuleFormRules("PROBLEM", ruleTemplate, !id, formData);
+  if (ruleErrors) return { error: "Fill in the required fields.", fieldErrors: ruleErrors };
   const patch = readPatch(formData, DETAIL_KEYS);
   Object.assign(patch, await readInvolved(formData, user));
   if (patch.dueAt) patch.dueAt = fromLocalInput(String(patch.dueAt));
@@ -230,4 +225,34 @@ export async function moveProblemAction(id: string, _: FormState, formData: Form
   }
   revalidatePath("/problems");
   return { ok: true, message: "Moved." };
+}
+
+/** A life-cycle move from the status band (the button's target status). */
+export async function problemTransitionAction(id: string, to: string): Promise<FormState> {
+  const user = await requireUser();
+  const p = await guard(user, id, "edit");
+  if (!p) return { error: "You cannot edit this problem." };
+  if (!(PROBLEM_STATUSES as readonly string[]).includes(to)) return { error: "Choose a status." };
+  if (["RESOLVED", "CLOSED", "CANCELLED"].includes(to) && !can(user, "problems", "close")) return { error: "You cannot close problems." };
+  try {
+    await updateProblem(id, { status: to as (typeof PROBLEM_STATUSES)[number] }, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/problems`, "layout");
+  return { ok: true, message: "Status changed." };
+}
+
+/** "Revoke life cycle": status changes on this problem are no longer limited. */
+export async function revokeLifeCycleAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  const p = await guard(user, id, "edit");
+  if (!p) return { error: "You cannot edit this problem." };
+  try {
+    await revokeProblemLifeCycle(id, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/problems`, "layout");
+  return { ok: true, message: "Life cycle revoked." };
 }

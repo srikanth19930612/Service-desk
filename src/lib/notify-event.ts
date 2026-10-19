@@ -25,6 +25,7 @@ export async function notifyEvent(
   if (!def) throw new Error(`Unknown notification event "${event}".`);
   const row = await tx.notificationTemplate.findUnique({ where: { event } });
   if (row && !row.enabled) return false;
+  if (!row && def.defaultEnabled === false) return false;
   const subject = renderTemplate(row?.subject ?? def.subject, values).replace(/\s+/g, " ").trim();
   const text = renderTemplate(row?.body ?? def.body, values);
   await enqueueEmail(

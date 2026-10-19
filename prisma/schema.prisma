@@ -315,6 +315,8 @@ model UserRole {
 
 /// Support queue that requests are assigned to.
 model TechnicianGroup {
+  workTasksG           WorkTask[]              @relation("WorkTaskGroup")
+  projectTasksG        ProjectTask[]           @relation("ProjectTaskGroup")
   taskTemplates        TaskTemplate[]
   activities           Activity[]
   id                   String                  @id @default(cuid())
@@ -512,6 +514,11 @@ model Status {
 }
 
 model Priority {
+  requestTasksP        RequestTask[]         @relation("RequestTaskPriority")
+  workTasksP           WorkTask[]            @relation("WorkTaskPriority")
+  activitiesP          Activity[]            @relation("ActivityPriority")
+  projectTasksP        ProjectTask[]         @relation("ProjectTaskPriority")
+  taskTemplatesP       TaskTemplate[]        @relation("TaskTemplatePriority")
   id                   String                @id @default(cuid())
   maintenanceSchedules MaintenanceSchedule[]
   releases             Release[]
@@ -619,6 +626,9 @@ model ClosureCode {
 }
 
 model TaskType {
+  workTasksT    WorkTask[]     @relation("WorkTaskType")
+  activitiesT   Activity[]     @relation("ActivityType")
+  projectTasksT ProjectTask[]  @relation("ProjectTaskType")
   taskTemplates TaskTemplate[]
   id            String         @id @default(cuid())
   name          String         @unique
@@ -941,26 +951,41 @@ enum TaskStatus {
 }
 
 model RequestTask {
-  id          String           @id @default(cuid())
-  requestId   String
-  request     Request          @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  title       String
-  description String?
+  id                  String           @id @default(cuid())
+  requestId           String
+  request             Request          @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  title               String
+  description         String?
   /// Additional field values (RecordField, module TASK).
-  customFields Json            @default("{}")
-  status      TaskStatus       @default(OPEN)
-  taskTypeId  String?
-  taskType    TaskType?        @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
-  ownerId     String?
-  owner       User?            @relation("TaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  groupId     String?
-  group       TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  dueAt       DateTime?
-  completedAt DateTime?
-  sortOrder   Int              @default(0)
-  createdById String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  customFields        Json             @default("{}")
+  /// Phase 34 task fields, shared by every kind of task (see src/lib/tasks/fields.ts).
+  priorityId          String?
+  priority            Priority?        @relation("RequestTaskPriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  scheduledStart      DateTime?
+  scheduledEnd        DateTime?
+  actualStart         DateTime?
+  actualEnd           DateTime?
+  /// Estimated effort in minutes.
+  estimatedMinutes    Int?
+  percentComplete     Int?
+  additionalCost      Decimal?         @db.Decimal(12, 2)
+  /// Remind the owner this many minutes before the scheduled start (null: never).
+  notifyBeforeMinutes Int?
+  /// The scheduled start the reminder was sent for; a new start re-arms it.
+  startRemindedFor    DateTime?
+  status              TaskStatus       @default(OPEN)
+  taskTypeId          String?
+  taskType            TaskType?        @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
+  ownerId             String?
+  owner               User?            @relation("TaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  groupId             String?
+  group               TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  dueAt               DateTime?
+  completedAt         DateTime?
+  sortOrder           Int              @default(0)
+  createdById         String?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
   @@index([requestId])
   @@index([ownerId, status])
@@ -1056,15 +1081,18 @@ model ApprovalStage {
 }
 
 model Approval {
-  id         String           @id @default(cuid())
-  stageId    String
-  stage      ApprovalStage    @relation(fields: [stageId], references: [id], onDelete: Cascade)
-  approverId String
-  approver   User             @relation("Approver", fields: [approverId], references: [id], onDelete: Cascade)
-  status     ApprovalDecision @default(PENDING)
-  comment    String?
-  actedAt    DateTime?
-  createdAt  DateTime         @default(now())
+  id            String           @id @default(cuid())
+  stageId       String
+  stage         ApprovalStage    @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  approverId    String
+  approver      User             @relation("Approver", fields: [approverId], references: [id], onDelete: Cascade)
+  status        ApprovalDecision @default(PENDING)
+  comment       String?
+  actedAt       DateTime?
+  /// Reminders sent while the approval waits (Approval settings: daily reminders).
+  remindedAt    DateTime?
+  reminderCount Int              @default(0)
+  createdAt     DateTime         @default(now())
 
   @@unique([stageId, approverId])
   @@index([approverId, status])
@@ -1378,6 +1406,9 @@ model Problem {
   title            String
   description      String?
   status           ProblemStatus       @default(OPEN)
+  /// The life cycle that limits status moves (from the template; "Revoke life cycle" clears it).
+  lifeCycleId      String?
+  lifeCycle        ProblemLifeCycle?   @relation(fields: [lifeCycleId], references: [id], onDelete: SetNull)
   /// A known error has a documented root cause and workaround.
   knownError       Boolean             @default(false)
   reportedById     String?
@@ -1460,27 +1491,46 @@ model WorkNote {
 
 /// Tasks on problems, changes and releases. `stage` scopes a task to a change / release stage.
 model WorkTask {
-  id          String     @id @default(cuid())
-  problemId   String?
-  problem     Problem?   @relation(fields: [problemId], references: [id], onDelete: Cascade)
-  changeId    String?
-  change      Change?    @relation(fields: [changeId], references: [id], onDelete: Cascade)
-  releaseId   String?
-  release     Release?   @relation(fields: [releaseId], references: [id], onDelete: Cascade)
-  stage       String?
-  title       String
-  description String?
+  id                  String           @id @default(cuid())
+  problemId           String?
+  problem             Problem?         @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  changeId            String?
+  change              Change?          @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  releaseId           String?
+  release             Release?         @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  stage               String?
+  title               String
+  description         String?
   /// Additional field values (RecordField, module TASK).
-  customFields Json       @default("{}")
-  status      TaskStatus @default(OPEN)
-  ownerId     String?
-  owner       User?      @relation("WorkTaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  dueAt       DateTime?
-  completedAt DateTime?
-  sortOrder   Int        @default(0)
-  createdById String?
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  customFields        Json             @default("{}")
+  /// Phase 34 task fields, shared by every kind of task (see src/lib/tasks/fields.ts).
+  priorityId          String?
+  priority            Priority?        @relation("WorkTaskPriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  scheduledStart      DateTime?
+  scheduledEnd        DateTime?
+  actualStart         DateTime?
+  actualEnd           DateTime?
+  /// Estimated effort in minutes.
+  estimatedMinutes    Int?
+  percentComplete     Int?
+  additionalCost      Decimal?         @db.Decimal(12, 2)
+  /// Remind the owner this many minutes before the scheduled start (null: never).
+  notifyBeforeMinutes Int?
+  /// The scheduled start the reminder was sent for; a new start re-arms it.
+  startRemindedFor    DateTime?
+  taskTypeId          String?
+  taskType            TaskType?        @relation("WorkTaskType", fields: [taskTypeId], references: [id], onDelete: SetNull)
+  groupId             String?
+  group               TechnicianGroup? @relation("WorkTaskGroup", fields: [groupId], references: [id], onDelete: SetNull)
+  status              TaskStatus       @default(OPEN)
+  ownerId             String?
+  owner               User?            @relation("WorkTaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  dueAt               DateTime?
+  completedAt         DateTime?
+  sortOrder           Int              @default(0)
+  createdById         String?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
   @@index([problemId])
   @@index([changeId])
@@ -2052,27 +2102,29 @@ model Product {
   productType    ProductType    @relation(fields: [productTypeId], references: [id])
   manufacturerId String?
   manufacturer   Manufacturer?  @relation(fields: [manufacturerId], references: [id], onDelete: SetNull)
-  partNumber    String?
-  cost          Decimal?       @db.Decimal(12, 2)
-  isActive      Boolean        @default(true)
-  sortOrder     Int            @default(0)
-  assets        Asset[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  partNumber     String?
+  cost           Decimal?       @db.Decimal(12, 2)
+  isActive       Boolean        @default(true)
+  sortOrder      Int            @default(0)
+  assets         Asset[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 }
 
 /// Asset life-cycle states. The service acts on `systemKey`, so states can be renamed.
 model AssetState {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  description String?
-  color       String?
-  systemKey   String?  @unique
-  isActive    Boolean  @default(true)
-  sortOrder   Int      @default(0)
-  assets      Asset[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  lifeCycleFrom AssetLifeCycleTransition[] @relation("AssetTransitionFrom")
+  lifeCycleTo   AssetLifeCycleTransition[] @relation("AssetTransitionTo")
+  id            String                     @id @default(cuid())
+  name          String                     @unique
+  description   String?
+  color         String?
+  systemKey     String?                    @unique
+  isActive      Boolean                    @default(true)
+  sortOrder     Int                        @default(0)
+  assets        Asset[]
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
 }
 
 model Asset {
@@ -2214,11 +2266,11 @@ model Software {
   categoryId     String?
   category       SoftwareCategory?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   description    String?
-  isActive      Boolean                @default(true)
-  licenses      SoftwareLicense[]
-  installations SoftwareInstallation[]
-  createdAt     DateTime               @default(now())
-  updatedAt     DateTime               @updatedAt
+  isActive       Boolean                @default(true)
+  licenses       SoftwareLicense[]
+  installations  SoftwareInstallation[]
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
 }
 
 enum LicenseType {
@@ -2575,6 +2627,8 @@ enum PurchaseStatus {
   ORDERED
   PARTLY_RECEIVED
   RECEIVED
+  /// Finished: nothing more is expected (closure rules apply before closing).
+  CLOSED
   CANCELLED
 }
 
@@ -2600,6 +2654,9 @@ model PurchaseOrder {
   glCode               GlCode?            @relation(fields: [glCodeId], references: [id], onDelete: SetNull)
   expectedAt           DateTime?
   orderedAt            DateTime?
+  /// When the goods or services are needed (closure rules can make it mandatory).
+  requiredBy           DateTime?
+  closedAt             DateTime?
   siteId               String?
   site                 Site?              @relation(fields: [siteId], references: [id], onDelete: SetNull)
   notes                String?
@@ -2795,23 +2852,37 @@ model ProjectMilestone {
 }
 
 model ProjectTask {
-  id             String            @id @default(cuid())
-  projectId      String
-  project        Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  milestoneId    String?
-  milestone      ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
-  title          String
-  description    String?
-  ownerId        String?
-  owner          User?             @relation("ProjectTaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  startDate      DateTime?
-  dueDate        DateTime?
-  percent        Int               @default(0)
-  status         TaskStatus        @default(OPEN)
-  estimatedHours Int?
-  sortOrder      Int               @default(0)
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  id                  String            @id @default(cuid())
+  projectId           String
+  project             Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestoneId         String?
+  milestone           ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  title               String
+  description         String?
+  ownerId             String?
+  owner               User?             @relation("ProjectTaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  startDate           DateTime?
+  dueDate             DateTime?
+  percent             Int               @default(0)
+  status              TaskStatus        @default(OPEN)
+  estimatedHours      Int?
+  /// Phase 34 task fields (start / due / percent / estimate above stand for the scheduled ones).
+  priorityId          String?
+  priority            Priority?         @relation("ProjectTaskPriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  actualStart         DateTime?
+  actualEnd           DateTime?
+  additionalCost      Decimal?          @db.Decimal(12, 2)
+  notifyBeforeMinutes Int?
+  startRemindedFor    DateTime?
+  taskTypeId          String?
+  taskType            TaskType?         @relation("ProjectTaskType", fields: [taskTypeId], references: [id], onDelete: SetNull)
+  groupId             String?
+  group               TechnicianGroup?  @relation("ProjectTaskGroup", fields: [groupId], references: [id], onDelete: SetNull)
+  /// Additional field values (RecordField, module TASK).
+  customFields        Json              @default("{}")
+  sortOrder           Int               @default(0)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   @@index([projectId])
   @@index([ownerId, status])
@@ -2909,20 +2980,34 @@ enum FormRuleScope {
 
 /// Show, hide, require or fill fields on request forms when conditions hold. Rules run in
 /// sortOrder in the browser while typing and again on the server on submit.
+/// The form a rule belongs to.
+enum FormRuleModule {
+  REQUEST
+  PROBLEM
+  CHANGE
+  RELEASE
+}
+
 model FormRule {
-  id         String           @id @default(cuid())
-  name       String           @unique
-  scope      FormRuleScope    @default(ALL)
-  templateId String?
-  template   RequestTemplate? @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  id               String           @id @default(cuid())
+  name             String           @unique
+  module           FormRuleModule   @default(REQUEST)
+  /// Problem, change or release template the rule is limited to (requests use templateId).
+  moduleTemplateId String?
+  /// Run on the new form, the edit form, or both.
+  onCreate         Boolean          @default(true)
+  onEdit           Boolean          @default(true)
+  scope            FormRuleScope    @default(ALL)
+  templateId       String?
+  template         RequestTemplate? @relation(fields: [templateId], references: [id], onDelete: Cascade)
   /// CriteriaSchema (same as business rules).
-  conditions Json             @default("{\"match\":\"all\",\"conditions\":[]}")
+  conditions       Json             @default("{\"match\":\"all\",\"conditions\":[]}")
   /// [{ type: "show" | "hide" | "require" | "optional" | "set", field, value? }]
-  actions    Json             @default("[]")
-  isActive   Boolean          @default(true)
-  sortOrder  Int              @default(0)
-  createdAt  DateTime         @default(now())
-  updatedAt  DateTime         @updatedAt
+  actions          Json             @default("[]")
+  isActive         Boolean          @default(true)
+  sortOrder        Int              @default(0)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 }
 
 // ---------------------------------------------------------------------------
@@ -3024,20 +3109,27 @@ model RequestChecklist {
 
 /// A ready-made request task ("Add task from template").
 model TaskTemplate {
-  id          String           @id @default(cuid())
-  name        String           @unique
-  title       String
-  description String?
-  taskTypeId  String?
-  taskType    TaskType?        @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
-  groupId     String?
-  group       TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  id                  String           @id @default(cuid())
+  name                String           @unique
+  title               String
+  description         String?
+  taskTypeId          String?
+  taskType            TaskType?        @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
+  groupId             String?
+  group               TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
   /// Due this many hours after the task is added (none: no due date).
-  dueInHours  Int?
-  isActive    Boolean          @default(true)
-  sortOrder   Int              @default(0)
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  dueInHours          Int?
+  priorityId          String?
+  priority            Priority?        @relation("TaskTemplatePriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  estimatedMinutes    Int?
+  additionalCost      Decimal?         @db.Decimal(12, 2)
+  notifyBeforeMinutes Int?
+  /// Modules the template is offered in: REQUEST, PROBLEM, CHANGE, RELEASE, PROJECT, GENERAL (empty: all).
+  modules             String[]         @default([])
+  isActive            Boolean          @default(true)
+  sortOrder           Int              @default(0)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 }
 
 /// A personal reminder, delivered to the bell (and by email) at remindAt.
@@ -3076,19 +3168,79 @@ model SavedView {
 }
 
 /// A starting point for a problem: default values and tasks.
-model ProblemTemplate {
-  id          String    @id @default(cuid())
-  name        String    @unique
+/// Allowed status moves for problems, attached to problem templates (Automation > Life cycles).
+model ProblemLifeCycle {
+  id          String                       @id @default(cuid())
+  name        String                       @unique
   description String?
-  /// Field key -> default value (ids or text).
-  defaults    Json      @default("{}")
-  /// [{ title, description? }]
-  tasks       Json      @default("[]")
-  isActive    Boolean   @default(true)
-  sortOrder   Int       @default(0)
+  isActive    Boolean                      @default(true)
+  transitions ProblemLifeCycleTransition[]
+  templates   ProblemTemplate[]
   problems    Problem[]
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime                     @default(now())
+  updatedAt   DateTime                     @updatedAt
+}
+
+model ProblemLifeCycleTransition {
+  id             String           @id @default(cuid())
+  lifeCycleId    String
+  lifeCycle      ProblemLifeCycle @relation(fields: [lifeCycleId], references: [id], onDelete: Cascade)
+  fromStatus     ProblemStatus
+  toStatus       ProblemStatus
+  /// Button text on the problem, such as "Analyse root cause" (empty: the target status).
+  label          String?
+  /// Problem fields that must be filled to make the move.
+  requiredFields String[]         @default([])
+  /// Only members of these technician groups may make the move (empty: anyone who may edit).
+  groupIds       String[]         @default([])
+  onlyAssignee   Boolean          @default(false)
+  sortOrder      Int              @default(0)
+
+  @@unique([lifeCycleId, fromStatus, toStatus])
+}
+
+/// Allowed state moves for assets of some product types (empty list: every product type).
+model AssetLifeCycle {
+  id             String                     @id @default(cuid())
+  name           String                     @unique
+  description    String?
+  productTypeIds String[]                   @default([])
+  isActive       Boolean                    @default(true)
+  transitions    AssetLifeCycleTransition[]
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+}
+
+model AssetLifeCycleTransition {
+  id          String         @id @default(cuid())
+  lifeCycleId String
+  lifeCycle   AssetLifeCycle @relation(fields: [lifeCycleId], references: [id], onDelete: Cascade)
+  fromStateId String
+  fromState   AssetState     @relation("AssetTransitionFrom", fields: [fromStateId], references: [id], onDelete: Cascade)
+  toStateId   String
+  toState     AssetState     @relation("AssetTransitionTo", fields: [toStateId], references: [id], onDelete: Cascade)
+  label       String?
+  groupIds    String[]       @default([])
+  sortOrder   Int            @default(0)
+
+  @@unique([lifeCycleId, fromStateId, toStateId])
+}
+
+model ProblemTemplate {
+  id          String            @id @default(cuid())
+  name        String            @unique
+  description String?
+  lifeCycleId String?
+  lifeCycle   ProblemLifeCycle? @relation(fields: [lifeCycleId], references: [id], onDelete: SetNull)
+  /// Field key -> default value (ids or text).
+  defaults    Json              @default("{}")
+  /// [{ title, description? }]
+  tasks       Json              @default("[]")
+  isActive    Boolean           @default(true)
+  sortOrder   Int               @default(0)
+  problems    Problem[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
 }
 
 // ---------------------------------------------------------------------------
@@ -3097,20 +3249,37 @@ model ProblemTemplate {
 
 /// A standalone piece of work for the team, not tied to a request, problem, change or release.
 model Activity {
-  id          String           @id @default(cuid())
-  title       String
-  description String?
-  status      TaskStatus       @default(OPEN)
-  ownerId     String?
-  owner       User?            @relation("ActivityOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  groupId     String?
-  group       TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  dueAt       DateTime?
-  completedAt DateTime?
-  createdById String?
-  createdBy   User?            @relation("ActivityCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  id                  String           @id @default(cuid())
+  title               String
+  description         String?
+  /// Phase 34 task fields, shared by every kind of task (see src/lib/tasks/fields.ts).
+  priorityId          String?
+  priority            Priority?        @relation("ActivityPriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  scheduledStart      DateTime?
+  scheduledEnd        DateTime?
+  actualStart         DateTime?
+  actualEnd           DateTime?
+  /// Estimated effort in minutes.
+  estimatedMinutes    Int?
+  percentComplete     Int?
+  additionalCost      Decimal?         @db.Decimal(12, 2)
+  /// Remind the owner this many minutes before the scheduled start (null: never).
+  notifyBeforeMinutes Int?
+  /// The scheduled start the reminder was sent for; a new start re-arms it.
+  startRemindedFor    DateTime?
+  taskTypeId          String?
+  taskType            TaskType?        @relation("ActivityType", fields: [taskTypeId], references: [id], onDelete: SetNull)
+  status              TaskStatus       @default(OPEN)
+  ownerId             String?
+  owner               User?            @relation("ActivityOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  groupId             String?
+  group               TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  dueAt               DateTime?
+  completedAt         DateTime?
+  createdById         String?
+  createdBy           User?            @relation("ActivityCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
   @@index([ownerId, status])
   @@index([status, dueAt])

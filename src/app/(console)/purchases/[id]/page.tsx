@@ -13,7 +13,7 @@ import { db } from "@/lib/db";
 import { canDecideStep, PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { cancelAction, decideAction, invoiceAction, orderedAction, paymentAction, receiveAction, removeBillingAction, submitAction } from "../actions";
+import { cancelAction, closeAction, decideAction, invoiceAction, orderedAction, paymentAction, receiveAction, removeBillingAction, submitAction } from "../actions";
 
 const HISTORY = {
   "purchase.created": "Order raised",
@@ -86,6 +86,7 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
           ) : null}
           {mine && po.status === "DRAFT" ? <ConfirmButton action={submitAction.bind(null, id)} label="Send for approval" /> : null}
           {canEditOrder && po.status === "APPROVED" ? <ConfirmButton action={orderedAction.bind(null, id)} label="Mark as ordered" /> : null}
+          {canEditOrder && (po.status === "RECEIVED" || po.status === "PARTLY_RECEIVED") ? <ConfirmButton action={closeAction.bind(null, id)} label="Close order" confirm="Close this purchase order? Nothing more will be received on it." /> : null}
           {canChangeDraft && !["RECEIVED", "PARTLY_RECEIVED", "CANCELLED"].includes(po.status) ? (
             <ConfirmButton action={cancelAction.bind(null, id)} label="Cancel order" variant="ghost" confirm="Cancel this purchase order?" />
           ) : null}

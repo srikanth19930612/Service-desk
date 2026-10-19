@@ -16,6 +16,7 @@ import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { updateRequestAction } from "../../form-actions";
 import { RequestFields } from "../../request-fields";
+import { AcknowledgeBox } from "@/components/acknowledge-box";
 
 export default async function EditRequestPage({ params }: PageProps<"/requests/[number]/edit">) {
   const user = await requireUser();
@@ -46,6 +47,7 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
         <RequestFields options={options} values={values} config={config} requester={request.requester} showAttachments={false} />
         <CustomFieldInputs fields={formFieldsFor(customDefs, "console", templateOverrides(config))} values={parseValues(request.customFields)} />
         <FormRulesRunner rules={formRules.rules} base={formRules.base} />
+        <AcknowledgeBox show={(await getSetting("closureRules")).request.confirmAcknowledgement} id="edit-ack" />
         <FormMessages />
         <FormFooter>
           <SubmitButton label="Save changes" />

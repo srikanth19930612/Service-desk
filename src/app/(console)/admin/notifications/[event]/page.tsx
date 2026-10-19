@@ -24,7 +24,7 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
         <ActionForm action={saveTemplate.bind(null, event)} className="space-y-4">
-          <Checkbox name="enabled" label="Send this notification" defaultChecked={row?.enabled ?? true} />
+          <Checkbox name="enabled" label="Send this notification" defaultChecked={row?.enabled ?? def?.defaultEnabled !== false} />
           <Field label="Subject" name="subject">
             <Input name="subject" defaultValue={row?.subject ?? def.subject} />
             <FieldError name="subject" />

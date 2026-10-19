@@ -59,6 +59,7 @@ export function RequestTable({
   rows,
   options,
   trash,
+  askAcknowledgement = false,
   columns,
   paging,
   canCreate,
@@ -67,6 +68,8 @@ export function RequestTable({
   rows: RequestRow[];
   options: Record<"status" | "group" | "technician" | "priority" | "category" | "site" | "requestType" | "level" | "mode" | "impact" | "urgency" | "closureCode", Option[]>;
   trash: boolean;
+  /** Closure rule: ask whether the requesters accepted the fixes when closing in bulk. */
+  askAcknowledgement?: boolean;
   columns: { key: ColumnKey; label: string }[];
   paging: Paging;
   canCreate: boolean;
@@ -253,6 +256,11 @@ export function RequestTable({
                   ))}
                 </select>
                 <input name="comments" aria-label="Closure comments" placeholder="Closure comments" className={`${control} min-w-64`} />
+                {askAcknowledgement ? (
+                  <label className="flex items-center gap-1 text-[12px] text-slate-700">
+                    <input type="checkbox" name="acknowledged" /> The requesters accepted the fixes
+                  </label>
+                ) : null}
               </>
             ) : null}
             <Button type="submit" disabled={pending || none}>

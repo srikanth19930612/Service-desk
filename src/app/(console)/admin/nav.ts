@@ -34,7 +34,7 @@ export const ADMIN_SECTIONS: {
     links: [
       { href: "/admin/categories", label: "Categories" },
       { href: "/admin/lookups/statuses", label: "Statuses" },
-      { href: "/admin/life-cycles", label: "Request life cycles" },
+      { href: "/admin/life-cycles", label: "Life cycles (requests, problems, assets)" },
       { href: "/admin/lookups/priorities", label: "Priorities" },
       { href: "/admin/priority-matrix", label: "Priority matrix" },
       { href: "/admin/lookups/impacts", label: "Impact" },
@@ -130,6 +130,7 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/triggers", label: "Triggers" },
       { href: "/admin/custom-menu", label: "Custom menu" },
       { href: "/admin/auto-assign", label: "Technician auto-assign" },
+      { href: "/admin/closure-rules", label: "Closure rules" },
       { href: "/admin/notifications", label: "Notification templates" },
       { href: "/admin/leave", label: "Technician leave" },
       { href: "/admin/lookups/unavailability-types", label: "Unavailability types" },

@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import {
   cancelPurchase,
+  closePurchase,
   decidePurchase,
   markOrdered,
   PurchaseError,
@@ -65,7 +66,7 @@ export async function savePurchaseAction(id: string | null, _: FormState, formDa
     orderId = (
       await savePurchase(
         id,
-        { title: s("title") ?? "", vendorId: s("vendorId"), ownerId: s("ownerId"), currency: s("currency"), costCenterId: s("costCenterId"), glCodeId: s("glCodeId"), siteId: s("siteId"), expectedAt: s("expectedAt") as never, notes: s("notes"), lines,
+        { title: s("title") ?? "", vendorId: s("vendorId"), ownerId: s("ownerId"), currency: s("currency"), costCenterId: s("costCenterId"), glCodeId: s("glCodeId"), siteId: s("siteId"), expectedAt: s("expectedAt") as never, requiredBy: s("requiredBy") as never, notes: s("notes"), lines,
           discountPercent: s("discountPercent") ?? 0,
           shippingCost: s("shippingCost") ?? 0,
           salesTaxPercent: s("salesTaxPercent") ?? 0,
@@ -122,6 +123,10 @@ export async function decideAction(id: string, _: FormState, formData: FormData)
 
 export async function orderedAction(id: string) {
   return step(id, { action: "edit" }, (u) => markOrdered(id, actorOf(u)), "Marked as ordered.");
+}
+
+export async function closeAction(id: string) {
+  return step(id, { action: "edit" }, (u) => closePurchase(id, actorOf(u)), "Order closed.");
 }
 
 export async function cancelAction(id: string) {

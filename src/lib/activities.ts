@@ -6,6 +6,8 @@ import type { Prisma, TaskStatus } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { getSetting } from "@/lib/settings";
+import { completeMessage, missingToComplete, taskDateErrors, TaskFieldsSchema } from "@/lib/tasks/fields";
 
 export type ActivityUser = { id: string; name: string; userType: "REQUESTER" | "TECHNICIAN"; groupIds: string[] };
 
@@ -23,7 +25,7 @@ const DONE: TaskStatus[] = ["COMPLETED", "CANCELED"];
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = { OPEN: "Open", IN_PROGRESS: "In progress", ON_HOLD: "On hold", COMPLETED: "Completed", CANCELED: "Canceled" };
 export const ACTIVITY_STATUSES = STATUSES;
 
-export const ActivitySchema = z.object({
+export const ActivitySchema = TaskFieldsSchema.extend({
   title: z.string().trim().min(1, { error: "Enter a title." }).max(250),
   description: z.string().trim().max(5000).nullish(),
   ownerId: z.string().min(1).nullish(),
@@ -73,6 +75,9 @@ export async function createActivity(input: ActivityInput, actor: ActivityUser) 
   if (!activityWhereFor(actor, "view")) throw new ActivityError("Activities are for technicians.");
   const data = parse(input) as z.output<typeof ActivitySchema>;
   await checkPeople(data);
+  const dateErrors = taskDateErrors(data);
+  if (dateErrors) throw new ActivityError("Check the dates.", dateErrors);
+  if (data.status === "COMPLETED") await checkClosable(data);
   return db.$transaction(async (tx) => {
     const a = await tx.activity.create({ data: { ...data, status: data.status ?? "OPEN", createdById: actor.id, completedAt: data.status && DONE.includes(data.status) ? new Date() : null } });
     await audit({ actorId: actor.id, action: "activity.created", entityType: "Activity", entityId: a.id, changes: { title: a.title } }, tx);
@@ -87,6 +92,10 @@ export async function updateActivity(id: string, patch: Partial<ActivityInput>, 
   if (!current) throw new ActivityError("You cannot change this activity.");
   const data = parse(patch, true) as Partial<z.output<typeof ActivitySchema>>;
   await checkPeople(data);
+  const merged = { ...current, ...data };
+  const dateErrors = taskDateErrors(merged);
+  if (dateErrors) throw new ActivityError("Check the dates.", dateErrors);
+  if (data.status === "COMPLETED" && current.status !== "COMPLETED") await checkClosable(merged);
   return db.$transaction(async (tx) => {
     const status = data.status ?? current.status;
     const completedAt = DONE.includes(status) ? (current.completedAt ?? new Date()) : null;
@@ -99,6 +108,12 @@ export async function updateActivity(id: string, patch: Partial<ActivityInput>, 
     if (after.ownerId !== current.ownerId) await notifyOwner(tx, after, actor);
     return after;
   });
+}
+
+/** Task closure rules: the mandatory fields must be filled before an activity is completed. */
+async function checkClosable(task: Parameters<typeof missingToComplete>[0]) {
+  const missing = missingToComplete(task, (await getSetting("closureRules")).task.requiredFields);
+  if (missing.length) throw new ActivityError(completeMessage(missing), { status: [completeMessage(missing)] });
 }
 
 export async function deleteActivity(id: string, actor: ActivityUser) {

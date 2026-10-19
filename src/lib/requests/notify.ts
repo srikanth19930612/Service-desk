@@ -5,6 +5,8 @@ import { enqueueEmail, renderEmailHtml, requestThreadId } from "@/lib/mail/outbo
 import { formatDateTime } from "@/lib/time";
 import { NOTIFICATION_EVENTS, renderTemplate } from "./notification-events";
 import { formatRef } from "./ref";
+import { evaluateCriteria, type CriteriaSubject } from "./criteria";
+import { getSetting } from "@/lib/settings";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -60,15 +62,16 @@ export async function notifyRequest(
 ) {
   const recipients = [...new Set(to.filter((x): x is string => Boolean(x)).map((x) => x.toLowerCase()))];
   if (recipients.length === 0) return;
+  // Junk notification filter (Setup > Notification templates): matching requests send nothing.
+  if (await isJunk(tx, request)) return;
 
   let subjectTpl = options.overrideSubject;
   let bodyTpl = options.overrideBody;
   if (!subjectTpl || !bodyTpl) {
-    const template =
-      (await tx.notificationTemplate.findUnique({ where: { event } })) ??
-      NOTIFICATION_EVENTS.find((e) => e.event === event) ??
-      null;
-    if (!template || ("enabled" in template && !template.enabled)) return;
+    const row = await tx.notificationTemplate.findUnique({ where: { event } });
+    const def = NOTIFICATION_EVENTS.find((e) => e.event === event) ?? null;
+    const template = row ?? def;
+    if (!template || (row && !row.enabled) || (!row && def?.defaultEnabled === false)) return;
     subjectTpl ??= template.subject;
     bodyTpl ??= template.body;
   }
@@ -91,4 +94,14 @@ export async function notifyRequest(
     },
     tx,
   );
+}
+
+
+/** Whether the junk notification filter matches this request (a match means: send nothing). */
+async function isJunk(tx: Tx, request: NotifiableRequest) {
+  const junk = (await getSetting("notifications", tx)).junkCriteria;
+  if (!junk.conditions.length) return false;
+  const r = request as unknown as Record<string, unknown> & { requester?: { email?: string } };
+  const subject = { ...r, requesterEmail: r.requester?.email ?? "" } as unknown as CriteriaSubject;
+  return evaluateCriteria(junk, subject);
 }

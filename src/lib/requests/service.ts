@@ -25,6 +25,7 @@ import { computeDueDates, matchSla, pauseClock, resumeClock, type SlaState } fro
 import { maybeSendSurvey } from "./survey";
 import { createApprovalStages, createTemplateTasks, planApprovals } from "./template-plan";
 import { runTriggers } from "@/lib/automation/triggers";
+import { requestCloseErrors } from "@/lib/closure-rules";
 
 type Tx = Prisma.TransactionClient;
 
@@ -84,7 +85,7 @@ async function customFieldDefs(tx: Tx): Promise<CustomFieldDef[]> {
 }
 
 export async function loadFormRules(tx: Tx | typeof db) {
-  const rows = await tx.formRule.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+  const rows = await tx.formRule.findMany({ where: { isActive: true, module: "REQUEST" }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
   return rows.map(toFormRule);
 }
 
@@ -441,6 +442,7 @@ export async function createRequest(
         });
       }
       await notifyRequest(tx, "request.created.requester", full, [full.requester.email], settings, { "actor.name": actor.name });
+      if (full.emailsToNotify.length) await notifyRequest(tx, "request.created.cc", full, full.emailsToNotify, settings, { "actor.name": actor.name });
       if (full.technicianId && full.technicianId !== actor.id) {
         await notifyRequest(tx, "request.assigned.technician", full, [full.technician?.email], settings, { "actor.name": actor.name });
       } else if (!full.technicianId && full.groupId) {
@@ -473,6 +475,8 @@ export async function updateRequest(
     form?: boolean;
     /** A built-in flow (merge, approval, portal close) that is not held to the life cycle. */
     freeMove?: boolean;
+    /** The technician confirmed the requester accepted the fix (closure rule "confirm acknowledgement"). */
+    acknowledged?: boolean;
     /** An edit made by automation: triggers do not fire again for it. */
     noTriggers?: boolean;
   } = {},
@@ -550,10 +554,18 @@ export async function updateRequest(
       const check = checkMove(transitions, before.statusId, askedStatus, await moverOf(tx, actor.id), next);
       if (!check.ok) throw new RequestError(check.message, check.errors);
     }
+    // A person changing the status may have to say why (Request settings).
+    if (actor.type !== "system" && newStatus.id !== before.statusId) {
+      const ask = settings.statusChangeReason === "ANY" || (settings.statusChangeReason === "ON_HOLD" && Boolean(newStatus.stopTimer) && newStatus.statusType !== "COMPLETED");
+      if (ask && settings.statusReasonRequired && !options.reason?.trim()) throw new RequestError("Say why the status changes.", { reason: ["Say why the status changes."] });
+    }
     const completing = newStatus.statusType === "COMPLETED" && before.status.statusType !== "COMPLETED";
     const reopening = newStatus.statusType !== "COMPLETED" && before.status.statusType === "COMPLETED";
     const timestamps: Prisma.RequestUpdateInput = {};
-    if (completing && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed")) {
+    // A person closing a resolved request is checked again: closing may need more (closure code,
+    // comments). The auto-close job closes resolved requests as they are.
+    const closingNow = newStatus.systemKey === "closed" && before.status.systemKey !== "closed";
+    if ((completing && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed")) || (closingNow && actor.type !== "system")) {
       const errors: Record<string, string[]> = {};
       if (closure.requireResolution && !String(next.resolution ?? "").trim()) errors.resolution = ["Add a resolution before resolving or closing."];
       if (closure.requireClosureCode && newStatus.systemKey === "closed" && !next.closureCodeId) errors.closureCodeId = ["Choose a closure code."];
@@ -561,7 +573,17 @@ export async function updateRequest(
       if (closure.requireTasksClosed && before.tasks.some((t) => t.status !== "COMPLETED" && t.status !== "CANCELED")) {
         errors.statusId = ["Complete or cancel the open tasks first."];
       }
-      if (Object.keys(errors).length) throw new RequestError("This request cannot be completed yet.", errors);
+      // The wider closure rules hold back people, not automation; requesters closing their own
+      // request in the portal are not asked to confirm their own acknowledgement.
+      if (actor.type !== "system") {
+        const rules = (await getSetting("closureRules", tx)).request;
+        const more = await requestCloseErrors(tx, id, next, afterCustom, newStatus.systemKey === "closed", rules);
+        if (more) for (const [k, v] of Object.entries(more)) errors[k] = [...(errors[k] ?? []), ...v];
+        if (rules.confirmAcknowledgement && actor.id !== before.requesterId && !options.acknowledged) {
+          errors.acknowledged = ["Confirm that the requester accepted the fix."];
+        }
+      }
+      if (Object.keys(errors).length) throw new RequestError(`This request cannot be completed yet. ${[...new Set(Object.values(errors).flat())].join(" ")}`, errors);
     }
     if (newStatus.id !== before.statusId) {
       if (newStatus.statusType === "COMPLETED") {
@@ -663,6 +685,18 @@ export async function updateRequest(
     const extra = { "actor.name": actor.name };
     if (full.technicianId && full.technicianId !== before.technicianId && full.technicianId !== actor.id) {
       await notifyRequest(tx, "request.assigned.technician", full, [full.technician?.email], settings, extra);
+    }
+    if (full.technicianId && full.technicianId !== before.technicianId) {
+      await notifyRequest(tx, "request.assigned.requester", full, [full.requester.email], settings, extra);
+    }
+    // Updates by technicians: the requester, the followers and the group may hear about them.
+    if (actor.type === "user" && actor.id !== before.requesterId && fieldChanges.length) {
+      if (newStatus.id === before.statusId) await notifyRequest(tx, "request.updated.requester", full, [full.requester.email], settings, extra);
+      await notifyRequest(tx, "request.updated.followers", full, await followerAddresses(tx, id, actor.id), settings, extra);
+      if (full.groupId) await notifyRequest(tx, "request.updated.group", full, (await groupAddresses(tx, full.groupId)).filter((e) => e !== actorEmail(full, actor)), settings, extra);
+    }
+    if (newStatus.id !== before.statusId && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed") && full.emailsToNotify.length) {
+      await notifyRequest(tx, newStatus.systemKey === "resolved" ? "request.resolved.cc" : "request.closed.cc", full, full.emailsToNotify, settings, extra);
     }
     if (newStatus.id !== before.statusId) {
       const event =
@@ -785,6 +819,8 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
       } else if (full.technician && full.technicianId !== actor.id) {
         await notifyRequest(tx, "request.note.technician", full, [full.technician.email], settings, extra);
       }
+      if (input.kind === "NOTE" && isPublic) await notifyRequest(tx, "request.note.requester", full, [full.requester.email], settings, extra);
+      await notifyRequest(tx, "request.conversation.followers", full, await followerAddresses(tx, requestId, actor.id), settings, extra);
       return comment;
     });
   } catch (err) {
@@ -795,4 +831,15 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
 
 export function refFor(request: { kind: "INCIDENT" | "SERVICE_REQUEST"; number: number }, settings: SettingValue<"requests">) {
   return formatRef(request, settings);
+}
+
+/** Email addresses of a request's followers, leaving out the person who acted. */
+async function followerAddresses(tx: Tx, requestId: string, actorId: string | null) {
+  const rows = await tx.requestFollower.findMany({ where: { requestId, ...(actorId ? { userId: { not: actorId } } : {}) }, select: { user: { select: { email: true, isActive: true } } } });
+  return rows.filter((r) => r.user.isActive).map((r) => r.user.email);
+}
+
+/** The acting person's address when it is the technician's (so the group mail skips them). */
+function actorEmail(full: { technicianId: string | null; technician: { email: string } | null }, actor: Actor) {
+  return actor.id && full.technicianId === actor.id ? full.technician?.email : undefined;
 }

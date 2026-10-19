@@ -106,7 +106,7 @@ test("a technician runs a standard change: stage tasks gate the move, then it cl
 
   await page.goto(`${url}?tab=stages`);
   const impl = page.locator("div.rounded-lg", { hasText: "Implementation notes" });
-  await impl.getByLabel("Title").fill("Install the new certificate");
+  await impl.locator("#task-implementation-title").fill("Install the new certificate");
   await impl.getByRole("button", { name: "Add task" }).click();
   await expect(impl.getByText("Install the new certificate")).toBeVisible();
   await page.getByRole("button", { name: "Move to Close" }).click();

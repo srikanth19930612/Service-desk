@@ -19,6 +19,11 @@ const Schema = z.object({
     .transform((v) => itemsFromText(v ?? "").map((title) => ({ title: title.slice(0, 250) }))),
   isActive: zCheckbox,
   sortOrder: z.coerce.number().int().min(0).max(9999).default(0),
+  /** The life cycle problems made from this template follow. */
+  lifeCycleId: z
+    .string()
+    .optional()
+    .transform((v) => v || null),
 });
 
 /** Defaults come from fields named d_<field>; blanks are left out. */
@@ -36,6 +41,7 @@ export async function saveProblemTemplate(id: string | null, _: FormState, formD
   const parsed = parseForm(Schema, formData);
   if (!parsed.ok) return parsed.state;
   const data = { ...parsed.data, defaults: readDefaults(formData) };
+  if (data.lifeCycleId && !(await db.problemLifeCycle.findUnique({ where: { id: data.lifeCycleId }, select: { id: true } }))) return { fieldErrors: { lifeCycleId: ["Choose a life cycle."] } };
   try {
     const row = id ? await db.problemTemplate.update({ where: { id }, data }) : await db.problemTemplate.create({ data });
     await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "ProblemTemplate", entityId: row.id, changes: { name: data.name } });

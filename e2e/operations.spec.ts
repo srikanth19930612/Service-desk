@@ -77,7 +77,7 @@ test("a technician plans a project with a milestone and a task on the timeline",
   await expect(page.getByRole("listitem").filter({ hasText: "Network ready" })).toBeVisible();
 
   await page.goto(`${url}?tab=tasks`);
-  await page.getByLabel("Task").fill("Run cabling");
+  await page.getByLabel("Task", { exact: true }).fill("Run cabling");
   await page.getByLabel("Starts", { exact: true }).fill(inDays(1));
   await page.getByLabel("Due", { exact: true }).fill(inDays(20));
   await page.getByLabel("Done (%)").fill("40");

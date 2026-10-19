@@ -49,7 +49,7 @@ export const MODULE_PLACEHOLDERS: Record<Exclude<NotificationModule, "request">,
   project: { "project.ref": "Project reference", "project.title": "Title", "project.status": "New status", "project.role": "Role given", "task.title": "Task", "user.name": "Person told", "actor.name": "Person who made the change" },
   solution: { "solution.ref": "Solution reference", "solution.title": "Title", "solution.decision": "approved and published, or sent back", "solution.outcome": "Changes approved, Changes need more work, Solution approved or Solution needs changes", "solution.comment": "Reviewer comment", "solution.kind": "a new solution, or proposed changes", "author.name": "Author", "actor.name": "Person who made the change" },
   cmdb: { "ci.name": "CI name", "ci.type": "CI type", "ci.changes": "What changed, one per line", "actor.name": "Person who made the change" },
-  task: { "task.title": "Task", "task.parent": "The record the task belongs to", "task.dueBy": "Due date", "user.name": "Task owner", "actor.name": "Person who made the change" },
+  task: { "task.title": "Task", "task.parent": "The record the task belongs to", "task.dueBy": "Due date", "task.start": "Scheduled start", "user.name": "Task owner", "actor.name": "Person who made the change" },
 };
 
 export type NotificationEvent = {
@@ -60,6 +60,8 @@ export type NotificationEvent = {
   body: string;
   /** Which module's page lists it; requests when left out. */
   module?: NotificationModule;
+  /** Off until an admin switches it on (for the chatty ones); on when left out. */
+  defaultEnabled?: boolean;
 };
 
 export const NOTIFICATION_EVENTS: NotificationEvent[] = [
@@ -196,6 +198,99 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     subject: "[{{request.ref}}] Shared with you: {{request.subject}}",
     body: "Hello {{user.name}},\n\n{{actor.name}} shared request {{request.ref}} with you: {{request.subject}}.\n\nYou can read it and follow its progress.\n\n{{request.link}}",
   },
+  {
+    event: "request.assigned.requester",
+    label: "Request assigned (to the requester)",
+    audience: "Requester",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] {{technician.name}} is working on your request",
+    body: "Hello {{requester.name}},\n\nYour request {{request.ref}} \"{{request.subject}}\" is now with {{technician.name}}.\n\n{{request.portalLink}}",
+  },
+  {
+    event: "request.updated.requester",
+    label: "Request updated (to the requester)",
+    audience: "Requester",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Your request was updated",
+    body: "Hello {{requester.name}},\n\n{{actor.name}} updated your request {{request.ref}} \"{{request.subject}}\".\nStatus: {{request.status}}\n\n{{request.portalLink}}",
+  },
+  {
+    event: "request.note.requester",
+    label: "Public note added (to the requester)",
+    audience: "Requester",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] A note was added to your request",
+    body: "Hello {{requester.name}},\n\n{{actor.name}} added a note to {{request.ref}}:\n\n{{comment.body}}\n\n{{request.portalLink}}",
+  },
+  {
+    event: "request.created.cc",
+    label: "Request created (to the people copied)",
+    audience: "Emails to notify",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] New request: {{request.subject}}",
+    body: "{{requester.name}} raised {{request.ref}} \"{{request.subject}}\" and asked for you to be kept informed.",
+  },
+  {
+    event: "request.resolved.cc",
+    label: "Request resolved (to the people copied)",
+    audience: "Emails to notify",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Resolved: {{request.subject}}",
+    body: "{{request.ref}} \"{{request.subject}}\" was resolved.\n\n{{request.resolution}}",
+  },
+  {
+    event: "request.closed.cc",
+    label: "Request closed (to the people copied)",
+    audience: "Emails to notify",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Closed: {{request.subject}}",
+    body: "{{request.ref}} \"{{request.subject}}\" was closed.",
+  },
+  {
+    event: "request.updated.followers",
+    label: "Request updated (to followers)",
+    audience: "Followers",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Updated: {{request.subject}}",
+    body: "{{actor.name}} updated {{request.ref}} \"{{request.subject}}\", which you follow.\nStatus: {{request.status}}\n\n{{request.link}}",
+  },
+  {
+    event: "request.conversation.followers",
+    label: "Reply, requester reply or note (to followers)",
+    audience: "Followers",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] New message: {{request.subject}}",
+    body: "{{actor.name}} wrote on {{request.ref}}, which you follow:\n\n{{comment.body}}\n\n{{request.link}}",
+  },
+  {
+    event: "request.follower.removed.user",
+    label: "Removed as a follower",
+    audience: "The person removed",
+    subject: "[{{request.ref}}] You no longer follow this request",
+    body: "Hello,\n\n{{actor.name}} removed you from the followers of {{request.ref}} \"{{request.subject}}\".",
+  },
+  {
+    event: "request.updated.group",
+    label: "Request updated (to the group)",
+    audience: "Group members",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Updated: {{request.subject}}",
+    body: "{{actor.name}} updated {{request.ref}} \"{{request.subject}}\" in your group.\nStatus: {{request.status}}\n\n{{request.link}}",
+  },
+  {
+    event: "approval.acted.approvers",
+    label: "Another approver acted",
+    audience: "The other approvers of the stage",
+    subject: "[{{request.ref}}] {{actor.name}} {{approval.decision}} the request",
+    body: "{{actor.name}} {{approval.decision}} {{request.ref}} \"{{request.subject}}\".\n{{approval.comment}}\n\n{{request.link}}",
+  },
+  {
+    event: "approval.reminder.approver",
+    label: "Approval reminder",
+    audience: "Approvers still pending",
+    subject: "[{{request.ref}}] Reminder: your approval is needed",
+    body: "{{request.ref}} \"{{request.subject}}\" is still waiting for your approval.\n\n{{request.link}}",
+  },
   // ---- other modules (sent through src/lib/notify-event.ts)
   {
     module: "project",
@@ -252,6 +347,14 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Task owner",
     subject: "Task for you: {{task.title}} ({{task.parent}})",
     body: "Hello {{user.name}},\n\n{{actor.name}} gave you the task \"{{task.title}}\" on {{task.parent}}.\nDue by: {{task.dueBy}}",
+  },
+  {
+    module: "task",
+    event: "task.start.owner",
+    label: "Task starting soon",
+    audience: "Task owner",
+    subject: "Starting soon: {{task.title}} ({{task.parent}})",
+    body: "Hello {{user.name}},\n\nYour task \"{{task.title}}\" on {{task.parent}} is scheduled to start at {{task.start}}.",
   },
   {
     module: "problem",

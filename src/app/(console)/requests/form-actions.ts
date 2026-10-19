@@ -80,7 +80,7 @@ export async function updateRequestAction(id: string, _: FormState, formData: Fo
   if (denied) return { error: denied };
   let number: number;
   try {
-    const updated = await updateRequest(id, patch, { id: user.id, name: user.name, type: "user" }, { form: true });
+    const updated = await updateRequest(id, patch, { id: user.id, name: user.name, type: "user" }, { form: true, acknowledged: formData.get("acknowledged") === "on" });
     number = updated.number;
   } catch (err) {
     return errorState(err);

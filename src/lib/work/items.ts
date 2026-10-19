@@ -8,6 +8,8 @@ import { db } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { applyRecordFields } from "@/lib/record-fields";
+import { getSetting } from "@/lib/settings";
+import { completeMessage, missingToComplete, taskDateErrors, TaskFieldsSchema } from "@/lib/tasks/fields";
 
 type Tx = Prisma.TransactionClient;
 
@@ -54,9 +56,18 @@ function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
   return r.data;
 }
 
+/** ITSM setting "lock closed changes": nothing more is added to a closed change. */
+async function assertWritable(owner: Owner) {
+  if (owner.kind !== "change") return;
+  if (!(await getSetting("itsm")).lockClosedChanges) return;
+  const c = await db.change.findUnique({ where: { id: owner.id }, select: { completedAt: true } });
+  if (c?.completedAt) throw new WorkError("This change is closed: its tasks, notes and time can no longer change.");
+}
+
 // Notes -------------------------------------------------------------------------
 
 export async function addNote(owner: Owner, body: string, actor: WorkActor) {
+  await assertWritable(owner);
   const text = body.trim();
   if (!text) throw new WorkError("Write a note first.", { body: ["Write a note first."] });
   if (text.length > 20_000) throw new WorkError("That note is too long.", { body: ["Keep notes under 20,000 characters."] });
@@ -79,7 +90,7 @@ export async function deleteNote(owner: Owner, noteId: string, actor: WorkActor)
 
 // Tasks -------------------------------------------------------------------------
 
-export const WorkTaskSchema = z.object({
+export const WorkTaskSchema = TaskFieldsSchema.extend({
   title: z.string().trim().min(1, { error: "Enter a title." }).max(250),
   description: z.string().max(5000).nullish(),
   ownerId: z.string().nullish(),
@@ -88,7 +99,10 @@ export const WorkTaskSchema = z.object({
 });
 
 export async function addTask(owner: Owner, input: z.input<typeof WorkTaskSchema>, actor: WorkActor, options: { custom?: Record<string, unknown> } = {}) {
+  await assertWritable(owner);
   const data = parse(WorkTaskSchema, input);
+  const dateErrors = taskDateErrors(data);
+  if (dateErrors) throw new WorkError("Check the task dates.", dateErrors);
   return db.$transaction(async (tx) => {
     // Additional fields (module TASK) apply only when the form showed them.
     const cf = await applyRecordFields(tx, "TASK", options.custom, {});
@@ -134,10 +148,34 @@ async function notifyTaskOwner(tx: Tx, owner: Owner, task: { title: string; owne
 
 export type WorkTaskStatus = "OPEN" | "IN_PROGRESS" | "ON_HOLD" | "COMPLETED" | "CANCELED";
 
+/** Edits a task's fields (not its status); the form sends every field it shows. */
+export async function updateTask(owner: Owner, taskId: string, input: z.input<typeof WorkTaskSchema>, actor: WorkActor, options: { custom?: Record<string, unknown> } = {}) {
+  await assertWritable(owner);
+  const data = parse(WorkTaskSchema, input);
+  return db.$transaction(async (tx) => {
+    const found = await tx.workTask.findFirst({ where: { id: taskId, ...ownerWhere(owner) } });
+    if (!found) throw new WorkError("That task no longer exists.");
+    const dateErrors = taskDateErrors({ ...found, ...data });
+    if (dateErrors) throw new WorkError("Check the task dates.", dateErrors);
+    const cf = await applyRecordFields(tx, "TASK", options.custom, found.customFields);
+    if (cf?.errors) throw new WorkError("Check the highlighted fields.", cf.errors);
+    const task = await tx.workTask.update({ where: { id: found.id }, data: { ...data, ...(cf ? { customFields: cf.values } : {}) } as Prisma.WorkTaskUncheckedUpdateInput });
+    await recordWork(tx, owner, actor, "task.updated", { title: task.title });
+    if (task.ownerId !== found.ownerId) await notifyTaskOwner(tx, owner, task, actor);
+    return task;
+  });
+}
+
 export async function setTaskStatus(owner: Owner, taskId: string, status: WorkTaskStatus, actor: WorkActor) {
+  await assertWritable(owner);
   await db.$transaction(async (tx) => {
     const found = await tx.workTask.findFirst({ where: { id: taskId, ...ownerWhere(owner) } });
     if (!found) throw new WorkError("That task no longer exists.");
+    // Task closure rules hold back a person completing it, not the system.
+    if (status === "COMPLETED" && found.status !== "COMPLETED" && actor.type === "user") {
+      const missing = missingToComplete(found, (await getSetting("closureRules", tx)).task.requiredFields);
+      if (missing.length) throw new WorkError(completeMessage(missing));
+    }
     const task = await tx.workTask.update({
       where: { id: found.id },
       data: { status, completedAt: status === "COMPLETED" ? new Date() : null },
@@ -164,6 +202,15 @@ export function openTaskCount(tx: Tx | typeof db, owner: Owner, stage?: string) 
 
 // Time spent --------------------------------------------------------------------
 
+/** Whether the problem, change, release or project is closed (Request settings > worklogs). */
+async function ownerClosed(owner: Owner) {
+  if (owner.kind === "problem") return ["CLOSED", "CANCELLED"].includes((await db.problem.findUnique({ where: { id: owner.id }, select: { status: true } }))?.status ?? "");
+  if (owner.kind === "change") return Boolean((await db.change.findUnique({ where: { id: owner.id }, select: { completedAt: true } }))?.completedAt);
+  if (owner.kind === "release") return Boolean((await db.release.findUnique({ where: { id: owner.id }, select: { completedAt: true } }))?.completedAt);
+  const p = await db.project.findUnique({ where: { id: owner.id }, select: { status: true } });
+  return p?.status === "COMPLETED" || p?.status === "CANCELLED";
+}
+
 export const TimeEntrySchema = z.object({
   minutes: z.coerce.number().int().min(1, { error: "Enter at least one minute." }).max(24 * 60 * 7),
   description: z.string().max(5000).nullish(),
@@ -172,7 +219,9 @@ export const TimeEntrySchema = z.object({
 });
 
 export async function addLog(owner: Owner, input: z.input<typeof TimeEntrySchema>, actor: WorkActor) {
+  await assertWritable(owner);
   if (!actor.id) throw new WorkError("Only people can log time.");
+  if ((await getSetting("requests")).blockWorklogOnClosed && (await ownerClosed(owner))) throw new WorkError("Time cannot be logged on a closed record.");
   const data = parse(TimeEntrySchema, input);
   return db.$transaction(async (tx) => {
     const log = await tx.timeEntry.create({

@@ -30,6 +30,7 @@ import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
+import { checkModuleFormRules } from "@/lib/form-rule-modules";
 
 const actorOf = (u: CurrentUser): ChangeActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -72,6 +73,10 @@ async function guard(user: CurrentUser, id: string, action: string) {
 
 export async function saveChange(id: string | null, fromRequestId: string | null, templateId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
+  // Form rules: fill-ins go into the form data, missing mandatory fields come back as errors.
+  const ruleTemplate = id ? ((await db.change.findUnique({ where: { id }, select: { templateId: true } }))?.templateId ?? null) : templateId;
+  const ruleErrors = await checkModuleFormRules("CHANGE", ruleTemplate, !id, formData);
+  if (ruleErrors) return { error: "Fill in the required fields.", fieldErrors: ruleErrors };
   const patch = readPatch(formData, FORM_KEYS);
   Object.assign(patch, await readInvolved(formData, user));
   // Freeze and maintenance conflicts are shown on the change page itself.

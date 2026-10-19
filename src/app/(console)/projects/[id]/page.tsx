@@ -23,6 +23,7 @@ import { canManagePeople, PROJECT_STATUS_LABEL, projectProgress, projectWhereFor
 import { getSetting } from "@/lib/settings";
 import { daysAgo } from "@/lib/time";
 import { deleteTaskAction, memberAction, milestoneAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
+import { TaskFieldInputs, type TaskFieldValues } from "@/components/task-field-inputs";
 
 const TABS = [
   ["plan", "Plan"],
@@ -80,6 +81,19 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const owner = { kind: "project" as const, id };
   const progress = projectProgress(p.tasks);
   const memberOpts = p.members.map((m) => ({ value: m.user.id, label: m.user.name }));
+  // Option lists for the task fields every kind of task shares.
+  const [priorityRows, taskTypeRows, groupRows] = canEdit
+    ? await Promise.all([
+        db.priority.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+        db.taskType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+        db.technicianGroup.findMany({ orderBy: { name: "asc" } }),
+      ])
+    : [[], [], []];
+  const taskOpts = {
+    priorities: priorityRows.map((r) => ({ value: r.id, label: r.name })),
+    taskTypes: taskTypeRows.map((r) => ({ value: r.id, label: r.name })),
+    groups: groupRows.map((r) => ({ value: r.id, label: r.name })),
+  };
   const milestoneOpts = p.milestones.map((m) => ({ value: m.id, label: m.title }));
   const today = daysAgo(0);
 
@@ -134,7 +148,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               </summary>
               {canEdit ? (
                 <div className="mt-3 space-y-2">
-                  <TaskFields action={taskAction.bind(null, id, t.id)} idp={`t-${t.id}-`} values={t} members={memberOpts} milestones={milestoneOpts} submitLabel="Save task" />
+                  <TaskFields action={taskAction.bind(null, id, t.id)} idp={`t-${t.id}-`} values={t} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} submitLabel="Save task" />
                   <ConfirmButton action={deleteTaskAction.bind(null, id, t.id)} label="Delete task" variant="ghost" confirm="Delete this task?" />
                 </div>
               ) : null}
@@ -144,7 +158,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           {canEdit ? (
             <Card className="p-4">
               <h3 className="mb-2 text-sm font-semibold">Add a task</h3>
-              <TaskFields action={taskAction.bind(null, id, null)} idp="new-" values={null} members={memberOpts} milestones={milestoneOpts} submitLabel="Add task" />
+              <TaskFields action={taskAction.bind(null, id, null)} idp="new-" values={null} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} submitLabel="Add task" />
             </Card>
           ) : null}
         </div>
@@ -238,13 +252,15 @@ function TaskFields({
   values,
   members,
   milestones,
+  taskOpts,
   submitLabel,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
   idp: string;
-  values: { title: string; ownerId: string | null; milestoneId: string | null; startDate: Date | null; dueDate: Date | null; percent: number; estimatedHours: number | null } | null;
+  values: ({ title: string; ownerId: string | null; milestoneId: string | null; startDate: Date | null; dueDate: Date | null; percent: number; estimatedHours: number | null } & TaskFieldValues) | null;
   members: { value: string; label: string }[];
   milestones: { value: string; label: string }[];
+  taskOpts: { priorities: { value: string; label: string }[]; taskTypes: { value: string; label: string }[]; groups: { value: string; label: string }[] };
   submitLabel: string;
 }) {
   const d = (x: Date | null | undefined) => (x ? x.toISOString().slice(0, 10) : "");
@@ -274,6 +290,12 @@ function TaskFields({
       <Field label="Estimated hours" name="estimatedHours" id={`${idp}est`}>
         <Input name="estimatedHours" id={`${idp}est`} type="number" min={0} defaultValue={values?.estimatedHours ?? ""} />
       </Field>
+      <details className="sm:col-span-4">
+        <summary className="cursor-pointer text-[13px] font-medium text-indigo-700">More details (priority, type, group, actual dates, cost)</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <TaskFieldInputs idPrefix={idp} values={values ?? {}} priorities={taskOpts.priorities} taskTypes={taskOpts.taskTypes} groups={taskOpts.groups} showSchedule={false} showPercent={false} showEffort={false} />
+        </div>
+      </details>
     </ActionForm>
   );
 }

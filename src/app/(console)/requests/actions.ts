@@ -101,7 +101,7 @@ export async function bulkAction(_: FormState, formData: FormData): Promise<Form
         continue;
       }
       try {
-        await updateRequest(r.id, patch, actor);
+        await updateRequest(r.id, patch, actor, { acknowledged: formData.get("acknowledged") === "on" });
       } catch (err) {
         if (err instanceof RequestError) failed.push(`#${r.number}: ${Object.values(err.fieldErrors ?? {}).flat()[0] ?? err.message}`);
         else throw err;

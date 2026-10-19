@@ -23,6 +23,8 @@ export default async function NewActivityPage() {
         values={{ ownerId: user.id }}
         technicians={options.technician}
         groups={options.group}
+        priorities={options.priority}
+        taskTypes={options.taskType}
         submitLabel="Create activity"
         cancelHref="/activities"
         showStatus={false}

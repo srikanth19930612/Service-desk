@@ -50,7 +50,7 @@ export default async function ActivityPage({ params }: PageProps<"/activities/[i
       </div>
       {canEdit ? (
         <Card className="p-4">
-          <ActivityForm action={saveActivityAction.bind(null, a.id)} values={a} technicians={options.technician} groups={options.group} submitLabel="Save" showStatus />
+          <ActivityForm action={saveActivityAction.bind(null, a.id)} values={a} technicians={options.technician} groups={options.group} priorities={options.priority} taskTypes={options.taskType} submitLabel="Save" showStatus />
         </Card>
       ) : (
         <Card className="p-4 text-sm">

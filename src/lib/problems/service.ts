@@ -25,6 +25,8 @@ export class ProblemError extends Error {
 }
 
 import { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES, type ProblemStatusKey } from "./labels";
+import { problemCloseErrors } from "@/lib/closure-rules";
+import { checkProblemMove } from "./life-cycle";
 export { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES, type ProblemStatusKey };
 const DONE: ProblemStatusKey[] = ["RESOLVED", "CLOSED", "CANCELLED"];
 
@@ -147,7 +149,17 @@ export async function createProblem(input: ProblemInput, actor: ProblemActor, op
   return db.$transaction(async (tx) => {
     const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
     const problem = await tx.problem.create({
-      data: { ...data, customFields: cf?.values ?? {}, number: Number(nextval), templateId: template?.id ?? null, createdById: actor.id, reportedById: data.reportedById ?? actor.id, ...stamp(data.status) },
+      data: {
+        ...data,
+        customFields: cf?.values ?? {},
+        number: Number(nextval),
+        templateId: template?.id ?? null,
+        // The template's life cycle governs the problem's status moves from now on.
+        lifeCycleId: template?.lifeCycleId ?? null,
+        createdById: actor.id,
+        reportedById: data.reportedById ?? actor.id,
+        ...stamp(data.status),
+      },
     });
     await recordWork(tx, { kind: "problem", id: problem.id }, actor, "problem.created", template ? { template: template.name } : undefined);
     if (assetIds?.length) await syncAssets(tx, "problem", problem.id, assetIds);
@@ -174,6 +186,17 @@ export async function updateProblem(id: string, patch: ProblemPatch, actor: Prob
     const merged = { ...current, ...data } as z.infer<typeof ProblemSchema>;
     const ruleErrors = checkRules(merged, settings.problemRequireRootCause, settings.problemRequireClosureCode);
     if (ruleErrors) throw new ProblemError(Object.values(ruleErrors).flat().join(" "), ruleErrors);
+    // Life cycle: a person may only make the moves the problem's cycle allows.
+    if (data.status && data.status !== current.status && actor.type !== "system") {
+      const move = await checkProblemMove(tx, current, data.status, actor.id, { ...current, ...data });
+      if (!move.ok) throw new ProblemError(move.message, move.errors.statusId ? { status: move.errors.statusId, ...move.errors } : move.errors);
+    }
+    // Closure rules: a person resolving or closing the problem must meet them.
+    const finishing = (merged.status === "RESOLVED" || merged.status === "CLOSED") && merged.status !== current.status;
+    if (finishing && actor.type !== "system") {
+      const closeErrors = await problemCloseErrors(tx, id, { ...current, ...data }, merged.status === "CLOSED");
+      if (closeErrors) throw new ProblemError(Object.values(closeErrors).flat().join(" "), closeErrors);
+    }
     const changes = (await diffFields(tx, TRACKED, current, data)).map((c) =>
       c.field === "status"
         ? { ...c, from: PROBLEM_STATUS_LABEL[c.from as ProblemStatusKey]?.label ?? c.from, to: PROBLEM_STATUS_LABEL[c.to as ProblemStatusKey]?.label ?? c.to }
@@ -249,5 +272,16 @@ export async function restoreProblem(id: string, actor: ProblemActor) {
   await db.$transaction(async (tx) => {
     await tx.problem.update({ where: { id }, data: { isDeleted: false, deletedAt: null } });
     await recordWork(tx, { kind: "problem", id }, actor, "problem.restored");
+  });
+}
+
+/** "Revoke life cycle": the problem moves freely between statuses from now on. */
+export async function revokeProblemLifeCycle(id: string, actor: ProblemActor) {
+  await db.$transaction(async (tx) => {
+    const current = await tx.problem.findUnique({ where: { id }, select: { isDeleted: true, lifeCycle: { select: { name: true } } } });
+    if (!current || current.isDeleted) throw new ProblemError("That problem no longer exists.");
+    if (!current.lifeCycle) return;
+    await tx.problem.update({ where: { id }, data: { lifeCycleId: null } });
+    await recordWork(tx, { kind: "problem", id }, actor, "problem.life_cycle_revoked", { detail: current.lifeCycle.name });
   });
 }

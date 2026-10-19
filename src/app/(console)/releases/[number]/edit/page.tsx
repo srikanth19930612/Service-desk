@@ -13,6 +13,7 @@ import { linkedAssetIds } from "@/lib/assets/links";
 import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
+import { ModuleFormRules } from "@/components/module-form-rules";
 
 export default async function EditReleasePage({ params }: PageProps<"/releases/[number]/edit">) {
   const user = await requireUser();
@@ -35,7 +36,7 @@ export default async function EditReleasePage({ params }: PageProps<"/releases/[
       }
     >
       <ReleaseForm
-        additional={<RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={release.customFields} />}
+        additional={<><RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={release.customFields} /><ModuleFormRules module="RELEASE" templateId={release.templateId} isCreate={false} /></>}
         involved={{ options: await involvedOptions(user), assetIds: await linkedAssetIds("release", release.id), ciIds: await linkedCiIds("release", release.id) }}
         action={saveRelease.bind(null, release.id, null)}
         options={options}

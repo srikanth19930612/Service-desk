@@ -11,6 +11,7 @@ import { ProblemForm } from "../problem-form";
 import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
+import { ModuleFormRules } from "@/components/module-form-rules";
 
 export default async function NewProblemPage({ searchParams }: PageProps<"/problems/new">) {
   const user = await requireUser();
@@ -65,7 +66,7 @@ export default async function NewProblemPage({ searchParams }: PageProps<"/probl
         </Card>
       ) : null}
       <ProblemForm
-        additional={<RecordFieldInputs defs={await recordFieldDefs("PROBLEM")} values={{}} />}
+        additional={<><RecordFieldInputs defs={await recordFieldDefs("PROBLEM")} values={{}} /><ModuleFormRules module="PROBLEM" templateId={template?.id ?? null} isCreate /></>}
         involved={{ options: await involvedOptions(user), assetIds: [], ciIds: [] }}
         key={template?.id ?? "blank"}
         templateId={template?.id}

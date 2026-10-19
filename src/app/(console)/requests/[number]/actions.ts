@@ -10,6 +10,7 @@ import { formToObject, type FormState } from "@/lib/form";
 import { restoreArchived } from "@/lib/requests/archive";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
 import { readRecordFieldInput } from "@/lib/record-fields";
+import { readTaskFields } from "@/lib/tasks/fields";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { linkContract, linkRelease, unlinkContract, unlinkRelease } from "@/lib/requests/associations";
 import { contractWhereFor } from "@/lib/contracts/service";
@@ -63,7 +64,7 @@ export async function quickUpdate(id: string, _: FormState, formData: FormData):
   const denied = await patchPermissionError(user, id, patch);
   if (denied) return { error: denied };
   try {
-    await updateRequest(id, patch, actorOf(user), { reason: String(raw.reason ?? "") || undefined });
+    await updateRequest(id, patch, actorOf(user), { reason: String(raw.reason ?? "") || undefined, acknowledged: formData.get("acknowledged") === "on" });
   } catch (err) {
     return fail(err);
   }
@@ -99,6 +100,7 @@ export async function resolveRequest(id: string, _: FormState, formData: FormDat
         closureComments: String(raw.closureComments ?? "").trim() || null,
       },
       actorOf(user),
+      { acknowledged: formData.get("acknowledged") === "on" },
     );
   } catch (err) {
     return fail(err);
@@ -225,6 +227,7 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
         taskTypeId: String(raw.taskTypeId ?? "") || null,
         dueAt: raw.dueAt ? fromLocalInput(String(raw.dueAt)) : null,
         status: (raw.status as never) || undefined,
+        ...readTaskFields(formData),
       },
       actorOf(user),
       { custom: readRecordFieldInput(formData) },
@@ -241,7 +244,11 @@ export async function setTaskStatus(id: string, taskId: string, status: "OPEN" |
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };
   const task = await db.requestTask.findFirstOrThrow({ where: { id: taskId, requestId: id } });
-  await saveTask(id, taskId, { title: task.title, status }, actorOf(user));
+  try {
+    await saveTask(id, taskId, { title: task.title, status }, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
   refresh(request.number);
 }
 

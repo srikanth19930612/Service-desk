@@ -13,6 +13,7 @@ import { getSetting } from "@/lib/settings";
 import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
 import { RELEASE_ROLES, RELEASE_STAGE_KEYS, RELEASE_STAGE_LABEL } from "./stages";
 import { releaseTemplateDefaults, releaseTemplateTasks } from "./templates";
+import { stageExitErrors } from "@/lib/closure-rules";
 
 type Tx = Prisma.TransactionClient;
 export type ReleaseActor = WorkActor & { name: string };
@@ -226,6 +227,10 @@ export async function setReleaseStatus(id: string, statusId: string, comment: st
     if (status.systemKey === "closure.completed" && !current.closureCodeId && (await getSetting("itsm", tx)).releaseRequireClosureCode) {
       throw new ReleaseError("Set a closure code (Edit) before completing the release.");
     }
+    if (status.systemKey === "closure.completed") {
+      const missing = await stageExitErrors(tx, "release", current, current.stage);
+      if (missing) throw new ReleaseError(`Fill in ${missing.join(", ")} before completing the release.`);
+    }
     await moveGuarded(tx, current, { statusId: status.id, statusComment: comment, completedAt: finishing ? new Date() : null });
     const from = await tx.stageStatus.findUniqueOrThrow({ where: { id: current.statusId } });
     await recordWork(tx, owner(id), actor, "release.status", { changes: [{ field: "statusId", label: "Status", from: from.name, to: status.name }], detail: comment ?? undefined });
@@ -240,6 +245,8 @@ export async function advanceRelease(id: string, comment: string | null, actor: 
     const target = RELEASE_STAGE_KEYS[i + 1];
     if (!target) throw new ReleaseError("This release is already in its last stage.");
     if ((await openTaskCount(tx, owner(id), current.stage)) > 0) throw new ReleaseError(`Finish the ${RELEASE_STAGE_LABEL[current.stage]} tasks first.`);
+    const missing = await stageExitErrors(tx, "release", current, current.stage);
+    if (missing) throw new ReleaseError(`Fill in ${missing.join(", ")} before leaving ${RELEASE_STAGE_LABEL[current.stage]}.`);
     const status = await statusFor(tx, `${target}.default`);
     await moveGuarded(tx, current, { stage: target, statusId: status.id, statusComment: comment });
     await recordWork(tx, owner(id), actor, "release.stage", {

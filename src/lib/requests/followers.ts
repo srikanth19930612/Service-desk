@@ -35,6 +35,10 @@ export async function removeFollower(requestId: string, userId: string, actor: A
     if (!row) return;
     await tx.requestFollower.delete({ where: { requestId_userId: { requestId, userId } } });
     await recordHistory(tx, requestId, actor, "follower.removed", { title: row.user.name });
+    if (userId !== actor.id) {
+      const [person, full] = await Promise.all([tx.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } }), tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE })]);
+      await notifyRequest(tx, "request.follower.removed.user", full, [person.email], await getSetting("requests", tx), { "actor.name": actor.name });
+    }
   });
 }
 

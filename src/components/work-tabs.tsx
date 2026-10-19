@@ -7,7 +7,10 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { Badge, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { parseValues } from "@/lib/requests/custom-fields";
-import { addLogAction, addNoteAction, addTaskAction, deleteLogAction, deleteNoteAction, deleteTaskAction, taskStatusAction } from "@/app/(console)/work-actions";
+import { addLogAction, addNoteAction, addTaskAction, deleteLogAction, deleteNoteAction, deleteTaskAction, taskStatusAction, updateTaskAction } from "@/app/(console)/work-actions";
+import { TaskFieldInputs } from "@/components/task-field-inputs";
+import { toLocalInput } from "@/lib/local-time";
+import { formatEffort } from "@/lib/tasks/fields";
 import { db } from "@/lib/db";
 import type { FieldChange } from "@/lib/requests/history";
 import { formatDateTime, formatDuration } from "@/lib/time";
@@ -75,11 +78,21 @@ export async function TasksTab({
   stage?: string | null;
   stageLabels?: Record<string, string>;
 }) {
-  const tasks = await db.workTask.findMany({
-    where: { ...ownerWhere(owner), ...(stage ? { stage } : {}) },
-    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-    include: { owner: { select: { name: true } } },
-  });
+  const sorted = { orderBy: [{ sortOrder: "asc" as const }, { name: "asc" as const }] };
+  const [tasks, priorityRows, typeRows, groupRows] = await Promise.all([
+    db.workTask.findMany({
+      where: { ...ownerWhere(owner), ...(stage ? { stage } : {}) },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      include: { owner: { select: { name: true } }, priority: { select: { name: true } }, taskType: { select: { name: true } }, group: { select: { name: true } } },
+    }),
+    canEdit ? db.priority.findMany({ where: { isActive: true }, ...sorted }) : [],
+    canEdit ? db.taskType.findMany({ where: { isActive: true }, ...sorted }) : [],
+    canEdit ? db.technicianGroup.findMany({ orderBy: { name: "asc" } }) : [],
+  ]);
+  const opt = (rows: { id: string; name: string }[]) => rows.map((r) => ({ value: r.id, label: r.name }));
+  const priorities = opt(priorityRows);
+  const taskTypes = opt(typeRows);
+  const groups = opt(groupRows);
   const done = tasks.filter((t) => t.status === "COMPLETED" || t.status === "CANCELED").length;
   // Stage pages show one task form per stage, so element ids carry the stage.
   const idp = stage ? `task-${stage}-` : "";
@@ -96,6 +109,18 @@ export async function TasksTab({
               <div className="font-medium">{t.title}</div>
               {t.stage && stageLabels && !stage ? <div className="text-xs text-slate-500">{stageLabels[t.stage] ?? t.stage}</div> : null}
               {t.description ? <div className="text-xs whitespace-pre-wrap text-slate-600">{t.description}</div> : null}
+              <div className="text-xs text-slate-500">
+                {[
+                  t.priority ? `Priority ${t.priority.name}` : "",
+                  t.taskType?.name ?? "",
+                  t.group ? `Group ${t.group.name}` : "",
+                  t.scheduledStart ? `Scheduled ${formatDateTime(t.scheduledStart)}` : "",
+                  t.estimatedMinutes ? `Effort ${formatEffort(t.estimatedMinutes)}` : "",
+                  t.percentComplete !== null ? `${t.percentComplete}% done` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </div>
               {defs.length ? (
                 <div className="mt-1">
                   <CustomFieldValues defs={defs} values={parseValues(t.customFields)} />
@@ -122,6 +147,32 @@ export async function TasksTab({
                   <ConfirmButton action={deleteTaskAction.bind(null, owner.kind, owner.id, t.id)} label="Delete" variant="ghost" confirm="Delete this task?" />
                 </div>
               ) : null}
+              {canEdit ? (
+                <details className="mt-1 text-left">
+                  <summary className="cursor-pointer text-right text-xs text-indigo-700">Edit details</summary>
+                  <ActionForm action={updateTaskAction.bind(null, owner.kind, owner.id, t.id)} submitLabel="Save task" className="mt-2 grid w-[36rem] max-w-full gap-3 whitespace-normal sm:grid-cols-2">
+                    <Field label="Title" name="title" id={`${idp}t-${t.id}-title`}>
+                      <Input name="title" id={`${idp}t-${t.id}-title`} defaultValue={t.title} />
+                      <FieldError name="title" />
+                    </Field>
+                    <Field label="Owner" name="ownerId" id={`${idp}t-${t.id}-ownerId`}>
+                      <Select name="ownerId" id={`${idp}t-${t.id}-ownerId`} options={technicians} placeholder="— Nobody —" defaultValue={t.ownerId ?? ""} />
+                    </Field>
+                    <Field label="Due" name="dueAt" id={`${idp}t-${t.id}-dueAt`}>
+                      <Input name="dueAt" id={`${idp}t-${t.id}-dueAt`} type="datetime-local" defaultValue={t.dueAt ? toLocalInput(t.dueAt) : ""} />
+                    </Field>
+                    <Field label="Details" name="description" id={`${idp}t-${t.id}-description`}>
+                      <Textarea name="description" id={`${idp}t-${t.id}-description`} rows={2} defaultValue={t.description ?? ""} />
+                    </Field>
+                    <TaskFieldInputs idPrefix={`${idp}t-${t.id}-`} values={t} priorities={priorities} taskTypes={taskTypes} groups={groups} />
+                    {defs.length ? (
+                      <div className="sm:col-span-2">
+                        <RecordFieldInputs defs={defs} values={t.customFields} idPrefix={`${idp}t-${t.id}-`} />
+                      </div>
+                    ) : null}
+                  </ActionForm>
+                </details>
+              ) : null}
             </Td>
           </tr>
         ))}
@@ -144,6 +195,12 @@ export async function TasksTab({
             <Field label="Details" name="description" id={`${idp}description`}>
               <Textarea name="description" id={`${idp}description`} rows={2} />
             </Field>
+            <details className="sm:col-span-2">
+              <summary className="cursor-pointer text-[13px] font-medium text-indigo-700">More details (priority, type, group, schedule, effort, cost)</summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <TaskFieldInputs idPrefix={idp} priorities={priorities} taskTypes={taskTypes} groups={groups} />
+              </div>
+            </details>
             {defs.length ? (
               <div className="sm:col-span-2">
                 <RecordFieldInputs defs={defs} values={{}} idPrefix={idp} />

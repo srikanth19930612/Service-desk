@@ -27,6 +27,7 @@ import {
   type ReleaseInput,
 } from "@/lib/releases/service";
 import { RELEASE_ROLES } from "@/lib/releases/stages";
+import { checkModuleFormRules } from "@/lib/form-rule-modules";
 
 const actorOf = (u: CurrentUser): ReleaseActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -62,6 +63,10 @@ async function guard(user: CurrentUser, id: string, action: string) {
 
 export async function saveRelease(id: string | null, fromChangeId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
+  // Form rules: fill-ins go into the form data, missing mandatory fields come back as errors.
+  const ruleTemplate = id ? ((await db.release.findUnique({ where: { id }, select: { templateId: true } }))?.templateId ?? null) : String(formData.get("templateId") ?? "") || null;
+  const ruleErrors = await checkModuleFormRules("RELEASE", ruleTemplate, !id, formData);
+  if (ruleErrors) return { error: "Fill in the required fields.", fieldErrors: ruleErrors };
   const patch = readPatch(formData, FORM_KEYS);
   Object.assign(patch, await readInvolved(formData, user));
   let number: number;

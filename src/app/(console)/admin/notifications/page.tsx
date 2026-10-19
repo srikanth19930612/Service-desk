@@ -1,8 +1,14 @@
 import Link from "next/link";
-import { Badge, PageHeader, Table, Td } from "@/components/ui";
+import { Badge, Card, PageHeader, Table, Td } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { NOTIFICATION_EVENTS, NOTIFICATION_MODULES, type NotificationModule } from "@/lib/requests/notification-events";
+import { saveJunkFilter } from "./actions";
+import { getSetting } from "@/lib/settings";
+import { loadRequestOptions } from "@/lib/requests/options";
+import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
+import { CriteriaEditor } from "@/components/criteria-editor";
+import { ActionForm, FieldError } from "@/components/action-form";
 
 export default async function NotificationsPage({ searchParams }: PageProps<"/admin/notifications">) {
   await requireAdmin("admin.automation");
@@ -10,6 +16,7 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/ad
   const mod = (Object.keys(NOTIFICATION_MODULES).includes(String(sp.module)) ? String(sp.module) : "request") as NotificationModule;
   const rows = await db.notificationTemplate.findMany();
   const events = NOTIFICATION_EVENTS.filter((e) => (e.module ?? "request") === mod);
+  const junk = (await getSetting("notifications")).junkCriteria;
   return (
     <div>
       <PageHeader title="Notification rules" description="Emails sent automatically when something happens. Switch each one on or off and edit its text." />
@@ -32,11 +39,21 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/ad
               </Td>
               <Td>{e.audience}</Td>
               <Td className="text-slate-600">{row?.subject ?? e.subject}</Td>
-              <Td>{row?.enabled === false ? <Badge color="#94a3b8">Off</Badge> : <Badge color="#16a34a">On</Badge>}</Td>
+              <Td>{row?.enabled === false || (!row && e.defaultEnabled === false) ? <Badge color="#94a3b8">Off</Badge> : <Badge color="#16a34a">On</Badge>}</Td>
             </tr>
           );
         })}
       </Table>
+      {mod === "request" ? (
+        <Card className="mt-6 p-4">
+          <h2 className="mb-1 text-sm font-semibold">Junk notification filter</h2>
+          <p className="mb-3 text-xs text-slate-500">Requests matching these conditions send no email notifications at all (for example automated alerts from monitoring tools). Leave it empty to filter nothing.</p>
+          <ActionForm action={saveJunkFilter} submitLabel="Save filter">
+            <CriteriaEditor name="junkCriteria" initial={junk} options={await loadRequestOptions()} customFields={await criteriaCustomFields()} />
+            <FieldError name="junkCriteria" />
+          </ActionForm>
+        </Card>
+      ) : null}
     </div>
   );
 }

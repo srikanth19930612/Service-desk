@@ -2,6 +2,7 @@ import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components
 import { FormFooter } from "@/components/screens";
 import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { ACTIVITY_STATUSES, TASK_STATUS_LABEL } from "@/lib/activities";
+import { TaskFieldInputs, type TaskFieldValues } from "@/components/task-field-inputs";
 import { toLocalInput } from "@/lib/local-time";
 
 type Option = { value: string; label: string };
@@ -18,11 +19,15 @@ export function ActivityForm({
   submitLabel,
   cancelHref,
   showStatus,
+  priorities = [],
+  taskTypes = [],
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
-  values: { title?: string; description?: string | null; ownerId?: string | null; groupId?: string | null; dueAt?: Date | null; status?: string };
+  values: { title?: string; description?: string | null; ownerId?: string | null; groupId?: string | null; dueAt?: Date | null; status?: string } & TaskFieldValues;
   technicians: Option[];
   groups: Option[];
+  priorities?: Option[];
+  taskTypes?: Option[];
   submitLabel: string;
   /** Where Cancel goes; given on the New page only. */
   cancelHref?: string;
@@ -53,8 +58,10 @@ export function ActivityForm({
         {showStatus ? (
           <Field label="Status" name="status">
             <Select name="status" defaultValue={values.status ?? "OPEN"} options={ACTIVITY_STATUSES.map((s) => ({ value: s, label: TASK_STATUS_LABEL[s] }))} />
+            <FieldError name="status" />
           </Field>
         ) : null}
+        <TaskFieldInputs values={values} priorities={priorities} taskTypes={taskTypes} />
       </div>
     </>
   );

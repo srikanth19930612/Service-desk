@@ -8,6 +8,7 @@ import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import { addMilestone, canManagePeople, deleteTask, ProjectError, projectWhereFor, saveProject, saveTask, setMember, toggleMilestone, trashProject, type Actor, type ProjectInput } from "@/lib/projects/service";
+import { readTaskFields } from "@/lib/tasks/fields";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
 function fail(err: unknown): FormState {
@@ -121,6 +122,7 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
           dueDate: day("dueDate"),
           percent: text(formData, "percent") ?? 0,
           estimatedHours: text(formData, "estimatedHours"),
+          ...readTaskFields(formData),
         },
         actorOf(u),
       ),

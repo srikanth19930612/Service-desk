@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, parseForm, zCheckbox, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
 import { itemsFromText } from "@/lib/requests/checklists";
+import { readTaskFields, TASK_TEMPLATE_MODULES, TaskFieldsSchema } from "@/lib/tasks/fields";
 
 const ChecklistSchema = z.object({
   name: zText(120),
@@ -61,14 +62,20 @@ const TaskTemplateSchema = z.object({
     }),
   isActive: zCheckbox,
   sortOrder: z.coerce.number().int().min(0).max(9999).default(0),
+  /** Modules the template is offered in; none ticked: all of them. */
+  modules: z.preprocess((v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]), z.array(z.enum(TASK_TEMPLATE_MODULES)).max(6)),
 });
 
 export async function saveTaskTemplate(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin("admin.templates");
   const parsed = parseForm(TaskTemplateSchema, formData);
   if (!parsed.ok) return parsed.state;
+  // The shared task fields (priority, effort, cost, notify before start) come through the task field reader.
+  const extra = TaskFieldsSchema.pick({ priorityId: true, estimatedMinutes: true, additionalCost: true, notifyBeforeMinutes: true }).safeParse(readTaskFields(formData));
+  if (!extra.success) return { fieldErrors: z.flattenError(extra.error).fieldErrors as Record<string, string[]> };
+  const data = { ...parsed.data, ...extra.data };
   try {
-    const row = id ? await db.taskTemplate.update({ where: { id }, data: parsed.data }) : await db.taskTemplate.create({ data: parsed.data });
+    const row = id ? await db.taskTemplate.update({ where: { id }, data }) : await db.taskTemplate.create({ data });
     await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "TaskTemplate", entityId: row.id, changes: { name: parsed.data.name } });
   } catch (err) {
     return dbErrorToState(err);

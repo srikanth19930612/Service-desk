@@ -50,7 +50,17 @@ export function FormRulesRunner({ rules, base }: { rules: FormRule[]; base: Fiel
       try {
         const { state, filled } = evaluateFormRules(rules, readValues(form), base);
         for (const [key, s] of Object.entries(state)) {
-          const wrapper = form.querySelector<HTMLElement>(`[data-rule-field="${CSS.escape(key)}"]`);
+          let wrapper = form.querySelector<HTMLElement>(`[data-rule-field="${CSS.escape(key)}"]`);
+          if (!wrapper) {
+            const control = form.elements.namedItem(key);
+            wrapper = control instanceof HTMLElement ? control.closest<HTMLElement>(".field") : null;
+            const label = wrapper?.querySelector<HTMLElement>(".field-label");
+            if (label && !label.querySelector("[data-required-mark]")) {
+              const mark = document.createElement("span");
+              mark.setAttribute("data-required-mark", "");
+              label.appendChild(mark);
+            }
+          }
           if (!wrapper) continue;
           wrapper.hidden = s.hidden;
           // Text, not just visibility: labels are read by their text.

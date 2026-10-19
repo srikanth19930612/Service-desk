@@ -13,6 +13,7 @@ import { linkedAssetIds } from "@/lib/assets/links";
 import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
+import { ModuleFormRules } from "@/components/module-form-rules";
 
 export default async function EditChangePage({ params }: PageProps<"/changes/[number]/edit">) {
   const user = await requireUser();
@@ -39,7 +40,7 @@ export default async function EditChangePage({ params }: PageProps<"/changes/[nu
       }
     >
       <ChangeForm
-        additional={<RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={change.customFields} />}
+        additional={<><RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={change.customFields} /><ModuleFormRules module="CHANGE" templateId={change.templateId} isCreate={false} /></>}
         involved={{ options: await involvedOptions(user), assetIds: await linkedAssetIds("change", change.id), ciIds: await linkedCiIds("change", change.id) }}
         action={saveChange.bind(null, change.id, null, null)}
         options={options}

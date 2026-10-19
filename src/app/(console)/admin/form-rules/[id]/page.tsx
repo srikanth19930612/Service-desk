@@ -12,10 +12,16 @@ import { TEMPLATE_FIELDS } from "@/lib/requests/form-fields";
 import { toFormRule } from "@/lib/requests/form-rules";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { deleteFormRule, saveFormRule } from "../actions";
+import type { FormRuleModule } from "@/generated/prisma/client";
+import { MODULE_CRITERIA_FIELDS, MODULE_LABEL, MODULE_RULE_FIELDS, type ModuleKey } from "@/lib/form-rule-modules";
+import { loadChangeOptions } from "@/lib/changes/options";
+import { loadProblemOptions } from "@/lib/problems/options";
+import { loadReleaseOptions } from "@/lib/releases/options";
 
-export default async function FormRuleEdit({ params }: PageProps<"/admin/form-rules/[id]">) {
+export default async function FormRuleEdit({ params, searchParams }: PageProps<"/admin/form-rules/[id]">) {
   await requireAdmin("admin.templates");
   const { id } = await params;
+  const sp = await searchParams;
   const isNew = id === "new";
   const [rule, options, templates, customFields] = await Promise.all([
     isNew ? null : db.formRule.findUnique({ where: { id } }),
@@ -24,6 +30,8 @@ export default async function FormRuleEdit({ params }: PageProps<"/admin/form-ru
     db.customField.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
   ]);
   if (!isNew && !rule) notFound();
+  const mod: FormRuleModule = rule?.module ?? (["PROBLEM", "CHANGE", "RELEASE"] as const).find((m) => m === sp.module) ?? "REQUEST";
+  if (mod !== "REQUEST") return <ModuleRuleEdit id={id} rule={rule} module={mod} options={options} />;
   const lookup = options as unknown as Record<string, { value: string; label: string }[]>;
   const targets: RuleTarget[] = [
     ...TEMPLATE_FIELDS.map((f) => ({ key: f.key, label: f.label, choices: f.source ? lookup[f.source] : undefined })),
@@ -47,6 +55,7 @@ export default async function FormRuleEdit({ params }: PageProps<"/admin/form-ru
         actions={!isNew ? <ConfirmButton action={deleteFormRule.bind(null, id)} label="Delete" variant="danger" confirm="Delete this form rule?" /> : null}
       />
       <ActionForm action={saveFormRule.bind(null, isNew ? null : id)} className="max-w-4xl space-y-6">
+        <input type="hidden" name="module" value="REQUEST" />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" name="name">
             <Input name="name" defaultValue={rule?.name} maxLength={120} />
@@ -84,6 +93,77 @@ export default async function FormRuleEdit({ params }: PageProps<"/admin/form-ru
             Fill-ins only fill empty fields, so they never overwrite a choice. A hidden field is never mandatory. In the portal, rules show, hide or require the description and
             the additional fields shown to requesters; fill-ins of other fields still happen when the request is saved.
           </p>
+        </div>
+        <Checkbox name="isActive" label="Active" defaultChecked={rule?.isActive ?? true} />
+      </ActionForm>
+    </div>
+  );
+}
+
+type RuleRow = Awaited<ReturnType<typeof db.formRule.findUnique>>;
+
+/** The editor for problem, change and release form rules. */
+async function ModuleRuleEdit({ id, rule, module: mod, options }: { id: string; rule: RuleRow; module: ModuleKey; options: Awaited<ReturnType<typeof loadRequestOptions>> }) {
+  const isNew = id === "new";
+  const [templates, recordFields, moduleOptions] = await Promise.all([
+    mod === "PROBLEM"
+      ? db.problemTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } })
+      : mod === "CHANGE"
+        ? db.changeTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } })
+        : db.releaseTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.recordField.findMany({ where: { module: mod, isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
+    mod === "PROBLEM" ? loadProblemOptions() : mod === "CHANGE" ? loadChangeOptions() : loadReleaseOptions(),
+  ]);
+  const lookup = moduleOptions as unknown as Record<string, { value: string; label: string }[]>;
+  const targets: RuleTarget[] = [
+    ...MODULE_RULE_FIELDS[mod].map((f) => ({ key: f.key, label: f.label, choices: f.source ? lookup[f.source] : undefined })),
+    ...recordFields.map((f) => ({
+      key: `cf.${f.key}`,
+      label: `${f.label} (additional)`,
+      choices: f.type === "SELECT" ? parseOptions(f.options).map((o) => ({ value: o.key, label: o.label })) : f.type === "CHECKBOX" ? [{ value: "true", label: "Ticked" }] : undefined,
+    })),
+  ];
+  const parsed = rule ? toFormRule(rule) : null;
+  return (
+    <div>
+      <PageHeader
+        back={{ href: `/admin/form-rules?module=${mod}`, label: "Form rules" }}
+        title={isNew ? `New ${MODULE_LABEL[mod].toLowerCase()} form rule` : rule!.name}
+        actions={!isNew ? <ConfirmButton action={deleteFormRule.bind(null, id)} label="Delete" variant="danger" confirm="Delete this form rule?" /> : null}
+      />
+      <ActionForm action={saveFormRule.bind(null, isNew ? null : id)} className="max-w-4xl space-y-6">
+        <input type="hidden" name="module" value={mod} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Name" name="name">
+            <Input name="name" defaultValue={rule?.name} maxLength={120} />
+            <FieldError name="name" />
+          </Field>
+          <Field label="Order" name="sortOrder" hint="Lower numbers run first; a later rule wins for the same field.">
+            <Input name="sortOrder" type="number" min={0} defaultValue={rule?.sortOrder ?? 0} className="w-28" />
+          </Field>
+          <Field label="Template" name="moduleTemplateId">
+            <Select name="moduleTemplateId" placeholder="— Every template —" defaultValue={rule?.moduleTemplateId ?? ""} options={templates.map((t) => ({ value: t.id, label: t.name }))} />
+            <FieldError name="moduleTemplateId" />
+          </Field>
+          <fieldset className="field">
+            <legend className="field-label text-[13px] font-medium text-sd-muted">Execute on</legend>
+            <div className="flex gap-4 text-[13px]">
+              <Checkbox name="onCreate" label="New form" defaultChecked={rule?.onCreate ?? true} />
+              <Checkbox name="onEdit" label="Edit form" defaultChecked={rule?.onEdit ?? true} />
+            </div>
+            <FieldError name="onCreate" />
+          </fieldset>
+        </div>
+        <div>
+          <h2 className="mb-2 text-sm font-semibold">When</h2>
+          <CriteriaEditor name="conditions" initial={parseCriteria(rule?.conditions) ?? { match: "all", conditions: [] }} options={options} fields={MODULE_CRITERIA_FIELDS[mod]} />
+          <FieldError name="conditions" />
+        </div>
+        <div>
+          <h2 className="mb-2 text-sm font-semibold">Then</h2>
+          <FormRuleActionsEditor name="actions" initial={parsed?.actions ?? []} targets={targets} />
+          <FieldError name="actions" />
+          <p className="mt-2 text-xs text-slate-500">Fill-ins only fill empty fields. A hidden field is never mandatory.</p>
         </div>
         <Checkbox name="isActive" label="Active" defaultChecked={rule?.isActive ?? true} />
       </ActionForm>

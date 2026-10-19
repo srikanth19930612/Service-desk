@@ -8,12 +8,15 @@ import { db } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { applyRecordFields } from "@/lib/record-fields";
+import { completeMessage, missingToComplete, taskDateErrors, TaskFieldsSchema } from "@/lib/tasks/fields";
 import { getSetting } from "@/lib/settings";
 import { recordHistory } from "./history";
 import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
 import { createTemplateTasks } from "./template-plan";
 import { formatRef } from "./ref";
 import { RequestError, SYSTEM_ACTOR, updateRequest, type Actor } from "./service";
+import { autoCompleteRequest } from "./auto-complete";
+import { appTimeZone } from "@/lib/time";
 
 type Tx = Prisma.TransactionClient;
 
@@ -26,7 +29,7 @@ async function statusIdForKey(tx: Tx, key: string | null) {
 // Tasks
 // ---------------------------------------------------------------------------
 
-export const TaskSchema = z.object({
+export const TaskSchema = TaskFieldsSchema.extend({
   title: z.string().trim().min(1, { error: "Enter a title." }).max(250),
   description: z.string().max(5000).nullish(),
   ownerId: z.string().nullish(),
@@ -35,13 +38,23 @@ export const TaskSchema = z.object({
   dueAt: z.coerce.date().nullish(),
   status: z.enum(["OPEN", "IN_PROGRESS", "ON_HOLD", "COMPLETED", "CANCELED"]).optional(),
 });
-export type TaskInput = z.infer<typeof TaskSchema>;
+export type TaskInput = z.input<typeof TaskSchema>;
 
 export async function saveTask(requestId: string, taskId: string | null, input: TaskInput, actor: Actor, options: { custom?: Record<string, unknown> } = {}) {
-  const data = TaskSchema.parse(input);
-  return db.$transaction(async (tx) => {
+  const parsed = TaskSchema.safeParse(input);
+  if (!parsed.success) throw new RequestError("Check the task fields.", z.flattenError(parsed.error).fieldErrors as Record<string, string[]>);
+  const data = parsed.data;
+  const saved = await db.$transaction(async (tx) => {
     const completedAt = data.status === "COMPLETED" ? new Date() : data.status ? null : undefined;
-    const before = taskId ? await tx.requestTask.findUnique({ where: { id: taskId }, select: { ownerId: true, customFields: true } }) : null;
+    const before = taskId ? await tx.requestTask.findUnique({ where: { id: taskId } }) : null;
+    const merged = { ...(before ?? {}), ...data };
+    const dateErrors = taskDateErrors(merged);
+    if (dateErrors) throw new RequestError("Check the task dates.", dateErrors);
+    // Task closure rules: a person completing a task must have filled the mandatory fields.
+    if (data.status === "COMPLETED" && before?.status !== "COMPLETED" && actor.type === "user") {
+      const missing = missingToComplete(merged, (await getSetting("closureRules", tx)).task.requiredFields);
+      if (missing.length) throw new RequestError(completeMessage(missing), { status: [completeMessage(missing)] });
+    }
     // Additional fields (module TASK) apply only when the form showed them.
     const cf = await applyRecordFields(tx, "TASK", options.custom, before?.customFields ?? {});
     if (cf?.errors) throw new RequestError("Check the highlighted fields.", cf.errors);
@@ -70,6 +83,9 @@ export async function saveTask(requestId: string, taskId: string | null, input: 
     }
     return task;
   });
+  // Closure rule: a finished task may complete the request.
+  if (saved.status === "COMPLETED" || saved.status === "CANCELED") await autoCompleteRequest(requestId);
+  return saved;
 }
 
 export async function deleteTask(requestId: string, taskId: string, actor: Actor) {
@@ -93,6 +109,10 @@ export const WorklogSchema = z.object({
 
 export async function addWorklog(requestId: string, input: z.input<typeof WorklogSchema>, actor: Actor) {
   if (!actor.id) throw new RequestError("Only people can log time.");
+  if ((await getSetting("requests")).blockWorklogOnClosed) {
+    const r = await db.request.findUnique({ where: { id: requestId }, select: { status: { select: { systemKey: true } } } });
+    if (r?.status.systemKey === "closed" || r?.status.systemKey === "canceled") throw new RequestError("Time cannot be logged on a closed request.");
+  }
   const data = WorklogSchema.parse(input);
   const startedAt = data.startedAt ?? new Date(Date.now() - data.minutes * 60_000);
   return db.$transaction(async (tx) => {
@@ -172,7 +192,70 @@ export async function submitForApproval(requestId: string, stages: string[][], a
     const pending = await statusIdForKey(tx, approvalSettings.pendingStatus);
     if (pending && pending !== request.statusId) await updateRequest(requestId, { statusId: pending }, actor, { tx, reason: "Waiting for approval", freeMove: true });
 
-    await notifyStageApprovers(tx, requestId, 1, actor, settings);
+    const outcome = await settleStage(tx, requestId, 1, actor, settings, approvalSettings);
+    if (outcome) await finishApproval(tx, requestId, outcome, actor, "Approved automatically", settings, approvalSettings);
+  });
+}
+
+type ApprovalSettings = Awaited<ReturnType<typeof getSetting<"approvals">>>;
+
+/**
+ * Approves automatically what the approval settings allow in this stage, then either waits for
+ * the remaining approvers (they are told) or moves on to the next stage. Returns "APPROVED"
+ * when the last stage is done, otherwise null.
+ */
+async function settleStage(tx: Tx, requestId: string, stage: number, actor: Actor, settings: Awaited<ReturnType<typeof getSetting<"requests">>>, rules: ApprovalSettings): Promise<"APPROVED" | null> {
+  for (let n = stage; ; n++) {
+    const row = await tx.approvalStage.findUnique({ where: { requestId_stage: { requestId, stage: n } }, include: { approvals: true } });
+    if (!row) return "APPROVED";
+    if (!row.isActive) await tx.approvalStage.update({ where: { id: row.id }, data: { isActive: true } });
+    const request = await tx.request.findUniqueOrThrow({ where: { id: requestId }, select: { requesterId: true, technicianId: true } });
+    const earlier = rules.autoApproveEarlier
+      ? new Set((await tx.approval.findMany({ where: { stage: { requestId, stage: { lt: n } }, status: "APPROVED" }, select: { approverId: true } })).map((a) => a.approverId))
+      : new Set<string>();
+    for (const a of row.approvals.filter((x) => x.status === "PENDING")) {
+      const why =
+        rules.autoApproveRequester && a.approverId === request.requesterId
+          ? "the approver is the requester"
+          : rules.autoApproveTechnician && a.approverId === request.technicianId
+            ? "the approver is the technician"
+            : earlier.has(a.approverId)
+              ? "the approver approved an earlier stage"
+              : null;
+      if (!why) continue;
+      await tx.approval.update({ where: { id: a.id }, data: { status: "APPROVED", comment: `Approved automatically: ${why}.`, actedAt: new Date() } });
+      await recordHistory(tx, requestId, SYSTEM_ACTOR, "approval.approved", { stage: n, comment: `Approved automatically: ${why}.` });
+    }
+    const after = await tx.approval.findMany({ where: { stageId: row.id }, select: { status: true } });
+    const done = row.anyone ? after.some((x) => x.status === "APPROVED") : after.every((x) => x.status === "APPROVED");
+    if (!done) {
+      await notifyStageApprovers(tx, requestId, n, actor, settings);
+      return null;
+    }
+    await tx.approvalStage.update({ where: { id: row.id }, data: { status: "APPROVED", isActive: false } });
+  }
+}
+
+/** The approval finished: the request's approval status, template tasks and status follow. */
+async function finishApproval(tx: Tx, requestId: string, outcome: "APPROVED" | "REJECTED", actor: Actor, comment: string | null, settings: Awaited<ReturnType<typeof getSetting<"requests">>>, approvalSettings: ApprovalSettings) {
+  await tx.request.update({ where: { id: requestId }, data: { approvalStatus: outcome } });
+  if (outcome === "APPROVED") await createTemplateTasks(tx, requestId, "approval");
+  const target = await statusIdForKey(tx, outcome === "APPROVED" ? approvalSettings.approvedStatus : approvalSettings.rejectedStatus);
+  if (target) {
+    const patch = outcome === "REJECTED" ? { statusId: target, resolution: `Rejected in approval${comment ? `: ${comment}` : "."}` } : { statusId: target };
+    try {
+      await updateRequest(requestId, patch, SYSTEM_ACTOR, { tx, reason: `Approval ${outcome.toLowerCase()}` });
+    } catch (err) {
+      // Closure rules (e.g. open tasks) may block the status change; the decision still stands.
+      if (!(err instanceof RequestError)) throw err;
+    }
+  }
+  const full = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
+  const to = full.technician ? [full.technician.email] : [];
+  await notifyRequest(tx, "approval.decided.technician", full, to, settings, {
+    "actor.name": actor.name,
+    "approval.decision": outcome.toLowerCase(),
+    "approval.comment": comment ?? "",
   });
 }
 
@@ -203,6 +286,15 @@ export async function decideApproval(approvalId: string, decision: "APPROVED" | 
     const requestId = approval.stage.requestId;
     await recordHistory(tx, requestId, actor, `approval.${decision.toLowerCase()}`, { stage: approval.stage.stage, comment, ...(acting.onBehalfOf ? { onBehalfOf: acting.onBehalfOf } : {}) });
 
+    // The other approvers of this stage hear that someone acted (Approval settings).
+    if (approvalSettings.notifyOtherApprovers) {
+      const others = await tx.approval.findMany({ where: { stageId: approval.stageId, status: "PENDING", id: { not: approvalId } }, include: { approver: { select: { email: true } } } });
+      if (others.length) {
+        const full = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
+        await notifyRequest(tx, "approval.acted.approvers", full, others.map((o) => o.approver.email), settings, { "actor.name": actor.name, "approval.decision": decision.toLowerCase(), "approval.comment": comment ?? "" });
+      }
+    }
+
     let outcome: "APPROVED" | "REJECTED" | null = null;
     if (decision === "REJECTED") {
       await tx.approvalStage.update({ where: { id: approval.stageId }, data: { status: "REJECTED", isActive: false } });
@@ -211,38 +303,44 @@ export async function decideApproval(approvalId: string, decision: "APPROVED" | 
       const remaining = approval.stage.anyone ? 0 : await tx.approval.count({ where: { stageId: approval.stageId, status: "PENDING" } });
       if (remaining === 0) {
         await tx.approvalStage.update({ where: { id: approval.stageId }, data: { status: "APPROVED", isActive: false } });
-        const next = await tx.approvalStage.findUnique({ where: { requestId_stage: { requestId, stage: approval.stage.stage + 1 } } });
-        if (next) {
-          await tx.approvalStage.update({ where: { id: next.id }, data: { isActive: true } });
-          await notifyStageApprovers(tx, requestId, next.stage, actor, settings);
-        } else {
-          outcome = "APPROVED";
-        }
+        outcome = await settleStage(tx, requestId, approval.stage.stage + 1, actor, settings, approvalSettings);
       }
     }
 
-    if (outcome) {
-      await tx.request.update({ where: { id: requestId }, data: { approvalStatus: outcome } });
-      if (outcome === "APPROVED") await createTemplateTasks(tx, requestId, "approval");
-      const target = await statusIdForKey(tx, outcome === "APPROVED" ? approvalSettings.approvedStatus : approvalSettings.rejectedStatus);
-      if (target) {
-        const patch = outcome === "REJECTED" ? { statusId: target, resolution: `Rejected in approval${comment ? `: ${comment}` : "."}` } : { statusId: target };
-        try {
-          await updateRequest(requestId, patch, SYSTEM_ACTOR, { tx, reason: `Approval ${outcome.toLowerCase()}` });
-        } catch (err) {
-          // Closure rules (e.g. open tasks) may block the status change; the decision still stands.
-          if (!(err instanceof RequestError)) throw err;
-        }
-      }
-      const full = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
-      const to = full.technician ? [full.technician.email] : [];
-      await notifyRequest(tx, "approval.decided.technician", full, to, settings, {
-        "actor.name": actor.name,
-        "approval.decision": outcome.toLowerCase(),
-        "approval.comment": comment ?? "",
-      });
-    }
+    if (outcome) await finishApproval(tx, requestId, outcome, actor, comment, settings, approvalSettings);
   });
+}
+
+/**
+ * Approval reminders (Approval settings): at the set hour, approvers still pending are reminded
+ * once a day, for at most the set number of days. Runs hourly (worker job approvals.reminders).
+ */
+export async function sendApprovalReminders(now = new Date()) {
+  const rules = await getSetting("approvals");
+  if (!rules.reminderDays) return 0;
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: appTimeZone() }).format(now));
+  if (hour !== rules.reminderHour) return 0;
+  const dayAgo = new Date(now.getTime() - 20 * 60 * 60_000);
+  const due = await db.approval.findMany({
+    where: {
+      status: "PENDING",
+      reminderCount: { lt: rules.reminderDays },
+      createdAt: { lt: dayAgo },
+      OR: [{ remindedAt: null }, { remindedAt: { lt: dayAgo } }],
+      stage: { isActive: true, request: { isDeleted: false, approvalStatus: "PENDING" } },
+    },
+    include: { approver: { select: { email: true } }, stage: { select: { requestId: true } } },
+    take: 500,
+  });
+  const settings = await getSetting("requests");
+  for (const a of due) {
+    await db.$transaction(async (tx) => {
+      const full = await tx.request.findUniqueOrThrow({ where: { id: a.stage.requestId }, include: NOTIFY_INCLUDE });
+      await notifyRequest(tx, "approval.reminder.approver", full, [a.approver.email], settings, { "actor.name": "Service Desk" });
+      await tx.approval.update({ where: { id: a.id }, data: { remindedAt: now, reminderCount: { increment: 1 } } });
+    });
+  }
+  return due.length;
 }
 
 // ---------------------------------------------------------------------------

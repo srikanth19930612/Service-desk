@@ -33,6 +33,7 @@ import { SidePanel } from "./side-panel";
 import { REQUEST_DETAIL_INCLUDE } from "./detail-data";
 import { contractWhereFor } from "@/lib/contracts/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
+import { AcknowledgeBox } from "@/components/acknowledge-box";
 
 
 
@@ -83,7 +84,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   // (records in the trash or outside their release / contract scope stay hidden).
   const releaseScope = releaseWhereFor(user, "view");
   const contractScope = contractWhereFor(user, "view");
-  const [itsm, ops, releaseLinks, contractLinks] = await Promise.all([
+  const [itsm, ops, releaseLinks, contractLinks, closureRules] = await Promise.all([
     getSetting("itsm"),
     getSetting("operations"),
     releaseScope
@@ -100,6 +101,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           orderBy: { createdAt: "asc" },
         })
       : null,
+    getSetting("closureRules"),
   ]);
   const prefixes = { release: itsm.releasePrefix, contract: ops.contractPrefix };
   const associations = { releases: releaseLinks, contracts: contractLinks };
@@ -161,6 +163,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                   <Field label="Closure comments" name="closureComments" id="close-comments">
                     <Textarea id="close-comments" name="closureComments" rows={2} />
                   </Field>
+                  <AcknowledgeBox show={closureRules.request.confirmAcknowledgement} id="close-ack" />
                   <FieldError name="statusId" />
                   <FieldError name="closureCodeId" />
                 </ActionForm>
@@ -304,7 +307,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             />
           )}
         </div>
-        <SidePanel request={request} options={options} canEdit={canEdit} settings={settings} previous={previous} summary={summary} prefixes={prefixes} associations={associations} />
+        <SidePanel request={request} options={options} canEdit={canEdit} settings={settings} previous={previous} summary={summary} prefixes={prefixes} associations={associations} askAcknowledgement={closureRules.request.confirmAcknowledgement} />
       </div>
       {request.mergedRequests.length ? (
         <Card className="p-4 text-sm">

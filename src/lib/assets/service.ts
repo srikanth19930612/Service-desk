@@ -8,6 +8,7 @@ import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
+import { checkAssetMove } from "./life-cycle";
 
 type Tx = Prisma.TransactionClient;
 export type AssetActor = { id: string | null; name: string; type: "user" | "system" };
@@ -221,6 +222,12 @@ export async function updateAsset(id: string, patch: Partial<AssetInput>, actor:
     if (!current || current.isDeleted) throw new AssetError("That asset no longer exists.");
     await checkUnique(t, id, data);
     if ("parentId" in data) await checkParent(t, id, data.parentId);
+    // Life cycle: a state a person picked must be an allowed move for the asset's product type.
+    if (data.stateId && data.stateId !== current.stateId && actor.type !== "system") {
+      const product = await t.product.findUnique({ where: { id: data.productId ?? current.productId }, select: { productTypeId: true } });
+      const move = await checkAssetMove(t, { stateId: current.stateId, productTypeId: product?.productTypeId ?? null }, data.stateId, actor.id);
+      if (!move.ok) throw new AssetError(move.message, move.errors);
+    }
     const after = { userId: "userId" in data ? (data.userId ?? null) : current.userId, stateId: data.stateId ?? current.stateId };
     const stateId = await resolveState(t, current, after);
     if (after.userId !== current.userId) {

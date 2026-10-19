@@ -58,6 +58,10 @@ export function PurchaseForm({
         <Field label="GL code" name="glCodeId">
           <Select name="glCodeId" options={options.glCode} placeholder="— None —" defaultValue={v("glCodeId")} />
         </Field>
+        <Field label="Required by" name="requiredBy">
+          <Input name="requiredBy" type="date" defaultValue={v("requiredBy")} />
+          <FieldError name="requiredBy" />
+        </Field>
         <Field label="Expected by" name="expectedAt">
           <Input name="expectedAt" type="date" defaultValue={v("expectedAt")} />
         </Field>

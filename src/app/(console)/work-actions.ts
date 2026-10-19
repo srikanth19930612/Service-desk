@@ -7,6 +7,7 @@ import { requireUser, type CurrentUser } from "@/lib/auth/session";
 import { formToObject, type FormState } from "@/lib/form";
 import { ownerPathFor } from "@/lib/work/access";
 import { readRecordFieldInput } from "@/lib/record-fields";
+import { readTaskFields } from "@/lib/tasks/fields";
 import {
   addLog,
   addNote,
@@ -15,6 +16,7 @@ import {
   deleteNote,
   deleteTask,
   setTaskStatus,
+  updateTask,
   WorkError,
   type Owner,
   type OwnerKind,
@@ -60,11 +62,35 @@ export async function addTaskAction(kind: OwnerKind, id: string, stage: string |
           ownerId: String(raw.ownerId ?? "") || null,
           dueAt: raw.dueAt ? String(raw.dueAt) : null,
           stage,
+          ...readTaskFields(formData),
         },
         actorOf(u),
         { custom: readRecordFieldInput(formData) },
       ),
     "Task added.",
+  );
+}
+
+export async function updateTaskAction(kind: OwnerKind, id: string, taskId: string, _: FormState, formData: FormData) {
+  const raw = formToObject(formData);
+  return run(
+    kind,
+    id,
+    (o, u) =>
+      updateTask(
+        o,
+        taskId,
+        {
+          title: String(raw.title ?? ""),
+          description: String(raw.description ?? "") || null,
+          ownerId: String(raw.ownerId ?? "") || null,
+          dueAt: raw.dueAt ? String(raw.dueAt) : null,
+          ...readTaskFields(formData),
+        },
+        actorOf(u),
+        { custom: readRecordFieldInput(formData) },
+      ),
+    "Task saved.",
   );
 }
 

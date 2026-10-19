@@ -4,6 +4,8 @@ import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/componen
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { deleteChecklistTemplate, deleteTaskTemplate, saveChecklistTemplate, saveTaskTemplate } from "../actions";
+import { TaskFieldInputs } from "@/components/task-field-inputs";
+import { TASK_TEMPLATE_MODULE_LABEL, TASK_TEMPLATE_MODULES } from "@/lib/tasks/fields";
 
 /** One page for both kinds: ids are "checklist-<id>" / "task-<id>", or "checklist-new" / "task-new". */
 export default async function WorkTemplateEdit({ params }: PageProps<"/admin/work-templates/[id]">) {
@@ -47,10 +49,11 @@ export default async function WorkTemplateEdit({ params }: PageProps<"/admin/wor
     );
   }
 
-  const [row, types, groups] = await Promise.all([
+  const [row, types, groups, priorities] = await Promise.all([
     isNew ? null : db.taskTemplate.findUnique({ where: { id } }),
     db.taskType.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.priority.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
   ]);
   if (!isNew && !row) notFound();
   return (
@@ -82,7 +85,20 @@ export default async function WorkTemplateEdit({ params }: PageProps<"/admin/wor
           <Field label="Order" name="sortOrder">
             <Input name="sortOrder" type="number" min={0} defaultValue={row?.sortOrder ?? 0} />
           </Field>
+          <TaskFieldInputs values={row ?? {}} priorities={priorities.map((p) => ({ value: p.id, label: p.name }))} showSchedule={false} showPercent={false} />
         </div>
+        <fieldset className="space-y-1">
+          <legend className="text-sm font-medium text-slate-700">Offered in</legend>
+          <p className="text-xs text-slate-500">Tick none to offer it everywhere.</p>
+          <div className="flex flex-wrap gap-4">
+            {TASK_TEMPLATE_MODULES.map((m) => (
+              <label key={m} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="modules" value={m} defaultChecked={row?.modules.includes(m) ?? false} />
+                {TASK_TEMPLATE_MODULE_LABEL[m]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <Field label="Description" name="description">
           <Textarea name="description" rows={4} defaultValue={row?.description ?? ""} />
         </Field>

@@ -17,11 +17,13 @@ export type FormRuleActionType = keyof typeof FORM_RULE_ACTIONS;
 /** Standard fields rules can act on (subject and requester are always shown and mandatory). */
 export const RULE_FIELD_KEYS = TEMPLATE_FIELDS.map((f) => f.key) as string[];
 const FIELD_PATTERN = /^cf\.[a-z][a-z0-9_]{0,39}$/;
+/** Field names on the problem, change and release forms (src/lib/form-rule-modules.ts checks them per module). */
+const MODULE_FIELD_PATTERN = /^[a-z][A-Za-z]{1,40}$/;
 
 export const FormRuleActionSchema = z
   .object({
     type: z.enum(Object.keys(FORM_RULE_ACTIONS) as [FormRuleActionType, ...FormRuleActionType[]]),
-    field: z.string().refine((f) => RULE_FIELD_KEYS.includes(f) || FIELD_PATTERN.test(f), { error: "Choose a field." }),
+    field: z.string().refine((f) => RULE_FIELD_KEYS.includes(f) || FIELD_PATTERN.test(f) || MODULE_FIELD_PATTERN.test(f), { error: "Choose a field." }),
     value: z.string().max(500).optional(),
   })
   .refine((a) => a.type !== "set" || Boolean(a.value?.trim()), { error: "Enter the value to fill in.", path: ["value"] });

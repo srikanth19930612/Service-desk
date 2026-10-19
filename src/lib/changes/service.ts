@@ -15,6 +15,7 @@ import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
 import { CHANGE_ROLES, CHANGE_STAGE_LABEL, earlierStages, nextStage } from "./stages";
 import { parseTemplateDefaults, parseTemplateTasks, templateWorkflowAllowed } from "./templates";
 import { checkSchedule, type Conflicts } from "./windows";
+import { stageExitErrors } from "@/lib/closure-rules";
 
 type Tx = Prisma.TransactionClient;
 export type ChangeActor = WorkActor & { name: string };
@@ -374,6 +375,10 @@ export async function setStatus(id: string, statusId: string, comment: string | 
     if (status.systemKey === "close.completed" && !current.closureCodeId && (await getSetting("itsm", tx)).changeRequireClosureCode) {
       throw new ChangeError("Set a closure code (Edit) before completing the change.");
     }
+    if (status.systemKey === "close.completed") {
+      const missing = await stageExitErrors(tx, "change", current, current.stage);
+      if (missing) throw new ChangeError(`Fill in ${missing.join(", ")} before completing the change.`);
+    }
     await moveGuarded(tx, current, { statusId: status.id, statusComment: comment, completedAt: finishing ? new Date() : null });
     const from = await tx.stageStatus.findUniqueOrThrow({ where: { id: current.statusId } });
     await recordWork(tx, owner(id), actor, "change.status", { changes: [{ field: "statusId", label: "Status", from: from.name, to: status.name }], detail: comment ?? undefined });
@@ -420,6 +425,8 @@ export async function advanceStage(id: string, comment: string | null, actor: Ch
     if ((await openTaskCount(tx, owner(id), current.stage)) > 0) {
       throw new ChangeError(`Finish the ${CHANGE_STAGE_LABEL[current.stage]} tasks first.`);
     }
+    const missing = await stageExitErrors(tx, "change", current, current.stage);
+    if (missing) throw new ChangeError(`Fill in ${missing.join(", ")} before leaving ${CHANGE_STAGE_LABEL[current.stage]}.`);
     const status = await enterStage(tx, current, target, actor, comment);
     await recordWork(tx, owner(id), actor, "change.stage", {
       changes: [{ field: "stage", label: "Stage", from: CHANGE_STAGE_LABEL[current.stage], to: CHANGE_STAGE_LABEL[target] }],

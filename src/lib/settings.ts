@@ -34,6 +34,12 @@ export const SETTINGS = {
     emailCommands: z.boolean().default(false),
     emailCommandMarker: z.string().trim().min(2).max(20).default("##"),
     emailCommandDelimiter: z.string().trim().min(1).max(5).default("@@"),
+    /** Ask for a reason when a person changes a request's status: never, to an on-hold status, or always. */
+    statusChangeReason: z.enum(["NONE", "ON_HOLD", "ANY"]).default("NONE"),
+    /** The reason must be given (otherwise the box is offered but may stay empty). */
+    statusReasonRequired: z.boolean().default(false),
+    /** No time can be logged on closed requests, problems, changes or releases. */
+    blockWorklogOnClosed: z.boolean().default(false),
   }),
   closure: z.object({
     requireResolution: z.boolean().default(true),
@@ -51,6 +57,16 @@ export const SETTINGS = {
     pendingStatus: statusKey.nullable().default("on_hold"),
     approvedStatus: statusKey.nullable().default("open"),
     rejectedStatus: statusKey.nullable().default("closed"),
+    /** Tell the other approvers of a stage when one of them acts. */
+    notifyOtherApprovers: z.boolean().default(false),
+    /** Approve automatically when the approver is the request's requester / technician. */
+    autoApproveRequester: z.boolean().default(false),
+    autoApproveTechnician: z.boolean().default(false),
+    /** Approve automatically when the same person approved an earlier stage of this request. */
+    autoApproveEarlier: z.boolean().default(false),
+    /** Remind pending approvers once a day for this many days (0: no reminders), at this hour. */
+    reminderDays: z.number().int().min(0).max(9).default(0),
+    reminderHour: z.number().int().min(0).max(23).default(9),
   }),
   portal: z.object({
     /** Requesters may close their own resolved requests. */
@@ -136,6 +152,8 @@ export const SETTINGS = {
     cabRule: z.enum(["ALL", "ANY"]).default("ALL"),
     /** What happens when a change is scheduled inside a freeze window (emergency changes are exempt). */
     freezeBehaviour: z.enum(["WARN", "BLOCK"]).default("WARN"),
+    /** A closed change can no longer be edited (its tasks, notes and time stay read-only too). */
+    lockClosedChanges: z.boolean().default(false),
   }),
   assets: z.object({
     tagPrefix: z.string().max(10).default("AST-"),
@@ -171,6 +189,45 @@ export const SETTINGS = {
   navigation: z.object({
     order: z.array(z.string().max(40)).max(30).default([]),
     more: z.array(z.string().max(40)).max(30).default([]),
+  }),
+  /**
+   * Closure rules beyond the basic request ones in `closure` (Setup > Closure rules). Each
+   * module's rules are a nested object; `prefault` fills missing parts so older rows stay valid.
+   */
+  closureRules: z.object({
+    request: z
+      .object({
+        /** Fields to fill before resolving or closing: standard keys or `cf.<key>` for additional fields. */
+        requiredFields: z.array(z.string().max(60)).max(80).default([]),
+        checklistsDone: z.boolean().default(false),
+        /** Ask the technician to confirm the requester accepted the fix before resolving. */
+        confirmAcknowledgement: z.boolean().default(false),
+        requireClosureComments: z.boolean().default(false),
+        /** Move the request on its own when every task (and / or checklist) is finished. */
+        autoComplete: z.enum(["NONE", "RESOLVED", "CLOSED"]).default("NONE"),
+        autoCompleteWhen: z.enum(["TASKS", "CHECKLISTS", "BOTH"]).default("TASKS"),
+      })
+      .prefault({}),
+    problem: z
+      .object({
+        requiredFields: z.array(z.string().max(60)).max(80).default([]),
+        tasksClosed: z.boolean().default(false),
+        needChange: z.boolean().default(false),
+        changesClosed: z.boolean().default(false),
+        needRequest: z.boolean().default(false),
+        approvalsApproved: z.boolean().default(false),
+        requireClosureComments: z.boolean().default(false),
+      })
+      .prefault({}),
+    /** Per stage key: fields to fill, and whether the stage's tasks and approvals must be done, before leaving it. */
+    change: z.record(z.string(), z.object({ fields: z.array(z.string().max(60)).max(40).default([]), tasksDone: z.boolean().default(false), approvalsApproved: z.boolean().default(false) })).default({}),
+    release: z.record(z.string(), z.object({ fields: z.array(z.string().max(60)).max(40).default([]), tasksDone: z.boolean().default(false), approvalsApproved: z.boolean().default(false) })).default({}),
+    purchase: z.object({ requiredFields: z.array(z.enum(["requiredBy", "costCenter", "glCode"])).default([]) }).prefault({}),
+    task: z.object({ requiredFields: z.array(z.string().max(40)).max(20).default([]) }).prefault({}),
+  }),
+  notifications: z.object({
+    /** Requests matching these conditions send no email notifications at all. */
+    junkCriteria: CriteriaSchema.default({ match: "all", conditions: [] }),
   }),
   autoAssign: z.object({
     enabled: z.boolean().default(false),

@@ -34,6 +34,7 @@ export default async function ItsmSettingsPage() {
           />
           <Checkbox name="problemRequireClosureCode" label="A problem needs a closure code before it is closed" defaultChecked={itsm.problemRequireClosureCode} />
           <Checkbox name="changeRequireClosureCode" label="A change needs a closure code before it is completed" defaultChecked={itsm.changeRequireClosureCode} />
+          <Checkbox name="lockClosedChanges" label="Block tasks, notes and time on a closed change" defaultChecked={itsm.lockClosedChanges} />
           <Checkbox name="releaseRequireClosureCode" label="A release needs a closure code before it is completed" defaultChecked={itsm.releaseRequireClosureCode} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="CAB decision" name="cabRule">

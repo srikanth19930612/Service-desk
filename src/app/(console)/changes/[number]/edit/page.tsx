@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { loadChangeOptions } from "@/lib/changes/options";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -33,11 +32,7 @@ export default async function EditChangePage({ params }: PageProps<"/changes/[nu
     <FormScreen
       title={`Edit ${ref}`}
       subtitle={change.title}
-      right={
-        <ButtonLink href={back} variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back={back}
     >
       <ChangeForm
         additional={<><RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={change.customFields} /><ModuleFormRules module="CHANGE" templateId={change.templateId} isCreate={false} /></>}

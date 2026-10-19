@@ -1,12 +1,11 @@
-import { ChevronLeft, ShoppingCart } from "lucide-react";
 import { lineAmount, orderTotals, paymentState } from "@/lib/purchases/totals";
 import { moneyFormatter } from "@/lib/money";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
-import { RecordScreen } from "@/components/screens";
+import { Badge, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, MetaSep, ModuleIcon, PropertiesPanel, PropRow, PropSection, RecordScreen } from "@/components/screens";
 import { HistoryTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -71,55 +70,100 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
   const canApprove = !mine && inApproveScope && stepOk;
   const status = PURCHASE_STATUS_LABEL[po.status];
   const receivable = po.status === "ORDERED" || po.status === "PARTLY_RECEIVED";
+  const canEditDraft = canChangeDraft && (po.status === "DRAFT" || po.status === "REJECTED");
+  const canSend = mine && po.status === "DRAFT";
+  const canOrder = canEditOrder && po.status === "APPROVED";
+  const canClose = canEditOrder && (po.status === "RECEIVED" || po.status === "PARTLY_RECEIVED");
+  const canDuplicate = can(user, "purchases", "create");
+  const canCancel = canChangeDraft && !["RECEIVED", "PARTLY_RECEIVED", "CANCELLED"].includes(po.status);
+  const percent = (label: string, value: unknown) => `${label}${Number(value) ? ` (${Number(value)}%)` : ""}`;
 
   return (
     <RecordScreen
       actions={
         <>
-          <ButtonLink href="/purchases" variant="ghost" className="-ml-2 px-2">
-            <ChevronLeft className="h-4 w-4" aria-hidden /> Purchase orders
-          </ButtonLink>
-          {canChangeDraft && (po.status === "DRAFT" || po.status === "REJECTED") ? (
-            <ButtonLink href={`/purchases/${id}/edit`} variant="secondary">
-              Edit
-            </ButtonLink>
-          ) : null}
-          {mine && po.status === "DRAFT" ? <ConfirmButton action={submitAction.bind(null, id)} label="Send for approval" /> : null}
-          {can(user, "purchases", "create") ? <ConfirmButton action={duplicatePurchaseAction.bind(null, id)} label="Duplicate" variant="secondary" confirm="Create a new draft order with the same details and lines?" /> : null}
-          {canEditOrder && po.status === "APPROVED" ? <ConfirmButton action={orderedAction.bind(null, id)} label="Mark as ordered" /> : null}
-          {canEditOrder && (po.status === "RECEIVED" || po.status === "PARTLY_RECEIVED") ? <ConfirmButton action={closeAction.bind(null, id)} label="Close order" confirm="Close this purchase order? Nothing more will be received on it." /> : null}
-          {canChangeDraft && !["RECEIVED", "PARTLY_RECEIVED", "CANCELLED"].includes(po.status) ? (
-            <ConfirmButton action={cancelAction.bind(null, id)} label="Cancel order" variant="ghost" confirm="Cancel this purchase order?" />
+          <BackButton href="/purchases" label="purchase orders" />
+          {canEditDraft || canSend || canOrder || canClose ? (
+            <ActionGroup>
+              {canEditDraft ? (
+                <Link href={`/purchases/${id}/edit`} className={groupItem}>
+                  Edit
+                </Link>
+              ) : null}
+              {canSend ? <ConfirmButton action={submitAction.bind(null, id)} label="Send for approval" variant="group" /> : null}
+              {canOrder ? <ConfirmButton action={orderedAction.bind(null, id)} label="Mark as ordered" variant="group" /> : null}
+              {canClose ? <ConfirmButton action={closeAction.bind(null, id)} label="Close order" variant="group" confirm="Close this purchase order? Nothing more will be received on it." /> : null}
+            </ActionGroup>
           ) : null}
         </>
       }
-      icon={<ShoppingCart className="h-5 w-5" aria-hidden />}
+      menu={
+        canDuplicate || canCancel ? (
+          <ActionsMenu>
+            {canDuplicate ? <ConfirmButton action={duplicatePurchaseAction.bind(null, id)} label="Duplicate" variant="menu" confirm="Create a new draft order with the same details and lines?" /> : null}
+            {canCancel ? <ConfirmButton action={cancelAction.bind(null, id)} label="Cancel order" variant="menu" confirm="Cancel this purchase order?" /> : null}
+          </ActionsMenu>
+        ) : null
+      }
+      icon={<ModuleIcon module="purchase" size="lg" />}
       reference={`${settings.purchasePrefix}${po.number}`}
       title={po.title}
-      badges={
-        <>
-            <Badge color={status.color}>{status.label}</Badge>
-        </>
-      }
       meta={
         <>
+          <span>
             Raised by {po.requestedBy.name} on {formatDateTime(po.createdAt)}
-            {po.owner ? ` · owner ${po.owner.name}` : ""} · {po.vendor?.name ?? "no vendor"} · total {money(totals.total)}
-            {po.currency ? ` (${po.currency})` : ""}
+          </span>
+          {po.currency ? (
+            <>
+              <MetaSep />
+              <MetaField label="Currency">{po.currency}</MetaField>
+            </>
+          ) : null}
         </>
       }
+      aside={
+        <PropertiesPanel
+          sections={
+            <PropSection title="Totals">
+              <PropRow label="Sub total">{money(totals.subTotal)}</PropRow>
+              <PropRow label={percent("Discount", po.discountPercent)}>{money(-totals.discount)}</PropRow>
+              <PropRow label="Total (net)">{money(totals.net)}</PropRow>
+              <PropRow label="Shipping cost">{money(totals.shipping)}</PropRow>
+              <PropRow label={percent("Sales tax", po.salesTaxPercent)}>{money(totals.salesTax)}</PropRow>
+              <PropRow label={percent("Additional tax", po.additionalTaxPercent)}>{money(totals.additionalTax)}</PropRow>
+              <PropRow label="Cost adjustment">{money(totals.adjustment)}</PropRow>
+              <PropRow label="Total cost">{money(totals.total)}</PropRow>
+            </PropSection>
+          }
+        >
+          <PropRow label="PO ID">{`${settings.purchasePrefix}${po.number}`}</PropRow>
+          <PropRow label="Status">
+            <Badge color={status.color} shape="square">
+              {status.label}
+            </Badge>
+          </PropRow>
+          <PropRow label="Vendor">{po.vendor?.name}</PropRow>
+          <PropRow label="Owner">{po.owner?.name}</PropRow>
+          <PropRow label="Cost centre">{po.costCenter?.name}</PropRow>
+          <PropRow label="GL code">{po.glCode?.name}</PropRow>
+          <PropRow label="Deliver to">{po.site?.name}</PropRow>
+          <PropRow label="Expected">{po.expectedAt ? po.expectedAt.toISOString().slice(0, 10) : null}</PropRow>
+          <PropRow label={po.status === "REJECTED" ? "Rejected by" : "Approved by"}>
+            {po.decidedAt ? (
+              <>
+                <div>{po.approvedBy?.name ?? "someone"}</div>
+                <div className="text-[0.8rem] font-normal text-sd-muted">{formatDateTime(po.decidedAt)}</div>
+              </>
+            ) : null}
+          </PropRow>
+        </PropertiesPanel>
+      }
     >
-          <p className="text-sm text-slate-500">
-            {[po.costCenter && `Cost centre ${po.costCenter.name}`, po.glCode && `GL ${po.glCode.name}`, po.site && `Deliver to ${po.site.name}`, po.expectedAt && `Expected ${po.expectedAt.toISOString().slice(0, 10)}`]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          {po.decidedAt ? (
-            <p className="text-sm">
-              {po.status === "REJECTED" ? "Rejected" : "Approved"} by {po.approvedBy?.name ?? "someone"} on {formatDateTime(po.decidedAt)}
-              {po.decisionComment ? `: ${po.decisionComment}` : ""}
-            </p>
-          ) : null}
+      {po.decidedAt && po.decisionComment ? (
+        <p className="text-sm">
+          {po.status === "REJECTED" ? "Reason for rejecting" : "Comment from the approver"}: {po.decisionComment}
+        </p>
+      ) : null}
 
       {chain.length ? (
         <Card className="p-4">
@@ -204,49 +248,24 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
           ))}
         </Table>
       </ActionForm>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card className="p-4 text-sm">
-          <h2 className="mb-2 font-semibold">Totals</h2>
-          <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1">
-            {(
-              [
-                ["Sub total", totals.subTotal],
-                [`Discount${Number(po.discountPercent) ? ` (${Number(po.discountPercent)}%)` : ""}`, -totals.discount],
-                ["Total (net)", totals.net],
-                ["Shipping cost", totals.shipping],
-                [`Sales tax${Number(po.salesTaxPercent) ? ` (${Number(po.salesTaxPercent)}%)` : ""}`, totals.salesTax],
-                [`Additional tax${Number(po.additionalTaxPercent) ? ` (${Number(po.additionalTaxPercent)}%)` : ""}`, totals.additionalTax],
-                ["Cost adjustment", totals.adjustment],
-              ] as const
-            ).map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt className="text-slate-500">{label}</dt>
-                <dd className="text-right tabular-nums">{money(value)}</dd>
-              </div>
-            ))}
-            <dt className="font-semibold">Total cost</dt>
-            <dd className="text-right font-semibold tabular-nums">{money(totals.total)}</dd>
-          </dl>
-        </Card>
-        <Card className="space-y-2 p-4 text-sm">
-          <h2 className="font-semibold">Delivery and terms</h2>
-          {[
-            ["Shipping address", po.shippingAddress],
-            ["Billing address", po.billingAddress],
-            ["Terms", po.terms],
-            ["Place", po.place],
-            ["Signing authority", po.signingAuthority],
-          ].map(([label, value]) =>
-            value ? (
-              <div key={label}>
-                <div className="text-xs text-slate-500">{label}</div>
-                <div className="whitespace-pre-wrap">{value}</div>
-              </div>
-            ) : null,
-          )}
-          {!po.shippingAddress && !po.billingAddress && !po.terms && !po.place && !po.signingAuthority ? <p className="text-slate-500">Nothing recorded.</p> : null}
-        </Card>
-      </div>
+      <Card className="space-y-2 p-4 text-sm">
+        <h2 className="font-semibold">Delivery and terms</h2>
+        {[
+          ["Shipping address", po.shippingAddress],
+          ["Billing address", po.billingAddress],
+          ["Terms", po.terms],
+          ["Place", po.place],
+          ["Signing authority", po.signingAuthority],
+        ].map(([label, value]) =>
+          value ? (
+            <div key={label}>
+              <div className="text-xs text-slate-500">{label}</div>
+              <div className="whitespace-pre-wrap">{value}</div>
+            </div>
+          ) : null,
+        )}
+        {!po.shippingAddress && !po.billingAddress && !po.terms && !po.place && !po.signingAuthority ? <p className="text-slate-500">Nothing recorded.</p> : null}
+      </Card>
       <BillingSection po={po} totals={{ total: totals.total, ...owed }} money={money} canEdit={canEditOrder} />
       {po.notes ? <p className="text-sm whitespace-pre-wrap text-slate-700">{po.notes}</p> : null}
       <RecordFieldValues module="PURCHASE" values={po.customFields} />

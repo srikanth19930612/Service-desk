@@ -168,7 +168,7 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
 }
 
 export const LIST_INCLUDE = {
-  requester: { select: { name: true, email: true } },
+  requester: { select: { name: true, email: true, isVip: true } },
   technician: { select: { name: true } },
   group: { select: { name: true } },
   status: { select: { name: true, color: true, statusType: true, stopTimer: true } },

@@ -1,4 +1,5 @@
 // Fixed stage keys for changes, and the role fields a change carries. No database access.
+import { CircleCheck, ClipboardList, FlaskConical, GraduationCap, Rocket, SearchCheck, Users, Wrench, type LucideIcon } from "lucide-react";
 
 export const CHANGE_STAGES = [
   { key: "submission", label: "Submission" },
@@ -13,6 +14,18 @@ export const CHANGE_STAGES = [
 export type ChangeStageKey = (typeof CHANGE_STAGES)[number]["key"];
 export const CHANGE_STAGE_LABEL = Object.fromEntries(CHANGE_STAGES.map((s) => [s.key, s.label])) as Record<string, string>;
 export const isChangeStage = (s: string): s is ChangeStageKey => CHANGE_STAGES.some((x) => x.key === s);
+
+/** Each stage's icon, as the reference shows it beside the stage name. */
+export const CHANGE_STAGE_ICON: Record<ChangeStageKey, LucideIcon> = {
+  submission: GraduationCap,
+  planning: ClipboardList,
+  cab: Users,
+  implementation: Wrench,
+  uat: FlaskConical,
+  release: Rocket,
+  review: SearchCheck,
+  close: CircleCheck,
+};
 
 /** Role fields on a change, in display order. `cab` means the members of the change's CAB. */
 export const CHANGE_ROLES = [

@@ -22,6 +22,8 @@ test("an asset uses declining-balance depreciation", async ({ page }) => {
     await p.getByLabel("Useful life (months)").fill("24");
     await p.getByLabel("Depreciation").selectOption("DECLINING_BALANCE");
   });
+  // The book value is on the Financials tab, as in the reference.
+  await page.goto(`${page.url().split("?")[0]}?tab=financials`);
   await expect(page.getByText(/\(declining balance \(double\)\)/)).toBeVisible();
 });
 

@@ -4,7 +4,7 @@ import { FieldError } from "@/components/action-form";
 import { Field } from "@/components/ui";
 import type { InvolvedOptions } from "@/lib/involved";
 
-const multi = "mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[13px] leading-5 text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200";
+const multi = "mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200";
 
 function Multi({ name, label, options, selected }: { name: string; label: string; options: { value: string; label: string }[]; selected: string[] }) {
   return (

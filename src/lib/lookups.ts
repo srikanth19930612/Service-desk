@@ -34,6 +34,8 @@ export type LookupConfig = {
   fields: LookupField[];
   /** Columns shown in the list (field names). */
   columns: string[];
+  /** A select field the list is grouped by ("Type : In progress"); its column is left out. */
+  groupBy?: string;
   delegate: () => LookupDelegate;
   orderBy: unknown;
   /** Extra checks before saving (id is null for a new row): field name -> message. */
@@ -59,7 +61,7 @@ function helpdeskList(title: string, singular: string, description: string, dele
     description,
     area: "admin.helpdesk",
     fields: [...nameDesc, ...extra, sortOrder, active],
-    columns: ["name", ...extra.map((f) => f.name), "description", "isActive"],
+    columns: ["name", "description", ...extra.map((f) => f.name), "isActive"],
     delegate: d(delegate),
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   };
@@ -76,19 +78,22 @@ export const LOOKUPS: Record<string, LookupConfig> = {
     delegate: d(db.region),
     orderBy: { name: "asc" },
   },
-  statuses: helpdeskList("Statuses", "status", "Request states. Statuses that stop the timer pause the SLA clock.", db.status, [
-    color,
-    {
-      name: "statusType",
-      label: "Type",
-      type: "select",
-      options: [
-        { value: "IN_PROGRESS", label: "In progress" },
-        { value: "COMPLETED", label: "Completed" },
-      ],
-    },
-    { name: "stopTimer", label: "Stop SLA timer", type: "checkbox", hint: "Pause the SLA clock while a request has this status." },
-  ]),
+  statuses: {
+    ...helpdeskList("Statuses", "status", "Request states. Statuses that stop the timer pause the SLA clock.", db.status, [
+      color,
+      {
+        name: "statusType",
+        label: "Type",
+        type: "select",
+        options: [
+          { value: "IN_PROGRESS", label: "In progress" },
+          { value: "COMPLETED", label: "Completed" },
+        ],
+      },
+      { name: "stopTimer", label: "Stop SLA timer", type: "checkbox", hint: "Pause the SLA clock while a request has this status." },
+    ]),
+    groupBy: "statusType",
+  },
   priorities: helpdeskList("Priorities", "priority", "How quickly a request needs attention.", db.priority, [color]),
   impacts: helpdeskList("Impact", "impact", "How widely a problem is felt. Used in the priority matrix.", db.impact),
   urgencies: helpdeskList("Urgency", "urgency", "How soon it must be fixed. Used in the priority matrix.", db.urgency),

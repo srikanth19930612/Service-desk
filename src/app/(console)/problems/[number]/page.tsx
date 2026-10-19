@@ -1,21 +1,47 @@
 import { PROBLEM_AUDIENCES } from "@/lib/problems/notify";
 import { ReminderForm, ReminderList } from "@/components/reminders";
-import { RecordScreen, toolButton } from "@/components/screens";
+import {
+  ActionGroup,
+  ActionsMenu,
+  AssocCount,
+  AssocHeading,
+  BackButton,
+  CountBox,
+  DetailRow,
+  DetailSection,
+  groupItem,
+  groupPopover,
+  MenuDisclosure,
+  MetaChip,
+  MetaSep,
+  ModuleIcon,
+  PrevNext,
+  PropertiesPanel,
+  PropRow,
+  RecordScreen,
+  StatusBand,
+} from "@/components/screens";
 import { myReminders } from "@/lib/reminders";
 import { trackView } from "@/lib/recent";
-import { ChevronLeft, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { Prisma } from "@/generated/prisma/client";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, ButtonLink, Card, Checkbox, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
+import { Badge, Card, Checkbox, cx, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
 import { AssetLinksPanel } from "@/components/asset-links";
 import { CiLinksPanel } from "@/components/ci-links";
 import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
+import { assetWhereFor } from "@/lib/assets/scope";
 import { can, requireUser } from "@/lib/auth/session";
+import { changeWhereFor } from "@/lib/changes/scope";
+import { ciWhereFor } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
+import { neighbourNumbers } from "@/lib/neighbours";
+import { onlineUserIds } from "@/lib/presence";
 import { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES } from "@/lib/problems/labels";
 import { loadProblemOptions } from "@/lib/problems/options";
 import { problemWhereFor } from "@/lib/problems/scope";
+import { releaseWhereFor } from "@/lib/releases/scope";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
@@ -28,22 +54,18 @@ const TABS = [
   ["details", "Details"],
   ["analysis", "Analysis"],
   ["solution", "Solution"],
+  ["tasks", "Tasks"],
+  ["notes", "Notes"],
+  ["time", "Worklogs"],
   ["requests", "Requests"],
   ["assets", "Assets"],
   ["cis", "CIs"],
-  ["tasks", "Tasks"],
-  ["notes", "Notes"],
-  ["time", "Time spent"],
   ["history", "History"],
 ] as const;
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="text-sm">{children || "—"}</dd>
-    </div>
-  );
+/** An empty grid cell, so the next detail row starts in the right-hand column. */
+function Gap() {
+  return <div aria-hidden className="hidden sm:block" />;
 }
 
 export default async function ProblemPage({ params, searchParams }: PageProps<"/problems/[number]">) {
@@ -65,6 +87,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
     item: { select: { name: true } },
     closureCode: { select: { name: true } },
     lifeCycle: { select: { name: true } },
+    template: { select: { name: true } },
   } as const;
   let problem = await db.problem.findFirst({ where: { AND: [scope, { number }] }, include });
   // Trashed problems are visible to people who may restore them.
@@ -74,121 +97,205 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
   await trackView(user.id, "Problem", problem.id);
 
   const editScope = problemWhereFor(user, "edit");
-  const [settings, requestSettings, options, canEditRow, reminders] = await Promise.all([
+  // Previous and next follow the list: the problems this person can see, newest first.
+  const listScope: Prisma.ProblemWhereInput = { AND: [scope, { isDeleted: false }] };
+  // The association counts use the same scopes as the tabs and panels, so they never count
+  // records this person cannot open (nor ones in the trash). No access to a module: no row.
+  const rScope = requestWhereFor(user, "view");
+  const cScope = changeWhereFor(user, "view");
+  const relScope = releaseWhereFor(user, "view");
+  const assetScope = assetWhereFor(user, "view");
+  const ciScope = ciWhereFor(user, "view");
+  const [settings, requestSettings, options, canEditRow, reminders, taskCounts, requestCount, changeCount, releasesInitiated, releasesCaused, assetCount, ciCount, online, neighbours] = await Promise.all([
     getSetting("itsm"),
     getSetting("requests"),
     loadProblemOptions(),
     editScope ? db.problem.count({ where: { AND: [editScope, { id: problem.id }] } }) : 0,
     myReminders(user.id, { problemId: problem.id, take: 20 }),
+    db.workTask.groupBy({ by: ["status"], where: { problemId: problem.id }, _count: { _all: true } }),
+    rScope ? db.request.count({ where: { AND: [rScope, { problemId: problem.id }] } }) : null,
+    cScope ? db.changeProblemLink.count({ where: { problemId: problem.id, change: cScope } }) : null,
+    // INITIATED: the problem started the release; CAUSED: the release caused the problem.
+    relScope ? db.releaseProblemLink.count({ where: { problemId: problem.id, kind: "INITIATED", release: relScope } }) : null,
+    relScope ? db.releaseProblemLink.count({ where: { problemId: problem.id, kind: "CAUSED", release: relScope } }) : null,
+    assetScope ? db.problemAsset.count({ where: { problemId: problem.id, asset: assetScope } }) : null,
+    ciScope ? db.problemCi.count({ where: { problemId: problem.id, ci: ciScope } }) : null,
+    problem.technicianId ? onlineUserIds([problem.technicianId]) : new Set<string>(),
+    neighbourNumbers(db.problem.findFirst, listScope, problem.number),
   ]);
   const canEdit = canEditRow > 0;
   const canClose = can(user, "problems", "close");
+  const canAssign = can(user, "problems", "assign");
   const ref = `${settings.problemPrefix}${problem.number}`;
   const owner = { kind: "problem" as const, id: problem.id };
   const status = PROBLEM_STATUS_LABEL[problem.status];
   const moves = await db.$transaction((tx) => problemMoveButtons(tx, problem, user.id));
+  const tasksTotal = taskCounts.reduce((n, t) => n + t._count._all, 0);
+  const tasksDone = taskCounts.find((t) => t.status === "COMPLETED")?._count._all ?? 0;
+  const isOnline = problem.technicianId ? online.has(problem.technicianId) : false;
+  const tabHref = (key: string) => `/problems/${number}?tab=${key}`;
+  const statusBadge = (
+    <Badge color={status.color} shape="square">
+      {status.label}
+    </Badge>
+  );
+  const priorityBadge = problem.priority ? (
+    <Badge color={problem.priority.color} shape="square">
+      {problem.priority.name}
+    </Badge>
+  ) : null;
 
-  // The properties column, beside every tab, as the reference shows it.
+  // The properties card beside every tab, as the reference shows it.
   const properties = (
-    <Card className="p-4">
-      <h2 className="mb-2 text-[13px] font-semibold text-sd-title">Properties</h2>
-      <dl className="grid gap-3">
-        <Row label="Status">
-          <Badge color={status.color}>{status.label}</Badge>
-        </Row>
-        <Row label="Priority">{problem.priority ? <Badge color={problem.priority.color}>{problem.priority.name}</Badge> : null}</Row>
-        <Row label="Group">{problem.group?.name}</Row>
-        <Row label="Technician">{problem.technician?.name}</Row>
-        <Row label="Site">{problem.site?.name}</Row>
-        <Row label="Impact">{problem.impact?.name}</Row>
-        <Row label="Urgency">{problem.urgency?.name}</Row>
-        <Row label="Category">{[problem.category?.name, problem.subCategory?.name, problem.item?.name].filter(Boolean).join(" › ")}</Row>
-        <Row label="Services affected">{problem.servicesAffected}</Row>
-        <Row label="Due by">{problem.dueAt ? formatDateTime(problem.dueAt) : null}</Row>
-        <Row label="Resolved">{problem.resolvedAt ? formatDateTime(problem.resolvedAt) : null}</Row>
-        <Row label="Closed">{problem.closedAt ? formatDateTime(problem.closedAt) : null}</Row>
-        <Row label="Closure code">{problem.closureCode?.name}</Row>
-      </dl>
-    </Card>
+    <PropertiesPanel>
+      <PropRow label="Problem ID">{ref}</PropRow>
+      <PropRow label="Status">{statusBadge}</PropRow>
+      <PropRow label="Life cycle">{problem.lifeCycle?.name ?? "Not assigned"}</PropRow>
+      <PropRow label="Template">{problem.template?.name}</PropRow>
+      <PropRow label="Priority">{priorityBadge}</PropRow>
+      <PropRow label="Known error">{problem.knownError ? "Yes" : "No"}</PropRow>
+      <PropRow label="Technician">
+        {problem.technician ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span role="img" aria-label={isOnline ? "Online" : "Offline"} title={isOnline ? "Online" : "Offline"} className={cx("h-2 w-2 shrink-0 rounded-full", isOnline ? "bg-green-500" : "bg-slate-300")} />
+            {problem.technician.name}
+          </span>
+        ) : null}
+      </PropRow>
+      <PropRow label="Group">{problem.group?.name}</PropRow>
+      <PropRow label="Tasks">
+        <span className="flex items-center gap-2">
+          <span className="h-1 w-20 overflow-hidden rounded-full bg-indigo-100" aria-hidden>
+            <span className="block h-full bg-indigo-500" style={{ width: `${tasksTotal ? Math.round((tasksDone / tasksTotal) * 100) : 0}%` }} />
+          </span>
+          <span className="text-[0.8rem] font-normal">
+            {tasksDone} / {tasksTotal}
+          </span>
+        </span>
+      </PropRow>
+      <PropRow label="Reminders">
+        <CountBox>{reminders.length}</CountBox>
+      </PropRow>
+      <PropRow label="Due by">{problem.dueAt ? formatDateTime(problem.dueAt) : null}</PropRow>
+      <div className="mt-2">
+        <AssocHeading>Associations</AssocHeading>
+      </div>
+      <div className="mt-1">
+        {requestCount === null ? null : <AssocCount label="Associated incidents" count={requestCount} href={tabHref("requests")} />}
+        {changeCount === null ? null : <AssocCount label="Associated changes" count={changeCount} />}
+        {releasesInitiated === null ? null : <AssocCount label="Releases caused by problem" count={releasesInitiated} />}
+        {releasesCaused === null ? null : <AssocCount label="Release that initiated problem" count={releasesCaused} />}
+        {assetCount === null ? null : <AssocCount label="Assets involved" count={assetCount} href={tabHref("assets")} />}
+        {ciCount === null ? null : <AssocCount label="CIs involved" count={ciCount} href={tabHref("cis")} />}
+      </div>
+    </PropertiesPanel>
   );
 
   return (
     <RecordScreen
       actions={
         <>
-          <ButtonLink href="/problems" variant="ghost" className="-ml-2 px-2">
-            <ChevronLeft className="h-4 w-4" aria-hidden /> Problems
-          </ButtonLink>
+          <BackButton href="/problems" label="problems" />
           {problem.isDeleted ? (
-            <ConfirmButton action={restoreProblemAction.bind(null, problem.id)} label="Restore" />
+            <ActionGroup>
+              <ConfirmButton variant="group" action={restoreProblemAction.bind(null, problem.id)} label="Restore" />
+            </ActionGroup>
           ) : (
-            <>
+            <ActionGroup>
               {canEdit ? (
-                <ButtonLink href={`/problems/${number}/edit`} variant="secondary" className="h-[30px] px-2.5 text-[12px]">
+                <Link href={`/problems/${number}/edit`} className={groupItem}>
                   Edit
-                </ButtonLink>
+                </Link>
               ) : null}
-              {canEdit && problem.technicianId !== user.id && can(user, "problems", "assign") ? (
-                <ConfirmButton action={pickUpProblem.bind(null, problem.id)} label="Pick up" />
+              {canEdit && problem.technicianId !== user.id && canAssign ? <ConfirmButton variant="group" action={pickUpProblem.bind(null, problem.id)} label="Pick up" /> : null}
+              {canEdit && canAssign ? (
+                <details className="relative">
+                  <summary className={groupItem}>Assign</summary>
+                  <div className={groupPopover}>
+                    <ActionForm action={saveSection.bind(null, problem.id, "assignment")} submitLabel="Assign" className="space-y-3">
+                      <Field label="Group" name="groupId" id="assign-group">
+                        <Select id="assign-group" name="groupId" options={options.group} placeholder="— None —" defaultValue={problem.groupId ?? ""} />
+                      </Field>
+                      <Field label="Technician" name="technicianId" id="assign-technician">
+                        <Select id="assign-technician" name="technicianId" options={options.technician} placeholder="— None —" defaultValue={problem.technicianId ?? ""} />
+                        <FieldError name="technicianId" />
+                      </Field>
+                    </ActionForm>
+                  </div>
+                </details>
               ) : null}
-              <Link href={`/print/problems/${number}`} target="_blank" className={toolButton}>
+              <Link href={`/print/problems/${number}`} target="_blank" className={groupItem}>
                 Print
               </Link>
-              <details className="relative">
-                <summary className={`${toolButton} cursor-pointer list-none`}>Reminders{reminders.length ? ` · ${reminders.length}` : ""}</summary>
-                <div className="absolute left-0 z-20 mt-1 w-[min(20rem,calc(100vw-2rem))] space-y-3 rounded-md border border-sd-border bg-white p-3 shadow-lg">
-                  <ReminderForm problemId={problem.id} idPrefix="problem-reminder" defaultNote="Follow up" />
-                  {reminders.length ? <ReminderList rows={reminders} settings={requestSettings} showRequest={false} /> : null}
-                </div>
-              </details>
-              {can(user, "problems", "create") ? <ConfirmButton action={copyProblemAction.bind(null, problem.id)} label="Copy problem" variant="secondary" confirm="Create a new problem with the same details?" /> : null}
-              {deleteScope ? <ConfirmButton action={trashProblemAction.bind(null, problem.id)} label="Move to trash" variant="ghost" confirm="Move this problem to the trash?" /> : null}
-            </>
+            </ActionGroup>
           )}
         </>
       }
-      icon={<TriangleAlert className="h-5 w-5" aria-hidden />}
+      menu={
+        problem.isDeleted ? null : (
+          <ActionsMenu>
+            <MenuDisclosure item="reminder" label="Add reminder">
+              <ReminderForm problemId={problem.id} idPrefix="problem-reminder" defaultNote="Follow up" />
+              {reminders.length ? (
+                <div className="mt-3">
+                  <ReminderList rows={reminders} settings={requestSettings} showRequest={false} />
+                </div>
+              ) : null}
+            </MenuDisclosure>
+            {can(user, "problems", "create") ? <ConfirmButton variant="menu" action={copyProblemAction.bind(null, problem.id)} label="Copy problem" confirm="Create a new problem with the same details?" /> : null}
+            {canEdit && moves !== null ? (
+              <ConfirmButton variant="menu" action={revokeLifeCycleAction.bind(null, problem.id)} label="Revoke life cycle" confirm="Let this problem change status freely from now on?" />
+            ) : null}
+            {deleteScope ? <ConfirmButton variant="menu" action={trashProblemAction.bind(null, problem.id)} label="Move to trash" confirm="Move this problem to the trash?" /> : null}
+          </ActionsMenu>
+        )
+      }
+      prevNext={<PrevNext prevHref={neighbours.newer ? `/problems/${neighbours.newer}` : null} nextHref={neighbours.older ? `/problems/${neighbours.older}` : null} noun="problem" />}
+      icon={<ModuleIcon module="problem" size="lg" />}
       reference={ref}
       title={problem.title}
       badges={
         <>
-          <Badge color={status.color}>{status.label}</Badge>
-          {problem.knownError ? <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Known error</span> : null}
+          {problem.knownError ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[0.8rem] font-medium text-amber-800">Known error</span> : null}
           {problem.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
         </>
       }
       meta={
         <>
-          Reported by {problem.reportedBy?.name ?? "unknown"} on {formatDateTime(problem.createdAt)}
-          {problem.technician ? ` · assigned to ${problem.technician.name}` : " · unassigned"}
+          <MetaChip>{problem.template?.name ?? "Problem"}</MetaChip>
+          <MetaSep />
+          <span>
+            Reported by <span className="text-indigo-600">{problem.reportedBy?.name ?? "unknown"}</span> on {formatDateTime(problem.createdAt)}
+          </span>
         </>
       }
-      tabs={TABS.map(([key, label]) => ({ key, label, href: `/problems/${number}?tab=${key}` }))}
+      band={
+        <StatusBand status={statusBadge}>
+          {moves !== null ? (
+            <>
+              <div className="text-[0.8rem] text-sd-muted">Transitions{problem.lifeCycle ? ` (${problem.lifeCycle.name})` : ""}</div>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {moves.length === 0 ? <span className="text-[0.8667rem] text-sd-muted">No move is open to you from this status.</span> : null}
+                {canEdit
+                  ? moves.map((m) => (
+                      <ConfirmButton
+                        key={m.toStatusId}
+                        variant="group"
+                        className="rounded border border-sd-input"
+                        action={problemTransitionAction.bind(null, problem.id, m.toStatusId)}
+                        label={m.label ?? PROBLEM_STATUS_LABEL[m.toStatusId as keyof typeof PROBLEM_STATUS_LABEL].label}
+                      />
+                    ))
+                  : null}
+              </div>
+            </>
+          ) : null}
+        </StatusBand>
+      }
+      tabs={TABS.map(([key, label]) => ({ key, label, href: tabHref(key) }))}
       current={tab}
       aside={properties}
     >
-      {moves !== null ? (
-        <div className="flex flex-wrap items-center gap-4 rounded-lg border border-sd-border bg-indigo-50/60 px-4 py-3" aria-label="Life cycle">
-          <div>
-            <div className="text-xs text-sd-muted">Status</div>
-            <Badge color={status.color}>{status.label}</Badge>
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs text-sd-muted">Transitions {problem.lifeCycle ? `(${problem.lifeCycle.name})` : ""}</div>
-            <div className="mt-1 flex flex-wrap gap-2">
-              {moves.length === 0 ? <span className="text-[13px] text-slate-500">No move is open to you from this status.</span> : null}
-              {canEdit
-                ? moves.map((m) => (
-                    <ConfirmButton key={m.toStatusId} action={problemTransitionAction.bind(null, problem.id, m.toStatusId)} label={m.label ?? PROBLEM_STATUS_LABEL[m.toStatusId as keyof typeof PROBLEM_STATUS_LABEL].label} />
-                  ))
-                : null}
-            </div>
-          </div>
-          {canEdit ? <ConfirmButton action={revokeLifeCycleAction.bind(null, problem.id)} label="Revoke life cycle" variant="ghost" confirm="Let this problem change status freely from now on?" /> : null}
-        </div>
-      ) : null}
-      <RecordFieldValues module="PROBLEM" values={problem.customFields} />
-
       {tab === "analysis" ? (
         <Card className="p-5">
           <ActionForm action={saveSection.bind(null, problem.id, "analysis")} hideSubmit={!canEdit} className="space-y-4">
@@ -282,16 +389,44 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
       ) : tab === "history" ? (
         <HistoryTab owner={owner} />
       ) : (
-        <Card className="p-5">
-          <h2 className="mb-2 text-sm font-semibold">Description</h2>
-          <p className="text-sm whitespace-pre-wrap text-slate-700">{problem.description || "No description."}</p>
-          {problem.workaround ? (
-            <div className="mt-4 rounded-md bg-amber-50 p-3 text-sm">
-              <div className="mb-1 font-medium text-amber-900">Workaround</div>
-              <p className="whitespace-pre-wrap text-amber-900">{problem.workaround}</p>
-            </div>
-          ) : null}
-        </Card>
+        <>
+          <div className="space-y-4">
+            <DetailSection title="Details">
+              <DetailRow label="Reported by">{problem.reportedBy?.name}</DetailRow>
+              <DetailRow label="Site">{problem.site?.name}</DetailRow>
+              <DetailRow label="Impact">{problem.impact?.name}</DetailRow>
+              <DetailRow label="Group">{problem.group?.name}</DetailRow>
+              <DetailRow label="Urgency">{problem.urgency?.name}</DetailRow>
+              <DetailRow label="Technician">{problem.technician?.name}</DetailRow>
+              <DetailRow label="Priority">{priorityBadge}</DetailRow>
+              <DetailRow label="Status">{statusBadge}</DetailRow>
+            </DetailSection>
+            <DetailSection title="CSI section">
+              <DetailRow label="Category">{problem.category?.name}</DetailRow>
+              <DetailRow label="Sub category">{problem.subCategory?.name}</DetailRow>
+              <DetailRow label="Item">{problem.item?.name}</DetailRow>
+            </DetailSection>
+            <DetailSection title="Dates">
+              <DetailRow label="Due by">{problem.dueAt ? formatDateTime(problem.dueAt) : null}</DetailRow>
+              <DetailRow label="Resolved">{problem.resolvedAt ? formatDateTime(problem.resolvedAt) : null}</DetailRow>
+              <DetailRow label="Services affected">{problem.servicesAffected}</DetailRow>
+              <DetailRow label="Closed">{problem.closedAt ? formatDateTime(problem.closedAt) : null}</DetailRow>
+              <Gap />
+              <DetailRow label="Closure code">{problem.closureCode?.name}</DetailRow>
+            </DetailSection>
+          </div>
+          <RecordFieldValues module="PROBLEM" values={problem.customFields} />
+          <Card className="p-5">
+            <h2 className="mb-2 text-sm font-semibold">Description</h2>
+            <p className="text-sm whitespace-pre-wrap text-slate-700">{problem.description || "No description."}</p>
+            {problem.workaround ? (
+              <div className="mt-4 rounded-md bg-amber-50 p-3 text-sm">
+                <div className="mb-1 font-medium text-amber-900">Workaround</div>
+                <p className="whitespace-pre-wrap text-amber-900">{problem.workaround}</p>
+              </div>
+            ) : null}
+          </Card>
+        </>
       )}
     </RecordScreen>
   );

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_REQUESTER_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { pickTemplate, signIn } from "./helpers";
 
 const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 
@@ -28,6 +28,7 @@ test("reply and resolution templates fill the text box with the request's detail
   }
 
   await newRequest(page, "E2E monitor flickers");
+  await page.getByRole("link", { name: "Reply all", exact: true }).click();
   await page.getByLabel("Insert reply template").selectOption({ label: "E2E Reply ack" });
   await expect(page.getByLabel("Message")).toHaveValue("Hello E2E Requester, we are on E2E monitor flickers.");
   // Nothing is sent until the user sends it.
@@ -56,8 +57,7 @@ test("additional fields: admins define them, templates make them mandatory, requ
 
   // The template marks the asset tag as mandatory.
   await page.goto("/requests/new");
-  await page.getByRole("link", { name: "E2E Laptop check" }).click();
-  await expect(page).toHaveURL(/template=/);
+  await pickTemplate(page, "E2E Laptop check");
   await expect(page.getByLabel("E2E Asset tag *")).toBeVisible();
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
   await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
@@ -115,8 +115,7 @@ test("form rules change the form while typing and are enforced on save", async (
   await expect(page.getByRole("link", { name: "E2E Hardware needs a serial" })).toBeVisible();
 
   await page.goto("/requests/new");
-  await page.getByRole("link", { name: "E2E Laptop check" }).click();
-  await expect(page).toHaveURL(/template=/);
+  await pickTemplate(page, "E2E Laptop check");
   await expect(page.getByLabel("Impact details")).toBeVisible();
   await expect(page.getByLabel("E2E Serial", { exact: true })).toBeVisible();
 

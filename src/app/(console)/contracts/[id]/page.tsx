@@ -1,11 +1,10 @@
-import { ChevronLeft, FileText } from "lucide-react";
 import { moneyFormatter } from "@/lib/money";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, ButtonLink, Card, Field, Input, Table, Td } from "@/components/ui";
-import { RecordScreen } from "@/components/screens";
+import { Badge, Card, Field, Input, Table, Td } from "@/components/ui";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { HistoryTab } from "@/components/work-tabs";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { can, requireUser } from "@/lib/auth/session";
@@ -77,63 +76,73 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
     <RecordScreen
       actions={
         <>
-          <ButtonLink href="/contracts" variant="ghost" className="-ml-2 px-2">
-            <ChevronLeft className="h-4 w-4" aria-hidden /> Contracts
-          </ButtonLink>
+          <BackButton href="/contracts" label="contracts" />
           {canEdit ? (
-            <ButtonLink href={`/contracts/${id}/edit`} variant="secondary">
-              Edit
-            </ButtonLink>
+            <ActionGroup>
+              <Link href={`/contracts/${id}/edit`} className={groupItem}>
+                Edit
+              </Link>
+            </ActionGroup>
           ) : null}
-          {canDelete ? <ConfirmButton action={trashContractAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this contract?" /> : null}
         </>
       }
-      icon={<FileText className="h-5 w-5" aria-hidden />}
+      menu={
+        canDelete ? (
+          <ActionsMenu>
+            <ConfirmButton action={trashContractAction.bind(null, id)} label="Delete" variant="menu" confirm="Delete this contract?" />
+          </ActionsMenu>
+        ) : null
+      }
+      icon={<ModuleIcon module="contract" size="lg" />}
       reference={ref(c.number)}
       title={c.name}
-      badges={
-        <>
-            <Badge color={CONTRACT_STATE_LABEL[state].color}>{CONTRACT_STATE_LABEL[state].label}</Badge>
-            {c.contractType ? <Badge>{c.contractType.name}</Badge> : null}
-        </>
-      }
-      meta={
-        <>
-            {c.vendor?.name ?? "No vendor"} · {day(c.startDate)} to {c.endDate ? day(c.endDate) : "no end date (indefinite)"}
-            {c.value !== null ? ` · value ${money(c.value)}` : ""}
-        </>
-      }
-    >
-          <p className="text-sm text-slate-500">
-            Reminder {c.notifyDaysBefore} days before the end to {[c.owner?.name, ...notifyUsers.map((u) => u.name), ...c.emailsToNotify].filter(Boolean).join(", ") || "nobody"}
-            {c.requestBeforeDays !== null ? ` · a request is raised ${c.requestBeforeDays} days before the end` : ""}
-            {c.autoRenew && c.prolongationMonths ? ` · renews itself by ${c.prolongationMonths} month${c.prolongationMonths === 1 ? "" : "s"}` : ""}
-          </p>
+      aside={
+        <PropertiesPanel>
+          <PropRow label="Contract ID">{ref(c.number)}</PropRow>
+          <PropRow label="State">
+            <Badge color={CONTRACT_STATE_LABEL[state].color} shape="square">
+              {CONTRACT_STATE_LABEL[state].label}
+            </Badge>
+          </PropRow>
+          <PropRow label="Type">{c.contractType?.name}</PropRow>
+          <PropRow label="Vendor">{c.vendor?.name}</PropRow>
+          {/* Start and end on one line, as "2026-01-01 to 2027-01-01". */}
+          <PropRow label="Term">
+            {day(c.startDate)} to {c.endDate ? day(c.endDate) : "no end date (indefinite)"}
+          </PropRow>
+          <PropRow label="Value">{c.value !== null ? money(c.value) : null}</PropRow>
+          <PropRow label="Owner">{c.owner?.name}</PropRow>
+          <PropRow label="Notify">
+            <div>{c.notifyDaysBefore} days before the end</div>
+            <div className="text-[0.8rem] font-normal text-sd-muted">to {[c.owner?.name, ...notifyUsers.map((u) => u.name), ...c.emailsToNotify].filter(Boolean).join(", ") || "nobody"}</div>
+          </PropRow>
+          {c.requestBeforeDays !== null ? <PropRow label="Raise a request">{c.requestBeforeDays} days before the end</PropRow> : null}
+          <PropRow label="Auto renew">{c.autoRenew ? (c.prolongationMonths ? `Yes, by ${c.prolongationMonths} month${c.prolongationMonths === 1 ? "" : "s"}` : "Yes") : "No"}</PropRow>
           {c.renewedFrom ? (
-            <p className="text-sm">
-              Renewal of{" "}
+            <PropRow label="Renewal of">
               <Link href={`/contracts/${c.renewedFrom.id}`} className="text-indigo-700 hover:underline">
                 {ref(c.renewedFrom.number)}
               </Link>
-            </p>
+            </PropRow>
           ) : null}
           {c.renewedBy ? (
-            <p className="text-sm">
-              Renewed as{" "}
+            <PropRow label="Renewed as">
               <Link href={`/contracts/${c.renewedBy.id}`} className="text-indigo-700 hover:underline">
                 {ref(c.renewedBy.number)}
               </Link>
-            </p>
+            </PropRow>
           ) : null}
           {c.parent ? (
-            <p className="text-sm">
-              Part of{" "}
+            <PropRow label="Part of">
               <Link href={`/contracts/${c.parent.id}`} className="text-indigo-700 hover:underline">
                 {ref(c.parent.number)} {c.parent.name}
               </Link>
-            </p>
+            </PropRow>
           ) : null}
-          {c.sites.length ? <p className="text-sm text-slate-500">Sites: {c.sites.map((s) => s.site.name).join(", ")}</p> : null}
+          <PropRow label="Sites">{c.sites.length ? c.sites.map((s) => s.site.name).join(", ") : null}</PropRow>
+        </PropertiesPanel>
+      }
+    >
           {c.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{c.description}</p> : null}
           {c.supportDetails ? (
             <div className="mt-2 max-w-3xl text-sm">

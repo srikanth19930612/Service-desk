@@ -69,7 +69,7 @@ export function ContractForm({
           <FieldError name="value" />
         </Field>
         <div className="field">
-          <span className="field-label block text-[13px] font-medium text-sd-muted">Owner</span>
+          <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Owner</span>
           <div className="field-control min-w-0">
             <UserPicker name="ownerId" initial={owner} label="Owner" />
           </div>
@@ -79,7 +79,7 @@ export function ContractForm({
           <FieldError name="notifyDaysBefore" />
         </Field>
         <Field label="Also remind" name="notifyUserIds" hint="The owner is always reminded.">
-          <select id="notifyUserIds" name="notifyUserIds" multiple defaultValue={notify} className="mt-1 block h-24 w-full rounded border border-sd-input bg-white px-2 py-1 text-[13px]">
+          <select id="notifyUserIds" name="notifyUserIds" multiple defaultValue={notify} className="mt-1 block h-24 w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem]">
             {technicians.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label}
@@ -96,7 +96,7 @@ export function ContractForm({
           <FieldError name="requestBeforeDays" />
         </Field>
         <Field label="Auto-renewal" name="autoRenew">
-          <label className="mt-1 flex items-center gap-2 text-[13px] text-slate-700">
+          <label className="mt-1 flex items-center gap-2 text-[0.8667rem] text-slate-700">
             <input type="checkbox" name="autoRenew" id="autoRenew" defaultChecked={values.autoRenew === true} /> Renew automatically when it ends
           </label>
         </Field>
@@ -109,12 +109,12 @@ export function ContractForm({
           <FieldError name="parentId" />
         </Field>
         <div className="field">
-          <span className="field-label block text-[13px] font-medium text-sd-muted">Sites covered</span>
+          <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Sites covered</span>
           <fieldset className="field-control min-w-0">
             <legend className="sr-only">Sites covered</legend>
             <div className="mt-1 grid max-h-32 gap-1 overflow-y-auto rounded border border-sd-input p-2 sm:grid-cols-2">
               {sites.map((s) => (
-                <label key={s.value} className="flex items-center gap-2 text-[13px]">
+                <label key={s.value} className="flex items-center gap-2 text-[0.8667rem]">
                   <input type="checkbox" name="siteIds" value={s.value} defaultChecked={siteIds.includes(s.value)} />
                   {s.label}
                 </label>

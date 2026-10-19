@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink } from "@/components/ui";
 import { loadAssetOptions } from "@/lib/assets/options";
 import { can, requireUser } from "@/lib/auth/session";
 import { saveAsset } from "../actions";
@@ -15,11 +14,7 @@ export default async function NewAssetPage() {
   return (
     <FormScreen
       title="New asset"
-      right={
-        <ButtonLink href="/assets" variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back="/assets"
     >
       <AssetForm
         additional={<RecordFieldInputs defs={await recordFieldDefs("ASSET")} values={{}} />}

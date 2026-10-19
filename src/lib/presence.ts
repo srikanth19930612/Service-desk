@@ -22,6 +22,17 @@ export async function onlineTechnicians(now = new Date()) {
   return users.map((u) => ({ id: u.id, name: u.name, email: u.email, groups: u.technicianGroups.map((g) => g.group.name), lastSeenAt: u.sessions[0]?.lastSeenAt ?? null }));
 }
 
+/** Which of these people are online now (active, with a session used within the window), in one query. */
+export async function onlineUserIds(ids: string[], now = new Date()): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const since = new Date(now.getTime() - ONLINE_WINDOW_MS);
+  const users = await db.user.findMany({
+    where: { id: { in: [...new Set(ids)] }, isActive: true, sessions: { some: { lastSeenAt: { gt: since }, expiresAt: { gt: now } } } },
+    select: { id: true },
+  });
+  return new Set(users.map((u) => u.id));
+}
+
 export class BroadcastError extends Error {
   constructor(
     message: string,

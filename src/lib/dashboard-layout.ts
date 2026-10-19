@@ -24,13 +24,15 @@ export type WidgetKey = (typeof WIDGETS)[number]["key"];
 
 const KEYS = new Set<string>(WIDGETS.map((w) => w.key));
 
+/** The reference's four charts first, then the counters and the overdue and due-soon lists. */
 export const DEFAULT_LAYOUT: LayoutItem[] = [
-  { key: "tiles", size: "full" },
   { key: "by-technician", size: "half" },
-  { key: "by-priority", size: "half" },
-  { key: "due-soon", size: "half" },
+  { key: "by-mode", size: "half" },
+  { key: "received", size: "half" },
+  { key: "sla-by-technician", size: "half" },
+  { key: "tiles", size: "full" },
   { key: "overdue", size: "half" },
-  { key: "reminders", size: "half" },
+  { key: "due-soon", size: "half" },
 ];
 
 /** A stored layout, keeping known widgets once each; anything unusable gives the standard one. */

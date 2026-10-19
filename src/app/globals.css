@@ -17,6 +17,16 @@
   --color-sd-muted: #515562;
   --color-sd-title: #262f36;
   --color-sd-ok: #00c655;
+  /* Conversation bubbles, the current stage row and tree panels. */
+  --color-sd-bubble: #f5f5f5;
+  --color-sd-stage: #f5f5f5;
+  --color-sd-panel: #f5f5f5;
+  /* Record numbers: the reference's #888 is only 3.5:1 on white, #767676 is the nearest grey that passes AA. */
+  --color-sd-ref: #767676;
+  /* 12px labels, breadcrumbs and association headings. */
+  --color-sd-label: #666666;
+  /* Cards (the class name stays rounded-lg). */
+  --radius-lg: 10px;
 }
 
 /* 15px root: Tailwind's text-sm becomes 13px, the reference's body size. */
@@ -31,12 +41,14 @@ body {
 /* Forms with labels beside their controls (the reference's layout for records). */
 .sd-form .field {
   display: grid;
-  grid-template-columns: 11rem minmax(0, 1fr);
+  grid-template-columns: 12rem minmax(0, 1fr);
   column-gap: 0.75rem;
   align-items: start;
 }
 .sd-form .field-label {
   padding-top: 0.6rem;
+  font-size: 0.9333rem; /* 14px at the 15px root; grows with the text size preference */
+  font-weight: 400;
 }
 @media (max-width: 640px) {
   .sd-form .field {
@@ -45,6 +57,14 @@ body {
   .sd-form .field-label {
     padding-top: 0;
   }
+}
+
+/* A select still on its empty choice reads as a placeholder; the options keep the text colour. */
+select:has(> option[value=""]:checked) {
+  color: var(--color-slate-400);
+}
+select option {
+  color: var(--color-sd-text);
 }
 
 /* --- Themes (generated from Tailwind's palette; see docs/SPEC.md, Phase 16) --- */
@@ -144,6 +164,11 @@ body {
   --color-sd-text: oklch(92.9% 0.013 255.508);
   --color-sd-muted: oklch(70.4% 0.04 256.788);
   --color-sd-title: oklch(96.8% 0.007 247.896);
+  --color-sd-bubble: oklch(25.5% 0.042 265);
+  --color-sd-stage: oklch(25.5% 0.042 265);
+  --color-sd-panel: oklch(16.5% 0.042 265);
+  --color-sd-ref: oklch(70.4% 0.04 256.788);
+  --color-sd-label: oklch(70.4% 0.04 256.788);
   --color-slate-50: oklch(12.9% 0.042 264.695);
   --color-slate-100: oklch(20.8% 0.042 265.755);
   --color-slate-200: oklch(27.9% 0.041 260.031);
@@ -215,6 +240,11 @@ body {
     --color-sd-text: oklch(92.9% 0.013 255.508);
     --color-sd-muted: oklch(70.4% 0.04 256.788);
     --color-sd-title: oklch(96.8% 0.007 247.896);
+    --color-sd-bubble: oklch(25.5% 0.042 265);
+    --color-sd-stage: oklch(25.5% 0.042 265);
+    --color-sd-panel: oklch(16.5% 0.042 265);
+    --color-sd-ref: oklch(70.4% 0.04 256.788);
+    --color-sd-label: oklch(70.4% 0.04 256.788);
     --color-slate-50: oklch(12.9% 0.042 264.695);
     --color-slate-100: oklch(20.8% 0.042 265.755);
     --color-slate-200: oklch(27.9% 0.041 260.031);

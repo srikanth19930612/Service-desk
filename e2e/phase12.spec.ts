@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { openDetails, pickTemplate, signIn } from "./helpers";
 
 const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 const today = () => new Date().toISOString().slice(0, 10);
@@ -37,6 +37,7 @@ test("assets are put in a group from the list, and the group's labels print", as
   await newAsset(page, "E2E Grouped laptop");
   await page.goto("/assets?q=E2E%20Grouped%20laptop");
   await page.getByRole("checkbox", { name: /^Select AST-/ }).first().check();
+  await openDetails(page.locator('details[data-menu="bulk"]'));
   await page.getByRole("combobox", { name: "Action", exact: true }).selectOption("group");
   await page.getByRole("combobox", { name: "Group", exact: true }).selectOption({ label: "E2E Meeting room screens" });
   await page.getByRole("button", { name: "Apply to selected" }).click();
@@ -68,8 +69,7 @@ test("a project template adds dated milestones and tasks", async ({ page }) => {
   await expect(page.getByRole("link", { name: "E2E Office refit" })).toBeVisible();
 
   await page.goto("/projects/new");
-  await page.getByLabel("Start from a template").selectOption({ label: "E2E Office refit" });
-  await page.getByRole("button", { name: "Use template" }).click();
+  await pickTemplate(page, "E2E Office refit");
   await expect(page.getByText(/2 milestone\(s\) and 1 task\(s\) are added/)).toBeVisible();
   await page.getByLabel("Starts", { exact: true }).fill(today());
   await page.getByRole("button", { name: "Create project" }).click();
@@ -87,8 +87,7 @@ test("purchase order and contract templates prefill their forms", async ({ page 
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("link", { name: "E2E Starter kit" })).toBeVisible();
   await page.goto("/purchases/new");
-  await page.getByLabel("Start from a template").selectOption({ label: "E2E Starter kit" });
-  await page.getByRole("button", { name: "Use template" }).click();
+  await pickTemplate(page, "E2E Starter kit");
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("E2E Starter kit order");
   await expect(page.getByLabel("Line 2 description")).toHaveValue("E2E Headset");
   await expect(page.getByLabel("Line 2 unit price")).toHaveValue("45");
@@ -100,8 +99,7 @@ test("purchase order and contract templates prefill their forms", async ({ page 
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("link", { name: "E2E Yearly support" })).toBeVisible();
   await page.goto("/contracts/new");
-  await page.getByLabel("Start from a template").selectOption({ label: "E2E Yearly support" });
-  await page.getByRole("button", { name: "Use template" }).click();
+  await pickTemplate(page, "E2E Yearly support");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("E2E Yearly support contract");
   await expect(page.getByLabel("Ends", { exact: true })).not.toHaveValue("");
 });

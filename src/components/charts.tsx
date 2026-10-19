@@ -23,12 +23,12 @@ export function BarChart({ items, valueLabel, limit = 20 }: { items: Item[]; val
         return (
           <g key={i}>
             <title>{`${it.label}: ${it.display}`}</title>
-            <text x={labelW - 8} y={y + rowH / 2 + 4} textAnchor="end" className="fill-slate-700 text-[12px]">
+            <text x={labelW - 8} y={y + rowH / 2 + 4} textAnchor="end" className="fill-slate-700 text-[0.8rem]">
               {clip(it.label)}
             </text>
             {/* Rounded at the data end only, anchored at the baseline. */}
             <path d={`M${labelW},${y + 4} h${Math.max(w - 4, 0)} a4,4 0 0 1 4,4 v${rowH - 16} a4,4 0 0 1 -4,4 h${-Math.max(w - 4, 0)} z`} fill={BAR} />
-            <text x={labelW + w + 6} y={y + rowH / 2 + 4} className="fill-slate-600 text-[12px] tabular-nums">
+            <text x={labelW + w + 6} y={y + rowH / 2 + 4} className="fill-slate-600 text-[0.8rem] tabular-nums">
               {it.display}
             </text>
           </g>
@@ -61,7 +61,7 @@ export function ColumnChart({ buckets, valueLabel }: { buckets: { label: string;
         return (
           <g key={t}>
             <line x1={left} x2={W - 10} y1={y} y2={y} className="stroke-slate-200" strokeWidth={1} />
-            <text x={left - 6} y={y + 4} textAnchor="end" className="fill-slate-500 text-[11px] tabular-nums">
+            <text x={left - 6} y={y + 4} textAnchor="end" className="fill-slate-500 text-[0.7333rem] tabular-nums">
               {t}
             </text>
           </g>
@@ -77,7 +77,7 @@ export function ColumnChart({ buckets, valueLabel }: { buckets: { label: string;
             <rect x={left + i * step} y={top} width={step} height={plotH} fill="transparent" />
             {h > 0 ? <path d={`M${x},${top + plotH} v${-Math.max(h - 4, 0)} a4,4 0 0 1 4,-4 h${Math.max(bw - 8, 0)} a4,4 0 0 1 4,4 v${Math.max(h - 4, 0)} z`} fill={BAR} /> : null}
             {i % every === 0 ? (
-              <text x={left + i * step + step / 2} y={H - bottom + 16} textAnchor="middle" className="fill-slate-500 text-[11px]">
+              <text x={left + i * step + step / 2} y={H - bottom + 16} textAnchor="middle" className="fill-slate-500 text-[0.7333rem]">
                 {b.label}
               </text>
             ) : null}

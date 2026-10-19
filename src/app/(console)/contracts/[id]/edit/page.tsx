@@ -2,7 +2,6 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { notFound } from "next/navigation";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { contractWhereFor } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
@@ -25,11 +24,7 @@ export default async function EditContractPage({ params }: PageProps<"/contracts
   return (
     <FormScreen
       title={`Edit ${contract.name}`}
-      right={
-        <ButtonLink href={back} variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back={back}
     >
       <ContractForm
         parents={(await db.contract.findMany({ where: { isDeleted: false }, orderBy: { name: "asc" }, select: { id: true, name: true } })).filter((x) => x.id !== contract.id).map((x) => ({ value: x.id, label: x.name }))}

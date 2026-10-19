@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ListScreen, ViewSelector } from "@/components/screens";
-import { Badge, ButtonLink, Table, Td } from "@/components/ui";
+import { ListScreen, NewSplitButton, Paging, rowTitleLink, ViewSelector } from "@/components/screens";
+import { Badge, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { CONTRACT_STATE_LABEL, contractState, contractWhereFor, type ContractState } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
@@ -9,6 +9,7 @@ import { getSetting } from "@/lib/settings";
 
 const VIEWS = { current: "Current", ending: "Ending soon", ended: "Ended", all: "All" } as const;
 type View = keyof typeof VIEWS;
+const PAGE_SIZE = 25;
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
 export default async function ContractsPage({ searchParams }: PageProps<"/contracts">) {
@@ -17,9 +18,12 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
   if (!scope) redirect("/forbidden");
   const sp = await searchParams;
   const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "current") as View;
-  const [rows, settings] = await Promise.all([
-    db.contract.findMany({ where: scope, orderBy: { endDate: "asc" }, include: { vendor: { select: { name: true } }, contractType: { select: { name: true } }, owner: { select: { name: true } } }, take: 1000 }),
+  const page = Math.max(1, Number(sp.page) || 1);
+  const canCreate = can(user, "contracts", "create");
+  const [rows, settings, templates] = await Promise.all([
+    db.contract.findMany({ where: scope, orderBy: [{ endDate: "asc" }, { id: "asc" }], include: { vendor: { select: { name: true } }, contractType: { select: { name: true } }, owner: { select: { name: true } } }, take: 1000 }),
     getSetting("operations"),
+    canCreate ? db.contractTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
   ]);
   const now = new Date();
   const keep: Record<View, (s: ContractState) => boolean> = {
@@ -28,22 +32,25 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
     ended: (s) => s === "EXPIRED",
     all: () => true,
   };
+  // The views follow each contract's own reminder period, so they are filtered here and paged in memory.
   const shown = rows.map((c) => ({ c, state: contractState(c, now) })).filter((x) => keep[view](x.state));
+  const pageRows = shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <ListScreen
-      selector={<ViewSelector title={VIEWS[view]} count={`${shown.length} contract${shown.length === 1 ? "" : "s"}`} label="Contract views" current={view} views={(Object.keys(VIEWS) as View[]).map((v) => ({ key: v, label: VIEWS[v], href: `/contracts?view=${v}` }))} />}
-      right={can(user, "contracts", "create") ? <ButtonLink href="/contracts/new">New contract</ButtonLink> : null}
+      selector={<ViewSelector title={VIEWS[view]} label="Contract views" current={view} views={(Object.keys(VIEWS) as View[]).map((v) => ({ key: v, label: VIEWS[v], href: `/contracts?view=${v}` }))} />}
+      toolbar={canCreate ? <NewSplitButton href="/contracts/new" label="New contract" templates={templates} templateHref={(id) => `/contracts/new?template=${encodeURIComponent(id)}`} /> : null}
+      paging={<Paging total={shown.length} page={page} size={PAGE_SIZE} hrefFor={(n) => `/contracts?view=${view}&page=${n}`} />}
     >
       <Table flush head={["Number", "Name", "Vendor", "Type", "Ends", "Status", "Owner"]} empty="No contracts here.">
-        {shown.map(({ c, state }) => (
+        {pageRows.map(({ c, state }) => (
           <tr key={c.id}>
-            <Td className="whitespace-nowrap text-slate-500">
+            <Td className="whitespace-nowrap text-sd-label">
               {settings.contractPrefix}
               {c.number}
             </Td>
             <Td>
-              <Link href={`/contracts/${c.id}`} className="font-medium text-indigo-700 hover:underline">
+              <Link href={`/contracts/${c.id}`} className={rowTitleLink}>
                 {c.name}
               </Link>
             </Td>

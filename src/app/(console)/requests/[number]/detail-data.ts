@@ -18,7 +18,7 @@ export const REQUEST_DETAIL_INCLUDE = {
   site: true,
   department: true,
   sla: true,
-  template: { select: { name: true } },
+  template: { select: { name: true, lifeCycle: { select: { name: true } } } },
   closureCode: true,
   mergedInto: { select: { number: true, kind: true } },
   mergedRequests: { select: { number: true, kind: true, subject: true } },

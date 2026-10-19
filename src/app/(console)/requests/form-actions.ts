@@ -58,10 +58,15 @@ export async function createRequestAction(templateId: string | null, kind: "INCI
     const customFields = readCustomInput(formToObject(formData));
     const created = await createRequest({ ...(fields as RequestFields), kind, templateId, customFields }, actor, { source: "console", files: stored, answers });
     number = created.number;
-    // Raised from an asset's page: link the asset when the person can see it.
+    // The asset the request was raised from and the ones picked on the form (20 at most):
+    // each is linked only when the person can see it.
     const fromAssetId = String(formData.get("fromAssetId") ?? "");
-    const assetWhere = fromAssetId ? oneAssetWhere(user, "view", fromAssetId) : null;
-    if (assetWhere && (await db.asset.findFirst({ where: assetWhere, select: { id: true } }))) await linkRequestAsset(created.id, fromAssetId, actor, true);
+    const picked = formData.getAll("assetIds").map(String);
+    const assetIds = [...new Set([fromAssetId, ...picked].filter(Boolean))].slice(0, 20);
+    for (const assetId of assetIds) {
+      const assetWhere = oneAssetWhere(user, "view", assetId);
+      if (assetWhere && (await db.asset.findFirst({ where: assetWhere, select: { id: true } }))) await linkRequestAsset(created.id, assetId, actor, true);
+    }
   } catch (err) {
     return errorState(err);
   }

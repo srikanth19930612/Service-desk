@@ -1,7 +1,8 @@
+import { CalendarDays, List } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ListScreen, ViewSelector } from "@/components/screens";
-import { Badge, ButtonLink, Card, Table, Td } from "@/components/ui";
+import { ListScreen, NewSplitButton, Paging, rowTitleLink, ViewSelector } from "@/components/screens";
+import { Badge, Card, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/time";
@@ -9,22 +10,41 @@ import { saveMaintenanceAction } from "./actions";
 import { MaintenanceForm } from "./maintenance-form";
 import { loadMaintenanceOptions } from "./options";
 
+const PAGE_SIZE = 25;
+
 export default async function MaintenancePage({ searchParams }: PageProps<"/maintenance">) {
   const user = await requireUser();
   if (!can(user, "maintenance", "view")) redirect("/forbidden");
-  const adding = (await searchParams).new === "1" && can(user, "maintenance", "edit");
-  const rows = await db.maintenanceSchedule.findMany({ orderBy: [{ isActive: "desc" }, { nextRunAt: "asc" }], include: { requester: { select: { name: true } } } });
+  const sp = await searchParams;
+  const canEdit = can(user, "maintenance", "edit");
+  const adding = sp.new === "1" && canEdit;
+  const page = Math.max(1, Number(sp.page) || 1);
+  const [rows, total] = await Promise.all([
+    db.maintenanceSchedule.findMany({
+      orderBy: [{ isActive: "desc" }, { nextRunAt: "asc" }, { id: "asc" }],
+      include: { requester: { select: { name: true } } },
+      take: PAGE_SIZE,
+      skip: (page - 1) * PAGE_SIZE,
+    }),
+    db.maintenanceSchedule.count(),
+  ]);
   return (
     <ListScreen
-      selector={<ViewSelector title="Preventive maintenance" count={`${rows.length} schedule${rows.length === 1 ? "" : "s"}`} label="Maintenance views" />}
+      selector={<ViewSelector title="Preventive maintenance" label="Maintenance views" />}
       right={
-        <>
-          <ButtonLink href="/maintenance/calendar" variant="secondary">
-            Calendar
-          </ButtonLink>
-          {can(user, "maintenance", "edit") && !adding ? <ButtonLink href="/maintenance?new=1">New schedule</ButtonLink> : null}
-        </>
+        <nav aria-label="Layout" className="inline-flex h-[1.6667rem] items-stretch divide-x divide-sd-input rounded border border-sd-input bg-white">
+          <Link href="/maintenance" aria-current="page" title="List" className="inline-flex w-[1.8rem] items-center justify-center rounded-l-[3px] bg-indigo-50 text-indigo-700">
+            <List className="h-4 w-4" aria-hidden />
+            <span className="sr-only">List</span>
+          </Link>
+          <Link href="/maintenance/calendar" title="Calendar" className="inline-flex w-[1.8rem] items-center justify-center rounded-r-[3px] text-slate-600 hover:bg-slate-50">
+            <CalendarDays className="h-4 w-4" aria-hidden />
+            <span className="sr-only">Calendar</span>
+          </Link>
+        </nav>
       }
+      toolbar={canEdit && !adding ? <NewSplitButton href="/maintenance?new=1" label="New schedule" /> : null}
+      paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/maintenance?page=${n}`} />}
     >
       {adding ? (
         <Card className="m-4 p-5 md:m-6">
@@ -36,10 +56,10 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
         {rows.map((m) => (
           <tr key={m.id}>
             <Td>
-              <Link href={`/maintenance/${m.id}`} className="font-medium text-indigo-700 hover:underline">
+              <Link href={`/maintenance/${m.id}`} className={rowTitleLink}>
                 {m.name}
               </Link>
-              <div className="text-xs text-slate-500">{m.subject}</div>
+              <div className="text-[0.8rem] text-sd-muted">{m.subject}</div>
             </Td>
             <Td>{m.kind === "CHANGE" ? "Change" : m.kind === "TASK" ? "Task" : "Request"}</Td>
             <Td className="whitespace-nowrap">{m.nextRunAt ? formatDateTime(m.nextRunAt) : "—"}</Td>

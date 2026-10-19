@@ -6,10 +6,10 @@ import { PURCHASE_LINE_ROWS } from "@/lib/purchases/service";
 type Opt = { value: string; label: string };
 type Line = { productId: string | null; serviceId?: string | null; description: string; quantity: number; unitPrice: unknown; partNumber?: string | null; taxRate?: unknown; costCenterId?: string | null; glCodeId?: string | null };
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
-const cell = "block w-full rounded border border-sd-input bg-white px-2 py-1 text-[13px]";
+const cell = "block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem]";
 // Two columns of side-labelled fields under section headings, as on the reference forms.
 const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
-const heading = "mb-3 w-full border-b border-sd-border pb-1 text-[13px] font-semibold text-sd-title";
+const heading = "mb-3 w-full border-b border-sd-border pb-1 text-[0.8667rem] font-semibold text-sd-title";
 
 export function PurchaseForm({
   action,
@@ -70,7 +70,7 @@ export function PurchaseForm({
         <legend className={heading}>Lines</legend>
         <p className="mb-2 text-xs text-slate-500">Choose a product to turn received items into assets. Empty rows are ignored.</p>
         <div className="overflow-x-auto rounded border border-sd-border bg-white">
-          <table className="min-w-full text-[13px]">
+          <table className="min-w-full text-[0.8667rem]">
             <thead className="border-b border-sd-border bg-sd-canvas text-left text-xs font-semibold text-sd-muted">
               <tr>
                 <th className="px-2 py-2">Product</th>

@@ -1,5 +1,4 @@
 import { FormScreen } from "@/components/screens";
-import { ButtonLink } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { saveActivityAction } from "../actions";
@@ -12,11 +11,7 @@ export default async function NewActivityPage() {
     <FormScreen
       title="New activity"
       subtitle="Work for the team that is not part of a request, problem, change or release."
-      right={
-        <ButtonLink href="/activities" variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back="/activities"
     >
       <ActivityForm
         action={saveActivityAction.bind(null, null)}

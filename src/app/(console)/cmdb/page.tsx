@@ -1,13 +1,48 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
-import { FilterPanel, ListScreen, Paging, ViewSelector, toolButton } from "@/components/screens";
-import { Badge, ButtonLink, Table, Td } from "@/components/ui";
+import { ListScreen, NewSplitButton, Paging, rowTitleLink, TreeScreen, ViewSelector, type Crumb } from "@/components/screens";
+import { ToolbarSearch } from "@/components/screens-client";
+import { TreePanel, type TreeNode } from "@/components/tree-panel";
+import { Badge, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { CI_STATUS_LABEL, ciWhereFor } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 
 const PAGE_SIZE = 50;
+
+type CiTypeRow = { id: string; name: string; parentId: string | null };
+
+/** The CI types as a tree (by parent), each with its own count; the current type's parents start unfolded. */
+function typeNodes(types: CiTypeRow[], counts: Map<string, number>, current: string): TreeNode[] {
+  const known = new Set(types.map((t) => t.id));
+  const childrenOf = new Map<string | null, CiTypeRow[]>();
+  for (const t of types) {
+    // A type whose parent is inactive or gone sits at the top.
+    const parent = t.parentId && known.has(t.parentId) && t.parentId !== t.id ? t.parentId : null;
+    childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), t]);
+  }
+  const holdsCurrent = (nodes: TreeNode[]): boolean => nodes.some((n) => n.current || holdsCurrent(n.children ?? []));
+  const placed = new Set<string>();
+  const node = (t: CiTypeRow): TreeNode => {
+    placed.add(t.id);
+    const children = (childrenOf.get(t.id) ?? []).filter((c) => !placed.has(c.id)).map(node);
+    return {
+      key: t.id,
+      label: t.name,
+      href: `/cmdb?type=${encodeURIComponent(t.id)}`,
+      count: counts.get(t.id) ?? 0,
+      icon: "boxes",
+      current: t.id === current,
+      open: t.id === current || holdsCurrent(children),
+      children,
+    };
+  };
+  const roots = (childrenOf.get(null) ?? []).map(node);
+  // Types caught in a parent loop never hang under the top; show them there.
+  for (const t of types) if (!placed.has(t.id)) roots.push(node(t));
+  return roots;
+}
 
 export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
   const user = await requireUser();
@@ -20,7 +55,7 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
   const where: Prisma.CiWhereInput = {
     AND: [scope, q ? { name: { contains: q, mode: "insensitive" } } : {}, type ? { ciTypeId: type } : {}],
   };
-  const [rows, total, types] = await Promise.all([
+  const [rows, total, types, perType] = await Promise.all([
     db.ci.findMany({
       where,
       orderBy: { name: "asc" },
@@ -29,56 +64,64 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
       include: { ciType: { select: { name: true } }, asset: { select: { id: true, tag: true } }, owner: { select: { name: true } }, _count: { select: { outgoing: true, incoming: true } } },
     }),
     db.ci.count({ where }),
-    db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+    db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, parentId: true } }),
+    db.ci.groupBy({ by: ["ciTypeId"], where: scope, _count: { _all: true } }),
   ]);
+  const counts = new Map(perType.map((r) => [r.ciTypeId, r._count._all]));
+  const chosen = types.find((t) => t.id === type);
+  const parent = chosen?.parentId ? types.find((t) => t.id === chosen.parentId) : undefined;
+  const crumbs: Crumb[] = chosen
+    ? [{ label: "CMDB", href: "/cmdb" }, ...(parent ? [{ label: parent.name, href: `/cmdb?type=${encodeURIComponent(parent.id)}` }] : []), { label: chosen.name, href: `/cmdb?type=${encodeURIComponent(chosen.id)}` }]
+    : [];
+  const all = perType.reduce((n, r) => n + r._count._all, 0);
+  const qs = (n: number) => `/cmdb?${new URLSearchParams({ page: String(n), ...(q ? { q } : {}), ...(type ? { type } : {}) })}`;
+
   return (
-    <ListScreen
-      selector={<ViewSelector title="CMDB" count={`${total} CI${total === 1 ? "" : "s"}`} label="CI views" />}
-      right={can(user, "assets", "create") ? <ButtonLink href="/cmdb/new">New CI</ButtonLink> : null}
-      toolbar={
-        <FilterPanel active={Boolean(q || type)}>
-          <form className="flex flex-wrap items-center gap-2">
-            <input name="q" defaultValue={q} placeholder="Search by name" aria-label="Search CIs" className="h-[30px] w-80 rounded border border-sd-input px-3 text-[13px]" />
-            <select name="type" defaultValue={type} aria-label="CI type" className="h-[30px] rounded border border-sd-input bg-white px-2 text-[13px]">
-              <option value="">All types</option>
-              {types.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            <button className={toolButton}>Search</button>
-          </form>
-        </FilterPanel>
+    <TreeScreen
+      tree={
+        <TreePanel
+          label="CI types"
+          searchLabel="Search CI types"
+          phoneSummary="Browse by CI type"
+          currentStyle="bold"
+          nodes={[{ key: "all", label: "All CIs", href: "/cmdb", count: all, icon: "all", current: !type }, ...typeNodes(types, counts, type)]}
+        />
       }
-      paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/cmdb?page=${n}&q=${encodeURIComponent(q)}&type=${type}`} />}
     >
-      <Table flush head={["Name", "Type", "Status", "Asset", "Owner", "Relationships"]} empty="No CIs yet.">
-        {rows.map((c) => (
-          <tr key={c.id}>
-            <Td>
-              <Link href={`/cmdb/${c.id}`} className="font-medium text-indigo-700 hover:underline">
-                {c.name}
-              </Link>
-            </Td>
-            <Td>{c.ciType.name}</Td>
-            <Td>
-              <Badge color={CI_STATUS_LABEL[c.status].color}>{CI_STATUS_LABEL[c.status].label}</Badge>
-            </Td>
-            <Td>
-              {c.asset ? (
-                <Link href={`/assets/${c.asset.id}`} className="text-indigo-700 hover:underline">
-                  {c.asset.tag}
+      <ListScreen
+        embedded
+        selector={<ViewSelector title={chosen?.name ?? "CMDB"} label="CI views" crumbs={crumbs} />}
+        filter={<ToolbarSearch label="Search CIs" value={q} keep={{ type }} />}
+        toolbar={can(user, "assets", "create") ? <NewSplitButton href={type ? `/cmdb/new?type=${encodeURIComponent(type)}` : "/cmdb/new"} label="New CI" /> : null}
+        paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={qs} />}
+      >
+        <Table flush head={["Name", "Type", "Status", "Asset", "Owner", "Relationships"]} empty="No CIs yet.">
+          {rows.map((c) => (
+            <tr key={c.id}>
+              <Td>
+                <Link href={`/cmdb/${c.id}`} className={rowTitleLink}>
+                  {c.name}
                 </Link>
-              ) : (
-                "—"
-              )}
-            </Td>
-            <Td>{c.owner?.name ?? "—"}</Td>
-            <Td className="tabular-nums">{c._count.outgoing + c._count.incoming}</Td>
-          </tr>
-        ))}
-      </Table>
-    </ListScreen>
+              </Td>
+              <Td>{c.ciType.name}</Td>
+              <Td>
+                <Badge color={CI_STATUS_LABEL[c.status].color}>{CI_STATUS_LABEL[c.status].label}</Badge>
+              </Td>
+              <Td>
+                {c.asset ? (
+                  <Link href={`/assets/${c.asset.id}`} className="text-indigo-700 hover:underline">
+                    {c.asset.tag}
+                  </Link>
+                ) : (
+                  "—"
+                )}
+              </Td>
+              <Td>{c.owner?.name ?? "—"}</Td>
+              <Td className="tabular-nums">{c._count.outgoing + c._count.incoming}</Td>
+            </tr>
+          ))}
+        </Table>
+      </ListScreen>
+    </TreeScreen>
   );
 }

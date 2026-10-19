@@ -1025,6 +1025,33 @@ The list, link and action gaps of docs/audit/20-deep-review.md, with tests
   portal, priority, and a view count on each announcement's page. Unavailability types say
   whether they count as leave.
 
+## Phase 36 — The reference's screens, piece by piece (UI)
+Our screens were put beside the reference's (light theme, list layout), the reference's
+structure was measured from its computed styles, and every console module was moved onto a
+rebuilt kit. docs/audit/17-look-and-feel.md has the details; e2e/visual.spec.ts (with
+e2e/visual-data.ts) takes the screenshots for the comparison.
+- Header: icon-only search, New, recent, team, bell and a Setup gear (the rail's Admin entry
+  moved there), as in the reference.
+- Lists: the view name opens the views; filters and search are icons; a toolbar of small
+  neutral buttons with a split New button whose caret lists the templates; problems, changes
+  and releases use two-line rows (icon, reference, title, then a "Label : value" meta line)
+  with a task progress ring, and gain bulk Delete, Pick up and Assign (checked per record);
+  requests show the incident or service request icon, a VIP shield and presence dots.
+- Records: one white card with the action group (Edit, Close, Cancel, Pick up, Assign, Print),
+  an Actions menu with grouped entries, previous / next arrows, the 40px module icon, a meta
+  line with chips, tabs, and a read-only Properties panel with Associations and counts.
+  Requests show the conversation as a timeline with Emails / Notes filters; the composer opens
+  from "Reply all" or "Add note". Problems have the status band with their life-cycle moves;
+  changes and releases have the stage navigator on the left with the record's sections below
+  it; assets show a breadcrumb and their age.
+- Assets and CMDB: a tree panel on the left with search; Setup: the tree, breadcrumb and a
+  row of tabs for each group's lists, statuses grouped by type, and the home grid of groups.
+- Home: Dashboard, Scheduler, Tech Availability Chart, Tasks, Reminders and Announcements
+  tabs; the dashboard's widgets follow the reference (requests by technician, by mode, last
+  seven days, SLA violations by technician), with the counters below them.
+- Forms: a back arrow and the template picker at the top right, side-labelled fields in two
+  columns at the reference's sizes, and a sticky footer.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

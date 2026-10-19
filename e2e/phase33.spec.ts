@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { openDetails, signIn } from "./helpers";
 
 async function asAdmin(page: Page) {
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
@@ -35,10 +35,12 @@ test("a request is associated with a release and a contract, and both list it ba
   await expect(page.getByRole("heading", { level: 1, name: "E2E p33 payroll outage" })).toBeVisible();
   const requestUrl = page.url();
 
+  await openDetails(page.locator('details[data-assoc="releases"]'));
   await page.getByLabel("Release number").fill(releaseNumber);
   await page.getByRole("button", { name: "Add release" }).click();
   const releases = page.getByRole("list", { name: "Associated releases" });
   await expect(releases).toContainText("E2E p33 payroll release");
+  await openDetails(page.locator('details[data-assoc="contracts"]'));
   await page.getByLabel("Contract number").fill(contractRef);
   await page.getByRole("button", { name: "Add contract" }).click();
   const contracts = page.getByRole("list", { name: "Contracts invoked" });

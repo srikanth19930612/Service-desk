@@ -114,7 +114,7 @@ test("internal notes and their files stay hidden from requesters; other requeste
   const techCtx = await browser.newContext();
   const tech = await techCtx.newPage();
   await asAdmin(tech);
-  await tech.goto(`/requests/${number}`);
+  await tech.goto(`/requests/${number}?compose=note`);
   await tech.getByLabel("Add a note").check();
   await tech.getByLabel("Message").fill("E2E internal: licence key is in the vault.");
   await tech.locator('input[name="files"]').setInputFiles({ name: "internal.txt", mimeType: "text/plain", buffer: Buffer.from("secret") });
@@ -177,7 +177,7 @@ test("department colleagues can read, but not act on, each other's requests when
   const admin = await adminCtx.newPage();
   await asAdmin(admin);
   // An internal note with a file that must stay hidden from everyone in the portal.
-  await admin.goto(`/requests/${number}`);
+  await admin.goto(`/requests/${number}?compose=note`);
   await admin.getByLabel("Add a note").check();
   await admin.getByLabel("Message").fill("E2E internal: only for technicians.");
   await admin.locator('input[name="files"]').setInputFiles({ name: "dept-internal.txt", mimeType: "text/plain", buffer: Buffer.from("secret") });

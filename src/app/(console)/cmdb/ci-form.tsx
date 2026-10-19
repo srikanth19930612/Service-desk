@@ -53,7 +53,7 @@ export function CiForm({
           <Select name="siteId" options={sites} placeholder="— None —" defaultValue={values.siteId ?? ""} />
         </Field>
         <div className="field">
-          <span className="field-label block text-[13px] font-medium text-sd-muted">Owner</span>
+          <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Owner</span>
           <div className="field-control min-w-0">
             <UserPicker name="ownerId" initial={owner} label="Owner" />
           </div>

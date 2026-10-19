@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { openMenuItem, pickAndWait, pickTemplate, signIn } from "./helpers";
 
 const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 
@@ -19,21 +19,30 @@ test("users are imported from a CSV after a check", async ({ page }) => {
 
 test("text size, dashboard filter, mailbox, problem print and reminders, solution templates", async ({ page }) => {
   await asAdmin(page);
+  // The size of a real piece of text, not only the setting, must grow.
+  const tabSize = async () => parseFloat(await page.getByRole("link", { name: "Dashboard", exact: true }).first().evaluate((e) => getComputedStyle(e).fontSize));
+  // Start from normal: the organisation's own default may be another size.
+  await page.goto("/account");
+  await page.getByLabel("Text size").selectOption("normal");
+  await page.getByRole("button", { name: "Save appearance" }).click();
+  await expect(page.getByText("Appearance saved.")).toBeVisible();
+  await page.goto("/");
+  const normalSize = await tabSize();
   await page.goto("/account");
   await page.getByLabel("Text size").selectOption("large");
   await page.getByRole("button", { name: "Save appearance" }).click();
   await expect(page.getByText("Appearance saved.")).toBeVisible();
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-font", "large");
+  expect(await tabSize()).toBeGreaterThan(normalSize);
   await page.goto("/account");
   await page.getByLabel("Text size").selectOption("normal");
   await page.getByRole("button", { name: "Save appearance" }).click();
   await expect(page.getByText("Appearance saved.")).toBeVisible();
 
   await page.goto("/");
-  await page.getByLabel("Site").selectOption({ label: "Head Office" });
-  await page.getByRole("button", { name: "Show" }).click();
-  await expect(page).toHaveURL(/site=/);
+  // The Site filter sends itself when it changes.
+  await pickAndWait(page, page.getByLabel("Site"), "Head Office", /site=/);
   await expect(page.getByRole("link", { name: "Clear" })).toBeVisible();
   await expect(page.getByText("Awaiting my update")).toBeVisible();
 
@@ -45,7 +54,7 @@ test("text size, dashboard filter, mailbox, problem print and reminders, solutio
   await page.getByLabel("Title", { exact: true }).fill("E2E Printable problem");
   await page.getByRole("button", { name: "Create problem" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E Printable problem" })).toBeVisible();
-  await page.getByText(/^Reminders/).click();
+  await openMenuItem(page, "reminder");
   await page.getByLabel("Remind me about").fill("E2E check the problem");
   await page.getByRole("button", { name: "Remind me" }).click();
   await expect(page.getByText("Reminder set.")).toBeVisible();
@@ -54,6 +63,6 @@ test("text size, dashboard filter, mailbox, problem print and reminders, solutio
   await expect(page.getByRole("heading", { level: 1, name: "E2E Printable problem" })).toBeVisible();
 
   await page.goto("/solutions/new");
-  await page.getByRole("navigation", { name: "Start from a template" }).getByRole("link", { name: "How-to article" }).click();
+  await pickTemplate(page, "How-to article");
   await expect(page.getByLabel("Solution")).toHaveValue(/Symptoms:/);
 });

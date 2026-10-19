@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_EDITOR_EMAIL, E2E_OTHER_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { openMenuItem, signIn } from "./helpers";
 
 const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 
@@ -18,7 +18,7 @@ test("a request shared with a colleague shows in their portal, read-only", async
   page.on("dialog", (d) => d.accept());
   await asAdmin(page);
   const number = await newRequest(page, "E2E shared with a colleague");
-  await page.getByText("More actions").click();
+  await openMenuItem(page, "share");
   await page.getByRole("combobox", { name: "Share with" }).fill("E2E Colleague");
   await page.getByRole("option", { name: /E2E Colleague/ }).first().getByRole("button").click();
   await page.getByRole("button", { name: "Share", exact: true }).click();

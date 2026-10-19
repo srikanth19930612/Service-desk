@@ -7,7 +7,7 @@ export const LIST_COLUMNS = [
   { key: "technician", label: "Technician", default: true },
   { key: "group", label: "Group", default: true },
   { key: "status", label: "Status", default: true },
-  { key: "priority", label: "Priority", default: true },
+  { key: "priority", label: "Priority", default: false },
   { key: "dueBy", label: "Due by", default: true },
   { key: "created", label: "Created", default: true },
   { key: "category", label: "Category", default: false },

@@ -1,4 +1,3 @@
-import { ChevronLeft, FolderKanban } from "lucide-react";
 import { linkProjectAction, unlinkProjectAction } from "../actions";
 import { formatRef } from "@/lib/requests/ref";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -13,8 +12,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Gantt } from "@/components/gantt";
-import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td } from "@/components/ui";
-import { RecordScreen } from "@/components/screens";
+import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaChip, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { UserPicker } from "@/components/user-picker";
 import { HistoryTab, NotesTab, TimeTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
@@ -61,6 +60,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         where: { AND: [scope, { id }] },
         include: {
           owner: { select: { name: true } },
+          priority: { select: { name: true, color: true } },
+          requester: { select: { name: true } },
+          department: { select: { name: true } },
+          site: { select: { name: true } },
           milestones: { orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }] },
           tasks: { orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }], include: { owner: { select: { name: true } }, milestone: { select: { title: true } } } },
           members: { include: { user: { select: { id: true, name: true, email: true } } }, orderBy: { role: "asc" } },
@@ -71,13 +74,18 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   await trackView(user.id, "Project", p.id);
   const editScope = projectWhereFor(user, "edit");
   const deleteScope = projectWhereFor(user, "delete");
-  const [canEdit, canDelete, settings, managesPeople, worklogTypes] = await Promise.all([
+  const [canEdit, canDelete, settings, managesPeople, worklogTypes, money, logged] = await Promise.all([
     editScope ? db.project.count({ where: { AND: [editScope, { id }] } }).then(Boolean) : false,
     deleteScope ? db.project.count({ where: { AND: [deleteScope, { id }] } }).then(Boolean) : false,
     getSetting("operations"),
     canManagePeople(user, id),
     db.worklogType.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
+    moneyFormatter(),
+    db.timeEntry.findMany({ where: { projectId: id }, select: { minutes: true, cost: true, otherCharges: true } }),
   ]);
+  const loggedHours = Math.round((logged.reduce((n, l) => n + l.minutes, 0) / 60) * 10) / 10;
+  const status = PROJECT_STATUS_LABEL[p.status];
+  const canCopy = can(user, "projects", "create");
   const owner = { kind: "project" as const, id };
   const progress = projectProgress(p.tasks);
   const memberOpts = p.members.map((m) => ({ value: m.user.id, label: m.user.name }));
@@ -101,42 +109,67 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     <RecordScreen
       actions={
         <>
-          <ButtonLink href="/projects" variant="ghost" className="-ml-2 px-2">
-            <ChevronLeft className="h-4 w-4" aria-hidden /> Projects
-          </ButtonLink>
+          <BackButton href="/projects" label="projects" />
           {canEdit ? (
-            <ButtonLink href={`/projects/${id}/edit`} variant="secondary">
-              Edit
-            </ButtonLink>
+            <ActionGroup>
+              <Link href={`/projects/${id}/edit`} className={groupItem}>
+                Edit
+              </Link>
+            </ActionGroup>
           ) : null}
-          {can(user, "projects", "create") ? (
-            <ButtonLink href={`/projects/${id}/copy`} variant="secondary">
-              Copy project
-            </ButtonLink>
-          ) : null}
-          {canDelete ? <ConfirmButton action={trashProjectAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this project?" /> : null}
         </>
       }
-      icon={<FolderKanban className="h-5 w-5" aria-hidden />}
+      menu={
+        canCopy || canDelete ? (
+          <ActionsMenu>
+            {canCopy ? <MenuItem href={`/projects/${id}/copy`}>Copy project</MenuItem> : null}
+            {canDelete ? <ConfirmButton action={trashProjectAction.bind(null, id)} label="Delete" variant="menu" confirm="Delete this project?" /> : null}
+          </ActionsMenu>
+        ) : null
+      }
+      icon={<ModuleIcon module="project" size="lg" />}
       reference={`${settings.projectPrefix}${p.number}`}
       title={p.title}
       badges={
         <>
-            <Badge color={PROJECT_STATUS_LABEL[p.status].color}>{PROJECT_STATUS_LABEL[p.status].label}</Badge>
-            {p.typeId ? <ProjectTypeBadge id={p.typeId} /> : null}
-            <span>{progress}% done</span>
+          {p.typeId ? <ProjectTypeBadge id={p.typeId} /> : null}
+          <MetaChip>{progress}% done</MetaChip>
         </>
       }
-      meta={
-        <>
-            Manager {p.owner?.name ?? "not set"} · {day(p.startDate)} to {day(p.endDate)}
-            {p.estimatedHours ? ` · ${p.estimatedHours} h estimated` : ""}
-        </>
-      }
+      meta={p.estimatedHours ? <MetaField label="Estimated">{p.estimatedHours} h</MetaField> : null}
       tabs={TABS.map(([key, label]) => ({ key, label, href: `/projects/${id}?tab=${key}` }))}
       current={tab}
+      aside={
+        <PropertiesPanel>
+          <PropRow label="Code">{p.code}</PropRow>
+          <PropRow label="Status">
+            <Badge color={status.color} shape="square">
+              {status.label}
+            </Badge>
+          </PropRow>
+          <PropRow label="Priority">
+            {p.priority ? (
+              <Badge color={p.priority.color} shape="square">
+                {p.priority.name}
+              </Badge>
+            ) : null}
+          </PropRow>
+          <PropRow label="Manager">{p.owner?.name}</PropRow>
+          <PropRow label="Requester">{p.requester?.name}</PropRow>
+          <PropRow label="Department">{p.department?.name}</PropRow>
+          <PropRow label="Site">{p.site?.name}</PropRow>
+          <PropRow label="Start">{p.startDate ? day(p.startDate) : null}</PropRow>
+          <PropRow label="End">{p.endDate ? day(p.endDate) : null}</PropRow>
+          <PropRow label="Projected end">{p.projectedEnd ? day(p.projectedEnd) : null}</PropRow>
+          {p.actualStart ? <PropRow label="Actual start">{day(p.actualStart)}</PropRow> : null}
+          {p.actualEnd ? <PropRow label="Actual end">{day(p.actualEnd)}</PropRow> : null}
+          <PropRow label="Estimated cost">{p.estimatedCost != null ? money(p.estimatedCost) : null}</PropRow>
+          <PropRow label="Actual cost">{logged.length ? money(totalCost(logged)) : null}</PropRow>
+          <PropRow label="Actual hours">{logged.length ? `${loggedHours} h` : null}</PropRow>
+          <PropRow label="% completed">{p.percentComplete != null ? `${p.percentComplete}%` : null}</PropRow>
+        </PropertiesPanel>
+      }
     >
-          <ProjectFacts id={p.id} />
           {p.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{p.description}</p> : null}
           <RecordFieldValues module="PROJECT" values={p.customFields} />
 
@@ -296,7 +329,7 @@ function TaskFields({
         <Input name="estimatedHours" id={`${idp}est`} type="number" min={0} defaultValue={values?.estimatedHours ?? ""} />
       </Field>
       <details className="sm:col-span-4">
-        <summary className="cursor-pointer text-[13px] font-medium text-indigo-700">More details (priority, type, group, actual dates, cost)</summary>
+        <summary className="cursor-pointer text-[0.8667rem] font-medium text-indigo-700">More details (priority, type, group, actual dates, cost)</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <TaskFieldInputs idPrefix={idp} values={values ?? {}} priorities={taskOpts.priorities} taskTypes={taskOpts.taskTypes} groups={taskOpts.groups} showSchedule={false} showPercent={false} showEffort={false} />
         </div>
@@ -308,55 +341,6 @@ function TaskFields({
 async function ProjectTypeBadge({ id }: { id: string }) {
   const t = await db.projectType.findUnique({ where: { id }, select: { name: true, color: true } });
   return t ? <Badge color={t.color}>{t.name}</Badge> : null;
-}
-
-/** Code, priority, requester, department, site, costs and actual dates. */
-async function ProjectFacts({ id }: { id: string }) {
-  const [p, money, logged] = await Promise.all([
-    db.project.findUniqueOrThrow({
-      where: { id },
-      select: {
-        code: true,
-        estimatedCost: true,
-        percentComplete: true,
-        projectedEnd: true,
-        actualStart: true,
-        actualEnd: true,
-        priority: { select: { name: true, color: true } },
-        requester: { select: { name: true } },
-        department: { select: { name: true } },
-        site: { select: { name: true } },
-      },
-    }),
-    moneyFormatter(),
-    db.timeEntry.findMany({ where: { projectId: id }, select: { minutes: true, cost: true, otherCharges: true } }),
-  ]);
-  const hours = Math.round((logged.reduce((n, l) => n + l.minutes, 0) / 60) * 10) / 10;
-  const facts = [
-    ["Code", p.code],
-    ["Priority", p.priority?.name],
-    ["Requester", p.requester?.name],
-    ["Department", p.department?.name],
-    ["Site", p.site?.name],
-    ["Estimated cost", p.estimatedCost != null ? money(p.estimatedCost) : null],
-    ["Actual cost", logged.length ? money(totalCost(logged)) : null],
-    ["Actual hours", logged.length ? `${hours} h` : null],
-    ["% completed", p.percentComplete != null ? `${p.percentComplete}%` : null],
-    ["Projected end", p.projectedEnd ? day(p.projectedEnd) : null],
-    ["Actual start", p.actualStart ? day(p.actualStart) : null],
-    ["Actual end", p.actualEnd ? day(p.actualEnd) : null],
-  ].filter(([, v]) => v);
-  if (!facts.length) return null;
-  return (
-    <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-      {facts.map(([label, value]) => (
-        <div key={label as string}>
-          <dt className="inline text-slate-500">{label}: </dt>
-          <dd className="inline">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
 }
 
 async function ProjectAssociations({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {

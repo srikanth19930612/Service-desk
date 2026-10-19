@@ -3,6 +3,7 @@
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
+import type { Prisma } from "@/generated/prisma/client";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { copyProblem } from "@/lib/copy-records";
@@ -46,6 +47,8 @@ const DETAIL_KEYS = [
 const SECTION_KEYS = {
   analysis: ["impactDetails", "rootCause", "symptoms"],
   solution: ["workaround", "resolution", "knownError", "status", "closureCodeId", "closureComments"],
+  // The Assign popover of the record's action bar.
+  assignment: ["technicianId", "groupId"],
 } as const;
 
 async function guard(user: CurrentUser, id: string, action: string) {
@@ -99,6 +102,7 @@ export async function saveSection(id: string, section: keyof typeof SECTION_KEYS
   const user = await requireUser();
   const p = await guard(user, id, "edit");
   if (!p) return { error: "You cannot edit this problem." };
+  if (section === "assignment" && !can(user, "problems", "assign")) return { error: "You cannot change who this problem is assigned to." };
   const patch = readPatch(formData, [...SECTION_KEYS[section]]);
   if (patch.status && ["RESOLVED", "CLOSED", "CANCELLED"].includes(patch.status) && !can(user, "problems", "close")) {
     return { error: "You cannot close problems." };
@@ -109,7 +113,7 @@ export async function saveSection(id: string, section: keyof typeof SECTION_KEYS
     return fail(err);
   }
   revalidatePath(`/problems/${p.number}`);
-  return { ok: true, message: "Saved." };
+  return { ok: true, message: section === "assignment" ? "Assigned." : "Saved." };
 }
 
 export async function pickUpProblem(id: string): Promise<FormState> {
@@ -138,6 +142,73 @@ export async function restoreProblemAction(id: string): Promise<FormState> {
   await restoreProblem(id, actorOf(user));
   revalidatePath("/problems");
   redirect(`/problems/${p.number}`);
+}
+
+const BULK_LIMIT = 100;
+
+/** The ticked row ids of a list's bulk form, without repeats. */
+function bulkIds(formData: FormData) {
+  return [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
+}
+
+/** "" leaves a field as it is, "none" clears it, anything else is the new value. */
+function bulkValue(formData: FormData, key: string): string | null | undefined {
+  const v = String(formData.get(key) ?? "");
+  return v === "" ? undefined : v === "none" ? null : v;
+}
+
+/**
+ * The list toolbar's actions on the ticked problems (op: trash, restore, pickup or assign). Each
+ * problem is checked the way its own page's action checks it; problems that fail are skipped.
+ */
+export async function bulkProblemAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const ids = bulkIds(formData);
+  if (!ids.length) return { error: "Select at least one problem." };
+  if (ids.length > BULK_LIMIT) return { error: `Select at most ${BULK_LIMIT} problems at a time.` };
+  const op = String(formData.get("op") ?? "");
+  const actor = actorOf(user);
+
+  let scope: Prisma.ProblemWhereInput | null;
+  let apply: (id: string) => Promise<unknown>;
+  if (op === "trash") {
+    scope = problemWhereFor(user, "delete");
+    apply = (id) => trashProblem(id, actor);
+  } else if (op === "restore") {
+    const deleteScope = problemWhereFor(user, "delete");
+    scope = deleteScope ? { ...deleteScope, isDeleted: true } : null;
+    apply = (id) => restoreProblem(id, actor);
+  } else if (op === "pickup" || op === "assign") {
+    // Like Pick up and Assign on the problem's page: the edit scope and the assign permission.
+    scope = can(user, "problems", "assign") ? problemWhereFor(user, "edit") : null;
+    let patch: ProblemPatch = { technicianId: user.id };
+    if (op === "assign") {
+      const technicianId = bulkValue(formData, "technicianId");
+      const groupId = bulkValue(formData, "groupId");
+      if (technicianId === undefined && groupId === undefined) return { error: "Choose a technician or a group." };
+      patch = { ...(technicianId !== undefined ? { technicianId } : {}), ...(groupId !== undefined ? { groupId } : {}) };
+    }
+    apply = (id) => updateProblem(id, patch, actor);
+  } else {
+    return { error: "Choose an action." };
+  }
+
+  const allowed = scope ? await db.problem.findMany({ where: { AND: [scope, { id: { in: ids } }] }, select: { id: true } }) : [];
+  let done = 0;
+  let firstError: string | undefined;
+  for (const { id } of allowed) {
+    try {
+      await apply(id);
+      done++;
+    } catch (err) {
+      if (!(err instanceof ProblemError)) throw err;
+      firstError ??= err.message;
+    }
+  }
+  revalidatePath("/problems");
+  if (!done) return { error: firstError ?? "You cannot change the selected problems." };
+  const skipped = ids.length - done;
+  return { ok: true, message: `${done} problem(s) updated.${skipped ? ` ${skipped} could not be changed.` : ""}` };
 }
 
 /** Parses "INC-12", "SR-12", "#12" or "12". */

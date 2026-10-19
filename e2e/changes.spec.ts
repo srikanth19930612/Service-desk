@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_REQUESTER_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { pickTemplate, signIn } from "./helpers";
 
 const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 const asTech = (page: Page) => signIn(page, E2E_TECH_EMAIL, process.env.E2E_TECH_PASSWORD!);
@@ -94,8 +94,7 @@ test("a technician runs a standard change: stage tasks gate the move, then it cl
   await expect(page.locator("ol[aria-label=Stages] li")).toContainText(["CAB evaluation"]);
 
   await page.goto("/changes/new");
-  await page.getByRole("link", { name: /Restart a service \(standard change\)/ }).click();
-  await expect(page).toHaveURL(/template=/);
+  await pickTemplate(page, "Restart a service (standard change)");
   await page.getByLabel("Title").fill("E2E Rotate the web certificates");
   await page.getByRole("button", { name: "Create change" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E Rotate the web certificates" })).toBeVisible();

@@ -42,7 +42,7 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
   const back = `/requests/${number}`;
 
   return (
-    <FormScreen title={`Edit ${ref}`} subtitle={request.subject} right={<ButtonLink href={back} variant="secondary">Cancel</ButtonLink>}>
+    <FormScreen title={`Edit ${ref}`} subtitle={request.subject} back={back}>
       <ActionForm action={updateRequestAction.bind(null, request.id)} className="sd-form space-y-6" hideSubmit hideMessages>
         <RequestFields options={options} values={values} config={config} requester={request.requester} showAttachments={false} />
         <CustomFieldInputs fields={formFieldsFor(customDefs, "console", templateOverrides(config))} values={parseValues(request.customFields)} />

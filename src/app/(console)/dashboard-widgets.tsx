@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { DateTime } from "luxon";
+import { ChevronDown } from "lucide-react";
 import type { Prisma } from "@/generated/prisma/client";
 import { ReminderList } from "@/components/reminders";
-import { Card } from "@/components/ui";
+import { Card, cx, menuItem } from "@/components/ui";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import type { WidgetKey } from "@/lib/dashboard-layout";
@@ -67,12 +68,23 @@ export function Widget({ k, ctx }: { k: WidgetKey; ctx: WidgetCtx }) {
 
 function Frame({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <Card className="flex h-full flex-col overflow-hidden rounded-[10px]">
-      <div className="flex min-h-12 items-center justify-between gap-2 border-b border-sd-border px-4">
-        <h2 className="text-[15px] font-semibold text-sd-title">{title}</h2>
-        {action}
+    <Card className="flex h-full flex-col rounded-[10px]">
+      <div className="flex min-h-12 items-center gap-1 px-4">
+        <h2 className="text-[1rem] font-medium text-sd-title">{title}</h2>
+        {/* The widget's menu sits after the heading, so the heading's name stays the title alone. */}
+        <details className="relative">
+          <summary aria-label={`${title} menu`} title="Widget menu" className="flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded text-slate-500 hover:bg-slate-100">
+            <ChevronDown className="h-4 w-4" aria-hidden />
+          </summary>
+          <div className="absolute left-0 top-full z-30 mt-1 w-44 rounded border border-sd-border bg-white py-1 shadow-lg">
+            <Link href="/dashboard/customise" className={menuItem}>
+              Customise
+            </Link>
+          </div>
+        </details>
+        {action ? <div className="ml-auto">{action}</div> : null}
       </div>
-      <div className="flex-1 p-4">{children}</div>
+      <div className="max-h-72 flex-1 overflow-y-auto px-4 pb-4">{children}</div>
     </Card>
   );
 }
@@ -112,44 +124,51 @@ async function Tiles({ ctx }: { ctx: WidgetCtx }) {
 }
 
 async function ByTechnician({ ctx }: { ctx: WidgetCtx }) {
-  const [byTech, overdueByTech, technicians] = await Promise.all([
+  const [byTech, onHoldByTech, overdueByTech, technicians] = await Promise.all([
     db.request.groupBy({ by: ["technicianId"], where: ctx.open, _count: { _all: true } }),
+    // On hold: open requests in a status that stops the timer, as the counters count them.
+    db.request.groupBy({ by: ["technicianId"], where: { AND: [ctx.open, { status: { stopTimer: true } }] }, _count: { _all: true } }),
     db.request.groupBy({ by: ["technicianId"], where: { AND: [ctx.open, ctx.overdue] }, _count: { _all: true } }),
     db.user.findMany({ where: { userType: "TECHNICIAN" }, select: { id: true, name: true } }),
   ]);
+  const countFor = (list: { technicianId: string | null; _count: { _all: number } }[], id: string | null) => list.find((o) => o.technicianId === id)?._count._all ?? 0;
   const rows = byTech
     .map((r) => ({
       name: r.technicianId ? (technicians.find((t) => t.id === r.technicianId)?.name ?? "Unknown") : "Unassigned",
       id: r.technicianId,
       open: r._count._all,
-      overdue: overdueByTech.find((o) => o.technicianId === r.technicianId)?._count._all ?? 0,
+      onHold: countFor(onHoldByTech, r.technicianId),
+      overdue: countFor(overdueByTech, r.technicianId),
     }))
     .sort((a, b) => b.open - a.open);
+  const th = "sticky top-0 h-8 bg-sd-canvas px-2 font-medium";
   return (
     <Frame title="Open requests by technician">
-      <table className="w-full text-sm">
-        <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+      <table className="w-full text-[0.8667rem]">
+        <thead className="text-[0.8rem] text-sd-muted">
           <tr>
-            <th className="py-1">Technician</th>
-            <th className="py-1 text-right">Open</th>
-            <th className="py-1 text-right">Overdue</th>
+            <th className={cx(th, "text-left")}>Technician</th>
+            <th className={cx(th, "w-20 text-center")}>Open</th>
+            <th className={cx(th, "w-20 text-center")}>On hold</th>
+            <th className={cx(th, "w-20 text-center")}>Overdue</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody className="divide-y divide-sd-border">
           {rows.map((r) => (
             <tr key={r.id ?? "none"}>
-              <td className="py-1.5">
-                <Link href={`/requests?technician=${r.id ?? "none"}`} className="hover:underline">
+              <td className="px-2 py-1.5">
+                <Link href={`/requests?technician=${r.id ?? "none"}`} className="text-sd-text hover:text-indigo-700 hover:underline">
                   {r.name}
                 </Link>
               </td>
-              <td className="py-1.5 text-right tabular-nums">{r.open}</td>
-              <td className={`py-1.5 text-right tabular-nums ${r.overdue ? "font-medium text-red-700" : "text-slate-500"}`}>{r.overdue}</td>
+              <td className="px-2 py-1.5 text-center tabular-nums">{r.open}</td>
+              <td className="px-2 py-1.5 text-center tabular-nums">{r.onHold}</td>
+              <td className={cx("px-2 py-1.5 text-center tabular-nums", r.overdue ? "text-red-600" : "text-sd-muted")}>{r.overdue}</td>
             </tr>
           ))}
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={3} className="py-4 text-center text-slate-500">
+              <td colSpan={4} className="py-4 text-center text-sd-muted">
                 No open requests.
               </td>
             </tr>
@@ -160,33 +179,46 @@ async function ByTechnician({ ctx }: { ctx: WidgetCtx }) {
   );
 }
 
-/** A donut with a legend; each slice links to the matching list. Colours follow the dataviz palette. */
-function Donut({ rows, label, href }: { rows: { key: string; label: string; value: number }[]; label: string; href?: (key: string) => string }) {
-  const total = rows.reduce((a, r) => a + r.value, 0);
-  if (!total) return <p className="text-[13px] text-sd-muted">Nothing open.</p>;
-  const colours = ["#4588f0", "#00c655", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#64748b", "#ec4899"];
+/**
+ * The categorical colours for the donut, in a fixed order: the dataviz reference palette,
+ * checked with its validator, with its own steps on the dark surface.
+ */
+const VIZ_LIGHT = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
+const VIZ_DARK = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"];
+const vizVars = (hexes: string[]) => hexes.map((h, i) => `--viz-${i + 1}:${h}`).join(";");
+const VIZ_CSS = `.viz-cat{${vizVars(VIZ_LIGHT)}}:root[data-theme=dark] .viz-cat{${vizVars(VIZ_DARK)}}@media (prefers-color-scheme:dark){:root[data-theme=system] .viz-cat{${vizVars(VIZ_DARK)}}}`;
+
+/** A donut with its legend underneath; each legend entry can link to the matching list. */
+function Donut({ rows: all, label, href }: { rows: { key: string; label: string; value: number }[]; label: string; href?: (key: string) => string }) {
+  const total = all.reduce((a, r) => a + r.value, 0);
+  if (!total) return <p className="text-[0.8667rem] text-sd-muted">Nothing open.</p>;
+  // Eight colours at most: anything past the seventh slice is folded into "Other".
+  const rows = all.length > 8 ? [...all.slice(0, 7), { key: "other", label: "Other", value: all.slice(7).reduce((a, r) => a + r.value, 0) }] : all;
   const r = 44;
   const c = 2 * Math.PI * r;
   // Each slice starts where the previous one ended.
-  const slices = rows.reduce<{ key: string; frac: number; start: number }[]>((acc, row) => {
+  const slices = rows.reduce<{ key: string; label: string; value: number; frac: number; start: number }[]>((acc, row) => {
     const start = acc.length ? acc[acc.length - 1].start + acc[acc.length - 1].frac : 0;
-    return [...acc, { key: row.key, frac: row.value / total, start }];
+    return [...acc, { ...row, frac: row.value / total, start }];
   }, []);
   return (
-    <div className="flex flex-wrap items-center gap-6">
+    <div className="viz-cat flex flex-col items-center gap-3">
+      <style>{VIZ_CSS}</style>
       <svg viewBox="0 0 120 120" className="h-36 w-36 shrink-0" role="img" aria-label={label}>
         {slices.map((s, i) => (
-          <circle key={s.key} cx="60" cy="60" r={r} fill="none" stroke={colours[i % colours.length]} strokeWidth="18" strokeDasharray={`${s.frac * c} ${c - s.frac * c}`} strokeDashoffset={-s.start * c} transform="rotate(-90 60 60)" />
+          <circle key={s.key} cx="60" cy="60" r={r} fill="none" stroke={`var(--viz-${i + 1})`} strokeWidth="18" strokeDasharray={`${s.frac * c} ${c - s.frac * c}`} strokeDashoffset={-s.start * c} transform="rotate(-90 60 60)">
+            <title>{`${s.label}: ${s.value}`}</title>
+          </circle>
         ))}
-        <text x="60" y="64" textAnchor="middle" className="fill-slate-800 text-[18px] font-semibold">
+        <text x="60" y="64" textAnchor="middle" className="fill-sd-title text-[1.2rem] font-semibold">
           {total}
         </text>
       </svg>
-      <ul className="space-y-1 text-[13px]">
+      <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-[0.8rem] text-sd-text">
         {rows.map((row, i) => (
-          <li key={row.key} className="flex items-center gap-2">
-            <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: colours[i % colours.length] }} aria-hidden />
-            {href ? (
+          <li key={row.key} className="flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: `var(--viz-${i + 1})` }} aria-hidden />
+            {href && row.key !== "other" ? (
               <Link href={href(row.key)} className="hover:underline">
                 {row.label}
               </Link>
@@ -198,6 +230,69 @@ function Donut({ rows, label, href }: { rows: { key: string; label: string; valu
         ))}
       </ul>
     </div>
+  );
+}
+
+/**
+ * Vertical columns with the value over each one, as the reference's charts show them. One
+ * series, so one colour: the widget's title names it.
+ */
+function Columns({ label, rows, tone }: { label: string; rows: { key: string; label: string; value: number; title: string }[]; tone: "indigo" | "red" }) {
+  const W = 520;
+  const H = 210;
+  const left = 30;
+  const top = 20;
+  const bottom = 28;
+  const plotW = W - left - 8;
+  const plotH = H - top - bottom;
+  const base = top + plotH;
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  const ticks = [...new Set([0, Math.round(max / 2), max])];
+  const step = plotW / Math.max(1, rows.length);
+  const bw = Math.min(24, Math.max(6, step * 0.45));
+  // Labels are thinned so they never overlap, and long names are shortened.
+  const every = Math.ceil(rows.length / 8);
+  const clip = (t: string) => (t.length > 14 ? `${t.slice(0, 13)}…` : t);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={label}>
+      {ticks.map((t) => {
+        const y = base - (t / max) * plotH;
+        return (
+          <g key={t}>
+            <line x1={left} x2={W - 8} y1={y} y2={y} className="stroke-sd-border" strokeWidth={1} />
+            <text x={left - 6} y={y + 4} textAnchor="end" className="fill-sd-muted text-[0.6667rem] tabular-nums">
+              {t}
+            </text>
+          </g>
+        );
+      })}
+      {rows.map((r, i) => {
+        const h = (r.value / max) * plotH;
+        const mid = left + i * step + step / 2;
+        const x = mid - bw / 2;
+        return (
+          <g key={r.key}>
+            <title>{r.title}</title>
+            {/* A wider invisible target, so short columns are easy to hover. */}
+            <rect x={left + i * step} y={top} width={step} height={plotH} fill="transparent" />
+            {h >= 4 ? (
+              // Rounded at the top only, anchored at the baseline.
+              <path d={`M${x},${base} v${-(h - 4)} a4,4 0 0 1 4,-4 h${bw - 8} a4,4 0 0 1 4,4 v${h - 4} z`} className={tone === "red" ? "fill-red-500" : "fill-indigo-500"} />
+            ) : h > 0 ? (
+              <rect x={x} y={base - h} width={bw} height={h} className={tone === "red" ? "fill-red-500" : "fill-indigo-500"} />
+            ) : null}
+            <text x={mid} y={base - h - 5} textAnchor="middle" className="fill-sd-text text-[0.7333rem] tabular-nums">
+              {r.value}
+            </text>
+            {i % every === 0 ? (
+              <text x={mid} y={H - 9} textAnchor="middle" className="fill-sd-muted text-[0.7333rem]">
+                {clip(r.label)}
+              </text>
+            ) : null}
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 
@@ -260,14 +355,13 @@ async function Received({ ctx }: { ctx: WidgetCtx }) {
   const from = today.minus({ days: 6 });
   const rows = await db.request.findMany({ where: { AND: [ctx.scope, { createdAt: { gte: from.toJSDate() } }] }, select: { createdAt: true }, take: 20_000 });
   const days = Array.from({ length: 7 }, (_, i) => from.plus({ days: i }));
-  const bars = days.map((d) => ({
-    key: d.toISODate()!,
-    label: d.toFormat("ccc d LLL"),
-    value: rows.filter((r) => DateTime.fromJSDate(r.createdAt, { zone }).hasSame(d, "day")).length,
-  }));
+  const bars = days.map((d) => {
+    const value = rows.filter((r) => DateTime.fromJSDate(r.createdAt, { zone }).hasSame(d, "day")).length;
+    return { key: d.toISODate()!, label: d.toFormat("ccc"), value, title: `${d.toFormat("cccc d LLL")}: ${value} received` };
+  });
   return (
     <Frame title="Requests received in the last 7 days">
-      <Bars label="Requests received per day" rows={bars} />
+      {rows.length ? <Columns label="Requests received per day" rows={bars} tone="indigo" /> : <p className="text-[0.8667rem] text-sd-muted">No requests in the last 7 days.</p>}
     </Frame>
   );
 }
@@ -275,43 +369,32 @@ async function Received({ ctx }: { ctx: WidgetCtx }) {
 async function SlaByTechnician({ ctx }: { ctx: WidgetCtx }) {
   const since = new Date(ctx.now.getTime() - 30 * 86_400_000);
   const where = { AND: [ctx.scope, { createdAt: { gte: since } }] };
-  const [resolution, response, technicians] = await Promise.all([
+  const [resolution, response, either, technicians] = await Promise.all([
     db.request.groupBy({ by: ["technicianId"], where: { AND: [where, { isOverdue: true }] }, _count: { _all: true } }),
     db.request.groupBy({ by: ["technicianId"], where: { AND: [where, { isResponseOverdue: true }] }, _count: { _all: true } }),
+    // A request that missed both targets counts once in its column.
+    db.request.groupBy({ by: ["technicianId"], where: { AND: [where, { OR: [{ isOverdue: true }, { isResponseOverdue: true }] }] }, _count: { _all: true } }),
     db.user.findMany({ where: { userType: "TECHNICIAN" }, select: { id: true, name: true } }),
   ]);
-  const ids = [...new Set([...resolution, ...response].map((r) => r.technicianId))];
-  const rows = ids
-    .map((id) => ({
-      id,
-      name: id ? (technicians.find((t) => t.id === id)?.name ?? "Unknown") : "Unassigned",
-      resolution: resolution.find((r) => r.technicianId === id)?._count._all ?? 0,
-      response: response.find((r) => r.technicianId === id)?._count._all ?? 0,
-    }))
-    .sort((a, b) => b.resolution + b.response - (a.resolution + a.response));
+  const countFor = (list: { technicianId: string | null; _count: { _all: number } }[], id: string | null) => list.find((r) => r.technicianId === id)?._count._all ?? 0;
+  const rows = either
+    .map((r) => {
+      const name = r.technicianId ? (technicians.find((t) => t.id === r.technicianId)?.name ?? "Unknown") : "Unassigned";
+      const value = r._count._all;
+      return {
+        key: r.technicianId ?? "none",
+        label: name,
+        value,
+        title: `${name}: ${value} request${value === 1 ? "" : "s"} missed a target (resolution ${countFor(resolution, r.technicianId)}, response ${countFor(response, r.technicianId)})`,
+      };
+    })
+    .sort((a, b) => b.value - a.value);
   return (
     <Frame title="SLA violations by technician (30 days)">
       {rows.length === 0 ? (
-        <p className="text-sm text-slate-500">No SLA violations in the last 30 days.</p>
+        <p className="text-[0.8667rem] text-sd-muted">No SLA violations in the last 30 days.</p>
       ) : (
-        <table className="w-full text-sm">
-          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="py-1">Technician</th>
-              <th className="py-1 text-right">Resolution missed</th>
-              <th className="py-1 text-right">Response missed</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows.map((r) => (
-              <tr key={r.id ?? "none"}>
-                <td className="py-1.5">{r.name}</td>
-                <td className="py-1.5 text-right tabular-nums">{r.resolution}</td>
-                <td className="py-1.5 text-right tabular-nums">{r.response}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Columns label="Requests that missed their resolution or response target in the last 30 days, per technician" rows={rows} tone="red" />
       )}
     </Frame>
   );

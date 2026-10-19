@@ -1,6 +1,5 @@
 import { getSetting } from "@/lib/settings";
-import { oneAssetWhere } from "@/lib/assets/scope";
-import Link from "next/link";
+import { assetWhereFor, oneAssetWhere } from "@/lib/assets/scope";
 import { redirect } from "next/navigation";
 import { ActionForm, FormMessages, SubmitButton } from "@/components/action-form";
 import { FormFooter, FormScreen } from "@/components/screens";
@@ -32,6 +31,9 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
   const assetWhere = typeof sp.asset === "string" ? oneAssetWhere(user, "view", sp.asset) : null;
   const fromAsset = assetWhere ? await db.asset.findFirst({ where: assetWhere, select: { id: true, tag: true, name: true, isDeleted: true, user: { select: { id: true, name: true, email: true } } } }) : null;
   const asset = fromAsset && !fromAsset.isDeleted ? fromAsset : null;
+  // The assets the person may link, as on the problem form.
+  const assetScope = assetWhereFor(user, "view");
+  const assetChoices = assetScope ? await db.asset.findMany({ where: assetScope, select: { id: true, tag: true, name: true }, orderBy: { tag: "asc" }, take: 1000 }) : [];
   const template =
     templates.find((t) => t.id === sp.template) ??
     templates.find((t) => t.isDefault && t.kind === "INCIDENT") ??
@@ -43,18 +45,16 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
   const formRules = await formRulesForPage(kind, template?.id ?? null, config, customDefs);
 
   return (
-    <FormScreen title={kind === "INCIDENT" ? "New incident" : "New service request"} subtitle={template?.description ?? undefined} right={<ButtonLink href="/requests" variant="secondary">Cancel</ButtonLink>}>
-      <nav className="mb-5 flex flex-wrap gap-2 text-[13px]" aria-label="Templates">
-        {templates.map((t) => (
-          <Link
-            key={t.id}
-            href={`/requests/new?template=${t.id}${asset ? `&asset=${asset.id}` : ""}`}
-            className={`rounded-full border px-3 py-1 ${t.id === template?.id ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-sd-input text-slate-600 hover:bg-slate-50"}`}
-          >
-            {t.name}
-          </Link>
-        ))}
-      </nav>
+    <FormScreen
+      title={kind === "INCIDENT" ? "New incident" : "New service request"}
+      back="/requests"
+      template={{
+        options: templates.map((t) => ({ id: t.id, name: t.name })),
+        current: template?.id,
+        keep: asset ? { asset: asset.id } : undefined,
+        hint: template?.description || undefined,
+      }}
+    >
       <ActionForm action={createRequestAction.bind(null, template?.id ?? null, kind)} className="sd-form space-y-6" hideSubmit hideMessages>
         <RequestFields
           key={template?.id ?? "none"}
@@ -63,6 +63,7 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
           config={config}
           requester={asset?.user ?? null}
           showAttachments
+          assets={assetChoices.map((a) => ({ value: a.id, label: `${a.tag} · ${a.name}` }))}
         />
         {asset ? (
           <p className="text-sm text-slate-600">

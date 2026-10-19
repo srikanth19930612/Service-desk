@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { pickTemplate, signIn } from "./helpers";
 
 const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 const asTech = (page: Page) => signIn(page, E2E_TECH_EMAIL, process.env.E2E_TECH_PASSWORD!);
@@ -26,13 +26,13 @@ test("a pre-approved change template gives technicians a standard change without
   const tech = await ctx.newPage();
   await asTech(tech);
   await tech.goto("/changes/new");
-  await tech.getByRole("link", { name: /E2E Restart the print spooler/ }).click();
-  await expect(tech).toHaveURL(/template=/);
+  await pickTemplate(tech, "E2E Restart the print spooler");
   await expect(tech.getByText(/Standard change: "E2E Restart the print spooler" is pre-approved/)).toBeVisible();
   await expect(tech.getByLabel("Title")).toHaveValue("E2E Restart the print spooler on PRN-01");
   await tech.getByRole("button", { name: "Create change" }).click();
   await expect(tech.getByRole("heading", { level: 1, name: "E2E Restart the print spooler on PRN-01" })).toBeVisible();
-  await expect(tech.getByText("Standard change", { exact: true })).toBeVisible();
+  // The title badge; the Workflow row further down can carry the same name.
+  await expect(tech.getByText("Standard change", { exact: true }).first()).toBeVisible();
   await ctx.close();
 });
 

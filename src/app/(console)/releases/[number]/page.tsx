@@ -1,21 +1,40 @@
-import { ChevronLeft, Rocket } from "lucide-react";
 import { trackView } from "@/lib/recent";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
+import type { Prisma } from "@/generated/prisma/client";
+import { ActionForm, ConfirmButton, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
+import { Badge, Card, cx, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
 import { AssetLinksPanel } from "@/components/asset-links";
 import { CiLinksPanel } from "@/components/ci-links";
-import { RecordScreen } from "@/components/screens";
+import {
+  ActionGroup,
+  ActionsMenu,
+  AssocCount,
+  AssocHeading,
+  BackButton,
+  DetailRow,
+  DetailSection,
+  groupItem,
+  groupPopover,
+  MenuDisclosure,
+  ModuleIcon,
+  PrevNext,
+  PropertiesPanel,
+  PropRow,
+  RecordScreen,
+  StageNav,
+  StatusBand,
+} from "@/components/screens";
 import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
+import { neighbourNumbers } from "@/lib/neighbours";
 import { loadReleaseOptions } from "@/lib/releases/options";
 import { releaseWhereFor } from "@/lib/releases/scope";
-import { RELEASE_ROLES, RELEASE_STAGE_KEYS, RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
+import { RELEASE_ROLES, RELEASE_STAGE_ICON, RELEASE_STAGE_KEYS, RELEASE_STAGE_LABEL, type ReleaseStageKey } from "@/lib/releases/stages";
 import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -26,6 +45,7 @@ import { RELEASE_PROBLEM_KINDS } from "@/lib/record-links";
 import {
   addSubReleaseAction,
   advanceReleaseAction,
+  assignReleaseAction,
   cancelReleaseAction,
   linkChangeAction,
   linkReleaseProblemAction,
@@ -43,7 +63,8 @@ import {
   unlinkChangeAction,
 } from "../actions";
 
-const TABS = [
+/** The record's sections, listed under the stages in the left column. */
+const SECTIONS = [
   ["overview", "Overview"],
   ["planning", "Planning"],
   ["stages", "Stage notes"],
@@ -55,7 +76,7 @@ const TABS = [
   ["cis", "CIs"],
   ["tasks", "Tasks"],
   ["notes", "Notes"],
-  ["time", "Time spent"],
+  ["time", "Worklogs"],
   ["history", "History"],
 ] as const;
 
@@ -80,6 +101,13 @@ const HISTORY_LABELS: Record<string, string> = {
   "release.problem_unlinked": "Problem unlinked",
   "release.restored": "Restored from trash",
 };
+
+/** The selects and comment boxes of the status band. */
+const bandControl = "h-[1.7333rem] rounded border border-sd-input bg-white px-2 text-[0.8rem] text-sd-text focus:border-indigo-500 focus:outline-none";
+// SubmitButton is a 30px primary button; these wrappers make it the band's 26px size.
+const bandSubmit = "[&>button]:h-[1.7333rem] [&>button]:px-2.5 [&>button]:text-[0.8rem]";
+// Outline look for Update status; transparent rather than white, as the dark theme only darkens the bg-white class itself.
+const bandSecondary = cx(bandSubmit, "[&>button]:border [&>button]:border-sd-input [&>button]:bg-transparent [&>button]:font-normal [&>button]:text-sd-text [&>button]:hover:bg-sd-bubble");
 
 export default async function ReleasePage({ params, searchParams }: PageProps<"/releases/[number]">) {
   const user = await requireUser();
@@ -116,10 +144,23 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
   await trackView(user.id, "Release", release.id);
 
   const editScope = releaseWhereFor(user, "edit");
-  const [settings, options, editable] = await Promise.all([
+  // Previous and next follow the list: the releases this person can see, newest first.
+  const listScope: Prisma.ReleaseWhereInput = { AND: [scope, { isDeleted: false }] };
+  // The association counts use the same scopes as the tabs, so they never count records this
+  // person cannot open (nor ones in the trash). No access to a module: no row.
+  const cScope = changeWhereFor(user, "view");
+  const rScope = requestWhereFor(user, "view");
+  const pScope = problemWhereFor(user, "view");
+  const [settings, options, editable, taskCounts, changeCount, requestCount, problemCount, subCount, neighbours] = await Promise.all([
     getSetting("itsm"),
     loadReleaseOptions(),
     editScope ? db.release.count({ where: { AND: [editScope, { id: release.id }] } }) : 0,
+    db.workTask.groupBy({ by: ["status"], where: { releaseId: release.id }, _count: { _all: true } }),
+    cScope ? db.releaseChangeLink.count({ where: { releaseId: release.id, change: cScope } }) : null,
+    rScope ? db.requestRelease.count({ where: { releaseId: release.id, request: rScope } }) : null,
+    pScope ? db.releaseProblemLink.count({ where: { releaseId: release.id, problem: pScope } }) : null,
+    db.release.count({ where: { AND: [scope, { parentId: release.id, isDeleted: false }] } }),
+    neighbourNumbers(db.release.findFirst, listScope, release.number),
   ]);
   const open = !release.completedAt && !release.isDeleted;
   const canEdit = editable > 0 && open;
@@ -130,119 +171,195 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
   const earlier = RELEASE_STAGE_KEYS.slice(0, current);
   const stageStatuses = options.stageStatus.filter((s) => s.stage === release.stage && !s.isSystem);
   const notes = (release.stageNotes as Record<string, string> | null) ?? {};
+  const stageLabel = RELEASE_STAGE_LABEL[release.stage] ?? release.stage;
+  const StageIcon = RELEASE_STAGE_ICON[release.stage as ReleaseStageKey] ?? RELEASE_STAGE_ICON.submission;
+  const tasksTotal = taskCounts.reduce((n, t) => n + t._count._all, 0);
+  const tasksDone = taskCounts.find((t) => t.status === "COMPLETED")?._count._all ?? 0;
+  const tabHref = (key: string) => `/releases/${number}?tab=${key}`;
+  const canSendBack = canEdit && earlier.length > 0;
+  const canCancel = canEdit && can(user, "releases", "close");
+  const canTrash = !release.isDeleted && Boolean(deleteScope);
+  const square = (v: { name: string; color: string | null } | null) =>
+    v ? (
+      <Badge color={v.color} shape="square">
+        {v.name}
+      </Badge>
+    ) : null;
+
+  const properties = (
+    <PropertiesPanel>
+      <PropRow label="Release ID">{ref}</PropRow>
+      <PropRow label="Status">
+        <span className="inline-flex flex-wrap items-center gap-x-1">
+          <span>{release.status.name}</span>
+          {" / "}
+          <StageIcon className="h-3.5 w-3.5 shrink-0 text-sd-muted" aria-hidden />
+          <span>{stageLabel}</span>
+        </span>
+      </PropRow>
+      <PropRow label="Release type">{release.type?.name}</PropRow>
+      <PropRow label="Priority">{square(release.priority)}</PropRow>
+      <PropRow label="Risk">{square(release.risk)}</PropRow>
+      <PropRow label="Release manager">{release.manager?.name}</PropRow>
+      <PropRow label="Release engineer">{release.engineer?.name}</PropRow>
+      <PropRow label="Scheduled">{release.scheduledStart ? `${formatDateTime(release.scheduledStart)} – ${release.scheduledEnd ? formatDateTime(release.scheduledEnd) : "?"}` : null}</PropRow>
+      <div className="mt-2">
+        <AssocHeading>Associations</AssocHeading>
+      </div>
+      <div className="mt-1">
+        {changeCount === null ? null : <AssocCount label="Changes in this release" count={changeCount} href={tabHref("changes")} />}
+        {requestCount === null ? null : <AssocCount label="Associated requests" count={requestCount} href={tabHref("requests")} />}
+        {problemCount === null ? null : <AssocCount label="Associated problems" count={problemCount} href={tabHref("problems")} />}
+        <AssocCount label="Sub releases" count={subCount} href={tabHref("sub")} />
+      </div>
+    </PropertiesPanel>
+  );
 
   return (
     <RecordScreen
       actions={
         <>
-          <ButtonLink href="/releases" variant="ghost" className="-ml-2 px-2">
-            <ChevronLeft className="h-4 w-4" aria-hidden /> Releases
-          </ButtonLink>
+          <BackButton href="/releases" label="releases" />
           {release.isDeleted ? (
-            <ConfirmButton action={restoreReleaseAction.bind(null, release.id)} label="Restore" />
-          ) : (
-            <>
-              {canEdit ? (
-                <ButtonLink href={`/releases/${number}/edit`} variant="secondary">
-                  Edit
-                </ButtonLink>
+            <ActionGroup>
+              <ConfirmButton variant="group" action={restoreReleaseAction.bind(null, release.id)} label="Restore" />
+            </ActionGroup>
+          ) : canEdit ? (
+            <ActionGroup>
+              <Link href={`/releases/${number}/edit`} className={groupItem}>
+                Edit
+              </Link>
+              {can(user, "releases", "assign") ? (
+                <details className="relative">
+                  <summary className={groupItem}>Assign</summary>
+                  <div className={groupPopover}>
+                    <ActionForm action={assignReleaseAction.bind(null, release.id)} submitLabel="Assign" className="space-y-3">
+                      <Field label="Release manager" name="managerId" id="assign-manager">
+                        <Select id="assign-manager" name="managerId" options={options.technician} placeholder="— None —" defaultValue={release.managerId ?? ""} />
+                        <FieldError name="managerId" />
+                      </Field>
+                      <Field label="Release engineer" name="engineerId" id="assign-engineer">
+                        <Select id="assign-engineer" name="engineerId" options={options.technician} placeholder="— None —" defaultValue={release.engineerId ?? ""} />
+                        <FieldError name="engineerId" />
+                      </Field>
+                    </ActionForm>
+                  </div>
+                </details>
               ) : null}
-              {deleteScope ? <ConfirmButton action={trashReleaseAction.bind(null, release.id)} label="Move to trash" variant="ghost" confirm="Move this release to the trash?" /> : null}
-            </>
-          )}
+            </ActionGroup>
+          ) : null}
         </>
       }
-      icon={<Rocket className="h-5 w-5" aria-hidden />}
-      reference={ref}
-      title={release.title}
-      badges={
-        <>
-            <Badge color={release.status.color}>{release.status.name}</Badge>
-            {release.risk ? <Badge color={release.risk.color}>{release.risk.name} risk</Badge> : null}
-            {release.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
-        </>
-      }
-      meta={
-        <>
-            Requested by {release.requester?.name ?? "unknown"} on {formatDateTime(release.createdAt)}
-            {release.manager ? ` · release manager ${release.manager.name}` : ""}
-        </>
-      }
-    >
-
-      <ol className="flex flex-wrap gap-1 text-xs" aria-label="Stages">
-        {RELEASE_STAGE_KEYS.map((s, i) => (
-          <li
-            key={s}
-            aria-current={i === current ? "step" : undefined}
-            className={`rounded-full border px-3 py-1 ${i === current ? "border-indigo-600 bg-indigo-600 text-white" : i < current ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-500"}`}
-          >
-            {i < current ? "✓ " : ""}
-            {RELEASE_STAGE_LABEL[s]}
-          </li>
-        ))}
-      </ol>
-
-      {canEdit ? (
-        <Card className="grid gap-4 p-4 lg:grid-cols-3">
-          <ActionForm action={setReleaseStatusAction.bind(null, release.id)} submitLabel="Update status" className="space-y-2">
-            <Field label={`Status in ${RELEASE_STAGE_LABEL[release.stage]}`} name="statusId">
-              <Select name="statusId" options={stageStatuses} defaultValue={release.statusId} />
-            </Field>
-            <Field label="Comment" name="comment" id="status-comment">
-              <Input name="comment" id="status-comment" />
-            </Field>
-          </ActionForm>
-          {next ? (
-            <ActionForm action={advanceReleaseAction.bind(null, release.id)} submitLabel={`Move to ${RELEASE_STAGE_LABEL[next]}`} className="space-y-2">
-              <p className="text-sm text-slate-600">Stage tasks must be finished first.</p>
-              <Field label="Comment" name="comment" id="advance-comment">
-                <Input name="comment" id="advance-comment" />
-              </Field>
-            </ActionForm>
-          ) : (
-            <div className="text-sm text-slate-600">This is the last stage. Set the status to completed to close the release.</div>
-          )}
-          <div className="space-y-4">
-            {earlier.length ? (
-              <ActionForm action={sendBackReleaseAction.bind(null, release.id)} submitLabel="Send back" className="space-y-2">
-                <Field label="Send back to" name="target">
-                  <Select name="target" options={earlier.map((s) => ({ value: s, label: RELEASE_STAGE_LABEL[s] }))} defaultValue={earlier[earlier.length - 1]} />
-                </Field>
-                <Field label="Reason" name="comment" id="sendback-comment">
-                  <Input name="comment" id="sendback-comment" />
-                  <FieldError name="comment" />
-                </Field>
-              </ActionForm>
+      menu={
+        canSendBack || canCancel || canTrash ? (
+          <ActionsMenu>
+            {canSendBack ? (
+              <MenuDisclosure item="send-back" label="Send back">
+                <ActionForm action={sendBackReleaseAction.bind(null, release.id)} submitLabel="Send back" className="space-y-2">
+                  <Field label="Send back to" name="target">
+                    <Select name="target" options={earlier.map((s) => ({ value: s, label: RELEASE_STAGE_LABEL[s] }))} defaultValue={earlier[earlier.length - 1]} />
+                  </Field>
+                  <Field label="Reason" name="comment" id="sendback-comment">
+                    <Input name="comment" id="sendback-comment" />
+                    <FieldError name="comment" />
+                  </Field>
+                </ActionForm>
+              </MenuDisclosure>
             ) : null}
-            {can(user, "releases", "close") ? (
-              <details>
-                <summary className="cursor-pointer text-sm text-red-700">Cancel this release</summary>
-                <ActionForm action={cancelReleaseAction.bind(null, release.id)} submitLabel="Cancel release" className="mt-2 space-y-2">
+            {canCancel ? (
+              <MenuDisclosure item="cancel" label="Cancel this release">
+                <ActionForm action={cancelReleaseAction.bind(null, release.id)} submitLabel="Cancel release" className="space-y-2">
                   <Field label="Reason for cancelling" name="comment" id="cancel-comment">
                     <Input name="comment" id="cancel-comment" />
                     <FieldError name="comment" />
                   </Field>
                 </ActionForm>
-              </details>
+              </MenuDisclosure>
             ) : null}
-          </div>
-        </Card>
-      ) : null}
-
-      <RecordFieldValues module="RELEASE" values={release.customFields} />
-      <nav className="flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="Release sections">
-        {TABS.map(([key, label]) => (
-          <Link
-            key={key}
-            href={`/releases/${number}?tab=${key}`}
-            className={`-mb-px border-b-2 px-3 py-2 ${tab === key ? "border-indigo-600 font-medium text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
-
+            {canTrash ? <ConfirmButton variant="menu" action={trashReleaseAction.bind(null, release.id)} label="Move to trash" confirm="Move this release to the trash?" /> : null}
+          </ActionsMenu>
+        ) : null
+      }
+      prevNext={<PrevNext prevHref={neighbours.newer ? `/releases/${neighbours.newer}` : null} nextHref={neighbours.older ? `/releases/${neighbours.older}` : null} noun="release" />}
+      nav={
+        <StageNav
+          stages={RELEASE_STAGE_KEYS.map((s) => ({ key: s, label: RELEASE_STAGE_LABEL[s], href: `${tabHref("stages")}#stage-${s}` }))}
+          current={release.stage}
+          sections={SECTIONS.map(([key, label]) => ({ key, label, href: tabHref(key), count: key === "tasks" && tasksTotal ? `${tasksDone}/${tasksTotal}` : undefined }))}
+          currentSection={tab}
+        />
+      }
+      icon={<ModuleIcon module="release" size="lg" />}
+      reference={ref}
+      title={release.title}
+      badges={release.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
+      meta={
+        <span>
+          Requested by <span className="text-indigo-600">{release.requester?.name ?? "unknown"}</span> on {formatDateTime(release.createdAt)}
+        </span>
+      }
+      heading={stageLabel}
+      band={
+        <StatusBand
+          status={
+            <Badge color={release.status.color} shape="square">
+              {release.status.name}
+            </Badge>
+          }
+        >
+          {canEdit ? (
+            <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
+              <ActionForm action={setReleaseStatusAction.bind(null, release.id)} hideSubmit hideMessages className="flex flex-wrap items-end gap-2">
+                <div>
+                  <label htmlFor="stage-status" className="block text-[0.8rem] text-sd-muted">
+                    Status in {stageLabel}
+                  </label>
+                  <select id="stage-status" name="statusId" defaultValue={release.statusId} className={cx(bandControl, "mt-1 min-w-44")}>
+                    {stageStatuses.map((s) => (
+                      <option key={s.value} value={s.value}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="status-comment" className="sr-only">
+                    Comment
+                  </label>
+                  <input id="status-comment" name="comment" placeholder="Comment" className={cx(bandControl, "w-44")} />
+                </div>
+                <span className={bandSecondary}>
+                  <SubmitButton label="Update status" />
+                </span>
+                <div className="basis-full empty:hidden">
+                  <FormMessages />
+                </div>
+              </ActionForm>
+              {next ? (
+                <ActionForm action={advanceReleaseAction.bind(null, release.id)} hideSubmit hideMessages className="flex flex-wrap items-end gap-2">
+                  <p className="basis-full text-[0.8rem] text-sd-muted">Stage tasks must be finished first.</p>
+                  <div>
+                    <label htmlFor="advance-comment" className="sr-only">
+                      Comment
+                    </label>
+                    <input id="advance-comment" name="comment" placeholder="Comment" className={cx(bandControl, "w-44")} />
+                  </div>
+                  <span className={bandSubmit}>
+                    <SubmitButton label={`Move to ${RELEASE_STAGE_LABEL[next]}`} />
+                  </span>
+                  <div className="basis-full empty:hidden">
+                    <FormMessages />
+                  </div>
+                </ActionForm>
+              ) : (
+                <p className="max-w-xs text-[0.8rem] text-sd-muted">This is the last stage. Set the status to completed to close the release.</p>
+              )}
+            </div>
+          ) : null}
+        </StatusBand>
+      }
+      aside={properties}
+    >
       {tab === "planning" ? (
         <Card className="p-5">
           <ActionForm action={saveReleasePlan.bind(null, release.id)} hideSubmit={!canEdit} className="space-y-4">
@@ -257,7 +374,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
       ) : tab === "stages" ? (
         <div className="space-y-4">
           {RELEASE_STAGE_KEYS.map((s, i) => (
-            <Card key={s} className="p-4">
+            <Card key={s} id={`stage-${s}`} className="scroll-mt-16 p-4">
               <ActionForm action={saveReleaseNote.bind(null, release.id, s)} hideSubmit={!canEdit || i > current} className="space-y-2">
                 <Field label={`${RELEASE_STAGE_LABEL[s]} notes`} name="note" id={`note-${s}`}>
                   <Textarea name="note" id={`note-${s}`} rows={3} defaultValue={notes[s] ?? ""} disabled={!canEdit || i > current} />
@@ -290,67 +407,58 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
       ) : tab === "history" ? (
         <HistoryTab owner={owner} labels={HISTORY_LABELS} />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+        <>
           <div className="space-y-4">
-            <Card className="p-5">
-              <h2 className="mb-2 text-sm font-semibold">Description</h2>
-              <p className="text-sm whitespace-pre-wrap text-slate-700">{release.description || "No description."}</p>
-              {release.statusComment ? <p className="mt-3 text-sm text-slate-500">Latest comment: {release.statusComment}</p> : null}
-            </Card>
-            <Card className="p-5">
-              <h2 className="mb-3 text-sm font-semibold">Closure</h2>
-              <ActionForm action={saveReleaseClosure.bind(null, release.id)} hideSubmit={!canEdit} className="grid gap-3 sm:grid-cols-2">
-                <Field label="Closure code" name="closureCodeId">
-                  <Select name="closureCodeId" options={options.releaseClosureCode} placeholder="— None —" defaultValue={release.closureCodeId ?? ""} disabled={!canEdit} />
-                </Field>
-                <Field label="Closure comments" name="closureComments">
-                  <Input name="closureComments" defaultValue={release.closureComments ?? ""} disabled={!canEdit} />
-                </Field>
-              </ActionForm>
-              {release.completedAt ? <p className="mt-2 text-xs text-slate-500">Closed {formatDateTime(release.completedAt)}</p> : null}
-            </Card>
-          </div>
-          <Card className="p-5">
-            <dl className="grid gap-3">
-              <div>
-                <dt className="text-xs text-slate-500">Scheduled</dt>
-                <dd className="text-sm">
-                  {release.scheduledStart ? `${formatDateTime(release.scheduledStart)} – ${release.scheduledEnd ? formatDateTime(release.scheduledEnd) : "?"}` : "—"}
-                </dd>
-              </div>
-              {RELEASE_ROLES.map((r) => (
-                <div key={r.key}>
-                  <dt className="text-xs text-slate-500">{r.label}</dt>
-                  <dd className="text-sm">{(release[r.key] as { name: string } | null)?.name ?? "—"}</dd>
-                </div>
+            <DetailSection title="Details">
+              <DetailRow label="Requester">{release.requester?.name}</DetailRow>
+              <DetailRow label="Site">{release.site?.name}</DetailRow>
+              <DetailRow label="Release type">{release.type?.name}</DetailRow>
+              <DetailRow label="Group">{release.group?.name}</DetailRow>
+              <DetailRow label="Impact">{release.impact?.name}</DetailRow>
+              <DetailRow label="Stage">{stageLabel}</DetailRow>
+              <DetailRow label="Urgency">{release.urgency?.name}</DetailRow>
+              <DetailRow label="Status">{release.status.name}</DetailRow>
+              <DetailRow label="Priority">{square(release.priority)}</DetailRow>
+              <DetailRow label="Status comment">{release.statusComment}</DetailRow>
+              <DetailRow label="Risk">{release.risk?.name}</DetailRow>
+              <DetailRow label="Reason for change">{release.reason?.name}</DetailRow>
+            </DetailSection>
+            <DetailSection title="Roles">
+              {RELEASE_ROLES.filter((r) => r.key !== "requester").map((r) => (
+                <DetailRow key={r.key} label={r.label}>
+                  {(release[r.key] as { name: string } | null)?.name}
+                </DetailRow>
               ))}
-              <div>
-                <dt className="text-xs text-slate-500">Group / site</dt>
-                <dd className="text-sm">{[release.group?.name, release.site?.name].filter(Boolean).join(" / ") || "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-500">Services affected</dt>
-                <dd className="text-sm">{release.servicesAffected ?? "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-500">Release type</dt>
-                <dd className="text-sm">{release.type?.name ?? "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-500">Impact / urgency</dt>
-                <dd className="text-sm">{[release.impact?.name, release.urgency?.name].filter(Boolean).join(" / ") || "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-500">Category</dt>
-                <dd className="text-sm">{[release.category?.name, release.subCategory?.name, release.item?.name].filter(Boolean).join(" › ") || "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-500">Reason for change</dt>
-                <dd className="text-sm">{release.reason?.name ?? "—"}</dd>
-              </div>
-            </dl>
+            </DetailSection>
+            <DetailSection title="CSI section">
+              <DetailRow label="Category">{release.category?.name}</DetailRow>
+              <DetailRow label="Sub category">{release.subCategory?.name}</DetailRow>
+              <DetailRow label="Item">{release.item?.name}</DetailRow>
+              <DetailRow label="Services affected">{release.servicesAffected}</DetailRow>
+            </DetailSection>
+            <DetailSection title="Schedule">
+              <DetailRow label="Scheduled start">{release.scheduledStart ? formatDateTime(release.scheduledStart) : null}</DetailRow>
+              <DetailRow label="Scheduled end">{release.scheduledEnd ? formatDateTime(release.scheduledEnd) : null}</DetailRow>
+            </DetailSection>
+          </div>
+          <RecordFieldValues module="RELEASE" values={release.customFields} />
+          <Card className="p-5">
+            <h2 className="mb-2 text-sm font-semibold">Description</h2>
+            <p className="text-sm whitespace-pre-wrap text-slate-700">{release.description || "No description."}</p>
           </Card>
-        </div>
+          <Card className="p-5">
+            <h2 className="mb-3 text-sm font-semibold">Closure</h2>
+            <ActionForm action={saveReleaseClosure.bind(null, release.id)} hideSubmit={!canEdit} className="grid gap-3 sm:grid-cols-2">
+              <Field label="Closure code" name="closureCodeId">
+                <Select name="closureCodeId" options={options.releaseClosureCode} placeholder="— None —" defaultValue={release.closureCodeId ?? ""} disabled={!canEdit} />
+              </Field>
+              <Field label="Closure comments" name="closureComments">
+                <Input name="closureComments" defaultValue={release.closureComments ?? ""} disabled={!canEdit} />
+              </Field>
+            </ActionForm>
+            {release.completedAt ? <p className="mt-2 text-xs text-slate-500">Closed {formatDateTime(release.completedAt)}</p> : null}
+          </Card>
+        </>
       )}
     </RecordScreen>
   );

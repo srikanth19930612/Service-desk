@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadProblemOptions } from "@/lib/problems/options";
@@ -30,11 +29,7 @@ export default async function EditProblemPage({ params }: PageProps<"/problems/[
     <FormScreen
       title={`Edit ${ref}`}
       subtitle={problem.title}
-      right={
-        <ButtonLink href={back} variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back={back}
     >
       <ProblemForm
         additional={<><RecordFieldInputs defs={await recordFieldDefs("PROBLEM")} values={problem.customFields} /><ModuleFormRules module="PROBLEM" templateId={problem.templateId} isCreate={false} /></>}

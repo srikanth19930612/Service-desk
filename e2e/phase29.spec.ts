@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { openActions, signIn } from "./helpers";
 
 test("a trigger runs a custom action on new requests, and the custom menu runs it by hand", async ({ page }) => {
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
@@ -45,7 +45,7 @@ test("a trigger runs a custom action on new requests, and the custom menu runs i
 
   // By hand from the menu.
   await page.goto(url);
-  await page.getByText("More actions").click();
+  await openActions(page);
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "E2E Greet now" }).click();
   await expect(page.getByText("E2E Tell the requester ran.")).toBeVisible();

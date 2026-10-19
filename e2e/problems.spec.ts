@@ -27,7 +27,7 @@ test("a problem raised from an incident carries a known-error workaround back to
   await expect(page.getByRole("heading", { level: 1, name: "E2E VPN drops every hour" })).toBeVisible();
   const problemUrl = page.url();
 
-  await page.getByRole("link", { name: "Requests", exact: true }).last().click();
+  await page.getByRole("navigation", { name: "Sections", exact: true }).getByRole("link", { name: "Requests", exact: true }).click();
   await expect(page.getByRole("cell", { name: "E2E VPN drops every hour" })).toBeVisible();
 
   // Resolving needs a root cause first.

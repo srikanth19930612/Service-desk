@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { FormScreen } from "@/components/screens";
-import { Button, ButtonLink, Card, Select } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
@@ -29,35 +28,22 @@ export default async function NewReleasePage({ searchParams }: PageProps<"/relea
   ]);
   const template = typeof sp.template === "string" ? templates.find((t) => t.id === sp.template) : undefined;
   const taskCount = template ? releaseTemplateTasks(template.tasks).length : 0;
+  // Under the header: what the chosen template adds.
+  const hint = template && !source ? [template.description, taskCount ? `${taskCount} task(s) are added when you create the release.` : null].filter(Boolean).join(" ") : "";
+
   return (
     <FormScreen
       title="New release"
       subtitle={source ? `Starting from change #${source.number}; it will be linked to this release.` : undefined}
-      right={
-        <ButtonLink href="/releases" variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back="/releases"
+      template={{
+        // Starting from a change copies the change instead, so no templates are offered.
+        options: source ? [] : templates.map((t) => ({ id: t.id, name: t.name })),
+        current: template?.id,
+        noneLabel: "— No template —",
+        hint: hint || undefined,
+      }}
     >
-      {templates.length && !source ? (
-        <Card className="mb-5 max-w-3xl p-4">
-          <form method="get" className="flex flex-wrap items-end gap-3">
-            <label className="text-sm">
-              <span className="mb-1 block font-medium text-slate-700">Start from a template</span>
-              <Select name="template" placeholder="— No template —" defaultValue={template?.id ?? ""} options={templates.map((t) => ({ value: t.id, label: t.name }))} />
-            </label>
-            <Button type="submit" variant="secondary">
-              Use template
-            </Button>
-          </form>
-          {template ? (
-            <p className="mt-2 text-sm text-slate-500">
-              {template.description ? `${template.description} ` : ""}
-              {taskCount ? `${taskCount} task(s) are added when you create the release.` : ""}
-            </p>
-          ) : null}
-        </Card>
-      ) : null}
       <ReleaseForm
         additional={<><RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={{}} /><ModuleFormRules module="RELEASE" templateId={template?.id ?? null} isCreate /></>}
         involved={{ options: await involvedOptions(user), assetIds: [], ciIds: [] }}

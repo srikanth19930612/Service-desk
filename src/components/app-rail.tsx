@@ -15,7 +15,6 @@ import {
   Network,
   Repeat,
   Rocket,
-  Settings,
   Ticket,
   TriangleAlert,
   type LucideProps,
@@ -35,7 +34,6 @@ const ICONS: Record<string, Icon> = {
   "/cmdb": Network,
   "/reports": ChartColumn,
   "/operations": Briefcase,
-  "/admin": Settings,
 };
 
 export type RailItem = { href: string; label: string };
@@ -60,9 +58,10 @@ function RailLink({ item, current }: { item: RailItem; current: boolean }) {
 
 /**
  * The module rail: a dark column of icons on the left (a horizontal strip on phones). The
- * "More" entry opens the modules the person moved out of the main list.
+ * "More" entry opens the modules the person moved out of the main list. Setup is the gear in
+ * the top bar.
  */
-export function AppRail({ main, more, isAdmin }: { main: RailItem[]; more: RailItem[]; isAdmin: boolean }) {
+export function AppRail({ main, more }: { main: RailItem[]; more: RailItem[] }) {
   const pathname = usePathname();
   return (
     <nav
@@ -73,7 +72,7 @@ export function AppRail({ main, more, isAdmin }: { main: RailItem[]; more: RailI
         <RailLink key={item.href} item={item} current={isCurrent(pathname, item.href)} />
       ))}
       {more.length ? (
-        <details className="relative shrink-0 md:static">
+        <details data-menu="more" className="relative shrink-0 md:static">
           <summary className="flex h-14 w-[72px] cursor-pointer list-none flex-col items-center justify-center gap-1 text-[11px] leading-none text-white/90 hover:bg-white/10 hover:text-white md:h-[64px]">
             <Ellipsis className="h-5 w-5" strokeWidth={1.75} aria-hidden />
             <span>More</span>
@@ -86,11 +85,6 @@ export function AppRail({ main, more, isAdmin }: { main: RailItem[]; more: RailI
             ))}
           </div>
         </details>
-      ) : null}
-      {isAdmin ? (
-        <div className="md:mt-auto">
-          <RailLink item={{ href: "/admin", label: "Admin" }} current={isCurrent(pathname, "/admin")} />
-        </div>
       ) : null}
     </nav>
   );

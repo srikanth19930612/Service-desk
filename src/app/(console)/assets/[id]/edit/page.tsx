@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink } from "@/components/ui";
 import { loadAssetOptions } from "@/lib/assets/options";
 import { oneAssetWhere } from "@/lib/assets/scope";
 import { requireUser } from "@/lib/auth/session";
@@ -29,11 +28,7 @@ export default async function EditAssetPage({ params }: PageProps<"/assets/[id]/
     <FormScreen
       title={`Edit ${asset.name}`}
       subtitle={asset.tag}
-      right={
-        <ButtonLink href={back} variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back={back}
     >
       <AssetForm
         additional={<RecordFieldInputs defs={await recordFieldDefs("ASSET")} values={asset.customFields} />}

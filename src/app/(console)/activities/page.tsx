@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
+import { ListScreen, listToolButton, NewSplitButton, rowTitleLink, ViewSelector } from "@/components/screens";
+import { cx, Table, Td } from "@/components/ui";
 import { TASK_STATUS_LABEL } from "@/lib/activities";
 import { requireUser } from "@/lib/auth/session";
 import { listTasks, type TaskFilter } from "@/lib/my-tasks";
@@ -17,67 +18,72 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
   const view = VIEWS.find((v) => v.key === sp.view) ?? VIEWS[0];
   const { rows, more } = await listTasks(user, view.filter);
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title="Activities"
-        description="Standalone team activities, and tasks on requests, problems, changes, releases and projects you can see, soonest due first."
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <ButtonLink href="/scheduler" variant="secondary">
-              Scheduler
-            </ButtonLink>
-            <ButtonLink href="/timesheets" variant="secondary">
-              My timesheet
-            </ButtonLink>
-            <ButtonLink href="/reminders" variant="secondary">
-              My reminders
-            </ButtonLink>
-            <ButtonLink href="/activities/new">New activity</ButtonLink>
-          </div>
-        }
-      />
-      <nav aria-label="Task views" className="flex flex-wrap gap-2">
-        {VIEWS.map((v) => (
-          <Link
-            key={v.key}
-            href={`/activities?view=${v.key}`}
-            aria-current={v.key === view.key ? "page" : undefined}
-            className={`rounded-full border px-3 py-1 text-sm ${v.key === view.key ? "border-indigo-600 bg-indigo-50 text-indigo-800" : "border-slate-300 text-slate-700 hover:bg-slate-50"}`}
-          >
-            {v.label}
+    <ListScreen
+      selector={<ViewSelector title="Activities" label="Activity views" />}
+      right={
+        <>
+          <Link href="/scheduler" className={listToolButton}>
+            Scheduler
           </Link>
-        ))}
-      </nav>
-      <Table head={["Task", "On", "Status", "Owner", "Due"]} empty="No tasks here.">
+          <Link href="/timesheets" className={listToolButton}>
+            My timesheet
+          </Link>
+          <Link href="/reminders" className={listToolButton}>
+            My reminders
+          </Link>
+        </>
+      }
+      toolbar={
+        <>
+          <NewSplitButton href="/activities/new" label="New activity" />
+          <nav aria-label="Task views" className="inline-flex h-[1.6667rem] items-stretch divide-x divide-sd-input rounded border border-sd-input bg-white text-[0.8rem]">
+            {VIEWS.map((v, i) => (
+              <Link
+                key={v.key}
+                href={`/activities?view=${v.key}`}
+                aria-current={v.key === view.key ? "page" : undefined}
+                className={cx(
+                  "inline-flex items-center whitespace-nowrap px-2.5",
+                  i === 0 && "rounded-l-[3px]",
+                  i === VIEWS.length - 1 && "rounded-r-[3px]",
+                  v.key === view.key ? "bg-indigo-50 text-indigo-700" : "text-sd-text hover:bg-slate-50",
+                )}
+              >
+                {v.label}
+              </Link>
+            ))}
+          </nav>
+        </>
+      }
+      below={more ? <p className="text-[0.8667rem] text-sd-muted">Showing the first 200. Open a record to see the rest of its tasks.</p> : null}
+    >
+      <Table flush head={["Task", "On", "Status", "Owner", "Due"]} empty="No tasks here.">
         {rows.map((t) => (
           <tr key={`${t.module}-${t.id}`}>
-            <Td className="font-medium">
+            <Td>
               {t.module === "Activity" ? (
-                <Link href={t.href} className="text-indigo-700 hover:underline">
+                <Link href={t.href} className={rowTitleLink}>
                   {t.title}
                 </Link>
               ) : (
-                t.title
+                <span className="text-[0.9333rem] text-sd-title">{t.title}</span>
               )}
             </Td>
             <Td>
               {t.module === "Activity" ? (
-                <span className="text-slate-500">Standalone activity</span>
+                <span className="text-sd-muted">Standalone activity</span>
               ) : (
                 <Link href={t.href} className="text-indigo-700 hover:underline">
-                  <span className="text-slate-500">{t.ref}</span> {t.parentTitle}
+                  <span className="text-sd-label">{t.ref}</span> {t.parentTitle}
                 </Link>
               )}
             </Td>
-            <Td>
-              <Badge>{TASK_STATUS_LABEL[t.status] ?? t.status}</Badge>
-            </Td>
+            <Td>{TASK_STATUS_LABEL[t.status] ?? t.status}</Td>
             <Td>{t.owner ?? "—"}</Td>
             <Td className={t.overdue ? "font-medium text-red-700" : ""}>{t.dueAt ? formatDateTime(t.dueAt) : "—"}</Td>
           </tr>
         ))}
       </Table>
-      {more ? <p className="text-sm text-slate-500">Showing the first 200. Open a record to see the rest of its tasks.</p> : null}
-    </div>
+    </ListScreen>
   );
 }

@@ -37,7 +37,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
           <Link href="/portal" className="mr-2 text-base font-medium text-sd-title">
             SVNT Help Center
           </Link>
-          <nav className="order-last flex w-full gap-0.5 overflow-x-auto text-[13px] md:order-none md:w-auto md:flex-1" aria-label="Portal">
+          <nav className="order-last flex w-full gap-0.5 overflow-x-auto text-[0.8667rem] md:order-none md:w-auto md:flex-1" aria-label="Portal">
             {nav.map((n) => (
               <Link key={n.href} href={n.href} className="whitespace-nowrap rounded px-3 py-1.5 text-slate-700 hover:bg-slate-100">
                 {n.label}
@@ -65,7 +65,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
       {portalSettings.footerText || footerLinks.length ? (
         <footer className="border-t border-sd-border bg-white">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-[12px] text-slate-500">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-[0.8rem] text-slate-500">
             {portalSettings.footerText ? <span>{portalSettings.footerText}</span> : null}
             {footerLinks.map((l) => (
               <Link key={l.href} href={l.href} className="text-indigo-700 hover:underline">

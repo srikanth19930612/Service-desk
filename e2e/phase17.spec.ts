@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { openMenuItem, pickTemplate, signIn } from "./helpers";
 
 const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 
@@ -22,9 +22,8 @@ test("a life cycle limits a request's next statuses; time in status and follower
   await expect(page).toHaveURL(/\/admin\/templates$/);
 
   await page.goto("/requests/new");
-  await page.getByRole("navigation", { name: "Templates" }).getByRole("link", { name: "E2E Cycled template" }).click();
-  await expect(page).toHaveURL(/template=/);
-  await expect(page.getByRole("navigation", { name: "Templates" }).getByRole("link", { name: "E2E Cycled template" })).toHaveClass(/bg-indigo-50/);
+  await pickTemplate(page, "E2E Cycled template");
+  await expect(page.getByLabel("Select template").locator("option:checked")).toHaveText("E2E Cycled template");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
   await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByLabel("Subject *").fill("E2E Cycled request");
@@ -37,7 +36,7 @@ test("a life cycle limits a request's next statuses; time in status and follower
   await page.getByRole("link", { name: "Time in status" }).click();
   await expect(page.getByRole("cell", { name: /Open\s*\(now\)/ })).toBeVisible();
 
-  await page.getByText("More actions").click();
+  await openMenuItem(page, "followers");
   await page.getByLabel("Follower").selectOption({ label: "E2E Tech" });
   await page.getByRole("button", { name: "Add follower" }).click();
   await expect(page.getByRole("list", { name: "People following this request" }).getByText("E2E Tech")).toBeVisible();

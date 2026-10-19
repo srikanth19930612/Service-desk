@@ -1,4 +1,5 @@
 // Fixed release stages and role fields. No database access.
+import { CircleCheck, ClipboardList, CodeXml, FlaskConical, GraduationCap, Presentation, Rocket, SearchCheck, TestTube, type LucideIcon } from "lucide-react";
 
 export const RELEASE_STAGES = [
   { key: "submission", label: "Submission" },
@@ -14,6 +15,20 @@ export const RELEASE_STAGES = [
 export const RELEASE_STAGE_KEYS: string[] = RELEASE_STAGES.map((s) => s.key);
 export const RELEASE_STAGE_LABEL = Object.fromEntries(RELEASE_STAGES.map((s) => [s.key, s.label])) as Record<string, string>;
 export const isReleaseStage = (s: string) => RELEASE_STAGE_KEYS.includes(s);
+export type ReleaseStageKey = (typeof RELEASE_STAGES)[number]["key"];
+
+/** Each stage's icon, shown beside the stage name like the change stages'. */
+export const RELEASE_STAGE_ICON: Record<ReleaseStageKey, LucideIcon> = {
+  submission: GraduationCap,
+  planning: ClipboardList,
+  development: CodeXml,
+  testing: TestTube,
+  uat: FlaskConical,
+  deployment: Rocket,
+  training: Presentation,
+  review: SearchCheck,
+  closure: CircleCheck,
+};
 
 export const RELEASE_ROLES = [
   { key: "requester", field: "requesterId", label: "Requester" },

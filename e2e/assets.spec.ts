@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_OTHER_EMAIL, E2E_REQUESTER_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { openActions, signIn } from "./helpers";
 
 const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 const asTech = (page: Page) => signIn(page, E2E_TECH_EMAIL, process.env.E2E_TECH_PASSWORD!);
@@ -42,6 +42,7 @@ test("a technician assigns a laptop and the requester confirms it in the portal"
 
   await page.goto(assetUrl);
   await expect(page.getByText(/receipt confirmed/)).toBeVisible();
+  await openActions(page);
   await page.getByRole("button", { name: "Return to store" }).click();
   await expect(page.getByText("In store", { exact: true })).toBeVisible();
   await page.goto(`${assetUrl}?tab=history`);

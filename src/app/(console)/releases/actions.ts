@@ -3,6 +3,7 @@
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
+import type { Prisma } from "@/generated/prisma/client";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { changeWhereFor, oneChangeWhere } from "@/lib/changes/scope";
@@ -159,6 +160,76 @@ export async function linkChangeAction(id: string, _: FormState, formData: FormD
 
 export async function unlinkChangeAction(id: string, changeId: string): Promise<FormState> {
   return simple(id, (u) => unlinkChange(id, changeId, actorOf(u)), "Change unlinked.");
+}
+
+/** The Assign popover of the release page: the release manager and engineer. */
+export async function assignReleaseAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  // The same rule as the edit form: changing who works on a release needs the assign permission.
+  if (!can(user, "releases", "assign")) return { error: "You cannot change who works on this release." };
+  return simple(id, (u) => updateRelease(id, readPatch(formData, ["managerId", "engineerId"]), actorOf(u)), "Assigned.");
+}
+
+const BULK_LIMIT = 100;
+
+/** "" leaves a field as it is, "none" clears it, anything else is the new value. */
+function bulkValue(formData: FormData, key: string): string | null | undefined {
+  const v = String(formData.get(key) ?? "");
+  return v === "" ? undefined : v === "none" ? null : v;
+}
+
+/**
+ * The list toolbar's actions on the ticked releases (op: trash, restore, pickup or assign). Each
+ * release is checked the way its own page's action checks it; releases that fail are skipped.
+ */
+export async function bulkReleaseAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const ids = [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
+  if (!ids.length) return { error: "Select at least one release." };
+  if (ids.length > BULK_LIMIT) return { error: `Select at most ${BULK_LIMIT} releases at a time.` };
+  const op = String(formData.get("op") ?? "");
+  const actor = actorOf(user);
+
+  let scope: Prisma.ReleaseWhereInput | null;
+  let apply: (id: string) => Promise<unknown>;
+  if (op === "trash") {
+    scope = releaseWhereFor(user, "delete");
+    apply = (id) => trashRelease(id, actor);
+  } else if (op === "restore") {
+    const deleteScope = releaseWhereFor(user, "delete");
+    scope = deleteScope ? { ...deleteScope, isDeleted: true } : null;
+    apply = (id) => restoreRelease(id, actor);
+  } else if (op === "pickup" || op === "assign") {
+    // Like the release page: the edit scope, plus the assign permission to change who works on it.
+    scope = can(user, "releases", "assign") ? releaseWhereFor(user, "edit") : null;
+    let patch: Partial<ReleaseInput> = { engineerId: user.id };
+    if (op === "assign") {
+      const managerId = bulkValue(formData, "managerId");
+      const engineerId = bulkValue(formData, "engineerId");
+      if (managerId === undefined && engineerId === undefined) return { error: "Choose a release manager or a release engineer." };
+      patch = { ...(managerId !== undefined ? { managerId } : {}), ...(engineerId !== undefined ? { engineerId } : {}) };
+    }
+    apply = (id) => updateRelease(id, patch, actor);
+  } else {
+    return { error: "Choose an action." };
+  }
+
+  const allowed = scope ? await db.release.findMany({ where: { AND: [scope, { id: { in: ids } }] }, select: { id: true } }) : [];
+  let done = 0;
+  let firstError: string | undefined;
+  for (const { id } of allowed) {
+    try {
+      await apply(id);
+      done++;
+    } catch (err) {
+      if (!(err instanceof ReleaseError)) throw err;
+      firstError ??= err.message;
+    }
+  }
+  revalidatePath("/releases");
+  if (!done) return { error: firstError ?? "You cannot change the selected releases." };
+  const skipped = ids.length - done;
+  return { ok: true, message: `${done} release(s) updated.${skipped ? ` ${skipped} could not be changed.` : ""}` };
 }
 
 export async function trashReleaseAction(id: string): Promise<FormState> {

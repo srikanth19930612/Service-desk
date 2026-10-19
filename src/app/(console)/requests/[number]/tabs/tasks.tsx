@@ -104,7 +104,7 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
           <ActionForm action={taskAction.bind(null, requestId, null)} submitLabel="Add task" className="grid gap-3 sm:grid-cols-2">
             <TaskBaseFields options={options} />
             <details className="sm:col-span-2">
-              <summary className="cursor-pointer text-[13px] font-medium text-indigo-700">More details (priority, schedule, effort, cost)</summary>
+              <summary className="cursor-pointer text-[0.8667rem] font-medium text-indigo-700">More details (priority, schedule, effort, cost)</summary>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <TaskFieldInputs priorities={options.priority} groups={options.group} />
               </div>

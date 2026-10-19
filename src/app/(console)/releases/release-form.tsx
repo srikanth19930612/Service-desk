@@ -12,7 +12,7 @@ import { RELEASE_ROLES } from "@/lib/releases/stages";
 const local = (d?: Date | null) => toLocalInput(d);
 // Two columns of side-labelled fields under section headings, as on the reference's forms.
 const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
-const heading = "mb-3 border-b border-sd-border pb-1 text-[13px] font-semibold text-sd-title";
+const heading = "mb-3 border-b border-sd-border pb-1 text-[0.8667rem] font-semibold text-sd-title";
 
 export function ReleaseForm({
   action,
@@ -61,7 +61,7 @@ export function ReleaseForm({
         </Field>
         <div className={grid}>
           <div className="field">
-            <span className="field-label block text-[13px] font-medium text-sd-muted">Requester</span>
+            <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Requester</span>
             <div className="field-control min-w-0">
               <UserPicker name="requesterId" initial={requester} label="Requester" />
             </div>

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { PageHeader } from "@/components/ui";
+import { HomeTabs } from "@/components/home-tabs";
+import { cx, listToolButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { myWeek, teamAvailability, weekStart } from "@/lib/scheduler";
@@ -31,50 +32,41 @@ export default async function SchedulerPage({
   const range = `${start.toFormat("d LLL")} – ${start.plus({ days: 6 }).toFormat("d LLL yyyy")}`;
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title="Scheduler"
-        description={`The week of ${range}. Days are in ${zone}.`}
-      />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Scheduler views" className="flex gap-1 text-sm">
-          {TABS.map(([key, label]) => (
-            <Link
-              key={key}
-              href={href({ tab: key })}
-              aria-current={key === tab ? "page" : undefined}
-              className={`rounded-md px-3 py-1.5 ${key === tab ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
-            >
-              {label}
+    <div>
+      <HomeTabs bleed />
+      <div className="space-y-4">
+        {/* A compact title row: the title, the two views as a joined switch, the week and its arrows. */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h1 className="text-[1.0667rem] font-normal text-sd-title">Scheduler</h1>
+          <nav aria-label="Scheduler views" className="inline-flex divide-x divide-sd-input rounded border border-sd-input bg-white text-[0.8rem]">
+            {TABS.map(([key, label]) => (
+              <Link
+                key={key}
+                href={href({ tab: key })}
+                aria-current={key === tab ? "page" : undefined}
+                className={cx("inline-flex h-[1.6667rem] items-center px-2.5", key === tab ? "bg-indigo-50 text-indigo-700" : "text-sd-text hover:bg-slate-50")}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <span className="text-[0.8rem] text-sd-muted">
+            The week of {range}. Days are in {zone}.
+          </span>
+          <nav aria-label="Weeks" className="flex flex-wrap gap-1.5 sm:ml-auto">
+            <Link href={href({ week: start.minus({ weeks: 1 }).toISODate()! })} className={listToolButton}>
+              ← Previous week
             </Link>
-          ))}
-        </nav>
-        <nav aria-label="Weeks" className="flex flex-wrap gap-2 text-sm">
-          <Link
-            href={href({ week: start.minus({ weeks: 1 }).toISODate()! })}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50"
-          >
-            ← Previous week
-          </Link>
-          <Link
-            href={href({ week: weekStart(null, zone).toISODate()! })}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50"
-          >
-            This week
-          </Link>
-          <Link
-            href={href({ week: start.plus({ weeks: 1 }).toISODate()! })}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50"
-          >
-            Next week →
-          </Link>
-        </nav>
+            <Link href={href({ week: weekStart(null, zone).toISODate()! })} className={listToolButton}>
+              This week
+            </Link>
+            <Link href={href({ week: start.plus({ weeks: 1 }).toISODate()! })} className={listToolButton}>
+              Next week →
+            </Link>
+          </nav>
+        </div>
+        {tab === "me" ? <MyWeek user={user} start={start} zone={zone} /> : <Team user={user} start={start} groupId={groupId} />}
       </div>
-      {tab === "me" ? (
-        <MyWeek user={user} start={start} zone={zone} />
-      ) : (
-        <Team user={user} start={start} groupId={groupId} />
-      )}
     </div>
   );
 }

@@ -1,47 +1,70 @@
-import { RecordFieldValues } from "@/components/record-field-inputs";
+import { ChevronDown, Flag, Paperclip } from "lucide-react";
 import Link from "next/link";
-import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Card, Field, Input } from "@/components/ui";
+import type { ComponentProps, ReactNode } from "react";
+import { ActionForm, ConfirmButton, FieldError, SubmitButton } from "@/components/action-form";
+import { AssocRow, assocPopover, CountBox, PropertiesPanel, PropRow, PropSection } from "@/components/screens";
+import { CopyButton, RevealOnChange } from "@/components/screens-client";
+import { Card, cx, Field, Input } from "@/components/ui";
 import type { RequestOptions } from "@/lib/requests/options";
 import { isOverdueNow } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import type { SettingValue } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { link, linkContractAction, linkReleaseAction, mergeInto, quickUpdate, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
+import { link, linkContractAction, linkReleaseAction, quickUpdate, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
 import type { RequestAssociations, RequestDetail } from "./detail-data";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex justify-between gap-3 py-1 text-sm">
-      <span className="text-slate-500">{label}</span>
-      <span className="text-right">{children}</span>
-    </div>
-  );
-}
-
-/** One property row: the label on the left, the value in bold, as the reference lays them out. */
-function Prop({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid grid-cols-[7.5rem_1fr] items-center gap-x-3 border-b border-sd-border py-2 text-[13px] last:border-0">
-      <span className="text-sd-muted">{label}</span>
-      <span className="min-w-0 font-semibold text-slate-800">{children}</span>
-    </div>
-  );
-}
-
-const inlineSelect = "block w-full rounded border border-transparent bg-transparent py-0.5 pl-1 pr-6 text-[13px] font-semibold text-slate-800 hover:border-sd-input focus:border-indigo-500 focus:outline-none";
-
-/** "2h 15m" since a due date passed. */
+/** "Delay by 14Hrs 26Mins" since a due date passed, as the reference words it. */
 function delay(due: Date, now: Date) {
   const mins = Math.max(1, Math.round((now.getTime() - due.getTime()) / 60_000));
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  return h ? `${h}h ${m}m` : `${m}m`;
+  return `Delay by ${h ? `${h}Hrs ` : ""}${m}Mins`;
 }
 
 const formatSize = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`);
 
+/** A select that reads as the bold value it holds; the chevron shows only on hover or focus. */
+function InlineSelect({ marker, children, ...props }: ComponentProps<"select"> & { marker?: ReactNode }) {
+  return (
+    <div className="group relative inline-flex max-w-full items-center gap-1.5">
+      {marker}
+      <select
+        {...props}
+        className="max-w-full min-w-0 cursor-pointer appearance-none rounded border border-transparent bg-transparent py-0.5 pr-5 text-[0.9333rem] font-semibold text-sd-text focus:outline-none focus-visible:border-indigo-500"
+      >
+        {children}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-0.5 h-3.5 w-3.5 text-slate-500 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100" aria-hidden />
+    </div>
+  );
+}
+
+const square = (color: string | null | undefined, className = "bg-slate-300") =>
+  color ? (
+    <span aria-hidden className="h-[9px] w-[9px] shrink-0 rounded-[1px]" style={{ backgroundColor: color }} />
+  ) : (
+    <span aria-hidden className={cx("h-[9px] w-[9px] shrink-0 rounded-[1px]", className)} />
+  );
+
+const dot = (online: boolean) => <span aria-hidden title={online ? "Online" : "Offline"} className={cx("h-[7px] w-[7px] shrink-0 rounded-full", online ? "bg-sd-ok" : "bg-slate-300")} />;
+
+/**
+ * The link popover of an association row. It opens beside the properties card, over the
+ * record, so an open one never covers the next row's "Attach" (on phones it drops below).
+ */
+function AssocPopover({ name, label, children }: { name: string; /** What it attaches, for the accessible name: "Attach a release". */ label: string; children: ReactNode }) {
+  return (
+    <details data-assoc={name} className="relative">
+      <summary aria-label={`Attach ${label}`} className="cursor-pointer list-none text-indigo-600 hover:underline [&::-webkit-details-marker]:hidden">
+        Attach
+      </summary>
+      <div className={cx(assocPopover, "lg:right-full lg:top-0 lg:mt-0 lg:mr-3")}>{children}</div>
+    </details>
+  );
+}
+
+/** The record's right column: the properties card (with its associations) and the requester's other requests. */
 export function SidePanel({
   request,
   options,
@@ -51,6 +74,7 @@ export function SidePanel({
   summary,
   prefixes,
   associations,
+  technicianOnline,
   askAcknowledgement = false,
 }: {
   /** Closure rule: ask whether the requester accepted the fix when completing. */
@@ -65,9 +89,12 @@ export function SidePanel({
   options: RequestOptions;
   canEdit: boolean;
   settings: SettingValue<"requests">;
+  /** The assigned technician is signed in now. */
+  technicianOnline: boolean;
 }) {
   const tz = request.site?.timeZone;
   const now = new Date();
+  const ref = formatRef(request, settings);
   const technicians = request.groupId
     ? options.technician.filter((t) => t.groups.includes(request.groupId!) || t.value === request.technicianId)
     : options.technician;
@@ -75,256 +102,286 @@ export function SidePanel({
     ...request.linksFrom.map((l) => ({ ...l.to, comment: l.comment })),
     ...request.linksTo.map((l) => ({ ...l.from, comment: l.comment })),
   ];
+  const statusFlag = <Flag className="h-3.5 w-3.5 shrink-0" color={request.status.color ?? "#dc2626"} fill={request.status.color ?? "#dc2626"} aria-hidden />;
+  const site = request.site?.name;
+
+  const associationsSection = (
+    <PropSection title="Associations">
+      <AssocRow
+        label="Linked requests"
+        actions={
+          canEdit ? (
+            <AssocPopover name="link" label="a linked request">
+              <ActionForm action={link.bind(null, request.id)} submitLabel="Link" className="space-y-2">
+                <Field label="Request number" name="number" id="assoc-number">
+                  <Input id="assoc-number" name="number" placeholder="e.g. 42" />
+                  <FieldError name="number" />
+                </Field>
+              </ActionForm>
+            </AssocPopover>
+          ) : null
+        }
+      >
+        {links.length === 0 ? (
+          <p className="text-sd-muted">None.</p>
+        ) : (
+          <ul className="space-y-1" aria-label="Linked requests">
+            {links.map((l) => (
+              <li key={l.id} className="flex items-start justify-between gap-2">
+                <span>
+                  <Link href={`/requests/${l.number}`} className="text-indigo-700 hover:underline">
+                    {formatRef(l, settings)}
+                  </Link>{" "}
+                  {l.subject} <span className="text-xs text-slate-400">({l.status.name})</span>
+                </span>
+                {canEdit ? <ConfirmButton action={unlink.bind(null, request.id, l.id)} label="✕" variant="ghost" ariaLabel={`Unlink request ${formatRef(l, settings)}`} className="h-6! px-1.5!" /> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </AssocRow>
+      {associations.releases ? (
+        <AssocRow
+          label="Releases"
+          actions={
+            canEdit ? (
+              <AssocPopover name="releases" label="a release">
+                <ActionForm action={linkReleaseAction.bind(null, request.id)} submitLabel="Add release" className="space-y-2">
+                  <Field label="Release number" name="release" id="assoc-release">
+                    <Input id="assoc-release" name="release" placeholder={`e.g. ${prefixes.release}4`} />
+                    <FieldError name="release" />
+                  </Field>
+                </ActionForm>
+              </AssocPopover>
+            ) : null
+          }
+        >
+          {associations.releases.length === 0 ? <p className="text-sd-muted">None.</p> : null}
+          <ul className="space-y-1" aria-label="Associated releases">
+            {associations.releases.map((l) => (
+              <li key={l.releaseId} className="flex items-start justify-between gap-2">
+                <span>
+                  <Link href={`/releases/${l.release.number}`} className="text-indigo-700 hover:underline">
+                    {prefixes.release}
+                    {l.release.number}
+                  </Link>{" "}
+                  {l.release.title} <span className="text-xs text-slate-400">({l.release.status.name})</span>
+                </span>
+                {canEdit ? <ConfirmButton action={unlinkReleaseAction.bind(null, request.id, l.releaseId)} label="✕" variant="ghost" ariaLabel={`Unlink release ${prefixes.release}${l.release.number}`} className="h-6! px-1.5!" /> : null}
+              </li>
+            ))}
+          </ul>
+        </AssocRow>
+      ) : null}
+      {associations.contracts ? (
+        <AssocRow
+          label="Contracts"
+          actions={
+            canEdit ? (
+              <AssocPopover name="contracts" label="a contract">
+                <ActionForm action={linkContractAction.bind(null, request.id)} submitLabel="Add contract" className="space-y-2">
+                  <Field label="Contract number" name="contract" id="assoc-contract">
+                    <Input id="assoc-contract" name="contract" placeholder={`e.g. ${prefixes.contract}3`} />
+                    <FieldError name="contract" />
+                  </Field>
+                </ActionForm>
+              </AssocPopover>
+            ) : null
+          }
+        >
+          {associations.contracts.length === 0 ? <p className="text-sd-muted">None.</p> : null}
+          <ul className="space-y-1" aria-label="Contracts invoked">
+            {associations.contracts.map((l) => (
+              <li key={l.contractId} className="flex items-start justify-between gap-2">
+                <span>
+                  <Link href={`/contracts/${l.contractId}`} className="text-indigo-700 hover:underline">
+                    {prefixes.contract}
+                    {l.contract.number}
+                  </Link>{" "}
+                  {l.contract.name}{" "}
+                  <span className="text-xs text-slate-400">({l.contract.endDate ? `ends ${formatDateTime(l.contract.endDate, tz).split(",")[0]}` : "no end date"})</span>
+                </span>
+                {canEdit ? <ConfirmButton action={unlinkContractAction.bind(null, request.id, l.contractId)} label="✕" variant="ghost" ariaLabel={`Unlink contract ${prefixes.contract}${l.contract.number}`} className="h-6! px-1.5!" /> : null}
+              </li>
+            ))}
+          </ul>
+        </AssocRow>
+      ) : null}
+    </PropSection>
+  );
 
   return (
-    <aside className="space-y-4">
-      <Card className="overflow-hidden">
-        <h2 className="border-b border-sd-border px-4 py-2.5 text-[15px] font-semibold text-sd-title">Properties</h2>
-        <div className="px-4 py-1">
-          <Prop label="Request ID">{formatRef(request, settings)}</Prop>
-          {canEdit ? (
-            <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Update" className="space-y-0">
-              <Prop label="Status">
-                <select name="statusId" aria-label="Status" defaultValue={request.statusId} className={inlineSelect}>
+    <>
+      <PropertiesPanel sections={associationsSection}>
+        <PropRow label="Request ID">
+          <div className="flex items-center gap-1">
+            {ref}
+            <CopyButton text={ref} label="Copy request ID" />
+          </div>
+        </PropRow>
+        {canEdit ? (
+          <ActionForm action={quickUpdate.bind(null, request.id)} hideSubmit className="space-y-0">
+            {/* The selects read as values; Update (and the reason) appear once one is changed. */}
+            <RevealOnChange>
+              <PropRow label="Status">
+                <InlineSelect name="statusId" aria-label="Status" defaultValue={request.statusId} marker={statusFlag}>
                   {options.status.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
                     </option>
                   ))}
-                </select>
+                </InlineSelect>
                 <FieldError name="statusId" />
-              </Prop>
-              <Prop label="Priority">
-                <select name="priorityId" aria-label="Priority" defaultValue={request.priorityId ?? ""} className={inlineSelect}>
+              </PropRow>
+              <PropRow label="Life cycle">{request.template?.lifeCycle?.name ?? "Not assigned"}</PropRow>
+              <PropRow label="Priority">
+                <InlineSelect name="priorityId" aria-label="Priority" defaultValue={request.priorityId ?? ""} marker={request.priority ? square(request.priority.color) : null}>
                   <option value="">— None —</option>
                   {options.priority.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
                     </option>
                   ))}
-                </select>
-              </Prop>
-              <Prop label="Technician">
-                <select name="technicianId" aria-label="Technician" defaultValue={request.technicianId ?? ""} className={inlineSelect}>
+                </InlineSelect>
+              </PropRow>
+              <PropRow label="Technician">
+                <InlineSelect name="technicianId" aria-label="Technician" defaultValue={request.technicianId ?? ""} marker={request.technicianId ? dot(technicianOnline) : null}>
                   <option value="">— Unassigned —</option>
                   {technicians.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
                     </option>
                   ))}
-                </select>
-              </Prop>
-              <Prop label="Group">
-                <select name="groupId" aria-label="Group" defaultValue={request.groupId ?? ""} className={inlineSelect}>
-                  <option value="">— None —</option>
-                  {options.group.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </Prop>
+                </InlineSelect>
+              </PropRow>
+              <PropRow label="Group & Site">
+                <div className="flex flex-wrap items-center">
+                  <InlineSelect name="groupId" aria-label="Group" defaultValue={request.groupId ?? ""}>
+                    <option value="">— None —</option>
+                    {options.group.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </InlineSelect>
+                  {site ? <span className="whitespace-pre"> , {site}</span> : null}
+                </div>
+              </PropRow>
               <FieldError name="resolution" />
-              <AcknowledgeBox show={askAcknowledgement} id="panel-ack" />
+              <div data-reveal>
+                <AcknowledgeBox show={askAcknowledgement} id="panel-ack" />
+              </div>
               {settings.statusChangeReason !== "NONE" ? (
-                <div className="py-2">
-                  <label htmlFor="panel-reason" className="block text-[12px] text-sd-muted">
+                <div data-reveal className="py-2">
+                  <label htmlFor="panel-reason" className="block text-[0.8rem] text-sd-muted">
                     Reason for a status change{settings.statusReasonRequired ? " *" : ""}
                   </label>
-                  <input id="panel-reason" name="reason" maxLength={500} className="mt-1 h-[28px] w-full rounded border border-sd-input px-2 text-[13px]" />
+                  <input id="panel-reason" name="reason" maxLength={500} className="mt-1 h-[1.8667rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8667rem]" />
                   <FieldError name="reason" />
                 </div>
               ) : null}
-            </ActionForm>
-          ) : (
-            <>
-              <Prop label="Status">{request.status.name}</Prop>
-              <Prop label="Priority">{request.priority?.name ?? "—"}</Prop>
-              <Prop label="Technician">{request.technician?.name ?? "Unassigned"}</Prop>
-              <Prop label="Group">{request.group?.name ?? "—"}</Prop>
-            </>
-          )}
-          <Prop label="Site">{request.site?.name ?? "—"}</Prop>
-          <Prop label="Category">{[request.category?.name, request.subCategory?.name, request.item?.name].filter(Boolean).join(" › ") || "—"}</Prop>
-          <Prop label="Template">{request.template?.name ?? "—"}</Prop>
-          <Prop label="Tasks">{summary.tasks}</Prop>
-          <Prop label="Checklists">{summary.checklists}</Prop>
-          <Prop label="Reminders">{summary.reminders}</Prop>
-          <Prop label="Approval status">{request.approvalStatus === "NOT_CONFIGURED" ? "Not configured" : request.approvalStatus.toLowerCase().replace(/^./, (c) => c.toUpperCase())}</Prop>
-          <Prop label="Attachments">{request.attachments.length}</Prop>
-          <Prop label="Due by">
-            {request.resolutionDueAt ? (
-              isOverdueNow(request, now) ? (
-                <span className="text-red-700">Delayed by {delay(request.resolutionDueAt, now)}</span>
+              <span data-reveal className="block py-2">
+                <SubmitButton label="Update" />
+              </span>
+            </RevealOnChange>
+          </ActionForm>
+        ) : (
+          <>
+            <PropRow label="Status">
+              <div className="flex items-center gap-1.5">
+                {statusFlag}
+                {request.status.name}
+              </div>
+            </PropRow>
+            <PropRow label="Life cycle">{request.template?.lifeCycle?.name ?? "Not assigned"}</PropRow>
+            <PropRow label="Priority">
+              {request.priority ? (
+                <div className="flex items-center gap-1.5">
+                  {square(request.priority.color)}
+                  {request.priority.name}
+                </div>
+              ) : null}
+            </PropRow>
+            <PropRow label="Technician">
+              {request.technician ? (
+                <div className="flex items-center gap-1.5">
+                  {dot(technicianOnline)}
+                  {request.technician.name}
+                </div>
               ) : (
-                formatDateTime(request.resolutionDueAt, tz)
-              )
+                "Unassigned"
+              )}
+            </PropRow>
+            <PropRow label="Group & Site">{[request.group?.name, site].filter(Boolean).join(" , ") || null}</PropRow>
+          </>
+        )}
+        <PropRow label="Tasks">
+          <CountBox>{summary.tasks}</CountBox>
+        </PropRow>
+        <PropRow label="Checklists">
+          <CountBox>{summary.checklists}</CountBox>
+        </PropRow>
+        <PropRow label="Reminders">
+          <CountBox>{summary.reminders}</CountBox>
+        </PropRow>
+        <PropRow label="Approval status">
+          <div className="flex items-center gap-1.5">
+            {square(null)}
+            {request.approvalStatus === "NOT_CONFIGURED" ? "Not configured" : request.approvalStatus.toLowerCase().replace(/^./, (c) => c.toUpperCase())}
+          </div>
+        </PropRow>
+        <PropRow label="Attachments">
+          <div className="flex items-center gap-1">
+            <CountBox>{request.attachments.length}</CountBox>
+            <details className="relative">
+              <summary title="Attachments" aria-label="Show attachments" className="inline-flex h-5 cursor-pointer list-none items-center gap-0.5 rounded px-1 text-slate-500 hover:bg-slate-100">
+                <Paperclip className="h-3.5 w-3.5" aria-hidden />
+                <ChevronDown className="h-3 w-3" aria-hidden />
+              </summary>
+              <div className={assocPopover}>
+                {request.attachments.length ? (
+                  <ul className="space-y-1 text-[0.8667rem] font-normal">
+                    {request.attachments.map((a) => (
+                      <li key={a.id}>
+                        <a href={`/attachments/${a.id}`} className="text-indigo-700 hover:underline">
+                          {a.fileName}
+                        </a>{" "}
+                        <span className="text-xs text-slate-400">{formatSize(a.size)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[0.8667rem] font-normal text-sd-muted">No files.</p>
+                )}
+              </div>
+            </details>
+          </div>
+        </PropRow>
+        <PropRow label="Due by">
+          {request.resolutionDueAt ? (
+            isOverdueNow(request, now) ? (
+              <span className="text-red-700">{delay(request.resolutionDueAt, now)}</span>
             ) : (
-              "—"
-            )}
-          </Prop>
-        </div>
-      </Card>
-
-      <Card className="p-4">
-        <h2 className="mb-1 text-sm font-semibold">Service level</h2>
-        <Row label="SLA">{request.sla?.name ?? "None"}</Row>
-        <Row label="Response due">
+              formatDateTime(request.resolutionDueAt, tz)
+            )
+          ) : null}
+        </PropRow>
+        {/* The service level, under the properties as on the reference. */}
+        <PropRow label="SLA">{request.sla?.name ?? "None"}</PropRow>
+        <PropRow label="Response due">
           {request.firstRespondedAt ? (
             <span className="text-green-700">Responded {formatDateTime(request.firstRespondedAt, tz)}</span>
           ) : request.responseDueAt ? (
             <span className={request.isResponseOverdue || request.responseDueAt < now ? "text-red-700" : ""}>{formatDateTime(request.responseDueAt, tz)}</span>
-          ) : (
-            "—"
-          )}
-        </Row>
-        <Row label="Resolution due">
-          {request.resolutionDueAt ? (
-            <span className={isOverdueNow(request, now) ? "font-medium text-red-700" : ""}>{formatDateTime(request.resolutionDueAt, tz)}</span>
-          ) : (
-            "—"
-          )}
-        </Row>
-        {request.slaPausedAt && request.status.statusType !== "COMPLETED" ? <Row label="Paused since">{formatDateTime(request.slaPausedAt, tz)}</Row> : null}
-        {request.resolvedAt ? <Row label="Resolved">{formatDateTime(request.resolvedAt, tz)}</Row> : null}
-        {request.closedAt ? <Row label="Closed">{formatDateTime(request.closedAt, tz)}</Row> : null}
-      </Card>
-
-      <Card className="p-4">
-        <h2 className="mb-1 text-sm font-semibold">Requester</h2>
-        <div className="text-sm">
-          <div className="font-medium">
-            {request.requester.name}
-            {request.requester.isVip ? <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">VIP</span> : null}
-          </div>
-          <a href={`mailto:${request.requester.email}`} className="text-indigo-700 hover:underline">
-            {request.requester.email}
-          </a>
-          {request.requester.phone ? <div>{request.requester.phone}</div> : null}
-          {request.requester.mobile ? <div>{request.requester.mobile}</div> : null}
-          {request.requester.jobTitle ? <div className="text-slate-500">{request.requester.jobTitle}</div> : null}
-          <div className="text-slate-500">{[request.requester.department?.name, request.requester.site?.name].filter(Boolean).join(" · ")}</div>
-          <Link href={`/requests?view=all&q=${encodeURIComponent(request.requester.email)}`} className="mt-1 inline-block text-xs text-indigo-700 hover:underline">
-            Previous requests
-          </Link>
-        </div>
-        <div className="mt-2">
-          <RecordFieldValues module="USER" values={request.requester.customFields} />
-        </div>
-      </Card>
-
-      {request.attachments.length ? (
-        <Card className="p-4">
-          <h2 className="mb-1 text-sm font-semibold">Attachments</h2>
-          <ul className="space-y-1 text-sm">
-            {request.attachments.map((a) => (
-              <li key={a.id}>
-                <a href={`/attachments/${a.id}`} className="text-indigo-700 hover:underline">
-                  {a.fileName}
-                </a>{" "}
-                <span className="text-xs text-slate-400">{formatSize(a.size)}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ) : null}
-
-      <Card className="p-4">
-        <h2 className="mb-1 text-[15px] font-semibold text-sd-title">Associations</h2>
-        <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Linked requests</h3>
-        {links.length === 0 ? <p className="text-sm text-slate-500">None.</p> : null}
-        <ul className="space-y-1 text-sm">
-          {links.map((l) => (
-            <li key={l.id} className="flex items-start justify-between gap-2">
-              <span>
-                <Link href={`/requests/${l.number}`} className="text-indigo-700 hover:underline">
-                  {formatRef(l, settings)}
-                </Link>{" "}
-                {l.subject} <span className="text-xs text-slate-400">({l.status.name})</span>
-              </span>
-              {canEdit ? <ConfirmButton action={unlink.bind(null, request.id, l.id)} label="✕" variant="ghost" /> : null}
-            </li>
-          ))}
-        </ul>
-        {canEdit ? (
-          <>
-            <ActionForm action={link.bind(null, request.id)} submitLabel="Link" className="mt-3 space-y-2">
-              <Field label="Request number" name="number">
-                <Input name="number" placeholder="e.g. 42" />
-                <FieldError name="number" />
-              </Field>
-            </ActionForm>
-            <details className="mt-3 text-sm">
-              <summary className="cursor-pointer text-slate-600">Merge other requests into this one</summary>
-              <ActionForm action={mergeInto.bind(null, request.id)} submitLabel="Merge" className="mt-2 space-y-2">
-                <Field label="Numbers (comma separated)" name="numbers" hint="They are closed and point to this request.">
-                  <Input name="numbers" />
-                  <FieldError name="numbers" />
-                </Field>
-              </ActionForm>
-            </details>
-          </>
-        ) : null}
-
-        {associations.releases ? (
-          <>
-            <h3 className="mt-4 mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Releases</h3>
-            {associations.releases.length === 0 ? <p className="text-sm text-slate-500">None.</p> : null}
-            <ul className="space-y-1 text-sm" aria-label="Associated releases">
-              {associations.releases.map((l) => (
-                <li key={l.releaseId} className="flex items-start justify-between gap-2">
-                  <span>
-                    <Link href={`/releases/${l.release.number}`} className="text-indigo-700 hover:underline">
-                      {prefixes.release}
-                      {l.release.number}
-                    </Link>{" "}
-                    {l.release.title} <span className="text-xs text-slate-400">({l.release.status.name})</span>
-                  </span>
-                  {canEdit ? <ConfirmButton action={unlinkReleaseAction.bind(null, request.id, l.releaseId)} label="✕" variant="ghost" ariaLabel={`Unlink release ${prefixes.release}${l.release.number}`} /> : null}
-                </li>
-              ))}
-            </ul>
-            {canEdit ? (
-              <ActionForm action={linkReleaseAction.bind(null, request.id)} submitLabel="Add release" className="mt-2 space-y-2">
-                <Field label="Release number" name="release" id="assoc-release">
-                  <Input id="assoc-release" name="release" placeholder={`e.g. ${prefixes.release}4`} />
-                  <FieldError name="release" />
-                </Field>
-              </ActionForm>
-            ) : null}
-
-          </>
-        ) : null}
-        {associations.contracts ? (
-          <>
-            <h3 className="mt-4 mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Contracts invoked</h3>
-            {associations.contracts.length === 0 ? <p className="text-sm text-slate-500">None.</p> : null}
-            <ul className="space-y-1 text-sm" aria-label="Contracts invoked">
-              {associations.contracts.map((l) => (
-                <li key={l.contractId} className="flex items-start justify-between gap-2">
-                  <span>
-                    <Link href={`/contracts/${l.contractId}`} className="text-indigo-700 hover:underline">
-                      {prefixes.contract}
-                      {l.contract.number}
-                    </Link>{" "}
-                    {l.contract.name}{" "}
-                    <span className="text-xs text-slate-400">({l.contract.endDate ? `ends ${formatDateTime(l.contract.endDate, tz).split(",")[0]}` : "no end date"})</span>
-                  </span>
-                  {canEdit ? <ConfirmButton action={unlinkContractAction.bind(null, request.id, l.contractId)} label="✕" variant="ghost" ariaLabel={`Unlink contract ${prefixes.contract}${l.contract.number}`} /> : null}
-                </li>
-              ))}
-            </ul>
-            {canEdit ? (
-              <ActionForm action={linkContractAction.bind(null, request.id)} submitLabel="Add contract" className="mt-2 space-y-2">
-                <Field label="Contract number" name="contract" id="assoc-contract">
-                  <Input id="assoc-contract" name="contract" placeholder={`e.g. ${prefixes.contract}3`} />
-                  <FieldError name="contract" />
-                </Field>
-              </ActionForm>
-            ) : null}
-          </>
-        ) : null}
-      </Card>
+          ) : null}
+        </PropRow>
+        <PropRow label="Resolution due">
+          {request.resolutionDueAt ? <span className={isOverdueNow(request, now) ? "text-red-700" : ""}>{formatDateTime(request.resolutionDueAt, tz)}</span> : null}
+        </PropRow>
+        {request.slaPausedAt && request.status.statusType !== "COMPLETED" ? <PropRow label="Paused since">{formatDateTime(request.slaPausedAt, tz)}</PropRow> : null}
+        {request.resolvedAt ? <PropRow label="Resolved">{formatDateTime(request.resolvedAt, tz)}</PropRow> : null}
+        {request.closedAt ? <PropRow label="Closed">{formatDateTime(request.closedAt, tz)}</PropRow> : null}
+      </PropertiesPanel>
 
       <Card className="p-4">
         <h2 className="mb-1 text-sm font-semibold">Previous requests from {request.requester.name}</h2>
@@ -343,6 +400,6 @@ export function SidePanel({
           ))}
         </ul>
       </Card>
-    </aside>
+    </>
   );
 }

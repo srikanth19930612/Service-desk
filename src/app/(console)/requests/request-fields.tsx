@@ -10,6 +10,9 @@ import type { RequestOptions } from "@/lib/requests/options";
 
 type Values = Record<string, string | string[] | null | undefined>;
 
+/** Two columns of fields side by side on wide screens; each column stacks its own fields. */
+const columns = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
+
 /**
  * Request form fields with cascading category / sub category / item and group / technician.
  * Fields a template hides are still rendered (hidden) with their default value, so form rules
@@ -21,12 +24,15 @@ export function RequestFields({
   config,
   requester,
   showAttachments,
+  assets,
 }: {
   options: RequestOptions;
   values: Values;
   config: FieldConfig;
   requester: { id: string; name: string; email: string } | null;
   showAttachments: boolean;
+  /** Assets to link to a new request (the new form only; a request's assets are linked on its page). */
+  assets?: { value: string; label: string }[];
 }) {
   const v = (k: string) => (typeof values[k] === "string" ? (values[k] as string) : "");
   const [categoryId, setCategoryId] = useState(v("categoryId"));
@@ -63,7 +69,7 @@ export function RequestFields({
     wrap(
       key,
       <Field label={label(key, text)} name={key}>
-        <Select key={resetKey} name={key} options={opts} placeholder="— Select —" defaultValue={v(key)} {...extra} />
+        <Select key={resetKey} name={key} options={opts} placeholder={`— Select ${text} —`} defaultValue={v(key)} {...extra} />
         <FieldError name={key} />
       </Field>,
     );
@@ -71,18 +77,17 @@ export function RequestFields({
   const emails = Array.isArray(values.emailsToNotify) ? values.emailsToNotify.join(", ") : v("emailsToNotify");
 
   return (
-    <div className="space-y-6">
-      {/* Laid out as the reference's form: two columns of fields under section headings. */}
-      <section>
-        <h2 className="mb-3 border-b border-sd-border pb-1 text-[13px] font-semibold text-sd-title">Request details</h2>
-        <div className="grid gap-x-8 gap-y-3 lg:grid-cols-2">
+    <div className="space-y-4">
+      {/* Laid out as the reference's form: blocks of two columns, each column a stack of fields. */}
+      <div className={columns}>
+        <div className="space-y-3">
           {select("requestTypeId", "Request type", options.requestType)}
           {select("statusId", "Status", options.status)}
           {select("modeId", "Mode", options.mode)}
           {select("levelId", "Level", options.level)}
+        </div>
+        <div className="space-y-3">
           {select("impactId", "Impact", options.impact)}
-          {select("urgencyId", "Urgency", options.urgency)}
-          {select("priorityId", "Priority", options.priority)}
           {wrap(
             "impactDetails",
             <Field label={label("impactDetails", "Impact details")} name="impactDetails">
@@ -90,53 +95,85 @@ export function RequestFields({
               <FieldError name="impactDetails" />
             </Field>,
           )}
+          {select("urgencyId", "Urgency", options.urgency)}
+          {select("priorityId", "Priority", options.priority)}
         </div>
-      </section>
+      </div>
 
-      <section>
-        <h2 className="mb-3 border-b border-sd-border pb-1 text-[13px] font-semibold text-sd-title">Requester details</h2>
-        <div className="grid gap-x-8 gap-y-3 lg:grid-cols-2">
-          <div className="field">
-            <span className="field-label block text-[13px] font-medium text-sd-muted">Requester *</span>
-            <div className="field-control min-w-0">
-              <UserPicker name="requesterId" initial={requester} label="Requester" />
-              <FieldError name="requesterId" />
+      <section className="border-t border-sd-border pt-4">
+        <h2 className="mb-3 text-[0.9333rem] font-medium text-sd-title">Requester details</h2>
+        <div className={columns}>
+          <div className="space-y-3">
+            <div className="field">
+              <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Requester *</span>
+              <div className="field-control min-w-0">
+                <UserPicker name="requesterId" initial={requester} label="Requester" />
+                <FieldError name="requesterId" />
+              </div>
             </div>
+            {wrap(
+              "emailsToNotify",
+              <Field label={label("emailsToNotify", "Emails to notify")} name="emailsToNotify" hint="Copied on replies. Separate addresses with commas.">
+                <Input name="emailsToNotify" defaultValue={emails} />
+                <FieldError name="emailsToNotify" />
+              </Field>,
+            )}
           </div>
-          {select("siteId", "Site", options.site)}
-          {select("groupId", "Group", options.group, {
-            value: groupId,
-            defaultValue: undefined,
-            onChange: (e) => setGroupId(e.target.value),
-          })}
-          {select("technicianId", "Technician", technicians, undefined, groupId)}
-          {select("categoryId", "Category", options.category, {
-            value: categoryId,
-            defaultValue: undefined,
-            onChange: (e) => {
-              setCategoryId(e.target.value);
-              setSubCategoryId("");
-            },
-          })}
-          {select("subCategoryId", "Sub category", subs, {
-            value: subCategoryId,
-            defaultValue: undefined,
-            onChange: (e) => setSubCategoryId(e.target.value),
-            disabled: !categoryId,
-          })}
-          {select("itemId", "Item", items, { disabled: !subCategoryId }, subCategoryId)}
-          {wrap(
-            "emailsToNotify",
-            <Field label={label("emailsToNotify", "Emails to notify")} name="emailsToNotify" hint="Copied on replies. Separate addresses with commas.">
-              <Input name="emailsToNotify" defaultValue={emails} />
-              <FieldError name="emailsToNotify" />
-            </Field>,
-          )}
+          <div className="space-y-3">
+            {assets ? (
+              <Field label="Assets" name="assetIds" hint="Hold Ctrl (Cmd on a Mac) to pick several.">
+                <select
+                  id="assetIds"
+                  name="assetIds"
+                  multiple
+                  size={Math.min(4, Math.max(3, assets.length))}
+                  className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
+                >
+                  {assets.map((a) => (
+                    <option key={a.value} value={a.value}>
+                      {a.label}
+                    </option>
+                  ))}
+                </select>
+                <FieldError name="assetIds" />
+              </Field>
+            ) : null}
+          </div>
         </div>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="border-b border-sd-border pb-1 text-[13px] font-semibold text-sd-title">Subject and description</h2>
+      <div className="border-t border-sd-border pt-4">
+        <div className={columns}>
+          <div className="space-y-3">
+            {select("siteId", "Site", options.site)}
+            {select("groupId", "Group", options.group, {
+              value: groupId,
+              defaultValue: undefined,
+              onChange: (e) => setGroupId(e.target.value),
+            })}
+            {select("technicianId", "Technician", technicians, undefined, groupId)}
+          </div>
+          <div className="space-y-3">
+            {select("categoryId", "Category", options.category, {
+              value: categoryId,
+              defaultValue: undefined,
+              onChange: (e) => {
+                setCategoryId(e.target.value);
+                setSubCategoryId("");
+              },
+            })}
+            {select("subCategoryId", "Sub category", subs, {
+              value: subCategoryId,
+              defaultValue: undefined,
+              onChange: (e) => setSubCategoryId(e.target.value),
+              disabled: !categoryId,
+            })}
+            {select("itemId", "Item", items, { disabled: !subCategoryId }, subCategoryId)}
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-3">
         <Field label="Subject *" name="subject">
           <Input name="subject" defaultValue={v("subject")} maxLength={250} required />
           <FieldError name="subject" />
@@ -154,7 +191,7 @@ export function RequestFields({
             <FieldError name="files" />
           </Field>
         ) : null}
-      </section>
+      </div>
     </div>
   );
 }

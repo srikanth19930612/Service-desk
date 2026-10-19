@@ -2,7 +2,6 @@ import { notFound, redirect } from "next/navigation";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { saveLicenseAction } from "../../../actions";
@@ -26,11 +25,7 @@ export default async function EditLicensePage({ params }: PageProps<"/assets/sof
   return (
     <FormScreen
       title={`Edit ${license.name}`}
-      right={
-        <ButtonLink href={back} variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back={back}
     >
       <LicenseForm
         action={saveLicenseAction.bind(null, id)}

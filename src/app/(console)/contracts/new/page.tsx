@@ -2,8 +2,6 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { redirect } from "next/navigation";
 import { FormScreen } from "@/components/screens";
-import { StartFromTemplate } from "@/components/start-from-template";
-import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { contractFormValues } from "@/lib/operations-templates";
@@ -26,13 +24,14 @@ export default async function NewContractPage({ searchParams }: PageProps<"/cont
   return (
     <FormScreen
       title="New contract"
-      right={
-        <ButtonLink href="/contracts" variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back="/contracts"
+      template={{
+        options: templates.map((t) => ({ id: t.id, name: t.name })),
+        current: template?.id,
+        noneLabel: "— No template —",
+        hint: template ? [template.description, template.durationMonths ? `Starts today and runs ${template.durationMonths} month(s); change the dates as needed.` : null].filter(Boolean).join(" ") || undefined : undefined,
+      }}
     >
-      <StartFromTemplate templates={templates} current={template} note={template?.durationMonths ? `Starts today and runs ${template.durationMonths} month(s); change the dates as needed.` : undefined} className="mb-5 max-w-3xl p-4" />
       <ContractForm
         parents={(await db.contract.findMany({ where: { isDeleted: false }, orderBy: { name: "asc" }, select: { id: true, name: true } })).filter((x) => x.id !== null).map((x) => ({ value: x.id, label: x.name }))}
         sites={(await db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name }))}

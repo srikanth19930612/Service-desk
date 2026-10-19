@@ -19,7 +19,8 @@ test("a purchase order with tax and shipping is invoiced and part paid", async (
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E Docking stations" })).toBeVisible();
   // 4 x 100 x 1.10 = 440, + 20 shipping
-  await expect(page.getByText(/total ₹460\.00/)).toBeVisible();
+  // The order total is the Total cost row under Properties.
+  await expect(page.getByText("₹460.00", { exact: true })).toBeVisible();
   const url = page.url();
   await page.getByRole("button", { name: "Send for approval" }).click();
   await expect(page.getByText("You cannot approve your own order.")).toBeVisible();

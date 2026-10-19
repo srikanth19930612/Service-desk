@@ -1,9 +1,12 @@
-// Admin navigation. `module` is the permission required to see the section.
-export const ADMIN_SECTIONS: {
-  title: string;
-  module: string;
-  links: { href: string; label: string }[];
-}[] = [
+// Admin navigation. `module` is the permission required to see the section. Plain data and
+// pure helpers: the Setup layout, the Setup home and the Setup bar all read it.
+
+/** A Setup page; `short` is its name where space is tight (the tree, the tabs, the breadcrumb). */
+export type SetupLink = { href: string; label: string; short?: string };
+/** A group of Setup pages as the pages show it (without the permission). */
+export type SetupGroup = { title: string; links: SetupLink[] };
+
+export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
   {
     title: "Organization",
     module: "admin.organization",
@@ -34,7 +37,7 @@ export const ADMIN_SECTIONS: {
     links: [
       { href: "/admin/categories", label: "Categories" },
       { href: "/admin/lookups/statuses", label: "Statuses" },
-      { href: "/admin/life-cycles", label: "Life cycles (requests, problems, assets)" },
+      { href: "/admin/life-cycles", label: "Life cycles (requests, problems, assets)", short: "Life cycles" },
       { href: "/admin/lookups/priorities", label: "Priorities" },
       { href: "/admin/priority-matrix", label: "Priority matrix" },
       { href: "/admin/lookups/impacts", label: "Impact" },
@@ -46,7 +49,11 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/lookups/task-types", label: "Task types" },
       { href: "/admin/lookups/worklog-types", label: "Worklog types" },
       { href: "/admin/custom-fields", label: "Additional request fields" },
-      { href: "/admin/record-fields", label: "Additional fields on other records (problems, changes, releases, assets, CIs, projects, contracts, orders, solutions, tasks, licences)" },
+      {
+        href: "/admin/record-fields",
+        label: "Additional fields on other records (problems, changes, releases, assets, CIs, projects, contracts, orders, solutions, tasks, licences)",
+        short: "Other record fields",
+      },
       { href: "/admin/request-settings", label: "Request settings" },
     ],
   },
@@ -92,9 +99,9 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/lookups/gl-codes", label: "GL codes" },
       { href: "/admin/lookups/service-types", label: "Service types" },
       { href: "/admin/lookups/services", label: "Services" },
-      { href: "/admin/operations-settings", label: "Contract, purchase and project settings" },
+      { href: "/admin/operations-settings", label: "Contract, purchase and project settings", short: "Purchase & project settings" },
       { href: "/admin/lookups/project-types", label: "Project types" },
-      { href: "/admin/operations-templates", label: "Project, purchase order and contract templates" },
+      { href: "/admin/operations-templates", label: "Project, purchase order and contract templates", short: "Operations templates" },
       { href: "/admin/purchase-approvals", label: "Purchase approval levels" },
     ],
   },
@@ -151,3 +158,33 @@ export const ADMIN_SECTIONS: {
     ],
   },
 ];
+
+/** The groups whose title or pages match the search, each keeping only the matching pages. */
+export function searchSetup(groups: SetupGroup[], query: string): SetupGroup[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return groups;
+  return groups
+    .map((g) => ({ ...g, links: g.links.filter((l) => l.label.toLowerCase().includes(needle) || g.title.toLowerCase().includes(needle)) }))
+    .filter((g) => g.links.length);
+}
+
+/**
+ * The Setup page a path belongs to: the link whose path is the longest match (so a list's
+ * new and edit pages count as the list). Technicians and requesters share /admin/users and
+ * differ by ?type=, Technicians when it is missing.
+ */
+export function currentSetupLink(groups: SetupGroup[], pathname: string, type: string | null): { group: SetupGroup; link: SetupLink } | null {
+  let best: { group: SetupGroup; link: SetupLink; length: number } | null = null;
+  for (const group of groups) {
+    for (const link of group.links) {
+      const [path, query] = link.href.split("?");
+      if (pathname !== path && !pathname.startsWith(`${path}/`)) continue;
+      if (query) {
+        const wanted = new URLSearchParams(query).get("type");
+        if (wanted && wanted !== (type || "TECHNICIAN")) continue;
+      }
+      if (!best || path.length > best.length) best = { group, link, length: path.length };
+    }
+  }
+  return best ? { group: best.group, link: best.link } : null;
+}

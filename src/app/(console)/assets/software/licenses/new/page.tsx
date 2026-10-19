@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { saveLicenseAction } from "../../actions";
@@ -20,11 +19,7 @@ export default async function NewLicensePage() {
   return (
     <FormScreen
       title="New licence"
-      right={
-        <ButtonLink href="/assets/software" variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back="/assets/software"
     >
       <LicenseForm
         action={saveLicenseAction.bind(null, null)}

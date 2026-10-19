@@ -2,9 +2,10 @@
 
 import { Database, FileText, Globe, LayoutDashboard, Monitor, Repeat, Search, SlidersHorizontal, Ticket, Users, type LucideProps } from "lucide-react";
 import Link from "next/link";
-import { useState, type ComponentType } from "react";
+import { Fragment, useState, type ComponentType, type ReactNode } from "react";
+import { searchSetup, type SetupGroup } from "./nav";
 
-export type AdminGroup = { title: string; links: { href: string; label: string }[] };
+export type AdminGroup = SetupGroup;
 
 const ICONS: Record<string, ComponentType<LucideProps>> = {
   Organization: Globe,
@@ -18,48 +19,53 @@ const ICONS: Record<string, ComponentType<LucideProps>> = {
   Data: Database,
 };
 
-/** The Setup home: a search box and every settings page grouped, as the reference lays it out. */
-export function AdminHome({ groups }: { groups: AdminGroup[] }) {
+/** A heading id from a group title: "Users & permissions" -> "setup-users-permissions" (no spaces, so aria-labelledby resolves). */
+const headingId = (title: string) => `setup-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`;
+
+/**
+ * The Setup home, as the reference lays it out: a search line in the middle and every
+ * settings page grouped under a line icon, the pages run together with "|" between them.
+ */
+export function AdminHome({ groups, action }: { groups: AdminGroup[]; action?: ReactNode }) {
   const [q, setQ] = useState("");
-  const needle = q.trim().toLowerCase();
-  const shown = needle
-    ? groups.map((g) => ({ ...g, links: g.links.filter((l) => l.label.toLowerCase().includes(needle) || g.title.toLowerCase().includes(needle)) })).filter((g) => g.links.length)
-    : groups;
+  const shown = searchSetup(groups, q);
   return (
     <div>
-      <div className="relative mb-6 max-w-md">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search in Setup"
-          aria-label="Search in Setup"
-          className="h-9 w-full rounded border border-sd-input bg-white pl-9 pr-3 text-[13px] focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
-        />
+      <div className="mb-8 grid items-center gap-3 md:grid-cols-[1fr_minmax(0,28rem)_1fr]">
+        <div className="relative md:col-start-2">
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search in Setup"
+            aria-label="Search in Setup"
+            className="h-9 w-full border-0 border-b border-sd-input bg-transparent pl-1 pr-8 text-[0.8667rem] text-sd-text placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+          />
+          <Search className="pointer-events-none absolute right-1 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden />
+        </div>
+        {action ? <div className="flex justify-end">{action}</div> : null}
       </div>
-      {shown.length === 0 ? <p className="text-[13px] text-sd-muted">Nothing in Setup matches &ldquo;{q}&rdquo;.</p> : null}
-      <div className="grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {shown.length === 0 ? <p className="text-center text-[0.8667rem] text-sd-muted">Nothing in Setup matches &ldquo;{q}&rdquo;.</p> : null}
+      <div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {shown.map((g) => {
           const Icon = ICONS[g.title] ?? SlidersHorizontal;
           return (
-            <section key={g.title} aria-labelledby={`setup-${g.title}`} className="min-w-0 break-words">
-              <div className="mb-2 flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-                  <Icon className="h-5 w-5" strokeWidth={1.75} aria-hidden />
-                </span>
-                <h2 id={`setup-${g.title}`} className="text-[14px] font-semibold text-sd-title">
-                  {g.title}
-                </h2>
-              </div>
-              <p className="text-[13px] leading-6 text-slate-700">
+            <section key={g.title} aria-labelledby={headingId(g.title)} className="min-w-0">
+              <Icon className="mb-2 h-10 w-10 text-indigo-600" strokeWidth={1.25} aria-hidden />
+              <h2 id={headingId(g.title)} className="mb-1.5 text-[1rem] font-normal text-indigo-600">
+                {g.title}
+              </h2>
+              <p className="text-[0.8667rem] leading-6 text-sd-text">
                 {g.links.map((l, i) => (
-                  <span key={l.href}>
-                    {i ? <span className="mx-1.5 text-slate-300">|</span> : null}
-                    <Link href={l.href} className="hover:text-indigo-700 hover:underline">
-                      {l.label}
-                    </Link>
-                  </span>
+                  <Fragment key={l.href}>
+                    {/* A page name and its "|" never break across lines; the line breaks after the "|", as in the reference. */}
+                    <span className="whitespace-nowrap">
+                      <Link href={l.href} title={l.short ? l.label : undefined} className="hover:text-indigo-700 hover:underline">
+                        {l.short ?? l.label}
+                      </Link>
+                      {i < g.links.length - 1 ? <span className="text-slate-300" aria-hidden> |</span> : null}
+                    </span>{" "}
+                  </Fragment>
                 ))}
               </p>
             </section>

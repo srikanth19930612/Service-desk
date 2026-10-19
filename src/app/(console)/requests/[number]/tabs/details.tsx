@@ -1,24 +1,26 @@
+import { Shield } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { CustomFieldValues } from "@/components/custom-field-inputs";
-import { AnswerList } from "@/components/question-fields";
+import { DetailRow, DetailSection } from "@/components/screens";
 import { TemplatePicker } from "@/components/template-picker";
 import { Card, Field, Select, Textarea } from "@/components/ui";
 import type { RequestOptions } from "@/lib/requests/options";
-import { parseValues } from "@/lib/requests/custom-fields";
+import { formatCustomValue, parseValues } from "@/lib/requests/custom-fields";
 import type { FilledTemplate } from "@/lib/requests/response-templates";
 import { db } from "@/lib/db";
+import { recordFieldDefs } from "@/lib/record-fields";
 import { searchSolutions, solutionRef, type SolutionViewer } from "@/lib/solutions/service";
 import { applySolution, resolveRequest } from "../actions";
 import type { RequestDetail } from "../detail-data";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
 import { getSetting } from "@/lib/settings";
 
-function Item({ label, value }: { label: string; value: React.ReactNode }) {
+/** A row that takes both columns of a DetailSection (long text). */
+function WideRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div>
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="text-sm">{value || <span className="text-slate-400">—</span>}</dd>
+    <div className="sm:col-span-2">
+      <DetailRow label={label}>{children}</DetailRow>
     </div>
   );
 }
@@ -45,59 +47,104 @@ export async function DetailsTab({
 }) {
   const completed = request.status.statusType === "COMPLETED";
   const askAcknowledgement = (await getSetting("closureRules")).request.confirmAcknowledgement;
-  const [found, linked, customDefs] = await Promise.all([
+  const [found, linked, customDefs, userDefs] = await Promise.all([
     solutionQuery ? searchSolutions({ q: solutionQuery, status: "APPROVED", limit: 5, viewer: solutionViewer }) : null,
     db.requestSolution.findMany({
       where: { requestId: request.id },
       include: { solution: { select: { number: true, title: true } } },
     }),
     db.customField.findMany({ orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
+    recordFieldDefs("USER"),
   ]);
+  const requester = request.requester;
+  // The requester's own additional fields (Setup > additional fields for users), when set.
+  const userValues = parseValues(requester.customFields);
+  const userFields = userDefs.map((d) => ({ d, text: formatCustomValue(d, userValues[d.key]) })).filter((x) => x.text);
+  const values = parseValues(request.customFields);
+  const customFields = customDefs.map((d) => ({ d, text: formatCustomValue(d, values[d.key]) })).filter((x) => x.text);
+  const answers = Array.isArray(request.answers) ? (request.answers as { id: string; label: string; value: string }[]) : [];
+
   return (
     <div className="space-y-6">
-      <Card className="p-4">
-        <dl className="grid gap-4 sm:grid-cols-3">
-          <Item label="Request type" value={request.requestType?.name} />
-          <Item label="Template" value={request.template?.name} />
-          <Item label="Mode" value={request.mode?.name} />
-          <Item label="Level" value={request.level?.name} />
-          <Item label="Impact" value={request.impact?.name} />
-          <Item label="Urgency" value={request.urgency?.name} />
-          <Item label="Category" value={request.category?.name} />
-          <Item label="Sub category" value={request.subCategory?.name} />
-          <Item label="Item" value={request.item?.name} />
-          <Item label="Site" value={request.site?.name} />
-          <Item label="Department" value={request.department?.name} />
-          <Item label="Group" value={request.group?.name} />
-          <Item label="Emails to notify" value={request.emailsToNotify.join(", ")} />
-          <Item label="Closure code" value={request.closureCode?.name} />
-          <Item label="Approval" value={request.approvalStatus.replace("_", " ").toLowerCase()} />
-        </dl>
-        {request.impactDetails ? (
-          <div className="mt-4">
-            <Item label="Impact details" value={<span className="whitespace-pre-wrap">{request.impactDetails}</span>} />
+      <div className="space-y-4">
+        <DetailSection title="Requester">
+          <DetailRow label="Name">
+            <span className="inline-flex items-center gap-1.5">
+              {requester.name}
+              {requester.isVip ? (
+                <span className="inline-flex items-center gap-1 text-[0.8rem] font-medium text-sd-text">
+                  <Shield className="h-3.5 w-3.5 fill-violet-600 text-violet-600" aria-hidden />
+                  VIP
+                </span>
+              ) : null}
+            </span>
+          </DetailRow>
+          <DetailRow label="Email">
+            <a href={`mailto:${requester.email}`} className="text-indigo-700 hover:underline">
+              {requester.email}
+            </a>
+          </DetailRow>
+          <DetailRow label="Phone">{[requester.phone, requester.mobile].filter(Boolean).join(", ") || null}</DetailRow>
+          <DetailRow label="Job title">{requester.jobTitle}</DetailRow>
+          <DetailRow label="Department / site">{[requester.department?.name, requester.site?.name].filter(Boolean).join(" / ") || null}</DetailRow>
+          {userFields.map(({ d, text }) => (
+            <DetailRow key={d.key} label={d.label}>
+              <span className="whitespace-pre-wrap">{text}</span>
+            </DetailRow>
+          ))}
+          <div className="sm:col-span-2">
+            <Link href={`/requests?view=all&q=${encodeURIComponent(requester.email)}`} className="text-[0.8667rem] text-indigo-700 hover:underline">
+              Previous requests
+            </Link>
           </div>
-        ) : null}
-        {request.closureComments ? (
-          <div className="mt-4">
-            <Item label="Closure comments" value={<span className="whitespace-pre-wrap">{request.closureComments}</span>} />
-          </div>
-        ) : null}
-      </Card>
+        </DetailSection>
 
-      {Object.keys(parseValues(request.customFields)).length ? (
-        <Card className="p-4">
-          <h2 className="mb-3 font-semibold">Additional fields</h2>
-          <CustomFieldValues defs={customDefs} values={parseValues(request.customFields)} />
-        </Card>
-      ) : null}
+        <DetailSection title="Details">
+          <DetailRow label="Request type">{request.requestType?.name}</DetailRow>
+          <DetailRow label="Template">{request.template?.name}</DetailRow>
+          <DetailRow label="Category">{[request.category?.name, request.subCategory?.name, request.item?.name].filter(Boolean).join(" › ") || null}</DetailRow>
+          <DetailRow label="Mode">{request.mode?.name}</DetailRow>
+          <DetailRow label="Level">{request.level?.name}</DetailRow>
+          <DetailRow label="Impact">{request.impact?.name}</DetailRow>
+          <DetailRow label="Urgency">{request.urgency?.name}</DetailRow>
+          <DetailRow label="Site">{request.site?.name}</DetailRow>
+          <DetailRow label="Department">{request.department?.name}</DetailRow>
+          <DetailRow label="Group">{request.group?.name}</DetailRow>
+          <DetailRow label="Emails to notify">{request.emailsToNotify.join(", ") || null}</DetailRow>
+          <DetailRow label="Closure code">{request.closureCode?.name}</DetailRow>
+          <DetailRow label="Approval">{request.approvalStatus.replace("_", " ").toLowerCase()}</DetailRow>
+          {request.impactDetails ? (
+            <WideRow label="Impact details">
+              <span className="whitespace-pre-wrap">{request.impactDetails}</span>
+            </WideRow>
+          ) : null}
+          {request.closureComments ? (
+            <WideRow label="Closure comments">
+              <span className="whitespace-pre-wrap">{request.closureComments}</span>
+            </WideRow>
+          ) : null}
+        </DetailSection>
 
-      {Array.isArray(request.answers) && request.answers.length ? (
-        <Card className="p-4">
-          <h2 className="mb-3 font-semibold">Requester answers</h2>
-          <AnswerList answers={request.answers} />
-        </Card>
-      ) : null}
+        {customFields.length ? (
+          <DetailSection title="Additional fields">
+            {customFields.map(({ d, text }) => (
+              <DetailRow key={d.key} label={d.label}>
+                <span className="whitespace-pre-wrap">{text}</span>
+              </DetailRow>
+            ))}
+          </DetailSection>
+        ) : null}
+
+        {answers.length ? (
+          <DetailSection title="Requester answers">
+            {answers.map((a) => (
+              <DetailRow key={a.id} label={a.label}>
+                <span className="whitespace-pre-wrap">{a.value}</span>
+              </DetailRow>
+            ))}
+          </DetailSection>
+        ) : null}
+      </div>
 
       <Card className="p-4">
         <h2 className="mb-3 font-semibold">Resolution</h2>

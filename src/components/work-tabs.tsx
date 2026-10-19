@@ -196,7 +196,7 @@ export async function TasksTab({
               <Textarea name="description" id={`${idp}description`} rows={2} />
             </Field>
             <details className="sm:col-span-2">
-              <summary className="cursor-pointer text-[13px] font-medium text-indigo-700">More details (priority, type, group, schedule, effort, cost)</summary>
+              <summary className="cursor-pointer text-[0.8667rem] font-medium text-indigo-700">More details (priority, type, group, schedule, effort, cost)</summary>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <TaskFieldInputs idPrefix={idp} priorities={priorities} taskTypes={taskTypes} groups={groups} />
               </div>

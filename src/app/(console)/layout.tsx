@@ -1,9 +1,11 @@
 import { Users } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { AnnouncementBanner } from "@/components/announcement-banner";
 import { AppRail } from "@/components/app-rail";
-import { HeaderTools, NotificationBell } from "@/components/header-tools";
+import { HeaderTools, NotificationBell, SetupGear } from "@/components/header-tools";
+import { MenuCloser } from "@/components/menu-closer";
 import { RecentMenu } from "@/components/recent-menu";
 import { UserMenu } from "@/components/user-menu";
 import { can, requireUser } from "@/lib/auth/session";
@@ -38,7 +40,7 @@ export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="min-h-screen">
-      <AppRail main={tabs.main.map((t) => ({ href: t.href, label: t.label }))} more={tabs.more.map((t) => ({ href: t.href, label: t.label }))} isAdmin={isAdmin} />
+      <AppRail main={tabs.main.map((t) => ({ href: t.href, label: t.label }))} more={tabs.more.map((t) => ({ href: t.href, label: t.label }))} />
       <div className="flex min-h-screen flex-col pt-14 md:pl-[72px] md:pt-0">
         <header className="sticky top-14 z-30 flex h-12 items-center gap-2 border-b border-sd-border bg-white px-3 md:top-0 md:px-4">
           <Link href="/" className="mr-2 truncate text-base font-medium text-sd-title">
@@ -49,20 +51,25 @@ export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
             <RecentMenu items={recent} />
             <Link
               href="/team"
-              className="flex h-8 items-center gap-1 rounded px-1.5 text-[13px] text-slate-600 hover:bg-slate-100"
+              className="flex h-8 items-center gap-1 rounded px-1.5 text-[0.8667rem] text-slate-600 hover:bg-slate-100"
               aria-label={`Team, ${online} technician${online === 1 ? "" : "s"} online`}
             >
-              <Users className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden />
+              <Users className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.75} aria-hidden />
               <span className="inline-block h-2 w-2 rounded-full bg-sd-ok" aria-hidden />
               {online}
             </Link>
             <NotificationBell href="/notifications" unread={unread} />
+            {isAdmin ? <SetupGear /> : null}
             <UserMenu name={user.name} email={user.email} />
           </div>
         </header>
         <AnnouncementBanner audience="console" />
         <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
       </div>
+      {/* Closes the <details data-menu> drop-downs on a choice, Escape, a click outside or a navigation. */}
+      <Suspense fallback={null}>
+        <MenuCloser />
+      </Suspense>
     </div>
   );
 }

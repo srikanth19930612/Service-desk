@@ -3,6 +3,7 @@
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
+import type { Prisma } from "@/generated/prisma/client";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { changeWhereFor, oneChangeWhere } from "@/lib/changes/scope";
@@ -228,6 +229,84 @@ export async function restoreChangeAction(id: string): Promise<FormState> {
   await restoreChange(id, actorOf(user));
   revalidatePath("/changes");
   redirect(`/changes/${c.number}`);
+}
+
+/** The Assign popover of the change page: the change owner and the group. */
+export async function assignChangeAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  // The same rule as the edit form: changing who works on a change needs the assign permission.
+  if (!can(user, "changes", "assign")) return { error: "You cannot change who works on this change." };
+  try {
+    await updateChange(id, readPatch(formData, ["ownerId", "groupId"]), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Assigned." };
+}
+
+const BULK_LIMIT = 100;
+
+/** "" leaves a field as it is, "none" clears it, anything else is the new value. */
+function bulkValue(formData: FormData, key: string): string | null | undefined {
+  const v = String(formData.get(key) ?? "");
+  return v === "" ? undefined : v === "none" ? null : v;
+}
+
+/**
+ * The list toolbar's actions on the ticked changes (op: trash, restore, pickup or assign). Each
+ * change is checked the way its own page's action checks it; changes that fail are skipped.
+ */
+export async function bulkChangeAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const ids = [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
+  if (!ids.length) return { error: "Select at least one change." };
+  if (ids.length > BULK_LIMIT) return { error: `Select at most ${BULK_LIMIT} changes at a time.` };
+  const op = String(formData.get("op") ?? "");
+  const actor = actorOf(user);
+
+  let scope: Prisma.ChangeWhereInput | null;
+  let apply: (id: string) => Promise<unknown>;
+  if (op === "trash") {
+    scope = changeWhereFor(user, "delete");
+    apply = (id) => trashChange(id, actor);
+  } else if (op === "restore") {
+    const deleteScope = changeWhereFor(user, "delete");
+    scope = deleteScope ? { ...deleteScope, isDeleted: true } : null;
+    apply = (id) => restoreChange(id, actor);
+  } else if (op === "pickup" || op === "assign") {
+    // Like the change page: the edit scope, plus the assign permission to change who works on it.
+    scope = can(user, "changes", "assign") ? changeWhereFor(user, "edit") : null;
+    let patch: ChangePatch = { ownerId: user.id };
+    if (op === "assign") {
+      const ownerId = bulkValue(formData, "ownerId");
+      const groupId = bulkValue(formData, "groupId");
+      if (ownerId === undefined && groupId === undefined) return { error: "Choose a change owner or a group." };
+      patch = { ...(ownerId !== undefined ? { ownerId } : {}), ...(groupId !== undefined ? { groupId } : {}) };
+    }
+    apply = (id) => updateChange(id, patch, actor);
+  } else {
+    return { error: "Choose an action." };
+  }
+
+  const allowed = scope ? await db.change.findMany({ where: { AND: [scope, { id: { in: ids } }] }, select: { id: true } }) : [];
+  let done = 0;
+  let firstError: string | undefined;
+  for (const { id } of allowed) {
+    try {
+      await apply(id);
+      done++;
+    } catch (err) {
+      if (!(err instanceof ChangeError)) throw err;
+      firstError ??= err.message;
+    }
+  }
+  revalidatePath("/changes");
+  if (!done) return { error: firstError ?? "You cannot change the selected changes." };
+  const skipped = ids.length - done;
+  return { ok: true, message: `${done} change(s) updated.${skipped ? ` ${skipped} could not be changed.` : ""}` };
 }
 
 /** Parses "INC-12", "PB-3", "#12" or "12". */

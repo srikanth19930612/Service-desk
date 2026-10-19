@@ -23,7 +23,8 @@ test("create a request, reply, note, and resolve it", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "E2E printer jammed on floor 3" })).toBeVisible();
   await expect(page.getByText("Paper stuck in tray 2.")).toBeVisible();
 
-  // Reply (emails the requester) then an internal note.
+  // Reply (emails the requester) then an internal note. The composer opens from "Reply all".
+  await page.getByRole("link", { name: "Reply all", exact: true }).click();
   await page.getByLabel("Message").fill("We are sending someone over.");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Reply sent.")).toBeVisible();

@@ -43,8 +43,9 @@ test("a contract keeps outside addresses to notify and its renewal settings", as
   await page.getByRole("button", { name: "Add contract" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E p32 support contract" })).toBeVisible();
   await expect(page.getByText(/vendor@example.test, backup@example.test/)).toBeVisible();
-  await expect(page.getByText(/a request is raised 14 days before the end/)).toBeVisible();
-  await expect(page.getByText(/renews itself by 12 months/)).toBeVisible();
+  // The renewal settings are rows of the properties panel.
+  await expect(page.getByText("14 days before the end", { exact: true })).toBeVisible();
+  await expect(page.getByText("Yes, by 12 months", { exact: true })).toBeVisible();
 });
 
 test("a consumable that tracks batches receives stock per lot", async ({ page }) => {

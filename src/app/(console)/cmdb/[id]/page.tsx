@@ -1,12 +1,11 @@
-import { ChevronLeft, Server } from "lucide-react";
 import { trackView } from "@/lib/recent";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import { ciFieldDefs } from "@/lib/record-fields";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td } from "@/components/ui";
-import { RecordScreen } from "@/components/screens";
+import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, ModuleIcon, RecordScreen } from "@/components/screens";
 import { HistoryTab } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
 import { CI_STATUS_LABEL, ciWhereFor, impactAnalysis, neighbourhood } from "@/lib/cmdb/service";
@@ -59,18 +58,24 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
     <RecordScreen
       actions={
         <>
-          <ButtonLink href="/cmdb" variant="ghost" className="-ml-2 px-2">
-            <ChevronLeft className="h-4 w-4" aria-hidden /> CMDB
-          </ButtonLink>
+          <BackButton href="/cmdb" label="CMDB" />
           {canEdit ? (
-            <ButtonLink href={`/cmdb/${id}/edit`} variant="secondary">
-              Edit
-            </ButtonLink>
+            <ActionGroup>
+              <Link href={`/cmdb/${id}/edit`} className={groupItem}>
+                Edit
+              </Link>
+            </ActionGroup>
           ) : null}
-          {canDelete ? <ConfirmButton action={retireCiAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this CI and hide its relationships?" /> : null}
         </>
       }
-      icon={<Server className="h-5 w-5" aria-hidden />}
+      menu={
+        canDelete ? (
+          <ActionsMenu>
+            <ConfirmButton action={retireCiAction.bind(null, id)} label="Delete" variant="menu" confirm="Delete this CI and hide its relationships?" />
+          </ActionsMenu>
+        ) : null
+      }
+      icon={<ModuleIcon module="ci" size="lg" />}
       title={ci.name}
       badges={
         <>
@@ -274,7 +279,7 @@ async function MapTab({ ciId, depth, user }: { ciId: string; depth: 1 | 2; user:
             return (
               <g key={e.id}>
                 <line x1={a.x} y1={a.y} x2={ex} y2={ey} className="stroke-slate-300" strokeWidth={1.5} markerEnd="url(#arrow)" />
-                <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 4} textAnchor="middle" className="fill-slate-500 text-[11px]">
+                <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 4} textAnchor="middle" className="fill-slate-500 text-[0.7333rem]">
                   {e.type.name}
                 </text>
               </g>
@@ -286,10 +291,10 @@ async function MapTab({ ciId, depth, user }: { ciId: string; depth: 1 | 2; user:
             return (
               <a key={n.id} href={`/cmdb/${n.id}?tab=map&depth=${depth}`}>
                 <rect x={p.x - 70} y={p.y - 18} width={140} height={36} rx={8} className={center ? "fill-indigo-600" : "fill-white stroke-slate-300"} strokeWidth={1} />
-                <text x={p.x} y={p.y - 2} textAnchor="middle" className={`text-[12px] font-medium ${center ? "fill-white" : "fill-slate-800"}`}>
+                <text x={p.x} y={p.y - 2} textAnchor="middle" className={`text-[0.8rem] font-medium ${center ? "fill-white" : "fill-slate-800"}`}>
                   {short(n.name)}
                 </text>
-                <text x={p.x} y={p.y + 12} textAnchor="middle" className={`text-[10px] ${center ? "fill-indigo-100" : "fill-slate-500"}`}>
+                <text x={p.x} y={p.y + 12} textAnchor="middle" className={`text-[0.6667rem] ${center ? "fill-indigo-100" : "fill-slate-500"}`}>
                   {short(n.ciType.name)}
                 </text>
               </a>

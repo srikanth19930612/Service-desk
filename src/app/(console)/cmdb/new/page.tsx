@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { FormScreen } from "@/components/screens";
-import { Button, ButtonLink, Card, Select } from "@/components/ui";
+import { Button, Card, Select } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { ciFieldDefs } from "@/lib/record-fields";
@@ -20,11 +20,7 @@ export default async function NewCiPage({ searchParams }: PageProps<"/cmdb/new">
     <FormScreen
       title="New CI"
       subtitle="For hardware, add the CI from the asset page instead so the two stay linked."
-      right={
-        <ButtonLink href="/cmdb" variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back="/cmdb"
     >
       <Card className="mb-5 max-w-3xl p-4">
         <form method="get" className="flex flex-wrap items-end gap-3">

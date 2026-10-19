@@ -29,7 +29,7 @@ export function Gantt({ tasks, milestones, today }: { tasks: Task[]; milestones:
       {ticks.map((t) => (
         <g key={t.toISOString()}>
           <line x1={x(t.getTime())} x2={x(t.getTime())} y1={top - 6} y2={H} className="stroke-slate-200" strokeWidth={1} />
-          <text x={x(t.getTime()) + 3} y={14} className="fill-slate-500 text-[11px]">
+          <text x={x(t.getTime()) + 3} y={14} className="fill-slate-500 text-[0.7333rem]">
             {t.toLocaleString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" })}
           </text>
         </g>
@@ -42,7 +42,7 @@ export function Gantt({ tasks, milestones, today }: { tasks: Task[]; milestones:
         return (
           <g key={t.id}>
             <title>{`${t.title}: ${t.percent}% done`}</title>
-            <text x={labelW - 8} y={y + rowH / 2 + 4} textAnchor="end" className="fill-slate-700 text-[12px]">
+            <text x={labelW - 8} y={y + rowH / 2 + 4} textAnchor="end" className="fill-slate-700 text-[0.8rem]">
               {clip(t.title)}
             </text>
             <rect x={x(start)} y={y + 6} width={w} height={rowH - 12} rx={4} fill={BAR} fillOpacity={0.25} />
@@ -63,12 +63,12 @@ export function Gantt({ tasks, milestones, today }: { tasks: Task[]; milestones:
           );
         })}
       {milestones.some((m) => m.dueDate) ? (
-        <text x={labelW - 8} y={top + dated.length * rowH + rowH / 2 + 4} textAnchor="end" className="fill-slate-500 text-[12px]">
+        <text x={labelW - 8} y={top + dated.length * rowH + rowH / 2 + 4} textAnchor="end" className="fill-slate-500 text-[0.8rem]">
           Milestones
         </text>
       ) : null}
       <line x1={x(today.getTime())} x2={x(today.getTime())} y1={top - 6} y2={H} className="stroke-red-500" strokeWidth={1.5} strokeDasharray="4 3" />
-      <text x={x(today.getTime()) + 3} y={top - 8} className="fill-red-600 text-[11px]">
+      <text x={x(today.getTime()) + 3} y={top - 8} className="fill-red-600 text-[0.7333rem]">
         today
       </text>
     </svg>

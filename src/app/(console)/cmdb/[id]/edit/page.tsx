@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { oneCiWhere } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
@@ -20,11 +19,7 @@ export default async function EditCiPage({ params }: PageProps<"/cmdb/[id]/edit"
   return (
     <FormScreen
       title={`Edit ${ci.name}`}
-      right={
-        <ButtonLink href={back} variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back={back}
     >
       <CiForm
         action={saveCiAction.bind(null, id)}

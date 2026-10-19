@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { openActions, signIn } from "./helpers";
 
 async function asAdmin(page: Page) {
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
@@ -35,6 +35,7 @@ test("licence types and services are set up, and services go on purchase order l
   await expect(page.getByRole("heading", { level: 1, name: "E2E Cabling for the new floor" })).toBeVisible();
   await expect(page.getByText("E2E Cabling work (service)")).toBeVisible();
   const first = page.url();
+  await openActions(page);
   await page.getByRole("button", { name: "Duplicate" }).click();
   await expect(page).not.toHaveURL(first);
   await expect(page.getByRole("heading", { level: 1, name: "E2E Cabling for the new floor" })).toBeVisible();
@@ -60,6 +61,7 @@ test("changes link to changes and can be copied; releases take sub releases", as
   await page.getByRole("button", { name: "Link change" }).click();
   await expect(page.getByRole("cell", { name: "E2E p35 second change" })).toBeVisible();
   await page.goto(first);
+  await openActions(page);
   await page.getByRole("button", { name: "Copy change" }).click();
   await expect(page).not.toHaveURL(first);
   await expect(page.getByRole("heading", { level: 1, name: "E2E p35 first change" })).toBeVisible();
@@ -88,12 +90,16 @@ test("an asset can be copied, marked loanable and raise a request", async ({ pag
   await expect(page.getByRole("heading", { level: 1, name: "E2E p35 laptop" })).toBeVisible();
   const assetUrl = page.url();
   await expect(page.getByText("Age", { exact: true })).toBeVisible();
+  await openActions(page);
   await page.getByRole("button", { name: "Mark as loanable" }).click();
   await expect(page.getByText("Loanable", { exact: true })).toBeVisible();
+  // The menu can still be open after the action above.
+  await openActions(page);
   await page.getByRole("link", { name: "New request" }).click();
   await expect(page.getByLabel("Subject *")).toHaveValue(/Issue with E2E p35 laptop/);
   await expect(page.getByText(/will be linked to the request/)).toBeVisible();
   await page.goto(assetUrl);
+  await openActions(page);
   await page.getByRole("link", { name: "Copy asset" }).click();
   await page.getByLabel("Names of the copies").fill("E2E p35 laptop copy");
   await page.getByRole("button", { name: "Create copies" }).click();

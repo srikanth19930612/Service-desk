@@ -1,10 +1,9 @@
-import { BookOpen, ChevronLeft } from "lucide-react";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, ButtonLink, Card, Field, Select, Textarea } from "@/components/ui";
-import { RecordScreen } from "@/components/screens";
+import { Badge, Card, Field, Select, Textarea } from "@/components/ui";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formatRef } from "@/lib/requests/ref";
@@ -67,45 +66,66 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
   const compare = versions.find((v) => String(v.version) === sp.version);
   const canApprove = can(user, "solutions", "approve");
   const canEdit = canEditSolution(user.id, can(user, "solutions", "edit"), solution);
+  const canDelete = can(user, "solutions", "delete");
+  const restoreHere = canDelete && solution.isDeleted;
 
   return (
     <RecordScreen
       actions={
         <>
-          <ButtonLink href="/solutions" variant="ghost" className="-ml-2 px-2">
-            <ChevronLeft className="h-4 w-4" aria-hidden /> Solutions
-          </ButtonLink>
-          {canEdit ? (
-            <ButtonLink href={`/solutions/${number}/edit`} variant="secondary">
-              Edit
-            </ButtonLink>
-          ) : null}
-          {can(user, "solutions", "delete") ? (
-            solution.isDeleted ? (
-              <ConfirmButton action={restore.bind(null, solution.id)} label="Restore" />
-            ) : (
-              <ConfirmButton action={trash.bind(null, solution.id)} label="Move to trash" variant="ghost" confirm="Move this solution to the trash?" />
-            )
+          <BackButton href="/solutions" label="solutions" />
+          {canEdit || restoreHere ? (
+            <ActionGroup>
+              {canEdit ? (
+                <Link href={`/solutions/${number}/edit`} className={groupItem}>
+                  Edit
+                </Link>
+              ) : null}
+              {restoreHere ? <ConfirmButton action={restore.bind(null, solution.id)} label="Restore" variant="group" /> : null}
+            </ActionGroup>
           ) : null}
         </>
       }
-      icon={<BookOpen className="h-5 w-5" aria-hidden />}
+      menu={
+        canDelete && !solution.isDeleted ? (
+          <ActionsMenu>
+            <ConfirmButton action={trash.bind(null, solution.id)} label="Move to trash" variant="menu" confirm="Move this solution to the trash?" />
+          </ActionsMenu>
+        ) : null
+      }
+      icon={<ModuleIcon module="solution" size="lg" />}
       reference={solutionRef(solution.number)}
       title={solution.title}
       badges={
         <>
-            <Badge color={badge.color}>{badge.label}</Badge>
-            <Badge>{solution.isPublic ? "Public" : "Internal"}</Badge>
-            {solution.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
-            {solution.expiresAt && solution.expiresAt <= now ? <Badge color="#94a3b8">Expired</Badge> : null}
-            {solution.reviewAt && solution.reviewAt <= now ? <Badge color="#d97706">Review due</Badge> : null}
+          {solution.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
+          {solution.expiresAt && solution.expiresAt <= now ? <Badge color="#94a3b8">Expired</Badge> : null}
+          {solution.reviewAt && solution.reviewAt <= now ? <Badge color="#d97706">Review due</Badge> : null}
         </>
       }
-      meta={
-        <>
-            {topic ? `${topic.path} · ` : ""}by {solution.author?.name ?? "unknown"} · updated {formatDateTime(solution.updatedAt)}
-            {solution.approvedBy ? ` · approved by ${solution.approvedBy.name}` : ""}
-        </>
+      meta={<MetaField label="Updated">{formatDateTime(solution.updatedAt)}</MetaField>}
+      aside={
+        <PropertiesPanel>
+          <PropRow label="Solution ID">{solutionRef(solution.number)}</PropRow>
+          <PropRow label="Status">
+            <Badge color={badge.color} shape="square">
+              {badge.label}
+            </Badge>
+          </PropRow>
+          <PropRow label="Visibility">{solution.isPublic ? "Public" : "Internal"}</PropRow>
+          <PropRow label="Topic">{topic?.path}</PropRow>
+          <PropRow label="Author">{solution.author?.name ?? "unknown"}</PropRow>
+          <PropRow label="Approved by">{solution.approvedBy?.name}</PropRow>
+          <PropRow label="Views">
+            <span className="tabular-nums">{solution.views}</span>
+          </PropRow>
+          <PropRow label="Found it helpful">
+            <span className="tabular-nums">{solution.helpfulCount}</span>{" "}
+            <span className="font-normal text-sd-muted">/ {solution.helpfulCount + solution.unhelpfulCount} votes</span>
+          </PropRow>
+          <PropRow label="Review by">{solution.reviewAt ? formatDateTime(solution.reviewAt) : null}</PropRow>
+          <PropRow label="Expires">{solution.expiresAt ? formatDateTime(solution.expiresAt) : "Never"}</PropRow>
+        </PropertiesPanel>
       }
     >
 
@@ -224,25 +244,6 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
           </ActionForm>
         </Card>
       ) : null}
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card className="p-4 text-sm">
-          <div className="text-xs text-slate-500">Views</div>
-          <div className="text-2xl font-semibold tabular-nums">{solution.views}</div>
-        </Card>
-        <Card className="p-4 text-sm">
-          <div className="text-xs text-slate-500">Found it helpful</div>
-          <div className="text-2xl font-semibold tabular-nums">
-            {solution.helpfulCount} <span className="text-sm font-normal text-slate-500">/ {solution.helpfulCount + solution.unhelpfulCount} votes</span>
-          </div>
-        </Card>
-        <Card className="p-4 text-sm">
-          <div className="text-xs text-slate-500">Review by</div>
-          <div>{solution.reviewAt ? formatDateTime(solution.reviewAt) : "—"}</div>
-          <div className="mt-1 text-xs text-slate-500">Expires</div>
-          <div>{solution.expiresAt ? formatDateTime(solution.expiresAt) : "Never"}</div>
-        </Card>
-      </div>
 
       {versions.length ? (
         <Card className="p-4">

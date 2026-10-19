@@ -146,8 +146,8 @@ async function ModuleRuleEdit({ id, rule, module: mod, options }: { id: string; 
             <FieldError name="moduleTemplateId" />
           </Field>
           <fieldset className="field">
-            <legend className="field-label text-[13px] font-medium text-sd-muted">Execute on</legend>
-            <div className="flex gap-4 text-[13px]">
+            <legend className="field-label text-[0.8667rem] font-medium text-sd-muted">Execute on</legend>
+            <div className="flex gap-4 text-[0.8667rem]">
               <Checkbox name="onCreate" label="New form" defaultChecked={rule?.onCreate ?? true} />
               <Checkbox name="onEdit" label="Edit form" defaultChecked={rule?.onEdit ?? true} />
             </div>

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { openMenuItem, signIn } from "./helpers";
 
 const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 
@@ -28,6 +28,7 @@ test("a release started from a change moves through its stages", async ({ page }
   await page.getByRole("button", { name: "Update status" }).click();
   await expect(page.getByText("Plan approved").first()).toBeVisible();
   await expect(page.getByLabel("Status in Planning").locator("option:checked")).toHaveText("Plan approved");
+  await openMenuItem(page, "send-back");
   await page.getByLabel("Send back to").selectOption("submission");
   await page.getByLabel("Reason", { exact: true }).fill("Add the reporting fix.");
   await page.getByRole("button", { name: "Send back" }).click();

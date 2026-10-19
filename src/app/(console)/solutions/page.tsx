@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FilterPanel, ListScreen, Paging, ViewSelector, toolButton } from "@/components/screens";
-import { Badge, ButtonLink } from "@/components/ui";
+import { FilterPanel, ListScreen, listToolButton, ModuleIcon, NewSplitButton, Paging, RecordCell, ViewSelector } from "@/components/screens";
+import { AutoSubmitSelect, ToolbarSearch } from "@/components/screens-client";
+import { Badge, Table } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
 import { searchSolutions, solutionRef, type SearchOptions } from "@/lib/solutions/service";
 import { STATUS_BADGE } from "@/lib/solutions/labels";
 import { loadTopicTree, withDescendants } from "@/lib/solutions/topics";
@@ -30,7 +32,11 @@ export default async function SolutionsPage({ searchParams }: PageProps<"/soluti
   const q = typeof sp.q === "string" ? sp.q : "";
   const topic = typeof sp.topic === "string" ? sp.topic : "";
   const page = Math.max(1, Number(sp.page) || 1);
-  const tree = await loadTopicTree();
+  const canCreate = can(user, "solutions", "create");
+  const [tree, templates] = await Promise.all([
+    loadTopicTree(),
+    canCreate ? db.solutionTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
+  ]);
 
   const byView: Record<View, SearchOptions> = {
     published: { status: "APPROVED" },
@@ -62,65 +68,80 @@ export default async function SolutionsPage({ searchParams }: PageProps<"/soluti
       selector={
         <ViewSelector
           title={VIEWS[view]}
-          count={`${total} solution${total === 1 ? "" : "s"}`}
           label="Solution views"
           current={view}
-          views={(Object.keys(VIEWS) as View[]).map((v) => ({ key: v, label: VIEWS[v], href: `/solutions?view=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}` }))}
+          views={(Object.keys(VIEWS) as View[]).map((v) => ({ key: v, label: VIEWS[v], href: `/solutions${qs({ view: v, page: 1 })}` }))}
         />
       }
-      right={
+      filter={
         <>
-          {can(user, "solutions", "edit") ? (
-            <ButtonLink href="/solutions/topics" variant="secondary">
-              Topics
-            </ButtonLink>
-          ) : null}
-          {can(user, "solutions", "create") ? <ButtonLink href="/solutions/new">New solution</ButtonLink> : null}
+          <FilterPanel active={Boolean(topic)}>
+            <form className="flex flex-wrap items-center gap-2">
+              <input type="hidden" name="view" value={view} />
+              {q ? <input type="hidden" name="q" value={q} /> : null}
+              <AutoSubmitSelect name="topic" defaultValue={topic} aria-label="Topic" className="h-[2rem] rounded border border-sd-input bg-white px-2 text-[0.8667rem] text-sd-text">
+                <option value="">All topics</option>
+                {tree.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {"  ".repeat(t.depth)}
+                    {t.name}
+                  </option>
+                ))}
+              </AutoSubmitSelect>
+              <noscript>
+                <button className={listToolButton}>Apply</button>
+              </noscript>
+            </form>
+          </FilterPanel>
+          <ToolbarSearch label="Search solutions" value={q} keep={{ view, topic }} />
         </>
       }
-      toolbar={
-        <FilterPanel active={Boolean(q || topic)}>
-          <form className="flex flex-wrap items-center gap-2">
-            <input type="hidden" name="view" value={view} />
-            <input name="q" defaultValue={q} placeholder="Search solutions" aria-label="Search solutions" className="h-[30px] w-80 rounded border border-sd-input px-3 text-[13px]" />
-            <select name="topic" defaultValue={topic} aria-label="Topic" className="h-[30px] rounded border border-sd-input bg-white px-2 text-[13px]">
-              <option value="">All topics</option>
-              {tree.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {"  ".repeat(t.depth)}
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            <button className={toolButton}>Search</button>
-          </form>
-        </FilterPanel>
+      right={
+        can(user, "solutions", "edit") ? (
+          <Link href="/solutions/topics" className={listToolButton}>
+            Topics
+          </Link>
+        ) : null
       }
+      toolbar={canCreate ? <NewSplitButton href="/solutions/new" label="New solution" templates={templates} templateHref={(id) => `/solutions/new?template=${encodeURIComponent(id)}`} /> : null}
       paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/solutions${qs({ page: n })}`} />}
     >
-      {hits.length === 0 ? (
-        <p className="px-4 py-8 text-center text-[13px] text-sd-muted">No solutions found.</p>
-      ) : (
-        <ul className="divide-y divide-sd-border">
-          {hits.map((h) => (
-            <li key={h.id} className="px-4 py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-slate-500">{solutionRef(h.number)}</span>
-                <Link href={`/solutions/${h.number}`} className="font-medium text-indigo-700 hover:underline">
-                  {h.title}
-                </Link>
-                <Badge color={STATUS_BADGE[h.status]?.color}>{STATUS_BADGE[h.status]?.label ?? h.status}</Badge>
-                {h.isPublic ? <Badge>Public</Badge> : <Badge>Internal</Badge>}
-              </div>
-              <p className="mt-1 line-clamp-2 text-sm text-slate-600">{h.snippet}</p>
-              <p className="mt-1 text-xs text-slate-400">
-                {h.topicId ? `${topicName.get(h.topicId) ?? ""} · ` : ""}
-                {h.views} views · {h.helpfulCount} found it helpful · updated {formatDateTime(h.updatedAt)}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Table flush head={["Solution"]} empty="No solutions found.">
+        {hits.map((h) => {
+          const status = STATUS_BADGE[h.status];
+          return (
+            <tr key={h.id}>
+              <td className="px-4 py-3 md:px-6">
+                <RecordCell
+                  icon={<ModuleIcon module="solution" decorative />}
+                  reference={solutionRef(h.number)}
+                  title={h.title}
+                  href={`/solutions/${h.number}`}
+                  extra={h.isPublic ? <Badge>Public</Badge> : null}
+                  meta={[
+                    { label: "Topic", value: (h.topicId ? topicName.get(h.topicId) : null) ?? "—" },
+                    {
+                      label: "Status",
+                      value: status ? (
+                        <Badge color={status.color} shape="square">
+                          {status.label}
+                        </Badge>
+                      ) : (
+                        h.status
+                      ),
+                    },
+                    { label: "Visibility", value: h.isPublic ? "Public" : "Internal" },
+                    { label: "Views", value: h.views },
+                    { label: "Helpful", value: h.helpfulCount },
+                    { label: "Updated", value: formatDateTime(h.updatedAt) },
+                  ]}
+                />
+                {h.snippet ? <p className="mt-1 line-clamp-2 text-[0.8667rem] text-sd-label">{h.snippet}</p> : null}
+              </td>
+            </tr>
+          );
+        })}
+      </Table>
     </ListScreen>
   );
 }

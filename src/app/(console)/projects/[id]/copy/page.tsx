@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink, Card, Field, Input } from "@/components/ui";
+import { Card, Field, Input } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { projectWhereFor } from "@/lib/projects/service";
@@ -17,11 +17,7 @@ export default async function CopyProjectPage({ params }: PageProps<"/projects/[
   return (
     <FormScreen
       title={`Copy ${p.title}`}
-      right={
-        <ButtonLink href={`/projects/${id}`} variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back={`/projects/${id}`}
     >
       <div className="grid max-w-4xl gap-5 lg:grid-cols-2">
         <Card className="p-5">

@@ -23,7 +23,7 @@ function Boxes({ name, fields, checked }: { name: string; fields: { key: string;
   return (
     <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
       {fields.map((f) => (
-        <label key={f.key} className="flex items-center gap-2 text-[13px] text-slate-700">
+        <label key={f.key} className="flex items-center gap-2 text-[0.8667rem] text-slate-700">
           <input type="checkbox" name={name} value={f.key} defaultChecked={checked.includes(f.key)} />
           {f.label}
         </label>
@@ -34,7 +34,7 @@ function Boxes({ name, fields, checked }: { name: string; fields: { key: string;
 
 function Tick({ name, label, checked }: { name: string; label: string; checked: boolean }) {
   return (
-    <label className="flex items-center gap-2 text-[13px] text-slate-700">
+    <label className="flex items-center gap-2 text-[0.8667rem] text-slate-700">
       <input type="checkbox" name={name} defaultChecked={checked} />
       {label}
     </label>
@@ -89,14 +89,14 @@ export default async function ClosureRulesPage({ searchParams }: PageProps<"/adm
               </section>
               <section className="space-y-2">
                 <h2 className={section}>Closing requests associated with tasks and checklists</h2>
-                <div className="flex flex-wrap items-center gap-2 text-[13px] text-slate-700">
+                <div className="flex flex-wrap items-center gap-2 text-[0.8667rem] text-slate-700">
                   <span>Move the request status to</span>
-                  <select name="autoComplete" aria-label="Move the request to" defaultValue={rules.request.autoComplete} className="h-[30px] rounded border border-sd-input px-2">
+                  <select name="autoComplete" aria-label="Move the request to" defaultValue={rules.request.autoComplete} className="h-[2rem] rounded border border-sd-input px-2">
                     <option value="NONE">— Do not move it —</option>
                     <option value="RESOLVED">Resolved</option>
                     <option value="CLOSED">Closed</option>
                   </select>
-                  <select name="autoCompleteWhen" aria-label="When" defaultValue={rules.request.autoCompleteWhen} className="h-[30px] rounded border border-sd-input px-2">
+                  <select name="autoCompleteWhen" aria-label="When" defaultValue={rules.request.autoCompleteWhen} className="h-[2rem] rounded border border-sd-input px-2">
                     <option value="TASKS">only when all associated tasks are completed</option>
                     <option value="CHECKLISTS">only when all associated checklists are 100 % complete</option>
                     <option value="BOTH">when all tasks and all checklists are finished</option>

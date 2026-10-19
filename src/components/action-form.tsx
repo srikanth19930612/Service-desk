@@ -1,9 +1,9 @@
 "use client";
 
-import { createContext, Fragment, startTransition, use, useActionState, type ReactNode } from "react";
+import { createContext, Fragment, startTransition, use, useActionState, type ReactNode, type SubmitEventHandler } from "react";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "@/lib/form";
-import { Button, FormError } from "./ui";
+import { Button, cx, FormError, groupItem, menuItem } from "./ui";
 
 const FormStateContext = createContext<FormState>(undefined);
 const PendingContext = createContext(false);
@@ -99,31 +99,74 @@ export function FieldError({ name }: { name: string }) {
   ) : null;
 }
 
-/** A form with a single button, for actions such as delete or toggle. Shows any error. */
+/** The floating message under an action-group button, so it never stretches the bar. */
+const groupMessage = "absolute left-0 top-full z-30 mt-1 w-max max-w-xs rounded border border-sd-border bg-white px-2 py-1 text-xs shadow";
+
+/**
+ * A form with a single button, for actions such as delete or toggle. Shows any error.
+ * The "group" variant is an item of a record's joined action group and the "menu" variant a
+ * row of the Actions menu; the other variants are ordinary buttons.
+ */
 export function ConfirmButton({
   action,
   label,
   confirm,
   variant = "secondary",
   ariaLabel,
+  className,
 }: {
   action: () => Promise<void | FormState>;
   label: string;
   confirm?: string;
-  variant?: "primary" | "secondary" | "danger" | "ghost";
+  variant?: "primary" | "secondary" | "danger" | "ghost" | "group" | "menu";
   /** Accessible name when the visible label is only a symbol. */
   ariaLabel?: string;
+  /** Extra classes for the button. */
+  className?: string;
 }) {
   const [state, formAction, pending] = useActionState(async () => (await action()) ?? undefined, undefined);
+  const onSubmit: SubmitEventHandler<HTMLFormElement> = (e) => {
+    if (confirm && !window.confirm(confirm)) e.preventDefault();
+  };
+  if (variant === "group") {
+    return (
+      <form action={formAction} onSubmit={onSubmit} className="relative flex">
+        <button type="submit" disabled={pending} aria-label={ariaLabel} className={cx(groupItem, "disabled:opacity-60", className)}>
+          {label}
+        </button>
+        {state?.error ? (
+          <p role="alert" className={cx(groupMessage, "text-red-600")}>
+            {state.error}
+          </p>
+        ) : state?.ok && state.message ? (
+          <p role="status" className={cx(groupMessage, "text-green-700")}>
+            {state.message}
+          </p>
+        ) : null}
+      </form>
+    );
+  }
+  if (variant === "menu") {
+    return (
+      <form action={formAction} onSubmit={onSubmit}>
+        <button type="submit" disabled={pending} aria-label={ariaLabel} className={cx(menuItem, "disabled:opacity-60", className)}>
+          {label}
+        </button>
+        {state?.error ? (
+          <p role="alert" className="px-3 pb-1 text-xs text-red-600">
+            {state.error}
+          </p>
+        ) : state?.ok && state.message ? (
+          <p role="status" className="px-3 pb-1 text-xs text-green-700">
+            {state.message}
+          </p>
+        ) : null}
+      </form>
+    );
+  }
   return (
-    <form
-      action={formAction}
-      onSubmit={(e) => {
-        if (confirm && !window.confirm(confirm)) e.preventDefault();
-      }}
-      className="flex flex-col items-end gap-1"
-    >
-      <Button type="submit" variant={variant} disabled={pending} aria-label={ariaLabel}>
+    <form action={formAction} onSubmit={onSubmit} className="flex flex-col items-end gap-1">
+      <Button type="submit" variant={variant} disabled={pending} aria-label={ariaLabel} className={className}>
         {label}
       </Button>
       {state?.error ? <p className="max-w-xs text-right text-xs text-red-600">{state.error}</p> : null}

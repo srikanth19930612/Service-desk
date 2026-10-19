@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadReleaseOptions } from "@/lib/releases/options";
@@ -29,11 +28,7 @@ export default async function EditReleasePage({ params }: PageProps<"/releases/[
     <FormScreen
       title={`Edit ${ref}`}
       subtitle={release.title}
-      right={
-        <ButtonLink href={back} variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back={back}
     >
       <ReleaseForm
         additional={<><RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={release.customFields} /><ModuleFormRules module="RELEASE" templateId={release.templateId} isCreate={false} /></>}

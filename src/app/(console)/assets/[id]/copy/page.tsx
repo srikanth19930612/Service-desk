@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink, Card, Field, Textarea } from "@/components/ui";
+import { Card, Field, Textarea } from "@/components/ui";
 import { oneAssetWhere } from "@/lib/assets/scope";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -18,11 +18,7 @@ export default async function CopyAssetPage({ params }: PageProps<"/assets/[id]/
     <FormScreen
       title={`Copy ${asset.name}`}
       subtitle="Each copy gets the same product, vendor, costs and details, and its own tag. Serial numbers, network addresses and the assigned user are left empty."
-      right={
-        <ButtonLink href={`/assets/${id}`} variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back={`/assets/${id}`}
     >
       <Card className="max-w-2xl p-5">
         <ActionForm action={copyAssetAction.bind(null, id)} submitLabel="Create copies">

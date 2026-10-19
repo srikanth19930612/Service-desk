@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { openDetails, pickTemplate, signIn } from "./helpers";
 
 const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 
@@ -38,8 +38,7 @@ test("a release template prefills a new release and adds stage tasks", async ({ 
   await expect(page.getByRole("link", { name: "E2E Monthly patch" })).toBeVisible();
 
   await page.goto("/releases/new");
-  await page.getByLabel("Start from a template").selectOption({ label: "E2E Monthly patch" });
-  await page.getByRole("button", { name: "Use template" }).click();
+  await pickTemplate(page, "E2E Monthly patch");
   await expect(page.getByText("2 task(s) are added when you create the release.")).toBeVisible();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("E2E Patch release");
   await page.getByRole("button", { name: "Create release" }).click();
@@ -64,6 +63,7 @@ test("assets are browsed by type and assigned in bulk", async ({ page }) => {
 
   await page.goto("/assets?q=E2E%20Bulk%20laptop");
   await page.getByRole("checkbox", { name: "Select all assets on this page" }).check();
+  await openDetails(page.locator('details[data-menu="bulk"]'));
   await pickPerson(page, "Person (for assigning)", "E2E Requester");
   await page.getByRole("button", { name: "Apply to selected" }).click();
   await expect(page.getByText("2 assigned.")).toBeVisible();

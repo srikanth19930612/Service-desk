@@ -2,7 +2,6 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { notFound } from "next/navigation";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadPurchaseOptions, purchaseKeep } from "@/lib/purchases/options";
@@ -26,11 +25,7 @@ export default async function EditPurchasePage({ params }: PageProps<"/purchases
     <FormScreen
       title={`Edit ${po.title}`}
       subtitle={po.status === "REJECTED" ? "Saving returns the order to draft so it can be sent again." : undefined}
-      right={
-        <ButtonLink href={back} variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back={back}
     >
       <PurchaseForm
         action={savePurchaseAction.bind(null, id)}

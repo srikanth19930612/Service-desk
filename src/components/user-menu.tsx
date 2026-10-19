@@ -12,7 +12,7 @@ const initials = (name: string) =>
 /** The avatar at the right of the top bar: opens the account menu with sign-out. */
 export function UserMenu({ name, email }: { name: string; email: string }) {
   return (
-    <details className="relative">
+    <details data-menu="account" className="relative">
       <summary
         aria-label="Account menu"
         className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full bg-indigo-600 text-xs font-semibold text-white ring-offset-2 hover:ring-2 hover:ring-indigo-200"
@@ -25,15 +25,15 @@ export function UserMenu({ name, email }: { name: string; email: string }) {
             {initials(name) || "?"}
           </span>
           <div className="min-w-0 leading-tight">
-            <div className="truncate text-[13px] font-medium text-sd-title">{name}</div>
+            <div className="truncate text-[0.8667rem] font-medium text-sd-title">{name}</div>
             <div className="truncate text-xs text-sd-muted">{email}</div>
           </div>
         </div>
-        <Link href="/account" className="block rounded px-2 py-1.5 text-[13px] text-slate-700 hover:bg-slate-50">
+        <Link href="/account" className="block rounded px-2 py-1.5 text-[0.8667rem] text-slate-700 hover:bg-slate-50">
           My account
         </Link>
         <form action={logout}>
-          <button type="submit" className="block w-full rounded px-2 py-1.5 text-left text-[13px] text-red-700 hover:bg-red-50">
+          <button type="submit" className="block w-full rounded px-2 py-1.5 text-left text-[0.8667rem] text-red-700 hover:bg-red-50">
             Sign out
           </button>
         </form>

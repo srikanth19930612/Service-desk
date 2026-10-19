@@ -1,11 +1,15 @@
 import { ProjectLinks } from "@/components/project-links";
 import { trackView } from "@/lib/recent";
+import { ReplyAll, StickyNote } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, ButtonLink, Card, Field, Select, Textarea } from "@/components/ui";
+import { ActionGroup, BackButton, groupItem, groupPopover, MetaChip, MetaField, MetaSep, ModuleIcon, PrevNext, RecordScreen, type RecordTab } from "@/components/screens";
+import { Card, cx, Field, Select, Textarea } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { neighbourNumbers } from "@/lib/neighbours";
+import { onlineUserIds } from "@/lib/presence";
 import { limitStatusChoices } from "@/lib/requests/life-cycle";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { isOverdueNow } from "@/lib/requests/queries";
@@ -14,9 +18,8 @@ import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { filledTemplates } from "@/lib/requests/response-templates";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
-import { follow, pickUp, quickUpdate, trash, unarchive } from "./actions";
+import { pickUp, quickUpdate, unarchive } from "./actions";
 import { ApprovalsTab } from "./tabs/approvals";
-import { ChevronLeft, Ticket } from "lucide-react";
 import { parseItems } from "@/lib/requests/checklists";
 import { MoreActions } from "./more-actions";
 import { myReminders } from "@/lib/reminders";
@@ -35,17 +38,16 @@ import { contractWhereFor } from "@/lib/contracts/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
 
-
-
+// The reference's order; all stay visible ("Time in status" is not folded away).
 const TABS = [
   ["conversations", "Conversations"],
   ["details", "Details"],
-  ["tasks", "Tasks"],
-  ["checklists", "Checklists"],
-  ["worklogs", "Time spent"],
   ["approvals", "Approvals"],
-  ["status-time", "Time in status"],
+  ["tasks", "Tasks"],
   ["history", "History"],
+  ["checklists", "Checklists"],
+  ["worklogs", "Worklogs"],
+  ["status-time", "Time in status"],
 ] as const;
 
 export default async function RequestDetailPage({ params, searchParams }: PageProps<"/requests/[number]">) {
@@ -54,13 +56,16 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const sp = await searchParams;
   const tab = String(sp.tab ?? "conversations");
   const solutionQuery = typeof sp.sq === "string" ? sp.sq : "";
+  // ?compose= opens the reply or note composer on the conversation; ?hide= filters it.
+  const compose = sp.compose === "reply" || sp.compose === "note" ? sp.compose : null;
+  const hide = (Array.isArray(sp.hide) ? sp.hide : sp.hide ? [sp.hide] : []).filter((h) => h === "emails" || h === "notes");
   const scope = requestWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();
   const request = await db.request.findFirst({ where: { AND: [scope, { number }] }, include: REQUEST_DETAIL_INCLUDE });
   if (!request) notFound();
   await trackView(user.id, "Request", request.id);
 
-  const [settings, allOptions, reminders, shares, counts, previous] = await Promise.all([
+  const [settings, allOptions, reminders, shares, counts, previous, neighbours, online] = await Promise.all([
     getSetting("requests"),
     loadRequestOptions(),
     myReminders(user.id, { requestId: request.id, take: 20 }),
@@ -77,6 +82,9 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
       take: 5,
       select: { id: true, number: true, kind: true, subject: true, createdAt: true, status: { select: { name: true } } },
     }),
+    // The previous and next arrows walk the working list (no trash, no archive).
+    neighbourNumbers(db.request.findFirst, { AND: [scope, { isDeleted: false, archivedAt: null }] }, request.number),
+    onlineUserIds(request.technicianId ? [request.technicianId] : []),
   ]);
   // The status pickers offer only the moves the template's life cycle allows this person.
   const options = { ...allOptions, status: await limitStatusChoices(db, allOptions.status, request, user.id) };
@@ -117,10 +125,11 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const canEdit = mayEdit && !request.archivedAt;
   const following = request.followers.some((f) => f.userId === user.id);
   const overdue = isOverdueNow(request);
+  const paused = Boolean(request.slaPausedAt) && request.status.statusType !== "COMPLETED";
   const closedId = allOptions.status.find((s) => s.systemKey === "closed")?.value ?? "";
   const canceledId = allOptions.status.find((s) => s.systemKey === "canceled")?.value ?? "";
   const completable = request.status.statusType !== "COMPLETED" && Boolean(closedId) && Boolean(canceledId);
-  // Admin-defined entries of the More actions menu (Admin > Custom menu).
+  // Admin-defined entries of the Actions menu (Admin > Custom menu).
   const menuItems = canEdit ? await db.customMenuItem.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], select: { id: true, label: true } }) : [];
   // The side panel's counters, as the reference shows them (done/total).
   const [tasksDone, checklistRows] = await Promise.all([
@@ -137,178 +146,237 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
     tasks: String(counts[1]),
     worklogs: counts[2]._sum.minutes ? formatDuration(counts[2]._sum.minutes) : "",
   };
+  const tabs: RecordTab[] = TABS.map(([key, label]) => ({
+    key,
+    label,
+    href: `/requests/${number}?tab=${key}`,
+    badge: badgeCount[key] && badgeCount[key] !== "0" ? badgeCount[key] : undefined,
+  }));
+  const loggedBy = request.createdBy && request.createdBy.name !== request.requester.name ? request.createdBy.name : null;
+  const via = [loggedBy ? `logged by ${loggedBy}` : null, request.mode ? `via ${request.mode.name}` : null].filter(Boolean).join(" · ");
 
   return (
-    <div className="space-y-4">
-      {/* The action bar, as on the reference: grouped actions on the left, the overflow menu on the right. */}
-      <div className="-mx-4 -mt-4 flex flex-wrap items-center gap-2 border-b border-sd-border bg-white px-4 py-2 md:-mx-6 md:-mt-6 md:px-6">
-        <Link href="/requests" aria-label="Back to requests" className="flex h-[30px] w-[30px] items-center justify-center rounded border border-sd-input text-slate-600 hover:bg-slate-50">
-          <ChevronLeft className="h-4 w-4" aria-hidden />
-        </Link>
-        <div className="flex flex-wrap items-center gap-1">
-          {canEdit ? (
-            <ButtonLink href={`/requests/${number}/edit`} variant="secondary">
-              Edit
-            </ButtonLink>
-          ) : null}
-          {canEdit && completable ? (
-            <details className="relative">
-              <summary className="inline-flex h-[30px] cursor-pointer list-none items-center rounded border border-sd-input bg-white px-3 text-[13px] font-medium text-slate-700 hover:bg-slate-50">Close</summary>
-              <div className="absolute left-0 z-30 mt-1 w-80 rounded-md border border-sd-border bg-white p-3 shadow-lg">
-                <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Close request" className="space-y-2">
-                  <input type="hidden" name="statusId" value={closedId} />
-                  <Field label="Closure code" name="closureCodeId" id="close-code">
-                    <Select id="close-code" name="closureCodeId" options={allOptions.closureCode} placeholder="— None —" />
-                  </Field>
-                  <Field label="Closure comments" name="closureComments" id="close-comments">
-                    <Textarea id="close-comments" name="closureComments" rows={2} />
-                  </Field>
-                  <AcknowledgeBox show={closureRules.request.confirmAcknowledgement} id="close-ack" />
-                  <FieldError name="statusId" />
-                  <FieldError name="closureCodeId" />
-                </ActionForm>
-              </div>
-            </details>
-          ) : null}
-          {canEdit && completable ? (
-            <details className="relative">
-              <summary className="inline-flex h-[30px] cursor-pointer list-none items-center rounded border border-sd-input bg-white px-3 text-[13px] font-medium text-slate-700 hover:bg-slate-50">Cancel</summary>
-              <div className="absolute left-0 z-30 mt-1 w-80 rounded-md border border-sd-border bg-white p-3 shadow-lg">
-                <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Cancel request" className="space-y-2">
-                  <input type="hidden" name="statusId" value={canceledId} />
-                  <Field label="Reason" name="reason" id="cancel-reason">
-                    <Textarea id="cancel-reason" name="reason" rows={2} />
-                  </Field>
-                  <FieldError name="statusId" />
-                </ActionForm>
-              </div>
-            </details>
-          ) : null}
-          {request.technicianId !== user.id && !request.archivedAt && can(user, "requests", "assign") ? (
-            <ConfirmButton action={pickUp.bind(null, request.id)} label="Pick up" variant="secondary" />
-          ) : null}
-          {canEdit && can(user, "requests", "assign") ? (
-            <details className="relative">
-              <summary className="inline-flex h-[30px] cursor-pointer list-none items-center rounded border border-sd-input bg-white px-3 text-[13px] font-medium text-slate-700 hover:bg-slate-50">Assign</summary>
-              <div className="absolute left-0 z-30 mt-1 w-80 rounded-md border border-sd-border bg-white p-3 shadow-lg">
-                <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Assign" className="space-y-2">
-                  <Field label="Group" name="groupId" id="assign-group">
-                    <Select id="assign-group" name="groupId" options={options.group} placeholder="— None —" defaultValue={request.groupId ?? ""} />
-                  </Field>
-                  <Field label="Technician" name="technicianId" id="assign-technician">
-                    <Select id="assign-technician" name="technicianId" options={options.technician} placeholder="— Unassigned —" defaultValue={request.technicianId ?? ""} />
-                  </Field>
-                  <FieldError name="technicianId" />
-                </ActionForm>
-              </div>
-            </details>
-          ) : null}
-          <ButtonLink href={`/print/requests/${request.number}`} target="_blank" variant="secondary">
-            Print
-          </ButtonLink>
-          <ConfirmButton action={follow.bind(null, request.id)} label={following ? "Unfollow" : "Follow"} variant="secondary" />
-          {canDelete ? <ConfirmButton action={trash.bind(null, request.id)} label="Move to trash" variant="secondary" confirm="Move this request to the trash?" /> : null}
-        </div>
-        <div className="ml-auto">
-          <MoreActions request={request} announceHref={can(user, "admin.portal", "manage") ? `/admin/announcements/new?fromRequest=${request.id}` : null} canEdit={canEdit} canCreate={can(user, "requests", "create")} reminders={reminders} settings={settings} timeZone={tz} shares={shares.map((s) => ({ userId: s.userId, name: s.user.name, userType: s.user.userType }))}
-            followers={request.followers.map((f) => ({ userId: f.userId, name: f.user.name }))}
-            technicians={options.technician.map((t) => ({ value: t.value, label: t.label }))}
-            technicianName={request.technician && request.technicianId !== user.id ? request.technician.name : null}
-            menuItems={menuItems}
-          />
-        </div>
-      </div>
-      <div className="flex flex-wrap items-start gap-3">
-        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600" aria-hidden>
-          <Ticket className="h-5 w-5" strokeWidth={1.75} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="text-xl text-slate-400">{ref}</span>
-            <h1 className="text-xl font-semibold text-sd-title">{request.subject}</h1>
-            <Badge color={request.status.color}>{request.status.name}</Badge>
+    <RecordScreen
+      actions={
+        <>
+          <BackButton href="/requests" label="requests" />
+          <ActionGroup>
+            {canEdit ? (
+              <Link href={`/requests/${number}/edit`} className={groupItem}>
+                Edit
+              </Link>
+            ) : null}
+            {canEdit && completable ? (
+              <details className="relative">
+                <summary className={groupItem}>Close</summary>
+                <div className={groupPopover}>
+                  <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Close request" className="space-y-2">
+                    <input type="hidden" name="statusId" value={closedId} />
+                    <Field label="Closure code" name="closureCodeId" id="close-code">
+                      <Select id="close-code" name="closureCodeId" options={allOptions.closureCode} placeholder="— None —" />
+                    </Field>
+                    <Field label="Closure comments" name="closureComments" id="close-comments">
+                      <Textarea id="close-comments" name="closureComments" rows={2} />
+                    </Field>
+                    <AcknowledgeBox show={closureRules.request.confirmAcknowledgement} id="close-ack" />
+                    <FieldError name="statusId" />
+                    <FieldError name="closureCodeId" />
+                  </ActionForm>
+                </div>
+              </details>
+            ) : null}
+            {canEdit && completable ? (
+              <details className="relative">
+                <summary className={groupItem}>Cancel</summary>
+                <div className={groupPopover}>
+                  <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Cancel request" className="space-y-2">
+                    <input type="hidden" name="statusId" value={canceledId} />
+                    <Field label="Reason" name="reason" id="cancel-reason">
+                      <Textarea id="cancel-reason" name="reason" rows={2} />
+                    </Field>
+                    <FieldError name="statusId" />
+                  </ActionForm>
+                </div>
+              </details>
+            ) : null}
+            {request.technicianId !== user.id && !request.archivedAt && can(user, "requests", "assign") ? <ConfirmButton action={pickUp.bind(null, request.id)} label="Pick up" variant="group" /> : null}
+            {canEdit && can(user, "requests", "assign") ? (
+              <details className="relative">
+                <summary className={groupItem}>Assign</summary>
+                <div className={groupPopover}>
+                  <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Assign" className="space-y-2">
+                    <Field label="Group" name="groupId" id="assign-group">
+                      <Select id="assign-group" name="groupId" options={options.group} placeholder="— None —" defaultValue={request.groupId ?? ""} />
+                    </Field>
+                    <Field label="Technician" name="technicianId" id="assign-technician">
+                      <Select id="assign-technician" name="technicianId" options={options.technician} placeholder="— Unassigned —" defaultValue={request.technicianId ?? ""} />
+                    </Field>
+                    <FieldError name="technicianId" />
+                  </ActionForm>
+                </div>
+              </details>
+            ) : null}
+            <Link href={`/print/requests/${request.number}`} target="_blank" className={groupItem}>
+              Print
+            </Link>
+          </ActionGroup>
+        </>
+      }
+      menu={
+        <MoreActions
+          request={request}
+          announceHref={can(user, "admin.portal", "manage") ? `/admin/announcements/new?fromRequest=${request.id}` : null}
+          canEdit={canEdit}
+          canCreate={can(user, "requests", "create")}
+          canDelete={canDelete}
+          following={following}
+          reminders={reminders}
+          settings={settings}
+          timeZone={tz}
+          shares={shares.map((s) => ({ userId: s.userId, name: s.user.name, userType: s.user.userType }))}
+          followers={request.followers.map((f) => ({ userId: f.userId, name: f.user.name }))}
+          technicians={options.technician.map((t) => ({ value: t.value, label: t.label }))}
+          technicianName={request.technician && request.technicianId !== user.id ? request.technician.name : null}
+          menuItems={menuItems}
+        />
+      }
+      prevNext={<PrevNext prevHref={neighbours.newer ? `/requests/${neighbours.newer}` : undefined} nextHref={neighbours.older ? `/requests/${neighbours.older}` : undefined} noun="request" />}
+      icon={<ModuleIcon module={request.kind === "INCIDENT" ? "incident" : "service"} size="lg" />}
+      reference={ref}
+      title={request.subject}
+      badges={
+        overdue || paused ? (
+          <>
             {overdue ? <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">Overdue</span> : null}
-            {request.slaPausedAt && request.status.statusType !== "COMPLETED" ? (
-              <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">SLA paused</span>
+            {paused ? <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">SLA paused</span> : null}
+          </>
+        ) : null
+      }
+      titleRight={
+        canEdit ? (
+          <>
+            <Link href={`/requests/${number}?compose=reply#composer`} className={cx(groupItem, "rounded border border-sd-input")}>
+              <ReplyAll className="h-4 w-4" aria-hidden />
+              Reply all
+            </Link>
+            <Link
+              href={`/requests/${number}?compose=note#composer`}
+              aria-label="Add note"
+              title="Add note"
+              className="inline-flex h-[1.7333rem] w-[1.7333rem] items-center justify-center rounded border border-sd-input bg-white text-slate-600 hover:bg-slate-50"
+            >
+              <StickyNote className="h-4 w-4" aria-hidden />
+            </Link>
+          </>
+        ) : null
+      }
+      meta={
+        <>
+          <MetaChip>{request.template?.name ?? (request.kind === "INCIDENT" ? "Incident" : "Service request")}</MetaChip>
+          <MetaSep />
+          <MetaField label="Priority">
+            {request.priority ? (
+              <span className="inline-flex items-center gap-1">
+                <span aria-hidden className="h-[8px] w-[8px] rounded-[1px] bg-slate-300" style={request.priority.color ? { backgroundColor: request.priority.color } : undefined} />
+                {request.priority.name}
+              </span>
+            ) : (
+              "Not set"
+            )}
+          </MetaField>
+          <MetaSep />
+          <span>
+            <span className="text-sd-muted">Requested by </span>
+            <Link href={`/requests?view=all&q=${encodeURIComponent(request.requester.email)}`} className="text-indigo-600 hover:underline">
+              {request.requester.name}
+            </Link>
+            <span className="text-sd-muted"> on {formatDateTime(request.createdAt, tz)}</span>
+          </span>
+          {via ? (
+            <>
+              <MetaSep />
+              <span className="text-sd-muted">{via}</span>
+            </>
+          ) : null}
+        </>
+      }
+      band={
+        request.archivedAt || request.mergedInto ? (
+          <div className="space-y-1 rounded bg-amber-50 px-3 py-2 text-[0.8667rem] text-amber-800">
+            {request.archivedAt ? (
+              <div className="flex flex-wrap items-center gap-2">
+                Archived on {formatDateTime(request.archivedAt, tz)}: read-only.
+                {mayEdit ? <ConfirmButton action={unarchive.bind(null, request.id)} label="Restore from archive" variant="secondary" /> : null}
+              </div>
+            ) : null}
+            {request.mergedInto ? (
+              <div>
+                Merged into{" "}
+                <Link href={`/requests/${request.mergedInto.number}`} className="underline">
+                  {formatRef(request.mergedInto, settings)}
+                </Link>
+              </div>
             ) : null}
           </div>
-          <p className="mt-0.5 text-xs text-slate-600">
-            {request.kind === "INCIDENT" ? "Incident" : "Service request"} · Priority: {request.priority?.name ?? "not set"} · Requested by {request.requester.name} on {formatDateTime(request.createdAt, tz)}
-            {request.createdBy && request.createdBy.name !== request.requester.name ? ` · logged by ${request.createdBy.name}` : ""}
-            {request.mode ? ` · via ${request.mode.name}` : ""}
-          </p>
-          {request.archivedAt ? (
-            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-amber-700">
-              Archived on {formatDateTime(request.archivedAt, tz)}: read-only.
-              {mayEdit ? <ConfirmButton action={unarchive.bind(null, request.id)} label="Restore from archive" variant="secondary" /> : null}
-            </p>
-          ) : null}
-          {request.mergedInto ? (
-            <p className="mt-1 text-sm text-amber-700">
-              Merged into{" "}
-              <Link href={`/requests/${request.mergedInto.number}`} className="underline">
-                {formatRef(request.mergedInto, settings)}
-              </Link>
-            </p>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <div className="min-w-0">
-          <nav className="mb-4 flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="Request sections">
-            {TABS.map(([key, label]) => (
-              <Link
-                key={key}
-                href={`/requests/${number}?tab=${key}`}
-                className={`-mb-px border-b-2 px-3 py-2 ${tab === key ? "border-indigo-600 font-medium text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}
-              >
-                {label}
-                {badgeCount[key] && badgeCount[key] !== "0" ? <span className="ml-1 text-xs text-slate-400">{badgeCount[key]}</span> : null}
-              </Link>
-            ))}
-          </nav>
-          {tab === "details" ? (
-            <div className="space-y-4">
-              <DetailsTab
-                request={request}
-                options={options}
-                canEdit={canEdit}
-                canClose={can(user, "requests", "close")}
-                solutionQuery={solutionQuery}
-                canWriteSolution={can(user, "solutions", "create")}
-                solutionViewer={{ id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") }}
-                resolutionTemplates={canEdit ? await filledTemplates(request.id, "RESOLUTION", user) : []}
-              />
-              <ProblemCard request={request} user={user} canEdit={canEdit} />
-              <ChangesCard request={request} user={user} />
-              <ProjectLinks user={user} requestId={request.id} />
-              <RequestAssetsPanel requestId={request.id} canEdit={canEdit} user={user} />
-            </div>
-          ) : tab === "checklists" ? (
-            <ChecklistsTab requestId={request.id} canEdit={canEdit} timeZone={tz} />
-          ) : tab === "tasks" ? (
-            <TasksTab requestId={request.id} options={options} canEdit={canEdit} />
-          ) : tab === "worklogs" ? (
-            <WorklogsTab requestId={request.id} userId={user.id} options={options} canEdit={canEdit} timeZone={tz} />
-          ) : tab === "approvals" ? (
-            <ApprovalsTab requestId={request.id} userId={user.id} canEdit={canEdit} timeZone={tz} />
-          ) : tab === "status-time" ? (
-            <StatusTimeTab request={request} />
-          ) : tab === "history" ? (
-            <HistoryTab requestId={request.id} timeZone={tz} />
-          ) : (
-            <ConversationsTab
-              request={request}
-              canReply={canEdit}
-              notePublicByDefault={settings.notePublicByDefault}
-              timeZone={tz}
-              templates={canEdit ? await filledTemplates(request.id, "REPLY", user) : []}
-            />
-          )}
-        </div>
-        <SidePanel request={request} options={options} canEdit={canEdit} settings={settings} previous={previous} summary={summary} prefixes={prefixes} associations={associations} askAcknowledgement={closureRules.request.confirmAcknowledgement} />
-      </div>
+        ) : null
+      }
+      tabs={tabs}
+      current={tab}
+      aside={
+        <SidePanel
+          request={request}
+          options={options}
+          canEdit={canEdit}
+          settings={settings}
+          previous={previous}
+          summary={summary}
+          prefixes={prefixes}
+          associations={associations}
+          technicianOnline={Boolean(request.technicianId && online.has(request.technicianId))}
+          askAcknowledgement={closureRules.request.confirmAcknowledgement}
+        />
+      }
+    >
+      {tab === "details" ? (
+        <>
+          <DetailsTab
+            request={request}
+            options={options}
+            canEdit={canEdit}
+            canClose={can(user, "requests", "close")}
+            solutionQuery={solutionQuery}
+            canWriteSolution={can(user, "solutions", "create")}
+            solutionViewer={{ id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") }}
+            resolutionTemplates={canEdit ? await filledTemplates(request.id, "RESOLUTION", user) : []}
+          />
+          <ProblemCard request={request} user={user} canEdit={canEdit} />
+          <ChangesCard request={request} user={user} />
+          <ProjectLinks user={user} requestId={request.id} />
+          <RequestAssetsPanel requestId={request.id} canEdit={canEdit} user={user} />
+        </>
+      ) : tab === "checklists" ? (
+        <ChecklistsTab requestId={request.id} canEdit={canEdit} timeZone={tz} />
+      ) : tab === "tasks" ? (
+        <TasksTab requestId={request.id} options={options} canEdit={canEdit} />
+      ) : tab === "worklogs" ? (
+        <WorklogsTab requestId={request.id} userId={user.id} options={options} canEdit={canEdit} timeZone={tz} />
+      ) : tab === "approvals" ? (
+        <ApprovalsTab requestId={request.id} userId={user.id} canEdit={canEdit} timeZone={tz} />
+      ) : tab === "status-time" ? (
+        <StatusTimeTab request={request} />
+      ) : tab === "history" ? (
+        <HistoryTab requestId={request.id} timeZone={tz} />
+      ) : (
+        <ConversationsTab
+          request={request}
+          canReply={canEdit}
+          notePublicByDefault={settings.notePublicByDefault}
+          timeZone={tz}
+          templates={canEdit ? await filledTemplates(request.id, "REPLY", user) : []}
+          compose={compose}
+          hide={hide}
+        />
+      )}
       {request.mergedRequests.length ? (
         <Card className="p-4 text-sm">
           Merged into this request:{" "}
@@ -319,6 +387,6 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           ))}
         </Card>
       ) : null}
-    </div>
+    </RecordScreen>
   );
 }

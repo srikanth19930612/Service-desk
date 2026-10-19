@@ -2,7 +2,6 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { notFound } from "next/navigation";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { projectWhereFor } from "@/lib/projects/service";
@@ -19,11 +18,7 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
   return (
     <FormScreen
       title={`Edit ${p.title}`}
-      right={
-        <ButtonLink href={back} variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back={back}
     >
       <ProjectForm
         lists={{

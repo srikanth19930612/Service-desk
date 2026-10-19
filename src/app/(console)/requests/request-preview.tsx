@@ -28,7 +28,7 @@ export async function RequestPreview({ number, user, prefixes }: { number: numbe
         })
       : null;
   if (!request) {
-    return <div className="flex items-center justify-center p-10 text-[13px] text-sd-muted">{number ? "That request is not available." : "Choose a request on the left to see it here."}</div>;
+    return <div className="flex items-center justify-center p-10 text-[0.8667rem] text-sd-muted">{number ? "That request is not available." : "Choose a request on the left to see it here."}</div>;
   }
   const tz = request.site?.timeZone;
   const props: [string, React.ReactNode][] = [
@@ -43,13 +43,13 @@ export async function RequestPreview({ number, user, prefixes }: { number: numbe
   return (
     <div className="min-w-0 p-4 md:p-6" data-testid="request-preview">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="text-[13px] text-slate-500">{formatRef(request, prefixes)}</span>
+        <span className="text-[0.8667rem] text-slate-500">{formatRef(request, prefixes)}</span>
         <h2 className="text-base font-semibold text-sd-title">{request.subject}</h2>
-        <Link href={`/requests/${request.number}`} className="ml-auto text-[13px] text-indigo-700 hover:underline">
+        <Link href={`/requests/${request.number}`} className="ml-auto text-[0.8667rem] text-indigo-700 hover:underline">
           Open
         </Link>
       </div>
-      <dl className="mt-3 grid grid-cols-[7.5rem_1fr] gap-y-1 text-[13px]">
+      <dl className="mt-3 grid grid-cols-[7.5rem_1fr] gap-y-1 text-[0.8667rem]">
         {props.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-slate-500">{label}</dt>
@@ -57,14 +57,14 @@ export async function RequestPreview({ number, user, prefixes }: { number: numbe
           </div>
         ))}
       </dl>
-      <h3 className="mt-4 text-[13px] font-semibold text-sd-title">Description</h3>
-      <p className="mt-1 whitespace-pre-wrap text-[13px] text-slate-700">{request.description || "No description."}</p>
-      <h3 className="mt-4 text-[13px] font-semibold text-sd-title">Latest conversation</h3>
+      <h3 className="mt-4 text-[0.8667rem] font-semibold text-sd-title">Description</h3>
+      <p className="mt-1 whitespace-pre-wrap text-[0.8667rem] text-slate-700">{request.description || "No description."}</p>
+      <h3 className="mt-4 text-[0.8667rem] font-semibold text-sd-title">Latest conversation</h3>
       {request.comments.length ? (
         <ul className="mt-1 space-y-2">
           {request.comments.map((c) => (
-            <li key={c.id} className="rounded border border-sd-border bg-sd-canvas px-3 py-2 text-[13px]">
-              <div className="mb-1 text-[12px] text-slate-500">
+            <li key={c.id} className="rounded border border-sd-border bg-sd-canvas px-3 py-2 text-[0.8667rem]">
+              <div className="mb-1 text-[0.8rem] text-slate-500">
                 {KIND[c.kind] ?? c.kind} · {c.author?.name ?? c.authorEmail ?? "Unknown"} · {formatDateTime(c.createdAt, tz)}
               </div>
               <p className="line-clamp-4 whitespace-pre-wrap text-slate-700">{c.body}</p>
@@ -72,7 +72,7 @@ export async function RequestPreview({ number, user, prefixes }: { number: numbe
           ))}
         </ul>
       ) : (
-        <p className="mt-1 text-[13px] text-sd-muted">Nothing yet.</p>
+        <p className="mt-1 text-[0.8667rem] text-sd-muted">Nothing yet.</p>
       )}
     </div>
   );

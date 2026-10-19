@@ -1,12 +1,33 @@
-import { ChevronLeft, GitBranch } from "lucide-react";
+import { CalendarDays, ChevronDown, Workflow } from "lucide-react";
 import { ProjectLinks } from "@/components/project-links";
 import { trackView } from "@/lib/recent";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
-import { RecordScreen } from "@/components/screens";
+import type { Prisma } from "@/generated/prisma/client";
+import { ActionForm, ConfirmButton, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
+import { Badge, Card, cx, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
+import {
+  ActionGroup,
+  ActionsMenu,
+  AssocCount,
+  AssocHeading,
+  BackButton,
+  DetailRow,
+  DetailSection,
+  groupItem,
+  groupPopover,
+  MenuDisclosure,
+  MetaChip,
+  MetaSep,
+  ModuleIcon,
+  PrevNext,
+  PropertiesPanel,
+  PropRow,
+  RecordScreen,
+  StageNav,
+  StatusBand,
+} from "@/components/screens";
 import { AssetLinksPanel } from "@/components/asset-links";
 import { CiLinksPanel } from "@/components/ci-links";
 import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
@@ -14,10 +35,12 @@ import { can, requireUser } from "@/lib/auth/session";
 import { loadChangeOptions } from "@/lib/changes/options";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { scheduleConflicts } from "@/lib/changes/service";
-import { CHANGE_ROLES, CHANGE_STAGE_LABEL, earlierStages, nextStage } from "@/lib/changes/stages";
+import { CHANGE_ROLES, CHANGE_STAGE_ICON, CHANGE_STAGE_LABEL, earlierStages, nextStage, type ChangeStageKey } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
+import { neighbourNumbers } from "@/lib/neighbours";
 import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { scopeFor } from "@/lib/permissions";
+import { projectWhereFor } from "@/lib/projects/service";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { formatRef } from "@/lib/requests/ref";
@@ -26,6 +49,7 @@ import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import {
   advanceAction,
+  assignChangeAction,
   cancelAction,
   copyChangeAction,
   linkChangeToChangeAction,
@@ -43,7 +67,8 @@ import {
   unlinkRequestAction,
 } from "../actions";
 
-const TABS = [
+/** The record's sections, listed under the stages in the left column. */
+const SECTIONS = [
   ["overview", "Overview"],
   ["planning", "Planning"],
   ["cab", "CAB"],
@@ -53,7 +78,7 @@ const TABS = [
   ["cis", "CIs and impact"],
   ["tasks", "Tasks"],
   ["notes", "Notes"],
-  ["time", "Time spent"],
+  ["time", "Worklogs"],
   ["history", "History"],
 ] as const;
 
@@ -94,13 +119,18 @@ const CAB_BADGE = {
   REJECTED: { label: "CAB rejected", color: "#dc2626" },
 } as const;
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="text-sm">{children || "—"}</dd>
-    </div>
-  );
+/** A 26px outline button of the action bar (Scheduler, Workflow). */
+const barButton = "inline-flex h-[1.7333rem] items-center gap-1.5 rounded border border-sd-input bg-white px-2.5 text-[0.8667rem] text-sd-text hover:bg-slate-50";
+/** The selects and comment boxes of the status band. */
+const bandControl = "h-[1.7333rem] rounded border border-sd-input bg-white px-2 text-[0.8rem] text-sd-text focus:border-indigo-500 focus:outline-none";
+// SubmitButton is a 30px primary button; these wrappers make it the band's 26px size.
+const bandSubmit = "[&>button]:h-[1.7333rem] [&>button]:px-2.5 [&>button]:text-[0.8rem]";
+// Outline look for Update status; transparent rather than white, as the dark theme only darkens the bg-white class itself.
+const bandSecondary = cx(bandSubmit, "[&>button]:border [&>button]:border-sd-input [&>button]:bg-transparent [&>button]:font-normal [&>button]:text-sd-text [&>button]:hover:bg-sd-bubble");
+
+/** An empty grid cell, so the next detail row starts in the right-hand column. */
+function Gap() {
+  return <div aria-hidden className="hidden sm:block" />;
 }
 
 export default async function ChangePage({ params, searchParams }: PageProps<"/changes/[number]">) {
@@ -143,7 +173,15 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
   await trackView(user.id, "Change", change.id);
 
   const editScope = changeWhereFor(user, "edit");
-  const [settings, options, editable, conflicts, overlapping] = await Promise.all([
+  // Previous and next follow the list: the changes this person can see, newest first.
+  const listScope: Prisma.ChangeWhereInput = { AND: [scope, { isDeleted: false }] };
+  // The association counts use the same scopes as the Associations tab, so they never count
+  // records this person cannot open (nor ones in the trash). No access to a module: no row.
+  const rScope = requestWhereFor(user, "view");
+  const pScope = problemWhereFor(user, "view");
+  const relScope = releaseWhereFor(user, "view");
+  const projScope = projectWhereFor(user, "view");
+  const [settings, options, editable, conflicts, overlapping, taskCounts, requestsCaused, requestsInitiated, linkedChanges, problemCount, projectCount, releaseCount, neighbours] = await Promise.all([
     getSetting("itsm"),
     loadChangeOptions(),
     editScope ? db.change.count({ where: { AND: [editScope, { id: change.id }] } }) : 0,
@@ -157,9 +195,18 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
           take: 10,
         })
       : [],
+    db.workTask.groupBy({ by: ["status"], where: { changeId: change.id }, _count: { _all: true } }),
+    rScope ? db.changeRequestLink.count({ where: { changeId: change.id, relation: "CAUSED", request: rScope } }) : null,
+    rScope ? db.changeRequestLink.count({ where: { changeId: change.id, relation: "INITIATED", request: rScope } }) : null,
+    db.change.count({ where: { AND: [scope, { OR: [{ linksTo: { some: { fromId: change.id } } }, { linksFrom: { some: { toId: change.id } } }] }] } }),
+    pScope ? db.changeProblemLink.count({ where: { changeId: change.id, problem: pScope } }) : null,
+    projScope ? db.projectChange.count({ where: { changeId: change.id, project: projScope } }) : null,
+    relScope ? db.releaseChangeLink.count({ where: { changeId: change.id, release: relScope } }) : null,
+    neighbourNumbers(db.change.findFirst, listScope, change.number),
   ]);
   const open = !change.completedAt && !change.isDeleted;
   const canEdit = editable > 0 && open;
+  const canAssign = can(user, "changes", "assign");
   const ref = `${settings.changePrefix}${change.number}`;
   const owner = { kind: "change" as const, id: change.id };
   const stages = change.workflow.stages;
@@ -169,65 +216,265 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
   const stageStatuses = options.stageStatus.filter((s) => s.stage === change.stage && !s.isSystem);
   const cabBadge = CAB_BADGE[change.cabStatus];
   const notes = (change.stageNotes as Record<string, string> | null) ?? {};
+  const stageLabel = CHANGE_STAGE_LABEL[change.stage] ?? change.stage;
+  const StageIcon = CHANGE_STAGE_ICON[change.stage as ChangeStageKey] ?? CHANGE_STAGE_ICON.submission;
+  const tasksTotal = taskCounts.reduce((n, t) => n + t._count._all, 0);
+  const tasksDone = taskCounts.find((t) => t.status === "COMPLETED")?._count._all ?? 0;
+  const tabHref = (key: string) => `/changes/${number}?tab=${key}`;
+  const linksHref = tabHref("links");
+  const canCopy = !change.isDeleted && can(user, "changes", "create");
+  const canSendBack = canEdit && earlier.length > 0;
+  const canCancel = canEdit && can(user, "changes", "close");
+  const canTrash = !change.isDeleted && Boolean(deleteScope);
+
+  const properties = (
+    <PropertiesPanel>
+      <PropRow label="Change ID">{ref}</PropRow>
+      <PropRow label="Status">
+        <span className="inline-flex flex-wrap items-center gap-x-1">
+          <span>{change.status.name}</span>
+          {" / "}
+          <StageIcon className="h-3.5 w-3.5 shrink-0 text-sd-muted" aria-hidden />
+          <span>{stageLabel}</span>
+        </span>
+      </PropRow>
+      <PropRow label="Workflow">{change.workflow.name}</PropRow>
+      <PropRow label="Template">{change.template?.name}</PropRow>
+      <PropRow label="Change type">
+        {change.changeType ? (
+          <Badge color={change.changeType.color} shape="square">
+            {change.changeType.name}
+          </Badge>
+        ) : null}
+      </PropRow>
+      <PropRow label="Change owner">{change.owner?.name}</PropRow>
+      <PropRow label="Approval status">{cabBadge ? <Badge color={cabBadge.color}>{cabBadge.label}</Badge> : "Not configured"}</PropRow>
+      <PropRow label="Risk">
+        {change.risk ? (
+          <Badge color={change.risk.color} shape="square">
+            {change.risk.name}
+          </Badge>
+        ) : null}
+      </PropRow>
+      <PropRow label="Scheduled">{change.scheduledStart ? `${formatDateTime(change.scheduledStart)} – ${change.scheduledEnd ? formatDateTime(change.scheduledEnd) : "?"}` : null}</PropRow>
+      <div className="mt-2">
+        <AssocHeading>Associations</AssocHeading>
+      </div>
+      <div className="mt-1">
+        <AssocCount label="Linked changes" count={linkedChanges} href={linksHref} />
+        {requestsCaused === null ? null : <AssocCount label="Requests caused by change" count={requestsCaused} href={linksHref} />}
+        {requestsInitiated === null ? null : <AssocCount label="Requests that initiated change" count={requestsInitiated} href={linksHref} />}
+        {problemCount === null ? null : <AssocCount label="Associated problems" count={problemCount} href={linksHref} />}
+        {projectCount === null ? null : <AssocCount label="Projects" count={projectCount} href={linksHref} />}
+        {releaseCount === null ? null : <AssocCount label="Associated releases" count={releaseCount} href={linksHref} />}
+      </div>
+    </PropertiesPanel>
+  );
 
   return (
     <RecordScreen
       actions={
         <>
-          <ButtonLink href="/changes" variant="ghost" className="-ml-2 px-2">
-            <ChevronLeft className="h-4 w-4" aria-hidden /> Changes
-          </ButtonLink>
+          <BackButton href="/changes" label="changes" />
           {change.isDeleted ? (
-            <ConfirmButton action={restoreChangeAction.bind(null, change.id)} label="Restore" />
-          ) : (
-            <>
-              {canEdit ? (
-                <ButtonLink href={`/changes/${number}/edit`} variant="secondary">
-                  Edit
-                </ButtonLink>
+            <ActionGroup>
+              <ConfirmButton variant="group" action={restoreChangeAction.bind(null, change.id)} label="Restore" />
+            </ActionGroup>
+          ) : canEdit ? (
+            <ActionGroup>
+              <Link href={`/changes/${number}/edit`} className={groupItem}>
+                Edit
+              </Link>
+              {canAssign ? (
+                <details className="relative">
+                  <summary className={groupItem}>Assign</summary>
+                  <div className={groupPopover}>
+                    <ActionForm action={assignChangeAction.bind(null, change.id)} submitLabel="Assign" className="space-y-3">
+                      <Field label="Change owner" name="ownerId" id="assign-owner">
+                        <Select id="assign-owner" name="ownerId" options={options.technician} placeholder="— None —" defaultValue={change.ownerId ?? ""} />
+                        <FieldError name="ownerId" />
+                      </Field>
+                      <Field label="Group" name="groupId" id="assign-group">
+                        <Select id="assign-group" name="groupId" options={options.group} placeholder="— None —" defaultValue={change.groupId ?? ""} />
+                      </Field>
+                    </ActionForm>
+                  </div>
+                </details>
               ) : null}
-              {can(user, "changes", "create") ? <ConfirmButton action={copyChangeAction.bind(null, change.id)} label="Copy change" variant="secondary" confirm="Create a new change with the same details?" /> : null}
-              {deleteScope ? <ConfirmButton action={trashChangeAction.bind(null, change.id)} label="Move to trash" variant="ghost" confirm="Move this change to the trash?" /> : null}
-            </>
-          )}
+            </ActionGroup>
+          ) : null}
         </>
       }
-      icon={<GitBranch className="h-5 w-5" aria-hidden />}
+      menu={
+        <>
+          <Link href="/changes/calendar" className={barButton}>
+            <CalendarDays className="h-4 w-4 text-slate-500" aria-hidden />
+            Scheduler
+          </Link>
+          {/* The workflow's stages; the list is unlabelled so the stage navigator's stays the only "Stages" list. */}
+          <details data-menu="workflow" className="relative">
+            <summary className={cx(barButton, "cursor-pointer list-none")}>
+              <Workflow className="h-4 w-4 text-slate-500" aria-hidden />
+              Workflow
+              <ChevronDown className="h-3 w-3" aria-hidden />
+            </summary>
+            <div className="absolute right-0 z-30 mt-1 w-60 rounded border border-sd-border bg-white py-2 shadow-lg">
+              <ul className="text-[0.8667rem]">
+                {stages.map((s, i) => {
+                  const Icon = CHANGE_STAGE_ICON[s as ChangeStageKey] ?? CHANGE_STAGE_ICON.submission;
+                  return (
+                    <li key={s} className={cx("flex h-[1.9333rem] items-center gap-2 px-3", i === currentIndex ? "font-medium text-indigo-600" : "text-sd-title")}>
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      {CHANGE_STAGE_LABEL[s] ?? s}
+                    </li>
+                  );
+                })}
+              </ul>
+              {can(user, "admin.helpdesk", "manage") ? (
+                <div className="mt-1 border-t border-sd-border px-3 pt-2 text-[0.8667rem]">
+                  <Link href={`/admin/change-workflows/${change.workflowId}`} className="text-indigo-700 hover:underline">
+                    Open in Setup
+                  </Link>
+                </div>
+              ) : null}
+            </div>
+          </details>
+          {canCopy || canSendBack || canCancel || canTrash ? (
+            <ActionsMenu>
+              {canCopy ? <ConfirmButton variant="menu" action={copyChangeAction.bind(null, change.id)} label="Copy change" confirm="Create a new change with the same details?" /> : null}
+              {canSendBack ? (
+                <MenuDisclosure item="send-back" label="Send back">
+                  <ActionForm action={sendBackAction.bind(null, change.id)} submitLabel="Send back" className="space-y-2">
+                    <Field label="Send back to" name="target">
+                      <Select name="target" options={earlier.map((s) => ({ value: s, label: CHANGE_STAGE_LABEL[s] }))} defaultValue={earlier[earlier.length - 1]} />
+                    </Field>
+                    <Field label="Reason" name="comment" id="sendback-comment">
+                      <Input name="comment" id="sendback-comment" />
+                      <FieldError name="comment" />
+                    </Field>
+                  </ActionForm>
+                </MenuDisclosure>
+              ) : null}
+              {canCancel ? (
+                <MenuDisclosure item="cancel" label="Cancel this change">
+                  <ActionForm action={cancelAction.bind(null, change.id)} submitLabel="Cancel change" className="space-y-2">
+                    <Field label="Reason for cancelling" name="comment" id="cancel-comment">
+                      <Input name="comment" id="cancel-comment" />
+                      <FieldError name="comment" />
+                    </Field>
+                  </ActionForm>
+                </MenuDisclosure>
+              ) : null}
+              {canTrash ? <ConfirmButton variant="menu" action={trashChangeAction.bind(null, change.id)} label="Move to trash" confirm="Move this change to the trash?" /> : null}
+            </ActionsMenu>
+          ) : null}
+        </>
+      }
+      prevNext={<PrevNext prevHref={neighbours.newer ? `/changes/${neighbours.newer}` : null} nextHref={neighbours.older ? `/changes/${neighbours.older}` : null} noun="change" />}
+      nav={
+        <StageNav
+          stages={stages.map((s) => ({ key: s, label: CHANGE_STAGE_LABEL[s] ?? s, href: `${tabHref("stages")}#stage-${s}` }))}
+          current={change.stage}
+          sections={SECTIONS.map(([key, label]) => ({ key, label, href: tabHref(key), count: key === "tasks" && tasksTotal ? `${tasksDone}/${tasksTotal}` : undefined }))}
+          currentSection={tab}
+        />
+      }
+      icon={<ModuleIcon module="change" size="lg" />}
       reference={ref}
       title={change.title}
       badges={
         <>
-            {change.changeType ? <Badge color={change.changeType.color}>{change.changeType.name}</Badge> : null}
-            <Badge color={change.status.color}>{change.status.name}</Badge>
-            {change.risk ? <Badge color={change.risk.color}>{change.risk.name} risk</Badge> : null}
-            {cabBadge ? <Badge color={cabBadge.color}>{cabBadge.label}</Badge> : null}
-            {change.template?.preApproved && !change.workflow.stages.includes("cab") ? <Badge color="#16a34a">Standard change</Badge> : null}
-            {change.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
+          {cabBadge ? <Badge color={cabBadge.color}>{cabBadge.label}</Badge> : null}
+          {change.template?.preApproved && !change.workflow.stages.includes("cab") ? <Badge color="#16a34a">Standard change</Badge> : null}
+          {change.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
         </>
       }
       meta={
         <>
-            {change.workflow.name} · requested by {change.requester?.name ?? "unknown"} on {formatDateTime(change.createdAt)}
-            {change.owner ? ` · owner ${change.owner.name}` : ""}
+          <MetaChip>{change.template?.name ?? change.changeType?.name ?? "Change"}</MetaChip>
+          <MetaSep />
+          <span>
+            Requested by <span className="text-indigo-600">{change.requester?.name ?? "unknown"}</span> on {formatDateTime(change.createdAt)}
+          </span>
         </>
       }
+      heading={stageLabel}
+      band={
+        <StatusBand
+          status={
+            <Badge color={change.status.color} shape="square">
+              {change.status.name}
+            </Badge>
+          }
+        >
+          {canEdit ? (
+            <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
+              <ActionForm action={setStatusAction.bind(null, change.id)} hideSubmit hideMessages className="flex flex-wrap items-end gap-2">
+                <div>
+                  {stageStatuses.length ? (
+                    <>
+                      <label htmlFor="stage-status" className="block text-[0.8rem] text-sd-muted">
+                        Status in {stageLabel}
+                      </label>
+                      <select id="stage-status" name="statusId" defaultValue={change.statusId} className={cx(bandControl, "mt-1 min-w-44")}>
+                        {stageStatuses.map((s) => (
+                          <option key={s.value} value={s.value}>
+                            {s.label}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-[0.8rem] text-sd-muted">Status in {stageLabel}</div>
+                      <p className="mt-1 text-[0.8667rem] leading-[1.7333rem] text-sd-text">Set by the CAB decision.</p>
+                    </>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="status-comment" className="sr-only">
+                    Comment
+                  </label>
+                  <input id="status-comment" name="comment" placeholder="Comment" className={cx(bandControl, "w-44")} />
+                </div>
+                <span className={bandSecondary}>
+                  <SubmitButton label="Update status" />
+                </span>
+                <div className="basis-full empty:hidden">
+                  <FormMessages />
+                </div>
+              </ActionForm>
+              {next ? (
+                <ActionForm action={advanceAction.bind(null, change.id)} hideSubmit hideMessages className="flex flex-wrap items-end gap-2">
+                  <p className="basis-full text-[0.8rem] text-sd-muted">
+                    {change.stage === "cab" && change.cabStatus !== "APPROVED"
+                      ? "Waiting for the CAB to approve."
+                      : next === "cab"
+                        ? `Starts a CAB evaluation${change.cab ? ` with ${change.cab.name}` : " (choose a CAB first)"}.`
+                        : "Stage tasks must be finished first."}
+                  </p>
+                  <div>
+                    <label htmlFor="advance-comment" className="sr-only">
+                      Comment
+                    </label>
+                    <input id="advance-comment" name="comment" placeholder="Comment" className={cx(bandControl, "w-44")} />
+                  </div>
+                  <span className={bandSubmit}>
+                    <SubmitButton label={`Move to ${CHANGE_STAGE_LABEL[next]}`} />
+                  </span>
+                  <div className="basis-full empty:hidden">
+                    <FormMessages />
+                  </div>
+                </ActionForm>
+              ) : (
+                <p className="max-w-xs text-[0.8rem] text-sd-muted">This is the last stage. Set the status to completed to close the change.</p>
+              )}
+            </div>
+          ) : null}
+        </StatusBand>
+      }
+      aside={properties}
     >
-
-      <ol className="flex flex-wrap gap-1 text-xs" aria-label="Stages">
-        {stages.map((s, i) => (
-          <li
-            key={s}
-            aria-current={i === currentIndex ? "step" : undefined}
-            className={`rounded-full border px-3 py-1 ${
-              i === currentIndex ? "border-indigo-600 bg-indigo-600 text-white" : i < currentIndex ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-500"
-            }`}
-          >
-            {i < currentIndex ? "✓ " : ""}
-            {CHANGE_STAGE_LABEL[s] ?? s}
-          </li>
-        ))}
-      </ol>
-
       {conflicts && (conflicts.freezes.length || conflicts.outsideMaintenance) ? (
         <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           {conflicts.freezes.length ? <p>The schedule falls in a freeze window: {[...new Set(conflicts.freezes.map((f) => f.window.name))].join(", ")}.</p> : null}
@@ -245,77 +492,6 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
           ))}
         </p>
       ) : null}
-
-      {canEdit ? (
-        <Card className="grid gap-4 p-4 lg:grid-cols-3">
-          <ActionForm action={setStatusAction.bind(null, change.id)} submitLabel="Update status" className="space-y-2">
-            <Field label={`Status in ${CHANGE_STAGE_LABEL[change.stage]}`} name="statusId">
-              {stageStatuses.length ? (
-                <Select name="statusId" options={stageStatuses} defaultValue={change.statusId} />
-              ) : (
-                <p className="mt-1 text-sm text-slate-500">Set by the CAB decision.</p>
-              )}
-            </Field>
-            <Field label="Comment" name="comment" id="status-comment">
-              <Input name="comment" id="status-comment" />
-            </Field>
-          </ActionForm>
-          {next ? (
-            <ActionForm action={advanceAction.bind(null, change.id)} submitLabel={`Move to ${CHANGE_STAGE_LABEL[next]}`} className="space-y-2">
-              <p className="text-sm text-slate-600">
-                {change.stage === "cab" && change.cabStatus !== "APPROVED"
-                  ? "Waiting for the CAB to approve."
-                  : next === "cab"
-                    ? `Starts a CAB evaluation${change.cab ? ` with ${change.cab.name}` : " (choose a CAB first)"}.`
-                    : "Stage tasks must be finished first."}
-              </p>
-              <Field label="Comment" name="comment" id="advance-comment">
-                <Input name="comment" id="advance-comment" />
-              </Field>
-            </ActionForm>
-          ) : (
-            <div className="text-sm text-slate-600">This is the last stage. Set the status to completed to close the change.</div>
-          )}
-          <div className="space-y-4">
-            {earlier.length ? (
-              <ActionForm action={sendBackAction.bind(null, change.id)} submitLabel="Send back" className="space-y-2">
-                <Field label="Send back to" name="target">
-                  <Select name="target" options={earlier.map((s) => ({ value: s, label: CHANGE_STAGE_LABEL[s] }))} defaultValue={earlier[earlier.length - 1]} />
-                </Field>
-                <Field label="Reason" name="comment" id="sendback-comment">
-                  <Input name="comment" id="sendback-comment" />
-                  <FieldError name="comment" />
-                </Field>
-              </ActionForm>
-            ) : null}
-            {can(user, "changes", "close") ? (
-              <details>
-                <summary className="cursor-pointer text-sm text-red-700">Cancel this change</summary>
-                <ActionForm action={cancelAction.bind(null, change.id)} submitLabel="Cancel change" className="mt-2 space-y-2">
-                  <Field label="Reason for cancelling" name="comment" id="cancel-comment">
-                    <Input name="comment" id="cancel-comment" />
-                    <FieldError name="comment" />
-                  </Field>
-                </ActionForm>
-              </details>
-            ) : null}
-          </div>
-        </Card>
-      ) : null}
-
-      <RecordFieldValues module="CHANGE" values={change.customFields} />
-      <ProjectLinks user={user} changeId={change.id} />
-      <nav className="flex flex-wrap gap-1 border-b border-slate-200 text-sm" aria-label="Change sections">
-        {TABS.map(([key, label]) => (
-          <Link
-            key={key}
-            href={`/changes/${number}?tab=${key}`}
-            className={`-mb-px border-b-2 px-3 py-2 ${tab === key ? "border-indigo-600 font-medium text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
 
       {tab === "planning" ? (
         <Card className="p-5">
@@ -339,7 +515,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
       ) : tab === "stages" ? (
         <div className="space-y-4">
           {stages.map((s, i) => (
-            <Card key={s} className="p-4">
+            <Card key={s} id={`stage-${s}`} className="scroll-mt-16 p-4">
               <ActionForm action={saveStageNoteAction.bind(null, change.id, s)} hideSubmit={!canEdit || i > currentIndex} className="space-y-2">
                 <Field label={`${CHANGE_STAGE_LABEL[s]} notes`} name="note" id={`note-${s}`}>
                   <Textarea name="note" id={`note-${s}`} rows={3} defaultValue={notes[s] ?? ""} disabled={!canEdit || i > currentIndex} />
@@ -352,15 +528,18 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
           ))}
         </div>
       ) : tab === "links" ? (
-        <LinksTab
-          changeId={change.id}
-          changeNumber={change.number}
-          canEdit={editable > 0 && !change.isDeleted}
-          user={user}
-          problemPrefix={settings.problemPrefix}
-          releasePrefix={settings.releasePrefix}
-          changePrefix={settings.changePrefix}
-        />
+        <>
+          <ProjectLinks user={user} changeId={change.id} />
+          <LinksTab
+            changeId={change.id}
+            changeNumber={change.number}
+            canEdit={editable > 0 && !change.isDeleted}
+            user={user}
+            problemPrefix={settings.problemPrefix}
+            releasePrefix={settings.releasePrefix}
+            changePrefix={settings.changePrefix}
+          />
+        </>
       ) : tab === "assets" ? (
         <AssetLinksPanel kind="change" ownerId={change.id} canEdit={canEdit} user={user} />
       ) : tab === "cis" ? (
@@ -374,53 +553,72 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
       ) : tab === "history" ? (
         <HistoryTab owner={owner} labels={HISTORY_LABELS} />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+        <>
           <div className="space-y-4">
-            <Card className="p-5">
-              <h2 className="mb-2 text-sm font-semibold">Description</h2>
-              <p className="text-sm whitespace-pre-wrap text-slate-700">{change.description || "No description."}</p>
-              {change.statusComment ? <p className="mt-3 text-sm text-slate-500">Latest comment: {change.statusComment}</p> : null}
-            </Card>
-            <Card className="p-5">
-              <h2 className="mb-3 text-sm font-semibold">Closure</h2>
-              <ActionForm action={saveClosure.bind(null, change.id)} hideSubmit={!canEdit} className="grid gap-3 sm:grid-cols-2">
-                <Field label="Closure code" name="closureCodeId">
-                  <Select name="closureCodeId" options={options.changeClosureCode} placeholder="— None —" defaultValue={change.closureCodeId ?? ""} disabled={!canEdit} />
-                </Field>
-                <Field label="Closure comments" name="closureComments">
-                  <Input name="closureComments" defaultValue={change.closureComments ?? ""} disabled={!canEdit} />
-                </Field>
-              </ActionForm>
-              {change.completedAt ? <p className="mt-2 text-xs text-slate-500">Closed {formatDateTime(change.completedAt)}</p> : null}
-            </Card>
-          </div>
-          <Card className="p-5">
-            <dl className="grid gap-3">
-              <Row label="Stage">{CHANGE_STAGE_LABEL[change.stage]}</Row>
-              <Row label="Scheduled">
-                {change.scheduledStart ? `${formatDateTime(change.scheduledStart)} – ${change.scheduledEnd ? formatDateTime(change.scheduledEnd) : "?"}` : null}
-              </Row>
-              <Row label="Downtime">
-                {change.downtimeStart ? `${formatDateTime(change.downtimeStart)} – ${change.downtimeEnd ? formatDateTime(change.downtimeEnd) : "?"}` : null}
-              </Row>
-              <Row label="Downtime type">{change.downtimeType?.name}</Row>
-              {CHANGE_ROLES.map((r) => (
-                <Row key={r.key} label={r.label}>
+            <DetailSection title="Details">
+              <DetailRow label="Change requester">{change.requester?.name}</DetailRow>
+              <DetailRow label="Site">{change.site?.name}</DetailRow>
+              <DetailRow label="Change type">{change.changeType?.name}</DetailRow>
+              <DetailRow label="Group">{change.group?.name}</DetailRow>
+              <DetailRow label="Retrospective">{change.retrospective ? "Yes" : "No"}</DetailRow>
+              <DetailRow label="Change owner">{change.owner?.name}</DetailRow>
+              <DetailRow label="Impact">{change.impact?.name}</DetailRow>
+              <DetailRow label="Change manager">{change.manager?.name}</DetailRow>
+              <DetailRow label="Urgency">{change.urgency?.name}</DetailRow>
+              <DetailRow label="Stage">{stageLabel}</DetailRow>
+              <DetailRow label="Priority">
+                {change.priority ? (
+                  <Badge color={change.priority.color} shape="square">
+                    {change.priority.name}
+                  </Badge>
+                ) : null}
+              </DetailRow>
+              <DetailRow label="Status">{change.status.name}</DetailRow>
+              <DetailRow label="Risk">{change.risk?.name}</DetailRow>
+              <DetailRow label="Status comment">{change.statusComment}</DetailRow>
+            </DetailSection>
+            <DetailSection title="Roles">
+              {CHANGE_ROLES.filter((r) => r.key !== "requester" && r.key !== "owner" && r.key !== "manager").map((r) => (
+                <DetailRow key={r.key} label={r.label}>
                   {(change[r.key] as { name: string } | null)?.name}
-                </Row>
+                </DetailRow>
               ))}
-              <Row label="CAB">{change.cab?.name}</Row>
-              <Row label="Group">{change.group?.name}</Row>
-              <Row label="Site">{change.site?.name}</Row>
-              <Row label="Impact / urgency">{[change.impact?.name, change.urgency?.name].filter(Boolean).join(" / ")}</Row>
-              <Row label="Priority">{change.priority?.name}</Row>
-              <Row label="Reason">{change.reason?.name}</Row>
-              <Row label="Category">{[change.category?.name, change.subCategory?.name, change.item?.name].filter(Boolean).join(" › ")}</Row>
-              <Row label="Services affected">{change.servicesAffected}</Row>
-              <Row label="Retrospective">{change.retrospective ? "Yes" : "No"}</Row>
-            </dl>
+              <DetailRow label="CAB">{change.cab?.name}</DetailRow>
+            </DetailSection>
+            <DetailSection title="CSI section">
+              <DetailRow label="Category">{change.category?.name}</DetailRow>
+              <DetailRow label="Sub category">{change.subCategory?.name}</DetailRow>
+              <DetailRow label="Item">{change.item?.name}</DetailRow>
+              <DetailRow label="Services affected">{change.servicesAffected}</DetailRow>
+              <DetailRow label="Reason for change">{change.reason?.name}</DetailRow>
+            </DetailSection>
+            <DetailSection title="Schedule and downtime">
+              <DetailRow label="Scheduled start">{change.scheduledStart ? formatDateTime(change.scheduledStart) : null}</DetailRow>
+              <DetailRow label="Scheduled end">{change.scheduledEnd ? formatDateTime(change.scheduledEnd) : null}</DetailRow>
+              <DetailRow label="Downtime start">{change.downtimeStart ? formatDateTime(change.downtimeStart) : null}</DetailRow>
+              <DetailRow label="Downtime end">{change.downtimeEnd ? formatDateTime(change.downtimeEnd) : null}</DetailRow>
+              <DetailRow label="Downtime type">{change.downtimeType?.name}</DetailRow>
+              <Gap />
+            </DetailSection>
+          </div>
+          <RecordFieldValues module="CHANGE" values={change.customFields} />
+          <Card className="p-5">
+            <h2 className="mb-2 text-sm font-semibold">Description</h2>
+            <p className="text-sm whitespace-pre-wrap text-slate-700">{change.description || "No description."}</p>
           </Card>
-        </div>
+          <Card className="p-5">
+            <h2 className="mb-3 text-sm font-semibold">Closure</h2>
+            <ActionForm action={saveClosure.bind(null, change.id)} hideSubmit={!canEdit} className="grid gap-3 sm:grid-cols-2">
+              <Field label="Closure code" name="closureCodeId">
+                <Select name="closureCodeId" options={options.changeClosureCode} placeholder="— None —" defaultValue={change.closureCodeId ?? ""} disabled={!canEdit} />
+              </Field>
+              <Field label="Closure comments" name="closureComments">
+                <Input name="closureComments" defaultValue={change.closureComments ?? ""} disabled={!canEdit} />
+              </Field>
+            </ActionForm>
+            {change.completedAt ? <p className="mt-2 text-xs text-slate-500">Closed {formatDateTime(change.completedAt)}</p> : null}
+          </Card>
+        </>
       )}
     </RecordScreen>
   );

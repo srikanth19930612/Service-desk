@@ -116,10 +116,10 @@ export function TaskFieldInputs({
       {date("actualEnd")}
       {showEffort ? (
         <fieldset className="field">
-          <legend className="field-label block text-[13px] font-medium text-sd-muted">
+          <legend className="field-label block text-[0.8667rem] font-medium text-sd-muted">
             Estimated effort
           </legend>
-          <div className="flex items-center gap-1 text-[13px] text-slate-600">
+          <div className="flex items-center gap-1 text-[0.8667rem] text-slate-600">
             <Input
               name="effortDays"
               type="number"

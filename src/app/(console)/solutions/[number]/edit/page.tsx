@@ -2,7 +2,6 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { notFound, redirect } from "next/navigation";
 import { FormScreen } from "@/components/screens";
-import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
@@ -47,14 +46,10 @@ export default async function EditSolutionPage({ params }: PageProps<"/solutions
     <FormScreen
       title={`Edit ${solutionRef(number)}`}
       subtitle={solution.title}
-      right={
-        <ButtonLink href={back} variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back={back}
     >
       {note ? (
-        <p role="status" className="mb-5 rounded-md bg-slate-50 px-3 py-2 text-[13px] text-slate-700">
+        <p role="status" className="mb-5 rounded-md bg-slate-50 px-3 py-2 text-[0.8667rem] text-slate-700">
           {note}
         </p>
       ) : null}

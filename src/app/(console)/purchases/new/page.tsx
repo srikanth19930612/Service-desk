@@ -2,8 +2,6 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { redirect } from "next/navigation";
 import { FormScreen } from "@/components/screens";
-import { StartFromTemplate } from "@/components/start-from-template";
-import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { purchaseTemplateDefaults, purchaseTemplateLines } from "@/lib/operations-templates";
@@ -26,13 +24,14 @@ export default async function NewPurchasePage({ searchParams }: PageProps<"/purc
     <FormScreen
       title="New purchase order"
       subtitle="Saved as a draft; send it for approval from the order page."
-      right={
-        <ButtonLink href="/purchases" variant="secondary">
-          Cancel
-        </ButtonLink>
-      }
+      back="/purchases"
+      template={{
+        options: templates.map((t) => ({ id: t.id, name: t.name })),
+        current: template?.id,
+        noneLabel: "— No template —",
+        hint: template ? [template.description, `${lines.length} line(s) filled in; change them as needed.`].filter(Boolean).join(" ") : undefined,
+      }}
     >
-      <StartFromTemplate templates={templates} current={template} note={template ? `${lines.length} line(s) filled in; change them as needed.` : undefined} className="mb-5 max-w-3xl p-4" />
       <PurchaseForm
         key={template?.id ?? "blank"}
         action={savePurchaseAction.bind(null, null)}

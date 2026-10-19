@@ -18,6 +18,17 @@ const UserSchema = z.object({
   mobile: zOptionalText(50),
   jobTitle: zOptionalText(100),
   employeeId: zOptionalText(50),
+  firstName: zOptionalText(100),
+  lastName: zOptionalText(100),
+  description: zOptionalText(2000),
+  /** Technicians: the address their carrier turns into a text message. */
+  smsEmail: z
+    .union([z.literal(""), z.email({ error: "Enter a valid email address." })])
+    .optional()
+    .transform((v) => (v ? v.trim().toLowerCase() : null)),
+  isVip: zCheckbox,
+  /** Requesters: may read their direct reports' requests too. */
+  seesReporteeRequests: zCheckbox,
   siteId: zOptionalId,
   departmentId: zOptionalId,
   reportingToId: zOptionalId,

@@ -5,6 +5,8 @@ import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { applyRecordFields } from "@/lib/record-fields";
+import { syncAssets } from "@/lib/assets/links";
+import { syncCis } from "@/lib/cmdb/links";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields, recordHistory } from "@/lib/requests/history";
@@ -54,6 +56,7 @@ export const ChangeSchema = z.object({
   reviewerId: optId,
   lineManagerId: optId,
   uatOwnerId: optId,
+  approverId: optId,
   cabId: optId,
   impactDetails: optText(20_000),
   rolloutPlan: optText(20_000),
@@ -65,6 +68,10 @@ export const ChangeSchema = z.object({
   downtimeEnd: optDate,
   closureCodeId: optId,
   closureComments: optText(5000),
+  /** Assets involved: replaces the linked set when given. */
+  assetIds: z.array(z.string().min(1)).max(100).optional(),
+  /** CIs involved: replaces the linked set when given. */
+  ciIds: z.array(z.string().min(1)).max(100).optional(),
 });
 export type ChangeInput = z.input<typeof ChangeSchema>;
 export type ChangePatch = Partial<ChangeInput>;
@@ -94,6 +101,7 @@ const TRACKED: Record<string, { label: string; ref?: string }> = {
   reviewerId: { label: "Reviewer", ref: "user" },
   lineManagerId: { label: "Line manager", ref: "user" },
   uatOwnerId: { label: "UAT owner", ref: "user" },
+  approverId: { label: "Change approver", ref: "user" },
   cabId: { label: "CAB", ref: "cab" },
   impactDetails: { label: "Impact details" },
   rolloutPlan: { label: "Rollout plan" },
@@ -224,7 +232,7 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
     for (const [k, v] of Object.entries(parseTemplateDefaults(template.defaults))) if (filled[k] === undefined || filled[k] === null || filled[k] === "") filled[k] = v;
     if (!filled.changeTypeId && template.changeTypeId) filled.changeTypeId = template.changeTypeId;
   }
-  const data = parse(ChangeSchema, filled as ChangeInput);
+  const { assetIds, ciIds, ...data } = parse(ChangeSchema, filled as ChangeInput);
   checkDates(data);
   const cf = await applyRecordFields(db, "CHANGE", options.custom, {});
   if (cf?.errors) throw new ChangeError("Check the highlighted fields.", cf.errors);
@@ -257,6 +265,8 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
       ...(conflicts?.freezes.length ? ["Scheduled inside a freeze window."] : []),
     ];
     await recordWork(tx, owner(change.id), actor, "change.created", notes.length ? { detail: notes.join(" ") } : undefined);
+    if (assetIds?.length) await syncAssets(tx, "change", change.id, assetIds);
+    if (ciIds?.length) await syncCis(tx, "change", change.id, ciIds);
     const tasks = template ? parseTemplateTasks(template.tasks) : [];
     if (tasks.length) {
       await tx.workTask.createMany({
@@ -278,7 +288,7 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
 }
 
 export async function updateChange(id: string, patch: ChangePatch, actor: ChangeActor, options: WorkflowOptions & { custom?: Record<string, unknown> } = {}) {
-  const data = parse(ChangeSchema.partial(), patch) as Partial<ChangeData>;
+  const { assetIds, ciIds, ...data } = parse(ChangeSchema.partial(), patch) as Partial<ChangeData>;
   // A change always has a workflow; an empty value means "leave it".
   if (!data.workflowId || !options.canChooseWorkflow) delete data.workflowId;
   return db.$transaction(async (tx) => {
@@ -307,6 +317,14 @@ export async function updateChange(id: string, patch: ChangePatch, actor: Change
     const cf = await applyRecordFields(tx, "CHANGE", options.custom, current.customFields);
     if (cf?.errors) throw new ChangeError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
+    if (assetIds) {
+      const c = await syncAssets(tx, "change", id, assetIds);
+      if (c) changes.push(c);
+    }
+    if (ciIds) {
+      const c = await syncCis(tx, "change", id, ciIds);
+      if (c) changes.push(c);
+    }
     if (!changes.length) return { change: current, conflicts };
     const change = await tx.change.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } as Prisma.ChangeUncheckedUpdateInput });
     await recordWork(tx, owner(id), actor, "change.updated", { changes });

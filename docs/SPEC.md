@@ -871,8 +871,40 @@ accessible names are unchanged, so the browser tests still find everything.
     `PageHeader` is the same white header bar with the back control folded into it, so
     setup and secondary pages match without their own rework. Filters live behind the
     Filter button and open by themselves when one is applied.
-- Still to build in this phase: the record fields from the eighth review (schema and
-  migration applied; forms, services and tests pending).
+- The record fields from the eighth review were built in Phase 32.
+
+## Phase 32 — The records' fields from the eighth review
+Every field the reference's "new record" forms have and ours lacked (docs/audit/18), end to
+end: schema (Phase 31), services, forms, record pages and tests.
+- Assets involved on problems, changes and releases, and CIs involved on releases: a
+  multi-select on the form (`InvolvedFields`), an Assets tab on the record with link and
+  unlink by tag, the set kept by `syncAssets` / `syncCis` with a history line naming the
+  tags, and only assets or CIs the person can see are ever linked.
+- Releases: type (a new "Release types" lookup under Setup), impact, urgency, category /
+  sub category / item and reason for change, shown in the overview's properties.
+- Changes: a change approver role beside the other roles (notified like them).
+- Projects: the manager's own % completed and a projected end, with actual hours and cost
+  summed from the project's time entries on the record.
+- Purchase orders: an owner, a currency per order (three-letter code; amounts on the order
+  and in approval mail are shown in it), and a cost centre and GL code per line.
+- Contracts: addresses outside the desk to remind, "raise a request N days before the end"
+  (a service request for the owner, once per end date, by the `contracts.requests` job),
+  auto-renewal by a prolongation period (`contracts.renewals` renews ended contracts as the
+  system, copying the settings), and software licences bought under a contract (chosen on
+  the licence, listed on the contract).
+- People: first and last name, description, VIP (shown on the request's requester card),
+  "can see direct reports' requests" for requesters (read-only, in the console scope and
+  the portal) and an SMS mail address for technicians; the CSV import takes "first name"
+  and "last name" columns.
+- Release types start with Major, Minor, Standard and Emergency (seeded; `seedReleases`).
+- Solutions: internal comments for technicians (housekeeping, never versioned nor shown in
+  the portal) and user groups that limit who may read a public article in the portal
+  (search and the article page honour them).
+- Consumables: batch / lot tracking (a receipt names its lot and expiry; an issue takes
+  from a named lot or the earliest-expiring lots first; a recount leaves lots alone), a
+  barcode and a location, with the lots listed on the consumable.
+- Tests: `src/lib/phase32.int.test.ts` (ten scenarios through the services) and
+  `e2e/phase32.spec.ts`.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

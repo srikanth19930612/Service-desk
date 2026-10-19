@@ -8,7 +8,7 @@ import { sendPasswordLink } from "@/lib/auth/reset";
 import { csvRecords, CsvError } from "@/lib/assets/csv";
 import { db } from "@/lib/db";
 
-export const USER_IMPORT_COLUMNS = ["name", "email", "type", "phone", "mobile", "job title", "employee id", "department", "site", "roles", "groups"] as const;
+export const USER_IMPORT_COLUMNS = ["name", "email", "type", "first name", "last name", "phone", "mobile", "job title", "employee id", "department", "site", "roles", "groups"] as const;
 export const MAX_USER_ROWS = 5000;
 
 export type UserImportRow = {
@@ -19,6 +19,8 @@ export type UserImportRow = {
   data: {
     name?: string;
     userType?: "REQUESTER" | "TECHNICIAN";
+    firstName?: string;
+    lastName?: string;
     phone?: string;
     mobile?: string;
     jobTitle?: string;
@@ -78,6 +80,8 @@ export async function validateUserImport(text: string): Promise<{ rows: UserImpo
     }
     const userType = row.data.userType ?? current?.userType ?? "REQUESTER";
     for (const [col, key, max] of [
+      ["firstname", "firstName", 100],
+      ["lastname", "lastName", 100],
       ["phone", "phone", 50],
       ["mobile", "mobile", 50],
       ["jobtitle", "jobTitle", 100],

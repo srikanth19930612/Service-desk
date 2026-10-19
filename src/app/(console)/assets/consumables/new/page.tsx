@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { loadAssetOptions } from "@/lib/assets/options";
 import { can, requireUser } from "@/lib/auth/session";
 import { saveConsumableAction } from "../actions";
@@ -10,9 +11,16 @@ export default async function NewConsumablePage() {
   if (!can(user, "assets", "create")) redirect("/forbidden");
   const options = await loadAssetOptions();
   return (
-    <div>
-      <PageHeader back={{ href: "/assets/consumables", label: "Consumables" }} title="New consumable" description="It starts with no stock. Receive stock on its page once it is saved." />
-      <ConsumableForm action={saveConsumableAction.bind(null, null)} values={{}} sites={options.site} vendors={options.vendor} submitLabel="Create consumable" />
-    </div>
+    <FormScreen
+      title="New consumable"
+      subtitle="It starts with no stock. Receive stock on its page once it is saved."
+      right={
+        <ButtonLink href="/assets/consumables" variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
+      <ConsumableForm action={saveConsumableAction.bind(null, null)} values={{}} sites={options.site} vendors={options.vendor} submitLabel="Create consumable" cancelHref="/assets/consumables" />
+    </FormScreen>
   );
 }

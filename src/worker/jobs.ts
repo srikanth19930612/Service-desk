@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { pollMailbox } from "@/lib/mail/inbound";
 import { processInboundEmails } from "@/lib/requests/inbound";
 import { sendExpiryReminders } from "@/lib/assets/reminders";
-import { sendContractReminders } from "@/lib/contracts/service";
+import { autoRenewContracts, raiseContractRequests, sendContractReminders } from "@/lib/contracts/service";
 import { runDueMaintenance } from "@/lib/maintenance/service";
 import { sendDueReminders } from "@/lib/reminders";
 import { runDueSchedules } from "@/lib/reports/schedules";
@@ -63,6 +63,16 @@ export const JOBS: ScheduledJob[] = [
     name: "contracts.reminders",
     cron: "0 3 * * *",
     run: () => sendContractReminders(),
+  },
+  {
+    name: "contracts.requests",
+    cron: "10 3 * * *",
+    run: () => raiseContractRequests(),
+  },
+  {
+    name: "contracts.renewals",
+    cron: "20 3 * * *",
+    run: () => autoRenewContracts(),
   },
   {
     name: "assets.expiry-reminders",

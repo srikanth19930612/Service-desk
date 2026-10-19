@@ -8,6 +8,7 @@ import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { changeWhereFor, oneChangeWhere } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
+import { readInvolved } from "@/lib/involved";
 import { oneReleaseWhere, releaseWhereFor } from "@/lib/releases/scope";
 import {
   advanceRelease,
@@ -35,7 +36,10 @@ function fail(err: unknown): FormState {
 }
 
 const DATE_KEYS = new Set(["scheduledStart", "scheduledEnd"]);
-const FORM_KEYS = ["title", "description", "priorityId", "riskId", "siteId", "groupId", "servicesAffected", ...RELEASE_ROLES.map((r) => r.field), "scheduledStart", "scheduledEnd"];
+const FORM_KEYS = [
+  "title", "description", "typeId", "impactId", "urgencyId", "priorityId", "riskId", "reasonId", "siteId", "groupId", "categoryId", "subCategoryId", "itemId",
+  "servicesAffected", ...RELEASE_ROLES.map((r) => r.field), "scheduledStart", "scheduledEnd",
+];
 const PLAN_KEYS = ["rolloutPlan", "backoutPlan"];
 const CLOSURE_KEYS = ["closureCodeId", "closureComments"];
 const ASSIGN_KEYS = ["groupId", ...RELEASE_ROLES.filter((r) => r.key !== "requester").map((r) => r.field)];
@@ -59,6 +63,7 @@ async function guard(user: CurrentUser, id: string, action: string) {
 export async function saveRelease(id: string | null, fromChangeId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const patch = readPatch(formData, FORM_KEYS);
+  Object.assign(patch, await readInvolved(formData, user));
   let number: number;
   try {
     if (id) {

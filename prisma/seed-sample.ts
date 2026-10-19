@@ -132,6 +132,8 @@ async function main() {
     R[r.name] = u;
     keep("user", u.id);
   }
+  // The first requester is a VIP who may also read their direct reports' requests.
+  await db.user.update({ where: { id: R[reqs[0].name].id }, data: { isVip: true, seesReporteeRequests: true } });
   // One shape every service accepts (the project service wants a non-null id).
   const actor = (u: { id: string; name: string }) => ({ id: u.id, name: u.name, type: "user" as const });
   const priya = actor(T["Priya Nair"]);
@@ -265,6 +267,7 @@ async function main() {
         ownerId: c.owner.id,
         implementerId: c.impl.id,
         managerId: vikram.id,
+        approverId: vikram.id,
         scheduledStart: c.start,
         scheduledEnd: new Date(c.end.getTime() + 2 * 3600_000),
         rolloutPlan: c.description,
@@ -278,12 +281,12 @@ async function main() {
 
   // ---- releases
   const rel = await createRelease(
-    { title: "CRM 12.4 and the index fix", description: "Vendor patch 12.4 bundled with the index rebuild.", priorityId: await priority("High"), requesterId: anita.id, managerId: anita.id, engineerId: anita.id, reviewerId: vikram.id, scheduledStart: inDays(10), scheduledEnd: new Date(inDays(10).getTime() + 4 * 3600_000), rolloutPlan: "Patch the test instance, run the regression pack, then production on Saturday.", backoutPlan: "Snapshot restore." },
+    { title: "CRM 12.4 and the index fix", description: "Vendor patch 12.4 bundled with the index rebuild.", typeId: (await db.releaseType.findFirst({ where: { name: "Major" } }))?.id ?? null, priorityId: await priority("High"), requesterId: anita.id, managerId: anita.id, engineerId: anita.id, reviewerId: vikram.id, scheduledStart: inDays(10), scheduledEnd: new Date(inDays(10).getTime() + 4 * 3600_000), rolloutPlan: "Patch the test instance, run the regression pack, then production on Saturday.", backoutPlan: "Snapshot restore." },
     anita,
   );
   keep("release", rel.id);
   const rel2 = await createRelease(
-    { title: "Wi-Fi controller firmware 8.2", description: "Controller firmware with the hourly-drop fix.", priorityId: await priority("Medium"), requesterId: rahul.id, managerId: rahul.id, engineerId: rahul.id, scheduledStart: inDays(14), scheduledEnd: new Date(inDays(14).getTime() + 3 * 3600_000), rolloutPlan: "Upgrade the standby controller first, then fail over.", backoutPlan: "Fail back to the old controller." },
+    { title: "Wi-Fi controller firmware 8.2", description: "Controller firmware with the hourly-drop fix.", typeId: (await db.releaseType.findFirst({ where: { name: "Minor" } }))?.id ?? null, priorityId: await priority("Medium"), requesterId: rahul.id, managerId: rahul.id, engineerId: rahul.id, scheduledStart: inDays(14), scheduledEnd: new Date(inDays(14).getTime() + 3 * 3600_000), rolloutPlan: "Upgrade the standby controller first, then fail over.", backoutPlan: "Fail back to the old controller." },
     rahul,
   );
   keep("release", rel2.id);
@@ -366,7 +369,7 @@ async function main() {
   // ---- purchase orders
   const laptop = products.find((p) => p.name === "Standard business laptop 14-inch");
   const memory = products.find((p) => p.name === "16 GB memory module");
-  const po1 = await savePurchase(null, { title: "Laptops for the refresh, batch 1", vendorId: vendor?.id ?? null, siteId: site?.id ?? null, expectedAt: inDays(21), notes: "First ten laptops of the refresh project.", lines: [{ productId: laptop?.id ?? null, description: "Standard business laptop 14-inch", quantity: 10, unitPrice: 70000, taxRate: 18 }], discountPercent: 5, shippingCost: 2500, salesTaxPercent: 0, additionalTaxPercent: 0, costAdjustment: 0, terms: "Net 30", place: "Bengaluru", signingAuthority: "Head of IT" }, vikram);
+  const po1 = await savePurchase(null, { title: "Laptops for the refresh, batch 1", vendorId: vendor?.id ?? null, ownerId: vikram.id, siteId: site?.id ?? null, expectedAt: inDays(21), notes: "First ten laptops of the refresh project.", lines: [{ productId: laptop?.id ?? null, description: "Standard business laptop 14-inch", quantity: 10, unitPrice: 70000, taxRate: 18 }], discountPercent: 5, shippingCost: 2500, salesTaxPercent: 0, additionalTaxPercent: 0, costAdjustment: 0, terms: "Net 30", place: "Bengaluru", signingAuthority: "Head of IT" }, vikram);
   keep("purchaseOrder", po1.id);
   const po2 = await savePurchase(null, { title: "Replacement dock and memory", vendorId: vendor?.id ?? null, siteId: site?.id ?? null, expectedAt: inDays(7), notes: "Dock for Nikhil's monitor issue; memory for the build laptop.", lines: [{ productId: null, description: "USB-C docking station", quantity: 1, unitPrice: 18000, taxRate: 18 }, { productId: memory?.id ?? null, description: "16 GB memory module", quantity: 2, unitPrice: 6500, taxRate: 18 }], discountPercent: 0, shippingCost: 0, salesTaxPercent: 0, additionalTaxPercent: 0, costAdjustment: 0, terms: "Net 15", place: "Bengaluru", signingAuthority: "Head of IT" }, vikram);
   keep("purchaseOrder", po2.id);
@@ -375,7 +378,7 @@ async function main() {
   const cType = (n: string) => contractTypes.find((t) => t.name === n)?.id ?? contractTypes[0]?.id ?? null;
   const ct1 = await saveContract(null, { name: "Server hardware support 2026", description: "Next-business-day on-site support for the rack servers.", contractTypeId: cType("Support and maintenance"), vendorId: vendor?.id ?? null, ownerId: vikram.id, startDate: daysAgo(300), endDate: inDays(65), value: 240000, notifyDaysBefore: 30, notifyUserIds: [vikram.id], supportDetails: "Phone 0800 000 0101, contract ref SVNT-HW-2026." }, vikram, { siteIds: site ? [site.id] : [] });
   keep("contract", ct1.id);
-  const ct2 = await saveContract(null, { name: "Office suite subscription", description: "60 seats, renewed yearly.", contractTypeId: cType("Software subscription"), vendorId: vendor?.id ?? null, ownerId: anita.id, startDate: daysAgo(200), endDate: inDays(165), value: 252000, notifyDaysBefore: 45, notifyUserIds: [anita.id] }, anita);
+  const ct2 = await saveContract(null, { name: "Office suite subscription", description: "60 seats, renewed yearly.", contractTypeId: cType("Software subscription"), vendorId: vendor?.id ?? null, ownerId: anita.id, startDate: daysAgo(200), endDate: inDays(165), value: 252000, notifyDaysBefore: 45, notifyUserIds: [anita.id], emailsToNotify: ["licensing@vendor.example"], requestBeforeDays: 30, autoRenew: true, prolongationMonths: 12 }, anita);
   keep("contract", ct2.id);
   const ct3 = await saveContract(null, { name: "Printer fleet lease", description: "Lease of the six floor printers including consumables.", contractTypeId: cType("Lease"), vendorId: vendor?.id ?? null, ownerId: vikram.id, startDate: daysAgo(500), endDate: inDays(230), value: 180000, notifyDaysBefore: 60, notifyUserIds: [vikram.id] }, vikram);
   keep("contract", ct3.id);

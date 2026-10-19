@@ -39,11 +39,16 @@ export function portalRequestWhere(userId: string): Prisma.RequestWhereInput {
  * agree.
  */
 export async function portalVisibleWhere(userId: string): Promise<Prisma.RequestWhereInput> {
-  const [portal, user] = await Promise.all([getSetting("portal"), db.user.findUnique({ where: { id: userId }, select: { departmentId: true } })]);
+  const [portal, user] = await Promise.all([
+    getSetting("portal"),
+    db.user.findUnique({ where: { id: userId }, select: { departmentId: true, seesReporteeRequests: true, directReports: { select: { id: true } } } }),
+  ]);
   // Requests shared with the person are readable too (acting on them stays with the requester).
-  const shared = { shares: { some: { userId } } };
-  if (!portal.showDepartmentRequests || !user?.departmentId) return { isDeleted: false, OR: [{ requesterId: userId }, { createdById: userId }, shared] };
-  return { isDeleted: false, OR: [{ requesterId: userId }, { createdById: userId }, { departmentId: user.departmentId }, shared] };
+  const readable: Prisma.RequestWhereInput[] = [{ requesterId: userId }, { createdById: userId }, { shares: { some: { userId } } }];
+  // A manager allowed to see their direct reports' requests reads those as well.
+  if (user?.seesReporteeRequests && user.directReports.length) readable.push({ requesterId: { in: user.directReports.map((r) => r.id) } });
+  if (portal.showDepartmentRequests && user?.departmentId) readable.push({ departmentId: user.departmentId });
+  return { isDeleted: false, OR: readable };
 }
 
 /** The department's requests that are not the requester's own (for the Department tab), or null when off. */

@@ -7,6 +7,8 @@ import { notifyEvent } from "@/lib/notify-event";
 import { diffFields, recordHistory } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
 import { applyRecordFields } from "@/lib/record-fields";
+import { syncAssets } from "@/lib/assets/links";
+import { syncCis } from "@/lib/cmdb/links";
 import { taskRowsFor } from "./templates";
 import { recordWork, type WorkActor } from "@/lib/work/items";
 
@@ -53,6 +55,10 @@ export const ProblemSchema = z.object({
   resolution: optText(20_000),
   closureCodeId: optId,
   closureComments: optText(5000),
+  /** Assets involved: replaces the linked set when given. */
+  assetIds: z.array(z.string().min(1)).max(100).optional(),
+  /** CIs involved: replaces the linked set when given. */
+  ciIds: z.array(z.string().min(1)).max(100).optional(),
 });
 export type ProblemInput = z.input<typeof ProblemSchema>;
 export type ProblemPatch = Partial<ProblemInput>;
@@ -130,7 +136,7 @@ const stamp = (status: ProblemStatusKey | undefined, current?: { resolvedAt: Dat
 };
 
 export async function createProblem(input: ProblemInput, actor: ProblemActor, options: { fromRequestId?: string; templateId?: string; custom?: Record<string, unknown> } = {}) {
-  const data = parse(ProblemSchema, input);
+  const { assetIds, ciIds, ...data } = parse(ProblemSchema, input);
   const cf = await applyRecordFields(db, "PROBLEM", options.custom, {});
   if (cf?.errors) throw new ProblemError("Check the highlighted fields.", cf.errors);
   const settings = await getSetting("itsm");
@@ -144,6 +150,8 @@ export async function createProblem(input: ProblemInput, actor: ProblemActor, op
       data: { ...data, customFields: cf?.values ?? {}, number: Number(nextval), templateId: template?.id ?? null, createdById: actor.id, reportedById: data.reportedById ?? actor.id, ...stamp(data.status) },
     });
     await recordWork(tx, { kind: "problem", id: problem.id }, actor, "problem.created", template ? { template: template.name } : undefined);
+    if (assetIds?.length) await syncAssets(tx, "problem", problem.id, assetIds);
+    if (ciIds?.length) await syncCis(tx, "problem", problem.id, ciIds);
     if (template) {
       const tasks = taskRowsFor(problem.id, template.tasks, actor.id);
       if (tasks.length) {
@@ -158,7 +166,7 @@ export async function createProblem(input: ProblemInput, actor: ProblemActor, op
 }
 
 export async function updateProblem(id: string, patch: ProblemPatch, actor: ProblemActor, options: { custom?: Record<string, unknown> } = {}) {
-  const data = parse(ProblemSchema.partial().extend({ title: ProblemSchema.shape.title.optional() }), patch) as Partial<z.infer<typeof ProblemSchema>>;
+  const { assetIds, ciIds, ...data } = parse(ProblemSchema.partial().extend({ title: ProblemSchema.shape.title.optional() }), patch) as Partial<z.infer<typeof ProblemSchema>>;
   const settings = await getSetting("itsm");
   return db.$transaction(async (tx) => {
     const current = await tx.problem.findUnique({ where: { id } });
@@ -176,6 +184,14 @@ export async function updateProblem(id: string, patch: ProblemPatch, actor: Prob
     const cf = await applyRecordFields(tx, "PROBLEM", options.custom, current.customFields);
     if (cf?.errors) throw new ProblemError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
+    if (assetIds) {
+      const c = await syncAssets(tx, "problem", id, assetIds);
+      if (c) changes.push(c);
+    }
+    if (ciIds) {
+      const c = await syncCis(tx, "problem", id, ciIds);
+      if (c) changes.push(c);
+    }
     if (!changes.length) return current;
     const problem = await tx.problem.update({
       where: { id },

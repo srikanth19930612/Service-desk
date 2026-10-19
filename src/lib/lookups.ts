@@ -115,6 +115,7 @@ export const LOOKUPS: Record<string, LookupConfig> = {
   "change-reasons": helpdeskList("Reasons for change", "reason", "Why a change is needed.", db.changeReason),
   "change-closure-codes": helpdeskList("Change closure codes", "closure code", "How a change ended.", db.changeClosureCode),
   "release-closure-codes": helpdeskList("Release closure codes", "closure code", "How a release ended.", db.releaseClosureCode),
+  "release-types": helpdeskList("Release types", "release type", "Kinds of release, such as major, minor or emergency.", db.releaseType),
   "worklog-types": helpdeskList("Worklog types", "worklog type", "Kinds of time logged on requests.", db.worklogType),
   "unavailability-types": {
     ...helpdeskList("Unavailability types", "unavailability type", "Kinds of technician leave, such as holiday, sick leave or training.", db.unavailabilityType, [color]),

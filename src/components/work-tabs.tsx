@@ -213,6 +213,8 @@ const ACTION_LABELS: Record<string, string> = {
   "problem.trashed": "Moved to trash",
   "problem.restored": "Restored from trash",
   "problem.change_linked": "Change linked",
+  "asset.linked": "Asset linked",
+  "asset.unlinked": "Asset unlinked",
   "ci.linked": "CI linked",
   "ci.unlinked": "CI unlinked",
   "problem.change_unlinked": "Change unlinked",

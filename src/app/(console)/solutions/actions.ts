@@ -42,6 +42,7 @@ function readInput(formData: FormData): SolutionInput {
     isPublic: raw.isPublic === "on",
     reviewAt: String(raw.reviewAt ?? ""),
     expiresAt: String(raw.expiresAt ?? ""),
+    internalComments: String(raw.internalComments ?? ""),
   };
 }
 
@@ -63,16 +64,19 @@ export async function saveSolution(id: string | null, fromRequestId: string | nu
   // Sharing: only existing technician groups; none ticked means every technician.
   const askedGroups = formData.getAll("sharedGroupIds").map(String).filter(Boolean);
   const sharedGroupIds = askedGroups.length ? (await db.technicianGroup.findMany({ where: { id: { in: askedGroups } }, select: { id: true } })).map((g) => g.id) : [];
+  // Which requesters may read it in the portal (none ticked: every requester).
+  const askedUserGroups = formData.getAll("userGroupIds").map(String).filter(Boolean);
+  const userGroupIds = askedUserGroups.length ? (await db.userGroup.findMany({ where: { id: { in: askedUserGroups } }, select: { id: true } })).map((g) => g.id) : [];
   let number: number;
   try {
     if (id) {
-      number = (await updateSolution(id, readInput(formData), actorOf(user), { submit, canApprove, custom: readRecordFieldInput(formData), sharedGroupIds })).number;
+      number = (await updateSolution(id, readInput(formData), actorOf(user), { submit, canApprove, custom: readRecordFieldInput(formData), sharedGroupIds, userGroupIds })).number;
     } else {
       const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
       const fileError = validateFiles(files);
       if (fileError) return { fieldErrors: { files: [fileError] } };
       const stored = files.length ? await saveFiles(files) : [];
-      number = (await createSolution(readInput(formData), actorOf(user), { submit, canApprove, fromRequestId: fromRequestId ?? undefined, files: stored, custom: readRecordFieldInput(formData), sharedGroupIds })).number;
+      number = (await createSolution(readInput(formData), actorOf(user), { submit, canApprove, fromRequestId: fromRequestId ?? undefined, files: stored, custom: readRecordFieldInput(formData), sharedGroupIds, userGroupIds })).number;
     }
   } catch (err) {
     return fail(err);

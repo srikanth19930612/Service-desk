@@ -5,7 +5,7 @@ import { Card, Field, Input, PageHeader, Table, Td } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import { loadAssetOptions } from "@/lib/assets/options";
 import { requireUser } from "@/lib/auth/session";
-import { consumableWhereFor } from "@/lib/consumables";
+import { consumableWhereFor, listBatches } from "@/lib/consumables";
 import { db } from "@/lib/db";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
@@ -14,6 +14,29 @@ import { moveStockAction, saveConsumableAction } from "../actions";
 import { ConsumableForm } from "../consumable-form";
 
 const KIND: Record<string, string> = { RECEIVE: "Received", ISSUE: "Issued", ADJUST: "Recounted" };
+
+/** The lots in stock, earliest expiry first (a recount leaves them alone). */
+async function Batches({ id, unit }: { id: string; unit: string }) {
+  const batches = await listBatches(id);
+  const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+  return (
+    <div>
+      <h2 className="mb-2 font-semibold">Batches</h2>
+      <Table head={["Lot", "In stock", "Expires", "Received"]} empty="No batches received yet.">
+        {batches.map((b) => (
+          <tr key={b.id} className={b.quantity === 0 ? "text-slate-400" : undefined}>
+            <Td>{b.lot}</Td>
+            <Td className="tabular-nums">
+              {b.quantity} {unit}
+            </Td>
+            <Td>{day(b.expiresAt)}</Td>
+            <Td>{formatDateTime(b.createdAt)}</Td>
+          </tr>
+        ))}
+      </Table>
+    </div>
+  );
+}
 
 export default async function ConsumablePage({ params }: PageProps<"/assets/consumables/[id]">) {
   const user = await requireUser();
@@ -36,7 +59,7 @@ export default async function ConsumablePage({ params }: PageProps<"/assets/cons
   const low = c.reorderLevel > 0 && c.quantity <= c.reorderLevel;
   return (
     <div className="space-y-4">
-      <PageHeader back={{ href: "/assets/consumables", label: "Consumables" }} title={c.name} description={[c.category, c.site?.name, c.vendor?.name].filter(Boolean).join(" · ") || undefined} />
+      <PageHeader back={{ href: "/assets/consumables", label: "Consumables" }} title={c.name} description={[c.category, c.site?.name, c.vendor?.name, c.location, c.barcode ? `Barcode ${c.barcode}` : null].filter(Boolean).join(" · ") || undefined} />
       <div className="flex flex-wrap items-baseline gap-4">
         <p className={`text-3xl font-semibold tabular-nums ${low ? "text-red-700" : "text-slate-900"}`}>
           {c.quantity} <span className="text-base font-normal text-slate-500">{c.unit} in stock</span>
@@ -53,6 +76,17 @@ export default async function ConsumablePage({ params }: PageProps<"/assets/cons
                 <Input id="receive-quantity" name="quantity" type="number" min={1} defaultValue={c.reorderQuantity ?? ""} />
                 <FieldError name="quantity" />
               </Field>
+              {c.trackBatches ? (
+                <>
+                  <Field label="Batch / lot" name="lot" id="receive-lot">
+                    <Input id="receive-lot" name="lot" maxLength={80} />
+                    <FieldError name="lot" />
+                  </Field>
+                  <Field label="Expires (optional)" name="expiresAt" id="receive-expires">
+                    <Input id="receive-expires" name="expiresAt" type="date" />
+                  </Field>
+                </>
+              ) : null}
               <Field label="Note (optional)" name="note" id="receive-note">
                 <Input id="receive-note" name="note" maxLength={500} placeholder="e.g. PO-12" />
               </Field>
@@ -65,6 +99,12 @@ export default async function ConsumablePage({ params }: PageProps<"/assets/cons
                 <Input id="issue-quantity" name="quantity" type="number" min={1} defaultValue={1} />
                 <FieldError name="quantity" />
               </Field>
+              {c.trackBatches ? (
+                <Field label="From lot (optional)" name="lot" id="issue-lot" hint="Empty: the earliest-expiring lots go first.">
+                  <Input id="issue-lot" name="lot" maxLength={80} />
+                  <FieldError name="lot" />
+                </Field>
+              ) : null}
               <div>
                 <span className="block text-sm font-medium text-slate-700">Issued to</span>
                 <UserPicker name="userId" label="Issued to" />
@@ -94,6 +134,8 @@ export default async function ConsumablePage({ params }: PageProps<"/assets/cons
           </Card>
         </div>
       ) : null}
+
+      {c.trackBatches ? <Batches id={c.id} unit={c.unit} /> : null}
 
       <div>
         <h2 className="mb-2 font-semibold">Stock history</h2>

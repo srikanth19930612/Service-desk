@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { oneCiWhere } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
@@ -15,9 +16,16 @@ export default async function EditCiPage({ params }: PageProps<"/cmdb/[id]/edit"
   const ci = where ? await db.ci.findFirst({ where, include: { owner: { select: { id: true, name: true, email: true } } } }) : null;
   if (!ci) notFound();
   const [types, sites, defs] = await Promise.all([db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }), db.site.findMany({ orderBy: { name: "asc" } }), ciFieldDefs(ci.ciTypeId)]);
+  const back = `/cmdb/${id}`;
   return (
-    <div>
-      <PageHeader back={{ href: `/cmdb/${id}`, label: ci.name }} title={`Edit ${ci.name}`} />
+    <FormScreen
+      title={`Edit ${ci.name}`}
+      right={
+        <ButtonLink href={back} variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       <CiForm
         action={saveCiAction.bind(null, id)}
         types={types.map((t) => ({ value: t.id, label: t.name }))}
@@ -25,8 +33,9 @@ export default async function EditCiPage({ params }: PageProps<"/cmdb/[id]/edit"
         values={ci}
         owner={ci.owner}
         submitLabel="Save changes"
+        cancelHref={back}
         additional={<RecordFieldInputs defs={defs} values={ci.customFields} typeId={ci.ciTypeId} />}
       />
-    </div>
+    </FormScreen>
   );
 }

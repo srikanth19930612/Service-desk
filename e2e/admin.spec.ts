@@ -10,6 +10,7 @@ test.beforeEach(async ({ page }) => {
 const PAGES = [
   ["/admin", "Admin"],
   ["/admin/lookups/regions", "Regions"],
+  ["/admin/lookups/release-types", "Release types"],
   ["/admin/sites", "Sites"],
   ["/admin/departments", "Departments"],
   ["/admin/operational-hours", "Operational hours"],

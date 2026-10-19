@@ -49,14 +49,23 @@ export async function savePurchaseAction(id: string | null, _: FormState, formDa
     if (!description && !productId) continue;
     let desc = description;
     if (!desc && productId) desc = (await db.product.findUnique({ where: { id: productId }, select: { name: true } }))?.name ?? null;
-    lines.push({ productId, description: desc ?? "", quantity: s(`line_qty_${i}`) ?? 1, unitPrice: s(`line_price_${i}`) ?? 0, partNumber: s(`line_part_${i}`), taxRate: s(`line_tax_${i}`) ?? 0 });
+    lines.push({
+      productId,
+      description: desc ?? "",
+      quantity: s(`line_qty_${i}`) ?? 1,
+      unitPrice: s(`line_price_${i}`) ?? 0,
+      partNumber: s(`line_part_${i}`),
+      taxRate: s(`line_tax_${i}`) ?? 0,
+      costCenterId: s(`line_cc_${i}`),
+      glCodeId: s(`line_gl_${i}`),
+    });
   }
   let orderId: string;
   try {
     orderId = (
       await savePurchase(
         id,
-        { title: s("title") ?? "", vendorId: s("vendorId"), costCenterId: s("costCenterId"), glCodeId: s("glCodeId"), siteId: s("siteId"), expectedAt: s("expectedAt") as never, notes: s("notes"), lines,
+        { title: s("title") ?? "", vendorId: s("vendorId"), ownerId: s("ownerId"), currency: s("currency"), costCenterId: s("costCenterId"), glCodeId: s("glCodeId"), siteId: s("siteId"), expectedAt: s("expectedAt") as never, notes: s("notes"), lines,
           discountPercent: s("discountPercent") ?? 0,
           shippingCost: s("shippingCost") ?? 0,
           salesTaxPercent: s("salesTaxPercent") ?? 0,

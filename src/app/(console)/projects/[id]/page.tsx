@@ -291,6 +291,8 @@ async function ProjectFacts({ id }: { id: string }) {
       select: {
         code: true,
         estimatedCost: true,
+        percentComplete: true,
+        projectedEnd: true,
         actualStart: true,
         actualEnd: true,
         priority: { select: { name: true, color: true } },
@@ -300,8 +302,9 @@ async function ProjectFacts({ id }: { id: string }) {
       },
     }),
     moneyFormatter(),
-    db.timeEntry.findMany({ where: { projectId: id }, select: { cost: true, otherCharges: true } }),
+    db.timeEntry.findMany({ where: { projectId: id }, select: { minutes: true, cost: true, otherCharges: true } }),
   ]);
+  const hours = Math.round((logged.reduce((n, l) => n + l.minutes, 0) / 60) * 10) / 10;
   const facts = [
     ["Code", p.code],
     ["Priority", p.priority?.name],
@@ -310,6 +313,9 @@ async function ProjectFacts({ id }: { id: string }) {
     ["Site", p.site?.name],
     ["Estimated cost", p.estimatedCost != null ? money(p.estimatedCost) : null],
     ["Actual cost", logged.length ? money(totalCost(logged)) : null],
+    ["Actual hours", logged.length ? `${hours} h` : null],
+    ["% completed", p.percentComplete != null ? `${p.percentComplete}%` : null],
+    ["Projected end", p.projectedEnd ? day(p.projectedEnd) : null],
     ["Actual start", p.actualStart ? day(p.actualStart) : null],
     ["Actual end", p.actualEnd ? day(p.actualEnd) : null],
   ].filter(([, v]) => v);

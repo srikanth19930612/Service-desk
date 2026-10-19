@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { changeWhereFor, oneChangeWhere } from "@/lib/changes/scope";
+import { readInvolved } from "@/lib/involved";
 import {
   advanceStage,
   cancelChange,
@@ -38,7 +39,7 @@ function fail(err: unknown): FormState {
 }
 
 const DATE_KEYS = new Set(["scheduledStart", "scheduledEnd", "downtimeStart", "downtimeEnd"]);
-const ROLE_KEYS = ["ownerId", "managerId", "implementerId", "reviewerId", "lineManagerId", "uatOwnerId", "groupId"];
+const ROLE_KEYS = ["ownerId", "managerId", "implementerId", "reviewerId", "lineManagerId", "uatOwnerId", "approverId", "groupId"];
 
 /** Fields present in the form; empty strings become null, dates are parsed. */
 function readPatch(formData: FormData, keys: readonly string[]): ChangePatch {
@@ -59,7 +60,7 @@ function readPatch(formData: FormData, keys: readonly string[]): ChangePatch {
 const FORM_KEYS = [
   "title", "description", "changeTypeId", "workflowId", "priorityId", "impactId", "urgencyId", "riskId", "reasonId", "siteId", "groupId",
   "categoryId", "subCategoryId", "itemId", "servicesAffected", "retrospective", "requesterId", "ownerId", "managerId", "implementerId",
-  "reviewerId", "lineManagerId", "uatOwnerId", "cabId", "scheduledStart", "scheduledEnd", "downtimeStart", "downtimeEnd",
+  "reviewerId", "lineManagerId", "uatOwnerId", "approverId", "cabId", "scheduledStart", "scheduledEnd", "downtimeStart", "downtimeEnd",
 ] as const;
 const PLAN_KEYS = ["impactDetails", "rolloutPlan", "backoutPlan", "checklist"] as const;
 const CLOSURE_KEYS = ["closureCodeId", "closureComments"] as const;
@@ -72,6 +73,7 @@ async function guard(user: CurrentUser, id: string, action: string) {
 export async function saveChange(id: string | null, fromRequestId: string | null, templateId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const patch = readPatch(formData, FORM_KEYS);
+  Object.assign(patch, await readInvolved(formData, user));
   // Freeze and maintenance conflicts are shown on the change page itself.
   let number: number;
   try {

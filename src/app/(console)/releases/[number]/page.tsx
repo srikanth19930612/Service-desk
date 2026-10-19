@@ -5,6 +5,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
+import { AssetLinksPanel } from "@/components/asset-links";
+import { CiLinksPanel } from "@/components/ci-links";
 import { RecordScreen } from "@/components/screens";
 import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
@@ -36,6 +38,8 @@ const TABS = [
   ["planning", "Planning"],
   ["stages", "Stage notes"],
   ["changes", "Changes"],
+  ["assets", "Assets"],
+  ["cis", "CIs"],
   ["tasks", "Tasks"],
   ["notes", "Notes"],
   ["time", "Time spent"],
@@ -69,6 +73,13 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
     site: { select: { name: true } },
     group: { select: { name: true } },
     closureCode: { select: { name: true } },
+    type: { select: { name: true } },
+    impact: { select: { name: true } },
+    urgency: { select: { name: true } },
+    category: { select: { name: true } },
+    subCategory: { select: { name: true } },
+    item: { select: { name: true } },
+    reason: { select: { name: true } },
     requester: { select: { name: true } },
     manager: { select: { name: true } },
     engineer: { select: { name: true } },
@@ -237,6 +248,10 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
             </Card>
           ))}
         </div>
+      ) : tab === "assets" ? (
+        <AssetLinksPanel kind="release" ownerId={release.id} canEdit={canEdit} user={user} />
+      ) : tab === "cis" ? (
+        <CiLinksPanel kind="release" ownerId={release.id} canEdit={canEdit} user={user} showImpact />
       ) : tab === "changes" ? (
         <ChangesTab releaseId={release.id} canEdit={editable > 0 && !release.isDeleted} user={user} changePrefix={settings.changePrefix} />
       ) : tab === "tasks" ? (
@@ -289,6 +304,22 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
               <div>
                 <dt className="text-xs text-slate-500">Services affected</dt>
                 <dd className="text-sm">{release.servicesAffected ?? "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">Release type</dt>
+                <dd className="text-sm">{release.type?.name ?? "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">Impact / urgency</dt>
+                <dd className="text-sm">{[release.impact?.name, release.urgency?.name].filter(Boolean).join(" / ") || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">Category</dt>
+                <dd className="text-sm">{[release.category?.name, release.subCategory?.name, release.item?.name].filter(Boolean).join(" › ") || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">Reason for change</dt>
+                <dd className="text-sm">{release.reason?.name ?? "—"}</dd>
               </div>
             </dl>
           </Card>

@@ -42,6 +42,8 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
           // Only an active type; anything else posted is dropped.
           typeId: s("typeId") ? ((await db.projectType.findFirst({ where: { id: s("typeId")!, isActive: true }, select: { id: true } }))?.id ?? null) : null,
           ownerId: s("ownerId"),
+          percentComplete: s("percentComplete"),
+          projectedEnd: s("projectedEnd") as never,
           startDate: s("startDate") as never,
           endDate: s("endDate") as never,
           estimatedHours: s("estimatedHours"),

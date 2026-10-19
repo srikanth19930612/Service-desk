@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
 import { RecordScreen } from "@/components/screens";
+import { AssetLinksPanel } from "@/components/asset-links";
 import { CiLinksPanel } from "@/components/ci-links";
 import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
@@ -45,6 +46,7 @@ const TABS = [
   ["cab", "CAB"],
   ["stages", "Stage notes"],
   ["links", "Associations"],
+  ["assets", "Assets"],
   ["cis", "CIs and impact"],
   ["tasks", "Tasks"],
   ["notes", "Notes"],
@@ -65,6 +67,8 @@ const HISTORY_LABELS: Record<string, string> = {
   "change.problem_linked": "Problem linked",
   "change.problem_unlinked": "Problem unlinked",
   "change.release_linked": "Added to a release",
+  "asset.linked": "Asset linked",
+  "asset.unlinked": "Asset unlinked",
   "ci.linked": "CI linked",
   "ci.unlinked": "CI unlinked",
   "change.release_unlinked": "Removed from a release",
@@ -122,6 +126,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
     reviewer: { select: { name: true } },
     lineManager: { select: { name: true } },
     uatOwner: { select: { name: true } },
+    approver: { select: { name: true } },
   } as const;
   let change = await db.change.findFirst({ where: { AND: [scope, { number }] }, include });
   const deleteScope = changeWhereFor(user, "delete");
@@ -346,6 +351,8 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
           problemPrefix={settings.problemPrefix}
           releasePrefix={settings.releasePrefix}
         />
+      ) : tab === "assets" ? (
+        <AssetLinksPanel kind="change" ownerId={change.id} canEdit={canEdit} user={user} />
       ) : tab === "cis" ? (
         <CiLinksPanel kind="change" ownerId={change.id} canEdit={editable > 0 && !change.isDeleted} user={user} showImpact />
       ) : tab === "tasks" ? (

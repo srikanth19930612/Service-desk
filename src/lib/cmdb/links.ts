@@ -24,17 +24,50 @@ export async function linkRequestAsset(requestId: string, assetId: string, actor
   });
 }
 
-export async function linkCi(kind: "problem" | "change", ownerId: string, ciId: string, actor: Actor, link: boolean) {
+export type CiOwnerKind = "problem" | "change" | "release";
+
+async function setCiLink(tx: Prisma.TransactionClient, kind: CiOwnerKind, ownerId: string, ciId: string, link: boolean) {
+  if (kind === "problem") {
+    if (link) await tx.problemCi.upsert({ where: { problemId_ciId: { problemId: ownerId, ciId } }, update: {}, create: { problemId: ownerId, ciId } });
+    else await tx.problemCi.deleteMany({ where: { problemId: ownerId, ciId } });
+  } else if (kind === "change") {
+    if (link) await tx.changeCi.upsert({ where: { changeId_ciId: { changeId: ownerId, ciId } }, update: {}, create: { changeId: ownerId, ciId } });
+    else await tx.changeCi.deleteMany({ where: { changeId: ownerId, ciId } });
+  } else {
+    if (link) await tx.releaseCi.upsert({ where: { releaseId_ciId: { releaseId: ownerId, ciId } }, update: {}, create: { releaseId: ownerId, ciId } });
+    else await tx.releaseCi.deleteMany({ where: { releaseId: ownerId, ciId } });
+  }
+}
+
+async function ciLinkRows(tx: Prisma.TransactionClient, kind: CiOwnerKind, ownerId: string) {
+  const live = { ci: { isDeleted: false } };
+  if (kind === "problem") return tx.problemCi.findMany({ where: { problemId: ownerId, ...live }, select: { ciId: true } });
+  if (kind === "change") return tx.changeCi.findMany({ where: { changeId: ownerId, ...live }, select: { ciId: true } });
+  return tx.releaseCi.findMany({ where: { releaseId: ownerId, ...live }, select: { ciId: true } });
+}
+
+export async function linkCi(kind: CiOwnerKind, ownerId: string, ciId: string, actor: Actor, link: boolean) {
   await db.$transaction(async (tx) => {
     const ci = await tx.ci.findUniqueOrThrow({ where: { id: ciId }, select: { name: true } });
-    if (kind === "problem") {
-      if (link) await tx.problemCi.upsert({ where: { problemId_ciId: { problemId: ownerId, ciId } }, update: {}, create: { problemId: ownerId, ciId } });
-      else await tx.problemCi.deleteMany({ where: { problemId: ownerId, ciId } });
-    } else {
-      if (link) await tx.changeCi.upsert({ where: { changeId_ciId: { changeId: ownerId, ciId } }, update: {}, create: { changeId: ownerId, ciId } });
-      else await tx.changeCi.deleteMany({ where: { changeId: ownerId, ciId } });
-    }
+    await setCiLink(tx, kind, ownerId, ciId, link);
     await recordWork(tx, { kind, id: ownerId }, actor, link ? "ci.linked" : "ci.unlinked", { detail: ci.name });
     await log(tx, "Ci", ciId, actor, link ? `${kind}.linked` : `${kind}.unlinked`, kind);
   });
+}
+
+/**
+ * Replaces the record's CIs with the given set (the form's "CIs involved"); ids that are not
+ * live CIs are dropped. Returns the change for the record's history, or null.
+ */
+export async function syncCis(tx: Prisma.TransactionClient, kind: CiOwnerKind, ownerId: string, ciIds: string[]) {
+  const wanted = [...new Set(ciIds)];
+  const valid = wanted.length ? (await tx.ci.findMany({ where: { id: { in: wanted }, isDeleted: false }, select: { id: true } })).map((c) => c.id) : [];
+  const before = (await ciLinkRows(tx, kind, ownerId)).map((r) => r.ciId);
+  const add = valid.filter((id) => !before.includes(id));
+  const remove = before.filter((id) => !valid.includes(id));
+  if (!add.length && !remove.length) return null;
+  for (const id of add) await setCiLink(tx, kind, ownerId, id, true);
+  for (const id of remove) await setCiLink(tx, kind, ownerId, id, false);
+  const names = async (ids: string[]) => (ids.length ? (await tx.ci.findMany({ where: { id: { in: ids } }, select: { name: true }, orderBy: { name: "asc" } })).map((c) => c.name).join(", ") : null);
+  return { field: "cis", label: "CIs involved", from: await names(before), to: await names(valid) };
 }

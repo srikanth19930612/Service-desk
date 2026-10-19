@@ -1,4 +1,4 @@
-import { moneyFormatter } from "@/lib/money";
+import { formatMoney, moneyFormatter } from "@/lib/money";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
@@ -54,7 +54,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
               </Link>
             </Td>
             <Td>{p.vendor?.name ?? "—"}</Td>
-            <Td className="tabular-nums">{money(orderTotal(p.lines, p))}</Td>
+            <Td className="tabular-nums">{p.currency ? formatMoney(orderTotal(p.lines, p), p.currency) : money(orderTotal(p.lines, p))}</Td>
             <Td>
               <Badge color={PURCHASE_STATUS_LABEL[p.status].color}>{PURCHASE_STATUS_LABEL[p.status].label}</Badge>
             </Td>

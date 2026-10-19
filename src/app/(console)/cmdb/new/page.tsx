@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
-import { Button, Card, PageHeader, Select } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { Button, ButtonLink, Card, Select } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { ciFieldDefs } from "@/lib/record-fields";
@@ -16,9 +17,16 @@ export default async function NewCiPage({ searchParams }: PageProps<"/cmdb/new">
   const type = typeof asked === "string" ? types.find((t) => t.id === asked) : undefined;
   const defs = type ? await ciFieldDefs(type.id) : [];
   return (
-    <div>
-      <PageHeader back={{ href: "/cmdb", label: "CMDB" }} title="New CI" description="For hardware, add the CI from the asset page instead so the two stay linked." />
-      <Card className="mb-4 max-w-3xl p-4">
+    <FormScreen
+      title="New CI"
+      subtitle="For hardware, add the CI from the asset page instead so the two stay linked."
+      right={
+        <ButtonLink href="/cmdb" variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
+      <Card className="mb-5 max-w-3xl p-4">
         <form method="get" className="flex flex-wrap items-end gap-3">
           <label className="text-sm">
             <span className="mb-1 block font-medium text-slate-700">Type of CI to add</span>
@@ -38,8 +46,9 @@ export default async function NewCiPage({ searchParams }: PageProps<"/cmdb/new">
         values={type ? { ciTypeId: type.id } : {}}
         owner={null}
         submitLabel="Add CI"
+        cancelHref="/cmdb"
         additional={type ? <RecordFieldInputs defs={defs} typeId={type.id} /> : null}
       />
-    </div>
+    </FormScreen>
   );
 }

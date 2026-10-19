@@ -1,5 +1,6 @@
-import { ActionForm, FieldError } from "@/components/action-form";
-import { Field, Input, Select, Textarea } from "@/components/ui";
+import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
+import { FormFooter } from "@/components/screens";
+import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 
 type Opt = { value: string; label: string };
@@ -11,6 +12,7 @@ export function CiForm({
   values,
   owner,
   submitLabel,
+  cancelHref,
   additional,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
@@ -19,12 +21,14 @@ export function CiForm({
   values: { name?: string; ciTypeId?: string; status?: string; description?: string | null; siteId?: string | null };
   owner: { id: string; name: string; email: string } | null;
   submitLabel: string;
+  /** Where Cancel goes: the CMDB list for a new CI, the record for an existing one. */
+  cancelHref: string;
   /** Additional fields for the CI type (RecordFieldInputs). */
   additional?: React.ReactNode;
 }) {
   return (
-    <ActionForm action={action} submitLabel={submitLabel} className="max-w-3xl space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+    <ActionForm action={action} className="sd-form space-y-6" hideSubmit hideMessages>
+      <div className="grid gap-x-8 gap-y-3 lg:grid-cols-2">
         <Field label="Name" name="name" hint="Unique names make relationships easier to add.">
           <Input name="name" defaultValue={values.name ?? ""} />
           <FieldError name="name" />
@@ -48,15 +52,24 @@ export function CiForm({
         <Field label="Site" name="siteId">
           <Select name="siteId" options={sites} placeholder="— None —" defaultValue={values.siteId ?? ""} />
         </Field>
-        <div>
-          <span className="block text-sm font-medium text-slate-700">Owner</span>
-          <UserPicker name="ownerId" initial={owner} label="Owner" />
+        <div className="field">
+          <span className="field-label block text-[13px] font-medium text-sd-muted">Owner</span>
+          <div className="field-control min-w-0">
+            <UserPicker name="ownerId" initial={owner} label="Owner" />
+          </div>
         </div>
       </div>
       <Field label="Description" name="description">
         <Textarea name="description" rows={4} defaultValue={values.description ?? ""} />
       </Field>
       {additional}
+      <FormMessages />
+      <FormFooter>
+        <SubmitButton label={submitLabel} />
+        <ButtonLink href={cancelHref} variant="secondary">
+          Cancel
+        </ButtonLink>
+      </FormFooter>
     </ActionForm>
   );
 }

@@ -42,6 +42,7 @@ export async function saveLicenseAction(id: string | null, _: FormState, formDat
           expiresAt: s("expiresAt"),
           cost: s("cost"),
           vendorId: s("vendorId"),
+          contractId: s("contractId"),
           notes: s("notes"),
         } as LicenseInput,
         actorOf(user),

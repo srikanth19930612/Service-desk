@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadReleaseOptions } from "@/lib/releases/options";
@@ -7,6 +8,9 @@ import { releaseWhereFor } from "@/lib/releases/scope";
 import { getSetting } from "@/lib/settings";
 import { saveRelease } from "../../actions";
 import { ReleaseForm } from "../../release-form";
+import { linkedCiIds } from "@/components/ci-links";
+import { linkedAssetIds } from "@/lib/assets/links";
+import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 
@@ -19,18 +23,28 @@ export default async function EditReleasePage({ params }: PageProps<"/releases/[
   if (!release) notFound();
   const [options, settings] = await Promise.all([loadReleaseOptions(), getSetting("itsm")]);
   const ref = `${settings.releasePrefix}${number}`;
+  const back = `/releases/${number}`;
   return (
-    <div>
-      <PageHeader back={{ href: `/releases/${number}`, label: ref }} title={`Edit ${ref}`} />
+    <FormScreen
+      title={`Edit ${ref}`}
+      subtitle={release.title}
+      right={
+        <ButtonLink href={back} variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       <ReleaseForm
         additional={<RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={release.customFields} />}
+        involved={{ options: await involvedOptions(user), assetIds: await linkedAssetIds("release", release.id), ciIds: await linkedCiIds("release", release.id) }}
         action={saveRelease.bind(null, release.id, null)}
         options={options}
         values={release}
         requester={release.requester}
         canAssign={can(user, "releases", "assign")}
         submitLabel="Save changes"
+        cancelHref={back}
       />
-    </div>
+    </FormScreen>
   );
 }

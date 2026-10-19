@@ -29,7 +29,7 @@ export function CategoryFields({ options, values }: { options: ItsmFieldOptions;
   const [categoryId, setCategoryId] = useState(values.categoryId ?? "");
   const [subCategoryId, setSubCategoryId] = useState(values.subCategoryId ?? "");
   return (
-    <div className="grid gap-4 sm:grid-cols-3">
+    <div className="grid gap-x-8 gap-y-3 lg:grid-cols-2">
       <Pick name="categoryId" label="Category" options={options.category} value={categoryId} onChange={(v) => { setCategoryId(v); setSubCategoryId(""); }} />
       <Pick
         name="subCategoryId"

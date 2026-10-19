@@ -3,10 +3,12 @@
 import { readRecordFieldInput, TYPE_MARKER } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { linkAsset, type AssetOwnerKind } from "@/lib/assets/links";
 import { assetWhereFor, oneAssetWhere } from "@/lib/assets/scope";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { oneChangeWhere } from "@/lib/changes/scope";
-import { linkCi, linkRequestAsset } from "@/lib/cmdb/links";
+import { linkCi, linkRequestAsset, type CiOwnerKind } from "@/lib/cmdb/links";
+import { oneReleaseWhere } from "@/lib/releases/scope";
 import { addRelationship, ciWhereFor, CmdbError, createCiForAsset, oneCiWhere, removeRelationship, retireCi, saveCi, type CiInput, type CmdbActor } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
@@ -118,14 +120,23 @@ export async function requestAssetAction(requestId: string, link: boolean, _: Fo
 }
 
 /** Problem or change <-> CI. The user must edit the record and see the CI. */
-export async function itsmCiAction(kind: "problem" | "change", ownerId: string, link: boolean, _: FormState, formData: FormData): Promise<FormState> {
+/** The problem, change or release the user may edit, with its number for the page path. */
+async function editableRecord(user: CurrentUser, kind: "problem" | "change" | "release", id: string) {
+  if (kind === "problem") {
+    const w = oneProblemWhere(user, "edit", id);
+    return w ? db.problem.findFirst({ where: w, select: { number: true } }) : null;
+  }
+  if (kind === "change") {
+    const w = oneChangeWhere(user, "edit", id);
+    return w ? db.change.findFirst({ where: w, select: { number: true } }) : null;
+  }
+  const w = oneReleaseWhere(user, "edit", id);
+  return w ? db.release.findFirst({ where: w, select: { number: true } }) : null;
+}
+
+export async function itsmCiAction(kind: CiOwnerKind, ownerId: string, link: boolean, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const ow = kind === "problem" ? oneProblemWhere(user, "edit", ownerId) : oneChangeWhere(user, "edit", ownerId);
-  const owner = ow
-    ? kind === "problem"
-      ? await db.problem.findFirst({ where: ow as never, select: { number: true } })
-      : await db.change.findFirst({ where: ow as never, select: { number: true } })
-    : null;
+  const owner = await editableRecord(user, kind, ownerId);
   if (!owner) return { error: "You cannot edit this record." };
   const scope = ciWhereFor(user, "view");
   const ciId = String(formData.get("ciId") ?? "");
@@ -135,6 +146,21 @@ export async function itsmCiAction(kind: "problem" | "change", ownerId: string, 
     : null;
   if (!ci) return { fieldErrors: { ci: ["No CI with that name that you can see."] } };
   await linkCi(kind, ownerId, ci.id, actorOf(user), link);
-  revalidatePath(`/${kind === "problem" ? "problems" : "changes"}/${owner.number}`);
+  revalidatePath(`/${kind}s/${owner.number}`);
   return { ok: true, message: link ? "CI linked." : "CI unlinked." };
+}
+
+/** Links or unlinks an asset "involved" in a problem, change or release, by id or by tag. */
+export async function itsmAssetAction(kind: AssetOwnerKind, ownerId: string, link: boolean, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const owner = await editableRecord(user, kind, ownerId);
+  if (!owner) return { error: "You cannot edit this record." };
+  const scope = assetWhereFor(user, "view");
+  const assetId = String(formData.get("assetId") ?? "");
+  const tag = String(formData.get("assetTag") ?? "").trim();
+  const asset = scope ? await db.asset.findFirst({ where: { AND: [scope, assetId ? { id: assetId } : { tag: { equals: tag, mode: "insensitive" } }] }, select: { id: true } }) : null;
+  if (!asset) return { fieldErrors: { assetTag: ["No asset with that tag that you can see."] } };
+  await linkAsset(kind, ownerId, asset.id, actorOf(user), link);
+  revalidatePath(`/${kind}s/${owner.number}`);
+  return { ok: true, message: link ? "Asset linked." : "Asset unlinked." };
 }

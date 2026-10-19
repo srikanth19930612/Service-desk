@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { loadAssetOptions } from "@/lib/assets/options";
 import { can, requireUser } from "@/lib/auth/session";
 import { saveAsset } from "../actions";
@@ -12,10 +13,24 @@ export default async function NewAssetPage() {
   if (!can(user, "assets", "create")) redirect("/forbidden");
   const options = await loadAssetOptions();
   return (
-    <div>
-      <PageHeader back={{ href: "/assets", label: "Assets" }} title="New asset" />
+    <FormScreen
+      title="New asset"
+      right={
+        <ButtonLink href="/assets" variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       <AssetForm
-        additional={<RecordFieldInputs defs={await recordFieldDefs("ASSET")} values={{}} />} action={saveAsset.bind(null, null)} options={options} values={{}} user={null} parentTag={null} submitLabel="Add asset" />
-    </div>
+        additional={<RecordFieldInputs defs={await recordFieldDefs("ASSET")} values={{}} />}
+        action={saveAsset.bind(null, null)}
+        options={options}
+        values={{}}
+        user={null}
+        parentTag={null}
+        submitLabel="Add asset"
+        cancelHref="/assets"
+      />
+    </FormScreen>
   );
 }

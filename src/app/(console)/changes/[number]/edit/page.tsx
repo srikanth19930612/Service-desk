@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { loadChangeOptions } from "@/lib/changes/options";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -7,6 +8,9 @@ import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { saveChange } from "../../actions";
 import { ChangeForm } from "../../change-form";
+import { linkedCiIds } from "@/components/ci-links";
+import { linkedAssetIds } from "@/lib/assets/links";
+import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 
@@ -22,12 +26,21 @@ export default async function EditChangePage({ params }: PageProps<"/changes/[nu
   if (!change) notFound();
   const [options, settings] = await Promise.all([loadChangeOptions(), getSetting("itsm")]);
   const ref = `${settings.changePrefix}${number}`;
+  const back = `/changes/${number}`;
 
   return (
-    <div>
-      <PageHeader back={{ href: `/changes/${number}`, label: ref }} title={`Edit ${ref}`} />
+    <FormScreen
+      title={`Edit ${ref}`}
+      subtitle={change.title}
+      right={
+        <ButtonLink href={back} variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       <ChangeForm
         additional={<RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={change.customFields} />}
+        involved={{ options: await involvedOptions(user), assetIds: await linkedAssetIds("change", change.id), ciIds: await linkedCiIds("change", change.id) }}
         action={saveChange.bind(null, change.id, null, null)}
         options={options}
         values={change}
@@ -35,7 +48,8 @@ export default async function EditChangePage({ params }: PageProps<"/changes/[nu
         canAssign={can(user, "changes", "assign")}
         canChangeWorkflow={change.stage === "submission" && can(user, "changes", "approve")}
         submitLabel="Save changes"
+        cancelHref={back}
       />
-    </div>
+    </FormScreen>
   );
 }

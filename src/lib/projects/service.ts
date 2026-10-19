@@ -63,6 +63,9 @@ export const ProjectSchema = z
     departmentId: z.string().min(1).nullish(),
     siteId: z.string().min(1).nullish(),
     estimatedCost: z.coerce.number().min(0).max(1_000_000_000_000).nullish(),
+    /** The manager's own figure; the task-based progress is shown beside it. */
+    percentComplete: z.coerce.number().int().min(0).max(100).nullish(),
+    projectedEnd: optDate,
   })
   .refine((p) => !p.startDate || !p.endDate || p.endDate >= p.startDate, { path: ["endDate"], error: "The end is before the start." });
 export type ProjectInput = z.input<typeof ProjectSchema>;
@@ -95,7 +98,15 @@ const TRACKED: Record<string, { label: string; ref?: string }> = {
   departmentId: { label: "Department", ref: "department" },
   siteId: { label: "Site", ref: "site" },
   estimatedCost: { label: "Estimated cost" },
+  percentComplete: { label: "% completed" },
+  projectedEnd: { label: "Projected end" },
 };
+
+/** Hours and cost logged on the project's time entries: the reference's "actual hours" and "actual cost". */
+export async function projectActuals(projectId: string) {
+  const agg = await db.timeEntry.aggregate({ where: { projectId }, _sum: { minutes: true, cost: true } });
+  return { hours: Math.round(((agg._sum.minutes ?? 0) / 60) * 100) / 100, cost: Number(agg._sum.cost ?? 0) };
+}
 
 /** Actual start is set the first time a project is active; actual end when it is completed. Pure. */
 export function actualDates(before: { status: string; actualStart: Date | null; actualEnd: Date | null } | null, status: string, now: Date) {

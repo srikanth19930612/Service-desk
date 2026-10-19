@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadProblemOptions } from "@/lib/problems/options";
@@ -7,6 +8,9 @@ import { problemWhereFor } from "@/lib/problems/scope";
 import { getSetting } from "@/lib/settings";
 import { saveProblem } from "../../actions";
 import { ProblemForm } from "../../problem-form";
+import { linkedCiIds } from "@/components/ci-links";
+import { linkedAssetIds } from "@/lib/assets/links";
+import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 
@@ -19,12 +23,21 @@ export default async function EditProblemPage({ params }: PageProps<"/problems/[
   if (!problem) notFound();
   const [options, settings] = await Promise.all([loadProblemOptions(), getSetting("itsm")]);
   const ref = `${settings.problemPrefix}${number}`;
+  const back = `/problems/${number}`;
 
   return (
-    <div>
-      <PageHeader back={{ href: `/problems/${number}`, label: ref }} title={`Edit ${ref}`} />
+    <FormScreen
+      title={`Edit ${ref}`}
+      subtitle={problem.title}
+      right={
+        <ButtonLink href={back} variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       <ProblemForm
         additional={<RecordFieldInputs defs={await recordFieldDefs("PROBLEM")} values={problem.customFields} />}
+        involved={{ options: await involvedOptions(user), assetIds: await linkedAssetIds("problem", problem.id), ciIds: await linkedCiIds("problem", problem.id) }}
         action={saveProblem.bind(null, problem.id, null)}
         options={options}
         values={problem}
@@ -32,7 +45,8 @@ export default async function EditProblemPage({ params }: PageProps<"/problems/[
         reportedBy={problem.reportedBy}
         canAssign={can(user, "problems", "assign")}
         submitLabel="Save changes"
+        cancelHref={back}
       />
-    </div>
+    </FormScreen>
   );
 }

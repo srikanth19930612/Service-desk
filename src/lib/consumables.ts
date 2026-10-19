@@ -46,6 +46,10 @@ export const ConsumableSchema = z.object({
   name: z.string().trim().min(1, { error: "Enter a name." }).max(200),
   description: z.string().trim().max(2000).nullish(),
   category: z.string().trim().max(100).nullish(),
+  /** Stock received and issued per batch or lot (the reference's "with batch/lot details"). */
+  trackBatches: z.boolean().default(false),
+  barcode: z.string().trim().max(120).nullish(),
+  location: z.string().trim().max(200).nullish(),
   unit: z.string().trim().min(1).max(30).default("each"),
   siteId: optId,
   vendorId: optId,
@@ -86,12 +90,21 @@ export async function updateConsumable(id: string, input: ConsumableInput, actor
 }
 
 export const MovementSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("RECEIVE"), quantity: count("Quantity").min(1, { error: "At least 1." }).max(MAX_QUANTITY), note: z.string().trim().max(500).nullish() }),
+  z.object({
+    kind: z.literal("RECEIVE"),
+    quantity: count("Quantity").min(1, { error: "At least 1." }).max(MAX_QUANTITY),
+    /** Batch or lot number; required when the consumable tracks batches. */
+    lot: z.string().trim().max(80).nullish(),
+    expiresAt: z.coerce.date().nullish(),
+    note: z.string().trim().max(500).nullish(),
+  }),
   z.object({
     kind: z.literal("ISSUE"),
     quantity: count("Quantity").min(1, { error: "At least 1." }).max(MAX_QUANTITY),
     userId: z.string().min(1, { error: "Choose who receives it." }),
     requestId: z.string().min(1).nullish(),
+    /** The lot to issue from; without one, the earliest-expiring lots go first. */
+    lot: z.string().trim().max(80).nullish(),
     note: z.string().trim().max(500).nullish(),
   }),
   z.object({ kind: z.literal("ADJUST"), quantity: count("Counted stock").min(0).max(MAX_QUANTITY), note: z.string().trim().min(1, { error: "Say why the count changed." }).max(500) }),
@@ -109,12 +122,14 @@ export async function moveStock(consumableId: string, input: MovementInput, acto
     if (!u?.isActive) throw new ConsumableError("Choose an active person.", { userId: ["Choose an active person."] });
   }
   return db.$transaction(async (tx) => {
-    const [locked] = await tx.$queryRaw<{ quantity: number }[]>`SELECT quantity FROM "Consumable" WHERE id = ${consumableId} FOR UPDATE`;
+    const [locked] = await tx.$queryRaw<{ quantity: number; trackBatches: boolean }[]>`SELECT quantity, "trackBatches" FROM "Consumable" WHERE id = ${consumableId} FOR UPDATE`;
     if (!locked) throw new ConsumableError("That consumable no longer exists.");
     const before = locked.quantity;
     const change = m.kind === "RECEIVE" ? m.quantity : m.kind === "ISSUE" ? -m.quantity : m.quantity - before;
     if (before + change < 0) throw new ConsumableError(`Only ${before} in stock.`, { quantity: [`Only ${before} in stock.`] });
     if (m.kind === "ADJUST" && change === 0) throw new ConsumableError("The count is unchanged.", { quantity: ["The count is unchanged."] });
+    // Batches follow receipts and issues; a recount corrects the total only.
+    const lots = locked.trackBatches && m.kind !== "ADJUST" ? await moveBatches(tx, consumableId, m) : null;
     const c = await tx.consumable.update({ where: { id: consumableId }, data: { quantity: before + change } });
     const movement = await tx.consumableMovement.create({
       data: {
@@ -124,7 +139,7 @@ export async function moveStock(consumableId: string, input: MovementInput, acto
         balance: c.quantity,
         userId: m.kind === "ISSUE" ? m.userId : null,
         requestId: m.kind === "ISSUE" ? (m.requestId ?? null) : null,
-        note: m.note ?? null,
+        note: [lots, m.note].filter(Boolean).join(" · ") || null,
         actorId: actor.id,
       },
     });
@@ -134,6 +149,50 @@ export async function moveStock(consumableId: string, input: MovementInput, acto
     await settleAlert(tx, c);
     return { consumable: c, movement };
   });
+}
+
+/** The consumable's batches with stock, earliest expiry first. */
+export async function listBatches(consumableId: string) {
+  return db.consumableBatch.findMany({ where: { consumableId }, orderBy: [{ expiresAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }] });
+}
+
+/**
+ * Keeps the batch quantities in step with a receipt or an issue. A receipt needs a lot
+ * number; an issue takes from the named lot, or from the earliest-expiring lots in turn.
+ * Returns a note naming the lots touched.
+ */
+async function moveBatches(tx: Tx, consumableId: string, m: Extract<z.output<typeof MovementSchema>, { kind: "RECEIVE" | "ISSUE" }>) {
+  if (m.kind === "RECEIVE") {
+    if (!m.lot) throw new ConsumableError("Enter the batch or lot number.", { lot: ["Enter the batch or lot number."] });
+    await tx.consumableBatch.upsert({
+      where: { consumableId_lot: { consumableId, lot: m.lot } },
+      update: { quantity: { increment: m.quantity }, ...(m.expiresAt ? { expiresAt: m.expiresAt } : {}) },
+      create: { consumableId, lot: m.lot, quantity: m.quantity, expiresAt: m.expiresAt ?? null },
+    });
+    return `Lot ${m.lot}`;
+  }
+  if (m.lot) {
+    const batch = await tx.consumableBatch.findUnique({ where: { consumableId_lot: { consumableId, lot: m.lot } } });
+    if (!batch || batch.quantity < m.quantity) {
+      const have = batch?.quantity ?? 0;
+      throw new ConsumableError(`Only ${have} in lot ${m.lot}.`, { lot: [`Only ${have} in lot ${m.lot}.`] });
+    }
+    await tx.consumableBatch.update({ where: { id: batch.id }, data: { quantity: { decrement: m.quantity } } });
+    return `Lot ${m.lot}`;
+  }
+  const batches = await tx.consumableBatch.findMany({ where: { consumableId, quantity: { gt: 0 } }, orderBy: [{ expiresAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }] });
+  const available = batches.reduce((n, b) => n + b.quantity, 0);
+  if (available < m.quantity) throw new ConsumableError(`Only ${available} in batches.`, { quantity: [`Only ${available} in batches.`] });
+  let left = m.quantity;
+  const used: string[] = [];
+  for (const b of batches) {
+    if (left <= 0) break;
+    const take = Math.min(b.quantity, left);
+    await tx.consumableBatch.update({ where: { id: b.id }, data: { quantity: { decrement: take } } });
+    used.push(b.lot);
+    left -= take;
+  }
+  return `Lot${used.length === 1 ? "" : "s"} ${used.join(", ")}`;
 }
 
 /** Asset administrators: the people told when stock runs low. */

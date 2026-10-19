@@ -1,7 +1,8 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { notFound, redirect } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
@@ -30,7 +31,7 @@ export default async function EditSolutionPage({ params }: PageProps<"/solutions
   // starting again from the published text.
   const base = pending ?? (sentBack?.authorId === user.id ? sentBack : null);
   const values = published && !direct && base ? { ...solution, title: base.title, content: base.content, keywords: base.keywords, topicId: base.topicId, isPublic: base.isPublic } : solution;
-  const description = !published
+  const note = !published
     ? undefined
     : direct
       ? pending
@@ -39,15 +40,26 @@ export default async function EditSolutionPage({ params }: PageProps<"/solutions
       : pending
         ? "You are editing the changes waiting for approval. The published text stays live until they are approved."
         : "This article is published. Your changes are reviewed before they replace the published text, which stays live meanwhile.";
+  const back = `/solutions/${number}`;
 
   return (
-    <div>
-      <PageHeader back={{ href: `/solutions/${number}`, label: solutionRef(number) }}
-        title={`Edit ${solutionRef(number)}`}
-        description={description}
-      />
+    <FormScreen
+      title={`Edit ${solutionRef(number)}`}
+      subtitle={solution.title}
+      right={
+        <ButtonLink href={back} variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
+      {note ? (
+        <p role="status" className="mb-5 rounded-md bg-slate-50 px-3 py-2 text-[13px] text-slate-700">
+          {note}
+        </p>
+      ) : null}
       <SolutionForm
         groups={(await db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((g) => ({ value: g.id, label: g.name }))}
+        userGroups={(await db.userGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((g) => ({ value: g.id, label: g.name }))}
         action={saveSolution.bind(null, solution.id, null)}
         topics={topics}
         values={values}
@@ -55,7 +67,8 @@ export default async function EditSolutionPage({ params }: PageProps<"/solutions
         published={published}
         additional={<RecordFieldInputs defs={await recordFieldDefs("SOLUTION")} values={solution.customFields} />}
         submitLabel={direct ? "Save and publish" : published ? "Propose changes for approval" : "Save and submit for approval"}
+        cancelHref={back}
       />
-    </div>
+    </FormScreen>
   );
 }

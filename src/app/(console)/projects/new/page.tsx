@@ -1,7 +1,8 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { redirect } from "next/navigation";
-import { Button, Card, PageHeader, Select } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { Button, ButtonLink, Card, Select } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { projectTemplateDefaults, templateMilestones, templateTasks } from "@/lib/projects/templates";
@@ -16,10 +17,17 @@ export default async function NewProjectPage({ searchParams }: PageProps<"/proje
   const template = typeof sp.template === "string" ? templates.find((t) => t.id === sp.template) : undefined;
   const counts = template ? { milestones: templateMilestones(template.milestones).length, tasks: templateTasks(template.tasks).length } : null;
   return (
-    <div>
-      <PageHeader back={{ href: "/projects", label: "Projects" }} title="New project" description="The project manager is added as a member." />
+    <FormScreen
+      title="New project"
+      subtitle="The project manager is added as a member."
+      right={
+        <ButtonLink href="/projects" variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       {templates.length ? (
-        <Card className="mb-4 max-w-4xl p-4">
+        <Card className="mb-5 max-w-3xl p-4">
           <form method="get" className="flex flex-wrap items-end gap-3">
             <label className="text-sm">
               <span className="mb-1 block font-medium text-slate-700">Start from a template</span>
@@ -51,8 +59,9 @@ export default async function NewProjectPage({ searchParams }: PageProps<"/proje
         values={template ? projectTemplateDefaults(template.defaults) : {}}
         owner={{ id: user.id, name: user.name, email: user.email }}
         submitLabel="Create project"
+        cancelHref="/projects"
         additional={<RecordFieldInputs defs={await recordFieldDefs("PROJECT")} values={{}} />}
       />
-    </div>
+    </FormScreen>
   );
 }

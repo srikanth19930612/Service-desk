@@ -128,6 +128,12 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
             ))}
           </ul>
         ) : null}
+        {solution.internalComments ? (
+          <div className="mt-4 rounded-md bg-amber-50 p-3 text-sm">
+            <div className="mb-1 font-medium text-amber-900">Internal comments (technicians only)</div>
+            <p className="whitespace-pre-wrap text-amber-900">{solution.internalComments}</p>
+          </div>
+        ) : null}
         {solution.keywords.length ? <p className="mt-4 text-xs text-slate-500">Keywords: {solution.keywords.join(", ")}</p> : null}
       </Card>
 

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { loadAssetOptions } from "@/lib/assets/options";
 import { oneAssetWhere } from "@/lib/assets/scope";
 import { requireUser } from "@/lib/auth/session";
@@ -18,11 +19,27 @@ export default async function EditAssetPage({ params }: PageProps<"/assets/[id]/
     : null;
   if (!asset) notFound();
   const options = await loadAssetOptions();
+  const back = `/assets/${id}`;
   return (
-    <div>
-      <PageHeader back={{ href: `/assets/${id}`, label: asset.tag }} title={`Edit ${asset.name}`} />
+    <FormScreen
+      title={`Edit ${asset.name}`}
+      subtitle={asset.tag}
+      right={
+        <ButtonLink href={back} variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       <AssetForm
-        additional={<RecordFieldInputs defs={await recordFieldDefs("ASSET")} values={asset.customFields} />} action={saveAsset.bind(null, id)} options={options} values={asset} user={asset.user} parentTag={asset.parent?.tag ?? null} submitLabel="Save changes" />
-    </div>
+        additional={<RecordFieldInputs defs={await recordFieldDefs("ASSET")} values={asset.customFields} />}
+        action={saveAsset.bind(null, id)}
+        options={options}
+        values={asset}
+        user={asset.user}
+        parentTag={asset.parent?.tag ?? null}
+        submitLabel="Save changes"
+        cancelHref={back}
+      />
+    </FormScreen>
   );
 }

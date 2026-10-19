@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Card } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { loadPortalProfile } from "@/lib/portal";
 import { getSetting } from "@/lib/settings";
 import { isPortalVisible, recordView } from "@/lib/solutions/service";
 import { formatDateTime } from "@/lib/time";
@@ -13,7 +14,7 @@ export default async function PortalSolution({ params }: PageProps<"/portal/solu
   if (!(await getSetting("solutions")).portalSearch) notFound();
   const number = Number((await params).number);
   const solution = Number.isInteger(number) ? await db.solution.findUnique({ where: { number }, include: { attachments: true } }) : null;
-  if (!solution || !isPortalVisible(solution)) notFound();
+  if (!solution || !isPortalVisible(solution, (await loadPortalProfile(user.id)).userGroupIds)) notFound();
   await recordView(solution.id);
   const vote = await db.solutionFeedback.findUnique({ where: { solutionId_userId: { solutionId: solution.id, userId: user.id } } });
 

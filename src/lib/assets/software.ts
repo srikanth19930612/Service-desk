@@ -31,6 +31,8 @@ export const LicenseSchema = z.object({
   expiresAt: z.coerce.date().nullish(),
   cost: money,
   vendorId: z.string().min(1).nullish(),
+  /** The contract the licence is bought under. */
+  contractId: z.string().min(1).nullish(),
   notes: z.string().trim().max(5000).nullish(),
 });
 export type LicenseInput = z.input<typeof LicenseSchema>;
@@ -44,6 +46,7 @@ const TRACKED: Record<string, { label: string; ref?: string }> = {
   expiresAt: { label: "Expires" },
   cost: { label: "Cost" },
   vendorId: { label: "Vendor", ref: "vendor" },
+  contractId: { label: "Contract", ref: "contract" },
   notes: { label: "Notes" },
 };
 
@@ -66,6 +69,9 @@ export async function saveLicense(id: string | null, input: LicenseInput, actor:
   const data = parse(LicenseSchema, input);
   if (data.purchaseDate && data.expiresAt && data.expiresAt < data.purchaseDate) {
     throw new AssetError("The expiry date is before the purchase date.", { expiresAt: ["Before the purchase date."] });
+  }
+  if (data.contractId && !(await db.contract.findFirst({ where: { id: data.contractId, isDeleted: false }, select: { id: true } }))) {
+    throw new AssetError("Choose a contract.", { contractId: ["Choose a contract."] });
   }
   return db.$transaction(async (tx) => {
     if (!id) {

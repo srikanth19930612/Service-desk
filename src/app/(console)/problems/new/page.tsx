@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { Button, Card, PageHeader, Select } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { Button, ButtonLink, Card, Select } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadProblemOptions } from "@/lib/problems/options";
@@ -7,6 +8,7 @@ import { templateDefaults, templateTasks } from "@/lib/problems/templates";
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { saveProblem } from "../actions";
 import { ProblemForm } from "../problem-form";
+import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 
@@ -34,13 +36,17 @@ export default async function NewProblemPage({ searchParams }: PageProps<"/probl
   const taskCount = template ? templateTasks(template.tasks).length : 0;
 
   return (
-    <div>
-      <PageHeader back={{ href: "/problems", label: "Problems" }}
-        title="New problem"
-        description={source ? `Starting from request #${source.number}; it will be linked to this problem.` : "Record the underlying cause behind one or more incidents."}
-      />
+    <FormScreen
+      title="New problem"
+      subtitle={source ? `Starting from request #${source.number}; it will be linked to this problem.` : "Record the underlying cause behind one or more incidents."}
+      right={
+        <ButtonLink href="/problems" variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       {templates.length && !source ? (
-        <Card className="mb-4 max-w-4xl p-4">
+        <Card className="mb-5 max-w-3xl p-4">
           <form method="get" className="flex flex-wrap items-end gap-3">
             <label className="text-sm">
               <span className="mb-1 block font-medium text-slate-700">Start from a template</span>
@@ -60,6 +66,7 @@ export default async function NewProblemPage({ searchParams }: PageProps<"/probl
       ) : null}
       <ProblemForm
         additional={<RecordFieldInputs defs={await recordFieldDefs("PROBLEM")} values={{}} />}
+        involved={{ options: await involvedOptions(user), assetIds: [], ciIds: [] }}
         key={template?.id ?? "blank"}
         templateId={template?.id}
         action={saveProblem.bind(null, null, fromRequestId)}
@@ -68,7 +75,8 @@ export default async function NewProblemPage({ searchParams }: PageProps<"/probl
         reportedBy={{ id: user.id, name: user.name, email: user.email }}
         canAssign={can(user, "problems", "assign")}
         submitLabel="Create problem"
+        cancelHref="/problems"
       />
-    </div>
+    </FormScreen>
   );
 }

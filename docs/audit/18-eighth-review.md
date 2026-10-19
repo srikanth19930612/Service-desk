@@ -43,7 +43,7 @@ Nothing was saved in the reference.
 - **Technician**: the same plus SMS mail ID, cost per hour, sites association, groups
   association, enable login.
 
-## Gaps to build (Phase 31)
+## Gaps to build (schema in Phase 31, built in Phase 32)
 1. Assets involved on problems, changes and releases (CIs involved already exist on
    problems and changes; add them to releases).
 2. Releases: type, impact, urgency, category/sub category/item, reason for change.
@@ -66,3 +66,10 @@ IDs, cost per hour, keywords, review and expiry dates, technician-group sharing.
 ## Left out (separate decisions)
 Rich-text content (we keep plain text), the asset "new" dialog of the reference (its product
 type picker was not opened in this pass), software licence keys beyond a single key.
+
+## Status (2026-10-19)
+All nine gaps are built: services, forms, record pages and tests (Phase 32 in
+docs/SPEC.md). Two small departures from the reference: "assets involved" and "CIs
+involved" are multi-selects with up to a thousand entries plus a link-by-tag form on the
+record, not a search dialog; and the projects' actual hours and cost come from time
+entries logged on the project, as the reference computes them.

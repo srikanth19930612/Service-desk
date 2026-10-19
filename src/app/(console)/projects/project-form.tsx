@@ -1,15 +1,19 @@
-import { ActionForm, FieldError } from "@/components/action-form";
-import { Field, Input, Select, Textarea } from "@/components/ui";
+import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
+import { FormFooter } from "@/components/screens";
+import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import { PROJECT_STATUS_LABEL } from "@/lib/projects/service";
 
 const day = (d?: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : "");
+// Two columns of side-labelled fields, as on the reference's forms.
+const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
 
 export function ProjectForm({
   action,
   values,
   owner,
   submitLabel,
+  cancelHref,
   templateId,
   additional,
   types = [],
@@ -27,14 +31,24 @@ export function ProjectForm({
   values: Record<string, unknown>;
   owner: { id: string; name: string; email: string } | null;
   submitLabel: string;
+  /** Where Cancel goes: the list for a new project, the record for an existing one. */
+  cancelHref: string;
   /** New projects only: the template it starts from. */
   templateId?: string;
 }) {
   const v = (k: string) => (values[k] === null || values[k] === undefined ? "" : String(values[k]));
+  const picker = (label: string, name: string, initial: { id: string; name: string; email: string } | null) => (
+    <div className="field">
+      <span className="field-label block text-[13px] font-medium text-sd-muted">{label}</span>
+      <div className="field-control min-w-0">
+        <UserPicker name={name} initial={initial} label={label} />
+      </div>
+    </div>
+  );
   return (
-    <ActionForm action={action} submitLabel={submitLabel} className="max-w-4xl space-y-4">
+    <ActionForm action={action} className="sd-form space-y-6" hideSubmit hideMessages>
       {templateId ? <input type="hidden" name="templateId" value={templateId} /> : null}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className={grid}>
         <Field label="Title" name="title">
           <Input name="title" defaultValue={v("title")} />
           <FieldError name="title" />
@@ -51,14 +65,8 @@ export function ProjectForm({
         <Field label="Status" name="status">
           <Select name="status" options={Object.entries(PROJECT_STATUS_LABEL).map(([value, s]) => ({ value, label: s.label }))} defaultValue={v("status") || "PLANNED"} />
         </Field>
-        <div>
-          <span className="block text-sm font-medium text-slate-700">Project manager</span>
-          <UserPicker name="ownerId" initial={owner} label="Project manager" />
-        </div>
-        <div>
-          <span className="block text-sm font-medium text-slate-700">Project requester</span>
-          <UserPicker name="requesterId" initial={requester ?? null} label="Project requester" />
-        </div>
+        {picker("Project manager", "ownerId", owner)}
+        {picker("Project requester", "requesterId", requester ?? null)}
         <Field label="Department" name="departmentId">
           <Select name="departmentId" options={lists?.department ?? []} placeholder="— None —" defaultValue={v("departmentId")} />
         </Field>
@@ -79,11 +87,26 @@ export function ProjectForm({
         <Field label="Estimated hours" name="estimatedHours">
           <Input name="estimatedHours" type="number" min={0} defaultValue={v("estimatedHours")} />
         </Field>
+        <Field label="% completed" name="percentComplete" hint="Your own figure; task progress is shown beside it.">
+          <Input name="percentComplete" type="number" min={0} max={100} defaultValue={v("percentComplete")} />
+          <FieldError name="percentComplete" />
+        </Field>
+        <Field label="Projected end" name="projectedEnd">
+          <Input name="projectedEnd" type="date" defaultValue={day(values.projectedEnd)} />
+          <FieldError name="projectedEnd" />
+        </Field>
       </div>
       <Field label="Description" name="description">
         <Textarea name="description" rows={4} defaultValue={v("description")} />
       </Field>
       {additional}
+      <FormMessages />
+      <FormFooter>
+        <SubmitButton label={submitLabel} />
+        <ButtonLink href={cancelHref} variant="secondary">
+          Cancel
+        </ButtonLink>
+      </FormFooter>
     </ActionForm>
   );
 }

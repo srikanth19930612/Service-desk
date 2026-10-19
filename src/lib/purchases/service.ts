@@ -60,12 +60,24 @@ const LineSchema = z.object({
   unitPrice: z.coerce.number().min(0, { error: "Not negative." }).max(100_000_000),
   partNumber: z.string().trim().max(80).nullish(),
   taxRate: z.coerce.number().min(0, { error: "Not negative." }).max(100, { error: "At most 100%." }).default(0),
+  /** Per line, as the reference books each item to its own cost center and GL code. */
+  costCenterId: z.string().min(1).nullish(),
+  glCodeId: z.string().min(1).nullish(),
 });
 const percent = z.coerce.number().min(0, { error: "Not negative." }).max(100, { error: "At most 100%." }).default(0);
 const money = z.coerce.number().min(-100_000_000).max(100_000_000).default(0);
 export const PurchaseSchema = z.object({
   title: z.string().trim().min(1, { error: "Enter a title." }).max(200),
   vendorId: z.string().min(1).nullish(),
+  /** The person who sees the order through (the requester is whoever raised it). */
+  ownerId: z.string().min(1).nullish(),
+  /** ISO code; empty means the organisation's currency. */
+  currency: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{3}$/, { error: "Use a three-letter currency code." })
+    .nullish(),
   costCenterId: z.string().min(1).nullish(),
   glCodeId: z.string().min(1).nullish(),
   siteId: z.string().min(1).nullish(),
@@ -147,7 +159,7 @@ async function stepApprovers(tx: Tx, approverIds: string[], exclude: string) {
   return tx.user.findMany({ where: { ...where, isActive: true, userType: "TECHNICIAN", id: { not: exclude } }, select: { email: true } });
 }
 
-async function askStep(tx: Tx, po: { id: string; number: number; title: string; requestedById: string }, step: { levelName: string; approverIds: string[] }, total: number, actor: Actor) {
+async function askStep(tx: Tx, po: { id: string; number: number; title: string; requestedById: string; currency: string | null }, step: { levelName: string; approverIds: string[] }, total: number, actor: Actor) {
   const approvers = await stepApprovers(tx, step.approverIds, po.requestedById);
   if (!approvers.length) return;
   const ref = await purchaseRef(po.number);
@@ -155,7 +167,7 @@ async function askStep(tx: Tx, po: { id: string; number: number; title: string; 
   await notifyEvent(
     tx,
     "purchase.approval.approver",
-    { "purchase.ref": ref, "purchase.title": po.title, "purchase.step": step.levelName, "purchase.total": formatMoney(total, (await getSetting("operations")).currency), "actor.name": actor.name },
+    { "purchase.ref": ref, "purchase.title": po.title, "purchase.step": step.levelName, "purchase.total": formatMoney(total, po.currency ?? (await getSetting("operations")).currency), "actor.name": actor.name },
     approvers.map((a) => a.email),
     { entityType: "PurchaseOrder", entityId: po.id, link: { label: "Review it", url } },
   );

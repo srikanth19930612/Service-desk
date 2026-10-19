@@ -1,5 +1,6 @@
-import { ActionForm, FieldError } from "@/components/action-form";
-import { Field, Input, Select, Textarea } from "@/components/ui";
+import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
+import { FormFooter } from "@/components/screens";
+import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 
 type Opt = { value: string; label: string };
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
@@ -9,24 +10,30 @@ export function LicenseForm({
   action,
   software,
   vendors,
+  contracts = [],
   values,
   hasKey,
   canSeeKey,
   submitLabel,
+  cancelHref,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
   software: Opt[];
   vendors: Opt[];
+  /** Contracts the licence can be bought under. */
+  contracts?: Opt[];
   values: Record<string, unknown>;
   hasKey: boolean;
   /** Only asset admins see and set licence keys. */
   canSeeKey: boolean;
   submitLabel: string;
+  /** Where Cancel goes: the software list for a new licence, the licence for an existing one. */
+  cancelHref: string;
 }) {
   const v = (k: string) => (values[k] === null || values[k] === undefined ? "" : values[k] instanceof Date ? day(values[k] as Date) : String(values[k]));
   return (
-    <ActionForm action={action} submitLabel={submitLabel} className="max-w-3xl space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+    <ActionForm action={action} className="sd-form space-y-6" hideSubmit hideMessages>
+      <div className="grid gap-x-8 gap-y-3 lg:grid-cols-2">
         <Field label="Software" name="softwareId">
           <Select name="softwareId" options={software} placeholder="— Select —" defaultValue={v("softwareId")} />
           <FieldError name="softwareId" />
@@ -59,6 +66,10 @@ export function LicenseForm({
         <Field label="Vendor" name="vendorId">
           <Select name="vendorId" options={vendors} placeholder="— None —" defaultValue={v("vendorId")} />
         </Field>
+        <Field label="Contract" name="contractId">
+          <Select name="contractId" options={contracts} placeholder="— None —" defaultValue={v("contractId")} />
+          <FieldError name="contractId" />
+        </Field>
         <Field label="Purchased" name="purchaseDate">
           <Input name="purchaseDate" type="date" defaultValue={v("purchaseDate")} />
         </Field>
@@ -74,6 +85,13 @@ export function LicenseForm({
       <Field label="Notes" name="notes">
         <Textarea name="notes" rows={3} defaultValue={v("notes")} />
       </Field>
+      <FormMessages />
+      <FormFooter>
+        <SubmitButton label={submitLabel} />
+        <ButtonLink href={cancelHref} variant="secondary">
+          Cancel
+        </ButtonLink>
+      </FormFooter>
     </ActionForm>
   );
 }

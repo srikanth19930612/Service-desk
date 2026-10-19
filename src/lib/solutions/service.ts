@@ -55,6 +55,13 @@ export const SolutionInputSchema = z.object({
   isPublic: z.boolean().default(false),
   reviewAt: optionalDate,
   expiresAt: optionalDate,
+  /** Notes for technicians only; never shown in the portal and not part of the versioned text. */
+  internalComments: z
+    .string()
+    .trim()
+    .max(20_000)
+    .optional()
+    .transform((v) => v || null),
 });
 export type SolutionInput = z.input<typeof SolutionInputSchema>;
 
@@ -124,7 +131,7 @@ async function supersedePending(tx: Tx, solutionId: string) {
 export async function createSolution(
   input: SolutionInput,
   actor: Actor,
-  options: { submit?: boolean; canApprove?: boolean; fromRequestId?: string; files?: StoredFile[]; custom?: Record<string, unknown>; sharedGroupIds?: string[] } = {},
+  options: { submit?: boolean; canApprove?: boolean; fromRequestId?: string; files?: StoredFile[]; custom?: Record<string, unknown>; sharedGroupIds?: string[]; userGroupIds?: string[] } = {},
 ) {
   const parsed = SolutionInputSchema.safeParse(input);
   if (!parsed.success) throw new SolutionError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
@@ -143,6 +150,7 @@ export async function createSolution(
           ...parsed.data,
           customFields: cf?.values ?? {},
           sharedGroupIds: options.sharedGroupIds ?? [],
+          userGroupIds: options.userGroupIds ?? [],
           reviewAt,
           number: Number(nextval),
           status,
@@ -176,7 +184,7 @@ export async function updateSolution(
   id: string,
   input: SolutionInput,
   actor: Actor,
-  options: { submit?: boolean; canApprove?: boolean; note?: string; custom?: Record<string, unknown>; sharedGroupIds?: string[] } = {},
+  options: { submit?: boolean; canApprove?: boolean; note?: string; custom?: Record<string, unknown>; sharedGroupIds?: string[]; userGroupIds?: string[] } = {},
 ): Promise<{ number: number; status: string; pendingRevision: boolean }> {
   const parsed = SolutionInputSchema.safeParse(input);
   if (!parsed.success) throw new SolutionError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
@@ -184,11 +192,17 @@ export async function updateSolution(
   const current = await db.solution.findUniqueOrThrow({ where: { id } });
   if (current.isDeleted) throw new SolutionError("This solution is in the trash.");
   const direct = !settings.requireApproval || options.canApprove;
-  const { reviewAt, expiresAt, ...content } = parsed.data;
-  // Additional fields, like the review and expiry dates, are housekeeping: they apply at once.
+  const { reviewAt, expiresAt, internalComments, ...content } = parsed.data;
+  // Additional fields, like the review and expiry dates, the internal comments and who may
+  // read the article, are housekeeping: they apply at once.
   const cf = await applyRecordFields(db, "SOLUTION", options.custom, current.customFields);
   if (cf?.errors) throw new SolutionError("Check the highlighted fields.", cf.errors);
-  const housekeeping = { ...(cf ? { customFields: cf.values } : {}), ...(options.sharedGroupIds ? { sharedGroupIds: options.sharedGroupIds } : {}) };
+  const housekeeping = {
+    ...(cf ? { customFields: cf.values } : {}),
+    ...(options.sharedGroupIds ? { sharedGroupIds: options.sharedGroupIds } : {}),
+    ...(options.userGroupIds ? { userGroupIds: options.userGroupIds } : {}),
+    internalComments,
+  };
 
   if (current.status === "APPROVED" && !direct) {
     const created = await db
@@ -415,6 +429,8 @@ export type SearchOptions = {
   offset?: number;
   /** A technician: articles shared with other groups are left out (unless they wrote it or approve). */
   viewer?: SolutionViewer;
+  /** Portal: the requester's user groups; articles limited to other groups are left out. */
+  viewerGroupIds?: string[];
 };
 
 export type SolutionViewer = { id: string; groupIds: string[]; canApprove: boolean };
@@ -447,6 +463,8 @@ export async function searchSolutions(o: SearchOptions): Promise<{ hits: Solutio
   const where: Prisma.Sql[] = [Prisma.sql`s."isDeleted" = ${o.deleted ?? false}`];
   if (o.publicOnly) {
     where.push(Prisma.sql`s.status = 'APPROVED' AND s."isPublic" = true AND (s."expiresAt" IS NULL OR s."expiresAt" > now())`);
+    const groups = o.viewerGroupIds?.length ? Prisma.sql`OR s."userGroupIds" && ARRAY[${Prisma.join(o.viewerGroupIds)}]::text[]` : Prisma.empty;
+    where.push(Prisma.sql`(cardinality(s."userGroupIds") = 0 ${groups})`);
   }
   if (o.status) where.push(Prisma.sql`s.status = ${o.status}::"SolutionStatus"`);
   if (o.awaitingReview) {
@@ -481,7 +499,8 @@ export async function searchSolutions(o: SearchOptions): Promise<{ hits: Solutio
   return { hits, total: Number(count[0]?.n ?? 0) };
 }
 
-/** True when a requester may read the article in the portal. */
-export function isPortalVisible(s: { status: string; isPublic: boolean; isDeleted: boolean; expiresAt: Date | null }) {
-  return s.status === "APPROVED" && s.isPublic && !s.isDeleted && (!s.expiresAt || s.expiresAt > new Date());
+/** True when a requester may read the article in the portal (one limited to user groups needs a matching group). */
+export function isPortalVisible(s: { status: string; isPublic: boolean; isDeleted: boolean; expiresAt: Date | null; userGroupIds?: string[] }, viewerGroupIds: string[] = []) {
+  if (!(s.status === "APPROVED" && s.isPublic && !s.isDeleted && (!s.expiresAt || s.expiresAt > new Date()))) return false;
+  return !s.userGroupIds?.length || s.userGroupIds.some((g) => viewerGroupIds.includes(g));
 }

@@ -1,10 +1,14 @@
-import { ActionForm, FieldError } from "@/components/action-form";
-import { Field, Input, Select, Textarea } from "@/components/ui";
+import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
+import { FormFooter } from "@/components/screens";
+import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import type { AssetOptions } from "@/lib/assets/options";
 import { DEPRECIATION_LABEL } from "@/lib/assets/value";
 
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
+// Two columns of side-labelled fields under section headings, as on the reference forms.
+const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
+const heading = "mb-3 border-b border-sd-border pb-1 text-[13px] font-semibold text-sd-title";
 
 export function AssetForm({
   action,
@@ -13,6 +17,7 @@ export function AssetForm({
   user,
   parentTag,
   submitLabel,
+  cancelHref,
   additional,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
@@ -21,6 +26,8 @@ export function AssetForm({
   user: { id: string; name: string; email: string } | null;
   parentTag: string | null;
   submitLabel: string;
+  /** Where Cancel goes: the list for a new asset, the record for an existing one. */
+  cancelHref: string;
   /** Additional fields (RecordFieldInputs), shown at the end of the form. */
   additional?: React.ReactNode;
 }) {
@@ -41,8 +48,8 @@ export function AssetForm({
     </Field>
   );
   return (
-    <ActionForm action={action} submitLabel={submitLabel} className="max-w-5xl space-y-6">
-      <section className="grid gap-4 sm:grid-cols-3">
+    <ActionForm action={action} className="sd-form space-y-6" hideSubmit hideMessages>
+      <section className={grid}>
         {text("name", "Name", { maxLength: 200 })}
         {sel("productId", "Product", options.product)}
         {text("tag", "Asset tag", { maxLength: 60 }, "Leave empty to number it automatically.")}
@@ -51,12 +58,14 @@ export function AssetForm({
         {text("parentTag", "Part of (asset tag)", { defaultValue: parentTag ?? "" }, "For components fitted inside another asset.")}
       </section>
       <section>
-        <h2 className="mb-3 font-semibold">Where and who</h2>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div>
-            <span className="block text-sm font-medium text-slate-700">Assigned to</span>
-            <UserPicker name="userId" initial={user} label="Assigned to" />
-            <FieldError name="userId" />
+        <h2 className={heading}>Where and who</h2>
+        <div className={grid}>
+          <div className="field">
+            <span className="field-label block text-[13px] font-medium text-sd-muted">Assigned to</span>
+            <div className="field-control min-w-0">
+              <UserPicker name="userId" initial={user} label="Assigned to" />
+              <FieldError name="userId" />
+            </div>
           </div>
           {sel("siteId", "Site", options.site)}
           {sel("departmentId", "Department", options.department)}
@@ -64,8 +73,8 @@ export function AssetForm({
         </div>
       </section>
       <section>
-        <h2 className="mb-3 font-semibold">Purchase and value</h2>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <h2 className={heading}>Purchase and value</h2>
+        <div className={grid}>
           {sel("vendorId", "Vendor", options.vendor)}
           {text("purchaseDate", "Purchase date", { type: "date" })}
           {text("purchaseCost", "Purchase cost", { inputMode: "decimal" })}
@@ -78,8 +87,8 @@ export function AssetForm({
         </div>
       </section>
       <section>
-        <h2 className="mb-3 font-semibold">Network</h2>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <h2 className={heading}>Network</h2>
+        <div className={grid}>
           {text("hostname", "Host name", { maxLength: 120 })}
           {text("ipAddress", "IP address", { maxLength: 64 })}
           {text("macAddress", "MAC address", { maxLength: 64 })}
@@ -89,6 +98,13 @@ export function AssetForm({
         <Textarea name="notes" rows={3} defaultValue={v("notes")} />
       </Field>
       {additional}
+      <FormMessages />
+      <FormFooter>
+        <SubmitButton label={submitLabel} />
+        <ButtonLink href={cancelHref} variant="secondary">
+          Cancel
+        </ButtonLink>
+      </FormFooter>
     </ActionForm>
   );
 }

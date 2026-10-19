@@ -5,18 +5,22 @@ import { Badge, Card, Field, Input, Table, Td } from "@/components/ui";
 import { itsmCiAction, requestAssetAction } from "@/app/(console)/cmdb/actions";
 import { assetWhereFor } from "@/lib/assets/scope";
 import type { CurrentUser } from "@/lib/auth/session";
+import type { CiOwnerKind } from "@/lib/cmdb/links";
 import { CI_STATUS_LABEL, ciWhereFor, impactAnalysis } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 
-export async function linkedCiIds(kind: "problem" | "change", ownerId: string) {
+export async function linkedCiIds(kind: CiOwnerKind, ownerId: string) {
+  const live = { ci: { isDeleted: false } };
   const rows =
     kind === "problem"
-      ? await db.problemCi.findMany({ where: { problemId: ownerId, ci: { isDeleted: false } }, select: { ciId: true } })
-      : await db.changeCi.findMany({ where: { changeId: ownerId, ci: { isDeleted: false } }, select: { ciId: true } });
+      ? await db.problemCi.findMany({ where: { problemId: ownerId, ...live }, select: { ciId: true } })
+      : kind === "change"
+        ? await db.changeCi.findMany({ where: { changeId: ownerId, ...live }, select: { ciId: true } })
+        : await db.releaseCi.findMany({ where: { releaseId: ownerId, ...live }, select: { ciId: true } });
   return rows.map((r) => r.ciId);
 }
 
-export async function CiLinksPanel({ kind, ownerId, canEdit, user, showImpact }: { kind: "problem" | "change"; ownerId: string; canEdit: boolean; user: CurrentUser; showImpact: boolean }) {
+export async function CiLinksPanel({ kind, ownerId, canEdit, user, showImpact }: { kind: CiOwnerKind; ownerId: string; canEdit: boolean; user: CurrentUser; showImpact: boolean }) {
   const scope = ciWhereFor(user, "view");
   if (!scope) return <p className="text-sm text-slate-500">You do not have access to the CMDB.</p>;
   const ids = await linkedCiIds(kind, ownerId);

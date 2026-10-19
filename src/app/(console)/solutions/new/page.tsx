@@ -2,7 +2,8 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { requestWhereFor } from "@/lib/requests/scope";
@@ -32,16 +33,23 @@ export default async function NewSolutionPage({ searchParams }: PageProps<"/solu
   const direct = !settings.requireApproval || can(user, "solutions", "approve");
 
   return (
-    <div>
-      <PageHeader back={{ href: "/solutions", label: "Solutions" }} title="New solution" description={from ? `Written from request #${fromNumber}.` : undefined} />
+    <FormScreen
+      title="New solution"
+      subtitle={from ? `Written from request #${fromNumber}.` : undefined}
+      right={
+        <ButtonLink href="/solutions" variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       {templates.length ? (
-        <nav className="mb-4 flex flex-wrap items-center gap-2 text-sm" aria-label="Start from a template">
-          <span className="text-slate-500">Start from:</span>
+        <nav className="mb-5 flex flex-wrap items-center gap-2 text-[13px]" aria-label="Start from a template">
+          <span className="text-sd-muted">Start from:</span>
           {templates.map((t) => (
             <Link
               key={t.id}
               href={`/solutions/new?template=${t.id}${fromNumber ? `&fromRequest=${fromNumber}` : ""}`}
-              className={`rounded-full border px-3 py-1 ${t.id === template?.id ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}
+              className={`rounded-full border px-3 py-1 ${t.id === template?.id ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-sd-input text-slate-600 hover:bg-slate-50"}`}
             >
               {t.name}
             </Link>
@@ -50,6 +58,7 @@ export default async function NewSolutionPage({ searchParams }: PageProps<"/solu
       ) : null}
       <SolutionForm
         groups={(await db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((g) => ({ value: g.id, label: g.name }))}
+        userGroups={(await db.userGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((g) => ({ value: g.id, label: g.name }))}
         key={template?.id ?? "blank"}
         action={saveSolution.bind(null, null, from?.id ?? null)}
         topics={topics}
@@ -62,8 +71,9 @@ export default async function NewSolutionPage({ searchParams }: PageProps<"/solu
         }}
         showFiles
         submitLabel={direct ? "Publish" : "Submit for approval"}
+        cancelHref="/solutions"
         additional={<RecordFieldInputs defs={await recordFieldDefs("SOLUTION")} values={{}} />}
       />
-    </div>
+    </FormScreen>
   );
 }

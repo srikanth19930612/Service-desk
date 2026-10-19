@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { Button, Card, PageHeader, Select } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { Button, ButtonLink, Card, Select } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
@@ -7,6 +8,7 @@ import { loadReleaseOptions } from "@/lib/releases/options";
 import { releaseTemplateDefaults, releaseTemplateTasks } from "@/lib/releases/templates";
 import { saveRelease } from "../actions";
 import { ReleaseForm } from "../release-form";
+import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 
@@ -27,10 +29,17 @@ export default async function NewReleasePage({ searchParams }: PageProps<"/relea
   const template = typeof sp.template === "string" ? templates.find((t) => t.id === sp.template) : undefined;
   const taskCount = template ? releaseTemplateTasks(template.tasks).length : 0;
   return (
-    <div>
-      <PageHeader back={{ href: "/releases", label: "Releases" }} title="New release" description={source ? `Starting from change #${source.number}; it will be linked to this release.` : undefined} />
+    <FormScreen
+      title="New release"
+      subtitle={source ? `Starting from change #${source.number}; it will be linked to this release.` : undefined}
+      right={
+        <ButtonLink href="/releases" variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       {templates.length && !source ? (
-        <Card className="mb-4 max-w-5xl p-4">
+        <Card className="mb-5 max-w-3xl p-4">
           <form method="get" className="flex flex-wrap items-end gap-3">
             <label className="text-sm">
               <span className="mb-1 block font-medium text-slate-700">Start from a template</span>
@@ -50,6 +59,7 @@ export default async function NewReleasePage({ searchParams }: PageProps<"/relea
       ) : null}
       <ReleaseForm
         additional={<RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={{}} />}
+        involved={{ options: await involvedOptions(user), assetIds: [], ciIds: [] }}
         key={template?.id ?? "blank"}
         templateId={template?.id}
         action={saveRelease.bind(null, null, source?.id ?? null)}
@@ -58,7 +68,8 @@ export default async function NewReleasePage({ searchParams }: PageProps<"/relea
         requester={{ id: user.id, name: user.name, email: user.email }}
         canAssign={can(user, "releases", "assign")}
         submitLabel="Create release"
+        cancelHref="/releases"
       />
-    </div>
+    </FormScreen>
   );
 }

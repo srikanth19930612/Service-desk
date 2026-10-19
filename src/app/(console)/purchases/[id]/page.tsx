@@ -32,7 +32,6 @@ const HISTORY = {
 };
 
 export default async function PurchasePage({ params }: PageProps<"/purchases/[id]">) {
-  const money = await moneyFormatter();
   const user = await requireUser();
   const { id } = await params;
   const scope = purchaseWhereFor(user, "view");
@@ -42,6 +41,7 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
         include: {
           vendor: { select: { name: true } },
           requestedBy: { select: { name: true } },
+          owner: { select: { name: true } },
           approvedBy: { select: { name: true } },
           costCenter: { select: { name: true } },
           glCode: { select: { name: true } },
@@ -53,6 +53,8 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
       })
     : null;
   if (!po) notFound();
+  // Amounts in the order's own currency when it has one.
+  const money = await moneyFormatter(po.currency);
   const totals = orderTotals(po.lines, po);
   const owed = paymentState(totals.total, po.invoices, po.payments);
   const settings = await getSetting("operations");
@@ -99,7 +101,9 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
       }
       meta={
         <>
-            Raised by {po.requestedBy.name} on {formatDateTime(po.createdAt)} · {po.vendor?.name ?? "no vendor"} · total {money(totals.total)}
+            Raised by {po.requestedBy.name} on {formatDateTime(po.createdAt)}
+            {po.owner ? ` · owner ${po.owner.name}` : ""} · {po.vendor?.name ?? "no vendor"} · total {money(totals.total)}
+            {po.currency ? ` (${po.currency})` : ""}
         </>
       }
     >

@@ -1,8 +1,9 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { redirect } from "next/navigation";
+import { FormScreen } from "@/components/screens";
 import { StartFromTemplate } from "@/components/start-from-template";
-import { PageHeader } from "@/components/ui";
+import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { purchaseTemplateDefaults, purchaseTemplateLines } from "@/lib/operations-templates";
@@ -21,9 +22,16 @@ export default async function NewPurchasePage({ searchParams }: PageProps<"/purc
   const template = typeof sp.template === "string" ? templates.find((t) => t.id === sp.template) : undefined;
   const lines = template ? purchaseTemplateLines(template.lines) : [];
   return (
-    <div>
-      <PageHeader back={{ href: "/purchases", label: "Purchase orders" }} title="New purchase order" description="Saved as a draft; send it for approval from the order page." />
-      <StartFromTemplate templates={templates} current={template} note={template ? `${lines.length} line(s) filled in; change them as needed.` : undefined} className="mb-4 max-w-5xl p-4" />
+    <FormScreen
+      title="New purchase order"
+      subtitle="Saved as a draft; send it for approval from the order page."
+      right={
+        <ButtonLink href="/purchases" variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
+      <StartFromTemplate templates={templates} current={template} note={template ? `${lines.length} line(s) filled in; change them as needed.` : undefined} className="mb-5 max-w-3xl p-4" />
       <PurchaseForm
         key={template?.id ?? "blank"}
         action={savePurchaseAction.bind(null, null)}
@@ -31,8 +39,9 @@ export default async function NewPurchasePage({ searchParams }: PageProps<"/purc
         values={template ? purchaseTemplateDefaults(template.defaults) : {}}
         lines={lines}
         submitLabel="Save draft"
+        cancelHref="/purchases"
         additional={<RecordFieldInputs defs={await recordFieldDefs("PURCHASE")} values={{}} />}
       />
-    </div>
+    </FormScreen>
   );
 }

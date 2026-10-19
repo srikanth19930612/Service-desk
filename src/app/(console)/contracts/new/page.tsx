@@ -1,8 +1,9 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { redirect } from "next/navigation";
+import { FormScreen } from "@/components/screens";
 import { StartFromTemplate } from "@/components/start-from-template";
-import { PageHeader } from "@/components/ui";
+import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { contractFormValues } from "@/lib/operations-templates";
@@ -23,9 +24,15 @@ export default async function NewContractPage({ searchParams }: PageProps<"/cont
   const template = typeof sp.template === "string" ? templates.find((t) => t.id === sp.template) : undefined;
   const opt = (r: { id: string; name: string }[]) => r.map((x) => ({ value: x.id, label: x.name }));
   return (
-    <div>
-      <PageHeader back={{ href: "/contracts", label: "Contracts" }} title="New contract" />
-      <StartFromTemplate templates={templates} current={template} note={template?.durationMonths ? `Starts today and runs ${template.durationMonths} month(s); change the dates as needed.` : undefined} />
+    <FormScreen
+      title="New contract"
+      right={
+        <ButtonLink href="/contracts" variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
+      <StartFromTemplate templates={templates} current={template} note={template?.durationMonths ? `Starts today and runs ${template.durationMonths} month(s); change the dates as needed.` : undefined} className="mb-5 max-w-3xl p-4" />
       <ContractForm
         parents={(await db.contract.findMany({ where: { isDeleted: false }, orderBy: { name: "asc" }, select: { id: true, name: true } })).filter((x) => x.id !== null).map((x) => ({ value: x.id, label: x.name }))}
         sites={(await db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name }))}
@@ -38,8 +45,9 @@ export default async function NewContractPage({ searchParams }: PageProps<"/cont
         values={template ? contractFormValues(template, appTimeZone()) : {}}
         owner={{ id: user.id, name: user.name, email: user.email }}
         submitLabel="Add contract"
+        cancelHref="/contracts"
         additional={<RecordFieldInputs defs={await recordFieldDefs("CONTRACT")} values={{}} />}
       />
-    </div>
+    </FormScreen>
   );
 }

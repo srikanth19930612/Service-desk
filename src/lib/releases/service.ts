@@ -4,6 +4,8 @@ import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { applyRecordFields } from "@/lib/record-fields";
+import { syncAssets } from "@/lib/assets/links";
+import { syncCis } from "@/lib/cmdb/links";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields } from "@/lib/requests/history";
@@ -34,6 +36,13 @@ export const ReleaseSchema = z.object({
   riskId: optId,
   siteId: optId,
   groupId: optId,
+  typeId: optId,
+  impactId: optId,
+  urgencyId: optId,
+  categoryId: optId,
+  subCategoryId: optId,
+  itemId: optId,
+  reasonId: optId,
   servicesAffected: optText(2000),
   requesterId: optId,
   managerId: optId,
@@ -48,6 +57,10 @@ export const ReleaseSchema = z.object({
   scheduledEnd: z.coerce.date().nullish(),
   closureCodeId: optId,
   closureComments: optText(5000),
+  /** Assets involved: replaces the linked set when given. */
+  assetIds: z.array(z.string().min(1)).max(100).optional(),
+  /** CIs involved: replaces the linked set when given. */
+  ciIds: z.array(z.string().min(1)).max(100).optional(),
 });
 export type ReleaseInput = z.input<typeof ReleaseSchema>;
 type ReleaseData = z.infer<typeof ReleaseSchema>;
@@ -59,6 +72,13 @@ const TRACKED: Record<string, { label: string; ref?: string }> = {
   riskId: { label: "Risk", ref: "changeRisk" },
   siteId: { label: "Site", ref: "site" },
   groupId: { label: "Group", ref: "technicianGroup" },
+  typeId: { label: "Release type", ref: "releaseType" },
+  impactId: { label: "Impact", ref: "impact" },
+  urgencyId: { label: "Urgency", ref: "urgency" },
+  categoryId: { label: "Category", ref: "category" },
+  subCategoryId: { label: "Sub category", ref: "subCategory" },
+  itemId: { label: "Item", ref: "item" },
+  reasonId: { label: "Reason for change", ref: "changeReason" },
   servicesAffected: { label: "Services affected" },
   ...Object.fromEntries(RELEASE_ROLES.map((r) => [r.field, { label: r.label, ref: "user" }])),
   rolloutPlan: { label: "Rollout plan" },
@@ -117,7 +137,7 @@ export async function createRelease(input: ReleaseInput, actor: ReleaseActor, op
   // Template values fill what the form left empty (the plans are not on the New release form).
   const filled: Record<string, unknown> = { ...input };
   for (const [k, v] of Object.entries(template ? releaseTemplateDefaults(template.defaults) : {})) if (filled[k] === undefined || filled[k] === null || filled[k] === "") filled[k] = v;
-  const data = parse(ReleaseSchema, filled);
+  const { assetIds, ciIds, ...data } = parse(ReleaseSchema, filled);
   checkDates(data);
   const cf = await applyRecordFields(db, "RELEASE", options.custom, {});
   if (cf?.errors) throw new ReleaseError("Check the highlighted fields.", cf.errors);
@@ -128,6 +148,8 @@ export async function createRelease(input: ReleaseInput, actor: ReleaseActor, op
       data: { ...data, customFields: cf?.values ?? {}, number: Number(nextval), templateId: template?.id ?? null, stage: "submission", statusId: status.id, requesterId: data.requesterId ?? actor.id, createdById: actor.id },
     });
     await recordWork(tx, owner(release.id), actor, "release.created", template ? { detail: `From template "${template.name}".` } : undefined);
+    if (assetIds?.length) await syncAssets(tx, "release", release.id, assetIds);
+    if (ciIds?.length) await syncCis(tx, "release", release.id, ciIds);
     const tasks = template ? releaseTemplateTasks(template.tasks) : [];
     if (tasks.length) {
       // Staged tasks gate leaving their stage, like tasks added by hand.
@@ -141,7 +163,7 @@ export async function createRelease(input: ReleaseInput, actor: ReleaseActor, op
 }
 
 export async function updateRelease(id: string, patch: Partial<ReleaseInput>, actor: ReleaseActor, options: { custom?: Record<string, unknown> } = {}) {
-  const data = parse(ReleaseSchema.partial(), patch) as Partial<ReleaseData>;
+  const { assetIds, ciIds, ...data } = parse(ReleaseSchema.partial(), patch) as Partial<ReleaseData>;
   return db.$transaction(async (tx) => {
     const current = await tx.release.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ReleaseError("That release no longer exists.");
@@ -151,6 +173,14 @@ export async function updateRelease(id: string, patch: Partial<ReleaseInput>, ac
     const cf = await applyRecordFields(tx, "RELEASE", options.custom, current.customFields);
     if (cf?.errors) throw new ReleaseError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
+    if (assetIds) {
+      const c = await syncAssets(tx, "release", id, assetIds);
+      if (c) changes.push(c);
+    }
+    if (ciIds) {
+      const c = await syncCis(tx, "release", id, ciIds);
+      if (c) changes.push(c);
+    }
     if (!changes.length) return current;
     const release = await tx.release.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } as Prisma.ReleaseUncheckedUpdateInput });
     await recordWork(tx, owner(id), actor, "release.updated", { changes });

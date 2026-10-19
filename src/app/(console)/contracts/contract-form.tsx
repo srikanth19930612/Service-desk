@@ -1,9 +1,12 @@
-import { ActionForm, FieldError } from "@/components/action-form";
-import { Field, Input, Select, Textarea } from "@/components/ui";
+import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
+import { FormFooter } from "@/components/screens";
+import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 
 type Opt = { value: string; label: string };
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
+// Two columns of side-labelled fields, as on the reference's forms.
+const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
 
 export function ContractForm({
   action,
@@ -16,6 +19,7 @@ export function ContractForm({
   values,
   owner,
   submitLabel,
+  cancelHref,
   additional,
 }: {
   /** Additional fields (RecordFieldInputs), shown at the end of the form. */
@@ -31,12 +35,14 @@ export function ContractForm({
   values: Record<string, unknown>;
   owner: { id: string; name: string; email: string } | null;
   submitLabel: string;
+  /** Where Cancel goes: the list for a new contract, the record for an existing one. */
+  cancelHref: string;
 }) {
   const v = (k: string) => (values[k] === null || values[k] === undefined ? "" : values[k] instanceof Date ? day(values[k] as Date) : String(values[k]));
   const notify = (values.notifyUserIds as string[] | undefined) ?? [];
   return (
-    <ActionForm action={action} submitLabel={submitLabel} className="max-w-4xl space-y-4">
-      <div className="grid gap-4 sm:grid-cols-3">
+    <ActionForm action={action} className="sd-form space-y-6" hideSubmit hideMessages>
+      <div className={grid}>
         <Field label="Name" name="name">
           <Input name="name" defaultValue={v("name")} />
           <FieldError name="name" />
@@ -62,16 +68,18 @@ export function ContractForm({
           <Input name="value" inputMode="decimal" defaultValue={v("value")} />
           <FieldError name="value" />
         </Field>
-        <div>
-          <span className="block text-sm font-medium text-slate-700">Owner</span>
-          <UserPicker name="ownerId" initial={owner} label="Owner" />
+        <div className="field">
+          <span className="field-label block text-[13px] font-medium text-sd-muted">Owner</span>
+          <div className="field-control min-w-0">
+            <UserPicker name="ownerId" initial={owner} label="Owner" />
+          </div>
         </div>
         <Field label="Remind this many days before it ends" name="notifyDaysBefore">
           <Input name="notifyDaysBefore" type="number" min={0} max={365} defaultValue={v("notifyDaysBefore") || "30"} />
           <FieldError name="notifyDaysBefore" />
         </Field>
         <Field label="Also remind" name="notifyUserIds" hint="The owner is always reminded.">
-          <select id="notifyUserIds" name="notifyUserIds" multiple defaultValue={notify} className="mt-1 block h-24 w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm">
+          <select id="notifyUserIds" name="notifyUserIds" multiple defaultValue={notify} className="mt-1 block h-24 w-full rounded border border-sd-input bg-white px-2 py-1 text-[13px]">
             {technicians.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label}
@@ -79,23 +87,41 @@ export function ContractForm({
             ))}
           </select>
         </Field>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Emails to notify" name="emailsToNotify" hint="Addresses outside the desk, separated by commas.">
+          <Input name="emailsToNotify" defaultValue={((values.emailsToNotify as string[] | undefined) ?? []).join(", ")} />
+          <FieldError name="emailsToNotify" />
+        </Field>
+        <Field label="Raise a request this many days before it ends" name="requestBeforeDays" hint="Empty: no request.">
+          <Input name="requestBeforeDays" type="number" min={0} max={365} defaultValue={v("requestBeforeDays")} />
+          <FieldError name="requestBeforeDays" />
+        </Field>
+        <Field label="Auto-renewal" name="autoRenew">
+          <label className="mt-1 flex items-center gap-2 text-[13px] text-slate-700">
+            <input type="checkbox" name="autoRenew" id="autoRenew" defaultChecked={values.autoRenew === true} /> Renew automatically when it ends
+          </label>
+        </Field>
+        <Field label="Prolongation (months)" name="prolongationMonths" hint="How long each renewal lasts.">
+          <Input name="prolongationMonths" type="number" min={1} max={120} defaultValue={v("prolongationMonths")} />
+          <FieldError name="prolongationMonths" />
+        </Field>
         <Field label="Parent contract" name="parentId" hint="For a contract that is part of a larger agreement.">
           <Select name="parentId" options={parents} placeholder="— None —" defaultValue={v("parentId")} />
           <FieldError name="parentId" />
         </Field>
-        <fieldset className="min-w-0">
-          <legend className="text-sm font-medium text-slate-700">Sites covered</legend>
-          <div className="mt-1 grid max-h-32 gap-1 overflow-y-auto rounded-md border border-slate-200 p-2 sm:grid-cols-2">
-            {sites.map((s) => (
-              <label key={s.value} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="siteIds" value={s.value} defaultChecked={siteIds.includes(s.value)} />
-                {s.label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <div className="field">
+          <span className="field-label block text-[13px] font-medium text-sd-muted">Sites covered</span>
+          <fieldset className="field-control min-w-0">
+            <legend className="sr-only">Sites covered</legend>
+            <div className="mt-1 grid max-h-32 gap-1 overflow-y-auto rounded border border-sd-input p-2 sm:grid-cols-2">
+              {sites.map((s) => (
+                <label key={s.value} className="flex items-center gap-2 text-[13px]">
+                  <input type="checkbox" name="siteIds" value={s.value} defaultChecked={siteIds.includes(s.value)} />
+                  {s.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </div>
       </div>
       <Field label="Support details" name="supportDetails" hint="What the vendor provides, contacts, response times.">
         <Textarea name="supportDetails" rows={3} defaultValue={v("supportDetails")} />
@@ -104,6 +130,13 @@ export function ContractForm({
         <Textarea name="description" rows={3} defaultValue={v("description")} />
       </Field>
       {additional}
+      <FormMessages />
+      <FormFooter>
+        <SubmitButton label={submitLabel} />
+        <ButtonLink href={cancelHref} variant="secondary">
+          Cancel
+        </ButtonLink>
+      </FormFooter>
     </ActionForm>
   );
 }

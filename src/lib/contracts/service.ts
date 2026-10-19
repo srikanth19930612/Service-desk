@@ -1,6 +1,7 @@
 // Contracts: create, edit, renew, link assets, and renewal reminders.
 // Contracts have no site or group, so SITE and GROUP grants are treated like OWN (the owner).
 import { applyRecordFields } from "@/lib/record-fields";
+import { DateTime } from "luxon";
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -9,6 +10,7 @@ import { notifyEvent } from "@/lib/notify-event";
 import { scopeFor } from "@/lib/permissions";
 import { diffFields } from "@/lib/requests/history";
 import type { ScopedUser } from "@/lib/requests/scope";
+import { createRequest } from "@/lib/requests/service";
 import { getSetting } from "@/lib/settings";
 
 export type Actor = { id: string | null; name: string; type: "user" | "system" };
@@ -73,10 +75,18 @@ export const ContractSchema = z
     value: money,
     notifyDaysBefore: z.coerce.number().int().min(0).max(365).default(30),
     notifyUserIds: z.array(z.string().min(1)).max(20).default([]),
+    /** Addresses outside the desk that get the reminder too. */
+    emailsToNotify: z.array(z.email()).max(20).default([]),
+    /** Raise a request this many days before the end date (null: never). */
+    requestBeforeDays: z.coerce.number().int().min(0).max(365).nullish(),
+    autoRenew: z.boolean().default(false),
+    /** How long each automatic renewal lasts. */
+    prolongationMonths: z.coerce.number().int().min(1).max(120).nullish(),
     supportDetails: z.string().trim().max(10_000).nullish(),
     parentId: z.string().min(1).nullish(),
   })
-  .refine((c) => !c.endDate || c.endDate >= c.startDate, { path: ["endDate"], error: "The end date is before the start date." });
+  .refine((c) => !c.endDate || c.endDate >= c.startDate, { path: ["endDate"], error: "The end date is before the start date." })
+  .refine((c) => !c.autoRenew || Boolean(c.endDate && c.prolongationMonths), { path: ["prolongationMonths"], error: "Auto-renewal needs an end date and a prolongation period." });
 export type ContractInput = z.input<typeof ContractSchema>;
 
 const TRACKED: Record<string, { label: string; ref?: string }> = {
@@ -90,6 +100,9 @@ const TRACKED: Record<string, { label: string; ref?: string }> = {
   value: { label: "Value" },
   parentId: { label: "Parent contract" },
   notifyDaysBefore: { label: "Remind days before" },
+  requestBeforeDays: { label: "Request days before" },
+  autoRenew: { label: "Auto-renew" },
+  prolongationMonths: { label: "Prolongation months" },
 };
 
 function parse(input: unknown) {
@@ -163,6 +176,10 @@ export async function renewContract(id: string, endDate: Date, actor: Actor) {
         value: old.value,
         notifyDaysBefore: old.notifyDaysBefore,
         notifyUserIds: old.notifyUserIds,
+        emailsToNotify: old.emailsToNotify,
+        requestBeforeDays: old.requestBeforeDays,
+        autoRenew: old.autoRenew,
+        prolongationMonths: old.prolongationMonths,
         supportDetails: old.supportDetails,
         parentId: old.parentId,
         renewedFromId: old.id,
@@ -212,7 +229,8 @@ export async function sendContractReminders(now = new Date()) {
     if (claim.count !== 1) continue;
     const ids = [...new Set([c.ownerId, ...c.notifyUserIds].filter((x): x is string => Boolean(x)))];
     const users = await db.user.findMany({ where: { id: { in: ids }, isActive: true, userType: "TECHNICIAN" }, select: { email: true } });
-    if (!users.length) continue;
+    const to = [...new Set([...users.map((u) => u.email), ...c.emailsToNotify])];
+    if (!to.length) continue;
     const ref = await contractRef(c.number);
     const url = `${appUrl()}/contracts/${c.id}`;
     const days = Math.max(0, Math.ceil((end.getTime() - now.getTime()) / 86_400_000));
@@ -220,10 +238,71 @@ export async function sendContractReminders(now = new Date()) {
       db,
       "contract.ending.owner",
       { "contract.ref": ref, "contract.name": c.name, "contract.vendor": c.vendor ? ` (${c.vendor.name})` : "", "contract.days": `${days} day${days === 1 ? "" : "s"}`, "contract.endDate": end.toISOString().slice(0, 10) },
-      users.map((u) => u.email),
+      to,
       { entityType: "Contract", entityId: c.id, link: { label: "Open the contract", url } },
     );
     sent++;
   }
   return { reminders: sent };
+}
+
+const SYSTEM: Actor = { id: null, name: "System", type: "system" };
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+
+/**
+ * Raises a service request for the owner N days before a contract ends (the reference's
+ * "create a request before expiry"), once per end date; changing the end date re-arms it.
+ */
+export async function raiseContractRequests(now = new Date()) {
+  const candidates = await db.contract.findMany({
+    where: { isDeleted: false, requestBeforeDays: { not: null }, endDate: { not: null, gte: new Date(now.getTime() - 86_400_000) }, renewedBy: null },
+    include: { vendor: { select: { name: true } }, owner: { select: { id: true, isActive: true } } },
+  });
+  let raised = 0;
+  for (const c of candidates) {
+    if (!c.endDate || c.requestBeforeDays === null) continue;
+    if (c.endDate.getTime() - c.requestBeforeDays * 86_400_000 > now.getTime()) continue;
+    if (c.requestedForEnd && c.requestedForEnd.getTime() === c.endDate.getTime()) continue;
+    const requesterId = c.owner?.isActive ? c.owner.id : c.createdById;
+    const requester = requesterId ? await db.user.findFirst({ where: { id: requesterId, isActive: true }, select: { id: true } }) : null;
+    if (!requester) continue;
+    // Claim the end date first so two workers never raise the request twice.
+    const end = c.endDate;
+    const claim = await db.contract.updateMany({ where: { id: c.id, OR: [{ requestedForEnd: null }, { requestedForEnd: { not: end } }] }, data: { requestedForEnd: end } });
+    if (claim.count !== 1) continue;
+    const ref = await contractRef(c.number);
+    const created = await createRequest(
+      {
+        kind: "SERVICE_REQUEST",
+        subject: `Contract ${ref} ${c.name} ends on ${isoDay(end)}`,
+        description: `${c.name}${c.vendor ? ` (${c.vendor.name})` : ""} ends on ${isoDay(end)}. Renew it or let it lapse.\n\n${appUrl()}/contracts/${c.id}`,
+        requesterId: requester.id,
+      },
+      SYSTEM,
+    );
+    await audit(db, c.id, SYSTEM, "contract.request_raised", { detail: `#${created.number}` });
+    raised++;
+  }
+  return { raised };
+}
+
+/** Renews contracts marked for auto-renewal once they have ended, by their prolongation period. */
+export async function autoRenewContracts(now = new Date()) {
+  const due = await db.contract.findMany({
+    where: { isDeleted: false, autoRenew: true, prolongationMonths: { not: null }, endDate: { not: null, lt: now }, renewedBy: null },
+    select: { id: true, endDate: true, prolongationMonths: true },
+  });
+  let renewed = 0;
+  for (const c of due) {
+    if (!c.endDate || !c.prolongationMonths) continue;
+    const endDate = DateTime.fromJSDate(c.endDate, { zone: "utc" }).plus({ months: c.prolongationMonths }).toJSDate();
+    try {
+      await renewContract(c.id, endDate, SYSTEM);
+      renewed++;
+    } catch (err) {
+      // Renewed by hand in the meantime: nothing to do.
+      if (!(err instanceof ContractError)) throw err;
+    }
+  }
+  return { renewed };
 }

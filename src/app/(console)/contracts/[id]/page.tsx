@@ -41,6 +41,7 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
           parent: { select: { id: true, number: true, name: true } },
           children: { where: { isDeleted: false }, select: { id: true, number: true, name: true, startDate: true, endDate: true, notifyDaysBefore: true }, orderBy: { number: "asc" } },
           sites: { include: { site: { select: { name: true } } } },
+          licenses: { include: { software: { select: { name: true } } }, orderBy: { name: "asc" } },
         },
       })
     : null;
@@ -90,7 +91,9 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
       }
     >
           <p className="text-sm text-slate-500">
-            Reminder {c.notifyDaysBefore} days before the end to {[c.owner?.name, ...notifyUsers.map((u) => u.name)].filter(Boolean).join(", ") || "nobody"}
+            Reminder {c.notifyDaysBefore} days before the end to {[c.owner?.name, ...notifyUsers.map((u) => u.name), ...c.emailsToNotify].filter(Boolean).join(", ") || "nobody"}
+            {c.requestBeforeDays !== null ? ` · a request is raised ${c.requestBeforeDays} days before the end` : ""}
+            {c.autoRenew && c.prolongationMonths ? ` · renews itself by ${c.prolongationMonths} month${c.prolongationMonths === 1 ? "" : "s"}` : ""}
           </p>
           {c.renewedFrom ? (
             <p className="text-sm">
@@ -126,6 +129,25 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
           ) : null}
           <RecordFieldValues module="CONTRACT" values={c.customFields} />
 
+      {c.licenses.length ? (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Software licences</h2>
+          <Table head={["Licence", "Software", "Seats", "Expires"]}>
+            {c.licenses.map((l) => (
+              <tr key={l.id}>
+                <Td>
+                  <Link href={`/assets/software/licenses/${l.id}`} className="text-indigo-700 hover:underline">
+                    {l.name}
+                  </Link>
+                </Td>
+                <Td>{l.software.name}</Td>
+                <Td>{l.seats ?? "Unlimited"}</Td>
+                <Td>{l.expiresAt ? day(l.expiresAt) : "—"}</Td>
+              </tr>
+            ))}
+          </Table>
+        </section>
+      ) : null}
       {c.children.length ? (
         <section className="space-y-2">
           <h2 className="font-semibold">Child contracts</h2>

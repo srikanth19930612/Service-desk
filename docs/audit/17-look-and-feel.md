@@ -69,7 +69,7 @@ shapes, all in `src/components/screens.tsx`, then moved every page onto one of t
 - `PageHeader` — every other page's header is now the same white bar across the top of
   the content, with the "← Back" link folded into it as a back control (82 pages).
 
-Still different from the reference after this pass: the asset list keeps its tree
-layout beside the rows; the other modules' new/edit forms keep their buttons at the end
-of the form rather than in a footer; setup pages keep cards on the canvas under the
-header bar.
+Update (2026-10-19): every module's new and edit form now sits on `FormScreen` with the
+footer, in two side-labelled columns under section headings. Still different from the
+reference: the asset list keeps its tree layout beside the rows, and setup pages keep
+cards on the canvas under the header bar.

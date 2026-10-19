@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
+import { readInvolved } from "@/lib/involved";
 import { PROBLEM_STATUSES } from "@/lib/problems/labels";
 import { oneProblemWhere, problemWhereFor } from "@/lib/problems/scope";
 import {
@@ -62,6 +63,7 @@ async function guard(user: CurrentUser, id: string, action: string) {
 export async function saveProblem(id: string | null, fromRequestId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const patch = readPatch(formData, DETAIL_KEYS);
+  Object.assign(patch, await readInvolved(formData, user));
   if (patch.dueAt) patch.dueAt = fromLocalInput(String(patch.dueAt));
   if (patch.status && ["RESOLVED", "CLOSED", "CANCELLED"].includes(patch.status) && !can(user, "problems", "close")) {
     const current = id ? await db.problem.findUnique({ where: { id }, select: { status: true } }) : null;

@@ -174,7 +174,10 @@ export function SidePanel({
       <Card className="p-4">
         <h2 className="mb-1 text-sm font-semibold">Requester</h2>
         <div className="text-sm">
-          <div className="font-medium">{request.requester.name}</div>
+          <div className="font-medium">
+            {request.requester.name}
+            {request.requester.isVip ? <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">VIP</span> : null}
+          </div>
           <a href={`mailto:${request.requester.email}`} className="text-indigo-700 hover:underline">
             {request.requester.email}
           </a>

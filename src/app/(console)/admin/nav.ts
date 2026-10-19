@@ -68,6 +68,7 @@ export const ADMIN_SECTIONS: {
       { href: "/admin/change-windows", label: "Freeze and maintenance windows" },
       { href: "/admin/release-statuses", label: "Release stages and statuses" },
       { href: "/admin/lookups/release-closure-codes", label: "Release closure codes" },
+      { href: "/admin/lookups/release-types", label: "Release types" },
     ],
   },
   {

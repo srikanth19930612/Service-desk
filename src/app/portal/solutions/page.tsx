@@ -2,15 +2,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
+import { loadPortalProfile } from "@/lib/portal";
 import { getSetting } from "@/lib/settings";
 import { searchSolutions } from "@/lib/solutions/service";
 
 export default async function PortalSolutions({ searchParams }: PageProps<"/portal/solutions">) {
-  await requireUser();
+  const user = await requireUser();
   if (!(await getSetting("solutions")).portalSearch) notFound();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
-  const { hits, total } = await searchSolutions({ q, publicOnly: true, limit: 30 });
+  const profile = await loadPortalProfile(user.id);
+  const { hits, total } = await searchSolutions({ q, publicOnly: true, limit: 30, viewerGroupIds: profile.userGroupIds });
 
   return (
     <div className="max-w-3xl">

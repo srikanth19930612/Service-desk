@@ -1,5 +1,6 @@
-import { ActionForm, FieldError, SubmitButton } from "@/components/action-form";
-import { Button, Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
+import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
+import { FormFooter } from "@/components/screens";
+import { Button, ButtonLink, Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
 import type { TopicNode } from "@/lib/solutions/topics";
 
 type Values = {
@@ -11,9 +12,13 @@ type Values = {
   reviewAt?: Date | null;
   expiresAt?: Date | null;
   sharedGroupIds?: string[];
+  internalComments?: string | null;
+  userGroupIds?: string[];
 };
 
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
+// Two columns of side-labelled fields, as on the reference forms.
+const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
 
 export function SolutionForm({
   action,
@@ -21,12 +26,16 @@ export function SolutionForm({
   values,
   showFiles,
   submitLabel,
+  cancelHref,
   published = false,
   additional,
   groups = [],
+  userGroups = [],
 }: {
   /** Technician groups the article can be shared with. */
   groups?: { value: string; label: string }[];
+  /** User groups a public article can be limited to in the portal. */
+  userGroups?: { value: string; label: string }[];
   /** Additional fields (RecordFieldInputs), shown before the buttons. */
   additional?: React.ReactNode;
   action: Parameters<typeof ActionForm>[0]["action"];
@@ -34,15 +43,17 @@ export function SolutionForm({
   values: Values;
   showFiles: boolean;
   submitLabel: string;
+  /** Where Cancel goes: the list for a new article, the article for an existing one. */
+  cancelHref: string;
   published?: boolean;
 }) {
   return (
-    <ActionForm action={action} hideSubmit className="max-w-4xl space-y-5">
+    <ActionForm action={action} className="sd-form space-y-6" hideSubmit hideMessages>
       <Field label="Title" name="title">
         <Input name="title" defaultValue={values.title} maxLength={250} />
         <FieldError name="title" />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={grid}>
         <Field label="Topic" name="topicId">
           <Select
             name="topicId"
@@ -59,7 +70,11 @@ export function SolutionForm({
         <Textarea name="content" rows={16} defaultValue={values.content} className="font-mono text-sm" />
         <FieldError name="content" />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="Internal comments" name="internalComments" hint="For technicians only; never shown in the portal and not part of the published text.">
+        <Textarea name="internalComments" rows={3} defaultValue={values.internalComments ?? ""} />
+        <FieldError name="internalComments" />
+      </Field>
+      <div className={grid}>
         <Field label="Review by" name="reviewAt" hint="Leave empty for the default review period.">
           <Input name="reviewAt" type="date" defaultValue={day(values.reviewAt)} />
           <FieldError name="reviewAt" />
@@ -69,20 +84,45 @@ export function SolutionForm({
           <FieldError name="expiresAt" />
         </Field>
       </div>
-      <Checkbox name="isPublic" label="Show to requesters in the self-service portal once published" defaultChecked={values.isPublic} />
+      <div className="field">
+        <span className="field-label" aria-hidden />
+        <div className="field-control min-w-0">
+          <Checkbox name="isPublic" label="Show to requesters in the self-service portal once published" defaultChecked={values.isPublic} />
+        </div>
+      </div>
       {groups.length ? (
-        <fieldset className="min-w-0">
-          <legend className="text-sm font-medium text-slate-700">Share with technician groups</legend>
-          <p className="text-xs text-slate-500">Leave all unticked to share with every technician. The author and approvers always see it.</p>
-          <div className="mt-1 grid gap-1 sm:grid-cols-3">
-            {groups.map((g) => (
-              <label key={g.value} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="sharedGroupIds" value={g.value} defaultChecked={values.sharedGroupIds?.includes(g.value)} />
-                {g.label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <div className="field">
+          <span className="field-label block text-[13px] font-medium text-sd-muted">Share with technician groups</span>
+          <fieldset className="field-control min-w-0">
+            <legend className="sr-only">Share with technician groups</legend>
+            <p className="text-xs text-slate-500">Leave all unticked to share with every technician. The author and approvers always see it.</p>
+            <div className="mt-1 grid gap-1 sm:grid-cols-3">
+              {groups.map((g) => (
+                <label key={g.value} className="flex items-center gap-2 text-[13px]">
+                  <input type="checkbox" name="sharedGroupIds" value={g.value} defaultChecked={values.sharedGroupIds?.includes(g.value)} />
+                  {g.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+      ) : null}
+      {userGroups.length ? (
+        <div className="field">
+          <span className="field-label block text-[13px] font-medium text-sd-muted">Limit to user groups</span>
+          <fieldset className="field-control min-w-0">
+            <legend className="sr-only">Limit to user groups</legend>
+            <p className="text-xs text-slate-500">In the portal, only requesters in these groups see the article. Leave all unticked for every requester.</p>
+            <div className="mt-1 grid gap-1 sm:grid-cols-3">
+              {userGroups.map((g) => (
+                <label key={g.value} className="flex items-center gap-2 text-[13px]">
+                  <input type="checkbox" name="userGroupIds" value={g.value} defaultChecked={values.userGroupIds?.includes(g.value)} />
+                  {g.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </div>
       ) : null}
       {showFiles ? (
         <Field label="Attachments" name="files">
@@ -91,14 +131,18 @@ export function SolutionForm({
         </Field>
       ) : null}
       {additional}
+      <FormMessages />
       {/* Save draft comes first so that pressing Enter in a field never publishes. A published
-          article has no draft state, so it gets the one button. */}
-      <div className="flex flex-wrap gap-2">
+          article has no draft state, so its one action becomes the primary button. */}
+      <FormFooter>
         {published ? null : <SubmitButton label="Save draft" />}
-        <Button type="submit" name="intent" value="submit" variant="secondary">
+        <Button type="submit" name="intent" value="submit" variant={published ? "primary" : "secondary"}>
           {submitLabel}
         </Button>
-      </div>
+        <ButtonLink href={cancelHref} variant="secondary">
+          Cancel
+        </ButtonLink>
+      </FormFooter>
     </ActionForm>
   );
 }

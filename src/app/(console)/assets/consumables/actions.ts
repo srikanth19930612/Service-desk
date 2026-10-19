@@ -31,6 +31,9 @@ export async function saveConsumableAction(id: string | null, _: FormState, form
     unit: s("unit") ?? "each",
     siteId: s("siteId"),
     vendorId: s("vendorId"),
+    trackBatches: formData.get("trackBatches") === "on",
+    barcode: s("barcode"),
+    location: s("location"),
     unitCost: s("unitCost") as never,
     reorderLevel: (s("reorderLevel") ?? 0) as never,
     reorderQuantity: s("reorderQuantity") as never,
@@ -59,7 +62,13 @@ export async function moveStockAction(id: string, kind: MovementInput["kind"], _
     if (!r) return { fieldErrors: { requestNumber: ["No request with that number that you can edit."] } };
     requestId = r.id;
   }
-  const input = { kind, quantity: s("quantity") as never, note: s("note") || null, ...(kind === "ISSUE" ? { userId: s("userId"), requestId } : {}) } as MovementInput;
+  const input = {
+    kind,
+    quantity: s("quantity") as never,
+    note: s("note") || null,
+    ...(kind === "RECEIVE" ? { lot: s("lot") || null, expiresAt: (s("expiresAt") || null) as never } : {}),
+    ...(kind === "ISSUE" ? { userId: s("userId"), requestId, lot: s("lot") || null } : {}),
+  } as MovementInput;
   try {
     const { consumable } = await moveStock(id, input, actorOf(user));
     revalidatePath(`/assets/consumables/${id}`);

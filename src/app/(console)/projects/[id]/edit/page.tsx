@@ -1,7 +1,8 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { projectWhereFor } from "@/lib/projects/service";
@@ -14,9 +15,16 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
   const scope = projectWhereFor(user, "edit");
   const p = scope ? await db.project.findFirst({ where: { AND: [scope, { id }] }, include: { requester: { select: { id: true, name: true, email: true } }, owner: { select: { id: true, name: true, email: true } } } }) : null;
   if (!p) notFound();
+  const back = `/projects/${id}`;
   return (
-    <div>
-      <PageHeader back={{ href: `/projects/${id}`, label: p.title }} title={`Edit ${p.title}`} />
+    <FormScreen
+      title={`Edit ${p.title}`}
+      right={
+        <ButtonLink href={back} variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       <ProjectForm
         lists={{
           priority: (await db.priority.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name })),
@@ -29,8 +37,9 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
         values={p}
         owner={p.owner}
         submitLabel="Save changes"
+        cancelHref={back}
         additional={<RecordFieldInputs defs={await recordFieldDefs("PROJECT")} values={p.customFields} />}
       />
-    </div>
+    </FormScreen>
   );
 }

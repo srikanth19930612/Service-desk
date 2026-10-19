@@ -25,8 +25,8 @@ export function formatMoney(amount: number | string | { toString(): string } | n
   return new Intl.NumberFormat("en-IN", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 }
 
-/** A formatter bound to the configured currency. */
-export async function moneyFormatter() {
-  const { currency } = await getSetting("operations");
-  return (amount: Parameters<typeof formatMoney>[0]) => formatMoney(amount, currency);
+/** A formatter bound to the given currency, or to the configured one. */
+export async function moneyFormatter(currency?: string | null) {
+  const code = currency || (await getSetting("operations")).currency;
+  return (amount: Parameters<typeof formatMoney>[0]) => formatMoney(amount, code);
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { loadChangeOptions } from "@/lib/changes/options";
 import { parseTemplateDefaults, parseTemplateTasks, templateWorkflowAllowed } from "@/lib/changes/templates";
@@ -8,6 +9,7 @@ import { db } from "@/lib/db";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { saveChange } from "../actions";
 import { ChangeForm } from "../change-form";
+import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 
@@ -56,21 +58,25 @@ export default async function NewChangePage({ searchParams }: PageProps<"/change
     const s = p.toString();
     return `/changes/new${s ? `?${s}` : ""}`;
   };
+  const pill = (active: boolean) => `rounded-full border px-3 py-1 ${active ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-sd-input text-slate-600 hover:bg-slate-50"}`;
 
   return (
-    <div>
-      <PageHeader back={{ href: "/changes", label: "Changes" }} title="New change" description={source ? `Starting from request #${source.number}; it will be linked as the request that started this change.` : undefined} />
+    <FormScreen
+      title="New change"
+      subtitle={source ? `Starting from request #${source.number}; it will be linked as the request that started this change.` : undefined}
+      right={
+        <ButtonLink href="/changes" variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       {templates.length ? (
-        <nav className="mb-4 flex flex-wrap gap-2 text-sm" aria-label="Change templates">
-          <Link href={qs(null)} className={`rounded-full border px-3 py-1 ${!template ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
+        <nav className="mb-5 flex flex-wrap gap-2 text-[13px]" aria-label="Change templates">
+          <Link href={qs(null)} className={pill(!template)}>
             No template
           </Link>
           {templates.map((t) => (
-            <Link
-              key={t.id}
-              href={qs(t.id)}
-              className={`rounded-full border px-3 py-1 ${t.id === template?.id ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}
-            >
+            <Link key={t.id} href={qs(t.id)} className={pill(t.id === template?.id)}>
               {t.name}
               {t.preApproved ? <span className="ml-1 text-xs text-green-700">standard</span> : null}
             </Link>
@@ -78,7 +84,7 @@ export default async function NewChangePage({ searchParams }: PageProps<"/change
         </nav>
       ) : null}
       {template ? (
-        <p role="status" className={`mb-4 rounded-md px-3 py-2 text-sm ${standard ? "bg-green-50 text-green-800" : "bg-slate-50 text-slate-700"}`}>
+        <p role="status" className={`mb-5 rounded-md px-3 py-2 text-[13px] ${standard ? "bg-green-50 text-green-800" : "bg-slate-50 text-slate-700"}`}>
           {standard
             ? `Standard change: "${template.name}" is pre-approved, so this change skips CAB evaluation.`
             : `Using the template "${template.name}".`}
@@ -88,6 +94,7 @@ export default async function NewChangePage({ searchParams }: PageProps<"/change
       ) : null}
       <ChangeForm
         additional={<RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={{}} />}
+        involved={{ options: await involvedOptions(user), assetIds: [], ciIds: [] }}
         key={template?.id ?? "none"}
         action={saveChange.bind(null, null, source?.id ?? null, template?.id ?? null)}
         options={options}
@@ -96,7 +103,8 @@ export default async function NewChangePage({ searchParams }: PageProps<"/change
         canAssign={can(user, "changes", "assign")}
         canChangeWorkflow={can(user, "changes", "approve")}
         submitLabel="Create change"
+        cancelHref="/changes"
       />
-    </div>
+    </FormScreen>
   );
 }

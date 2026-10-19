@@ -1,7 +1,8 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadPurchaseOptions } from "@/lib/purchases/options";
@@ -20,17 +21,26 @@ export default async function EditPurchasePage({ params }: PageProps<"/purchases
   const mayEdit =
     (po.requestedById === user.id && can(user, "purchases", "create")) || (editScope ? (await db.purchaseOrder.count({ where: { AND: [editScope, { id }] } })) > 0 : false);
   if (!mayEdit) notFound();
+  const back = `/purchases/${id}`;
   return (
-    <div>
-      <PageHeader back={{ href: `/purchases/${id}`, label: po.title }} title={`Edit ${po.title}`} description={po.status === "REJECTED" ? "Saving returns the order to draft so it can be sent again." : undefined} />
+    <FormScreen
+      title={`Edit ${po.title}`}
+      subtitle={po.status === "REJECTED" ? "Saving returns the order to draft so it can be sent again." : undefined}
+      right={
+        <ButtonLink href={back} variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       <PurchaseForm
         action={savePurchaseAction.bind(null, id)}
         options={await loadPurchaseOptions()}
         values={po}
         lines={po.lines}
         submitLabel="Save draft"
+        cancelHref={back}
         additional={<RecordFieldInputs defs={await recordFieldDefs("PURCHASE")} values={po.customFields} />}
       />
-    </div>
+    </FormScreen>
   );
 }

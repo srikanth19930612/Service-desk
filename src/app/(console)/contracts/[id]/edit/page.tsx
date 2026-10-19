@@ -1,7 +1,8 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { FormScreen } from "@/components/screens";
+import { ButtonLink } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { contractWhereFor } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
@@ -20,9 +21,16 @@ export default async function EditContractPage({ params }: PageProps<"/contracts
     db.user.findMany({ where: { userType: "TECHNICIAN", isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   const opt = (r: { id: string; name: string }[]) => r.map((x) => ({ value: x.id, label: x.name }));
+  const back = `/contracts/${id}`;
   return (
-    <div>
-      <PageHeader back={{ href: `/contracts/${id}`, label: contract.name }} title={`Edit ${contract.name}`} />
+    <FormScreen
+      title={`Edit ${contract.name}`}
+      right={
+        <ButtonLink href={back} variant="secondary">
+          Cancel
+        </ButtonLink>
+      }
+    >
       <ContractForm
         parents={(await db.contract.findMany({ where: { isDeleted: false }, orderBy: { name: "asc" }, select: { id: true, name: true } })).filter((x) => x.id !== contract.id).map((x) => ({ value: x.id, label: x.name }))}
         sites={(await db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })).map((x) => ({ value: x.id, label: x.name }))}
@@ -34,8 +42,9 @@ export default async function EditContractPage({ params }: PageProps<"/contracts
         values={contract}
         owner={contract.owner}
         submitLabel="Save changes"
+        cancelHref={back}
         additional={<RecordFieldInputs defs={await recordFieldDefs("CONTRACT")} values={contract.customFields} />}
       />
-    </div>
+    </FormScreen>
   );
 }

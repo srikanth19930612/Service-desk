@@ -1,11 +1,17 @@
-import { ActionForm, FieldError } from "@/components/action-form";
+import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
 import { toLocalInput } from "@/lib/local-time";
+import { InvolvedFields } from "@/components/involved-fields";
 import { AssignmentFields, CategoryFields } from "@/components/itsm-fields";
-import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
+import { FormFooter } from "@/components/screens";
+import { ButtonLink, Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import type { ChangeOptions } from "@/lib/changes/options";
+import type { Involved } from "@/lib/involved";
 
 const local = (d?: Date | null) => toLocalInput(d);
+// Two columns of side-labelled fields under section headings, as on the reference's forms.
+const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
+const heading = "mb-3 border-b border-sd-border pb-1 text-[13px] font-semibold text-sd-title";
 
 export function ChangeForm({
   action,
@@ -15,7 +21,9 @@ export function ChangeForm({
   canAssign,
   canChangeWorkflow,
   submitLabel,
+  cancelHref,
   additional,
+  involved,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
   options: ChangeOptions;
@@ -24,8 +32,12 @@ export function ChangeForm({
   canAssign: boolean;
   canChangeWorkflow: boolean;
   submitLabel: string;
+  /** Where Cancel goes: the list for a new change, the record for an existing one. */
+  cancelHref: string;
   /** Additional fields (RecordFieldInputs), shown at the end of the form. */
   additional?: React.ReactNode;
+  /** The assets and CIs involved: the choices and what is linked now. */
+  involved?: Involved;
 }) {
   const values = Object.fromEntries(Object.entries(raw).map(([k, x]) => [k, typeof x === "string" ? x : null])) as Record<string, string | null>;
   const date = (k: string) => local(raw[k] instanceof Date ? (raw[k] as Date) : null);
@@ -39,8 +51,8 @@ export function ChangeForm({
     canAssign ? sel(name, label, options.technician) : <input type="hidden" name={name} value={values[name] ?? ""} />;
 
   return (
-    <ActionForm action={action} submitLabel={submitLabel} className="max-w-5xl space-y-6">
-      <section className="space-y-4">
+    <ActionForm action={action} className="sd-form space-y-6" hideSubmit hideMessages>
+      <section className="space-y-3">
         <Field label="Title" name="title">
           <Input name="title" defaultValue={values.title ?? ""} maxLength={250} />
           <FieldError name="title" />
@@ -48,7 +60,7 @@ export function ChangeForm({
         <Field label="Description" name="description">
           <Textarea name="description" rows={5} defaultValue={values.description ?? ""} />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className={grid}>
           {sel("changeTypeId", "Change type", options.changeType)}
           {canChangeWorkflow ? (
             <Field label="Workflow" name="workflowId" hint="Empty uses the change type's default. Only approvers can choose.">
@@ -56,9 +68,11 @@ export function ChangeForm({
               <FieldError name="workflowId" />
             </Field>
           ) : null}
-          <div>
-            <span className="block text-sm font-medium text-slate-700">Requester</span>
-            <UserPicker name="requesterId" initial={requester} label="Requester" />
+          <div className="field">
+            <span className="field-label block text-[13px] font-medium text-sd-muted">Requester</span>
+            <div className="field-control min-w-0">
+              <UserPicker name="requesterId" initial={requester} label="Requester" />
+            </div>
           </div>
           {sel("impactId", "Impact", options.impact)}
           {sel("urgencyId", "Urgency", options.urgency)}
@@ -71,13 +85,23 @@ export function ChangeForm({
         <Field label="Services affected" name="servicesAffected">
           <Input name="servicesAffected" defaultValue={values.servicesAffected ?? ""} />
         </Field>
+        {involved ? (
+          <div className={grid}>
+            <InvolvedFields options={involved.options} assetIds={involved.assetIds} ciIds={involved.ciIds} />
+          </div>
+        ) : null}
         <input type="hidden" name="retrospectivePresent" value="1" />
-        <Checkbox name="retrospective" label="Retrospective (the work has already been done)" defaultChecked={raw.retrospective === true} />
+        <div className="field">
+          <span className="field-label" aria-hidden />
+          <div className="field-control min-w-0">
+            <Checkbox name="retrospective" label="Retrospective (the work has already been done)" defaultChecked={raw.retrospective === true} />
+          </div>
+        </div>
       </section>
 
       <section>
-        <h2 className="mb-3 font-semibold">People</h2>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <h2 className={heading}>People</h2>
+        <div className={grid}>
           {canAssign ? (
             <AssignmentFields options={options} values={values} technicianName="ownerId" technicianLabel="Change owner" />
           ) : (
@@ -91,13 +115,14 @@ export function ChangeForm({
           {role("reviewerId", "Reviewer")}
           {role("lineManagerId", "Line manager")}
           {role("uatOwnerId", "UAT owner")}
+          {role("approverId", "Change approver")}
           {sel("cabId", "CAB", options.cab, "Needed when the workflow has CAB evaluation.")}
         </div>
       </section>
 
       <section>
-        <h2 className="mb-3 font-semibold">Schedule</h2>
-        <div className="grid gap-4 sm:grid-cols-4">
+        <h2 className={heading}>Schedule</h2>
+        <div className={grid}>
           <Field label="Scheduled start" name="scheduledStart">
             <Input name="scheduledStart" type="datetime-local" defaultValue={date("scheduledStart")} />
             <FieldError name="scheduledStart" />
@@ -116,6 +141,13 @@ export function ChangeForm({
         </div>
       </section>
       {additional}
+      <FormMessages />
+      <FormFooter>
+        <SubmitButton label={submitLabel} />
+        <ButtonLink href={cancelHref} variant="secondary">
+          Cancel
+        </ButtonLink>
+      </FormFooter>
     </ActionForm>
   );
 }

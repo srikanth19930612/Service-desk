@@ -23,6 +23,7 @@ export const CHANGE_ROLES = [
   { key: "reviewer", field: "reviewerId", label: "Reviewer" },
   { key: "lineManager", field: "lineManagerId", label: "Line manager" },
   { key: "uatOwner", field: "uatOwnerId", label: "UAT owner" },
+  { key: "approver", field: "approverId", label: "Change approver" },
 ] as const;
 export const NOTIFY_ROLE_OPTIONS = [...CHANGE_ROLES.map((r) => ({ value: r.key, label: r.label })), { value: "cab", label: "CAB members" }];
 

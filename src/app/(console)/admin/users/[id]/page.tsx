@@ -53,6 +53,15 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
             <Input name="email" type="email" defaultValue={user?.email} required />
             <FieldError name="email" />
           </Field>
+          <Field label="First name" name="firstName">
+            <Input name="firstName" defaultValue={user?.firstName ?? undefined} maxLength={100} />
+          </Field>
+          <Field label="Last name" name="lastName">
+            <Input name="lastName" defaultValue={user?.lastName ?? undefined} maxLength={100} />
+          </Field>
+          <Field label="Description" name="description">
+            <Input name="description" defaultValue={user?.description ?? undefined} maxLength={2000} />
+          </Field>
           <Field label="Job title" name="jobTitle">
             <Input name="jobTitle" defaultValue={user?.jobTitle ?? undefined} />
           </Field>
@@ -115,14 +124,24 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           </div>
         ) : null}
 
-        <Field label="Cost per hour (technicians)" name="costPerHour" hint="Gives logged time a cost. Leave empty for none.">
-          <Input name="costPerHour" inputMode="decimal" defaultValue={user?.costPerHour != null ? String(user.costPerHour) : ""} className="w-40" />
-          <FieldError name="costPerHour" />
-        </Field>
+        {userType === "TECHNICIAN" ? (
+          <Field label="Cost per hour" name="costPerHour" hint="Gives logged time a cost. Leave empty for none.">
+            <Input name="costPerHour" inputMode="decimal" defaultValue={user?.costPerHour != null ? String(user.costPerHour) : ""} className="w-40" />
+            <FieldError name="costPerHour" />
+          </Field>
+        ) : null}
+        {userType === "TECHNICIAN" ? (
+          <Field label="SMS mail ID" name="smsEmail" hint="The address the carrier turns into a text message.">
+            <Input name="smsEmail" type="email" defaultValue={user?.smsEmail ?? ""} className="w-80" />
+            <FieldError name="smsEmail" />
+          </Field>
+        ) : null}
         <RecordFieldInputs defs={await recordFieldDefs("USER")} values={user?.customFields ?? {}} />
         <div className="space-y-2">
           <Checkbox name="isActive" label="Active" defaultChecked={user?.isActive ?? true} />
           <Checkbox name="loginEnabled" label="Can sign in" defaultChecked={user?.loginEnabled ?? true} />
+          <Checkbox name="isVip" label="VIP user" defaultChecked={user?.isVip ?? false} />
+          {userType === "REQUESTER" ? <Checkbox name="seesReporteeRequests" label="Can also see their direct reports' requests" defaultChecked={user?.seesReporteeRequests ?? false} /> : null}
           {isNew ? <Checkbox name="sendInvite" label="Email an invitation to set a password" defaultChecked /> : null}
         </div>
       </ActionForm>

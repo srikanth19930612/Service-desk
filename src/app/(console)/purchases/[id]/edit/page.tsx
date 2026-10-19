@@ -5,7 +5,7 @@ import { FormScreen } from "@/components/screens";
 import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { loadPurchaseOptions } from "@/lib/purchases/options";
+import { loadPurchaseOptions, purchaseKeep } from "@/lib/purchases/options";
 import { purchaseWhereFor } from "@/lib/purchases/service";
 import { savePurchaseAction } from "../../actions";
 import { PurchaseForm } from "../../purchase-form";
@@ -34,7 +34,7 @@ export default async function EditPurchasePage({ params }: PageProps<"/purchases
     >
       <PurchaseForm
         action={savePurchaseAction.bind(null, id)}
-        options={await loadPurchaseOptions()}
+        options={await loadPurchaseOptions(purchaseKeep(po, po.lines))}
         values={po}
         lines={po.lines}
         submitLabel="Save draft"

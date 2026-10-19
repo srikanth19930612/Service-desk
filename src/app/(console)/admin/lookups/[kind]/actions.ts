@@ -18,7 +18,7 @@ export async function saveLookup(kind: string, id: string | null, _: FormState, 
   const user = await requireAdmin(config.area);
   const parsed = parseForm(lookupSchema(config), formData);
   if (!parsed.ok) return parsed.state;
-  const invalid = config.validate ? await config.validate(parsed.data as Record<string, unknown>) : null;
+  const invalid = config.validate ? await config.validate(parsed.data as Record<string, unknown>, id) : null;
   if (invalid) return { fieldErrors: Object.fromEntries(Object.entries(invalid).map(([k, v]) => [k, [v]])) };
 
   try {

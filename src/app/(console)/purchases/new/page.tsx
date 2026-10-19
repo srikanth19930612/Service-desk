@@ -7,6 +7,7 @@ import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { purchaseTemplateDefaults, purchaseTemplateLines } from "@/lib/operations-templates";
+import { purchaseDefaultValues } from "@/lib/purchases/options";
 import { loadPurchaseOptions } from "@/lib/purchases/options";
 import { savePurchaseAction } from "../actions";
 import { PurchaseForm } from "../purchase-form";
@@ -36,7 +37,7 @@ export default async function NewPurchasePage({ searchParams }: PageProps<"/purc
         key={template?.id ?? "blank"}
         action={savePurchaseAction.bind(null, null)}
         options={options}
-        values={template ? purchaseTemplateDefaults(template.defaults) : {}}
+        values={{ ...(await purchaseDefaultValues()), ...(template ? purchaseTemplateDefaults(template.defaults) : {}) }}
         lines={lines}
         submitLabel="Save draft"
         cancelHref="/purchases"

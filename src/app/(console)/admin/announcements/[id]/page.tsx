@@ -17,9 +17,10 @@ export default async function AnnouncementEdit({ params, searchParams }: PagePro
   const { id } = await params;
   const sp = await searchParams;
   const isNew = id === "new";
-  const [found, types, templates] = await Promise.all([
+  const [found, types, priorities, templates] = await Promise.all([
     isNew ? null : db.announcement.findUnique({ where: { id } }),
     db.announcementType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    db.priority.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     isNew ? db.announcementTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }) : [],
   ]);
   // A new announcement can start from a template's title, message and type.
@@ -74,6 +75,10 @@ export default async function AnnouncementEdit({ params, searchParams }: PagePro
           </Field>
         </div>
         <Checkbox name="showToRequesters" label="Show to requesters in the portal" defaultChecked={row?.showToRequesters ?? true} />
+        <Checkbox name="isBanner" label="Show as a banner across the top of every page while it runs" defaultChecked={found?.isBanner ?? false} />
+        <Field label="Priority" name="priorityId">
+          <Select name="priorityId" options={priorities.map((p) => ({ value: p.id, label: p.name }))} placeholder="— None —" defaultValue={found?.priorityId ?? ""} />
+        </Field>
       </ActionForm>
     </div>
   );

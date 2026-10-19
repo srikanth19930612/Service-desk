@@ -23,7 +23,8 @@ export default async function EditSolutionPage({ params }: PageProps<"/solutions
     getSetting("solutions"),
     db.solutionRevision.findMany({ where: { solutionId: solution.id, status: { in: ["PENDING", "APPROVED", "REJECTED"] } } }),
   ]);
-  const direct = !settings.requireApproval || can(user, "solutions", "approve");
+  // The same rule as the service: with "approve own" off, an approver's text also waits.
+  const direct = !settings.requireApproval || (can(user, "solutions", "approve") && settings.approveOwn);
   const published = solution.status === "APPROVED";
   const pending = revisions.find((r) => r.status === "PENDING");
   const sentBack = pending ? null : latestSentBack(revisions);

@@ -56,6 +56,8 @@ export const PURCHASE_STATUS_LABEL = {
 
 const LineSchema = z.object({
   productId: z.string().min(1).nullish(),
+  /** A service line (Setup > Services) instead of a product. */
+  serviceId: z.string().min(1).nullish(),
   description: z.string().trim().min(1, { error: "Describe each line." }).max(300),
   quantity: z.coerce.number().int().min(1, { error: "At least 1." }).max(10_000),
   unitPrice: z.coerce.number().min(0, { error: "Not negative." }).max(100_000_000),

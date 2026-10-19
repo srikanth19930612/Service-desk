@@ -52,11 +52,11 @@ the phase that builds the row.
 | --- | --- | --- |
 | Prompt for a reason when the status changes (to on hold / to any status; mandatory) | — | ✅ (Phase 34) |
 | Worklog: no worklogs on closed requests, problems, changes and releases | — | ✅ (Phase 34) |
-| Technicians may reopen a request when a reply comes by email; reopen rules per completed status | Reopen within N days, one status | 🟡 P35 |
+| Technicians may reopen a request when a reply comes by email; reopen rules per completed status | Reopen within N days, from the completed statuses ticked (Phase 35); technicians' email replies do not reopen | 🟡 |
 | Change settings: block operations on a closed change | — | ✅ (Phase 34) |
 | Approvals: notify the other pending approvers when one acts; auto-approve when the approver is the requester or the technician; auto-approve when the same approver approved an earlier level; restart approval of a service request after it is updated | All but the restart after an update (Phase 34) | 🟡 |
 | Approval reminders every day for N operational days at a set time | — | ✅ (Phase 34) |
-| Data archive by status set and created / closed date, with exclusions | Archive N days after closing | 🟡 P35 |
+| Data archive by status set and created / closed date, with exclusions | Statuses, days from closing or raising, excluded templates | ✅ (Phase 35) |
 | Quick incident for technicians, technicians in the requester list, SLA choice for service requests, Zia options, Zoho Directory sync | — | ⛔ / later |
 
 ### Notification rules (Automation > Notification Rules)
@@ -64,40 +64,40 @@ the phase that builds the row.
 | --- | --- | --- |
 | About fifty request events (Phase 34 added eleven; still missing: chosen technicians on close / cancel / reopen, unpicked requests to the group, mentions, need-more-info, SLA changed): requester told on update, assignment, cancellation rejected, cancelled request reopened, rejected email request, public note, approval decided, SLA changed; people copied on the email on create / resolve / close; chosen technicians on create, close, cancel, cancel flag and reopen; group members on unpicked and updated requests; technician on follower added or removed; approvals (automated approval matched, chosen users when an approver acts, need-more-info both ways); mention in a note; followers on update, reply, requester reply, note, removed | Nineteen request events | ✅ (Phase 34) |
 | Junk notification filter: requests matching criteria send no notifications | — | ✅ (Phase 34) |
-| Projects: assigned, re-assigned, comments added / edited / deleted / replied, change owner told when a project it started closes; milestones assigned and re-assigned; and the same depth for releases, solutions, assets, CMDB, purchases, contracts and tasks | One to three events per module | 🟡 P35 |
-| Problem: incident attached / detached, group members on a new problem, new response; closure mail to the incidents' technicians and requesters | Assigned | 🟡 P35 |
-| Change: removed from a role, problem / incident / project attached or detached, CI downtime scheduled or cancelled | Status, role given | 🟡 P35 |
+| Projects: assigned, re-assigned, comments added / edited / deleted / replied, change owner told when a project it started closes; milestones assigned and re-assigned; and the same depth for releases, solutions, assets, CMDB, purchases, contracts and tasks | One to three events per module | 🟡 later |
+| Problem: incident attached / detached, group members on a new problem, new response; closure mail to the incidents' technicians and requesters | All but "new response" (Phase 35; the closure mails ship switched off) | 🟡 |
+| Change: removed from a role, problem / incident / project attached or detached, CI downtime scheduled or cancelled | Removed from a role, problem or request linked (Phase 35); no detach or downtime mails | 🟡 |
 
 ### Other settings read in the second pass
 | Reference | Ours | Status |
 | --- | --- | --- |
-| Business rules also run when a request is deleted, and can abort processing | Created / edited; stop after a match | 🟡 P35 |
-| Unavailability types are "leave" or "non-leave" (meeting, away) | Name and colour | 🟡 P35 |
-| Solution settings: ID prefix and start, approvers may approve their own, only approved solutions in suggestions, hide suggestions on the request form, requesters may not comment, hide Solutions from requesters, versioning on / off | Approval, review months, portal search | 🟡 P35 |
-| Announcements: banner, priority, module they belong to, access level, comments, views, followers | Title, body, type, dates, show to requesters | 🟡 P35 |
+| Business rules also run when a request is deleted, and can abort processing | Created / edited; stop after a match. Triggers run when a request is trashed; aborting the operation is not built | 🟡 |
+| Unavailability types are "leave" or "non-leave" (meeting, away) | "Counts as leave" flag | ✅ (Phase 35) |
+| Solution settings: ID prefix and start, approvers may approve their own, only approved solutions in suggestions, hide suggestions on the request form, requesters may not comment, hide Solutions from requesters, versioning on / off | Approve own, suggestions on the request forms (Phase 35); suggestions were always approved-only and portal search hides Solutions; no prefix, comments or versioning switch | 🟡 |
+| Announcements: banner, priority, module they belong to, access level, comments, views, followers | Banner, priority and views (Phase 35); no module, comments or followers | 🟡 |
 | Home tabs: dashboard, scheduler, technician availability chart, tasks, reminders, announcements | Dashboard, scheduler, team, tasks, reminders, announcements | 🟡 P36 (availability chart) |
 
 ### Lists we keep fixed, the reference lets admins edit
 | Reference | Ours | Status |
 | --- | --- | --- |
-| Project statuses, project roles | Fixed | 🟡 P35 |
-| Change roles, release roles | Fixed | 🟡 P35 |
-| CI states | Fixed | 🟡 P35 |
-| Software licence types: track by computer / user / CAL, installations allowed (single, volume, unlimited, OEM), perpetual, free; ten defaults | Four fixed kinds | 🟡 P35 |
-| Service types (others, training / consultancy, labour, infrastructure, annual maintenance) and services (part number, type, GL code) bought on purchase orders | — | ❌ P35 |
+| Project statuses, project roles | Fixed | 🟡 later |
+| Change roles, release roles | Fixed | 🟡 later |
+| CI states | Fixed | 🟡 later |
+| Software licence types: track by computer / user / CAL, installations allowed (single, volume, unlimited, OEM), perpetual, free; ten defaults | Setup list with the ten defaults; a licence's type sets how it counts | ✅ (Phase 35) |
+| Service types (others, training / consultancy, labour, infrastructure, annual maintenance) and services (part number, type, GL code) bought on purchase orders | Both lists; services on order lines | ✅ (Phase 35) |
 
 ### Record actions
 | Reference | Ours | Status |
 | --- | --- | --- |
-| Copy a problem, a change, a project (also "copy as project template"), an asset; duplicate a purchase order | Duplicate request | 🟡 P35 |
-| Linked changes; parent release and sub releases; problems caused by / that initiated a release; projects caused by a change | Change–release, request–release links | 🟡 P35 |
-| Problem: notify the incidents' technicians or requesters; send notification; reminders, approvals, conversations and announcements tabs | Analysis, solution, incidents, changes, tasks, time, notes, history | 🟡 P35 |
-| Change: enter impact / rollout / backout / checklist / review details from Actions; refresh schedule conflicts; reminders and announcements | Planning fields and conflicts | 🟡 P35 |
-| Asset: mark as loanable, email the user, raise an incident or service request from the asset, age shown | Loans, assignment | 🟡 P35 |
-| Request maintenance uses the whole request form (request type, mode, level, impact, urgency, category tree, asset, emails to notify, attachments, resolution, `$` variables in the subject) | Subject, requester, template, group, technician, priority | 🟡 P35 |
-| Purchase defaults: sales tax rate, signing authority, tax on shipping, shipping and billing address, cost centre, approvers, terms, remarks, "PO owner as approver", approver limit | Partly on the order form | 🟡 P35 |
-| Contract expiry request template | Fixed template | 🟡 P35 |
-| CMDB business views (a diagram built from a base CI) | Relationship map per CI | 🟡 P35 |
+| Copy a problem, a change, a project (also "copy as project template"), an asset; duplicate a purchase order | All of them | ✅ (Phase 35) |
+| Linked changes; parent release and sub releases; problems caused by / that initiated a release; projects caused by a change | Linked changes, sub releases, release problems (Phase 35); projects link to changes already | ✅ (Phase 35) |
+| Problem: notify the incidents' technicians or requesters; send notification; reminders, approvals, conversations and announcements tabs | Notifications (Phase 35); no reminders, approvals, conversations or announcements tabs | 🟡 |
+| Change: enter impact / rollout / backout / checklist / review details from Actions; refresh schedule conflicts; reminders and announcements | Planning fields and conflicts; copy (Phase 35) | 🟡 P36 |
+| Asset: mark as loanable, email the user, raise an incident or service request from the asset, age shown | All of them (Phase 35); lending only loanable assets is a setting | ✅ (Phase 35) |
+| Request maintenance uses the whole request form (request type, mode, level, impact, urgency, category tree, asset, emails to notify, attachments, resolution, `$` variables in the subject) | Site, category tree, impact, urgency, level, mode, request type, emails to notify, `$` variables (Phase 35); no asset, attachments or resolution | 🟡 |
+| Purchase defaults: sales tax rate, signing authority, tax on shipping, shipping and billing address, cost centre, approvers, terms, remarks, "PO owner as approver", approver limit | Sales tax, signing authority, addresses, cost centre, terms, remarks (Phase 35); approvers stay in purchase approval levels; no tax on shipping or owner-as-approver | 🟡 |
+| Contract expiry request template | A request template chosen in Setup (Phase 35) | ✅ (Phase 35) |
+| CMDB business views (a diagram built from a base CI) | Relationship map per CI | 🟡 later |
 
 ### Look and layout (the console and the portal)
 The reference's screens were read for the rework in P36: the list toolbar and view header,

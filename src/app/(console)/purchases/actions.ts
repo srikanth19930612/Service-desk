@@ -5,6 +5,7 @@ import { readRecordFieldInput } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { duplicatePurchase } from "@/lib/copy-records";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import {
@@ -46,19 +47,27 @@ export async function savePurchaseAction(id: string | null, _: FormState, formDa
   const lines: PurchaseInput["lines"] = [];
   for (let i = 0; i < PURCHASE_LINE_ROWS; i++) {
     const description = s(`line_desc_${i}`);
-    const productId = s(`line_product_${i}`);
-    if (!description && !productId) continue;
-    let desc = description;
-    if (!desc && productId) desc = (await db.product.findUnique({ where: { id: productId }, select: { name: true } }))?.name ?? null;
+    // The item picker holds a product id, or "service:<id>" for a service line.
+    const item = s(`line_product_${i}`);
+    const serviceId = item?.startsWith("service:") ? item.slice("service:".length) : null;
+    const productId = serviceId ? null : item;
+    if (!description && !item) continue;
+    // A picked product or service fills the description, part number, price and GL code left empty.
+    const picked = serviceId
+      ? await db.service.findUnique({ where: { id: serviceId }, select: { name: true, partNumber: true, cost: true, glCodeId: true } })
+      : productId
+        ? await db.product.findUnique({ where: { id: productId }, select: { name: true, partNumber: true, cost: true } })
+        : null;
     lines.push({
       productId,
-      description: desc ?? "",
+      serviceId,
+      description: description ?? picked?.name ?? "",
       quantity: s(`line_qty_${i}`) ?? 1,
-      unitPrice: s(`line_price_${i}`) ?? 0,
-      partNumber: s(`line_part_${i}`),
+      unitPrice: s(`line_price_${i}`) ?? (picked?.cost ? Number(picked.cost) : 0),
+      partNumber: s(`line_part_${i}`) ?? picked?.partNumber ?? null,
       taxRate: s(`line_tax_${i}`) ?? 0,
       costCenterId: s(`line_cc_${i}`),
-      glCodeId: s(`line_gl_${i}`),
+      glCodeId: s(`line_gl_${i}`) ?? (picked && "glCodeId" in picked ? (picked.glCodeId as string | null) : null),
     });
   }
   let orderId: string;
@@ -151,4 +160,17 @@ export async function paymentAction(id: string, _: FormState, formData: FormData
 
 export async function removeBillingAction(id: string, kind: "invoice" | "payment", entryId: string) {
   return step(id, { action: "edit" }, (u) => removeBillingEntry(id, kind, entryId, u.id), "Removed.");
+}
+
+export async function duplicatePurchaseAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "view")) || !can(user, "purchases", "create")) return { error: "You cannot copy this purchase order." };
+  let copyId: string;
+  try {
+    copyId = (await duplicatePurchase(id, actorOf(user))).id;
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/purchases");
+  redirect(`/purchases/${copyId}`);
 }

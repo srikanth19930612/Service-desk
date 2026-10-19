@@ -2,6 +2,7 @@ import { ActionForm, FieldError } from "@/components/action-form";
 import { Card, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { getSetting } from "@/lib/settings";
+import { db } from "@/lib/db";
 import { saveSettingsForm } from "./actions";
 
 const STATUS_OPTIONS = [
@@ -15,7 +16,13 @@ const STATUS_OPTIONS = [
 
 export default async function RequestSettingsPage() {
   await requireAdmin("admin.helpdesk");
-  const [requests, closure, approvals] = await Promise.all([getSetting("requests"), getSetting("closure"), getSetting("approvals")]);
+  const [requests, closure, approvals, completedStatuses, templates] = await Promise.all([
+    getSetting("requests"),
+    getSetting("closure"),
+    getSetting("approvals"),
+    db.status.findMany({ where: { statusType: "COMPLETED", isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    db.requestTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
 
   return (
     <div className="space-y-8">
@@ -49,6 +56,15 @@ export default async function RequestSettingsPage() {
               <Select name="reopenStatus" options={STATUS_OPTIONS.slice(0, 3)} defaultValue={requests.reopenStatus} />
             </Field>
           </div>
+          <fieldset className="rounded-md border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-slate-700">Replies reopen requests in these statuses</legend>
+            <p className="mb-2 text-xs text-slate-500">None ticked: any completed status except Canceled. Replies to other completed requests raise a new request.</p>
+            <div className="flex flex-wrap gap-x-5 gap-y-1">
+              {completedStatuses.map((st) => (
+                <Checkbox key={st.id} name="reopenFromStatusIds" value={st.id} label={st.name} defaultChecked={requests.reopenFromStatusIds.includes(st.id)} />
+              ))}
+            </div>
+          </fieldset>
           <Checkbox name="createFromEmail" label="Create new requests from incoming email" defaultChecked={requests.createFromEmail} />
           <Checkbox name="acceptUnknownSenders" label="Accept email from unknown senders (a requester account is created without sign-in)" defaultChecked={requests.acceptUnknownSenders} />
           <div className="rounded-md border border-slate-200 p-3">
@@ -105,6 +121,26 @@ export default async function RequestSettingsPage() {
             <Input name="archiveClosedAfterDays" type="number" min={0} max={3650} defaultValue={closure.archiveClosedAfterDays} className="w-32" />
             <FieldError name="archiveClosedAfterDays" />
           </Field>
+          <Field label="Count the archive days from" name="archiveBy">
+            <Select name="archiveBy" options={[{ value: "closed", label: "When the request was closed" }, { value: "created", label: "When the request was raised" }]} defaultValue={closure.archiveBy} />
+          </Field>
+          <fieldset className="rounded-md border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-slate-700">Archive requests in these statuses</legend>
+            <p className="mb-2 text-xs text-slate-500">None ticked: every completed status.</p>
+            <div className="flex flex-wrap gap-x-5 gap-y-1">
+              {completedStatuses.map((st) => (
+                <Checkbox key={st.id} name="archiveStatusIds" value={st.id} label={st.name} defaultChecked={closure.archiveStatusIds.includes(st.id)} />
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="rounded-md border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-slate-700">Never archive requests from these templates</legend>
+            <div className="flex flex-wrap gap-x-5 gap-y-1">
+              {templates.map((t) => (
+                <Checkbox key={t.id} name="archiveExcludeTemplateIds" value={t.id} label={t.name} defaultChecked={closure.archiveExcludeTemplateIds.includes(t.id)} />
+              ))}
+            </div>
+          </fieldset>
         </ActionForm>
       </Card>
 

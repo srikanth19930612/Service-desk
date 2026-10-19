@@ -792,7 +792,8 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
         if (request.status.statusType === "COMPLETED") {
           const completedAt = request.closedAt ?? request.resolvedAt ?? request.updatedAt;
           const withinDays = (now.getTime() - completedAt.getTime()) / 86_400_000 <= settings.reopenWithinDays;
-          if (withinDays && request.status.systemKey !== "canceled") {
+          const fromAllowed = settings.reopenFromStatusIds.length ? settings.reopenFromStatusIds.includes(request.statusId) : request.status.systemKey !== "canceled";
+          if (withinDays && fromAllowed) {
             targetKey = settings.reopenStatus;
             reopened = true;
           }

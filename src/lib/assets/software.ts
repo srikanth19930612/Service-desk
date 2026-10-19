@@ -25,7 +25,9 @@ const money = z
 export const LicenseSchema = z.object({
   softwareId: z.string({ error: "Choose the software." }).min(1, { error: "Choose the software." }),
   name: z.string().trim().min(1, { error: "Enter a name." }).max(200),
-  licenseType: z.enum(["PER_SEAT", "VOLUME", "SITE", "SUBSCRIPTION"]),
+  licenseType: z.enum(["PER_SEAT", "VOLUME", "SITE", "SUBSCRIPTION"]).default("PER_SEAT"),
+  /** The licence type from Setup; when set, the kind above follows from it. */
+  licenseTypeId: z.string().min(1).nullish(),
   seats: z.coerce.number().int().min(0).max(1_000_000).nullish(),
   licenseKey: z.string().trim().max(2000).nullish(),
   purchaseDate: z.coerce.date().nullish(),
@@ -41,7 +43,8 @@ export type LicenseInput = z.input<typeof LicenseSchema>;
 const TRACKED: Record<string, { label: string; ref?: string }> = {
   softwareId: { label: "Software", ref: "software" },
   name: { label: "Name" },
-  licenseType: { label: "Licence type" },
+  licenseType: { label: "Counting" },
+  licenseTypeId: { label: "Licence type", ref: "softwareLicenseType" },
   seats: { label: "Seats" },
   purchaseDate: { label: "Purchased" },
   expiresAt: { label: "Expires" },
@@ -63,6 +66,23 @@ async function licenseAudit(tx: Tx, id: string, actor: AssetActor, action: strin
   });
 }
 
+/** How a Setup licence type counts: unlimited installations are a site licence, volume ones a volume licence, the rest per seat. */
+export function kindForLicenseType(t: { installations: string; isPerpetual: boolean }): "PER_SEAT" | "VOLUME" | "SITE" | "SUBSCRIPTION" {
+  if (t.installations === "UNLIMITED") return "SITE";
+  if (t.installations === "VOLUME") return "VOLUME";
+  return "PER_SEAT";
+}
+
+/** Licence types to offer on the licence form: active ones, plus the licence's current one. */
+export async function licenseTypeOptions(currentId?: string | null) {
+  const rows = await db.softwareLicenseType.findMany({
+    where: { OR: [{ isActive: true }, ...(currentId ? [{ id: currentId }] : [])] },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    include: { manufacturer: { select: { name: true } } },
+  });
+  return rows.map((t) => ({ value: t.id, label: t.manufacturer ? `${t.name} (${t.manufacturer.name})` : t.name }));
+}
+
 /** Shows only the last four characters. */
 export const maskKey = (key: string | null) => (key ? `••••${key.slice(-4)}` : null);
 
@@ -73,6 +93,22 @@ export async function saveLicense(id: string | null, input: LicenseInput, actor:
   }
   if (data.contractId && !(await db.contract.findFirst({ where: { id: data.contractId, isDeleted: false }, select: { id: true } }))) {
     throw new AssetError("Choose a contract.", { contractId: ["Choose a contract."] });
+  }
+  if (data.licenseTypeId) {
+    const [type, software, existing] = await Promise.all([
+      db.softwareLicenseType.findUnique({ where: { id: data.licenseTypeId } }),
+      db.software.findUnique({ where: { id: data.softwareId }, select: { manufacturerId: true } }),
+      id ? db.softwareLicense.findUnique({ where: { id }, select: { licenseTypeId: true } }) : null,
+    ]);
+    // An inactive type stays on licences that already have it but cannot be picked anew.
+    if (!type || (!type.isActive && existing?.licenseTypeId !== type.id)) throw new AssetError("Choose a licence type.", { licenseTypeId: ["Choose a licence type."] });
+    if (type.manufacturerId && software && software.manufacturerId !== type.manufacturerId) {
+      throw new AssetError("That licence type belongs to another manufacturer.", { licenseTypeId: ["For another manufacturer's software."] });
+    }
+    data.licenseType = kindForLicenseType(type);
+    // A single-installation type is one seat unless a count is given.
+    if (type.installations === "SINGLE" && (data.seats === null || data.seats === undefined)) data.seats = 1;
+    if (type.installations === "UNLIMITED") data.seats = null;
   }
   return db.$transaction(async (tx) => {
     if (!id) {

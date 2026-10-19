@@ -1,4 +1,5 @@
 // Problem service: the only code that creates or changes problems.
+import { notifyProblemClosed, notifyProblemGroup, notifyProblemRequestLink } from "./events";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -173,6 +174,7 @@ export async function createProblem(input: ProblemInput, actor: ProblemActor, op
     }
     if (options.fromRequestId) await attachRequest(tx, problem, options.fromRequestId, actor);
     await notifyAssignee(tx, problem, actor);
+    await notifyProblemGroup(tx, problem.id, actor);
     return problem;
   });
 }
@@ -222,6 +224,7 @@ export async function updateProblem(id: string, patch: ProblemPatch, actor: Prob
     });
     await recordWork(tx, { kind: "problem", id }, actor, "problem.updated", { changes });
     if (data.technicianId !== undefined && data.technicianId !== current.technicianId) await notifyAssignee(tx, problem, actor);
+    if (data.status === "CLOSED" && current.status !== "CLOSED") await notifyProblemClosed(tx, id, actor);
     return problem;
   });
 }
@@ -237,6 +240,7 @@ async function attachRequest(tx: Tx, problem: { id: string; number: number }, re
   const ref = await problemRef(problem.number);
   await recordWork(tx, { kind: "problem", id: problem.id }, actor, "problem.request_linked", { request: request.number });
   await recordHistory(tx, request.id, actor, "problem.linked", { title: ref });
+  await notifyProblemRequestLink(tx, problem.id, `#${request.number}`, true, actor);
 }
 
 /** Links a request to a problem. Callers check the user can see the problem and edit the request. */
@@ -256,6 +260,7 @@ export async function unlinkRequest(problemId: string, requestId: string, actor:
     await tx.request.update({ where: { id: request.id }, data: { problemId: null } });
     await recordWork(tx, { kind: "problem", id: problemId }, actor, "problem.request_unlinked", { request: request.number });
     await recordHistory(tx, request.id, actor, "problem.unlinked", { title: await problemRef(problem.number) });
+    await notifyProblemRequestLink(tx, problemId, `#${request.number}`, false, actor);
   });
 }
 

@@ -1,5 +1,7 @@
 "use server";
 
+import { oneAssetWhere } from "@/lib/assets/scope";
+import { linkRequestAsset } from "@/lib/cmdb/links";
 import { redirect } from "next/navigation";
 import * as z from "zod";
 import { requireUser } from "@/lib/auth/session";
@@ -56,6 +58,10 @@ export async function createRequestAction(templateId: string | null, kind: "INCI
     const customFields = readCustomInput(formToObject(formData));
     const created = await createRequest({ ...(fields as RequestFields), kind, templateId, customFields }, actor, { source: "console", files: stored, answers });
     number = created.number;
+    // Raised from an asset's page: link the asset when the person can see it.
+    const fromAssetId = String(formData.get("fromAssetId") ?? "");
+    const assetWhere = fromAssetId ? oneAssetWhere(user, "view", fromAssetId) : null;
+    if (assetWhere && (await db.asset.findFirst({ where: assetWhere, select: { id: true } }))) await linkRequestAsset(created.id, fromAssetId, actor, true);
   } catch (err) {
     return errorState(err);
   }

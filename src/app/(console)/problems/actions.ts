@@ -5,6 +5,8 @@ import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { copyProblem } from "@/lib/copy-records";
+import { sendProblemNotification } from "@/lib/problems/notify";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import { readInvolved } from "@/lib/involved";
@@ -255,4 +257,42 @@ export async function revokeLifeCycleAction(id: string): Promise<FormState> {
   }
   revalidatePath(`/problems`, "layout");
   return { ok: true, message: "Life cycle revoked." };
+}
+
+export async function copyProblemAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "view")) || !can(user, "problems", "create")) return { error: "You cannot copy this problem." };
+  let number: number;
+  try {
+    number = (await copyProblem(id, actorOf(user))).number;
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/problems");
+  redirect(`/problems/${number}`);
+}
+
+export async function notifyProblemAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const p = await guard(user, id, "edit");
+  if (!p) return { error: "You cannot edit this problem." };
+  let sent: number;
+  try {
+    sent = await sendProblemNotification(
+      id,
+      {
+        audience: (String(formData.get("audience") ?? "technicians") as "technicians" | "requesters" | "addresses"),
+        to: String(formData.get("to") ?? "")
+          .split(/[,;\s]+/)
+          .filter(Boolean),
+        subject: String(formData.get("subject") ?? ""),
+        message: String(formData.get("message") ?? ""),
+      },
+      actorOf(user),
+    );
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/problems/${p.number}`);
+  return { ok: true, message: `Email queued for ${sent} ${sent === 1 ? "person" : "people"}.` };
 }

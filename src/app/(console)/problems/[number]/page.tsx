@@ -1,3 +1,4 @@
+import { PROBLEM_AUDIENCES } from "@/lib/problems/notify";
 import { ReminderForm, ReminderList } from "@/components/reminders";
 import { RecordScreen, toolButton } from "@/components/screens";
 import { myReminders } from "@/lib/reminders";
@@ -19,7 +20,7 @@ import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { linkRequestToProblem, pickUpProblem, problemTransitionAction, restoreProblemAction, revokeLifeCycleAction, saveSection, trashProblemAction, unlinkRequestFromProblem } from "../actions";
+import { copyProblemAction, notifyProblemAction, linkRequestToProblem, pickUpProblem, problemTransitionAction, restoreProblemAction, revokeLifeCycleAction, saveSection, trashProblemAction, unlinkRequestFromProblem } from "../actions";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import { problemMoveButtons } from "@/lib/problems/life-cycle";
 
@@ -140,6 +141,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
                   {reminders.length ? <ReminderList rows={reminders} settings={requestSettings} showRequest={false} /> : null}
                 </div>
               </details>
+              {can(user, "problems", "create") ? <ConfirmButton action={copyProblemAction.bind(null, problem.id)} label="Copy problem" variant="secondary" confirm="Create a new problem with the same details?" /> : null}
               {deleteScope ? <ConfirmButton action={trashProblemAction.bind(null, problem.id)} label="Move to trash" variant="ghost" confirm="Move this problem to the trash?" /> : null}
             </>
           )}
@@ -238,7 +240,35 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
           </ActionForm>
         </Card>
       ) : tab === "requests" ? (
-        <RequestsTab problemId={problem.id} canEdit={canEdit} prefixes={requestSettings} userScope={user} />
+        <div className="space-y-4">
+          <RequestsTab problemId={problem.id} canEdit={canEdit} prefixes={requestSettings} userScope={user} />
+          {canEdit ? (
+            <Card className="p-4">
+              <details>
+                <summary className="cursor-pointer text-sm font-medium text-slate-700">Send a notification</summary>
+                <ActionForm action={notifyProblemAction.bind(null, problem.id)} submitLabel="Send" className="mt-3 space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="To" name="audience">
+                      <Select name="audience" options={Object.entries(PROBLEM_AUDIENCES).map(([value, label]) => ({ value, label }))} />
+                    </Field>
+                    <Field label="Addresses" name="to" hint="Only for &quot;These addresses&quot;; separate with commas.">
+                      <Input name="to" />
+                      <FieldError name="to" />
+                    </Field>
+                  </div>
+                  <Field label="Subject" name="subject">
+                    <Input name="subject" defaultValue={`Update on ${problem.title}`} />
+                    <FieldError name="subject" />
+                  </Field>
+                  <Field label="Message" name="message">
+                    <Textarea name="message" rows={4} />
+                    <FieldError name="message" />
+                  </Field>
+                </ActionForm>
+              </details>
+            </Card>
+          ) : null}
+        </div>
       ) : tab === "assets" ? (
         <AssetLinksPanel kind="problem" ownerId={problem.id} canEdit={canEdit} user={user} />
       ) : tab === "cis" ? (

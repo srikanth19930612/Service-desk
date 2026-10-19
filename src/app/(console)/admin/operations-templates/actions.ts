@@ -7,7 +7,7 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, parseForm, zCheckbox, zOptionalText, zText, type FormState } from "@/lib/form";
-import { CONTRACT_TEMPLATE_KEYS, PURCHASE_TEMPLATE_KEYS, readPurchaseLines } from "@/lib/operations-templates";
+import { CONTRACT_TEMPLATE_KEYS, PURCHASE_TEMPLATE_KEYS, readPurchaseLines, purchaseTemplateLines } from "@/lib/operations-templates";
 import { readMilestones, readTasks } from "@/lib/projects/templates";
 
 const Base = z.object({
@@ -52,7 +52,10 @@ export async function savePurchaseTemplate(id: string | null, _: FormState, form
   const admin = await requireAdmin("admin.assets");
   const parsed = parseForm(Base, formData);
   if (!parsed.ok) return parsed.state;
-  const products = await db.product.findMany({ where: { isActive: true }, select: { id: true, name: true } });
+  // Products already on the template stay usable after they are switched off.
+  const stored = id ? await db.purchaseTemplate.findUnique({ where: { id }, select: { lines: true } }) : null;
+  const keptIds = purchaseTemplateLines(stored?.lines).flatMap((l) => (l.productId ? [l.productId] : []));
+  const products = await db.product.findMany({ where: keptIds.length ? { OR: [{ isActive: true }, { id: { in: keptIds } }] } : { isActive: true }, select: { id: true, name: true } });
   const lines = readPurchaseLines(field(formData, "lines"), products);
   if (lines.error) return { fieldErrors: { lines: [lines.error] } };
   const data = { ...parsed.data, defaults: defaultsFrom(formData, PURCHASE_TEMPLATE_KEYS), lines: lines.lines };

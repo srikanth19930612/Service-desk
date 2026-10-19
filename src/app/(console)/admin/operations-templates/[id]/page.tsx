@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { contractTemplateDefaults, purchaseLinesAsText, purchaseTemplateDefaults, purchaseTemplateLines } from "@/lib/operations-templates";
 import { milestonesAsText, projectTemplateDefaults, tasksAsText, templateMilestones, templateTasks } from "@/lib/projects/templates";
-import { loadPurchaseOptions } from "@/lib/purchases/options";
+import { loadPurchaseOptions, purchaseKeep } from "@/lib/purchases/options";
 import { deleteOperationsTemplate, saveContractTemplate, savePurchaseTemplate, saveProjectTemplate } from "../actions";
 
 type Kind = "project" | "purchase" | "contract";
@@ -90,13 +90,11 @@ export default async function OperationsTemplateEdit({ params }: PageProps<"/adm
   }
 
   if (kind === "purchase") {
-    const [row, options, products] = await Promise.all([
-      isNew ? null : db.purchaseTemplate.findUnique({ where: { id } }),
-      loadPurchaseOptions(),
-      db.product.findMany({ select: { id: true, name: true } }),
-    ]);
+    const [row, products] = await Promise.all([isNew ? null : db.purchaseTemplate.findUnique({ where: { id } }), db.product.findMany({ select: { id: true, name: true } })]);
     if (!isNew && !row) notFound();
     const d = purchaseTemplateDefaults(row?.defaults);
+    // The template's own choices stay on offer even if they were switched off since.
+    const options = await loadPurchaseOptions(purchaseKeep(d));
     const pick = (k: "vendorId" | "costCenterId" | "glCodeId" | "siteId", label: string, opts: { value: string; label: string }[]) => (
       <Field label={label} name={`d_${k}`}>
         <Select name={`d_${k}`} placeholder="— None —" defaultValue={d[k] ?? ""} options={opts} />

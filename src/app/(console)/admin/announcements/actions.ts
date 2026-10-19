@@ -34,6 +34,7 @@ const AnnouncementSchema = z
     title: z.string().trim().min(1, { error: "Required." }).max(200),
     body: z.string().trim().min(1, { error: "Required." }).max(10_000),
     showToRequesters: zCheckbox,
+    isBanner: zCheckbox,
     startsAt: localDate(false),
     endsAt: localDate(true),
   })
@@ -46,7 +47,9 @@ export async function saveAnnouncement(id: string | null, _: FormState, formData
   // Type: only an active one; anything else posted is dropped.
   const askedType = String(formData.get("typeId") ?? "");
   const typeId = askedType ? ((await db.announcementType.findFirst({ where: { id: askedType, isActive: true }, select: { id: true } }))?.id ?? null) : null;
-  const data = { ...parsed.data, startsAt: parsed.data.startsAt!, typeId };
+  const askedPriority = String(formData.get("priorityId") ?? "");
+  const priorityId = askedPriority ? ((await db.priority.findFirst({ where: { id: askedPriority, isActive: true }, select: { id: true } }))?.id ?? null) : null;
+  const data = { ...parsed.data, startsAt: parsed.data.startsAt!, typeId, priorityId };
   const row = id
     ? await db.announcement.update({ where: { id }, data })
     : await db.announcement.create({ data: { ...data, createdById: admin.id } });

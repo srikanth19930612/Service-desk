@@ -27,6 +27,7 @@ export default async function AssetSettingsPage() {
             </Field>
           </div>
           <Checkbox name="askAcknowledgement" label="Ask people to confirm they received assets assigned to them" defaultChecked={s.askAcknowledgement} />
+          <Checkbox name="loanOnlyLoanable" label="Lend only assets marked as loanable" defaultChecked={s.loanOnlyLoanable} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Remind before warranties and licences end (days, 0 = never)" name="expiryReminderDays" hint="One email a day at most, once per end date.">
               <Input name="expiryReminderDays" type="number" min={0} max={365} defaultValue={s.expiryReminderDays} />

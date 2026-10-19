@@ -36,6 +36,7 @@ export async function saveLicenseAction(id: string | null, _: FormState, formDat
           softwareId: s("softwareId") ?? "",
           name: s("name") ?? "",
           licenseType: (s("licenseType") ?? "PER_SEAT") as LicenseInput["licenseType"],
+          licenseTypeId: s("licenseTypeId"),
           seats: s("seats"),
           // Only asset admins can set the key; for others the stored key is kept.
           licenseKey: can(user, "admin.assets", "manage") ? s("licenseKey") : null,

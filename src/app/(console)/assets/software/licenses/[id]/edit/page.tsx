@@ -7,6 +7,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { saveLicenseAction } from "../../../actions";
 import { LicenseForm } from "../../../license-form";
+import { licenseTypeOptions } from "@/lib/assets/software";
 
 export default async function EditLicensePage({ params }: PageProps<"/assets/software/licenses/[id]/edit">) {
   const user = await requireUser();
@@ -36,6 +37,7 @@ export default async function EditLicensePage({ params }: PageProps<"/assets/sof
         software={software.map((s) => ({ value: s.id, label: s.name }))}
         vendors={vendors.map((v) => ({ value: v.id, label: v.name }))}
         contracts={contracts.map((c) => ({ value: c.id, label: c.name }))}
+        licenseTypes={await licenseTypeOptions(license.licenseTypeId)}
         values={values}
         hasKey={Boolean(licenseKey)}
         canSeeKey={can(user, "admin.assets", "manage")}

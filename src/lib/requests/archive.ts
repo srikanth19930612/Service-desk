@@ -11,7 +11,14 @@ export async function archiveClosedRequests(now = new Date()) {
   if (!closure.archiveClosedAfterDays) return { archived: 0 };
   const cutoff = new Date(now.getTime() - closure.archiveClosedAfterDays * 86_400_000);
   const due = await db.request.findMany({
-    where: { isDeleted: false, archivedAt: null, status: { statusType: "COMPLETED" }, closedAt: { lt: cutoff } },
+    where: {
+      isDeleted: false,
+      archivedAt: null,
+      status: { statusType: "COMPLETED" },
+      ...(closure.archiveStatusIds.length ? { statusId: { in: closure.archiveStatusIds } } : {}),
+      ...(closure.archiveExcludeTemplateIds.length ? { OR: [{ templateId: null }, { templateId: { notIn: closure.archiveExcludeTemplateIds } }] } : {}),
+      ...(closure.archiveBy === "created" ? { createdAt: { lt: cutoff } } : { closedAt: { lt: cutoff } }),
+    },
     select: { id: true },
     take: 500,
   });

@@ -1,3 +1,5 @@
+import { getSetting } from "@/lib/settings";
+import { oneAssetWhere } from "@/lib/assets/scope";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, FormMessages, SubmitButton } from "@/components/action-form";
@@ -26,6 +28,10 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
     db.requestTemplate.findMany({ where: { isActive: true }, orderBy: [{ kind: "asc" }, { name: "asc" }] }),
     db.customField.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
   ]);
+  // Raised from an asset's page: the asset's user is the requester and the asset is linked.
+  const assetWhere = typeof sp.asset === "string" ? oneAssetWhere(user, "view", sp.asset) : null;
+  const fromAsset = assetWhere ? await db.asset.findFirst({ where: assetWhere, select: { id: true, tag: true, name: true, isDeleted: true, user: { select: { id: true, name: true, email: true } } } }) : null;
+  const asset = fromAsset && !fromAsset.isDeleted ? fromAsset : null;
   const template =
     templates.find((t) => t.id === sp.template) ??
     templates.find((t) => t.isDefault && t.kind === "INCIDENT") ??
@@ -42,7 +48,7 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
         {templates.map((t) => (
           <Link
             key={t.id}
-            href={`/requests/new?template=${t.id}`}
+            href={`/requests/new?template=${t.id}${asset ? `&asset=${asset.id}` : ""}`}
             className={`rounded-full border px-3 py-1 ${t.id === template?.id ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-sd-input text-slate-600 hover:bg-slate-50"}`}
           >
             {t.name}
@@ -53,15 +59,21 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
         <RequestFields
           key={template?.id ?? "none"}
           options={options}
-          values={{ ...defaults, statusId: defaults.statusId ?? options.status.find((s) => s.systemKey === "open")?.value }}
+          values={{ ...defaults, ...(asset && !defaults.subject ? { subject: `Issue with ${asset.name} (${asset.tag})` } : {}), statusId: defaults.statusId ?? options.status.find((s) => s.systemKey === "open")?.value }}
           config={config}
-          requester={null}
+          requester={asset?.user ?? null}
           showAttachments
         />
+        {asset ? (
+          <p className="text-sm text-slate-600">
+            <input type="hidden" name="fromAssetId" value={asset.id} />
+            The asset {asset.tag} {asset.name} will be linked to the request.
+          </p>
+        ) : null}
         <CustomFieldInputs key={`cf-${template?.id ?? "none"}`} fields={formFieldsFor(customDefs, "console", templateOverrides(config))} />
         <FormRulesRunner key={`rules-${template?.id ?? "none"}`} rules={formRules.rules} base={formRules.base} />
         <QuestionFields questions={parseQuestions(template?.questions)} />
-        {kind === "INCIDENT" ? <SolutionSuggestions inputId="subject" linkBase="/solutions" /> : null}
+        {kind === "INCIDENT" && (await getSetting("solutions")).suggestOnRequestForm ? <SolutionSuggestions inputId="subject" linkBase="/solutions" /> : null}
         <FormMessages />
         <FormFooter>
           <SubmitButton label="Create request" />

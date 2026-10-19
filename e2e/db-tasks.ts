@@ -89,6 +89,8 @@ async function cleanup() {
   await db.formRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.problemLifeCycle.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.assetLifeCycle.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.softwareLicenseType.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.service.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.manufacturer.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.softwareCategory.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.assetGroup.deleteMany({ where: { name: { startsWith: "E2E " } } });

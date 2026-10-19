@@ -31,6 +31,8 @@ import { formToObject, type FormState } from "@/lib/form";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { checkModuleFormRules } from "@/lib/form-rule-modules";
+import { copyChange } from "@/lib/copy-records";
+import { linkChanges, unlinkChanges } from "@/lib/record-links";
 
 const actorOf = (u: CurrentUser): ChangeActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -306,4 +308,51 @@ export async function castVoteAction(voteId: string, _: FormState, formData: For
   }
   revalidatePath("/approvals");
   return { ok: true, message: "Decision recorded." };
+}
+
+// Phase 35: linked changes and copying ----------------------------------------------------
+
+export async function linkChangeToChangeAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  const number = trailingNumber(String(formData.get("change") ?? ""));
+  if (!number) return { fieldErrors: { change: ["Enter a change number, such as CH-4."] } };
+  const scope = changeWhereFor(user, "view");
+  const other = scope ? await db.change.findFirst({ where: { AND: [scope, { number, isDeleted: false }] }, select: { id: true } }) : null;
+  if (!other) return { fieldErrors: { change: ["No change with that number that you can see."] } };
+  try {
+    await linkChanges(id, other.id, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Change linked." };
+}
+
+export async function unlinkChangeFromChangeAction(id: string, otherId: string): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  try {
+    await unlinkChanges(id, otherId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Change unlinked." };
+}
+
+export async function copyChangeAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "view");
+  if (!c || !can(user, "changes", "create")) return { error: "You cannot copy this change." };
+  let number: number;
+  try {
+    number = (await copyChange(id, actorOf(user), { canChooseWorkflow: can(user, "changes", "approve") })).number;
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/changes");
+  redirect(`/changes/${number}`);
 }

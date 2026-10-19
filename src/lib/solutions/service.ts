@@ -138,7 +138,7 @@ export async function createSolution(
   const cf = await applyRecordFields(db, "SOLUTION", options.custom, {});
   if (cf?.errors) throw new SolutionError("Check the highlighted fields.", cf.errors);
   const settings = await getSetting("solutions");
-  const status = !options.submit ? "DRAFT" : !settings.requireApproval || options.canApprove ? "APPROVED" : "PENDING_APPROVAL";
+  const status = !options.submit ? "DRAFT" : !settings.requireApproval || (options.canApprove && settings.approveOwn) ? "APPROVED" : "PENDING_APPROVAL";
   try {
     const solution = await db.$transaction(async (tx) => {
       const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('solution_number_seq')`;
@@ -155,6 +155,7 @@ export async function createSolution(
           number: Number(nextval),
           status,
           authorId: actor.id,
+          contentEditorIds: status === "APPROVED" || !actor.id ? [] : [actor.id],
           ...(status === "APPROVED" ? { approvedById: actor.id, approvedAt: new Date() } : {}),
           attachments: options.files?.length ? { create: options.files.map((f) => ({ ...f, uploadedById: actor.id })) } : undefined,
         },
@@ -191,7 +192,8 @@ export async function updateSolution(
   const settings = await getSetting("solutions");
   const current = await db.solution.findUniqueOrThrow({ where: { id } });
   if (current.isDeleted) throw new SolutionError("This solution is in the trash.");
-  const direct = !settings.requireApproval || options.canApprove;
+  // With "approve own" off, an approver's own edits wait for another approver.
+  const direct = !settings.requireApproval || (options.canApprove && settings.approveOwn);
   const { reviewAt, expiresAt, internalComments, ...content } = parsed.data;
   // Additional fields, like the review and expiry dates, the internal comments and who may
   // read the article, are housekeeping: they apply at once.
@@ -210,9 +212,21 @@ export async function updateSolution(
         await tx.solution.update({ where: { id }, data: { reviewAt, expiresAt, ...housekeeping } });
         if (sameSnapshot(current, content)) return null;
         const pending = await tx.solutionRevision.findFirst({ where: { solutionId: id, status: "PENDING" } });
+        // The edit form starts from the waiting proposal: saving it unchanged (only the dates or
+        // sharing were edited) leaves the proposal, its author and its writers as they are.
+        if (pending && sameSnapshot(pending, content)) return null;
+        // A proposal that continues the author's own sent-back one (the edit form starts from it)
+        // keeps everyone who wrote that one.
+        const sentBack = pending ? null : latestSentBack(await tx.solutionRevision.findMany({ where: { solutionId: id, status: { in: ["APPROVED", "REJECTED"] } } }));
+        const carried = sentBack && sentBack.authorId === actor.id ? [...sentBack.contentEditorIds, sentBack.authorId] : [];
         const rev = pending
-          ? await tx.solutionRevision.update({ where: { id: pending.id }, data: { ...content, authorId: actor.id, note: options.note ?? pending.note, createdAt: new Date() } })
-          : await tx.solutionRevision.create({ data: { solutionId: id, status: "PENDING", ...content, authorId: actor.id, note: options.note ?? null } });
+          ? await tx.solutionRevision.update({
+              where: { id: pending.id },
+              data: { ...content, authorId: actor.id, contentEditorIds: withEditor(pending.contentEditorIds, actor.id), note: options.note ?? pending.note, createdAt: new Date() },
+            })
+          : await tx.solutionRevision.create({
+              data: { solutionId: id, status: "PENDING", ...content, authorId: actor.id, contentEditorIds: withEditor([...new Set(carried.filter((x): x is string => Boolean(x)))], actor.id), note: options.note ?? null },
+            });
         await audit(tx, actor, "solution.revision.proposed", id, { revisionId: rev.id });
         return pending ? null : rev;
       })
@@ -238,6 +252,8 @@ export async function updateSolution(
         ...parsed.data,
         ...housekeeping,
         status,
+        // Everyone who changes the text before it is published is remembered ("approve own").
+        contentEditorIds: status === "APPROVED" ? [] : sameSnapshot(current, content) ? current.contentEditorIds : withEditor(current.contentEditorIds, actor.id),
         ...(status === "APPROVED" && current.status !== "APPROVED" ? { approvedById: actor.id, approvedAt: new Date(), reviewComment: null } : {}),
       },
     });
@@ -252,6 +268,9 @@ export async function updateSolution(
   return { number: s.number, status: s.status, pendingRevision: false };
 }
 
+/** The list of people who changed the content, with this one added once. */
+const withEditor = (ids: string[], id: string | null) => (id && !ids.includes(id) ? [...ids, id] : ids);
+
 /** Approves or rejects a pending revision of a published article. */
 export async function decideRevision(revisionId: string, decision: "APPROVED" | "REJECTED", comment: string | null, actor: Actor) {
   const rev = await db.solutionRevision.findUnique({
@@ -259,6 +278,9 @@ export async function decideRevision(revisionId: string, decision: "APPROVED" | 
     include: { solution: { select: { id: true, number: true, isDeleted: true } }, author: { select: { name: true, email: true } } },
   });
   if (!rev || rev.status !== "PENDING") throw new SolutionError("These changes are no longer waiting for review.");
+  if ((rev.authorId === actor.id || (actor.id !== null && rev.contentEditorIds.includes(actor.id))) && !(await getSetting("solutions")).approveOwn) {
+    throw new SolutionError("Another approver must review changes you helped write.");
+  }
   if (rev.solution.isDeleted) throw new SolutionError("This solution is in the trash.");
   if (decision === "REJECTED" && !comment?.trim()) throw new SolutionError("Say why it is rejected.", { comment: ["Say why it is rejected."] });
   const sol = rev.solution;
@@ -322,6 +344,9 @@ export async function restoreVersion(solutionId: string, version: number, actor:
 export async function decideSolution(id: string, decision: "APPROVED" | "REJECTED", comment: string | null, actor: Actor) {
   const current = await db.solution.findUniqueOrThrow({ where: { id }, include: { author: { select: { email: true, name: true } } } });
   if (current.status !== "PENDING_APPROVAL") throw new SolutionError("This solution is not waiting for approval.");
+  if ((current.authorId === actor.id || (actor.id !== null && current.contentEditorIds.includes(actor.id))) && !(await getSetting("solutions")).approveOwn) {
+    throw new SolutionError("Another approver must approve a solution you helped write.");
+  }
   if (decision === "REJECTED" && !comment?.trim()) throw new SolutionError("Say why it is rejected.", { comment: ["Say why it is rejected."] });
   await db.$transaction(async (tx) => {
     const claimed = await tx.solution.updateMany({
@@ -329,7 +354,7 @@ export async function decideSolution(id: string, decision: "APPROVED" | "REJECTE
       data: {
         status: decision,
         reviewComment: comment?.trim() || null,
-        ...(decision === "APPROVED" ? { approvedById: actor.id, approvedAt: new Date() } : {}),
+        ...(decision === "APPROVED" ? { approvedById: actor.id, approvedAt: new Date(), contentEditorIds: [] } : {}),
       },
     });
     if (claimed.count === 0) throw new SolutionError("Someone else has already reviewed this solution.");

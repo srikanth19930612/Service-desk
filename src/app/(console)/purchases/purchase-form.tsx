@@ -4,7 +4,7 @@ import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { PURCHASE_LINE_ROWS } from "@/lib/purchases/service";
 
 type Opt = { value: string; label: string };
-type Line = { productId: string | null; description: string; quantity: number; unitPrice: unknown; partNumber?: string | null; taxRate?: unknown; costCenterId?: string | null; glCodeId?: string | null };
+type Line = { productId: string | null; serviceId?: string | null; description: string; quantity: number; unitPrice: unknown; partNumber?: string | null; taxRate?: unknown; costCenterId?: string | null; glCodeId?: string | null };
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 const cell = "block w-full rounded border border-sd-input bg-white px-2 py-1 text-[13px]";
 // Two columns of side-labelled fields under section headings, as on the reference forms.
@@ -23,7 +23,7 @@ export function PurchaseForm({
   /** Additional fields (RecordFieldInputs), shown at the end of the form. */
   additional?: React.ReactNode;
   action: Parameters<typeof ActionForm>[0]["action"];
-  options: { vendor: Opt[]; costCenter: Opt[]; glCode: Opt[]; site: Opt[]; product: Opt[]; technician: Opt[] };
+  options: { vendor: Opt[]; costCenter: Opt[]; glCode: Opt[]; site: Opt[]; product: Opt[]; technician: Opt[]; service?: Opt[] };
   values: Record<string, unknown>;
   lines: Line[];
   submitLabel: string;
@@ -87,13 +87,24 @@ export function PurchaseForm({
               {rows.map((l, i) => (
                 <tr key={i}>
                   <td className="px-2 py-1">
-                    <select name={`line_product_${i}`} aria-label={`Line ${i + 1} product`} defaultValue={l?.productId ?? ""} className={cell}>
+                    <select name={`line_product_${i}`} aria-label={`Line ${i + 1} product`} defaultValue={l?.serviceId ? `service:${l.serviceId}` : (l?.productId ?? "")} className={cell}>
                       <option value="">— Not an asset —</option>
-                      {options.product.map((p) => (
-                        <option key={p.value} value={p.value}>
-                          {p.label}
-                        </option>
-                      ))}
+                      <optgroup label="Products">
+                        {options.product.map((p) => (
+                          <option key={p.value} value={p.value}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                      {options.service?.length ? (
+                        <optgroup label="Services">
+                          {options.service.map((p) => (
+                            <option key={p.value} value={`service:${p.value}`}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : null}
                     </select>
                   </td>
                   <td className="px-2 py-1">

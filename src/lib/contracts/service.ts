@@ -271,9 +271,12 @@ export async function raiseContractRequests(now = new Date()) {
     const claim = await db.contract.updateMany({ where: { id: c.id, OR: [{ requestedForEnd: null }, { requestedForEnd: { not: end } }] }, data: { requestedForEnd: end } });
     if (claim.count !== 1) continue;
     const ref = await contractRef(c.number);
+    const { contractRequestTemplateId } = await getSetting("operations");
+    const template = contractRequestTemplateId ? await db.requestTemplate.findFirst({ where: { id: contractRequestTemplateId, isActive: true }, select: { id: true, kind: true } }) : null;
     const created = await createRequest(
       {
-        kind: "SERVICE_REQUEST",
+        kind: template?.kind ?? "SERVICE_REQUEST",
+        templateId: template?.id ?? null,
         subject: `Contract ${ref} ${c.name} ends on ${isoDay(end)}`,
         description: `${c.name}${c.vendor ? ` (${c.vendor.name})` : ""} ends on ${isoDay(end)}. Renew it or let it lapse.\n\n${appUrl()}/contracts/${c.id}`,
         requesterId: requester.id,

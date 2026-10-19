@@ -4,18 +4,19 @@ import { trackView } from "@/lib/recent";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, ButtonLink, Card, Field, Input, Table, Td } from "@/components/ui";
+import { Badge, ButtonLink, Card, Field, Input, Table, Td, Textarea } from "@/components/ui";
 import { RecordScreen } from "@/components/screens";
 import { UserPicker } from "@/components/user-picker";
 import { HistoryTab } from "@/components/work-tabs";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { decimal } from "@/lib/assets/service";
 import { bookValue, DEPRECIATION_LABEL } from "@/lib/assets/value";
-import { requireUser } from "@/lib/auth/session";
+import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { daysAgo, formatDateTime } from "@/lib/time";
-import { assignAction, lendAction, restoreAssetAction, returnAction, returnLoanAction, trashAssetAction } from "../actions";
+import { assignAction, emailAssetUserAction, lendAction, restoreAssetAction, returnAction, returnLoanAction, setLoanableAction, trashAssetAction } from "../actions";
+import { assetAge } from "@/lib/assets/record-actions";
 import { AssetCmdbTab, AssetRequestsTab, AssetSoftwareTab } from "./extra-tabs";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 
@@ -33,6 +34,10 @@ const HISTORY_LABELS: Record<string, string> = {
   "asset.created": "Asset added",
   "asset.updated": "Updated",
   "asset.lent": "Lent",
+  "asset.marked_loanable": "Marked as loanable",
+  "asset.marked_not_loanable": "No longer loanable",
+  "asset.user_emailed": "User emailed",
+  "asset.copied": "Copied",
   "asset.loan_returned": "Loan returned",
   "asset.acknowledged": "Receipt confirmed by the user",
   "asset.disputed": "User says they did not receive it",
@@ -114,6 +119,17 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
                 Print label
               </ButtonLink>
               {canEdit && asset.userId && !openLoan ? <ConfirmButton action={returnAction.bind(null, id)} label="Return to store" variant="secondary" /> : null}
+              {canEdit ? <ConfirmButton action={setLoanableAction.bind(null, id, !asset.isLoanable)} label={asset.isLoanable ? "Mark as not loanable" : "Mark as loanable"} variant="secondary" /> : null}
+              {can(user, "requests", "create") ? (
+                <ButtonLink href={`/requests/new?asset=${id}`} variant="secondary">
+                  New request
+                </ButtonLink>
+              ) : null}
+              {can(user, "assets", "create") ? (
+                <ButtonLink href={`/assets/${id}/copy`} variant="secondary">
+                  Copy asset
+                </ButtonLink>
+              ) : null}
               {deleteScope ? <ConfirmButton action={trashAssetAction.bind(null, id)} label="Move to trash" variant="ghost" confirm="Move this asset to the trash?" /> : null}
             </>
           )}
@@ -127,6 +143,7 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
             <Badge color={asset.state.color}>{asset.state.name}</Badge>
             <Badge>{asset.product.productType.name}</Badge>
             {openLoan ? <Badge color={openLoan.dueAt < new Date() ? "#dc2626" : "#d97706"}>On loan until {day(openLoan.dueAt)}</Badge> : null}
+            {asset.isLoanable ? <Badge color="#0d9488">Loanable</Badge> : null}
             {asset.isDeleted ? <Badge color="#dc2626">In trash</Badge> : null}
         </>
       }
@@ -183,6 +200,23 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
               </dl>
               {asset.notes ? <p className="mt-4 text-sm whitespace-pre-wrap text-slate-700">{asset.notes}</p> : null}
             </Card>
+            {canEdit && asset.userId && asset.user ? (
+              <Card className="p-4">
+                <details>
+                  <summary className="cursor-pointer text-sm font-medium text-slate-700">Email {asset.user.name}</summary>
+                  <ActionForm action={emailAssetUserAction.bind(null, id)} submitLabel="Send email" className="mt-3 space-y-3">
+                    <Field label="Subject" name="subject">
+                      <Input name="subject" defaultValue={`About ${asset.name} (${asset.tag})`} />
+                      <FieldError name="subject" />
+                    </Field>
+                    <Field label="Message" name="message">
+                      <Textarea name="message" rows={4} />
+                      <FieldError name="message" />
+                    </Field>
+                  </ActionForm>
+                </details>
+              </Card>
+            ) : null}
             {canEdit && !asset.userId ? (
               <Card className="p-4">
                 <ActionForm action={assignAction.bind(null, id)} submitLabel="Assign" className="flex flex-wrap items-end gap-3">
@@ -210,6 +244,7 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
                 ) : null}
               </Row>
               <Row label="Added">{formatDateTime(asset.createdAt)}</Row>
+              <Row label="Age">{assetAge(asset.purchaseDate ?? asset.createdAt)}</Row>
             </dl>
           </Card>
         </div>

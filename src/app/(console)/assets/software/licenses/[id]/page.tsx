@@ -26,6 +26,7 @@ export default async function LicensePage({ params, searchParams }: PageProps<"/
   const license = await db.softwareLicense.findUnique({
     where: { id },
     include: {
+      licenseTypeRow: { select: { name: true } },
       software: true,
       vendor: { select: { name: true } },
       allocations: { include: { asset: { select: { id: true, tag: true, name: true, isDeleted: true } }, user: { select: { name: true, email: true } } }, orderBy: { createdAt: "asc" } },
@@ -55,6 +56,7 @@ export default async function LicensePage({ params, searchParams }: PageProps<"/
       <Card className="grid gap-3 p-4 text-sm sm:grid-cols-4">
         <div>
           <div className="text-xs text-slate-500">Type</div>
+          {license.licenseTypeRow ? `${license.licenseTypeRow.name} · ` : ""}
           {license.licenseType.replace("_", " ").toLowerCase()}
         </div>
         <div>

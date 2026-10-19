@@ -127,6 +127,8 @@ export default async function PortalSettingsPage() {
         <ActionForm action={saveSettingsForm.bind(null, "solutions")}>
           <Checkbox name="requireApproval" label="New and changed articles need approval before they are published" defaultChecked={solutions.requireApproval} />
           <Checkbox name="portalSearch" label="Requesters can search and read public articles in the portal" defaultChecked={solutions.portalSearch} />
+          <Checkbox name="approveOwn" label="Approvers may approve their own articles" defaultChecked={solutions.approveOwn} />
+          <Checkbox name="suggestOnRequestForm" label="Suggest matching solutions on the new request forms" defaultChecked={solutions.suggestOnRequestForm} />
           <Field label="Review new articles after (months, 0 = no review date)" name="reviewMonths">
             <Input name="reviewMonths" type="number" min={0} max={60} defaultValue={solutions.reviewMonths} className="w-32" />
             <FieldError name="reviewMonths" />

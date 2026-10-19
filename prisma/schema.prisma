@@ -514,6 +514,7 @@ model Status {
 }
 
 model Priority {
+  announcementsP       Announcement[]        @relation("AnnouncementPriority")
   requestTasksP        RequestTask[]         @relation("RequestTaskPriority")
   workTasksP           WorkTask[]            @relation("WorkTaskPriority")
   activitiesP          Activity[]            @relation("ActivityPriority")
@@ -1219,6 +1220,11 @@ model ServiceCategory {
 }
 
 model Announcement {
+  /// Shown as a banner across the top of pages while it runs.
+  isBanner         Boolean           @default(false)
+  priorityId       String?
+  priority         Priority?         @relation("AnnouncementPriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  viewCount        Int               @default(0)
   id               String            @id @default(cuid())
   title            String
   body             String
@@ -1294,6 +1300,8 @@ enum SolutionStatus {
 
 model Solution {
   id               String                   @id @default(cuid())
+  /// Everyone who changed the content since it was last published ("approve own" checks them).
+  contentEditorIds String[]                 @default([])
   revisions        SolutionRevision[]
   /// Display number (SOL-n) from the solution_number_seq sequence.
   number           Int                      @unique
@@ -1393,46 +1401,47 @@ model ProblemClosureCode {
 
 /// A problem: the underlying cause of one or more incidents.
 model Problem {
+  releaseLinks     ReleaseProblemLink[]
   templateId       String?
-  template         ProblemTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  id               String              @id @default(cuid())
+  template         ProblemTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  id               String               @id @default(cuid())
   reminders        Reminder[]
   /// Additional fields (RecordField keys of this module).
-  customFields     Json                @default("{}")
+  customFields     Json                 @default("{}")
   ciLinks          ProblemCi[]
   changeLinks      ChangeProblemLink[]
   /// From the problem_number_seq sequence.
-  number           Int                 @unique
+  number           Int                  @unique
   title            String
   description      String?
-  status           ProblemStatus       @default(OPEN)
+  status           ProblemStatus        @default(OPEN)
   /// The life cycle that limits status moves (from the template; "Revoke life cycle" clears it).
   lifeCycleId      String?
-  lifeCycle        ProblemLifeCycle?   @relation(fields: [lifeCycleId], references: [id], onDelete: SetNull)
+  lifeCycle        ProblemLifeCycle?    @relation(fields: [lifeCycleId], references: [id], onDelete: SetNull)
   /// A known error has a documented root cause and workaround.
-  knownError       Boolean             @default(false)
+  knownError       Boolean              @default(false)
   reportedById     String?
-  reportedBy       User?               @relation("ProblemReporter", fields: [reportedById], references: [id], onDelete: SetNull)
+  reportedBy       User?                @relation("ProblemReporter", fields: [reportedById], references: [id], onDelete: SetNull)
   technicianId     String?
-  technician       User?               @relation("ProblemTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  technician       User?                @relation("ProblemTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
   createdById      String?
-  createdBy        User?               @relation("ProblemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy        User?                @relation("ProblemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   groupId          String?
-  group            TechnicianGroup?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  group            TechnicianGroup?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
   siteId           String?
-  site             Site?               @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  site             Site?                @relation(fields: [siteId], references: [id], onDelete: SetNull)
   priorityId       String?
-  priority         Priority?           @relation(fields: [priorityId], references: [id], onDelete: SetNull)
+  priority         Priority?            @relation(fields: [priorityId], references: [id], onDelete: SetNull)
   impactId         String?
-  impact           Impact?             @relation(fields: [impactId], references: [id], onDelete: SetNull)
+  impact           Impact?              @relation(fields: [impactId], references: [id], onDelete: SetNull)
   urgencyId        String?
-  urgency          Urgency?            @relation(fields: [urgencyId], references: [id], onDelete: SetNull)
+  urgency          Urgency?             @relation(fields: [urgencyId], references: [id], onDelete: SetNull)
   categoryId       String?
-  category         Category?           @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  category         Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   subCategoryId    String?
-  subCategory      SubCategory?        @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  subCategory      SubCategory?         @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
   itemId           String?
-  item             Item?               @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  item             Item?                @relation(fields: [itemId], references: [id], onDelete: SetNull)
   servicesAffected String?
   dueAt            DateTime?
 
@@ -1718,6 +1727,8 @@ enum CabStatus {
 }
 
 model Change {
+  linksFrom     ChangeLink[]        @relation("ChangeLinkFrom")
+  linksTo       ChangeLink[]        @relation("ChangeLinkTo")
   id            String              @id @default(cuid())
   projectLinks  ProjectChange[]
   /// Additional fields (RecordField keys of this module).
@@ -1942,18 +1953,23 @@ model ReleaseClosureCode {
 
 /// A release: one or more changes built, tested and deployed together.
 model Release {
-  id            String           @id @default(cuid())
+  /// The release this one is part of (sub releases).
+  parentId      String?
+  parent        Release?             @relation("ReleaseTree", fields: [parentId], references: [id], onDelete: SetNull)
+  subReleases   Release[]            @relation("ReleaseTree")
+  problemLinks  ReleaseProblemLink[]
+  id            String               @id @default(cuid())
   /// Additional fields (RecordField keys of this module).
-  customFields  Json             @default("{}")
+  customFields  Json                 @default("{}")
   /// From the release_number_seq sequence.
   templateId    String?
-  template      ReleaseTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  number        Int              @unique
+  template      ReleaseTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  number        Int                  @unique
   title         String
   description   String?
   stage         String
   statusId      String
-  status        StageStatus      @relation("ReleaseStatus", fields: [statusId], references: [id])
+  status        StageStatus          @relation("ReleaseStatus", fields: [statusId], references: [id])
   statusComment String?
 
   priorityId       String?
@@ -2083,14 +2099,15 @@ model Vendor {
 
 /// Makers of hardware and publishers of software, a Setup lookup picked on products and software titles.
 model Manufacturer {
-  id          String     @id @default(cuid())
-  name        String     @unique
-  description String?
-  isActive    Boolean    @default(true)
-  products    Product[]
-  software    Software[]
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  licenseTypes SoftwareLicenseType[]
+  id           String                @id @default(cuid())
+  name         String                @unique
+  description  String?
+  isActive     Boolean               @default(true)
+  products     Product[]
+  software     Software[]
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
 }
 
 model Product {
@@ -2128,6 +2145,8 @@ model AssetState {
 }
 
 model Asset {
+  /// Can be lent out (Actions > Mark as loanable); only loanable assets are offered for loans.
+  isLoanable          Boolean            @default(false)
   id                  String             @id @default(cuid())
   /// Additional fields (RecordField keys of this module).
   customFields        Json               @default("{}")
@@ -2281,11 +2300,11 @@ enum LicenseType {
 }
 
 model SoftwareLicense {
-  id                String              @id @default(cuid())
+  id                String               @id @default(cuid())
   softwareId        String
-  software          Software            @relation(fields: [softwareId], references: [id], onDelete: Cascade)
+  software          Software             @relation(fields: [softwareId], references: [id], onDelete: Cascade)
   name              String
-  licenseType       LicenseType         @default(PER_SEAT)
+  licenseType       LicenseType          @default(PER_SEAT)
   /// Seats bought; null means unlimited (site licences).
   seats             Int?
   /// Secret. Never written to history or exports; shown only to people who can edit.
@@ -2294,17 +2313,20 @@ model SoftwareLicense {
   expiresAt         DateTime?
   /// The expiry date a reminder was last sent for.
   remindedForExpiry DateTime?
-  cost              Decimal?            @db.Decimal(12, 2)
+  cost              Decimal?             @db.Decimal(12, 2)
   vendorId          String?
-  vendor            Vendor?             @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  vendor            Vendor?              @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   notes             String?
   /// Additional field values (RecordField, module LICENSE).
-  customFields      Json                @default("{}")
+  customFields      Json                 @default("{}")
   allocations       LicenseAllocation[]
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
   contractId        String?
-  contract          Contract?           @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  contract          Contract?            @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  /// The licence type from the Setup list (the kind above follows from it).
+  licenseTypeId     String?
+  licenseTypeRow    SoftwareLicenseType? @relation(fields: [licenseTypeId], references: [id], onDelete: SetNull)
 
   @@index([softwareId])
   @@index([expiresAt])
@@ -2608,6 +2630,7 @@ model CostCenter {
 }
 
 model GlCode {
+  services    Service[]
   id          String          @id @default(cuid())
   name        String          @unique
   description String?
@@ -2705,6 +2728,9 @@ model PurchaseLine {
   costCenter   CostCenter?   @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
   glCodeId     String?
   glCode       GlCode?       @relation(fields: [glCodeId], references: [id], onDelete: SetNull)
+  /// A service line (instead of a product).
+  serviceId    String?
+  service      Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
 }
@@ -2722,38 +2748,42 @@ enum MaintenanceKind {
 
 /// Creates a request or a change on a schedule (preventive or routine work).
 model MaintenanceSchedule {
-  id           String           @id @default(cuid())
-  name         String           @unique
-  kind         MaintenanceKind  @default(REQUEST)
+  id             String           @id @default(cuid())
+  name           String           @unique
+  kind           MaintenanceKind  @default(REQUEST)
   /// Subject / title of each record created.
-  subject      String
-  description  String?
-  requesterId  String
-  requester    User             @relation("MaintenanceRequester", fields: [requesterId], references: [id])
-  templateId   String?
-  template     RequestTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  groupId      String?
-  group        TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  technicianId String?
-  technician   User?            @relation("MaintenanceTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
-  priorityId   String?
-  priority     Priority?        @relation(fields: [priorityId], references: [id], onDelete: SetNull)
-  changeTypeId String?
-  changeType   ChangeType?      @relation(fields: [changeTypeId], references: [id], onDelete: SetNull)
+  subject        String
+  description    String?
+  requesterId    String
+  requester      User             @relation("MaintenanceRequester", fields: [requesterId], references: [id])
+  templateId     String?
+  template       RequestTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  groupId        String?
+  group          TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  technicianId   String?
+  technician     User?            @relation("MaintenanceTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  priorityId     String?
+  priority       Priority?        @relation(fields: [priorityId], references: [id], onDelete: SetNull)
+  changeTypeId   String?
+  changeType     ChangeType?      @relation(fields: [changeTypeId], references: [id], onDelete: SetNull)
   /// First run; later runs keep its wall-clock time in `timeZone`.
-  startsAt     DateTime
-  recurrence   WindowRecurrence @default(WEEKLY)
-  interval     Int              @default(1)
-  weekdays     Int[]            @default([])
-  until        DateTime?
-  timeZone     String           @default("Asia/Kolkata")
-  nextRunAt    DateTime?
-  lastRunAt    DateTime?
-  runCount     Int              @default(0)
-  isActive     Boolean          @default(true)
-  createdById  String?
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  startsAt       DateTime
+  recurrence     WindowRecurrence @default(WEEKLY)
+  interval       Int              @default(1)
+  weekdays       Int[]            @default([])
+  until          DateTime?
+  timeZone       String           @default("Asia/Kolkata")
+  /// Request fields for request maintenance (ids; checked when the schedule is saved).
+  requestFields  Json             @default("{}")
+  /// Extra addresses told about each request raised.
+  emailsToNotify String[]         @default([])
+  nextRunAt      DateTime?
+  lastRunAt      DateTime?
+  runCount       Int              @default(0)
+  isActive       Boolean          @default(true)
+  createdById    String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   @@index([isActive, nextRunAt])
 }
@@ -2921,25 +2951,27 @@ enum RevisionStatus {
 /// A version of a published solution. Approved revisions are numbered versions; a pending
 /// revision waits for approval while the published text stays live on the solution.
 model SolutionRevision {
-  id            String         @id @default(cuid())
-  solutionId    String
-  solution      Solution       @relation(fields: [solutionId], references: [id], onDelete: Cascade)
+  id               String         @id @default(cuid())
+  /// Everyone who wrote part of this proposal ("approve own" checks them).
+  contentEditorIds String[]       @default([])
+  solutionId       String
+  solution         Solution       @relation(fields: [solutionId], references: [id], onDelete: Cascade)
   /// Set when approved: 1, 2, 3...
-  version       Int?
-  status        RevisionStatus @default(PENDING)
-  title         String
-  content       String
-  keywords      String[]       @default([])
-  topicId       String?
-  isPublic      Boolean        @default(false)
-  authorId      String?
-  author        User?          @relation("RevisionAuthor", fields: [authorId], references: [id], onDelete: SetNull)
-  decidedById   String?
-  decidedBy     User?          @relation("RevisionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
-  reviewComment String?
-  note          String?
-  createdAt     DateTime       @default(now())
-  decidedAt     DateTime?
+  version          Int?
+  status           RevisionStatus @default(PENDING)
+  title            String
+  content          String
+  keywords         String[]       @default([])
+  topicId          String?
+  isPublic         Boolean        @default(false)
+  authorId         String?
+  author           User?          @relation("RevisionAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  decidedById      String?
+  decidedBy        User?          @relation("RevisionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  reviewComment    String?
+  note             String?
+  createdAt        DateTime       @default(now())
+  decidedAt        DateTime?
 
   @@unique([solutionId, version])
   @@index([solutionId, status])
@@ -3648,6 +3680,8 @@ model LifeCycleTransition {
 
 /// Kinds of technician unavailability (holiday, sick leave, training...).
 model UnavailabilityType {
+  /// Leave (holiday, sick) or not (meeting, away); both make a technician unavailable.
+  isLeave     Boolean                    @default(true)
   id          String                     @id @default(cuid())
   name        String                     @unique
   description String?
@@ -4070,4 +4104,91 @@ model ConsumableBatch {
   createdAt    DateTime   @default(now())
 
   @@unique([consumableId, lot])
+}
+
+/// How a licence type counts installations.
+enum LicenseTrackBy {
+  COMPUTER
+  USER
+  CAL
+}
+
+enum LicenseInstallations {
+  SINGLE
+  VOLUME
+  UNLIMITED
+  OEM
+}
+
+/// Software licence types (Setup > Asset management), optionally for one manufacturer.
+model SoftwareLicenseType {
+  id             String               @id @default(cuid())
+  name           String
+  manufacturerId String?
+  manufacturer   Manufacturer?        @relation(fields: [manufacturerId], references: [id], onDelete: Cascade)
+  trackBy        LicenseTrackBy       @default(COMPUTER)
+  installations  LicenseInstallations @default(SINGLE)
+  isPerpetual    Boolean              @default(false)
+  isFree         Boolean              @default(false)
+  isActive       Boolean              @default(true)
+  sortOrder      Int                  @default(0)
+  licenses       SoftwareLicense[]
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@unique([name, manufacturerId])
+}
+
+/// Kinds of service bought on purchase orders (labour, training, maintenance...).
+model ServiceType {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  isActive    Boolean   @default(true)
+  services    Service[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+/// A service that can be bought on a purchase order line instead of a product.
+model Service {
+  id            String         @id @default(cuid())
+  name          String         @unique
+  description   String?
+  partNumber    String?
+  serviceTypeId String?
+  serviceType   ServiceType?   @relation(fields: [serviceTypeId], references: [id], onDelete: SetNull)
+  glCodeId      String?
+  glCode        GlCode?        @relation(fields: [glCodeId], references: [id], onDelete: SetNull)
+  cost          Decimal?       @db.Decimal(12, 2)
+  isActive      Boolean        @default(true)
+  purchaseLines PurchaseLine[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+/// Two changes linked to each other (the change page's Linked changes).
+model ChangeLink {
+  fromId    String
+  from      Change   @relation("ChangeLinkFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  toId      String
+  to        Change   @relation("ChangeLinkTo", fields: [toId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([fromId, toId])
+  @@index([toId])
+}
+
+/// A problem associated with a release (problems caused by or that initiated the release).
+model ReleaseProblemLink {
+  releaseId String
+  release   Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  problemId String
+  problem   Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  /// CAUSED: the release caused the problem; INITIATED: the problem started the release.
+  kind      String   @default("INITIATED")
+  createdAt DateTime @default(now())
+
+  @@id([releaseId, problemId])
+  @@index([problemId])
 }

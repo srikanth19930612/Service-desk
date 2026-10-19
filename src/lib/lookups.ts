@@ -36,8 +36,8 @@ export type LookupConfig = {
   columns: string[];
   delegate: () => LookupDelegate;
   orderBy: unknown;
-  /** Extra checks before saving: field name -> message. */
-  validate?: (data: Record<string, unknown>) => Promise<Record<string, string> | null>;
+  /** Extra checks before saving (id is null for a new row): field name -> message. */
+  validate?: (data: Record<string, unknown>, id?: string | null) => Promise<Record<string, string> | null>;
 };
 
 const nameDesc: LookupField[] = [
@@ -119,7 +119,10 @@ export const LOOKUPS: Record<string, LookupConfig> = {
   "downtime-types": helpdeskList("Downtime types", "downtime type", "Kinds of outage a change causes, such as a full outage, a partial one or none.", db.downtimeType),
   "worklog-types": helpdeskList("Worklog types", "worklog type", "Kinds of time logged on requests.", db.worklogType),
   "unavailability-types": {
-    ...helpdeskList("Unavailability types", "unavailability type", "Kinds of technician leave, such as holiday, sick leave or training.", db.unavailabilityType, [color]),
+    ...helpdeskList("Unavailability types", "unavailability type", "Kinds of technician leave, such as holiday, sick leave or training.", db.unavailabilityType, [
+      color,
+      { name: "isLeave", label: "Counts as leave", type: "checkbox", hint: "Off for absences that are not leave, such as a meeting or being away from the desk." },
+    ]),
     area: "admin.automation",
   },
 };
@@ -317,6 +320,67 @@ LOOKUPS["relationship-types"] = assetList(
     },
   ],
   ["name", "inverseName", "impactsSource", "isActive"],
+);
+
+LOOKUPS["license-types"] = {
+  title: "Software licence types",
+  singular: "licence type",
+  description: "Kinds of software licence, optionally for one manufacturer. A licence's type decides how its installations are counted.",
+  area: "admin.assets",
+  fields: [
+    { name: "name", label: "Name", type: "text", required: true },
+    { name: "manufacturerId", label: "Manufacturer", type: "ref", load: async () => named(await db.manufacturer.findMany({ where: { isActive: true }, orderBy: { name: "asc" } })), hint: "Leave empty for a type any manufacturer's software can use." },
+    {
+      name: "trackBy",
+      label: "Track by",
+      type: "select",
+      options: [
+        { value: "COMPUTER", label: "Computer (installations)" },
+        { value: "USER", label: "User" },
+        { value: "CAL", label: "Client access licence" },
+      ],
+    },
+    {
+      name: "installations",
+      label: "Installations allowed",
+      type: "select",
+      options: [
+        { value: "SINGLE", label: "Single installation" },
+        { value: "VOLUME", label: "Volume (a set number)" },
+        { value: "UNLIMITED", label: "Unlimited" },
+        { value: "OEM", label: "OEM (tied to the hardware)" },
+      ],
+    },
+    { name: "isPerpetual", label: "Perpetual", type: "checkbox", hint: "Never expires; subscriptions do." },
+    { name: "isFree", label: "Free licence", type: "checkbox" },
+    sortOrder,
+    { name: "isActive", label: "Active", type: "checkbox" },
+  ],
+  columns: ["name", "manufacturerId", "trackBy", "installations", "isPerpetual", "isActive"],
+  delegate: d(db.softwareLicenseType),
+  orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+};
+// A unique index treats a missing manufacturer as different every time, so names without a
+// manufacturer are checked here.
+LOOKUPS["license-types"].validate = async (data, id) => {
+  const name = typeof data.name === "string" ? data.name.trim() : "";
+  const manufacturerId = typeof data.manufacturerId === "string" && data.manufacturerId ? data.manufacturerId : null;
+  const clash = await db.softwareLicenseType.findFirst({ where: { name: { equals: name, mode: "insensitive" }, manufacturerId, ...(id ? { NOT: { id } } : {}) }, select: { id: true } });
+  return clash ? { name: manufacturerId ? "This manufacturer already has a licence type with that name." : "A licence type with that name already exists." } : null;
+};
+LOOKUPS["service-types"] = assetList("Service types", "service type", "Kinds of service bought on purchase orders, such as labour, training or maintenance.", db.serviceType);
+LOOKUPS.services = assetList(
+  "Services",
+  "service",
+  "Services that can be ordered on a purchase order line instead of a product.",
+  db.service,
+  [
+    { name: "serviceTypeId", label: "Service type", type: "ref", load: async () => named(await db.serviceType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } })) },
+    { name: "partNumber", label: "Part number", type: "text" },
+    { name: "glCodeId", label: "GL code", type: "ref", load: async () => named(await db.glCode.findMany({ where: { isActive: true }, orderBy: { name: "asc" } })) },
+    { name: "cost", label: "Cost", type: "money" },
+  ],
+  ["name", "serviceTypeId", "cost", "isActive"],
 );
 
 export function lookupSchema(config: LookupConfig) {

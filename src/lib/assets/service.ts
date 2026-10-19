@@ -263,6 +263,7 @@ export async function lendAsset(id: string, userId: string, dueAt: Date, notes: 
     if (!asset || asset.isDeleted) throw new AssetError("That asset no longer exists.");
     if (asset.userId) throw new AssetError("Only unassigned assets can be lent. Return it first.");
     if (asset.state.systemKey !== "in_store") throw new AssetError("Only assets in store can be lent.");
+    if (!asset.isLoanable && (await getSetting("assets", tx)).loanOnlyLoanable) throw new AssetError("Mark this asset as loanable before lending it.");
     await tx.assetLoan.create({ data: { assetId: id, userId, dueAt, notes: notes?.slice(0, 2000) || null, loanedById: actor.id } });
     const inUse = await stateByKey(tx, "in_use");
     await tx.asset.update({ where: { id }, data: { userId, stateId: inUse.id, assignedAt: new Date() } });

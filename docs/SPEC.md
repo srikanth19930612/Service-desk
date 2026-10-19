@@ -985,6 +985,46 @@ The rule-type gaps of docs/audit/20-deep-review.md, built end to end with tests
   matching conditions.
 - Request list view "Raised by my direct reportees".
 
+## Phase 35 — Lists, links and record actions from the deep review
+The list, link and action gaps of docs/audit/20-deep-review.md, with tests
+(`src/lib/phase35.test.ts`, `src/lib/phase35.int.test.ts`, `e2e/phase35.spec.ts`).
+- Setup lists: software licence types (track by computer, user or client access licence;
+  installations single, volume, unlimited or OEM; perpetual; free; optionally one
+  manufacturer; ten defaults). A licence's type decides how it counts (unlimited is a site
+  licence without a seat count, single is one seat). Service types (five defaults) and
+  services (type, part number, GL code, cost), ordered on purchase order lines next to
+  products. New rows in any Setup list start active.
+- Purchase order defaults in the contract, purchase and project settings: sales tax, cost
+  centre, signing authority, shipping and billing address, terms and remarks fill every new
+  order (a purchase order template's values win). A request template can be chosen for the
+  request raised before a contract ends.
+- Copy actions: copy a problem (with its assets and CIs), a change (from the first stage of
+  its workflow; only change approvers keep any workflow, others get the template's or the
+  change type's, so a copy never skips CAB), a project (optionally with its milestones and tasks) or save a project as a
+  project template, copy an asset under one or more new names, and duplicate a purchase
+  order as a new draft (`src/lib/copy-records.ts`).
+- Links (`src/lib/record-links.ts`): changes linked to changes; a release under a parent
+  release, with its sub releases (no loops); problems that started or were caused by a release.
+- Asset actions: mark as loanable (a setting can lend only loanable assets), email the
+  assigned user, raise a request from the asset (the user is the requester and the asset is
+  linked), and the asset's age.
+- Problem actions: email the technicians or requesters of the linked requests (one email
+  per requester, without the console link), or any addresses. New events: the group on a new problem, the technician when a request is
+  attached or detached, and the requests' technicians and requesters when the problem closes
+  (those two ship switched off). Changes: people removed from a role, and the owner when a
+  request or problem is linked.
+- Request maintenance carries site, category, sub category, item, impact, urgency, level,
+  mode, request type and emails to notify (the category chain is checked on save, with what
+  the template fills in), and fills `$date`, `$day`, `$month`, `$year`,
+  `$time` and `$schedule` in the subject and description, in the schedule's time zone.
+- Request settings: replies reopen only requests in the completed statuses ticked; the data
+  archive takes statuses, counts days from closing or raising, and skips chosen templates.
+- Solutions: approvers may be stopped from approving their own articles, which covers anyone
+  who changed the text since it was last published (articles and proposed revisions keep the
+  list); suggestions on the new request forms can be switched off. Announcements: banner across the console and the
+  portal, priority, and a view count on each announcement's page. Unavailability types say
+  whether they count as leave.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

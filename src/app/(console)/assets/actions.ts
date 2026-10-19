@@ -10,6 +10,8 @@ import { applyImport, validateImport, type ImportRow } from "@/lib/assets/import
 import { assetWhereFor, oneAssetWhere } from "@/lib/assets/scope";
 import { AssetError, createAsset, lendAsset, restoreAsset, returnLoan, trashAsset, updateAsset, type AssetActor, type AssetInput } from "@/lib/assets/service";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { copyAsset } from "@/lib/copy-records";
+import { emailAssetUser, setAssetLoanable } from "@/lib/assets/record-actions";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 
@@ -182,4 +184,42 @@ export async function bulkAssetAction(_: FormState, formData: FormData): Promise
     if (err instanceof BulkError) return { error: err.message };
     throw err;
   }
+}
+
+export async function copyAssetAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "view")) || !can(user, "assets", "create")) return { error: "You cannot copy this asset." };
+  const names = String(formData.get("names") ?? "").split(/\r?\n/);
+  let made: { id: string }[];
+  try {
+    made = await copyAsset(id, names, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/assets");
+  redirect(made.length === 1 ? `/assets/${made[0].id}` : "/assets");
+}
+
+export async function setLoanableAction(id: string, loanable: boolean): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "edit"))) return { error: "You cannot edit this asset." };
+  try {
+    await setAssetLoanable(id, loanable, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/assets/${id}`);
+  return { ok: true, message: loanable ? "Marked as loanable." : "No longer loanable." };
+}
+
+export async function emailAssetUserAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "edit"))) return { error: "You cannot edit this asset." };
+  try {
+    await emailAssetUser(id, { subject: String(formData.get("subject") ?? ""), message: String(formData.get("message") ?? "") }, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/assets/${id}`);
+  return { ok: true, message: "Email queued." };
 }

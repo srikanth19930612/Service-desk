@@ -1,3 +1,4 @@
+import { AnnouncementBanner } from "@/components/announcement-banner";
 import Link from "next/link";
 import { NotificationBell } from "@/components/header-tools";
 import { UserMenu } from "@/components/user-menu";
@@ -60,6 +61,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
           </div>
         </div>
       </header>
+      <AnnouncementBanner audience="portal" />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
       {portalSettings.footerText || footerLinks.length ? (
         <footer className="border-t border-sd-border bg-white">

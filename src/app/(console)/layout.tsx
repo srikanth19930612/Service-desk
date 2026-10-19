@@ -1,6 +1,7 @@
 import { Users } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AnnouncementBanner } from "@/components/announcement-banner";
 import { AppRail } from "@/components/app-rail";
 import { HeaderTools, NotificationBell } from "@/components/header-tools";
 import { RecentMenu } from "@/components/recent-menu";
@@ -59,6 +60,7 @@ export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
             <UserMenu name={user.name} email={user.email} />
           </div>
         </header>
+        <AnnouncementBanner audience="console" />
         <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
       </div>
     </div>

@@ -20,10 +20,19 @@ import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { formatRef } from "@/lib/requests/ref";
+import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
+import { problemWhereFor } from "@/lib/problems/scope";
+import { RELEASE_PROBLEM_KINDS } from "@/lib/record-links";
 import {
+  addSubReleaseAction,
   advanceReleaseAction,
   cancelReleaseAction,
   linkChangeAction,
+  linkReleaseProblemAction,
+  removeParentReleaseAction,
+  removeSubReleaseAction,
+  setParentReleaseAction,
+  unlinkReleaseProblemAction,
   restoreReleaseAction,
   saveReleaseClosure,
   saveReleaseNote,
@@ -40,6 +49,8 @@ const TABS = [
   ["stages", "Stage notes"],
   ["changes", "Changes"],
   ["requests", "Requests"],
+  ["problems", "Problems"],
+  ["sub", "Sub releases"],
   ["assets", "Assets"],
   ["cis", "CIs"],
   ["tasks", "Tasks"],
@@ -61,6 +72,12 @@ const HISTORY_LABELS: Record<string, string> = {
   "release.request_linked": "Request linked",
   "release.request_unlinked": "Request unlinked",
   "release.trashed": "Moved to trash",
+  "release.parent_set": "Put under a parent release",
+  "release.parent_removed": "Taken out of the parent release",
+  "release.sub_added": "Sub release added",
+  "release.sub_removed": "Sub release removed",
+  "release.problem_linked": "Problem linked",
+  "release.problem_unlinked": "Problem unlinked",
   "release.restored": "Restored from trash",
 };
 
@@ -260,6 +277,10 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
         <ChangesTab releaseId={release.id} canEdit={editable > 0 && !release.isDeleted} user={user} changePrefix={settings.changePrefix} />
       ) : tab === "requests" ? (
         <RequestsTab releaseId={release.id} user={user} />
+      ) : tab === "problems" ? (
+        <ProblemsTab releaseId={release.id} canEdit={editable > 0 && !release.isDeleted} user={user} problemPrefix={settings.problemPrefix} />
+      ) : tab === "sub" ? (
+        <SubReleasesTab releaseId={release.id} parentId={release.parentId} canEdit={editable > 0 && !release.isDeleted} user={user} releasePrefix={settings.releasePrefix} />
       ) : tab === "tasks" ? (
         <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} stageLabels={RELEASE_STAGE_LABEL} stage={null} />
       ) : tab === "notes" ? (
@@ -368,6 +389,111 @@ async function ChangesTab({ releaseId, canEdit, user, changePrefix }: { releaseI
           </Field>
         </ActionForm>
       ) : null}
+    </div>
+  );
+}
+
+/** Problems that started the release or that it caused. */
+async function ProblemsTab({ releaseId, canEdit, user, problemPrefix }: { releaseId: string; canEdit: boolean; user: ScopedUser; problemPrefix: string }) {
+  const scope = problemWhereFor(user, "view");
+  const links = scope ? await db.releaseProblemLink.findMany({ where: { releaseId, problem: scope }, include: { problem: true }, orderBy: { createdAt: "asc" } }) : [];
+  return (
+    <div className="space-y-3">
+      <Table head={["Problem", "Title", "Relation", "Status", ""]} empty="No problems linked.">
+        {links.map((l) => (
+          <tr key={l.problemId}>
+            <Td className="whitespace-nowrap">
+              <Link href={`/problems/${l.problem.number}`} className="text-indigo-700 hover:underline">
+                {problemPrefix}
+                {l.problem.number}
+              </Link>
+            </Td>
+            <Td>{l.problem.title}</Td>
+            <Td>{RELEASE_PROBLEM_KINDS[l.kind as keyof typeof RELEASE_PROBLEM_KINDS] ?? l.kind}</Td>
+            <Td>
+              <Badge color={PROBLEM_STATUS_LABEL[l.problem.status].color}>{PROBLEM_STATUS_LABEL[l.problem.status].label}</Badge>
+            </Td>
+            <Td className="text-right">{canEdit ? <ConfirmButton action={unlinkReleaseProblemAction.bind(null, releaseId, l.problemId)} label="Unlink" variant="ghost" /> : null}</Td>
+          </tr>
+        ))}
+      </Table>
+      {canEdit ? (
+        <ActionForm action={linkReleaseProblemAction.bind(null, releaseId)} submitLabel="Link problem" className="flex flex-wrap items-end gap-3">
+          <Field label="Problem number" name="problem">
+            <Input name="problem" placeholder={`${problemPrefix}1`} className="w-40" />
+            <FieldError name="problem" />
+          </Field>
+          <Field label="Relation" name="kind">
+            <Select name="kind" options={Object.entries(RELEASE_PROBLEM_KINDS).map(([value, label]) => ({ value, label }))} />
+          </Field>
+        </ActionForm>
+      ) : null}
+    </div>
+  );
+}
+
+/** The parent release and the releases under this one. */
+async function SubReleasesTab({ releaseId, parentId, canEdit, user, releasePrefix }: { releaseId: string; parentId: string | null; canEdit: boolean; user: ScopedUser; releasePrefix: string }) {
+  const scope = releaseWhereFor(user, "view");
+  const [parent, subs] = scope
+    ? await Promise.all([
+        parentId ? db.release.findFirst({ where: { AND: [scope, { id: parentId }] }, include: { status: { select: { name: true, color: true } } } }) : null,
+        db.release.findMany({ where: { AND: [scope, { parentId: releaseId, isDeleted: false }] }, include: { status: { select: { name: true, color: true } } }, orderBy: { number: "asc" } }),
+      ])
+    : [null, []];
+  return (
+    <div className="space-y-6">
+      <section className="space-y-3">
+        <h2 className="font-semibold">Parent release</h2>
+        {parent ? (
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            <Link href={`/releases/${parent.number}`} className="text-indigo-700 hover:underline">
+              {releasePrefix}
+              {parent.number} {parent.title}
+            </Link>
+            <Badge color={parent.status.color}>{parent.status.name}</Badge>
+            {canEdit ? <ConfirmButton action={removeParentReleaseAction.bind(null, releaseId)} label="Remove" variant="ghost" /> : null}
+          </p>
+        ) : (
+          <p className="text-sm text-slate-500">This release is not part of another release.</p>
+        )}
+        {canEdit ? (
+          <ActionForm action={setParentReleaseAction.bind(null, releaseId)} submitLabel="Set parent" className="flex flex-wrap items-end gap-3">
+            <Field label="Parent release number" name="parent">
+              <Input name="parent" placeholder={`${releasePrefix}1`} className="w-40" />
+              <FieldError name="parent" />
+            </Field>
+          </ActionForm>
+        ) : null}
+      </section>
+      <section className="space-y-3">
+        <h2 className="font-semibold">Sub releases</h2>
+        <Table head={["Release", "Title", "Status", ""]} empty="No sub releases.">
+          {subs.map((r) => (
+            <tr key={r.id}>
+              <Td className="whitespace-nowrap">
+                <Link href={`/releases/${r.number}`} className="text-indigo-700 hover:underline">
+                  {releasePrefix}
+                  {r.number}
+                </Link>
+              </Td>
+              <Td>{r.title}</Td>
+              <Td>
+                <Badge color={r.status.color}>{r.status.name}</Badge>
+              </Td>
+              <Td className="text-right">{canEdit ? <ConfirmButton action={removeSubReleaseAction.bind(null, releaseId, r.id)} label="Remove" variant="ghost" /> : null}</Td>
+            </tr>
+          ))}
+        </Table>
+        {canEdit ? (
+          <ActionForm action={addSubReleaseAction.bind(null, releaseId)} submitLabel="Add sub release" className="flex flex-wrap items-end gap-3">
+            <Field label="Release number" name="sub">
+              <Input name="sub" placeholder={`${releasePrefix}1`} className="w-40" />
+              <FieldError name="sub" />
+            </Field>
+          </ActionForm>
+        ) : null}
+      </section>
     </div>
   );
 }

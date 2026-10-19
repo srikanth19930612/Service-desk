@@ -7,7 +7,7 @@ import { DateTime } from "luxon";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
-import { generateNow, MaintenanceError, saveSchedule, type MaintenanceInput } from "@/lib/maintenance/service";
+import { generateNow, MAINTENANCE_REQUEST_FIELDS, MaintenanceError, saveSchedule, type MaintenanceInput } from "@/lib/maintenance/service";
 
 export async function saveMaintenanceAction(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
@@ -43,6 +43,11 @@ export async function saveMaintenanceAction(id: string | null, _: FormState, for
         until: local(s("until"), true),
         timeZone: zone,
         isActive: raw.isActive === "on",
+        requestFields: Object.fromEntries(MAINTENANCE_REQUEST_FIELDS.flatMap(([key]) => (s(`rf_${key}`) ? [[key, s(`rf_${key}`)]] : []))),
+        emailsToNotify: (s("emailsToNotify") ?? "")
+          .split(/[,;\s]+/)
+          .map((e) => e.trim())
+          .filter(Boolean),
       },
       user.id,
     );

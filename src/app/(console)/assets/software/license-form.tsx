@@ -11,6 +11,7 @@ export function LicenseForm({
   software,
   vendors,
   contracts = [],
+  licenseTypes = [],
   values,
   hasKey,
   canSeeKey,
@@ -25,6 +26,8 @@ export function LicenseForm({
   vendors: Opt[];
   /** Contracts the licence can be bought under. */
   contracts?: Opt[];
+  /** Licence types from Setup (name and manufacturer). */
+  licenseTypes?: Opt[];
   values: Record<string, unknown>;
   hasKey: boolean;
   /** Only asset admins see and set licence keys. */
@@ -45,7 +48,11 @@ export function LicenseForm({
           <Input name="name" defaultValue={v("name")} />
           <FieldError name="name" />
         </Field>
-        <Field label="Type" name="licenseType">
+        <Field label="Licence type" name="licenseTypeId" hint="From Setup > Software licence types; decides how installations are counted.">
+          <Select name="licenseTypeId" options={licenseTypes} placeholder="— None —" defaultValue={v("licenseTypeId")} />
+          <FieldError name="licenseTypeId" />
+        </Field>
+        <Field label="Counting" name="licenseType" hint="Used when no licence type is chosen.">
           <Select
             name="licenseType"
             options={[

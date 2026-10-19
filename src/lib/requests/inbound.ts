@@ -118,10 +118,16 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; igno
       existing.emailsToNotify.map((e) => e.toLowerCase()).includes(from) ||
       sender?.userType === "TECHNICIAN";
     const completedAt = existing.closedAt ?? existing.resolvedAt;
-    const tooOld =
-      existing.status.statusType === "COMPLETED" &&
-      completedAt &&
-      (Date.now() - completedAt.getTime()) / 86_400_000 > settings.reopenWithinDays;
+    const completed = existing.status.statusType === "COMPLETED";
+    const pastReopenWindow = Boolean(completed && completedAt && (Date.now() - completedAt.getTime()) / 86_400_000 > settings.reopenWithinDays);
+    // A requester's reply cannot reopen a request in a status not listed (technicians' replies
+    // are notes and never reopen). Such a reply raises a new request when email may raise one;
+    // otherwise it is still kept on the request, which it does not reopen.
+    const statusBlocked =
+      completed &&
+      sender?.userType !== "TECHNICIAN" &&
+      (settings.reopenFromStatusIds.length > 0 ? !settings.reopenFromStatusIds.includes(existing.statusId) : existing.status.systemKey === "canceled");
+    const tooOld = pastReopenWindow || (statusBlocked && settings.createFromEmail && !matchFilter(await activeFilterRules(), { from, subject: msg.subject }));
     if (allowed && !tooOld) {
       const actor: Actor = sender ? { id: sender.id, name: sender.name, type: "user" } : { id: null, name: from, type: "user" };
       const stripped = stripQuotedReply(bodyText);

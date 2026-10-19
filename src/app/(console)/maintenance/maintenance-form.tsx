@@ -4,6 +4,17 @@ import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 
 type Opt = { value: string; label: string };
+const MAINTENANCE_FIELD_LABELS = [
+  ["siteId", "Site"],
+  ["categoryId", "Category"],
+  ["subCategoryId", "Sub category"],
+  ["itemId", "Item"],
+  ["impactId", "Impact"],
+  ["urgencyId", "Urgency"],
+  ["levelId", "Level"],
+  ["modeId", "Mode"],
+  ["requestTypeId", "Request type"],
+] as const;
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export function MaintenanceForm({
@@ -14,7 +25,7 @@ export function MaintenanceForm({
   submitLabel,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
-  options: { template: Opt[]; group: Opt[]; technician: Opt[]; priority: Opt[]; changeType: Opt[]; zones: string[] };
+  options: { template: Opt[]; group: Opt[]; technician: Opt[]; priority: Opt[]; changeType: Opt[]; zones: string[]; requestFields?: Record<string, Opt[]> };
   values: Record<string, unknown>;
   requester: { id: string; name: string; email: string } | null;
   submitLabel: string;
@@ -23,6 +34,7 @@ export function MaintenanceForm({
   const zone = v("timeZone") || options.zones[0];
   const local = (d: unknown, fmt: string) => (d instanceof Date ? DateTime.fromJSDate(d, { zone }).toFormat(fmt) : "");
   const weekdays = (values.weekdays as number[] | undefined) ?? [];
+  const rf = (values.requestFields as Record<string, string> | undefined) ?? {};
   const sel = (name: string, label: string, opts: Opt[], hint?: string) => (
     <Field label={label} name={name} hint={hint}>
       <Select name={name} options={opts} placeholder="— None —" defaultValue={v(name)} />
@@ -47,7 +59,7 @@ export function MaintenanceForm({
             defaultValue={v("kind") || "REQUEST"}
           />
         </Field>
-        <Field label="Subject of each record" name="subject">
+        <Field label="Subject of each record" name="subject" hint="May use $date, $day, $month, $year, $time and $schedule.">
           <Input name="subject" defaultValue={v("subject")} />
           <FieldError name="subject" />
         </Field>
@@ -67,6 +79,23 @@ export function MaintenanceForm({
         {sel("technicianId", "Technician (or change owner)", options.technician)}
         {sel("priorityId", "Priority", options.priority)}
       </div>
+      {options.requestFields ? (
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-medium text-slate-700">More request fields (requests only)</legend>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {MAINTENANCE_FIELD_LABELS.map(([key, label]) => (
+              <Field key={key} label={label} name={`rf_${key}`}>
+                <Select name={`rf_${key}`} options={options.requestFields?.[key] ?? []} placeholder="— None —" defaultValue={rf[key] ?? ""} />
+                <FieldError name={`rf_${key}`} />
+              </Field>
+            ))}
+            <Field label="Emails to notify" name="emailsToNotify" hint="Told about each request raised; separate with commas.">
+              <Input name="emailsToNotify" defaultValue={((values.emailsToNotify as string[] | undefined) ?? []).join(", ")} />
+              <FieldError name="emailsToNotify" />
+            </Field>
+          </div>
+        </fieldset>
+      ) : null}
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold">When</legend>
         <div className="grid gap-4 sm:grid-cols-3">

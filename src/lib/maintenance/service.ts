@@ -3,11 +3,13 @@
 // claimed with a guarded update, and after downtime a schedule raises one record for the
 // missed period, then jumps to its next future run.
 import * as z from "zod";
+import { DateTime } from "luxon";
 import type { Prisma } from "@/generated/prisma/client";
 import { createScheduledActivity } from "@/lib/activities";
 import { createChange } from "@/lib/changes/service";
 import { occurrences, type WindowDef } from "@/lib/changes/windows";
 import { db } from "@/lib/db";
+import { parseDefaults } from "@/lib/requests/form-fields";
 import { recordHistory } from "@/lib/requests/history";
 import { createRequest, SYSTEM_ACTOR } from "@/lib/requests/service";
 
@@ -39,9 +41,57 @@ export const MaintenanceSchema = z
     until: z.coerce.date().nullish(),
     timeZone: z.string().min(1),
     isActive: z.boolean().default(true),
+    /** More request fields (site, category, impact...), as ids. Requests only. */
+    requestFields: z.partialRecord(z.enum(["siteId", "categoryId", "subCategoryId", "itemId", "impactId", "urgencyId", "levelId", "modeId", "requestTypeId"]), z.string().min(1)).default({}),
+    /** Extra addresses told about each request raised. */
+    emailsToNotify: z.array(z.email({ error: "Enter valid email addresses." })).max(20).default([]),
   })
   .refine((m) => !m.until || m.until >= m.startsAt, { path: ["until"], error: "The end is before the first run." });
 export type MaintenanceInput = z.input<typeof MaintenanceSchema>;
+
+/** The request fields a schedule can set, with the table each id must exist in. */
+export const MAINTENANCE_REQUEST_FIELDS = [
+  ["siteId", "Site", "site"],
+  ["categoryId", "Category", "category"],
+  ["subCategoryId", "Sub category", "subCategory"],
+  ["itemId", "Item", "item"],
+  ["impactId", "Impact", "impact"],
+  ["urgencyId", "Urgency", "urgency"],
+  ["levelId", "Level", "level"],
+  ["modeId", "Mode", "mode"],
+  ["requestTypeId", "Request type", "requestType"],
+] as const;
+
+/**
+ * Fills the variables a schedule's subject and description may use, in the schedule's time
+ * zone: $date, $day (weekday), $month, $year, $time and $schedule (its name). Pure.
+ */
+export function expandMaintenanceText(text: string, at: Date, timeZone: string, scheduleName: string) {
+  const d = DateTime.fromJSDate(at, { zone: timeZone });
+  const vars: Record<string, string> = {
+    date: d.toFormat("yyyy-LL-dd"),
+    day: d.toFormat("cccc"),
+    month: d.toFormat("LLLL"),
+    year: d.toFormat("yyyy"),
+    time: d.toFormat("HH:mm"),
+    schedule: scheduleName,
+  };
+  return text.replace(/\$(date|day|month|year|time|schedule)\b/g, (_, k: string) => vars[k]);
+}
+
+/**
+ * The category, sub category and item a raised request will have: the schedule's values,
+ * then the template's defaults (or the default service request template's, as raise() asks
+ * createRequest for one when the schedule names none) for whatever is left empty.
+ */
+async function requestChain(templateId: string | null, rf: Partial<Record<string, string>>) {
+  const template = templateId
+    ? await db.requestTemplate.findUnique({ where: { id: templateId }, select: { defaults: true } })
+    : await db.requestTemplate.findFirst({ where: { kind: "SERVICE_REQUEST", isDefault: true, isActive: true }, select: { defaults: true } });
+  const defaults = parseDefaults(template?.defaults) as Record<string, unknown>;
+  const pick = (k: "categoryId" | "subCategoryId" | "itemId") => rf[k] || (typeof defaults[k] === "string" && defaults[k] ? (defaults[k] as string) : null);
+  return { categoryId: pick("categoryId"), subCategoryId: pick("subCategoryId"), itemId: pick("itemId") };
+}
 
 type Timing = { startsAt: Date; recurrence: WindowDef["recurrence"]; interval: number; weekdays: number[]; until: Date | null; timeZone: string };
 
@@ -76,6 +126,34 @@ export async function saveSchedule(id: string | null, input: MaintenanceInput, a
   const data = r.data;
   if (data.kind !== "CHANGE" && data.changeTypeId) data.changeTypeId = null;
   if (data.kind === "TASK" && !data.technicianId && !data.groupId) throw new MaintenanceError("A task needs a technician or a group to own it.", { technicianId: ["Choose a technician or a group."] });
+  if (data.kind !== "REQUEST") {
+    data.requestFields = {};
+    data.emailsToNotify = [];
+  }
+  for (const [key, label, table] of MAINTENANCE_REQUEST_FIELDS) {
+    const value = data.requestFields[key];
+    if (!value) continue;
+    const delegate = (db as unknown as Record<string, { findUnique: (a: object) => Promise<object | null> }>)[table];
+    if (!(await delegate.findUnique({ where: { id: value }, select: { id: true } }))) throw new MaintenanceError(`Choose a ${label.toLowerCase()}.`, { [`rf_${key}`]: [`Choose a ${label.toLowerCase()}.`] });
+  }
+  // The same chain rule as requests (a sub category of the category, an item of the sub
+  // category), on the values each run will really use: the schedule's, then the template's
+  // defaults for what it leaves empty, as createRequest fills them.
+  if (data.kind === "REQUEST") {
+    const chain = await requestChain(data.templateId ?? null, data.requestFields);
+    if (chain.subCategoryId) {
+      const sub = await db.subCategory.findUnique({ where: { id: chain.subCategoryId }, select: { categoryId: true } });
+      if (sub?.categoryId !== chain.categoryId) {
+        throw new MaintenanceError("The sub category does not belong to the category (the template fills in what the schedule leaves empty).", { [data.requestFields.subCategoryId ? "rf_subCategoryId" : "rf_categoryId"]: ["Pick a sub category of the chosen category."] });
+      }
+    }
+    if (chain.itemId) {
+      const item = await db.item.findUnique({ where: { id: chain.itemId }, select: { subCategoryId: true } });
+      if (item?.subCategoryId !== chain.subCategoryId) {
+        throw new MaintenanceError("The item does not belong to the sub category (the template fills in what the schedule leaves empty).", { [data.requestFields.itemId ? "rf_itemId" : "rf_subCategoryId"]: ["Pick an item of the chosen sub category."] });
+      }
+    }
+  }
   const requester = await db.user.findUnique({ where: { id: data.requesterId }, select: { isActive: true } });
   if (!requester?.isActive) throw new MaintenanceError("The requester must be an active person.", { requesterId: ["Choose an active person."] });
   // The first run counts if it is still ahead.
@@ -88,6 +166,9 @@ export async function saveSchedule(id: string | null, input: MaintenanceInput, a
 
 /** Raises the record for one run. Goes through the normal services so SLAs, rules and auto-assign apply. */
 async function raise(s: Prisma.MaintenanceScheduleGetPayload<{ include: { template: true; requester: { select: { name: true } } } }>, now: Date) {
+  const subject = expandMaintenanceText(s.subject, now, s.timeZone, s.name).slice(0, 250);
+  const description = s.description ? expandMaintenanceText(s.description, now, s.timeZone, s.name) : s.description;
+  s = { ...s, subject, description };
   if (s.kind === "TASK") {
     // Due a day after the run, so it shows on the owner's task list straight away.
     const a = await createScheduledActivity(
@@ -114,6 +195,8 @@ async function raise(s: Prisma.MaintenanceScheduleGetPayload<{ include: { templa
       groupId: s.groupId,
       technicianId: s.technicianId,
       priorityId: s.priorityId,
+      ...((s.requestFields ?? {}) as Record<string, string>),
+      emailsToNotify: s.emailsToNotify,
     },
     SYSTEM_ACTOR,
     { source: "console" },

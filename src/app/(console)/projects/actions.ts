@@ -5,6 +5,7 @@ import { readRecordFieldInput } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { copyProject, saveProjectAsTemplate } from "@/lib/copy-records";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import { addMilestone, canManagePeople, deleteTask, ProjectError, projectWhereFor, saveProject, saveTask, setMember, toggleMilestone, trashProject, type Actor, type ProjectInput } from "@/lib/projects/service";
@@ -149,4 +150,29 @@ export async function linkProjectAction(id: string, kind: "request" | "change", 
 
 export async function unlinkProjectAction(id: string, kind: "request" | "change", recordId: string): Promise<FormState> {
   return step(id, (u) => unlinkFromProject(id, kind, recordId, u.id));
+}
+
+export async function copyProjectAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "view")) || !can(user, "projects", "create")) return { error: "You cannot copy this project." };
+  let copyId: string;
+  try {
+    copyId = (await copyProject(id, actorOf(user), { title: String(formData.get("title") ?? ""), withPlan: formData.get("withPlan") === "on" })).id;
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/projects");
+  redirect(`/projects/${copyId}`);
+}
+
+export async function saveProjectAsTemplateAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "view")) || !can(user, "admin.assets", "manage")) return { error: "You cannot save project templates." };
+  try {
+    await saveProjectAsTemplate(id, String(formData.get("name") ?? ""), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/admin/operations-templates");
+  return { ok: true, message: "Saved as a project template." };
 }

@@ -13,7 +13,7 @@ import { db } from "@/lib/db";
 import { canDecideStep, PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { cancelAction, closeAction, decideAction, invoiceAction, orderedAction, paymentAction, receiveAction, removeBillingAction, submitAction } from "../actions";
+import { cancelAction, closeAction, decideAction, duplicatePurchaseAction, invoiceAction, orderedAction, paymentAction, receiveAction, removeBillingAction, submitAction } from "../actions";
 
 const HISTORY = {
   "purchase.created": "Order raised",
@@ -46,7 +46,7 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
           costCenter: { select: { name: true } },
           glCode: { select: { name: true } },
           site: { select: { name: true } },
-          lines: { orderBy: { sortOrder: "asc" }, include: { product: { select: { name: true } }, assets: { select: { id: true, tag: true } } } },
+          lines: { orderBy: { sortOrder: "asc" }, include: { product: { select: { name: true } }, service: { select: { name: true } }, assets: { select: { id: true, tag: true } } } },
           invoices: { orderBy: { invoiceDate: "asc" } },
           payments: { orderBy: { paidAt: "asc" }, include: { invoice: { select: { number: true } } } },
         },
@@ -85,6 +85,7 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
             </ButtonLink>
           ) : null}
           {mine && po.status === "DRAFT" ? <ConfirmButton action={submitAction.bind(null, id)} label="Send for approval" /> : null}
+          {can(user, "purchases", "create") ? <ConfirmButton action={duplicatePurchaseAction.bind(null, id)} label="Duplicate" variant="secondary" confirm="Create a new draft order with the same details and lines?" /> : null}
           {canEditOrder && po.status === "APPROVED" ? <ConfirmButton action={orderedAction.bind(null, id)} label="Mark as ordered" /> : null}
           {canEditOrder && (po.status === "RECEIVED" || po.status === "PARTLY_RECEIVED") ? <ConfirmButton action={closeAction.bind(null, id)} label="Close order" confirm="Close this purchase order? Nothing more will be received on it." /> : null}
           {canChangeDraft && !["RECEIVED", "PARTLY_RECEIVED", "CANCELLED"].includes(po.status) ? (
@@ -173,7 +174,7 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
           {po.lines.map((l) => (
             <tr key={l.id}>
               <Td>{l.description}</Td>
-              <Td>{l.product?.name ?? "—"}</Td>
+              <Td>{l.product?.name ?? (l.service ? `${l.service.name} (service)` : "—")}</Td>
               <Td>{l.partNumber ?? ""}</Td>
               <Td className="tabular-nums">{l.quantity}</Td>
               <Td className="tabular-nums">{money(Number(l.unitPrice))}</Td>

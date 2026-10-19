@@ -61,7 +61,7 @@ export default async function PortalNewRequest({ params }: PageProps<"/portal/ne
           <Input name="subject" defaultValue={defaults.subject ?? (template.kind === "SERVICE_REQUEST" ? template.name : "")} maxLength={250} required />
           <FieldError name="subject" />
         </Field>
-        {template.kind === "INCIDENT" && solutionsInPortal ? <SolutionSuggestions inputId="subject" linkBase="/portal/solutions" /> : null}
+        {template.kind === "INCIDENT" && solutionsInPortal && (await getSetting("solutions")).suggestOnRequestForm ? <SolutionSuggestions inputId="subject" linkBase="/portal/solutions" /> : null}
         <div data-rule-field="description">
           <Field
             label={

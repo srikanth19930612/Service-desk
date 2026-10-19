@@ -27,6 +27,8 @@ import { formatDateTime } from "@/lib/time";
 import {
   advanceAction,
   cancelAction,
+  copyChangeAction,
+  linkChangeToChangeAction,
   linkProblemAction,
   linkRequestAction,
   restoreChangeAction,
@@ -36,6 +38,7 @@ import {
   sendBackAction,
   setStatusAction,
   trashChangeAction,
+  unlinkChangeFromChangeAction,
   unlinkProblemAction,
   unlinkRequestAction,
 } from "../actions";
@@ -65,6 +68,10 @@ const HISTORY_LABELS: Record<string, string> = {
   "change.request_linked": "Request linked",
   "change.request_unlinked": "Request unlinked",
   "change.problem_linked": "Problem linked",
+  "change.change_linked": "Change linked",
+  "change.change_unlinked": "Change unlinked",
+  "change.copied": "Copied to a new change",
+  "change.copied_from": "Copied from another change",
   "change.problem_unlinked": "Problem unlinked",
   "change.release_linked": "Added to a release",
   "asset.linked": "Asset linked",
@@ -179,6 +186,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                   Edit
                 </ButtonLink>
               ) : null}
+              {can(user, "changes", "create") ? <ConfirmButton action={copyChangeAction.bind(null, change.id)} label="Copy change" variant="secondary" confirm="Create a new change with the same details?" /> : null}
               {deleteScope ? <ConfirmButton action={trashChangeAction.bind(null, change.id)} label="Move to trash" variant="ghost" confirm="Move this change to the trash?" /> : null}
             </>
           )}
@@ -351,6 +359,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
           user={user}
           problemPrefix={settings.problemPrefix}
           releasePrefix={settings.releasePrefix}
+          changePrefix={settings.changePrefix}
         />
       ) : tab === "assets" ? (
         <AssetLinksPanel kind="change" ownerId={change.id} canEdit={canEdit} user={user} />
@@ -470,7 +479,9 @@ async function LinksTab({
   user,
   problemPrefix,
   releasePrefix,
+  changePrefix,
 }: {
+  changePrefix: string;
   changeId: string;
   changeNumber: number;
   canEdit: boolean;
@@ -481,6 +492,10 @@ async function LinksTab({
   const rScope = requestWhereFor(user, "view");
   const pScope = problemWhereFor(user, "view");
   const relScope = releaseWhereFor(user, "view");
+  const cScope = changeWhereFor(user, "view");
+  const linkRows = await db.changeLink.findMany({ where: { OR: [{ fromId: changeId }, { toId: changeId }] }, select: { fromId: true, toId: true } });
+  const linkedIds = linkRows.map((r) => (r.fromId === changeId ? r.toId : r.fromId));
+  const linkedChanges = cScope && linkedIds.length ? await db.change.findMany({ where: { AND: [cScope, { id: { in: linkedIds } }] }, include: { status: { select: { name: true, color: true } } }, orderBy: { number: "asc" } }) : [];
   const [releases, requests, problems, prefixes] = await Promise.all([
     relScope ? db.releaseChangeLink.findMany({ where: { changeId, release: relScope }, include: { release: { include: { status: { select: { name: true, color: true } } } } } }) : [],
     rScope ? db.changeRequestLink.findMany({ where: { changeId, request: rScope }, include: { request: { include: { status: { select: { name: true, color: true } } } } } }) : [],
@@ -522,6 +537,35 @@ async function LinksTab({
                   { value: "CAUSED", label: "Caused by this change" },
                 ]}
               />
+            </Field>
+          </ActionForm>
+        ) : null}
+      </section>
+      <section className="space-y-3">
+        <h2 className="font-semibold">Linked changes</h2>
+        <Table head={["Change", "Title", "Stage / status", ""]} empty="No changes linked.">
+          {linkedChanges.map((c) => (
+            <tr key={c.id}>
+              <Td className="whitespace-nowrap">
+                <Link href={`/changes/${c.number}`} className="text-indigo-700 hover:underline">
+                  {changePrefix}
+                  {c.number}
+                </Link>
+              </Td>
+              <Td>{c.title}</Td>
+              <Td>
+                <span className="mr-2 text-xs text-slate-500">{CHANGE_STAGE_LABEL[c.stage]}</span>
+                <Badge color={c.status.color}>{c.status.name}</Badge>
+              </Td>
+              <Td className="text-right">{canEdit ? <ConfirmButton action={unlinkChangeFromChangeAction.bind(null, changeId, c.id)} label="Unlink" variant="ghost" /> : null}</Td>
+            </tr>
+          ))}
+        </Table>
+        {canEdit ? (
+          <ActionForm action={linkChangeToChangeAction.bind(null, changeId)} submitLabel="Link change" className="flex flex-wrap items-end gap-3">
+            <Field label="Change number" name="change">
+              <Input name="change" placeholder={`${changePrefix}1`} className="w-40" />
+              <FieldError name="change" />
             </Field>
           </ActionForm>
         ) : null}

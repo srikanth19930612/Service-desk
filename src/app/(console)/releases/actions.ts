@@ -28,6 +28,8 @@ import {
 } from "@/lib/releases/service";
 import { RELEASE_ROLES } from "@/lib/releases/stages";
 import { checkModuleFormRules } from "@/lib/form-rule-modules";
+import { problemWhereFor } from "@/lib/problems/scope";
+import { linkReleaseProblem, setParentRelease, unlinkReleaseProblem } from "@/lib/record-links";
 
 const actorOf = (u: CurrentUser): ReleaseActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -175,4 +177,59 @@ export async function restoreReleaseAction(id: string): Promise<FormState> {
   await restoreRelease(id, actorOf(user));
   revalidatePath("/releases");
   redirect(`/releases/${r.number}`);
+}
+
+// Phase 35: sub releases and problems ------------------------------------------------------
+
+const trailing = (input: string) => {
+  const m = input.trim().match(/(\d+)\s*$/);
+  return m ? Number(m[1]) : null;
+};
+
+export async function setParentReleaseAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const raw = String(formData.get("parent") ?? "").trim();
+  if (!raw) return simple(id, (u) => setParentRelease(id, null, actorOf(u)), "Removed from the parent release.");
+  const number = trailing(raw);
+  if (!number) return { fieldErrors: { parent: ["Enter a release number, such as RE-2."] } };
+  const user = await requireUser();
+  const scope = releaseWhereFor(user, "view");
+  const parent = scope ? await db.release.findFirst({ where: { AND: [scope, { number, isDeleted: false }] }, select: { id: true } }) : null;
+  if (!parent) return { fieldErrors: { parent: ["No release with that number that you can see."] } };
+  return simple(id, (u) => setParentRelease(id, parent.id, actorOf(u)), "Parent release set.");
+}
+
+export async function removeParentReleaseAction(id: string): Promise<FormState> {
+  return simple(id, (u) => setParentRelease(id, null, actorOf(u)), "Removed from the parent release.");
+}
+
+export async function addSubReleaseAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const number = trailing(String(formData.get("sub") ?? ""));
+  if (!number) return { fieldErrors: { sub: ["Enter a release number, such as RE-2."] } };
+  const user = await requireUser();
+  // Moving another release under this one edits that release too.
+  const scope = releaseWhereFor(user, "edit");
+  const sub = scope ? await db.release.findFirst({ where: { AND: [scope, { number, isDeleted: false }] }, select: { id: true } }) : null;
+  if (!sub) return { fieldErrors: { sub: ["No release with that number that you can edit."] } };
+  return simple(id, (u) => setParentRelease(sub.id, id, actorOf(u)), "Sub release added.");
+}
+
+export async function removeSubReleaseAction(id: string, subId: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, subId, "edit"))) return { error: "You cannot edit that release." };
+  return simple(id, (u) => setParentRelease(subId, null, actorOf(u)), "Sub release removed.");
+}
+
+export async function linkReleaseProblemAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const number = trailing(String(formData.get("problem") ?? ""));
+  if (!number) return { fieldErrors: { problem: ["Enter a problem number, such as PB-3."] } };
+  const kind = formData.get("kind") === "CAUSED" ? "CAUSED" : "INITIATED";
+  const user = await requireUser();
+  const scope = problemWhereFor(user, "view");
+  const problem = scope ? await db.problem.findFirst({ where: { AND: [scope, { number, isDeleted: false }] }, select: { id: true } }) : null;
+  if (!problem) return { fieldErrors: { problem: ["No problem with that number that you can see."] } };
+  return simple(id, (u) => linkReleaseProblem(id, problem.id, kind, actorOf(u)), "Problem linked.");
+}
+
+export async function unlinkReleaseProblemAction(id: string, problemId: string): Promise<FormState> {
+  return simple(id, (u) => unlinkReleaseProblem(id, problemId, actorOf(u)), "Problem unlinked.");
 }

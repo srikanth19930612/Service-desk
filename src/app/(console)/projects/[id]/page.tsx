@@ -17,7 +17,7 @@ import { Badge, ButtonLink, Card, Field, Input, Select, Table, Td } from "@/comp
 import { RecordScreen } from "@/components/screens";
 import { UserPicker } from "@/components/user-picker";
 import { HistoryTab, NotesTab, TimeTab } from "@/components/work-tabs";
-import { requireUser } from "@/lib/auth/session";
+import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { canManagePeople, PROJECT_STATUS_LABEL, projectProgress, projectWhereFor } from "@/lib/projects/service";
 import { getSetting } from "@/lib/settings";
@@ -107,6 +107,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           {canEdit ? (
             <ButtonLink href={`/projects/${id}/edit`} variant="secondary">
               Edit
+            </ButtonLink>
+          ) : null}
+          {can(user, "projects", "create") ? (
+            <ButtonLink href={`/projects/${id}/copy`} variant="secondary">
+              Copy project
             </ButtonLink>
           ) : null}
           {canDelete ? <ConfirmButton action={trashProjectAction.bind(null, id)} label="Delete" variant="ghost" confirm="Delete this project?" /> : null}

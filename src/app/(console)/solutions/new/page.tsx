@@ -30,7 +30,8 @@ export default async function NewSolutionPage({ searchParams }: PageProps<"/solu
   if (fromNumber && scope) {
     from = await db.request.findFirst({ where: { AND: [scope, { number: fromNumber }] }, select: { id: true, subject: true, resolution: true } });
   }
-  const direct = !settings.requireApproval || can(user, "solutions", "approve");
+  // The same rule as the service: with "approve own" off, an approver's text also waits.
+  const direct = !settings.requireApproval || (can(user, "solutions", "approve") && settings.approveOwn);
 
   return (
     <FormScreen

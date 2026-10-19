@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -18,7 +19,10 @@ export default async function PortalAnnouncements() {
       {announcements.map((a) => (
         <Card key={a.id} className="p-4">
           <h2 className="font-semibold">
-            {a.type ? <Badge color={a.type.color ?? undefined}>{a.type.name}</Badge> : null} {a.title}
+            {a.type ? <Badge color={a.type.color ?? undefined}>{a.type.name}</Badge> : null}{" "}
+            <Link href={`/portal/announcements/${a.id}`} className="hover:underline">
+              {a.title}
+            </Link>
           </h2>
           <p className="text-xs text-slate-500">{formatDateTime(a.startsAt)}</p>
           <p className="mt-2 text-sm whitespace-pre-wrap">{a.body}</p>

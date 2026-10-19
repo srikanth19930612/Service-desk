@@ -7,6 +7,12 @@ import { CriteriaSchema } from "@/lib/requests/criteria";
 
 const statusKey = z.enum(["open", "in_progress", "on_hold", "resolved", "closed", "canceled"]);
 
+/** A list of ids from checkboxes or a multi-select (one value arrives as a plain string). */
+const idList = z.preprocess(
+  (v) => (v === undefined || v === null ? undefined : (Array.isArray(v) ? v : [v]).filter((x) => typeof x === "string" && x !== "")),
+  z.array(z.string().max(100)).max(100).default([]),
+);
+
 export const SETTINGS = {
   requests: z.object({
     incidentPrefix: z.string().max(10).default("INC-"),
@@ -22,6 +28,8 @@ export const SETTINGS = {
     /** Requester reply within N days of completion reopens it; later replies raise a new request. */
     reopenWithinDays: z.number().int().min(0).max(90).default(10),
     reopenStatus: statusKey.default("open"),
+    /** Completed statuses a reply may reopen from (ids; empty = any completed status but Canceled). */
+    reopenFromStatusIds: idList,
     /** Create requests from emails sent by addresses we do not know. */
     acceptUnknownSenders: z.boolean().default(true),
     /** Turn incoming email into new requests (replies are always threaded). */
@@ -50,6 +58,12 @@ export const SETTINGS = {
     autoCloseResolvedAfterDays: z.number().int().min(0).max(90).default(3),
     /** Move completed requests to the archive this many days after closing (0 = never). */
     archiveClosedAfterDays: z.number().int().min(0).max(3650).default(0),
+    /** Count the days from the close (default) or from when the request was raised. */
+    archiveBy: z.enum(["closed", "created"]).default("closed"),
+    /** Only requests in these completed statuses are archived (ids; empty = every completed status). */
+    archiveStatusIds: idList,
+    /** Requests from these templates are never archived. */
+    archiveExcludeTemplateIds: idList,
   }),
   approvals: z.object({
     requireComments: z.boolean().default(false),
@@ -128,6 +142,10 @@ export const SETTINGS = {
     reviewMonths: z.number().int().min(0).max(60).default(12),
     /** Requesters can search published public articles in the portal. */
     portalSearch: z.boolean().default(true),
+    /** Approvers may publish and approve their own articles without another approver. */
+    approveOwn: z.boolean().default(true),
+    /** Suggest matching solutions while a subject is typed on the new request forms. */
+    suggestOnRequestForm: z.boolean().default(true),
   }),
   survey: z.object({
     enabled: z.boolean().default(false),
@@ -161,6 +179,8 @@ export const SETTINGS = {
     askAcknowledgement: z.boolean().default(true),
     /** Default loan length in days. */
     loanDays: z.number().int().min(1).max(365).default(14),
+    /** Lend only assets marked as loanable (Actions > Mark as loanable). */
+    loanOnlyLoanable: z.boolean().default(false),
     /** Email a reminder this many days before a warranty or licence ends (0 = no reminders). */
     expiryReminderDays: z.number().int().min(0).max(365).default(30),
     /** Who gets the reminders; empty means everyone who administers assets. */
@@ -172,6 +192,16 @@ export const SETTINGS = {
     projectPrefix: z.string().max(10).default("PRJ-"),
     /** ISO code of the currency amounts are shown in. */
     currency: z.enum(["INR", "USD", "EUR", "GBP", "AED", "SAR", "SGD", "AUD", "CAD", "JPY", "ZAR"]).default("INR"),
+    /** Purchase order defaults (Setup > Purchase > Purchase default values), filled into new orders. */
+    poSalesTaxPercent: z.number().min(0).max(100).default(0),
+    poCostCenterId: z.string().max(100).nullable().default(null),
+    poShippingAddress: z.string().max(1000).nullable().default(null),
+    poBillingAddress: z.string().max(1000).nullable().default(null),
+    poTerms: z.string().max(5000).nullable().default(null),
+    poSigningAuthority: z.string().max(200).nullable().default(null),
+    poRemarks: z.string().max(5000).nullable().default(null),
+    /** Request template for the request raised before a contract ends (null = a plain service request). */
+    contractRequestTemplateId: z.string().max(100).nullable().default(null),
   }),
   appearance: z.object({
     /** The organisation's look; people use it unless they choose their own. */

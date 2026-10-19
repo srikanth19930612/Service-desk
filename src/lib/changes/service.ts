@@ -170,6 +170,18 @@ async function enforceFreeze(tx: Tx, c: { scheduledStart: Date | null; scheduled
 
 // Notifications --------------------------------------------------------------------
 
+/** The change owner hears when a request or problem is linked to the change (not by themselves). */
+async function notifyChangeOwner(tx: Tx, changeId: string, what: string, actor: ChangeActor) {
+  const c = await tx.change.findUniqueOrThrow({ where: { id: changeId }, select: { number: true, title: true, owner: { select: { id: true, email: true, isActive: true } } } });
+  if (!c.owner?.isActive || c.owner.id === actor.id) return;
+  const url = `${appUrl()}/changes/${c.number}`;
+  await notifyEvent(tx, "change.linked.owner", { "change.ref": await changeRef(c.number), "change.title": c.title, "link.what": what, "actor.name": actor.name }, [c.owner.email], {
+    entityType: "Change",
+    entityId: changeId,
+    link: { label: "Open the change", url },
+  });
+}
+
 async function notifyRoles(tx: Tx, changeId: string, roles: string[], event: string, values: Record<string, string | null | undefined>, actor: ChangeActor) {
   if (!roles.length) return;
   const change = await tx.change.findUniqueOrThrow({
@@ -334,6 +346,20 @@ export async function updateChange(id: string, patch: ChangePatch, actor: Change
     const newRoles = CHANGE_ROLES.filter((r) => r.field in data && (data as Record<string, unknown>)[r.field] && (data as Record<string, unknown>)[r.field] !== (current as Record<string, unknown>)[r.field]);
     if (newRoles.length) {
       await notifyRoles(tx, id, newRoles.map((r) => r.key), "change.role.assigned", { "change.roles": newRoles.map((r) => r.label).join(", ") }, actor);
+    }
+    // People taken out of a role hear about it (each once, with the roles they lost).
+    const lost = new Map<string, string[]>();
+    for (const r of CHANGE_ROLES) {
+      const before = (current as Record<string, unknown>)[r.field] as string | null;
+      if (!(r.field in data) || !before || before === (data as Record<string, unknown>)[r.field] || before === actor.id) continue;
+      lost.set(before, [...(lost.get(before) ?? []), r.label]);
+    }
+    if (lost.size) {
+      const people = await tx.user.findMany({ where: { id: { in: [...lost.keys()] }, isActive: true }, select: { id: true, email: true } });
+      const ref = await changeRef(change.number);
+      for (const p of people) {
+        await notifyEvent(tx, "change.role.removed", { "change.ref": ref, "change.title": change.title, "change.roles": lost.get(p.id)!.join(", "), "actor.name": actor.name }, [p.email], { entityType: "Change", entityId: id, link: null });
+      }
     }
     return { change, conflicts };
   });
@@ -522,6 +548,7 @@ async function attachRequest(tx: Tx, change: { id: string }, requestId: string, 
   });
   const c = await tx.change.findUniqueOrThrow({ where: { id: change.id }, select: { number: true } });
   await recordWork(tx, owner(change.id), actor, "change.request_linked", { request: request.number });
+  await notifyChangeOwner(tx, change.id, `request #${request.number}`, actor);
   await recordHistory(tx, request.id, actor, "change.linked", { title: await changeRef(c.number) });
 }
 
@@ -547,6 +574,7 @@ export async function linkProblem(changeId: string, problemId: string, actor: Ch
     await tx.changeProblemLink.upsert({ where: { changeId_problemId: { changeId, problemId } }, update: {}, create: { changeId, problemId } });
     const c = await tx.change.findUniqueOrThrow({ where: { id: changeId }, select: { number: true } });
     await recordWork(tx, owner(changeId), actor, "change.problem_linked", { detail: `${(await getSetting("itsm", tx)).problemPrefix}${problem.number}` });
+    await notifyChangeOwner(tx, changeId, `problem ${(await getSetting("itsm", tx)).problemPrefix}${problem.number}`, actor);
     await recordWork(tx, { kind: "problem", id: problemId }, actor, "problem.change_linked", { detail: await changeRef(c.number) });
   });
 }

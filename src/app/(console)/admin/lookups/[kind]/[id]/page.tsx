@@ -5,6 +5,9 @@ import { requireAdmin } from "@/lib/auth/session";
 import { LOOKUPS } from "@/lib/lookups";
 import { deleteLookup, saveLookup } from "../actions";
 
+/** Flags that start ticked on a new row (a new value is active, a new absence type is leave). */
+const NEW_ROW_CHECKED = new Set(["isActive", "isLeave"]);
+
 export default async function LookupEdit({ params }: PageProps<"/admin/lookups/[kind]/[id]">) {
   const { kind, id } = await params;
   const config = LOOKUPS[kind];
@@ -39,7 +42,7 @@ export default async function LookupEdit({ params }: PageProps<"/admin/lookups/[
           if (f.type === "checkbox") {
             return (
               <div key={f.name}>
-                <Checkbox name={f.name} label={f.label} defaultChecked={Boolean(row?.[f.name])} />
+                <Checkbox name={f.name} label={f.label} defaultChecked={row ? Boolean(row[f.name]) : NEW_ROW_CHECKED.has(f.name)} />
                 {f.hint ? <p className="mt-1 text-xs text-slate-500">{f.hint}</p> : null}
               </div>
             );

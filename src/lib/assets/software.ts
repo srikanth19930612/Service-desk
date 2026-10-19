@@ -3,6 +3,7 @@
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { applyRecordFields } from "@/lib/record-fields";
 import { diffFields } from "@/lib/requests/history";
 import { audit as assetAudit, AssetError, type AssetActor } from "./service";
 
@@ -65,7 +66,7 @@ async function licenseAudit(tx: Tx, id: string, actor: AssetActor, action: strin
 /** Shows only the last four characters. */
 export const maskKey = (key: string | null) => (key ? `••••${key.slice(-4)}` : null);
 
-export async function saveLicense(id: string | null, input: LicenseInput, actor: AssetActor) {
+export async function saveLicense(id: string | null, input: LicenseInput, actor: AssetActor, options: { custom?: Record<string, unknown> } = {}) {
   const data = parse(LicenseSchema, input);
   if (data.purchaseDate && data.expiresAt && data.expiresAt < data.purchaseDate) {
     throw new AssetError("The expiry date is before the purchase date.", { expiresAt: ["Before the purchase date."] });
@@ -75,7 +76,9 @@ export async function saveLicense(id: string | null, input: LicenseInput, actor:
   }
   return db.$transaction(async (tx) => {
     if (!id) {
-      const created = await tx.softwareLicense.create({ data });
+      const cf = await applyRecordFields(tx, "LICENSE", options.custom, {});
+      if (cf?.errors) throw new AssetError("Check the highlighted fields.", cf.errors);
+      const created = await tx.softwareLicense.create({ data: { ...data, customFields: cf?.values ?? {} } });
       await licenseAudit(tx, created.id, actor, "license.created");
       return created;
     }
@@ -88,7 +91,10 @@ export async function saveLicense(id: string | null, input: LicenseInput, actor:
     const keyChanged = Boolean(data.licenseKey) && data.licenseKey !== current.licenseKey;
     const next = { ...data, licenseKey: data.licenseKey ? data.licenseKey : current.licenseKey };
     const changes = await diffFields(tx, TRACKED, current, next);
-    const updated = await tx.softwareLicense.update({ where: { id }, data: next });
+    const cf = await applyRecordFields(tx, "LICENSE", options.custom, current.customFields);
+    if (cf?.errors) throw new AssetError("Check the highlighted fields.", cf.errors);
+    if (cf) changes.push(...cf.changes);
+    const updated = await tx.softwareLicense.update({ where: { id }, data: { ...next, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
     if (changes.length || keyChanged) await licenseAudit(tx, id, actor, "license.updated", { changes, ...(keyChanged ? { detail: "Licence key changed" } : {}) });
     return updated;
   });
@@ -156,7 +162,7 @@ export async function removeInstallation(installationId: string, actor: AssetAct
 export type ComplianceRow = {
   id: string;
   name: string;
-  category: "LICENSED" | "FREEWARE" | "PROHIBITED";
+  type: "LICENSED" | "FREEWARE" | "PROHIBITED";
   /** null = unlimited (a site licence or a licence without a seat count). */
   seats: number | null;
   allocated: number;
@@ -180,12 +186,12 @@ export async function complianceReport(now = new Date()): Promise<ComplianceRow[
     const allocated = live.reduce((n, l) => n + l._count.allocations, 0);
     const installed = s._count.installations;
     let status: ComplianceRow["status"] = "OK";
-    if (s.category === "PROHIBITED") status = installed ? "PROHIBITED_INSTALLED" : "OK";
-    else if (s.category === "LICENSED") {
+    if (s.type === "PROHIBITED") status = installed ? "PROHIBITED_INSTALLED" : "OK";
+    else if (s.type === "LICENSED") {
       if (!live.length) status = installed ? "NO_LICENCE" : "OK";
       else if (seats !== null && installed > seats) status = "UNDER_LICENSED";
       else if (seats !== null && seats > installed && seats > allocated) status = "SPARE";
     }
-    return { id: s.id, name: s.name, category: s.category, seats, allocated, installed, status };
+    return { id: s.id, name: s.name, type: s.type, seats, allocated, installed, status };
   });
 }

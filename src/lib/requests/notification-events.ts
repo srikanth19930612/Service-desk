@@ -31,6 +31,10 @@ export const NOTIFICATION_MODULES = {
   purchase: "Purchase orders",
   contract: "Contracts",
   asset: "Assets",
+  project: "Projects",
+  solution: "Solutions",
+  cmdb: "CMDB",
+  task: "Tasks",
 } as const;
 export type NotificationModule = keyof typeof NOTIFICATION_MODULES;
 
@@ -42,6 +46,10 @@ export const MODULE_PLACEHOLDERS: Record<Exclude<NotificationModule, "request">,
   purchase: { "purchase.ref": "Order reference", "purchase.title": "Title", "purchase.step": "Approval step", "purchase.total": "Order total", "purchase.decision": "approved or rejected", "purchase.comment": "Comment", "actor.name": "Person who made the change" },
   contract: { "contract.ref": "Contract reference", "contract.name": "Name", "contract.vendor": "Vendor", "contract.days": "Days until it ends", "contract.endDate": "End date" },
   asset: { "asset.list": "The assets, one per line", "user.name": "Person the assets went to", "asset.days": "Days ahead the reminder looks", "asset.lines": "Warranties and licences ending, one per line" },
+  project: { "project.ref": "Project reference", "project.title": "Title", "project.status": "New status", "project.role": "Role given", "task.title": "Task", "user.name": "Person told", "actor.name": "Person who made the change" },
+  solution: { "solution.ref": "Solution reference", "solution.title": "Title", "solution.decision": "approved and published, or sent back", "solution.outcome": "Changes approved, Changes need more work, Solution approved or Solution needs changes", "solution.comment": "Reviewer comment", "solution.kind": "a new solution, or proposed changes", "author.name": "Author", "actor.name": "Person who made the change" },
+  cmdb: { "ci.name": "CI name", "ci.type": "CI type", "ci.changes": "What changed, one per line", "actor.name": "Person who made the change" },
+  task: { "task.title": "Task", "task.parent": "The record the task belongs to", "task.dueBy": "Due date", "user.name": "Task owner", "actor.name": "Person who made the change" },
 };
 
 export type NotificationEvent = {
@@ -189,6 +197,62 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     body: "Hello {{user.name}},\n\n{{actor.name}} shared request {{request.ref}} with you: {{request.subject}}.\n\nYou can read it and follow its progress.\n\n{{request.link}}",
   },
   // ---- other modules (sent through src/lib/notify-event.ts)
+  {
+    module: "project",
+    event: "project.member.added",
+    label: "Added to a project",
+    audience: "The person added",
+    subject: "[{{project.ref}}] You are on the project: {{project.title}}",
+    body: "Hello {{user.name}},\n\n{{actor.name}} added you to project {{project.ref}} {{project.title}} as {{project.role}}.",
+  },
+  {
+    module: "project",
+    event: "project.status.members",
+    label: "Project status changed",
+    audience: "Members and stakeholders",
+    subject: "[{{project.ref}}] {{project.title}} is now {{project.status}}",
+    body: "{{actor.name}} set project {{project.ref}} {{project.title}} to {{project.status}}.",
+  },
+  {
+    module: "project",
+    event: "project.task.assigned",
+    label: "Project task assigned",
+    audience: "Task owner",
+    subject: "[{{project.ref}}] Task for you: {{task.title}}",
+    body: "Hello {{user.name}},\n\n{{actor.name}} gave you the task \"{{task.title}}\" on project {{project.ref}} {{project.title}}.",
+  },
+  {
+    module: "solution",
+    event: "solution.pending.approvers",
+    label: "Solution waiting for approval",
+    audience: "Solution approvers",
+    subject: "[{{solution.ref}}] Solution waiting for approval: {{solution.title}}",
+    body: "{{author.name}} submitted {{solution.kind}} for approval: {{solution.ref}} \"{{solution.title}}\".",
+  },
+  {
+    module: "solution",
+    event: "solution.decided.author",
+    label: "Solution approved or sent back",
+    audience: "Author",
+    subject: "[{{solution.ref}}] {{solution.outcome}}",
+    body: "Hello {{author.name}},\n\nYour solution {{solution.ref}} \"{{solution.title}}\" was {{solution.decision}} by {{actor.name}}.\n\n{{solution.comment}}",
+  },
+  {
+    module: "cmdb",
+    event: "ci.updated.owner",
+    label: "CI changed",
+    audience: "CI owner",
+    subject: "CI {{ci.name}} was changed",
+    body: "{{actor.name}} changed the {{ci.type}} {{ci.name}}:\n\n{{ci.changes}}",
+  },
+  {
+    module: "task",
+    event: "task.assigned.owner",
+    label: "Task assigned",
+    audience: "Task owner",
+    subject: "Task for you: {{task.title}} ({{task.parent}})",
+    body: "Hello {{user.name}},\n\n{{actor.name}} gave you the task \"{{task.title}}\" on {{task.parent}}.\nDue by: {{task.dueBy}}",
+  },
   {
     module: "problem",
     event: "problem.assigned.technician",

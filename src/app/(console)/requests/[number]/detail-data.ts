@@ -29,3 +29,9 @@ export const REQUEST_DETAIL_INCLUDE = {
 } satisfies Prisma.RequestInclude;
 
 export type RequestDetail = Prisma.RequestGetPayload<{ include: typeof REQUEST_DETAIL_INCLUDE }>;
+
+/** Releases and contracts linked to a request, as one viewer may see them; null when they cannot see that module at all. */
+export type RequestAssociations = {
+  releases: { releaseId: string; release: { number: number; title: string; status: { name: string } } }[] | null;
+  contracts: { contractId: string; contract: { number: number; name: string; endDate: Date | null } }[] | null;
+};

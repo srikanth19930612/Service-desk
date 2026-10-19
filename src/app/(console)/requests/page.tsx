@@ -1,19 +1,21 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Columns3, Download, LayoutGrid, List, SquareKanban } from "lucide-react";
-import { FilterPanel, ListScreen, toolButton, ViewSelector } from "@/components/screens";
+import { Columns2, Columns3, Download, LayoutGrid, List, PanelRight, SquareKanban } from "lucide-react";
+import { FilterPanel, ListScreen, Paging, toolButton, ViewSelector } from "@/components/screens";
 import { ButtonLink, Input } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { LIST_COLUMNS, listQuery, parseColumns } from "@/lib/requests/list-columns";
-import { buildListWhere, isOverdueNow, LIST_INCLUDE, parseListParams, SORTS, VIEWS } from "@/lib/requests/queries";
+import { buildListWhere, isOverdueNow, LIST_INCLUDE, maintenanceRequestIds, parseListParams, SORTS, updatedByMeIds, VIEWS } from "@/lib/requests/queries";
 import { listSavedViews, viewHref } from "@/lib/saved-views";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { RequestBoard } from "./request-board";
+import { RequestCards } from "./request-cards";
+import { RequestPreview } from "./request-preview";
 import { RequestTemplateView } from "./request-template-view";
 import { RequestTable, type RequestRow } from "./request-table";
 import { deleteViewAction, saveViewAction } from "./view-actions";
@@ -25,11 +27,15 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const p = parseListParams(sp);
   const cols = parseColumns(sp.col);
   const qs = (patch: Parameters<typeof listQuery>[1] = {}) => listQuery(p, patch, cols);
-  const where = buildListWhere(user, p);
+  // Two views come from the history table, so their ids are looked up first.
+  const extra = p.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : p.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {};
+  const where = buildListWhere(user, p, new Date(), extra);
   if (!where) redirect("/forbidden");
   // The trash has no board: moving deleted requests between statuses means nothing.
   const board = p.layout === "board" && p.view !== "trash";
   const byTemplate = p.layout === "templates" && p.view !== "trash";
+  const card = p.layout === "card" && p.view !== "trash";
+  const split = p.layout === "split" && p.view !== "trash";
 
   const serviceCategories = (await db.serviceCategory.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } })).map((c) => ({ value: c.id, label: c.name }));
   const [settings, options, views, total, requests] = await Promise.all([
@@ -65,6 +71,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     category: r.category?.name ?? null,
     site: r.site?.name ?? null,
     lastActivity: formatDateTime(r.lastActivityAt, r.site?.timeZone),
+    quickViewHref: `/requests${qs({ layout: "split", open: r.number })}`,
   }));
   const shown = LIST_COLUMNS.filter((c) => cols.includes(c.key));
   const currentQuery = qs({ page: 1 });
@@ -92,7 +99,8 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       <FilterPanel active={Boolean(p.q || p.statusId || p.priorityId || p.groupId || p.technicianId || p.serviceCategoryId || p.kind)}>
         <form className="flex flex-wrap items-center gap-2">
           {p.view !== "open" ? <input type="hidden" name="view" value={p.view} /> : null}
-          {board || byTemplate ? <input type="hidden" name="layout" value={p.layout} /> : null}
+          {p.layout !== "list" ? <input type="hidden" name="layout" value={p.layout} /> : null}
+          {split && p.open ? <input type="hidden" name="open" value={String(p.open)} /> : null}
           {p.templateId ? <input type="hidden" name="template" value={p.templateId} /> : null}
           {hiddenFor(currentQuery).filter((el) => el.props.name === "col")}
           <input name="q" defaultValue={p.q} placeholder="Search subject, requester or number" aria-label="Search requests" className={`${control} w-72 px-3`} />
@@ -113,7 +121,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
             ))}
           </select>
           <button className={toolButton}>Apply</button>
-          <Link href={`/requests${p.view !== "open" ? `?view=${p.view}` : ""}`} className="px-2 text-[13px] text-sd-muted hover:underline">
+          <Link href={`/requests${qs({ q: "", statusId: "", priorityId: "", groupId: "", technicianId: "", serviceCategoryId: "", kind: "", page: 1 })}`} className="px-2 text-[13px] text-sd-muted hover:underline">
             Clear
           </Link>
         </form>
@@ -135,7 +143,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
             count={`${total} request${total === 1 ? "" : "s"}`}
             label="Request views"
             current={p.view}
-            views={(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => ({ key: v, label: VIEWS[v], href: `/requests${qs({ view: v, page: 1 })}` }))}
+            views={(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => ({ key: v, label: VIEWS[v], href: `/requests${qs({ view: v, page: 1, open: null })}` }))}
           />
           {views.length ? (
             <nav className="flex flex-wrap items-center gap-2 text-[13px]" aria-label="My views">
@@ -164,13 +172,21 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
                 <SquareKanban className="h-4 w-4" aria-hidden />
                 <span className="sr-only">Board</span>
               </Link>
-              <Link href={`/requests${qs({ layout: "templates", page: 1 })}`} aria-current={byTemplate ? "page" : undefined} title="By template" className={`flex items-center gap-1 border-l border-sd-input px-2.5 ${byTemplate ? "bg-indigo-50 text-indigo-700" : "hover:bg-slate-50"}`}>
+              <Link href={`/requests${qs({ layout: "card", page: 1 })}`} aria-current={card ? "page" : undefined} title="Card view" className={`flex items-center gap-1 border-l border-sd-input px-2.5 ${card ? "bg-indigo-50 text-indigo-700" : "hover:bg-slate-50"}`}>
                 <LayoutGrid className="h-4 w-4" aria-hidden />
+                <span className="sr-only">Card</span>
+              </Link>
+              <Link href={`/requests${qs({ layout: "split", page: 1 })}`} aria-current={split ? "page" : undefined} title="Split view" className={`flex items-center gap-1 border-l border-sd-input px-2.5 ${split ? "bg-indigo-50 text-indigo-700" : "hover:bg-slate-50"}`}>
+                <PanelRight className="h-4 w-4" aria-hidden />
+                <span className="sr-only">Split</span>
+              </Link>
+              <Link href={`/requests${qs({ layout: "templates", page: 1 })}`} aria-current={byTemplate ? "page" : undefined} title="By template" className={`flex items-center gap-1 border-l border-sd-input px-2.5 ${byTemplate ? "bg-indigo-50 text-indigo-700" : "hover:bg-slate-50"}`}>
+                <Columns2 className="h-4 w-4" aria-hidden />
                 <span className="sr-only">By template</span>
               </Link>
             </nav>
           ) : null}
-          {board || byTemplate ? null : (
+          {board || byTemplate || card || split ? null : (
             <details className="relative">
               <summary className={`${toolButton} cursor-pointer list-none`}>
                 <Columns3 className="h-4 w-4" aria-hidden />
@@ -207,7 +223,8 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           </ButtonLink>
         </>
       }
-      toolbar={board || byTemplate ? filters : undefined}
+      toolbar={board || byTemplate || card || split ? filters : undefined}
+      paging={card || split ? <Paging total={total} page={p.page} size={p.size} hrefFor={(n) => `/requests${qs({ page: n })}`} /> : undefined}
     >
       {board ? (
         <div className="p-4 md:p-6">
@@ -223,6 +240,17 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       ) : byTemplate ? (
         <div className="p-4 md:p-6">
           <RequestTemplateView where={where} params={p} settings={settings} listHref={(templateId) => `/requests${qs({ layout: "list", templateId, page: 1 })}`} />
+        </div>
+      ) : card ? (
+        <div className="p-4 md:p-6">
+          <RequestCards rows={rows} />
+        </div>
+      ) : split ? (
+        <div className="grid min-h-[60vh] lg:grid-cols-[minmax(18rem,24rem)_1fr]">
+          <div className="border-r border-sd-border">
+            <RequestCards rows={rows} compact open={p.open} />
+          </div>
+          <RequestPreview number={p.open} user={user} prefixes={settings} />
         </div>
       ) : (
         <RequestTable rows={rows} filters={filters} columns={shown.map((c) => ({ key: c.key, label: c.label }))} options={{

@@ -116,6 +116,7 @@ export const LOOKUPS: Record<string, LookupConfig> = {
   "change-closure-codes": helpdeskList("Change closure codes", "closure code", "How a change ended.", db.changeClosureCode),
   "release-closure-codes": helpdeskList("Release closure codes", "closure code", "How a release ended.", db.releaseClosureCode),
   "release-types": helpdeskList("Release types", "release type", "Kinds of release, such as major, minor or emergency.", db.releaseType),
+  "downtime-types": helpdeskList("Downtime types", "downtime type", "Kinds of outage a change causes, such as a full outage, a partial one or none.", db.downtimeType),
   "worklog-types": helpdeskList("Worklog types", "worklog type", "Kinds of time logged on requests.", db.worklogType),
   "unavailability-types": {
     ...helpdeskList("Unavailability types", "unavailability type", "Kinds of technician leave, such as holiday, sick leave or training.", db.unavailabilityType, [color]),
@@ -254,11 +255,11 @@ LOOKUPS.products = assetList(
   db.product,
   [
     { name: "productTypeId", label: "Product type", type: "ref", required: true, load: async () => named(await db.productType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } })) },
-    { name: "manufacturer", label: "Manufacturer", type: "text" },
+    { name: "manufacturerId", label: "Manufacturer", type: "ref", load: async () => named(await db.manufacturer.findMany({ where: { isActive: true }, orderBy: { name: "asc" } })) },
     { name: "partNumber", label: "Part number", type: "text" },
     { name: "cost", label: "Typical cost", type: "money" },
   ],
-  ["name", "productTypeId", "manufacturer", "isActive"],
+  ["name", "productTypeId", "manufacturerId", "isActive"],
 );
 LOOKUPS.vendors = assetList(
   "Vendors",
@@ -278,18 +279,22 @@ LOOKUPS["asset-states"] = {
   fields: [...nameDesc, color, sortOrder, { name: "isActive", label: "Active", type: "checkbox" }],
   orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
 };
+LOOKUPS.manufacturers = assetList("Manufacturers", "manufacturer", "Makers of the hardware and publishers of the software you track; picked on products and software titles.", db.manufacturer);
+LOOKUPS["software-categories"] = assetList("Software categories", "software category", "What a software title is for, such as an office suite, a database or security.", db.softwareCategory);
 LOOKUPS.software = assetList("Software", "software title", "Software you track for licences and installations.", db.software, [
-  { name: "manufacturer", label: "Publisher", type: "text" },
+  { name: "manufacturerId", label: "Manufacturer", type: "ref", load: async () => named(await db.manufacturer.findMany({ where: { isActive: true }, orderBy: { name: "asc" } })) },
   {
-    name: "category",
-    label: "Category",
+    name: "type",
+    label: "Type",
     type: "select",
     options: [
-      { value: "LICENSED", label: "Needs a licence" },
-      { value: "FREEWARE", label: "Free to use" },
-      { value: "PROHIBITED", label: "Not allowed" },
+      { value: "LICENSED", label: "Managed (needs a licence)" },
+      { value: "FREEWARE", label: "Freeware (free to use)" },
+      { value: "PROHIBITED", label: "Prohibited (not allowed)" },
     ],
+    hint: "Managed titles count seats; prohibited ones are flagged when installed.",
   },
+  { name: "categoryId", label: "Category", type: "ref", load: async () => named(await db.softwareCategory.findMany({ where: { isActive: true }, orderBy: { name: "asc" } })) },
 ]);
 LOOKUPS["ci-types"] = assetList("CI types", "CI type", "Kinds of configuration items, as a tree.", db.ciType, [
   { name: "parentId", label: "Parent type", type: "ref", load: async () => named(await db.ciType.findMany({ orderBy: { name: "asc" } })) },

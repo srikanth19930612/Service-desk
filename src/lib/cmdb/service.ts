@@ -4,6 +4,8 @@ import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { scopeFor } from "@/lib/permissions";
 import { db } from "@/lib/db";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
 import { applyRecordFields, ciFieldDefs } from "@/lib/record-fields";
 import { diffFields } from "@/lib/requests/history";
 import type { ScopedUser } from "@/lib/requests/scope";
@@ -105,6 +107,22 @@ export async function saveCi(id: string | null, input: CiInput, actor: CmdbActor
     if (!changes.length) return current;
     const ci = await tx.ci.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
     await audit(tx, id, actor, "ci.updated", { changes });
+    // The owner hears about changes other people make.
+    if (current.ownerId && current.ownerId !== actor.id) {
+      const [owner, type] = await Promise.all([
+        tx.user.findUnique({ where: { id: current.ownerId }, select: { email: true, isActive: true } }),
+        tx.ciType.findUnique({ where: { id: ci.ciTypeId }, select: { name: true } }),
+      ]);
+      if (owner?.isActive) {
+        await notifyEvent(
+          tx,
+          "ci.updated.owner",
+          { "ci.name": ci.name, "ci.type": type?.name ?? "CI", "ci.changes": changes.map((c) => `${c.label}: ${c.from ?? "—"} → ${c.to ?? "—"}`).join("\n"), "actor.name": actor.name },
+          [owner.email],
+          { entityType: "Ci", entityId: id, link: { label: "Open the CI", url: `${appUrl()}/cmdb/${id}` } },
+        );
+      }
+    }
     return ci;
   });
 }

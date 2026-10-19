@@ -71,7 +71,7 @@ export async function ConversationsTab({
         );
       })}
 
-      <Card className="p-4">
+      <Card id="composer" className="p-4">
         <ActionForm action={postComment.bind(null, request.id)} submitLabel="Send" className="space-y-3">
           <ComposerKind canReply={canReply} notePublicByDefault={notePublicByDefault} />
           <TemplatePicker target="body" templates={templates} label="Insert reply template" />

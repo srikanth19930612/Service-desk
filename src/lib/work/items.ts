@@ -5,6 +5,9 @@ import { labourCost, rateOf } from "@/lib/costs";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
+import { applyRecordFields } from "@/lib/record-fields";
 
 type Tx = Prisma.TransactionClient;
 
@@ -16,7 +19,7 @@ export const OWNERS = {
 } as const;
 export type OwnerKind = keyof typeof OWNERS;
 export type Owner = { kind: OwnerKind; id: string };
-export type WorkActor = { id: string | null; type: "user" | "system" };
+export type WorkActor = { id: string | null; type: "user" | "system"; name?: string | null };
 
 export class WorkError extends Error {
   constructor(
@@ -84,15 +87,49 @@ export const WorkTaskSchema = z.object({
   stage: z.string().max(40).nullish(),
 });
 
-export async function addTask(owner: Owner, input: z.input<typeof WorkTaskSchema>, actor: WorkActor) {
+export async function addTask(owner: Owner, input: z.input<typeof WorkTaskSchema>, actor: WorkActor, options: { custom?: Record<string, unknown> } = {}) {
   const data = parse(WorkTaskSchema, input);
   return db.$transaction(async (tx) => {
+    // Additional fields (module TASK) apply only when the form showed them.
+    const cf = await applyRecordFields(tx, "TASK", options.custom, {});
+    if (cf?.errors) throw new WorkError("Check the highlighted fields.", cf.errors);
     const task = await tx.workTask.create({
-      data: { ...ownerWhere(owner), ...data, createdById: actor.id } as Prisma.WorkTaskUncheckedCreateInput,
+      data: { ...ownerWhere(owner), ...data, customFields: cf?.values ?? {}, createdById: actor.id } as Prisma.WorkTaskUncheckedCreateInput,
     });
     await recordWork(tx, owner, actor, "task.created", { title: task.title });
+    await notifyTaskOwner(tx, owner, task, actor);
     return task;
   });
+}
+
+/** The record a task belongs to: a label for the email and the page to open. */
+async function parentOf(tx: Tx, owner: Owner) {
+  if (owner.kind === "project") {
+    const p = await tx.project.findUniqueOrThrow({ where: { id: owner.id }, select: { title: true } });
+    return { label: `project ${p.title}`, url: `${appUrl()}/projects/${owner.id}?tab=tasks` };
+  }
+  const row =
+    owner.kind === "problem"
+      ? await tx.problem.findUniqueOrThrow({ where: { id: owner.id }, select: { number: true, title: true } })
+      : owner.kind === "change"
+        ? await tx.change.findUniqueOrThrow({ where: { id: owner.id }, select: { number: true, title: true } })
+        : await tx.release.findUniqueOrThrow({ where: { id: owner.id }, select: { number: true, title: true } });
+  return { label: `${owner.kind} ${row.title}`, url: `${appUrl()}/${owner.kind}s/${row.number}?tab=tasks` };
+}
+
+/** Tells a task's owner when someone else gives it to them (the "Task assigned" rule). */
+async function notifyTaskOwner(tx: Tx, owner: Owner, task: { title: string; ownerId: string | null; dueAt: Date | null }, actor: WorkActor) {
+  if (!task.ownerId || task.ownerId === actor.id) return;
+  const user = await tx.user.findUnique({ where: { id: task.ownerId }, select: { name: true, email: true, isActive: true } });
+  if (!user?.isActive) return;
+  const parent = await parentOf(tx, owner);
+  await notifyEvent(
+    tx,
+    "task.assigned.owner",
+    { "task.title": task.title, "task.parent": parent.label, "task.dueBy": task.dueAt ? task.dueAt.toISOString().slice(0, 10) : "—", "user.name": user.name, "actor.name": actor.name ?? "The service desk" },
+    [user.email],
+    { entityType: OWNERS[owner.kind].entity, entityId: owner.id, link: { label: "Open it", url: parent.url } },
+  );
 }
 
 export type WorkTaskStatus = "OPEN" | "IN_PROGRESS" | "ON_HOLD" | "COMPLETED" | "CANCELED";

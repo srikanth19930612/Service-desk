@@ -16,9 +16,10 @@ import { db } from "@/lib/db";
 import { loadReleaseOptions } from "@/lib/releases/options";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { RELEASE_ROLES, RELEASE_STAGE_KEYS, RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
-import type { ScopedUser } from "@/lib/requests/scope";
+import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { formatRef } from "@/lib/requests/ref";
 import {
   advanceReleaseAction,
   cancelReleaseAction,
@@ -38,6 +39,7 @@ const TABS = [
   ["planning", "Planning"],
   ["stages", "Stage notes"],
   ["changes", "Changes"],
+  ["requests", "Requests"],
   ["assets", "Assets"],
   ["cis", "CIs"],
   ["tasks", "Tasks"],
@@ -56,6 +58,8 @@ const HISTORY_LABELS: Record<string, string> = {
   "release.stage_note": "Stage note saved",
   "release.change_linked": "Change linked",
   "release.change_unlinked": "Change unlinked",
+  "release.request_linked": "Request linked",
+  "release.request_unlinked": "Request unlinked",
   "release.trashed": "Moved to trash",
   "release.restored": "Restored from trash",
 };
@@ -254,6 +258,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
         <CiLinksPanel kind="release" ownerId={release.id} canEdit={canEdit} user={user} showImpact />
       ) : tab === "changes" ? (
         <ChangesTab releaseId={release.id} canEdit={editable > 0 && !release.isDeleted} user={user} changePrefix={settings.changePrefix} />
+      ) : tab === "requests" ? (
+        <RequestsTab releaseId={release.id} user={user} />
       ) : tab === "tasks" ? (
         <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} stageLabels={RELEASE_STAGE_LABEL} stage={null} />
       ) : tab === "notes" ? (
@@ -363,5 +369,37 @@ async function ChangesTab({ releaseId, canEdit, user, changePrefix }: { releaseI
         </ActionForm>
       ) : null}
     </div>
+  );
+}
+
+/** Requests associated with the release (linked from a request's Associations panel). */
+async function RequestsTab({ releaseId, user }: { releaseId: string; user: ScopedUser }) {
+  const scope = requestWhereFor(user, "view");
+  const [links, settings] = await Promise.all([
+    scope
+      ? db.requestRelease.findMany({
+          where: { releaseId, request: scope },
+          include: { request: { select: { number: true, kind: true, subject: true, status: { select: { name: true, color: true } } } } },
+          orderBy: { createdAt: "asc" },
+        })
+      : [],
+    getSetting("requests"),
+  ]);
+  return (
+    <Table head={["Request", "Subject", "Status"]} empty="No requests are associated with this release. Add one from a request's Associations panel.">
+      {links.map((l) => (
+        <tr key={l.requestId}>
+          <Td className="whitespace-nowrap">
+            <Link href={`/requests/${l.request.number}`} className="text-indigo-700 hover:underline">
+              {formatRef(l.request, settings)}
+            </Link>
+          </Td>
+          <Td>{l.request.subject}</Td>
+          <Td>
+            <Badge color={l.request.status.color}>{l.request.status.name}</Badge>
+          </Td>
+        </tr>
+      ))}
+    </Table>
   );
 }

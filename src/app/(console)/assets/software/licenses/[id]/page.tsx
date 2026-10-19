@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { RecordFieldValues } from "@/components/record-field-inputs";
 import { ButtonLink, Card, Field, Input, PageHeader, Table, Td } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import { HistoryTab } from "@/components/work-tabs";
@@ -83,6 +84,7 @@ export default async function LicensePage({ params, searchParams }: PageProps<"/
         </div>
         {license.notes ? <p className="whitespace-pre-wrap text-slate-600 sm:col-span-4">{license.notes}</p> : null}
       </Card>
+      <RecordFieldValues module="LICENSE" values={license.customFields} />
 
       <nav className="flex gap-1 border-b border-slate-200 text-sm" aria-label="Licence sections">
         {[

@@ -5,6 +5,17 @@ import { db } from "@/lib/db";
 import { isVisibleTo, parseVisibility } from "@/lib/requests/catalog";
 import { getSetting } from "@/lib/settings";
 
+/** "Label | URL" lines from the portal settings; only web links and same-site paths are kept. */
+export function parseLinks(text: string): { label: string; href: string }[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.split("|"))
+    .filter((parts) => parts.length >= 2)
+    .map(([label, ...rest]) => ({ label: label.trim().slice(0, 60), href: rest.join("|").trim() }))
+    .filter((l) => l.label && /^(https?:\/\/|\/(?!\/))/.test(l.href))
+    .slice(0, 10);
+}
+
 export async function loadPortalProfile(userId: string) {
   const user = await db.user.findUniqueOrThrow({
     where: { id: userId },

@@ -2,6 +2,7 @@
 import { appTimeZone } from "@/lib/time";
 import { DateTime } from "luxon";
 import type { Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
 import { requestWhereFor, type ScopedUser } from "./scope";
 
 export const VIEWS = {
@@ -16,6 +17,11 @@ export const VIEWS = {
   awaiting: "Awaiting update",
   following: "Following",
   shared: "Shared with me",
+  approved_by_me: "Approved by me",
+  rejected_by_me: "Rejected by me",
+  updated_by_me: "Updated by me",
+  my_pending: "My pending requests or tasks",
+  from_maintenance: "From maintenance",
   completed: "Completed",
   all: "All requests",
   archived: "Archived requests",
@@ -48,9 +54,13 @@ export type ListParams = {
   page: number;
   /** Rows per page: 25, 50 or 100. */
   size: number;
-  /** List rows, or a board with a column per status. */
-  layout: "list" | "board" | "templates";
+  /** List rows, a board with a column per status, cards, a split list with a preview, or by template. */
+  layout: "list" | "board" | "templates" | "card" | "split";
+  /** Split layout: the request shown in the preview pane. */
+  open: number | null;
 };
+
+const LAYOUTS = ["list", "board", "templates", "card", "split"] as const;
 
 export function parseListParams(sp: Record<string, string | string[] | undefined>): ListParams {
   const s = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
@@ -69,15 +79,34 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     sort,
     page: Math.max(1, Number(s("page")) || 1),
     size: [25, 50, 100].includes(Number(s("size"))) ? Number(s("size")) : 25,
-    layout: s("layout") === "board" ? "board" : s("layout") === "templates" ? "templates" : "list",
+    layout: LAYOUTS.find((l) => l === s("layout")) ?? "list",
+    open: Number(s("open")) > 0 ? Number(s("open")) : null,
   };
 }
+
+/** Requests the person changed (anything but creating them), newest first; for "Updated by me". */
+export async function updatedByMeIds(userId: string) {
+  const rows = await db.$queryRaw<{ entityId: string }[]>`
+    SELECT "entityId" FROM "AuditLog"
+    WHERE "entityType" = 'Request' AND "actorId" = ${userId} AND "action" <> 'request.created' AND "entityId" IS NOT NULL
+    GROUP BY "entityId" ORDER BY max("createdAt") DESC LIMIT 2000`;
+  return rows.map((r) => r.entityId);
+}
+
+/** Requests raised by preventive maintenance schedules; for "From maintenance". */
+export async function maintenanceRequestIds() {
+  const rows = await db.auditLog.findMany({ where: { entityType: "Request", action: "maintenance.raised" }, select: { entityId: true }, orderBy: { createdAt: "desc" }, take: 2000 });
+  return rows.map((r) => r.entityId).filter((id): id is string => Boolean(id));
+}
+
+/** Ids some views need from other tables; the page looks them up before building the filter. */
+export type ListExtra = { updatedIds?: string[]; maintenanceIds?: string[] };
 
 const ZONE = appTimeZone();
 const inProgress = { status: { statusType: "IN_PROGRESS" as const } };
 
 /** Combines access scope, view and filters. Returns null when the user may not list requests. */
-export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()): Prisma.RequestWhereInput | null {
+export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date(), extra: ListExtra = {}): Prisma.RequestWhereInput | null {
   const scope = requestWhereFor(user, "view");
   if (!scope) return null;
   // Trash lists deleted requests, so it needs the scope without the isDeleted filter.
@@ -102,6 +131,12 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     awaiting: { ...inProgress, awaitingSince: { not: null } },
     following: { followers: { some: { userId: user.id } } },
     shared: { shares: { some: { userId: user.id } } },
+    approved_by_me: { approvalStages: { some: { approvals: { some: { approverId: user.id, status: "APPROVED" } } } } },
+    rejected_by_me: { approvalStages: { some: { approvals: { some: { approverId: user.id, status: "REJECTED" } } } } },
+    updated_by_me: { id: { in: extra.updatedIds ?? [] } },
+    // Open requests the person raised, or with an open task of theirs.
+    my_pending: { OR: [{ ...inProgress, requesterId: user.id }, { tasks: { some: { ownerId: user.id, status: { notIn: ["COMPLETED", "CANCELED"] } } } }] },
+    from_maintenance: { id: { in: extra.maintenanceIds ?? [] } },
     completed: { status: { statusType: "COMPLETED" } },
     all: {},
     archived: {},

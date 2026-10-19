@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { assetWhereFor, oneAssetWhere } from "@/lib/assets/scope";
 import { AssetError, type AssetActor } from "@/lib/assets/service";
 import { allocateSeat, deleteLicense, recordInstallation, releaseSeat, removeInstallation, saveLicense, type LicenseInput } from "@/lib/assets/software";
+import { readRecordFieldInput } from "@/lib/record-fields";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
@@ -46,6 +47,7 @@ export async function saveLicenseAction(id: string | null, _: FormState, formDat
           notes: s("notes"),
         } as LicenseInput,
         actorOf(user),
+        { custom: readRecordFieldInput(formData) },
       )
     ).id;
   } catch (err) {

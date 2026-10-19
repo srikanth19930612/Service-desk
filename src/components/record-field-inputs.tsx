@@ -7,7 +7,7 @@ import { formFieldsFor, parseValues, type CustomFieldDef } from "@/lib/requests/
  * Additional fields on a problem, change, release or asset form. The hidden marker tells the
  * action that the form showed these fields, so their values (and mandatory ones) apply.
  */
-export function RecordFieldInputs({ defs, values, typeId }: { defs: CustomFieldDef[]; values?: unknown; typeId?: string }) {
+export function RecordFieldInputs({ defs, values, typeId, idPrefix }: { defs: CustomFieldDef[]; values?: unknown; typeId?: string; idPrefix?: string }) {
   const fields = formFieldsFor(defs, "console");
   if (fields.length === 0) return null;
   return (
@@ -15,7 +15,7 @@ export function RecordFieldInputs({ defs, values, typeId }: { defs: CustomFieldD
       <legend className="px-1 text-sm font-medium text-slate-700">Additional fields</legend>
       <input type="hidden" name={FORM_MARKER} value="1" />
       {typeId ? <input type="hidden" name={TYPE_MARKER} value={typeId} /> : null}
-      <CustomFieldInputs fields={fields} values={parseValues(values)} />
+      <CustomFieldInputs fields={fields} values={parseValues(values)} idPrefix={idPrefix} />
     </fieldset>
   );
 }

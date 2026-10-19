@@ -45,6 +45,7 @@ export function listQuery(p: ListParams, patch: Partial<ListParams> = {}, cols: 
   if (m.page > 1) out.set("page", String(m.page));
   if (m.size !== 25) out.set("size", String(m.size));
   if (m.layout !== "list") out.set("layout", m.layout);
+  if (m.open) out.set("open", String(m.open));
   if (!sameAsDefault(cols)) for (const c of cols) out.append("col", c);
   const s = out.toString();
   return s ? `?${s}` : "";

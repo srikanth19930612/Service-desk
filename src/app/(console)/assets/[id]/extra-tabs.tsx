@@ -28,7 +28,7 @@ export async function AssetSoftwareTab({ assetId, canEdit }: { assetId: string; 
               <Td>{i.software.name}</Td>
               <Td>{i.version ?? "—"}</Td>
               <Td>
-                {i.software.category === "PROHIBITED" ? <Badge color="#dc2626">Not allowed</Badge> : i.software.category === "FREEWARE" ? "Free" : "Needs a licence"}
+                {i.software.type === "PROHIBITED" ? <Badge color="#dc2626">Not allowed</Badge> : i.software.type === "FREEWARE" ? "Free" : "Needs a licence"}
               </Td>
               <Td>{i.installedAt ? formatDateTime(i.installedAt) : "—"}</Td>
               <Td className="text-right">{canEdit ? <ConfirmButton action={removeInstallationAction.bind(null, assetId, i.id)} label="Remove" variant="ghost" /> : null}</Td>

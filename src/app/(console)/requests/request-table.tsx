@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, MessageSquare, Pencil, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, MessageSquare, Pencil, Plus, StickyNote } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useState, type ReactNode } from "react";
@@ -25,6 +25,8 @@ export type RequestRow = {
   category: string | null;
   site: string | null;
   lastActivity: string;
+  /** The split view with this request in the preview pane. */
+  quickViewHref: string;
 };
 
 export type Paging = { total: number; page: number; size: number; prevHref: string | null; nextHref: string | null; sizeHrefs: { size: number; href: string }[] };
@@ -272,7 +274,7 @@ export function RequestTable({
               <th className="w-9 px-3">
                 <input type="checkbox" aria-label="Select all" checked={all} onChange={() => setSelected(all ? new Set() : new Set(rows.map((r) => r.id)))} />
               </th>
-              <th className="w-14 px-1" aria-label="Quick actions" />
+              <th className="w-24 px-1" aria-label="Quick actions" />
               <th className="h-[39px] px-3">ID</th>
               <th className="px-3">Subject</th>
               {columns.map((c) => (
@@ -303,6 +305,14 @@ export function RequestTable({
                     <Link href={`/requests/${r.number}`} aria-label={`Conversations of ${r.ref}`} title="Reply" className="inline-block rounded p-0.5 hover:bg-slate-100 hover:text-indigo-700">
                       <MessageSquare className="h-3.5 w-3.5" aria-hidden />
                     </Link>
+                    <Link href={`/requests/${r.number}#composer`} aria-label={`Add a note to ${r.ref}`} title="Add note" className="inline-block rounded p-0.5 hover:bg-slate-100 hover:text-indigo-700">
+                      <StickyNote className="h-3.5 w-3.5" aria-hidden />
+                    </Link>
+                    {trash ? null : (
+                      <Link href={r.quickViewHref} aria-label={`Quick view of ${r.ref}`} title="Quick view" className="inline-block rounded p-0.5 hover:bg-slate-100 hover:text-indigo-700">
+                        <Eye className="h-3.5 w-3.5" aria-hidden />
+                      </Link>
+                    )}
                   </td>
                   <td className="px-3 py-3 whitespace-nowrap text-slate-500">{r.ref}</td>
                   <td className="max-w-md px-3 py-3">

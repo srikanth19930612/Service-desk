@@ -51,7 +51,16 @@ export default async function LookupEdit({ params }: PageProps<"/admin/lookups/[
               ) : f.type === "select" ? (
                 <Select name={f.name} options={f.options} defaultValue={val(f.name)} />
               ) : f.type === "ref" ? (
-                <Select name={f.name} options={refOptions[f.name] ?? []} placeholder="— None —" defaultValue={val(f.name) ?? ""} />
+                <Select
+                  name={f.name}
+                  options={
+                    val(f.name) && !(refOptions[f.name] ?? []).some((o) => o.value === val(f.name))
+                      ? [...(refOptions[f.name] ?? []), { value: String(val(f.name)), label: "(inactive or removed value, kept)" }]
+                      : (refOptions[f.name] ?? [])
+                  }
+                  placeholder="— None —"
+                  defaultValue={val(f.name) ?? ""}
+                />
               ) : f.type === "color" ? (
                 <Input name={f.name} type="color" defaultValue={val(f.name) ?? "#64748b"} className="h-10 w-20 p-1" />
               ) : f.type === "money" ? (

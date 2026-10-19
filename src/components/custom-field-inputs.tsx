@@ -5,13 +5,17 @@ import { CUSTOM_PREFIX, formatCustomValue, parseOptions, type CustomFieldDef, ty
 
 type Def = CustomFieldDef & { required: boolean; hidden?: boolean };
 
-/** Inputs for custom fields, named `cf.<key>`. Pass the fields from formFieldsFor(); hidden ones start hidden. */
-export function CustomFieldInputs({ fields, values = {} }: { fields: Def[]; values?: CustomValues }) {
+/**
+ * Inputs for custom fields, named `cf.<key>`. Pass the fields from formFieldsFor(); hidden ones start hidden.
+ * `idPrefix` keeps element ids unique when one page shows several forms with the same fields.
+ */
+export function CustomFieldInputs({ fields, values = {}, idPrefix = "" }: { fields: Def[]; values?: CustomValues; idPrefix?: string }) {
   if (fields.length === 0) return null;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {fields.map((f) => {
         const name = `${CUSTOM_PREFIX}${f.key}`;
+        const id = `${idPrefix}${name}`;
         const label = (
           <>
             {f.label}
@@ -25,19 +29,19 @@ export function CustomFieldInputs({ fields, values = {} }: { fields: Def[]; valu
           <div key={f.key} className={wide ? "sm:col-span-2" : undefined} data-rule-field={name} hidden={f.hidden}>
             {f.type === "CHECKBOX" ? (
               <div className="pt-6">
-                <Checkbox id={name} name={name} label={label} defaultChecked={v === true} />
+                <Checkbox id={id} name={name} label={label} defaultChecked={v === true} />
                 {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
                 <FieldError name={name} />
               </div>
             ) : (
-              <Field label={label} name={name} hint={hint}>
+              <Field label={label} name={name} id={id} hint={hint}>
                 {f.type === "TEXTAREA" ? (
-                  <Textarea name={name} rows={4} defaultValue={typeof v === "string" ? v : ""} maxLength={10_000} />
+                  <Textarea id={id} name={name} rows={4} defaultValue={typeof v === "string" ? v : ""} maxLength={10_000} />
                 ) : f.type === "SELECT" ? (
-                  <Select name={name} placeholder="Choose…" options={parseOptions(f.options).map((o) => ({ value: o.key, label: o.label }))} defaultValue={typeof v === "string" ? v : ""} />
+                  <Select id={id} name={name} placeholder="Choose…" options={parseOptions(f.options).map((o) => ({ value: o.key, label: o.label }))} defaultValue={typeof v === "string" ? v : ""} />
                 ) : f.type === "MULTI_SELECT" ? (
                   <select
-                    id={name}
+                    id={id}
                     name={name}
                     multiple
                     defaultValue={Array.isArray(v) ? v : []}
@@ -51,6 +55,7 @@ export function CustomFieldInputs({ fields, values = {} }: { fields: Def[]; valu
                   </select>
                 ) : (
                   <Input
+                    id={id}
                     name={name}
                     type={f.type === "NUMBER" ? "number" : f.type === "DATE" ? "date" : "text"}
                     step={f.type === "NUMBER" ? "any" : undefined}

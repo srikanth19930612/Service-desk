@@ -68,6 +68,15 @@ export async function seedChanges(db: PrismaClient, adminId: string | null) {
     { name: "Emergency", description: "Must happen now to stop or prevent an outage", color: "#9333ea", workflowId: workflows.EMERGENCY, isEmergency: true },
   ];
   for (const [i, t] of types.entries()) await db.changeType.upsert({ where: { name: t.name }, update: {}, create: { ...t, sortOrder: i } });
+  // Downtime types: the kind of outage a change causes.
+  for (const [i, d] of [
+    { name: "No downtime", description: "Users notice nothing" },
+    { name: "Partial", description: "Some users or some functions are unavailable" },
+    { name: "Full outage", description: "The service is down for everyone while the work is done" },
+    { name: "Maintenance window", description: "Downtime inside an agreed maintenance window" },
+  ].entries()) {
+    await db.downtimeType.upsert({ where: { name: d.name }, update: {}, create: { ...d, sortOrder: i } });
+  }
   // A sample standard change: pre-approved, so it uses the workflow without CAB evaluation.
   const standardType = await db.changeType.findUnique({ where: { name: "Standard" } });
   await db.changeTemplate.upsert({

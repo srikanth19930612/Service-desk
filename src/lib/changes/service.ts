@@ -66,6 +66,7 @@ export const ChangeSchema = z.object({
   scheduledEnd: optDate,
   downtimeStart: optDate,
   downtimeEnd: optDate,
+  downtimeTypeId: optId,
   closureCodeId: optId,
   closureComments: optText(5000),
   /** Assets involved: replaces the linked set when given. */
@@ -111,6 +112,7 @@ const TRACKED: Record<string, { label: string; ref?: string }> = {
   scheduledEnd: { label: "Scheduled end" },
   downtimeStart: { label: "Downtime start" },
   downtimeEnd: { label: "Downtime end" },
+  downtimeTypeId: { label: "Downtime type", ref: "downtimeType" },
   closureCodeId: { label: "Closure code", ref: "changeClosureCode" },
   closureComments: { label: "Closure comments" },
 };

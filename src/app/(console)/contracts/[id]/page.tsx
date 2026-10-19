@@ -13,6 +13,8 @@ import { CONTRACT_STATE_LABEL, contractState, contractWhereFor } from "@/lib/con
 import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { contractAssetAction, renewAction, trashContractAction } from "../actions";
+import { requestWhereFor } from "@/lib/requests/scope";
+import { formatRef } from "@/lib/requests/ref";
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
 const HISTORY = {
@@ -22,6 +24,8 @@ const HISTORY = {
   "contract.deleted": "Deleted",
   "contract.asset_linked": "Asset linked",
   "contract.asset_unlinked": "Asset unlinked",
+  "contract.request_linked": "Request linked",
+  "contract.request_unlinked": "Request unlinked",
 };
 
 export default async function ContractPage({ params }: PageProps<"/contracts/[id]">) {
@@ -49,12 +53,22 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
   const editScope = contractWhereFor(user, "edit");
   const deleteScope = contractWhereFor(user, "delete");
   const assetScope = assetWhereFor(user, "view");
-  const [canEdit, canDelete, settings, assets, notifyUsers] = await Promise.all([
+  const requestScope = requestWhereFor(user, "view");
+  const [canEdit, canDelete, settings, assets, notifyUsers, requests, requestSettings] = await Promise.all([
     editScope ? db.contract.count({ where: { AND: [editScope, { id }] } }).then(Boolean) : false,
     deleteScope ? db.contract.count({ where: { AND: [deleteScope, { id }] } }).then(Boolean) : false,
     getSetting("operations"),
     assetScope ? db.contractAsset.findMany({ where: { contractId: id, asset: assetScope }, include: { asset: { include: { state: true } } } }) : [],
     db.user.findMany({ where: { id: { in: c.notifyUserIds } }, select: { name: true } }),
+    // Requests that invoked this contract, as far as this person may see them.
+    requestScope
+      ? db.requestContract.findMany({
+          where: { contractId: id, request: requestScope },
+          include: { request: { select: { number: true, kind: true, subject: true, status: { select: { name: true } } } } },
+          orderBy: { createdAt: "asc" },
+        })
+      : [],
+    getSetting("requests"),
   ]);
   const state = contractState(c);
   const ref = (n: number) => `${settings.contractPrefix}${n}`;
@@ -143,6 +157,24 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
                 <Td>{l.software.name}</Td>
                 <Td>{l.seats ?? "Unlimited"}</Td>
                 <Td>{l.expiresAt ? day(l.expiresAt) : "—"}</Td>
+              </tr>
+            ))}
+          </Table>
+        </section>
+      ) : null}
+      {requests.length ? (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Requests that invoked this contract</h2>
+          <Table head={["Request", "Subject", "Status"]}>
+            {requests.map((l) => (
+              <tr key={l.requestId}>
+                <Td className="whitespace-nowrap">
+                  <Link href={`/requests/${l.request.number}`} className="text-indigo-700 hover:underline">
+                    {formatRef(l.request, requestSettings)}
+                  </Link>
+                </Td>
+                <Td>{l.request.subject}</Td>
+                <Td>{l.request.status.name}</Td>
               </tr>
             ))}
           </Table>

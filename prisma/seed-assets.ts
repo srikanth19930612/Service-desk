@@ -38,21 +38,42 @@ export async function seedAssets(db: PrismaClient) {
     { name: "Office desk", type: "Furniture", manufacturer: "Generic", cost: "250.00" },
     { name: "16 GB memory module", type: "Memory module", manufacturer: "Generic", cost: "60.00" },
   ];
+  // Manufacturers are a lookup; the sample products all come from a placeholder maker.
+  const makerIds: Record<string, string> = {};
+  const makerId = async (name: string) =>
+    (makerIds[name] ??= (await db.manufacturer.upsert({ where: { name }, update: {}, create: { name, description: name === "Generic" ? "Placeholder until real makers are added" : null } })).id);
   for (const p of products) {
     await db.product.upsert({
       where: { name: p.name },
       update: {},
-      create: { name: p.name, productTypeId: typeIds[p.type], manufacturer: p.manufacturer, cost: p.cost },
+      create: { name: p.name, productTypeId: typeIds[p.type], manufacturerId: await makerId(p.manufacturer), cost: p.cost },
     });
   }
   await db.vendor.upsert({ where: { name: "Default supplier" }, update: {}, create: { name: "Default supplier", description: "Rename or replace with your suppliers" } });
 
+  const categoryIds: Record<string, string> = {};
+  for (const [i, c] of [
+    { name: "Office suite", description: "Documents, spreadsheets, presentations and mail" },
+    { name: "Operating system", description: "Desktop and server operating systems" },
+    { name: "Database", description: "Database servers and tools" },
+    { name: "Development", description: "Editors, compilers and build tools" },
+    { name: "Security", description: "Endpoint protection, encryption and VPN clients" },
+    { name: "Utilities", description: "Readers, archivers and other small tools" },
+    { name: "Remote access", description: "Remote support and desktop sharing" },
+    { name: "Other", description: "Everything else" },
+  ].entries()) {
+    categoryIds[c.name] = (await db.softwareCategory.upsert({ where: { name: c.name }, update: {}, create: { ...c, sortOrder: i } })).id;
+  }
   for (const s of [
-    { name: "Office suite", manufacturer: "Generic", category: "LICENSED" as const },
-    { name: "PDF reader", manufacturer: "Generic", category: "FREEWARE" as const },
-    { name: "Remote support tool", manufacturer: "Generic", category: "LICENSED" as const },
+    { name: "Office suite", manufacturer: "Generic", type: "LICENSED" as const, category: "Office suite" },
+    { name: "PDF reader", manufacturer: "Generic", type: "FREEWARE" as const, category: "Utilities" },
+    { name: "Remote support tool", manufacturer: "Generic", type: "LICENSED" as const, category: "Remote access" },
   ]) {
-    await db.software.upsert({ where: { name: s.name }, update: {}, create: s });
+    await db.software.upsert({
+      where: { name: s.name },
+      update: {},
+      create: { name: s.name, type: s.type, manufacturerId: await makerId(s.manufacturer), categoryId: categoryIds[s.category] },
+    });
   }
 
   // Operations lookups.

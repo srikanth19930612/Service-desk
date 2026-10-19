@@ -1,0 +1,74 @@
+// Releases and vendor contracts associated with a request: the "Associations" card on the
+// request page. A link is a plain pair of ids; both records get a history line.
+import type { Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { getSetting } from "@/lib/settings";
+import { recordWork } from "@/lib/work/items";
+import { recordHistory } from "./history";
+import { formatRef } from "./ref";
+import { RequestError, type Actor } from "./service";
+
+type Tx = Prisma.TransactionClient;
+
+/** "INC-12" style reference of a request, for the other record's history. */
+async function requestRef(tx: Tx, requestId: string) {
+  const [req, settings] = await Promise.all([
+    tx.request.findUniqueOrThrow({ where: { id: requestId }, select: { number: true, kind: true } }),
+    getSetting("requests", tx),
+  ]);
+  return formatRef(req, settings);
+}
+
+async function contractAudit(tx: Tx, contractId: string, actor: Actor, action: string, detail: string) {
+  await tx.auditLog.create({ data: { actorId: actor.id, actorType: actor.type, action, entityType: "Contract", entityId: contractId, changes: { detail } } });
+}
+
+/** Associates a release, by number, with a request. Linking the same release twice changes nothing. */
+export async function linkRelease(requestId: string, releaseNumber: number, actor: Actor) {
+  return db.$transaction(async (tx) => {
+    const release = await tx.release.findFirst({ where: { number: releaseNumber, isDeleted: false }, select: { id: true, number: true, title: true } });
+    if (!release) throw new RequestError("No release with that number.", { release: ["No release with that number."] });
+    const existing = await tx.requestRelease.findUnique({ where: { requestId_releaseId: { requestId, releaseId: release.id } } });
+    if (existing) return release;
+    await tx.requestRelease.create({ data: { requestId, releaseId: release.id } });
+    const itsm = await getSetting("itsm", tx);
+    await recordHistory(tx, requestId, actor, "request.release_linked", { title: `${itsm.releasePrefix}${release.number}` });
+    await recordWork(tx, { kind: "release", id: release.id }, actor, "release.request_linked", { detail: await requestRef(tx, requestId) });
+    return release;
+  });
+}
+
+export async function unlinkRelease(requestId: string, releaseId: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.requestRelease.deleteMany({ where: { requestId, releaseId } });
+    if (!count) return;
+    const [release, itsm] = await Promise.all([tx.release.findUnique({ where: { id: releaseId }, select: { number: true } }), getSetting("itsm", tx)]);
+    await recordHistory(tx, requestId, actor, "request.release_unlinked", { title: release ? `${itsm.releasePrefix}${release.number}` : releaseId });
+    await recordWork(tx, { kind: "release", id: releaseId }, actor, "release.request_unlinked", { detail: await requestRef(tx, requestId) });
+  });
+}
+
+/** Records that a vendor contract, by number, was invoked for a request. */
+export async function linkContract(requestId: string, contractNumber: number, actor: Actor) {
+  return db.$transaction(async (tx) => {
+    const contract = await tx.contract.findFirst({ where: { number: contractNumber, isDeleted: false }, select: { id: true, number: true, name: true } });
+    if (!contract) throw new RequestError("No contract with that number.", { contract: ["No contract with that number."] });
+    const existing = await tx.requestContract.findUnique({ where: { requestId_contractId: { requestId, contractId: contract.id } } });
+    if (existing) return contract;
+    await tx.requestContract.create({ data: { requestId, contractId: contract.id } });
+    const ops = await getSetting("operations", tx);
+    await recordHistory(tx, requestId, actor, "request.contract_linked", { title: `${ops.contractPrefix}${contract.number}` });
+    await contractAudit(tx, contract.id, actor, "contract.request_linked", await requestRef(tx, requestId));
+    return contract;
+  });
+}
+
+export async function unlinkContract(requestId: string, contractId: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.requestContract.deleteMany({ where: { requestId, contractId } });
+    if (!count) return;
+    const [contract, ops] = await Promise.all([tx.contract.findUnique({ where: { id: contractId }, select: { number: true } }), getSetting("operations", tx)]);
+    await recordHistory(tx, requestId, actor, "request.contract_unlinked", { title: contract ? `${ops.contractPrefix}${contract.number}` : contractId });
+    await contractAudit(tx, contractId, actor, "contract.request_unlinked", await requestRef(tx, requestId));
+  });
+}

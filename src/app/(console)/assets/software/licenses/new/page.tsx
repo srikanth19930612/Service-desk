@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 import { FormScreen } from "@/components/screens";
 import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
@@ -33,6 +35,7 @@ export default async function NewLicensePage() {
         canSeeKey={can(user, "admin.assets", "manage")}
         submitLabel="Add licence"
         cancelHref="/assets/software"
+        additional={<RecordFieldInputs defs={await recordFieldDefs("LICENSE")} values={{}} />}
       />
     </FormScreen>
   );

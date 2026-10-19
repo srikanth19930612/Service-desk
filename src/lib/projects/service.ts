@@ -4,6 +4,8 @@ import { applyRecordFields } from "@/lib/record-fields";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
 import { scopeFor } from "@/lib/permissions";
 import { diffFields } from "@/lib/requests/history";
 import type { ScopedUser } from "@/lib/requests/scope";
@@ -181,6 +183,17 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
     const p = await tx.project.update({ where: { id }, data: { ...data, ...actualDates(current, data.status, new Date()), ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
     if (data.ownerId) await tx.projectMember.upsert({ where: { projectId_userId: { projectId: id, userId: data.ownerId } }, update: { role: "MANAGER" }, create: { projectId: id, userId: data.ownerId, role: "MANAGER" } });
     if (changes.length) await audit(tx, id, actor, "project.updated", { changes });
+    if (data.status !== current.status) {
+      // Members and stakeholders hear about a status change (not the person who made it).
+      const members = await tx.projectMember.findMany({ where: { projectId: id, NOT: { userId: actor.id } }, include: { user: { select: { email: true, isActive: true } } } });
+      await notifyEvent(
+        tx,
+        "project.status.members",
+        { "project.ref": await projectRef(current.number), "project.title": p.title, "project.status": PROJECT_STATUS_LABEL[data.status].label, "actor.name": actor.name },
+        members.filter((m) => m.user.isActive).map((m) => m.user.email),
+        { entityType: "Project", entityId: id, link: { label: "Open the project", url: `${appUrl()}/projects/${id}` } },
+      );
+    }
     return p;
   });
 }
@@ -188,15 +201,26 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
 export async function setMember(projectId: string, userId: string, role: "MANAGER" | "MEMBER" | "STAKEHOLDER" | null, actor: Actor) {
   await db.$transaction(async (tx) => {
     const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerId: true } });
-    const user = await tx.user.findUnique({ where: { id: userId }, select: { name: true, isActive: true } });
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { name: true, email: true, isActive: true } });
     if (!user?.isActive) throw new ProjectError("Choose an active person.");
     if (!role) {
       if (p.ownerId === userId) throw new ProjectError("The project manager stays a member. Change the manager first.");
       await tx.projectMember.deleteMany({ where: { projectId, userId } });
       await audit(tx, projectId, actor, "project.member_removed", { detail: user.name });
     } else {
+      const existing = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId, userId } }, select: { role: true } });
       await tx.projectMember.upsert({ where: { projectId_userId: { projectId, userId } }, update: { role }, create: { projectId, userId, role } });
       await audit(tx, projectId, actor, "project.member_set", { detail: `${user.name} (${role.toLowerCase()})` });
+      if (!existing && userId !== actor.id) {
+        const proj = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { number: true, title: true } });
+        await notifyEvent(
+          tx,
+          "project.member.added",
+          { "project.ref": await projectRef(proj.number), "project.title": proj.title, "project.role": role.toLowerCase(), "user.name": user.name, "actor.name": actor.name },
+          [user.email],
+          { entityType: "Project", entityId: projectId, link: { label: "Open the project", url: `${appUrl()}/projects/${projectId}` } },
+        );
+      }
     }
   });
 }
@@ -227,16 +251,34 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
       throw new ProjectError("That milestone is not part of this project.");
     }
     const status = data.percent >= 100 ? "COMPLETED" : data.percent > 0 ? "IN_PROGRESS" : "OPEN";
+    // A new owner (other than the person saving) is told.
+    const notifyOwner = async (previousOwnerId: string | null) => {
+      if (!data.ownerId || data.ownerId === actor.id || data.ownerId === previousOwnerId) return;
+      const [owner, proj] = await Promise.all([
+        tx.user.findUnique({ where: { id: data.ownerId }, select: { name: true, email: true, isActive: true } }),
+        tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { number: true, title: true } }),
+      ]);
+      if (!owner?.isActive) return;
+      await notifyEvent(
+        tx,
+        "project.task.assigned",
+        { "project.ref": await projectRef(proj.number), "project.title": proj.title, "task.title": data.title, "user.name": owner.name, "actor.name": actor.name },
+        [owner.email],
+        { entityType: "Project", entityId: projectId, link: { label: "Open the project", url: `${appUrl()}/projects/${projectId}?tab=tasks` } },
+      );
+    };
     if (taskId) {
       const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
       if (!t) throw new ProjectError("That task no longer exists.");
       await tx.projectTask.update({ where: { id: taskId }, data: { ...data, status } });
       await audit(tx, projectId, actor, "project.task_updated", { detail: `${data.title} (${data.percent}%)` });
+      await notifyOwner(t.ownerId);
       return t;
     }
     const n = await tx.projectTask.count({ where: { projectId } });
     const t = await tx.projectTask.create({ data: { ...data, status, projectId, sortOrder: n } });
     await audit(tx, projectId, actor, "project.task_added", { detail: data.title });
+    await notifyOwner(null);
     return t;
   });
 }

@@ -4,6 +4,7 @@ import { formatDateTime } from "@/lib/time";
 
 const ACTION_LABELS: Record<string, string> = {
   "request.created": "Request created",
+  "maintenance.raised": "Raised by a maintenance schedule",
   "request.updated": "Updated",
   "comment.reply": "Reply sent",
   "comment.note": "Note added",
@@ -20,6 +21,10 @@ const ACTION_LABELS: Record<string, string> = {
   "approval.rejected": "Rejected",
   "request.linked": "Linked to another request",
   "request.unlinked": "Link removed",
+  "request.release_linked": "Release linked",
+  "request.release_unlinked": "Release link removed",
+  "request.contract_linked": "Contract linked",
+  "request.contract_unlinked": "Contract link removed",
   "request.merged_in": "Request merged in",
   "request.trashed": "Moved to trash",
   "automation.ran": "Automation ran",

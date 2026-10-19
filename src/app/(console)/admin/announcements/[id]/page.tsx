@@ -6,13 +6,14 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { oneRequestWhere } from "@/lib/requests/scope";
 import { deleteAnnouncement, saveAnnouncement } from "../actions";
 
 const ZONE = appTimeZone();
 const local = (d: Date | null | undefined) => (d ? DateTime.fromJSDate(d, { zone: ZONE }).toFormat("yyyy-LL-dd'T'HH:mm") : "");
 
 export default async function AnnouncementEdit({ params, searchParams }: PageProps<"/admin/announcements/[id]">) {
-  await requireAdmin("admin.portal");
+  const user = await requireAdmin("admin.portal");
   const { id } = await params;
   const sp = await searchParams;
   const isNew = id === "new";
@@ -23,7 +24,11 @@ export default async function AnnouncementEdit({ params, searchParams }: PagePro
   ]);
   // A new announcement can start from a template's title, message and type.
   const template = isNew && typeof sp.template === "string" ? templates.find((t) => t.id === sp.template) : undefined;
-  const row = found ?? (template ? { title: template.title, body: template.body, typeId: template.typeId, startsAt: new Date(), endsAt: null, showToRequesters: true } : null);
+  // ... or from a request ("Make announcement" on its page): its subject and description, read in the admin's own request scope.
+  const requestWhere = isNew && typeof sp.fromRequest === "string" ? oneRequestWhere(user, "view", sp.fromRequest) : null;
+  const source = requestWhere ? await db.request.findFirst({ where: requestWhere, select: { subject: true, description: true } }) : null;
+  const fromRequest = source ? { title: source.subject.slice(0, 200), body: (source.description ?? "").slice(0, 5000), typeId: null, startsAt: new Date(), endsAt: null, showToRequesters: true } : null;
+  const row = found ?? (template ? { title: template.title, body: template.body, typeId: template.typeId, startsAt: new Date(), endsAt: null, showToRequesters: true } : fromRequest);
   if (!isNew && !row) notFound();
 
   return (

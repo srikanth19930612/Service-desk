@@ -9,7 +9,11 @@ import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import { restoreArchived } from "@/lib/requests/archive";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
+import { readRecordFieldInput } from "@/lib/record-fields";
 import { oneRequestWhere } from "@/lib/requests/scope";
+import { linkContract, linkRelease, unlinkContract, unlinkRelease } from "@/lib/requests/associations";
+import { contractWhereFor } from "@/lib/contracts/service";
+import { releaseWhereFor } from "@/lib/releases/scope";
 import { addComment, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
 import {
   addWorklog,
@@ -223,6 +227,7 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
         status: (raw.status as never) || undefined,
       },
       actorOf(user),
+      { custom: readRecordFieldInput(formData) },
     );
   } catch (err) {
     if (err instanceof z.ZodError) return { fieldErrors: z.flattenError(err).fieldErrors as Record<string, string[]> };
@@ -341,6 +346,56 @@ export async function unlink(id: string, otherId: string): Promise<FormState> {
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };
   await unlinkRequests(id, otherId, actorOf(user));
+  refresh(request.number);
+}
+
+/** Associates a release, typed as "RL-12" or "12", that this person can see. */
+export async function linkReleaseAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const m = String(formData.get("release") ?? "").match(/(\d+)\s*$/);
+  if (!m) return { fieldErrors: { release: ["Enter a release number, such as RL-4."] } };
+  const scope = releaseWhereFor(user, "view");
+  const release = scope ? await db.release.findFirst({ where: { AND: [scope, { number: Number(m[1]) }] }, select: { number: true } }) : null;
+  if (!release) return { fieldErrors: { release: ["No release with that number that you can see."] } };
+  try {
+    await linkRelease(id, release.number, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Release linked." };
+}
+
+export async function unlinkReleaseAction(id: string, releaseId: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  await unlinkRelease(id, releaseId, actorOf(user));
+  refresh(request.number);
+}
+
+/** Records a vendor contract, typed as "CT-3" or "3", as invoked for this request. */
+export async function linkContractAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const m = String(formData.get("contract") ?? "").match(/(\d+)\s*$/);
+  if (!m) return { fieldErrors: { contract: ["Enter a contract number, such as CT-3."] } };
+  const scope = contractWhereFor(user, "view");
+  const contract = scope ? await db.contract.findFirst({ where: { AND: [scope, { number: Number(m[1]) }] }, select: { number: true } }) : null;
+  if (!contract) return { fieldErrors: { contract: ["No contract with that number that you can see."] } };
+  try {
+    await linkContract(id, contract.number, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Contract linked." };
+}
+
+export async function unlinkContractAction(id: string, contractId: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  await unlinkContract(id, contractId, actorOf(user));
   refresh(request.number);
 }
 

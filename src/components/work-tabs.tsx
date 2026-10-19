@@ -2,7 +2,11 @@
 import { totalCost } from "@/lib/costs";
 import { moneyFormatter } from "@/lib/money";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { CustomFieldValues } from "@/components/custom-field-inputs";
+import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { Badge, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
+import { recordFieldDefs } from "@/lib/record-fields";
+import { parseValues } from "@/lib/requests/custom-fields";
 import { addLogAction, addNoteAction, addTaskAction, deleteLogAction, deleteNoteAction, deleteTaskAction, taskStatusAction } from "@/app/(console)/work-actions";
 import { db } from "@/lib/db";
 import type { FieldChange } from "@/lib/requests/history";
@@ -79,6 +83,7 @@ export async function TasksTab({
   const done = tasks.filter((t) => t.status === "COMPLETED" || t.status === "CANCELED").length;
   // Stage pages show one task form per stage, so element ids carry the stage.
   const idp = stage ? `task-${stage}-` : "";
+  const defs = await recordFieldDefs("TASK");
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-500">
@@ -91,6 +96,11 @@ export async function TasksTab({
               <div className="font-medium">{t.title}</div>
               {t.stage && stageLabels && !stage ? <div className="text-xs text-slate-500">{stageLabels[t.stage] ?? t.stage}</div> : null}
               {t.description ? <div className="text-xs whitespace-pre-wrap text-slate-600">{t.description}</div> : null}
+              {defs.length ? (
+                <div className="mt-1">
+                  <CustomFieldValues defs={defs} values={parseValues(t.customFields)} />
+                </div>
+              ) : null}
             </Td>
             <Td>{t.owner?.name ?? "—"}</Td>
             <Td>{t.dueAt ? formatDateTime(t.dueAt) : "—"}</Td>
@@ -134,6 +144,11 @@ export async function TasksTab({
             <Field label="Details" name="description" id={`${idp}description`}>
               <Textarea name="description" id={`${idp}description`} rows={2} />
             </Field>
+            {defs.length ? (
+              <div className="sm:col-span-2">
+                <RecordFieldInputs defs={defs} values={{}} idPrefix={idp} />
+              </div>
+            ) : null}
           </ActionForm>
         </Card>
       ) : null}

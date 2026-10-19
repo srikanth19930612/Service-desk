@@ -5,6 +5,9 @@ import { actingFor, delegatesOf } from "@/lib/delegation";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
+import { applyRecordFields } from "@/lib/record-fields";
 import { getSetting } from "@/lib/settings";
 import { recordHistory } from "./history";
 import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
@@ -34,15 +37,37 @@ export const TaskSchema = z.object({
 });
 export type TaskInput = z.infer<typeof TaskSchema>;
 
-export async function saveTask(requestId: string, taskId: string | null, input: TaskInput, actor: Actor) {
+export async function saveTask(requestId: string, taskId: string | null, input: TaskInput, actor: Actor, options: { custom?: Record<string, unknown> } = {}) {
   const data = TaskSchema.parse(input);
   return db.$transaction(async (tx) => {
     const completedAt = data.status === "COMPLETED" ? new Date() : data.status ? null : undefined;
+    const before = taskId ? await tx.requestTask.findUnique({ where: { id: taskId }, select: { ownerId: true, customFields: true } }) : null;
+    // Additional fields (module TASK) apply only when the form showed them.
+    const cf = await applyRecordFields(tx, "TASK", options.custom, before?.customFields ?? {});
+    if (cf?.errors) throw new RequestError("Check the highlighted fields.", cf.errors);
+    const custom = cf ? { customFields: cf.values } : {};
     const task = taskId
-      ? await tx.requestTask.update({ where: { id: taskId, requestId }, data: { ...data, completedAt } })
-      : await tx.requestTask.create({ data: { ...data, requestId, createdById: actor.id, completedAt: completedAt ?? null } });
+      ? await tx.requestTask.update({ where: { id: taskId, requestId }, data: { ...data, ...custom, completedAt } })
+      : await tx.requestTask.create({ data: { ...data, ...custom, requestId, createdById: actor.id, completedAt: completedAt ?? null } });
     await recordHistory(tx, requestId, actor, taskId ? "task.updated" : "task.created", { taskId: task.id, title: task.title, status: task.status });
     await tx.request.update({ where: { id: requestId }, data: { lastActivityAt: new Date() } });
+    // A new owner (other than the person saving) is told.
+    if (task.ownerId && task.ownerId !== actor.id && task.ownerId !== before?.ownerId) {
+      const [owner, req, settings] = await Promise.all([
+        tx.user.findUnique({ where: { id: task.ownerId }, select: { name: true, email: true, isActive: true } }),
+        tx.request.findUniqueOrThrow({ where: { id: requestId }, select: { number: true, kind: true } }),
+        getSetting("requests", tx),
+      ]);
+      if (owner?.isActive) {
+        await notifyEvent(
+          tx,
+          "task.assigned.owner",
+          { "task.title": task.title, "task.parent": `request ${formatRef(req, settings)}`, "task.dueBy": task.dueAt ? task.dueAt.toISOString().slice(0, 10) : "—", "user.name": owner.name, "actor.name": actor.name },
+          [owner.email],
+          { entityType: "Request", entityId: requestId, link: { label: "Open the request", url: `${appUrl()}/requests/${req.number}?tab=tasks` } },
+        );
+      }
+    }
     return task;
   });
 }

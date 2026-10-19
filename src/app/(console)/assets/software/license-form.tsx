@@ -16,8 +16,11 @@ export function LicenseForm({
   canSeeKey,
   submitLabel,
   cancelHref,
+  additional,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
+  /** Additional fields (RecordFieldInputs), shown after the notes. */
+  additional?: React.ReactNode;
   software: Opt[];
   vendors: Opt[];
   /** Contracts the licence can be bought under. */
@@ -85,6 +88,7 @@ export function LicenseForm({
       <Field label="Notes" name="notes">
         <Textarea name="notes" rows={3} defaultValue={v("notes")} />
       </Field>
+      {additional}
       <FormMessages />
       <FormFooter>
         <SubmitButton label={submitLabel} />

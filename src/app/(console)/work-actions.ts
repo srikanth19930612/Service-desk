@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
 import { formToObject, type FormState } from "@/lib/form";
 import { ownerPathFor } from "@/lib/work/access";
+import { readRecordFieldInput } from "@/lib/record-fields";
 import {
   addLog,
   addNote,
@@ -35,7 +36,7 @@ async function run(kind: OwnerKind, id: string, fn: (owner: Owner, user: Current
   return { ok: true, message };
 }
 
-const actorOf = (u: CurrentUser) => ({ id: u.id, type: "user" as const });
+const actorOf = (u: CurrentUser) => ({ id: u.id, name: u.name, type: "user" as const });
 
 export async function addNoteAction(kind: OwnerKind, id: string, _: FormState, formData: FormData) {
   return run(kind, id, (o, u) => addNote(o, String(formData.get("body") ?? ""), actorOf(u)), "Note added.");
@@ -61,6 +62,7 @@ export async function addTaskAction(kind: OwnerKind, id: string, stage: string |
           stage,
         },
         actorOf(u),
+        { custom: readRecordFieldInput(formData) },
       ),
     "Task added.",
   );

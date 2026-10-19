@@ -4,7 +4,7 @@ import { DateTime } from "luxon";
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
 import { getSetting } from "@/lib/settings";
 import { removeFiles, type StoredFile } from "@/lib/storage";
 import { anyWordQuery } from "./search-query";
@@ -256,7 +256,7 @@ export async function updateSolution(
 export async function decideRevision(revisionId: string, decision: "APPROVED" | "REJECTED", comment: string | null, actor: Actor) {
   const rev = await db.solutionRevision.findUnique({
     where: { id: revisionId },
-    include: { solution: { select: { id: true, number: true, isDeleted: true } }, author: { select: { email: true } } },
+    include: { solution: { select: { id: true, number: true, isDeleted: true } }, author: { select: { name: true, email: true } } },
   });
   if (!rev || rev.status !== "PENDING") throw new SolutionError("These changes are no longer waiting for review.");
   if (rev.solution.isDeleted) throw new SolutionError("This solution is in the trash.");
@@ -276,18 +276,20 @@ export async function decideRevision(revisionId: string, decision: "APPROVED" | 
     }
     await audit(tx, actor, decision === "APPROVED" ? "solution.revision.approved" : "solution.revision.rejected", sol.id, { revisionId, comment });
     if (rev.author) {
-      const verb = decision === "APPROVED" ? "approved and published" : "sent back";
-      const lines = [`Your changes to ${solutionRef(sol.number)} "${rev.title}" were ${verb} by ${actor.name}.`, ...(comment ? [`Comment: ${comment}`] : [])];
-      await enqueueEmail(
-        {
-          to: [rev.author.email],
-          subject: `[${solutionRef(sol.number)}] Changes ${decision === "APPROVED" ? "approved" : "need more work"}`,
-          text: `${lines.join("\n\n")}\n\n${appUrl()}/solutions/${sol.number}`,
-          html: renderEmailHtml("Solution review", lines, { label: "Open the solution", url: `${appUrl()}/solutions/${sol.number}` }),
-          entityType: "Solution",
-          entityId: sol.id,
-        },
+      await notifyEvent(
         tx,
+        "solution.decided.author",
+        {
+          "solution.ref": solutionRef(sol.number),
+          "solution.title": rev.title,
+          "solution.outcome": decision === "APPROVED" ? "Changes approved" : "Changes need more work",
+          "solution.decision": decision === "APPROVED" ? "approved and published" : "sent back",
+          "solution.comment": comment ? `Comment: ${comment}` : "",
+          "author.name": rev.author.name,
+          "actor.name": actor.name,
+        },
+        [rev.author.email],
+        { entityType: "Solution", entityId: sol.id, link: { label: "Open the solution", url: `${appUrl()}/solutions/${sol.number}` } },
       );
     }
   });
@@ -334,21 +336,20 @@ export async function decideSolution(id: string, decision: "APPROVED" | "REJECTE
     if (decision === "APPROVED") await addVersion(tx, id, current, current.authorId, actor.id);
     await audit(tx, actor, decision === "APPROVED" ? "solution.approved" : "solution.rejected", id, { comment });
     if (current.author) {
-      const verb = decision === "APPROVED" ? "approved and published" : "sent back";
-      const lines = [
-        `Your solution ${solutionRef(current.number)} "${current.title}" was ${verb} by ${actor.name}.`,
-        ...(comment ? [`Comment: ${comment}`] : []),
-      ];
-      await enqueueEmail(
-        {
-          to: [current.author.email],
-          subject: `[${solutionRef(current.number)}] Solution ${decision === "APPROVED" ? "approved" : "needs changes"}`,
-          text: `${lines.join("\n\n")}\n\n${appUrl()}/solutions/${current.number}`,
-          html: renderEmailHtml("Solution review", lines, { label: "Open the solution", url: `${appUrl()}/solutions/${current.number}` }),
-          entityType: "Solution",
-          entityId: id,
-        },
+      await notifyEvent(
         tx,
+        "solution.decided.author",
+        {
+          "solution.ref": solutionRef(current.number),
+          "solution.title": current.title,
+          "solution.outcome": decision === "APPROVED" ? "Solution approved" : "Solution needs changes",
+          "solution.decision": decision === "APPROVED" ? "approved and published" : "sent back",
+          "solution.comment": comment ? `Comment: ${comment}` : "",
+          "author.name": current.author.name,
+          "actor.name": actor.name,
+        },
+        [current.author.email],
+        { entityType: "Solution", entityId: id, link: { label: "Open the solution", url: `${appUrl()}/solutions/${current.number}` } },
       );
     }
   });
@@ -357,19 +358,18 @@ export async function decideSolution(id: string, decision: "APPROVED" | "REJECTE
 async function notifyApprovers(solutionId: string, number: number, title: string, authorName: string, revision = false) {
   const to = await approverEmails();
   if (!to.length) return;
-  const lines = [
-    revision
-      ? `${authorName} proposed changes to the published solution ${solutionRef(number)} "${title}". The published text stays live until the changes are approved.`
-      : `${authorName} submitted ${solutionRef(number)} "${title}" for approval.`,
-  ];
-  await enqueueEmail({
+  await notifyEvent(
+    db,
+    "solution.pending.approvers",
+    {
+      "solution.ref": solutionRef(number),
+      "solution.title": title,
+      "author.name": authorName,
+      "solution.kind": revision ? "changes to a published solution (the published text stays live until they are approved)" : "a new solution",
+    },
     to,
-    subject: `[${solutionRef(number)}] Solution waiting for approval`,
-    text: `${lines[0]}\n\n${appUrl()}/solutions/${number}`,
-    html: renderEmailHtml("Solution waiting for approval", lines, { label: "Review it", url: `${appUrl()}/solutions/${number}` }),
-    entityType: "Solution",
-    entityId: solutionId,
-  });
+    { entityType: "Solution", entityId: solutionId, link: { label: "Review it", url: `${appUrl()}/solutions/${number}` } },
+  );
 }
 
 export async function trashSolution(id: string, actor: Actor) {

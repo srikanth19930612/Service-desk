@@ -82,6 +82,39 @@ export default async function PortalSettingsPage() {
               ))}
             </div>
           </fieldset>
+          <fieldset>
+            <legend className="text-sm font-medium text-slate-700">Portal navigation (Home always shows)</legend>
+            <input type="hidden" name="navTabs" value="" />
+            <div className="mt-1 flex flex-wrap gap-4 text-sm">
+              {(
+                [
+                  ["catalog", "Raise a request"],
+                  ["requests", "My requests"],
+                  ["assets", "My assets"],
+                  ["solutions", "Knowledge base"],
+                  ["announcements", "Announcements"],
+                  ["reminders", "Reminders"],
+                  ["approvals", "Approvals"],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} className="flex items-center gap-2">
+                  <input type="checkbox" name="navTabs" value={value} defaultChecked={portal.navTabs.includes(value)} />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <Field label="Extra navigation links" name="navLinks" hint='One per line, as "Label | https://example.com".'>
+            <Textarea name="navLinks" rows={3} defaultValue={portal.navLinks} />
+            <FieldError name="navLinks" />
+          </Field>
+          <Field label="Footer text" name="footerText" hint="Shown under every portal page; empty for no footer.">
+            <Input name="footerText" defaultValue={portal.footerText} maxLength={500} />
+          </Field>
+          <Field label="Footer links" name="footerLinks" hint='One per line, as "Label | https://example.com".'>
+            <Textarea name="footerLinks" rows={3} defaultValue={portal.footerLinks} />
+            <FieldError name="footerLinks" />
+          </Field>
           <Checkbox
             name="showDepartmentRequests"
             label="Requesters can read requests raised in their department (they cannot reply, close or cancel them; internal notes stay hidden)"

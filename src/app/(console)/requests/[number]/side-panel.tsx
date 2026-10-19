@@ -7,8 +7,8 @@ import { isOverdueNow } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import type { SettingValue } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { link, mergeInto, quickUpdate, unlink } from "./actions";
-import type { RequestDetail } from "./detail-data";
+import { link, linkContractAction, linkReleaseAction, mergeInto, quickUpdate, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
+import type { RequestAssociations, RequestDetail } from "./detail-data";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -48,7 +48,12 @@ export function SidePanel({
   settings,
   previous,
   summary,
+  prefixes,
+  associations,
 }: {
+  /** Record prefixes for releases and contracts, as set in Setup. */
+  prefixes: { release: string; contract: string };
+  associations: RequestAssociations;
   previous: { id: string; number: number; kind: "INCIDENT" | "SERVICE_REQUEST"; subject: string; createdAt: Date; status: { name: string } }[];
   /** "done/total" for tasks and checklists, and how many reminders. */
   summary: { tasks: string; checklists: string; reminders: number };
@@ -244,6 +249,65 @@ export function SidePanel({
                 </Field>
               </ActionForm>
             </details>
+          </>
+        ) : null}
+
+        {associations.releases ? (
+          <>
+            <h3 className="mt-4 mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Releases</h3>
+            {associations.releases.length === 0 ? <p className="text-sm text-slate-500">None.</p> : null}
+            <ul className="space-y-1 text-sm" aria-label="Associated releases">
+              {associations.releases.map((l) => (
+                <li key={l.releaseId} className="flex items-start justify-between gap-2">
+                  <span>
+                    <Link href={`/releases/${l.release.number}`} className="text-indigo-700 hover:underline">
+                      {prefixes.release}
+                      {l.release.number}
+                    </Link>{" "}
+                    {l.release.title} <span className="text-xs text-slate-400">({l.release.status.name})</span>
+                  </span>
+                  {canEdit ? <ConfirmButton action={unlinkReleaseAction.bind(null, request.id, l.releaseId)} label="✕" variant="ghost" ariaLabel={`Unlink release ${prefixes.release}${l.release.number}`} /> : null}
+                </li>
+              ))}
+            </ul>
+            {canEdit ? (
+              <ActionForm action={linkReleaseAction.bind(null, request.id)} submitLabel="Add release" className="mt-2 space-y-2">
+                <Field label="Release number" name="release" id="assoc-release">
+                  <Input id="assoc-release" name="release" placeholder={`e.g. ${prefixes.release}4`} />
+                  <FieldError name="release" />
+                </Field>
+              </ActionForm>
+            ) : null}
+
+          </>
+        ) : null}
+        {associations.contracts ? (
+          <>
+            <h3 className="mt-4 mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Contracts invoked</h3>
+            {associations.contracts.length === 0 ? <p className="text-sm text-slate-500">None.</p> : null}
+            <ul className="space-y-1 text-sm" aria-label="Contracts invoked">
+              {associations.contracts.map((l) => (
+                <li key={l.contractId} className="flex items-start justify-between gap-2">
+                  <span>
+                    <Link href={`/contracts/${l.contractId}`} className="text-indigo-700 hover:underline">
+                      {prefixes.contract}
+                      {l.contract.number}
+                    </Link>{" "}
+                    {l.contract.name}{" "}
+                    <span className="text-xs text-slate-400">({l.contract.endDate ? `ends ${formatDateTime(l.contract.endDate, tz).split(",")[0]}` : "no end date"})</span>
+                  </span>
+                  {canEdit ? <ConfirmButton action={unlinkContractAction.bind(null, request.id, l.contractId)} label="✕" variant="ghost" ariaLabel={`Unlink contract ${prefixes.contract}${l.contract.number}`} /> : null}
+                </li>
+              ))}
+            </ul>
+            {canEdit ? (
+              <ActionForm action={linkContractAction.bind(null, request.id)} submitLabel="Add contract" className="mt-2 space-y-2">
+                <Field label="Contract number" name="contract" id="assoc-contract">
+                  <Input id="assoc-contract" name="contract" placeholder={`e.g. ${prefixes.contract}3`} />
+                  <FieldError name="contract" />
+                </Field>
+              </ActionForm>
+            ) : null}
           </>
         ) : null}
       </Card>

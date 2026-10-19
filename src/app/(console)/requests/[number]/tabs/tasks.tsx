@@ -1,4 +1,8 @@
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { CustomFieldValues } from "@/components/custom-field-inputs";
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
+import { parseValues } from "@/lib/requests/custom-fields";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { db } from "@/lib/db";
 import type { RequestOptions } from "@/lib/requests/options";
@@ -24,6 +28,7 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
   const templates = canEdit
     ? await db.taskTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } })
     : [];
+  const defs = await recordFieldDefs("TASK");
 
   return (
     <div className="space-y-4">
@@ -47,6 +52,11 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
               <div className="font-medium">{t.title}</div>
               {t.taskType ? <div className="text-xs text-slate-500">{t.taskType.name}</div> : null}
               {t.description ? <div className="text-xs whitespace-pre-wrap text-slate-600">{t.description}</div> : null}
+              {defs.length ? (
+                <div className="mt-1">
+                  <CustomFieldValues defs={defs} values={parseValues(t.customFields)} />
+                </div>
+              ) : null}
             </Td>
             <Td>{t.owner?.name ?? "—"}</Td>
             <Td>{t.dueAt ? formatDateTime(t.dueAt) : "—"}</Td>
@@ -90,6 +100,11 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
             <Field label="Description" name="description">
               <Input name="description" />
             </Field>
+            {defs.length ? (
+              <div className="sm:col-span-2">
+                <RecordFieldInputs defs={defs} values={{}} />
+              </div>
+            ) : null}
           </ActionForm>
         </Card>
       ) : null}

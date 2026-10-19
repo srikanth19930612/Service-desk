@@ -1,5 +1,6 @@
-// Additional fields on problems, changes, releases and assets. They reuse the request field
-// rules (types, validation, display) from requests/custom-fields; only the definitions differ.
+// Additional fields on records other than requests (problems, changes, releases, assets, CIs,
+// projects, contracts, orders, solutions, users, tasks and licences). They reuse the request
+// field rules (types, validation, display) from requests/custom-fields; only the definitions differ.
 //
 // Values are applied only when a form that showed the fields was submitted (it carries the
 // FORM_MARKER input). Section saves, stage moves and automation (maintenance, goods receipt,
@@ -23,6 +24,8 @@ export const RECORD_MODULES: { module: RecordFieldModule; label: string; singula
   { module: "PURCHASE", label: "Purchase orders", singular: "purchase order" },
   { module: "SOLUTION", label: "Solutions", singular: "solution" },
   { module: "USER", label: "Users (requesters and technicians)", singular: "user" },
+  { module: "TASK", label: "Tasks (on requests, problems, changes and releases)", singular: "task" },
+  { module: "LICENSE", label: "Software licences", singular: "licence" },
 ];
 
 /** The submitted CI type the fields were shown for (CI forms only). */

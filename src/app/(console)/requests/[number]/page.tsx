@@ -31,6 +31,8 @@ import { RequestAssetsPanel } from "@/components/ci-links";
 import { ChangesCard, ProblemCard } from "./problem-card";
 import { SidePanel } from "./side-panel";
 import { REQUEST_DETAIL_INCLUDE } from "./detail-data";
+import { contractWhereFor } from "@/lib/contracts/service";
+import { releaseWhereFor } from "@/lib/releases/scope";
 
 
 
@@ -77,6 +79,30 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   ]);
   // The status pickers offer only the moves the template's life cycle allows this person.
   const options = { ...allOptions, status: await limitStatusChoices(db, allOptions.status, request, user.id) };
+  // Prefixes of the records the side panel links to, and the links this person may see
+  // (records in the trash or outside their release / contract scope stay hidden).
+  const releaseScope = releaseWhereFor(user, "view");
+  const contractScope = contractWhereFor(user, "view");
+  const [itsm, ops, releaseLinks, contractLinks] = await Promise.all([
+    getSetting("itsm"),
+    getSetting("operations"),
+    releaseScope
+      ? db.requestRelease.findMany({
+          where: { requestId: request.id, release: releaseScope },
+          select: { releaseId: true, release: { select: { number: true, title: true, status: { select: { name: true } } } } },
+          orderBy: { createdAt: "asc" },
+        })
+      : null,
+    contractScope
+      ? db.requestContract.findMany({
+          where: { requestId: request.id, contract: contractScope },
+          select: { contractId: true, contract: { select: { number: true, name: true, endDate: true } } },
+          orderBy: { createdAt: "asc" },
+        })
+      : null,
+  ]);
+  const prefixes = { release: itsm.releasePrefix, contract: ops.contractPrefix };
+  const associations = { releases: releaseLinks, contracts: contractLinks };
   const ref = formatRef(request, settings);
   const tz = request.site?.timeZone;
   // Rights on this record, not just the permission: a request shared with someone is read-only for them.
@@ -181,7 +207,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           {canDelete ? <ConfirmButton action={trash.bind(null, request.id)} label="Move to trash" variant="secondary" confirm="Move this request to the trash?" /> : null}
         </div>
         <div className="ml-auto">
-          <MoreActions request={request} canEdit={canEdit} canCreate={can(user, "requests", "create")} reminders={reminders} settings={settings} timeZone={tz} shares={shares.map((s) => ({ userId: s.userId, name: s.user.name, userType: s.user.userType }))}
+          <MoreActions request={request} announceHref={can(user, "admin.portal", "manage") ? `/admin/announcements/new?fromRequest=${request.id}` : null} canEdit={canEdit} canCreate={can(user, "requests", "create")} reminders={reminders} settings={settings} timeZone={tz} shares={shares.map((s) => ({ userId: s.userId, name: s.user.name, userType: s.user.userType }))}
             followers={request.followers.map((f) => ({ userId: f.userId, name: f.user.name }))}
             technicians={options.technician.map((t) => ({ value: t.value, label: t.label }))}
             technicianName={request.technician && request.technicianId !== user.id ? request.technician.name : null}
@@ -278,7 +304,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             />
           )}
         </div>
-        <SidePanel request={request} options={options} canEdit={canEdit} settings={settings} previous={previous} summary={summary} />
+        <SidePanel request={request} options={options} canEdit={canEdit} settings={settings} previous={previous} summary={summary} prefixes={prefixes} associations={associations} />
       </div>
       {request.mergedRequests.length ? (
         <Card className="p-4 text-sm">

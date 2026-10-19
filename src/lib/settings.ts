@@ -91,6 +91,19 @@ export const SETTINGS = {
     ),
     /** People can change their own phone, mobile and job title on My account. */
     allowProfileEdit: z.boolean().default(false),
+    /** Portal tabs shown beside Home (the reference's requester navigation settings). */
+    navTabs: z.preprocess(
+      (v) => (v === undefined ? undefined : (Array.isArray(v) ? v : [v]).filter((x) => x !== "")),
+      z
+        .array(z.enum(["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]))
+        .default(["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]),
+    ),
+    /** Extra links in the portal bar, one per line as "Label | https://…". */
+    navLinks: z.string().max(2000).default(""),
+    /** Text under every portal page (empty: no footer). */
+    footerText: z.string().max(500).default(""),
+    /** Footer links, one per line as "Label | https://…". */
+    footerLinks: z.string().max(2000).default(""),
   }),
   solutions: z.object({
     /** New and changed articles need approval before they are published. */

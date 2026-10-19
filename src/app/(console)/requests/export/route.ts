@@ -2,7 +2,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { csvCell } from "@/lib/csv-out";
 import { db } from "@/lib/db";
 import { formatCustomValue, parseValues } from "@/lib/requests/custom-fields";
-import { buildListWhere, isOverdueNow, LIST_INCLUDE, parseListParams, SORTS } from "@/lib/requests/queries";
+import { buildListWhere, isOverdueNow, LIST_INCLUDE, maintenanceRequestIds, parseListParams, SORTS, updatedByMeIds } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 
@@ -13,7 +13,8 @@ export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return new Response("Unauthorized", { status: 401 });
   const params = parseListParams(Object.fromEntries(new URL(request.url).searchParams));
-  const where = buildListWhere(user, params);
+  const extra = params.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : params.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {};
+  const where = buildListWhere(user, params, new Date(), extra);
   if (!where) return new Response("Forbidden", { status: 403 });
 
   const [settings, customDefs, rows] = await Promise.all([

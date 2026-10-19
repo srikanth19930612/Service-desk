@@ -60,7 +60,7 @@ function readPatch(formData: FormData, keys: readonly string[]): ChangePatch {
 const FORM_KEYS = [
   "title", "description", "changeTypeId", "workflowId", "priorityId", "impactId", "urgencyId", "riskId", "reasonId", "siteId", "groupId",
   "categoryId", "subCategoryId", "itemId", "servicesAffected", "retrospective", "requesterId", "ownerId", "managerId", "implementerId",
-  "reviewerId", "lineManagerId", "uatOwnerId", "approverId", "cabId", "scheduledStart", "scheduledEnd", "downtimeStart", "downtimeEnd",
+  "reviewerId", "lineManagerId", "uatOwnerId", "approverId", "cabId", "scheduledStart", "scheduledEnd", "downtimeStart", "downtimeEnd", "downtimeTypeId",
 ] as const;
 const PLAN_KEYS = ["impactDetails", "rolloutPlan", "backoutPlan", "checklist"] as const;
 const CLOSURE_KEYS = ["closureCodeId", "closureComments"] as const;

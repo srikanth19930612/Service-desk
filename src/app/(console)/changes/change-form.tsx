@@ -138,6 +138,7 @@ export function ChangeForm({
             <Input name="downtimeEnd" type="datetime-local" defaultValue={date("downtimeEnd")} />
             <FieldError name="downtimeEnd" />
           </Field>
+          {sel("downtimeTypeId", "Downtime type", options.downtimeType, "What users lose while the change is made.")}
         </div>
       </section>
       {additional}

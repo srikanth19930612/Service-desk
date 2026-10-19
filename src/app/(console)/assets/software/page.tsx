@@ -50,7 +50,7 @@ export default async function SoftwarePage() {
           {rows.map((r) => (
             <tr key={r.id}>
               <Td>{r.name}</Td>
-              <Td className="tabular-nums">{r.category !== "LICENSED" ? "—" : r.seats === null ? "Unlimited" : r.seats}</Td>
+              <Td className="tabular-nums">{r.type !== "LICENSED" ? "—" : r.seats === null ? "Unlimited" : r.seats}</Td>
               <Td className="tabular-nums">{r.allocated}</Td>
               <Td className="tabular-nums">{r.installed}</Td>
               <Td>

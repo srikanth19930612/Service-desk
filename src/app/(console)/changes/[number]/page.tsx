@@ -112,6 +112,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
     urgency: { select: { name: true } },
     risk: { select: { name: true, color: true } },
     reason: { select: { name: true } },
+    downtimeType: { select: { name: true } },
     site: { select: { name: true } },
     group: { select: { name: true } },
     category: { select: { name: true } },
@@ -393,6 +394,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
               <Row label="Downtime">
                 {change.downtimeStart ? `${formatDateTime(change.downtimeStart)} – ${change.downtimeEnd ? formatDateTime(change.downtimeEnd) : "?"}` : null}
               </Row>
+              <Row label="Downtime type">{change.downtimeType?.name}</Row>
               {CHANGE_ROLES.map((r) => (
                 <Row key={r.key} label={r.label}>
                   {(change[r.key] as { name: string } | null)?.name}

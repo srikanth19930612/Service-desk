@@ -1,5 +1,11 @@
 # Side by side: ManageEngine ServiceDesk Plus Cloud vs. this application (2026-10-18)
 
+Updated 2026-10-19 after Phase 33: the rows marked "Phase 33" below moved from ❌ to ✅ or 🟡
+(request views and layouts, quick actions, announcement from a request, release and contract
+associations, portal navigation and footer, downtime types, manufacturers and software
+categories, additional fields on tasks and licences, notification rules for projects,
+solutions, CMDB and tasks); the scoreboard counts them.
+
 Every module, screen, action and Setup option seen in the reference (audits 00–18, the admin
 search index read on 2026-10-18, and the forms opened with write access) against what this
 application has (its routes, Setup navigation and docs/SPEC.md). Left column: the reference.
@@ -15,14 +21,14 @@ Middle: ours. Right: status.
 | Area | ✅ | 🟡 | 🔧 | ❌ | ⛔ |
 | --- | --- | --- | --- | --- | --- |
 | Home and header | 14 | 2 | 0 | 1 | 2 |
-| Requests | 58 | 8 | 1 | 9 | 3 |
-| Self-service portal | 22 | 1 | 0 | 1 | 2 |
+| Requests | 63 | 9 | 1 | 3 | 3 |
+| Self-service portal | 23 | 1 | 0 | 0 | 2 |
 | Problems, changes, releases | 33 | 3 | 6 | 2 | 1 |
 | Projects, maintenance, purchases, contracts | 26 | 3 | 6 | 1 | 0 |
 | Solutions | 16 | 0 | 2 | 0 | 1 |
 | Assets and CMDB | 27 | 5 | 3 | 2 | 2 |
 | Reports | 12 | 2 | 0 | 1 | 1 |
-| Setup (every node) | 112 | 22 | 0 | 17 | 34 |
+| Setup (every node) | 115 | 24 | 0 | 12 | 34 |
 
 ---
 
@@ -53,9 +59,9 @@ Middle: ours. Right: status.
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
 | Views: open, my open, unassigned, overdue, due today, on hold, pending approval, created today, awaiting update, following, shared with me, completed, all | Same views | ✅ |
-| Views: approved by me, rejected by me | — | ❌ |
+| Views: approved by me, rejected by me | Yes (Phase 33) | ✅ |
 | View: raised by my direct reportees | — | 🔧 (direct-reportee visibility, Phase 31) |
-| Views: from maintenance, updated by me, my pending requests or tasks | — | ❌ |
+| Views: from maintenance, updated by me, my pending requests or tasks | Yes (Phase 33) | ✅ |
 | Type filter: incidents / service requests / both | Kind filter | ✅ |
 | Trash and archive | Trash view; archived requests (archive after N days) | ✅ |
 | Saved custom views ("New custom view") | Saved views with columns and filters | ✅ |
@@ -63,11 +69,11 @@ Middle: ours. Right: status.
 | Advanced filter builder (AND/OR on any column) | Filters: status, priority, group, technician, service category, kind, text | 🟡 no AND/OR builder |
 | Column chooser; search in columns | Column chooser; one search box | 🟡 |
 | List / template / kanban views | List, Board (kanban), By template | ✅ |
-| Split and card display modes | — | ❌ |
+| Split and card display modes | Card grid and split view with a preview pane (Phase 33) | ✅ |
 | Pagination, page size, "show total count" | Pagination | 🟡 fixed page size |
 | Export | CSV export | ✅ |
 | Toolbar: New, Edit, Pick up, Close, Merge, Link, Assign, Delete on selected | Bulk actions: set field, pick up, assign, change status, close, merge, link, trash | ✅ |
-| Row quick actions (edit, reply, note, quick view) | Open the request | ❌ |
+| Row quick actions (edit, reply, note, quick view) | Note and quick view on the row; edit and reply open the request (Phase 33) | 🟡 |
 | Default columns: ID, subject, requester, technician, group, status, due by, created | Same | ✅ |
 
 ### Create and edit
@@ -92,7 +98,7 @@ Middle: ours. Right: status.
 | Add note (public/private), task, task from template, reminder, worklog, checklist | All | ✅ |
 | Share, follow / followers, merge, duplicate, delete, convert incident ↔ service request | All | ✅ |
 | Approve / submit for approval; multi-stage approvals, comments, delegation | Yes | ✅ |
-| Notify: make announcement from request | — | ❌ |
+| Notify: make announcement from request | More actions > Make announcement, prefilled (Phase 33) | ✅ |
 | Notify: email technician | Yes | ✅ |
 | Notify: SMS technician | — | ⛔ (SMS) |
 | Custom menu items (admin-defined actions) | Yes (Phase 29) | ✅ |
@@ -105,7 +111,7 @@ Middle: ours. Right: status.
 | Side panel: status, life cycle, priority, technician, group and site, counters, due by with delay, timer | Properties panel, SLA panel, life-cycle transitions | 🟡 no "delayed by" figure on the panel (shown as overdue) |
 | Workflow (visual) on a request | Life cycles only | ⛔ (visual designer) |
 | Associations: linked requests, problem, changes caused / initiating, project | Yes | ✅ |
-| Associations: releases, invoked contracts | — | ❌ |
+| Associations: releases, invoked contracts | Associations card, by number, listed back on the release and contract (Phase 33) | ✅ |
 | Requester panel: contact, assets owned, previous requests | Yes | ✅ |
 | Remote connection | — | ⛔ |
 | Survey after closure | Yes | ✅ |
@@ -127,7 +133,7 @@ Middle: ours. Right: status.
 | Hide default template; show only own assets; auto-attach assets to email requests | Hide default template | 🟡 asset options not applicable (no asset field on the portal form) |
 | Requester portal customisation (page builder) | — | ⛔ |
 | AI assistant as landing page | — | ⛔ |
-| Requester navigation and footer settings | — | ❌ |
+| Requester navigation and footer settings | Tabs, extra links, footer text and links (Phase 33) | ✅ |
 
 ## 4. Problems, changes and releases
 | ManageEngine | Ours | Status |
@@ -249,7 +255,7 @@ Middle: ours. Right: status.
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
 | Helpdesk: category tree, status, level, mode, impact, urgency, priority, priority matrix, request type, task type, worklog type, closure code | All | ✅ |
-| Helpdesk: downtime type | — | ❌ |
+| Helpdesk: downtime type | Downtime types lookup, picked on changes (Phase 33) | ✅ |
 | Problem management: closure codes, configurations | Yes | ✅ |
 | Change management: change type, CAB, risk, reason, closure code, stages and statuses | Yes | ✅ |
 | Change roles (editable list) | Fixed roles | 🟡 |
@@ -257,13 +263,13 @@ Middle: ours. Right: status.
 | Release management: closure codes, stages and statuses, roles | Closure codes, stages and statuses; roles fixed | 🟡 |
 | Solution management: configuration | Portal and survey settings | ✅ |
 | Asset management: product type, product, vendor, asset state, acknowledgement, configurations | Yes | ✅ |
-| Asset management: service type, service, software type, software category, licence types, manufacturers | Software titles only | ❌ |
+| Asset management: service type, service, software type, software category, licence types, manufacturers | Software type and category, manufacturers (Phase 33); licence types fixed; no services | 🟡 |
 | CMDB: CI types, relationship types, configurations | Yes | ✅ |
 | CMDB: CI states, sync rules | Fixed; none | 🟡 / ⛔ |
 | Purchase: default values, cost center, GL code | Settings, cost centres, GL codes | ✅ |
 | Contract: configuration, contract type | Yes | ✅ |
 | Additional fields: request, user, technician, problem, change, project, solution, purchase, contract, agreement | Yes | ✅ |
-| Additional fields: task, release, licence, vendor | — | ❌ |
+| Additional fields: task, release, licence, vendor | Task, release and licence (Phase 33); not vendor | 🟡 |
 | Checklists and checklist items | Checklists (items inline) | 🟡 no shared item library |
 | Announcement types | Yes | ✅ |
 | Maintenance configuration (ID prefixes) | Prefixes in settings | ✅ |
@@ -292,7 +298,7 @@ Middle: ours. Right: status.
 | Custom actions: notification, approval, field update, timer, task, checklist, webhook | Yes | ✅ |
 | Custom actions: custom function | — | ⛔ |
 | Notification rules: request, problem, change, release, purchase, contract, asset | Yes (editable per event) | ✅ |
-| Notification rules: project, solution, CMDB, task, other | — | ❌ |
+| Notification rules: project, solution, CMDB, task, other | Project, solution, CMDB and task modules (Phase 33) | ✅ |
 | Closure rules: request, problem, change, release | Yes | ✅ |
 | Closure rules: purchase order, task | — | ❌ |
 | Delegation | Yes | ✅ |
@@ -335,7 +341,7 @@ Middle: ours. Right: status.
 | Requester portal customisation | — | ⛔ |
 | Theme settings | Appearance | ✅ |
 | Navigation and footer: technician | Navigation tabs | ✅ |
-| Navigation and footer: requester | — | ❌ |
+| Navigation and footer: requester | Yes (Phase 33) | ✅ |
 | Cloud attachments | — | ⛔ |
 | Approval settings | Yes | ✅ |
 
@@ -354,9 +360,10 @@ Middle: ours. Right: status.
 - Everything a service desk team uses day to day is here and behaves the same way: the
   request life from email or portal to survey, approvals, SLAs, automation, problems and
   changes with CAB, releases, projects, purchases, contracts, assets, CMDB and reports.
-- The ❌ items are small, buildable pieces (extra list views, a few lookups and additional-
-  field targets, problem/asset life cycles, more notification-rule modules, task closure
-  rules, requester navigation settings, details page layouts); the 🔧 items are the
+- The ❌ items left after Phase 33 are small, buildable pieces: closure rules for purchase
+  orders and tasks, problem and asset life cycles, form rules for problems / changes /
+  releases, services and service types, vendor additional fields, report settings,
+  translations, asset auto-assign and details page layouts. The 🔧 items are the
   record-field gaps already migrated for Phase 31.
 - The ⛔ items are the reference's platform features (scripting, AI, discovery agents,
   third-party apps, ESM multi-instance, rich-text editor) that need your decision before

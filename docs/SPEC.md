@@ -906,6 +906,45 @@ end: schema (Phase 31), services, forms, record pages and tests.
 - Tests: `src/lib/phase32.int.test.ts` (ten scenarios through the services) and
   `e2e/phase32.spec.ts`.
 
+## Phase 33 — The side-by-side review's missing pieces
+The ❌ rows of docs/audit/19 that a service desk notices first, built end to end with tests
+(`src/lib/phase33.int.test.ts`, `e2e/phase33.spec.ts`).
+- Request list: the views "Approved by me", "Rejected by me", "Updated by me" (any history
+  line of mine other than the creation), "My pending requests or tasks" (my open requests,
+  or open tasks of mine) and "From maintenance" (requests a schedule raised; the schedule
+  writes a `maintenance.raised` history line, so only requests raised from Phase 33 on are
+  listed); card and split layouts (a card grid, or a
+  compact list with the chosen request previewed beside it: properties and the last five
+  conversation entries) next to list, board and by-template; row quick actions to add a
+  note and to open the quick view. The export honours the same views.
+- Make announcement from a request (More actions, for portal admins): opens a new
+  announcement with the request's subject and description filled in.
+- Associations on a request: releases and invoked contracts, linked by number from the
+  Associations card (only records the person can see), with history lines on the request
+  and on the release or contract; the release's Requests tab and the contract page list
+  the requests back. Each list shows only records the viewer may see: links to a release or
+  contract in the trash, or outside the viewer's scope, stay hidden (deleting one for good
+  drops its links), and the Releases or Contracts part is left out for people without that
+  module.
+- Portal navigation and footer (Setup > Self-service portal): which tabs show (Home always
+  does), extra navigation links, footer text and footer links, the links written one per
+  line as "Label | URL" (web addresses or pages here only, ten at most).
+- Notification rules for projects (member added, status change, task assigned), solutions
+  (sent for review, decided), the CMDB (CI changed, to its owner) and tasks (assigned, on
+  requests, problems, changes, releases and projects), editable per event like the others.
+- Setup lookups: downtime types (picked in the change form's schedule, shown on the change),
+  manufacturers (picked on products and software titles; the names typed before became
+  rows in the migration) and software categories (office suite, database, ...). The software
+  title's old "category" (licensed / freeware / prohibited) is now its type, as the
+  reference calls it. Seeded by `seedChanges` and `seedAssets`.
+- Additional fields for tasks (one set shared by tasks on requests, problems, changes and
+  releases; project tasks are not covered yet) and for software licences, through the RecordField rules:
+  mandatory ones hold only the form that showed them.
+- Not in this phase, still ❌ in docs/audit/19: closure rules for purchase orders and
+  tasks, problem and asset life cycles, form rules for problems / changes / releases,
+  services and service types, licence types as a list, vendor additional fields, report
+  settings, translations and details page layouts.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

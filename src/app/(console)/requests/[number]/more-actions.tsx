@@ -18,9 +18,12 @@ export function MoreActions({
   technicians,
   technicianName,
   menuItems = [],
+  announceHref = null,
 }: {
   /** Admin-defined entries that run a custom action (Admin > Custom menu). */
   menuItems?: { id: string; label: string }[];
+  /** For people who manage the portal: a new announcement pre-filled from this request. */
+  announceHref?: string | null;
   request: { id: string; number: number; kind: "INCIDENT" | "SERVICE_REQUEST" };
   canEdit: boolean;
   canCreate: boolean;
@@ -43,6 +46,11 @@ export function MoreActions({
           <Link href={`/print/requests/${request.number}`} target="_blank" className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">
             Print
           </Link>
+          {announceHref ? (
+            <Link href={announceHref} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">
+              Make announcement
+            </Link>
+          ) : null}
           {canCreate ? <ConfirmButton action={duplicateAction.bind(null, request.id)} label="Duplicate" confirm="Create a copy of this request?" /> : null}
           {canEdit ? (
             <ConfirmButton

@@ -8,6 +8,7 @@ import { createScheduledActivity } from "@/lib/activities";
 import { createChange } from "@/lib/changes/service";
 import { occurrences, type WindowDef } from "@/lib/changes/windows";
 import { db } from "@/lib/db";
+import { recordHistory } from "@/lib/requests/history";
 import { createRequest, SYSTEM_ACTOR } from "@/lib/requests/service";
 
 export class MaintenanceError extends Error {
@@ -117,6 +118,8 @@ async function raise(s: Prisma.MaintenanceScheduleGetPayload<{ include: { templa
     SYSTEM_ACTOR,
     { source: "console" },
   );
+  // Marks the request as raised by maintenance (the "From maintenance" view reads this).
+  await recordHistory(db, request.id, SYSTEM_ACTOR, "maintenance.raised", { title: s.name });
   return `request #${request.number}`;
 }
 

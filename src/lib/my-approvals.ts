@@ -1,9 +1,10 @@
-// The decisions waiting on a person: request approvals and CAB votes, their own and those
+// The decisions waiting on a person: request and problem approvals and CAB votes, their own and those
 // delegated to them. Server-side only (it queries the database). The approvals page lists
 // them and the portal rail counts them, both with these filters.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { approverIdsFor } from "@/lib/delegation";
+import { pendingProblemApprovalWhere } from "@/lib/problems/approvals";
 import { pendingSignOffs } from "@/lib/stage-roles";
 
 /**
@@ -28,11 +29,16 @@ export function pendingCabVoteWhere(ids: string[]): Prisma.CabVoteWhereInput {
 }
 
 /**
- * How many request approvals, CAB votes and change or release stage sign-offs wait on this
+ * How many request and problem approvals, CAB votes and change or release stage sign-offs wait on this
  * person (delegations included for approvals and votes).
  */
 export async function pendingApprovalCount(userId: string): Promise<number> {
   const ids = await approverIdsFor(db, userId);
-  const [approvals, votes, signOffs] = await Promise.all([db.approval.count({ where: pendingApprovalWhere(ids) }), db.cabVote.count({ where: pendingCabVoteWhere(ids) }), pendingSignOffs(userId)]);
-  return approvals + votes + signOffs.length;
+  const [approvals, problems, votes, signOffs] = await Promise.all([
+    db.approval.count({ where: pendingApprovalWhere(ids) }),
+    db.problemApproval.count({ where: pendingProblemApprovalWhere(ids) }),
+    db.cabVote.count({ where: pendingCabVoteWhere(ids) }),
+    pendingSignOffs(userId),
+  ]);
+  return approvals + problems + votes + signOffs.length;
 }

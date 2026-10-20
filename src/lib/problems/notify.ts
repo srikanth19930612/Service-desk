@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { appUrl, enqueueEmail } from "@/lib/mail/outbox";
 import { getSetting } from "@/lib/settings";
 import { recordWork } from "@/lib/work/items";
+import { PROBLEM_NOTIFICATION } from "./conversations";
 import { ProblemError, type ProblemActor } from "./service";
 
 export const PROBLEM_AUDIENCES = {
@@ -45,10 +46,10 @@ export async function sendProblemNotification(problemId: string, input: z.input<
     if (r.data.audience === "requesters") {
       // One email each, so requesters never see one another's addresses; they cannot open
       // the problem in the console, so their email carries no link to it.
-      for (const to of recipients) await enqueueEmail({ to: [to], subject: r.data.subject, text: r.data.message, entityType: "Problem", entityId: problemId }, tx);
+      for (const to of recipients) await enqueueEmail({ to: [to], subject: r.data.subject, text: r.data.message, entityType: PROBLEM_NOTIFICATION, entityId: problemId }, tx);
     } else {
       await enqueueEmail(
-        { to: recipients, subject: r.data.subject, text: `${r.data.message}\n\n${ref} ${problem.title}\n${appUrl()}/problems/${problem.number}`, entityType: "Problem", entityId: problemId },
+        { to: recipients, subject: r.data.subject, text: `${r.data.message}\n\n${ref} ${problem.title}\n${appUrl()}/problems/${problem.number}`, entityType: PROBLEM_NOTIFICATION, entityId: problemId },
         tx,
       );
     }

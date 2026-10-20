@@ -1236,6 +1236,29 @@ grid of View, Edit and Approve per stage.
   Module (the record it was made from), Access level and Comments; people who manage
   announcements get New announcement and Delete. The portal list shows Following.
 
+## Phase 44 — Problem approvals and conversations
+- Approvals tab on problems, as in the reference: "Add approval level" takes a name, a rule
+  and approvers (active technicians), and "Save and send". Levels go out one after another:
+  a level is sent once the one before it is approved. Rules: Anyone (one approval approves,
+  one rejection rejects, as request approvals do), Everyone (all must approve, any
+  rejection rejects), First response (the first decision decides).
+- The problem's Approval status (shown in its properties) follows the levels: Not
+  configured, Pending, Approved, or Rejected at the first rejected level, after which
+  nothing more is sent and no level can be added until the rejected one is deleted. A level
+  that is not approved can be deleted, which sends the next one. A new level after an
+  approval makes it Pending again.
+- Approvers (and people they delegated approvals to) decide on the tab or under My
+  approvals, which also counts problem approvals in its badge and the dashboard tile.
+  Approvals wait only while the problem is open (not deleted, resolved, closed or canceled)
+  and come back if it is reopened or restored. Approvers are emailed when their level is
+  sent; the problem's technician and whoever added levels hear the outcome. Every step is
+  in the problem's history.
+- Conversations tab replaces Notes: notes, the emails sent with "Send notification" (moved
+  here from the Requests tab) and system notifications in one timeline, oldest first, with
+  the reference's filter (Emails, System notifications, Notes; Emails and Notes by default).
+  Emails sent to requesters one by one read as one entry. Notifications sent before this
+  phase show as system notifications. Old links to the Notes tab open Conversations.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

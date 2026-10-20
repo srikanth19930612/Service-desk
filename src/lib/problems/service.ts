@@ -225,6 +225,11 @@ export async function updateProblem(id: string, patch: ProblemPatch, actor: Prob
     await recordWork(tx, { kind: "problem", id }, actor, "problem.updated", { changes });
     if (data.technicianId !== undefined && data.technicianId !== current.technicianId) await notifyAssignee(tx, problem, actor);
     if (data.status === "CLOSED" && current.status !== "CLOSED") await notifyProblemClosed(tx, id, actor);
+    // A level waiting while the problem was resolved is sent once it is open again.
+    if (data.status && data.status !== current.status && problem.approvalStatus === "PENDING") {
+      const { settleProblemApproval } = await import("./approvals");
+      await settleProblemApproval(tx, id, actor);
+    }
     return problem;
   });
 }
@@ -275,8 +280,12 @@ export async function trashProblem(id: string, actor: ProblemActor) {
 
 export async function restoreProblem(id: string, actor: ProblemActor) {
   await db.$transaction(async (tx) => {
-    await tx.problem.update({ where: { id }, data: { isDeleted: false, deletedAt: null } });
+    const problem = await tx.problem.update({ where: { id }, data: { isDeleted: false, deletedAt: null } });
     await recordWork(tx, { kind: "problem", id }, actor, "problem.restored");
+    if (problem.approvalStatus === "PENDING") {
+      const { settleProblemApproval } = await import("./approvals");
+      await settleProblemApproval(tx, id, actor);
+    }
   });
 }
 

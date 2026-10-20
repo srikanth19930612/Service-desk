@@ -58,6 +58,8 @@ async function cleanup() {
     await db.emailMessage.deleteMany({ where: { entityType: entity, entityId: { in: ids } } });
     await (delegate as typeof db.problem).deleteMany({ where: { id: { in: ids } } });
   }
+  // Notifications sent by hand from a problem carry their own tag (Phase 44).
+  await db.emailMessage.deleteMany({ where: { entityType: "ProblemNotification", subject: { startsWith: P } } });
   const assets = await db.asset.findMany({ where: { name: { startsWith: P } }, select: { id: true } });
   await db.auditLog.deleteMany({ where: { entityType: "Asset", entityId: { in: assets.map((a) => a.id) } } });
   await db.emailMessage.deleteMany({ where: { entityType: "Asset", entityId: { in: assets.map((a) => a.id) } } });

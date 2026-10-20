@@ -91,7 +91,7 @@ the phase that builds the row.
 | --- | --- | --- |
 | Copy a problem, a change, a project (also "copy as project template"), an asset; duplicate a purchase order | All of them | ✅ (Phase 35) |
 | Linked changes; parent release and sub releases; problems caused by / that initiated a release; projects caused by a change | Linked changes, sub releases, release problems (Phase 35); projects link to changes already | ✅ (Phase 35) |
-| Problem: notify the incidents' technicians or requesters; send notification; reminders, approvals, conversations and announcements tabs | Notifications (Phase 35); announcements tab (Phase 41); reminders tab (Phase 42); no approvals or conversations tabs | 🟡 |
+| Problem: notify the incidents' technicians or requesters; send notification; reminders, approvals, conversations and announcements tabs | Notifications (Phase 35); announcements tab (Phase 41); reminders tab (Phase 42); approvals and conversations tabs (Phase 44) | ✅ (Phase 44) |
 | Change: enter impact / rollout / backout / checklist / review details from Actions; refresh schedule conflicts; reminders and announcements | Planning fields from the stage navigator, conflicts, copy, the Actions menu (Phase 36); reminders and announcements tabs, also on releases (Phase 41) | ✅ (Phase 41) |
 | Request: Reminders and Announcements tabs; reminders with "Email me before", an Open / Completed state, edit, and All / Completed / Incomplete views | All of them; "At the time" is an extra email choice, kept for reminders set before (Phase 42) | ✅ (Phase 42) |
 | Asset: mark as loanable, email the user, raise an incident or service request from the asset, age shown | All of them (Phase 35); lending only loanable assets is a setting | ✅ (Phase 35) |

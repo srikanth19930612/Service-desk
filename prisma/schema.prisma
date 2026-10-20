@@ -136,141 +136,143 @@ enum UserType {
 model User {
   /// Appearance: "system" (follow the device), "light" or "dark"; and the accent colour.
   /// Null: the organisation default (Admin > Appearance).
-  uiTheme              String?
-  uiAccent             String?
-  auditsCreated        AssetAudit[]               @relation("AuditCreator")
-  auditsFound          AssetAuditItem[]           @relation("AuditFoundBy")
-  purchaseDecisions    PurchaseApproval[]         @relation("PurchaseDecider")
+  uiTheme                    String?
+  uiAccent                   String?
+  auditsCreated              AssetAudit[]               @relation("AuditCreator")
+  auditsFound                AssetAuditItem[]           @relation("AuditFoundBy")
+  purchaseDecisions          PurchaseApproval[]         @relation("PurchaseDecider")
   /// Home dashboard: widget keys and sizes in order (null: the standard layout).
-  dashboardLayout      Json?
-  sharedRequests       RequestShare[]             @relation("ShareWith")
-  sharesMade           RequestShare[]             @relation("ShareBy")
-  reportFolders        ReportFolder[]
-  reminders            Reminder[]
-  activitiesOwned      Activity[]                 @relation("ActivityOwner")
-  activitiesCreated    Activity[]                 @relation("ActivityCreator")
-  consumablesIssued    ConsumableMovement[]       @relation("ConsumableIssuedTo")
-  consumableActions    ConsumableMovement[]       @relation("ConsumableActor")
-  savedViews           SavedView[]
-  notifications        Notification[]
-  id                   String                     @id @default(cuid())
-  requestedProjects    Project[]                  @relation("ProjectRequester")
+  dashboardLayout            Json?
+  sharedRequests             RequestShare[]             @relation("ShareWith")
+  sharesMade                 RequestShare[]             @relation("ShareBy")
+  reportFolders              ReportFolder[]
+  reminders                  Reminder[]
+  activitiesOwned            Activity[]                 @relation("ActivityOwner")
+  activitiesCreated          Activity[]                 @relation("ActivityCreator")
+  consumablesIssued          ConsumableMovement[]       @relation("ConsumableIssuedTo")
+  consumableActions          ConsumableMovement[]       @relation("ConsumableActor")
+  savedViews                 SavedView[]
+  notifications              Notification[]
+  id                         String                     @id @default(cuid())
+  requestedProjects          Project[]                  @relation("ProjectRequester")
   /// Technician cost per hour, for the cost of logged time.
-  costPerHour          Decimal?                   @db.Decimal(10, 2)
-  orgRoles             OrgRoleHolder[]
+  costPerHour                Decimal?                   @db.Decimal(10, 2)
+  orgRoles                   OrgRoleHolder[]
   /// Additional field values (RecordField, module USER).
-  customFields         Json                       @default("{}")
-  importRuns           ImportRun[]
+  customFields               Json                       @default("{}")
+  importRuns                 ImportRun[]
   /// Text size preference: small, normal or large.
-  uiFontSize           String?
+  uiFontSize                 String?
   /// Personal order of the top navigation tabs ({ order, more }); null follows the organisation.
-  navTabs              Json?
+  navTabs                    Json?
   /// "Do not disturb": no bell notices (emails still arrive).
-  notificationsPaused  Boolean                    @default(false)
-  delegationsGiven     ApprovalDelegation[]       @relation("DelegationFrom")
-  delegationsReceived  ApprovalDelegation[]       @relation("DelegationTo")
-  recentItems          RecentItem[]
-  revisionsAuthored    SolutionRevision[]         @relation("RevisionAuthor")
-  revisionsDecided     SolutionRevision[]         @relation("RevisionDecider")
-  contractsOwned       Contract[]                 @relation("ContractOwner")
-  purchasesRequested   PurchaseOrder[]            @relation("PurchaseRequester")
-  purchasesApproved    PurchaseOrder[]            @relation("PurchaseApprover")
-  maintenanceRequested MaintenanceSchedule[]      @relation("MaintenanceRequester")
-  maintenanceAssigned  MaintenanceSchedule[]      @relation("MaintenanceTechnician")
-  projectsOwned        Project[]                  @relation("ProjectOwner")
-  projectMemberships   ProjectMember[]            @relation("ProjectMembership")
-  projectTasks         ProjectTask[]              @relation("ProjectTaskOwner")
-  projectMilestones    ProjectMilestone[]         @relation("ProjectMilestoneOwner")
-  reports              Report[]                   @relation("ReportOwner")
-  assetsAssigned       Asset[]                    @relation("AssetUser")
-  assetsCreated        Asset[]                    @relation("AssetCreatedBy")
-  assetLoans           AssetLoan[]                @relation("AssetLoanUser")
-  assetAcks            AssetAcknowledgement[]     @relation("AssetAckUser")
-  licenseSeats         LicenseAllocation[]        @relation("LicenseUser")
-  cisOwned             Ci[]                       @relation("CiOwner")
-  releasesRequested    Release[]                  @relation("ReleaseRequester")
-  releasesManaged      Release[]                  @relation("ReleaseManager")
-  releasesEngineered   Release[]                  @relation("ReleaseEngineer")
-  releasesReviewed     Release[]                  @relation("ReleaseReviewer")
-  releasesUatOwned     Release[]                  @relation("ReleaseUatOwner")
-  releasesDevHead      Release[]                  @relation("ReleaseDevHead")
-  releasesQaManaged    Release[]                  @relation("ReleaseQaManager")
-  releasesCreated      Release[]                  @relation("ReleaseCreatedBy")
-  changesRequested     Change[]                   @relation("ChangeRequester")
-  changesOwned         Change[]                   @relation("ChangeOwner")
-  changesManaged       Change[]                   @relation("ChangeManager")
-  changesImplemented   Change[]                   @relation("ChangeImplementer")
-  changesReviewed      Change[]                   @relation("ChangeReviewer")
-  changesLineManaged   Change[]                   @relation("ChangeLineManager")
-  changesUatOwned      Change[]                   @relation("ChangeUatOwner")
-  changesCreated       Change[]                   @relation("ChangeCreatedBy")
-  cabMemberships       CabMember[]                @relation("CabMembership")
-  cabVotes             CabVote[]                  @relation("CabVoter")
-  problemsReported     Problem[]                  @relation("ProblemReporter")
-  problemsAssigned     Problem[]                  @relation("ProblemTechnician")
-  problemsCreated      Problem[]                  @relation("ProblemCreatedBy")
-  workNotes            WorkNote[]                 @relation("WorkNoteAuthor")
-  workTasks            WorkTask[]                 @relation("WorkTaskOwner")
-  timeEntries          TimeEntry[]                @relation("TimeEntryTechnician")
-  email                String                     @unique
-  name                 String
-  passwordHash         String?
-  userType             UserType                   @default(REQUESTER)
-  isActive             Boolean                    @default(true)
-  loginEnabled         Boolean                    @default(true)
-  phone                String?
-  mobile               String?
-  jobTitle             String?
-  employeeId           String?
-  siteId               String?
-  site                 Site?                      @relation(fields: [siteId], references: [id], onDelete: SetNull)
-  departmentId         String?
-  department           Department?                @relation("DepartmentMembers", fields: [departmentId], references: [id], onDelete: SetNull)
-  reportingToId        String?
-  reportingTo          User?                      @relation("Reporting", fields: [reportingToId], references: [id], onDelete: SetNull)
-  directReports        User[]                     @relation("Reporting")
-  headOfDepartments    Department[]               @relation("DepartmentHead")
-  roles                UserRole[]
-  technicianGroups     TechnicianGroupMember[]
-  userGroups           UserGroupMember[]
-  sessions             Session[]
-  passwordResets       PasswordResetToken[]
-  auditLogs            AuditLog[]
-  requestsRaised       Request[]                  @relation("RequestRequester")
-  requestsCreated      Request[]                  @relation("RequestCreatedBy")
-  requestsAssigned     Request[]                  @relation("RequestTechnician")
-  comments             RequestComment[]
-  attachments          Attachment[]
-  tasksOwned           RequestTask[]              @relation("TaskOwner")
-  worklogs             Worklog[]                  @relation("WorklogTechnician")
-  following            RequestFollower[]          @relation("RequestFollowing")
-  approvals            Approval[]                 @relation("Approver")
-  unavailability       TechnicianUnavailability[] @relation("Unavailability")
-  defaultForCategories Category[]                 @relation("CategoryDefaultTechnician")
-  announcements        Announcement[]             @relation("AnnouncementAuthor")
-  announcementComments AnnouncementComment[]
-  announcementFollows  AnnouncementFollower[]
-  solutionsAuthored    Solution[]                 @relation("SolutionAuthor")
-  solutionsApproved    Solution[]                 @relation("SolutionApprover")
-  solutionFeedback     SolutionFeedback[]
-  lastLoginAt          DateTime?
-  failedLoginCount     Int                        @default(0)
-  lockedUntil          DateTime?
-  createdAt            DateTime                   @default(now())
-  updatedAt            DateTime                   @updatedAt
-  firstName            String?
-  lastName             String?
-  description          String?
-  isVip                Boolean                    @default(false)
+  notificationsPaused        Boolean                    @default(false)
+  delegationsGiven           ApprovalDelegation[]       @relation("DelegationFrom")
+  delegationsReceived        ApprovalDelegation[]       @relation("DelegationTo")
+  recentItems                RecentItem[]
+  revisionsAuthored          SolutionRevision[]         @relation("RevisionAuthor")
+  revisionsDecided           SolutionRevision[]         @relation("RevisionDecider")
+  contractsOwned             Contract[]                 @relation("ContractOwner")
+  purchasesRequested         PurchaseOrder[]            @relation("PurchaseRequester")
+  purchasesApproved          PurchaseOrder[]            @relation("PurchaseApprover")
+  maintenanceRequested       MaintenanceSchedule[]      @relation("MaintenanceRequester")
+  maintenanceAssigned        MaintenanceSchedule[]      @relation("MaintenanceTechnician")
+  projectsOwned              Project[]                  @relation("ProjectOwner")
+  projectMemberships         ProjectMember[]            @relation("ProjectMembership")
+  projectTasks               ProjectTask[]              @relation("ProjectTaskOwner")
+  projectMilestones          ProjectMilestone[]         @relation("ProjectMilestoneOwner")
+  reports                    Report[]                   @relation("ReportOwner")
+  assetsAssigned             Asset[]                    @relation("AssetUser")
+  assetsCreated              Asset[]                    @relation("AssetCreatedBy")
+  assetLoans                 AssetLoan[]                @relation("AssetLoanUser")
+  assetAcks                  AssetAcknowledgement[]     @relation("AssetAckUser")
+  licenseSeats               LicenseAllocation[]        @relation("LicenseUser")
+  cisOwned                   Ci[]                       @relation("CiOwner")
+  releasesRequested          Release[]                  @relation("ReleaseRequester")
+  releasesManaged            Release[]                  @relation("ReleaseManager")
+  releasesEngineered         Release[]                  @relation("ReleaseEngineer")
+  releasesReviewed           Release[]                  @relation("ReleaseReviewer")
+  releasesUatOwned           Release[]                  @relation("ReleaseUatOwner")
+  releasesDevHead            Release[]                  @relation("ReleaseDevHead")
+  releasesQaManaged          Release[]                  @relation("ReleaseQaManager")
+  releasesCreated            Release[]                  @relation("ReleaseCreatedBy")
+  changesRequested           Change[]                   @relation("ChangeRequester")
+  changesOwned               Change[]                   @relation("ChangeOwner")
+  changesManaged             Change[]                   @relation("ChangeManager")
+  changesImplemented         Change[]                   @relation("ChangeImplementer")
+  changesReviewed            Change[]                   @relation("ChangeReviewer")
+  changesLineManaged         Change[]                   @relation("ChangeLineManager")
+  changesUatOwned            Change[]                   @relation("ChangeUatOwner")
+  changesCreated             Change[]                   @relation("ChangeCreatedBy")
+  cabMemberships             CabMember[]                @relation("CabMembership")
+  cabVotes                   CabVote[]                  @relation("CabVoter")
+  problemsReported           Problem[]                  @relation("ProblemReporter")
+  problemsAssigned           Problem[]                  @relation("ProblemTechnician")
+  problemsCreated            Problem[]                  @relation("ProblemCreatedBy")
+  workNotes                  WorkNote[]                 @relation("WorkNoteAuthor")
+  workTasks                  WorkTask[]                 @relation("WorkTaskOwner")
+  timeEntries                TimeEntry[]                @relation("TimeEntryTechnician")
+  email                      String                     @unique
+  name                       String
+  passwordHash               String?
+  userType                   UserType                   @default(REQUESTER)
+  isActive                   Boolean                    @default(true)
+  loginEnabled               Boolean                    @default(true)
+  phone                      String?
+  mobile                     String?
+  jobTitle                   String?
+  employeeId                 String?
+  siteId                     String?
+  site                       Site?                      @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  departmentId               String?
+  department                 Department?                @relation("DepartmentMembers", fields: [departmentId], references: [id], onDelete: SetNull)
+  reportingToId              String?
+  reportingTo                User?                      @relation("Reporting", fields: [reportingToId], references: [id], onDelete: SetNull)
+  directReports              User[]                     @relation("Reporting")
+  headOfDepartments          Department[]               @relation("DepartmentHead")
+  roles                      UserRole[]
+  technicianGroups           TechnicianGroupMember[]
+  userGroups                 UserGroupMember[]
+  sessions                   Session[]
+  passwordResets             PasswordResetToken[]
+  auditLogs                  AuditLog[]
+  requestsRaised             Request[]                  @relation("RequestRequester")
+  requestsCreated            Request[]                  @relation("RequestCreatedBy")
+  requestsAssigned           Request[]                  @relation("RequestTechnician")
+  comments                   RequestComment[]
+  attachments                Attachment[]
+  tasksOwned                 RequestTask[]              @relation("TaskOwner")
+  worklogs                   Worklog[]                  @relation("WorklogTechnician")
+  following                  RequestFollower[]          @relation("RequestFollowing")
+  approvals                  Approval[]                 @relation("Approver")
+  unavailability             TechnicianUnavailability[] @relation("Unavailability")
+  defaultForCategories       Category[]                 @relation("CategoryDefaultTechnician")
+  announcements              Announcement[]             @relation("AnnouncementAuthor")
+  announcementComments       AnnouncementComment[]
+  announcementFollows        AnnouncementFollower[]
+  problemApprovals           ProblemApproval[]
+  problemApprovalLevelsAdded ProblemApprovalLevel[]     @relation("ProblemApprovalLevelAuthor")
+  solutionsAuthored          Solution[]                 @relation("SolutionAuthor")
+  solutionsApproved          Solution[]                 @relation("SolutionApprover")
+  solutionFeedback           SolutionFeedback[]
+  lastLoginAt                DateTime?
+  failedLoginCount           Int                        @default(0)
+  lockedUntil                DateTime?
+  createdAt                  DateTime                   @default(now())
+  updatedAt                  DateTime                   @updatedAt
+  firstName                  String?
+  lastName                   String?
+  description                String?
+  isVip                      Boolean                    @default(false)
   /// A requester who may also read the requests of the people reporting to them.
-  seesReporteeRequests Boolean                    @default(false)
+  seesReporteeRequests       Boolean                    @default(false)
   /// Address of the SMS gateway for this technician (e.g. number@carrier).
-  smsEmail             String?
-  changesApproved      Change[]                   @relation("ChangeApprover")
-  changeRoleHolds      ChangeRoleHolder[]         @relation("ChangeRoleHolder")
-  releaseRoleHolds     ReleaseRoleHolder[]        @relation("ReleaseRoleHolder")
-  stageApprovals       StageApproval[]            @relation("StageApprover")
-  purchasesOwned       PurchaseOrder[]            @relation("PurchaseOwner")
+  smsEmail                   String?
+  changesApproved            Change[]                   @relation("ChangeApprover")
+  changeRoleHolds            ChangeRoleHolder[]         @relation("ChangeRoleHolder")
+  releaseRoleHolds           ReleaseRoleHolder[]        @relation("ReleaseRoleHolder")
+  stageApprovals             StageApproval[]            @relation("StageApprover")
+  purchasesOwned             PurchaseOrder[]            @relation("PurchaseOwner")
 
   @@index([userType, isActive])
 }
@@ -1418,6 +1420,52 @@ enum ProblemStatus {
   CANCELLED
 }
 
+/// How a problem approval level is decided (the reference's Rule).
+enum ApprovalRule {
+  /// One approval approves the level; one rejection rejects it.
+  ANYONE
+  /// Everyone approves; any rejection rejects.
+  EVERYONE
+  /// The first decision, either way, decides the level.
+  FIRST_RESPONSE
+}
+
+/// One level of a problem's approval; levels are sent one after another, in position order.
+model ProblemApprovalLevel {
+  id          String            @id @default(cuid())
+  problemId   String
+  problem     Problem           @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  position    Int
+  name        String
+  rule        ApprovalRule      @default(ANYONE)
+  status      ApprovalDecision  @default(PENDING)
+  /// Sent: its approvers were asked and may decide.
+  isActive    Boolean           @default(false)
+  sentAt      DateTime?
+  decidedAt   DateTime?
+  createdById String?
+  createdBy   User?             @relation("ProblemApprovalLevelAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  approvals   ProblemApproval[]
+  createdAt   DateTime          @default(now())
+
+  @@unique([problemId, position])
+}
+
+model ProblemApproval {
+  id         String               @id @default(cuid())
+  levelId    String
+  level      ProblemApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  approverId String
+  approver   User                 @relation(fields: [approverId], references: [id], onDelete: Cascade)
+  status     ApprovalDecision     @default(PENDING)
+  comment    String?
+  actedAt    DateTime?
+  createdAt  DateTime             @default(now())
+
+  @@unique([levelId, approverId])
+  @@index([approverId, status])
+}
+
 model ProblemClosureCode {
   id          String    @id @default(cuid())
   name        String    @unique
@@ -1434,45 +1482,48 @@ model Problem {
   announcements    Announcement[]
   releaseLinks     ReleaseProblemLink[]
   templateId       String?
-  template         ProblemTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  id               String               @id @default(cuid())
+  template         ProblemTemplate?       @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  id               String                 @id @default(cuid())
   reminders        Reminder[]
+  approvalLevels   ProblemApprovalLevel[]
+  /// Not configured until a level is added; then follows the levels (Approvals tab).
+  approvalStatus   ApprovalStatus         @default(NOT_CONFIGURED)
   /// Additional fields (RecordField keys of this module).
-  customFields     Json                 @default("{}")
+  customFields     Json                   @default("{}")
   ciLinks          ProblemCi[]
   changeLinks      ChangeProblemLink[]
   /// From the problem_number_seq sequence.
-  number           Int                  @unique
+  number           Int                    @unique
   title            String
   description      String?
-  status           ProblemStatus        @default(OPEN)
+  status           ProblemStatus          @default(OPEN)
   /// The life cycle that limits status moves (from the template; "Revoke life cycle" clears it).
   lifeCycleId      String?
-  lifeCycle        ProblemLifeCycle?    @relation(fields: [lifeCycleId], references: [id], onDelete: SetNull)
+  lifeCycle        ProblemLifeCycle?      @relation(fields: [lifeCycleId], references: [id], onDelete: SetNull)
   /// A known error has a documented root cause and workaround.
-  knownError       Boolean              @default(false)
+  knownError       Boolean                @default(false)
   reportedById     String?
-  reportedBy       User?                @relation("ProblemReporter", fields: [reportedById], references: [id], onDelete: SetNull)
+  reportedBy       User?                  @relation("ProblemReporter", fields: [reportedById], references: [id], onDelete: SetNull)
   technicianId     String?
-  technician       User?                @relation("ProblemTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  technician       User?                  @relation("ProblemTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
   createdById      String?
-  createdBy        User?                @relation("ProblemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy        User?                  @relation("ProblemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   groupId          String?
-  group            TechnicianGroup?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  group            TechnicianGroup?       @relation(fields: [groupId], references: [id], onDelete: SetNull)
   siteId           String?
-  site             Site?                @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  site             Site?                  @relation(fields: [siteId], references: [id], onDelete: SetNull)
   priorityId       String?
-  priority         Priority?            @relation(fields: [priorityId], references: [id], onDelete: SetNull)
+  priority         Priority?              @relation(fields: [priorityId], references: [id], onDelete: SetNull)
   impactId         String?
-  impact           Impact?              @relation(fields: [impactId], references: [id], onDelete: SetNull)
+  impact           Impact?                @relation(fields: [impactId], references: [id], onDelete: SetNull)
   urgencyId        String?
-  urgency          Urgency?             @relation(fields: [urgencyId], references: [id], onDelete: SetNull)
+  urgency          Urgency?               @relation(fields: [urgencyId], references: [id], onDelete: SetNull)
   categoryId       String?
-  category         Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  category         Category?              @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   subCategoryId    String?
-  subCategory      SubCategory?         @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  subCategory      SubCategory?           @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
   itemId           String?
-  item             Item?                @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  item             Item?                  @relation(fields: [itemId], references: [id], onDelete: SetNull)
   servicesAffected String?
   dueAt            DateTime?
 

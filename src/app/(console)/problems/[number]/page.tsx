@@ -1,5 +1,8 @@
+import { ProblemApprovalsTab } from "@/components/problem-approvals";
+import { ProblemConversationsTab, readConversationFilter } from "@/components/problem-conversations";
+
+const APPROVAL_STATUS_LABEL = { NOT_CONFIGURED: "Not configured", PENDING: "Pending", APPROVED: "Approved", REJECTED: "Rejected" } as const;
 import { RecordAnnouncements } from "@/components/record-announcements";
-import { PROBLEM_AUDIENCES } from "@/lib/problems/notify";
 import { RecordReminders, ReminderForm, ReminderList } from "@/components/reminders";
 import {
   ActionGroup,
@@ -31,7 +34,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Badge, Card, Checkbox, cx, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
 import { AssetLinksPanel } from "@/components/asset-links";
 import { CiLinksPanel } from "@/components/ci-links";
-import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
+import { HistoryTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -47,7 +50,7 @@ import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { copyProblemAction, notifyProblemAction, linkRequestToProblem, pickUpProblem, problemTransitionAction, restoreProblemAction, revokeLifeCycleAction, saveSection, trashProblemAction, unlinkRequestFromProblem } from "../actions";
+import { copyProblemAction, linkRequestToProblem, pickUpProblem, problemTransitionAction, restoreProblemAction, revokeLifeCycleAction, saveSection, trashProblemAction, unlinkRequestFromProblem } from "../actions";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import { problemMoveButtons } from "@/lib/problems/life-cycle";
 import { recordNumber } from "@/lib/record-number";
@@ -57,12 +60,13 @@ const TABS = [
   ["analysis", "Analysis"],
   ["solution", "Solution"],
   ["tasks", "Tasks"],
-  ["notes", "Notes"],
+  ["reminders", "Reminders"],
+  ["approvals", "Approvals"],
   ["time", "Worklogs"],
+  ["conversations", "Conversations"],
   ["requests", "Requests"],
   ["assets", "Assets"],
   ["cis", "CIs"],
-  ["reminders", "Reminders"],
   ["announcements", "Announcements"],
   ["history", "History"],
 ] as const;
@@ -75,7 +79,10 @@ function Gap() {
 export default async function ProblemPage({ params, searchParams }: PageProps<"/problems/[number]">) {
   const user = await requireUser();
   const number = recordNumber((await params).number) ?? 0;
-  const tab = String((await searchParams).tab ?? "details");
+  const sp = await searchParams;
+  // The Notes tab became Conversations (notes are part of it); old links still land there.
+  const askedTab = String(sp.tab ?? "details");
+  const tab = askedTab === "notes" ? "conversations" : askedTab;
   const scope = problemWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();
   const include = {
@@ -180,6 +187,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
       <PropRow label="Reminders">
         <CountBox>{reminders.length}</CountBox>
       </PropRow>
+      <PropRow label="Approval status">{APPROVAL_STATUS_LABEL[problem.approvalStatus]}</PropRow>
       <PropRow label="Due by">{problem.dueAt ? formatDateTime(problem.dueAt) : null}</PropRow>
       <div className="mt-2">
         <AssocHeading>Associations</AssocHeading>
@@ -353,32 +361,6 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
       ) : tab === "requests" ? (
         <div className="space-y-4">
           <RequestsTab problemId={problem.id} canEdit={canEdit} prefixes={requestSettings} userScope={user} />
-          {canEdit ? (
-            <Card className="p-4">
-              <details>
-                <summary className="cursor-pointer text-sm font-medium text-slate-700">Send a notification</summary>
-                <ActionForm action={notifyProblemAction.bind(null, problem.id)} submitLabel="Send" className="mt-3 space-y-3">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="To" name="audience">
-                      <Select name="audience" options={Object.entries(PROBLEM_AUDIENCES).map(([value, label]) => ({ value, label }))} />
-                    </Field>
-                    <Field label="Addresses" name="to" hint="Only for &quot;These addresses&quot;; separate with commas.">
-                      <Input name="to" />
-                      <FieldError name="to" />
-                    </Field>
-                  </div>
-                  <Field label="Subject" name="subject">
-                    <Input name="subject" defaultValue={`Update on ${problem.title}`} />
-                    <FieldError name="subject" />
-                  </Field>
-                  <Field label="Message" name="message">
-                    <Textarea name="message" rows={4} />
-                    <FieldError name="message" />
-                  </Field>
-                </ActionForm>
-              </details>
-            </Card>
-          ) : null}
         </div>
       ) : tab === "assets" ? (
         <AssetLinksPanel kind="problem" ownerId={problem.id} canEdit={canEdit} user={user} />
@@ -386,8 +368,10 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
         <CiLinksPanel kind="problem" ownerId={problem.id} canEdit={canEdit} user={user} showImpact />
       ) : tab === "tasks" ? (
         <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} />
-      ) : tab === "notes" ? (
-        <NotesTab owner={owner} userId={user.id} canEdit={canEdit} />
+      ) : tab === "conversations" ? (
+        <ProblemConversationsTab problem={problem} userId={user.id} canEdit={canEdit} filter={readConversationFilter(sp)} />
+      ) : tab === "approvals" ? (
+        <ProblemApprovalsTab problem={problem} userId={user.id} canEdit={canEdit} />
       ) : tab === "time" ? (
         <TimeTab owner={owner} userId={user.id} canEdit={canEdit} types={options.worklogType} />
       ) : tab === "reminders" ? (

@@ -290,6 +290,12 @@ const ACTION_LABELS: Record<string, string> = {
   "ci.linked": "CI linked",
   "ci.unlinked": "CI unlinked",
   "problem.change_unlinked": "Change unlinked",
+  "problem.notified": "Notification sent",
+  "approval.level_added": "Approval level added",
+  "approval.level_deleted": "Approval level deleted",
+  "approval.sent": "Sent for approval",
+  "approval.approved": "Approved",
+  "approval.rejected": "Rejected",
 };
 
 const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));

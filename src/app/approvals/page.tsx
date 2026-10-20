@@ -9,12 +9,14 @@ import { impactAnalysis } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 import { delegatorsOf } from "@/lib/delegation";
 import { pendingApprovalWhere, pendingCabVoteWhere } from "@/lib/my-approvals";
+import { pendingProblemApprovalWhere, RULE_LABEL } from "@/lib/problems/approvals";
 import { pendingSignOffs } from "@/lib/stage-roles";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { approveChangeStageAction, castVoteAction } from "../(console)/changes/actions";
 import { approveReleaseStageAction } from "../(console)/releases/actions";
+import { decideProblemApprovalAction } from "../(console)/problems/approval-actions";
 import { decide } from "../(console)/requests/[number]/actions";
 
 // Open to every signed-in user: approvers are often managers without console access. The
@@ -57,9 +59,17 @@ export default async function MyApprovalsPage() {
     getSetting("portal"),
     moneyFormatter(),
   ]);
-  // Change and release stages waiting for the person's sign-off (Setup > Change / Release roles).
-  const signOffs = await pendingSignOffs(user.id);
-  const waiting = pending.length + cabVotes.length + signOffs.length;
+  // Change and release stages waiting for the person's sign-off (Setup > Change / Release roles),
+  // and problem approval levels sent to them.
+  const [signOffs, problemApprovals] = await Promise.all([
+    pendingSignOffs(user.id),
+    db.problemApproval.findMany({
+      where: pendingProblemApprovalWhere(approverIds),
+      orderBy: { createdAt: "asc" },
+      include: { level: { include: { problem: { select: { number: true, title: true, description: true, priority: { select: { name: true } } } }, createdBy: { select: { name: true } } } } },
+    }),
+  ]);
+  const waiting = pending.length + cabVotes.length + signOffs.length + problemApprovals.length;
 
   return (
     <ListScreen selector={<ViewSelector title="My pending approvals" label="Approval views" count={`${waiting} waiting for your decision`} />}>
@@ -147,6 +157,43 @@ export default async function MyApprovalsPage() {
             </ActionForm>
           </Card>
         ))}
+        {problemApprovals.map((a) => {
+          const p = a.level.problem;
+          const behalf = onBehalf(a.approverId);
+          return (
+            <Card key={a.id} className="p-4">
+              <CardHead module="problem" reference={`${itsm.problemPrefix}${p.number}`} title={p.title} href={isTechnician ? `/problems/${p.number}?tab=approvals` : null} />
+              <Facts
+                items={[
+                  behalf ? <Fact key="behalf" label="On behalf of" value={behalf} /> : null,
+                  <Fact key="level" label="Level" value={`${a.level.position}: ${a.level.name}`} />,
+                  <Fact key="rule" label="Rule" value={RULE_LABEL[a.level.rule]} />,
+                  <Fact key="sent" label="Sent" value={a.level.sentAt ? formatDateTime(a.level.sentAt) : "-"} />,
+                  a.level.createdBy ? <Fact key="by" label="Asked by" value={a.level.createdBy.name} /> : null,
+                  p.priority ? <Fact key="priority" label="Priority" value={p.priority.name} /> : null,
+                ]}
+              />
+              {p.description ? <p className="mt-2 line-clamp-6 whitespace-pre-wrap text-[0.8667rem] text-sd-text">{p.description}</p> : null}
+              <ActionForm action={decideProblemApprovalAction.bind(null, a.id)} submitLabel="Submit decision" className="mt-3 grid gap-3 md:grid-cols-[12rem_minmax(0,1fr)]">
+                <Field label="Decision" name="decision" id={`decision-${a.id}`}>
+                  <Select
+                    name="decision"
+                    id={`decision-${a.id}`}
+                    options={[
+                      { value: "APPROVED", label: "Approve" },
+                      { value: "REJECTED", label: "Reject" },
+                    ]}
+                    defaultValue="APPROVED"
+                  />
+                </Field>
+                <Field label="Comment" name="comment" id={`comment-${a.id}`}>
+                  <Textarea name="comment" id={`comment-${a.id}`} rows={2} />
+                  <FieldError name="comment" />
+                </Field>
+              </ActionForm>
+            </Card>
+          );
+        })}
         {pending.map((a) => {
           const r = a.stage.request;
           const behalf = onBehalf(a.approverId);
@@ -203,7 +250,7 @@ export default async function MyApprovalsPage() {
  * The card's first line: the module icon, the reference and the title. Technicians get a link
  * to the record; requester approvers do not, since the portal only opens their own requests.
  */
-function CardHead({ module, reference, title, href }: { module: "change" | "release" | "incident" | "service"; reference: string; title: string; href: string | null }) {
+function CardHead({ module, reference, title, href }: { module: "change" | "release" | "problem" | "incident" | "service"; reference: string; title: string; href: string | null }) {
   return (
     <div className="flex flex-wrap items-start gap-2 text-[0.9333rem]">
       <span className="mt-px flex shrink-0">

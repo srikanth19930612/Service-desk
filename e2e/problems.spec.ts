@@ -81,9 +81,11 @@ test("technicians edit their own problems but only view other groups' problems",
   await expect(page.getByRole("heading", { level: 1, name: "E2E Tech's own problem" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Edit", exact: true })).toBeVisible();
 
+  // The old Notes address opens Conversations, where notes are added.
   await page.goto(`${page.url()}?tab=notes`);
-  await page.getByLabel("Note").fill("Started looking at the logs.");
-  await page.getByRole("button", { name: "Add note" }).click();
+  await page.getByText("Add note", { exact: true }).click();
+  await page.getByLabel("Note", { exact: true }).fill("Started looking at the logs.");
+  await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText("Started looking at the logs.")).toBeVisible();
 
   await page.goto(otherUrl);

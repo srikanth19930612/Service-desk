@@ -1133,6 +1133,37 @@ grid, are the next phase: they need a server-side stage check we do not have yet
   settings screen for members), and filtering My tasks, search and reports by a role's
   milestone or task visibility (they follow project visibility).
 
+## Phase 39 — Change and release roles, stage by stage
+The reference's change roles and release roles (read 2026-10-20) became Setup lists with a
+grid of View, Edit and Approve per stage.
+- Setup > Problems, changes & releases > Change roles / Release roles: name, description,
+  who may play the role (all users or technicians only), the stage grid, "allow editing
+  earlier stages until approved", order and active. Built-ins are the record's own fields
+  (change: requester, owner, manager, implementer, reviewer, line manager, UAT owner,
+  change approver and the CAB; release: requester, manager, engineer, development lead,
+  QA manager, UAT owner, reviewer) with grids like the reference's; they can be renamed and
+  changed, not deleted. Custom roles get a field on the change or release form (a
+  technician list, or a person picker for roles anyone may play) and a line in the Roles
+  section.
+- Who may edit a stage: people with edit rights over every change (or release) in Setup are
+  not limited. Someone holding a role on the record may edit the stages their roles allow:
+  the current one, later ones, and earlier ones while a role allows "edit earlier stages"
+  and the change is not approved by the CAB. Everyone else keeps the rights their Setup role
+  gives. Requester and CAB member only add rights, so a technician who raises a change or
+  sits on the board still works on it as before. The server checks this on every edit:
+  the form, planning and closure, stage notes, statuses, moves, cancel, links, notes, tasks
+  and time. Stage notes and tasks of a stage a role cannot view are hidden from its holder.
+- Approve: a stage waits for a sign-off when the record has someone in a role that may
+  approve it. They sign off from the record's status band or from My approvals (people who
+  are not technicians use My approvals); the person moving the record on gives the sign-off
+  when their role may. Sending the record back clears the sign-offs of the stages it goes
+  back over. The CAB stage keeps CAB voting. Waiting sign-offs count in the approvals badges.
+- Custom role holders count as the record's own people (the change approver now does too),
+  get status emails when a status names their role, and change role emails tell them when
+  they gain or lose a custom role.
+- Not done: the release role's "filter users by criteria" and its two approval-list switches
+  (releases have no approval list), and reports or form rules on custom roles.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

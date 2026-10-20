@@ -14,6 +14,13 @@ import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
 import { RELEASE_ROLES, RELEASE_STAGE_KEYS, RELEASE_STAGE_LABEL } from "./stages";
 import { releaseTemplateDefaults, releaseTemplateTasks } from "./templates";
 import { stageExitErrors } from "@/lib/closure-rules";
+import { approveStage, checkSignOffBeforeLeaving, clearSignOffsFrom, holdersOfKeys, StageRoleError, syncRoleHolders } from "@/lib/stage-roles";
+
+/** A role problem as the form shows it. */
+function roleFail(err: unknown): never {
+  if (err instanceof StageRoleError) throw new ReleaseError(err.message, err.fieldErrors);
+  throw err;
+}
 
 type Tx = Prisma.TransactionClient;
 export type ReleaseActor = WorkActor & { name: string };
@@ -118,6 +125,8 @@ async function notify(tx: Tx, releaseId: string, status: { name: string; notifyR
       .map((r) => (release as Record<string, unknown>)[r.field] as string | null)
       .filter((v): v is string => Boolean(v)),
   );
+  // Custom roles (Setup > Release roles) by their keys.
+  for (const id of await holdersOfKeys("RELEASE", releaseId, status.notifyRoles, tx)) ids.add(id);
   if (actor.id) ids.delete(actor.id);
   if (!ids.size) return;
   const users = await tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { email: true, userType: true } });
@@ -132,7 +141,7 @@ async function notify(tx: Tx, releaseId: string, status: { name: string; notifyR
   }
 }
 
-export async function createRelease(input: ReleaseInput, actor: ReleaseActor, options: { fromChangeId?: string; templateId?: string; custom?: Record<string, unknown> } = {}) {
+export async function createRelease(input: ReleaseInput, actor: ReleaseActor, options: { fromChangeId?: string; templateId?: string; custom?: Record<string, unknown>; roles?: Record<string, string | null> } = {}) {
   const template = options.templateId ? await db.releaseTemplate.findFirst({ where: { id: options.templateId, isActive: true } }) : null;
   if (options.templateId && !template) throw new ReleaseError("That release template is no longer available.");
   // Template values fill what the form left empty (the plans are not on the New release form).
@@ -149,6 +158,7 @@ export async function createRelease(input: ReleaseInput, actor: ReleaseActor, op
       data: { ...data, customFields: cf?.values ?? {}, number: Number(nextval), templateId: template?.id ?? null, stage: "submission", statusId: status.id, requesterId: data.requesterId ?? actor.id, createdById: actor.id },
     });
     await recordWork(tx, owner(release.id), actor, "release.created", template ? { detail: `From template "${template.name}".` } : undefined);
+    if (options.roles) await syncRoleHolders(tx, "RELEASE", release.id, options.roles).catch(roleFail);
     if (assetIds?.length) await syncAssets(tx, "release", release.id, assetIds);
     if (ciIds?.length) await syncCis(tx, "release", release.id, ciIds);
     const tasks = template ? releaseTemplateTasks(template.tasks) : [];
@@ -163,7 +173,7 @@ export async function createRelease(input: ReleaseInput, actor: ReleaseActor, op
   });
 }
 
-export async function updateRelease(id: string, patch: Partial<ReleaseInput>, actor: ReleaseActor, options: { custom?: Record<string, unknown> } = {}) {
+export async function updateRelease(id: string, patch: Partial<ReleaseInput>, actor: ReleaseActor, options: { custom?: Record<string, unknown>; roles?: Record<string, string | null> } = {}) {
   const { assetIds, ciIds, ...data } = parse(ReleaseSchema.partial(), patch) as Partial<ReleaseData>;
   return db.$transaction(async (tx) => {
     const current = await tx.release.findUnique({ where: { id } });
@@ -182,6 +192,7 @@ export async function updateRelease(id: string, patch: Partial<ReleaseInput>, ac
       const c = await syncCis(tx, "release", id, ciIds);
       if (c) changes.push(c);
     }
+    if (options.roles) changes.push(...(await syncRoleHolders(tx, "RELEASE", id, options.roles).catch(roleFail)).changes);
     if (!changes.length) return current;
     const release = await tx.release.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } as Prisma.ReleaseUncheckedUpdateInput });
     await recordWork(tx, owner(id), actor, "release.updated", { changes });
@@ -247,6 +258,8 @@ export async function advanceRelease(id: string, comment: string | null, actor: 
     if ((await openTaskCount(tx, owner(id), current.stage)) > 0) throw new ReleaseError(`Finish the ${RELEASE_STAGE_LABEL[current.stage]} tasks first.`);
     const missing = await stageExitErrors(tx, "release", current, current.stage);
     if (missing) throw new ReleaseError(`Fill in ${missing.join(", ")} before leaving ${RELEASE_STAGE_LABEL[current.stage]}.`);
+    const waiting = await checkSignOffBeforeLeaving(tx, "RELEASE", id, actor.id);
+    if (waiting) throw new ReleaseError(waiting);
     const status = await statusFor(tx, `${target}.default`);
     await moveGuarded(tx, current, { stage: target, statusId: status.id, statusComment: comment });
     await recordWork(tx, owner(id), actor, "release.stage", {
@@ -266,11 +279,24 @@ export async function sendBackRelease(id: string, target: string, comment: strin
     }
     const status = await statusFor(tx, `${target}.default`);
     await moveGuarded(tx, current, { stage: target, statusId: status.id, statusComment: comment });
+    // The stages it goes back over need signing off again.
+    await clearSignOffsFrom(tx, "RELEASE", id, RELEASE_STAGE_KEYS, target);
     await recordWork(tx, owner(id), actor, "release.sent_back", {
       changes: [{ field: "stage", label: "Stage", from: RELEASE_STAGE_LABEL[current.stage], to: RELEASE_STAGE_LABEL[target] }],
       detail: comment,
     });
     await notify(tx, id, status, actor, comment);
+  });
+}
+
+/** Signs off the release's current stage (Setup > Release roles: Approve). */
+export async function approveReleaseStage(id: string, comment: string | null, actor: ReleaseActor) {
+  await db.$transaction(async (tx) => {
+    const current = await loadOpen(tx, id);
+    if (!actor.id) throw new ReleaseError("Only a person can sign off a stage.");
+    const done = await approveStage(tx, "RELEASE", id, actor.id, comment).catch(roleFail);
+    if (!done) throw new ReleaseError("This stage is already signed off.");
+    await recordWork(tx, owner(id), actor, "release.stage_approved", { detail: `${RELEASE_STAGE_LABEL[current.stage]}${comment?.trim() ? `: ${comment.trim()}` : ""}` });
   });
 }
 

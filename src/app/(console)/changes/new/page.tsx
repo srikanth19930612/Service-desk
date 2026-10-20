@@ -12,6 +12,7 @@ import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { ModuleFormRules } from "@/components/module-form-rules";
+import { customRoleHolders } from "@/lib/stage-roles";
 
 export default async function NewChangePage({ searchParams }: PageProps<"/changes/new">) {
   const user = await requireUser();
@@ -79,6 +80,7 @@ export default async function NewChangePage({ searchParams }: PageProps<"/change
       }}
     >
       <ChangeForm
+        customRoles={await customRoleHolders("CHANGE", null)}
         additional={<><RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={{}} /><ModuleFormRules module="CHANGE" templateId={template?.id ?? null} isCreate /></>}
         involved={{ options: await involvedOptions(user), assetIds: [], ciIds: [] }}
         key={template?.id ?? "none"}

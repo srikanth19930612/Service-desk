@@ -1,3 +1,4 @@
+import { customRoleHolders, stageRights, stageSignOff } from "@/lib/stage-roles";
 import { CalendarDays, ChevronDown, Workflow } from "lucide-react";
 import { ProjectLinks } from "@/components/project-links";
 import { trackView } from "@/lib/recent";
@@ -49,6 +50,7 @@ import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import {
   advanceAction,
+  approveChangeStageAction,
   assignChangeAction,
   cancelAction,
   copyChangeAction,
@@ -205,7 +207,11 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
     neighbourNumbers(db.change.findFirst, listScope, change.number),
   ]);
   const open = !change.completedAt && !change.isDeleted;
-  const canEdit = editable > 0 && open;
+  // The person's change roles decide which stages they may edit, see and sign off (Setup > Change roles).
+  const [rights, signOff, customRoles] = await Promise.all([stageRights(user, "CHANGE", change.id), stageSignOff("CHANGE", change.id), customRoleHolders("CHANGE", change.id)]);
+  const mayEditStage = (stage: string) => editable > 0 && open && Boolean(rights?.canEdit(stage));
+  const canEdit = mayEditStage(change.stage);
+  const canSignOff = open && Boolean(signOff?.needed && !signOff.given && rights?.canApprove(change.stage));
   const canAssign = can(user, "changes", "assign");
   const ref = `${settings.changePrefix}${change.number}`;
   const owner = { kind: "change" as const, id: change.id };
@@ -407,6 +413,27 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
             </Badge>
           }
         >
+          {open && signOff?.needed ? (
+            <div className="mb-3 flex flex-wrap items-end gap-3 text-[0.8667rem]">
+              <p className="text-sd-text">
+                {signOff.given ? `${signOff.label} signed off by ${signOff.given.user?.name ?? "someone"}.` : `${signOff.label} needs a sign-off before it moves on.`}
+              </p>
+              {canSignOff ? (
+                <ActionForm action={approveChangeStageAction.bind(null, change.id)} hideSubmit hideMessages className="flex flex-wrap items-end gap-2">
+                  <label htmlFor="signoff-comment" className="sr-only">
+                    Sign-off comment
+                  </label>
+                  <input id="signoff-comment" name="comment" placeholder="Comment" className={cx(bandControl, "w-44")} />
+                  <span className={bandSecondary}>
+                    <SubmitButton label={`Sign off ${signOff.label}`} />
+                  </span>
+                  <div className="basis-full empty:hidden">
+                    <FormMessages />
+                  </div>
+                </ActionForm>
+              ) : null}
+            </div>
+          ) : null}
           {canEdit ? (
             <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
               <ActionForm action={setStatusAction.bind(null, change.id)} hideSubmit hideMessages className="flex flex-wrap items-end gap-2">
@@ -495,7 +522,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
 
       {tab === "planning" ? (
         <Card className="p-5">
-          <ActionForm action={savePlan.bind(null, change.id)} hideSubmit={!canEdit} className="space-y-4">
+          <ActionForm action={savePlan.bind(null, change.id)} hideSubmit={!mayEditStage("planning")} className="space-y-4">
             {(
               [
                 ["impactDetails", "Impact", "Who and what is affected, and for how long."],
@@ -505,7 +532,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
               ] as const
             ).map(([name, label, hint]) => (
               <Field key={name} label={label} name={name} hint={hint}>
-                <Textarea name={name} rows={5} defaultValue={change[name] ?? ""} disabled={!canEdit} />
+                <Textarea name={name} rows={5} defaultValue={change[name] ?? ""} disabled={!mayEditStage("planning")} />
               </Field>
             ))}
           </ActionForm>
@@ -514,18 +541,25 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
         <CabTab changeId={change.id} />
       ) : tab === "stages" ? (
         <div className="space-y-4">
-          {stages.map((s, i) => (
-            <Card key={s} id={`stage-${s}`} className="scroll-mt-16 p-4">
-              <ActionForm action={saveStageNoteAction.bind(null, change.id, s)} hideSubmit={!canEdit || i > currentIndex} className="space-y-2">
-                <Field label={`${CHANGE_STAGE_LABEL[s]} notes`} name="note" id={`note-${s}`}>
-                  <Textarea name="note" id={`note-${s}`} rows={3} defaultValue={notes[s] ?? ""} disabled={!canEdit || i > currentIndex} />
-                </Field>
-              </ActionForm>
-              <div className="mt-3">
-                <TasksTab owner={owner} canEdit={canEdit && i >= currentIndex} technicians={options.technician} stage={s} />
-              </div>
-            </Card>
-          ))}
+          {stages.map((s, i) =>
+            rights && !rights.canView(s) ? (
+              <Card key={s} id={`stage-${s}`} className="scroll-mt-16 p-4">
+                <h3 className="text-[0.8667rem] font-medium text-sd-title">{CHANGE_STAGE_LABEL[s]}</h3>
+                <p className="text-[0.8667rem] text-sd-muted">Your change roles do not show this stage.</p>
+              </Card>
+            ) : (
+              <Card key={s} id={`stage-${s}`} className="scroll-mt-16 p-4">
+                <ActionForm action={saveStageNoteAction.bind(null, change.id, s)} hideSubmit={!mayEditStage(s) || i > currentIndex} className="space-y-2">
+                  <Field label={`${CHANGE_STAGE_LABEL[s]} notes`} name="note" id={`note-${s}`}>
+                    <Textarea name="note" id={`note-${s}`} rows={3} defaultValue={notes[s] ?? ""} disabled={!mayEditStage(s) || i > currentIndex} />
+                  </Field>
+                </ActionForm>
+                <div className="mt-3">
+                  <TasksTab owner={owner} canEdit={mayEditStage(s) && i >= currentIndex} technicians={options.technician} stage={s} />
+                </div>
+              </Card>
+            ),
+          )}
         </div>
       ) : tab === "links" ? (
         <>
@@ -584,6 +618,11 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                 </DetailRow>
               ))}
               <DetailRow label="CAB">{change.cab?.name}</DetailRow>
+              {customRoles.map((r) => (
+                <DetailRow key={r.id} label={r.name}>
+                  {r.holder?.name}
+                </DetailRow>
+              ))}
             </DetailSection>
             <DetailSection title="CSI section">
               <DetailRow label="Category">{change.category?.name}</DetailRow>
@@ -608,12 +647,12 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
           </Card>
           <Card className="p-5">
             <h2 className="mb-3 text-sm font-semibold">Closure</h2>
-            <ActionForm action={saveClosure.bind(null, change.id)} hideSubmit={!canEdit} className="grid gap-3 sm:grid-cols-2">
+            <ActionForm action={saveClosure.bind(null, change.id)} hideSubmit={!mayEditStage("close")} className="grid gap-3 sm:grid-cols-2">
               <Field label="Closure code" name="closureCodeId">
-                <Select name="closureCodeId" options={options.changeClosureCode} placeholder="— None —" defaultValue={change.closureCodeId ?? ""} disabled={!canEdit} />
+                <Select name="closureCodeId" options={options.changeClosureCode} placeholder="— None —" defaultValue={change.closureCodeId ?? ""} disabled={!mayEditStage("close")} />
               </Field>
               <Field label="Closure comments" name="closureComments">
-                <Input name="closureComments" defaultValue={change.closureComments ?? ""} disabled={!canEdit} />
+                <Input name="closureComments" defaultValue={change.closureComments ?? ""} disabled={!mayEditStage("close")} />
               </Field>
             </ActionForm>
             {change.completedAt ? <p className="mt-2 text-xs text-slate-500">Closed {formatDateTime(change.completedAt)}</p> : null}

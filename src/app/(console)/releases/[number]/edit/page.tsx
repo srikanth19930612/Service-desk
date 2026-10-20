@@ -13,6 +13,7 @@ import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { ModuleFormRules } from "@/components/module-form-rules";
+import { customRoleHolders } from "@/lib/stage-roles";
 
 export default async function EditReleasePage({ params }: PageProps<"/releases/[number]/edit">) {
   const user = await requireUser();
@@ -31,6 +32,7 @@ export default async function EditReleasePage({ params }: PageProps<"/releases/[
       back={back}
     >
       <ReleaseForm
+        customRoles={await customRoleHolders("RELEASE", release.id)}
         additional={<><RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={release.customFields} /><ModuleFormRules module="RELEASE" templateId={release.templateId} isCreate={false} /></>}
         involved={await (async () => {
           const ciIds = await linkedCiIds("release", release.id);

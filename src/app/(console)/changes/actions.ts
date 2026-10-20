@@ -10,6 +10,7 @@ import { changeWhereFor, oneChangeWhere } from "@/lib/changes/scope";
 import { readInvolved } from "@/lib/involved";
 import {
   advanceStage,
+  approveChangeStage,
   cancelChange,
   castVote,
   ChangeError,
@@ -34,6 +35,7 @@ import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { checkModuleFormRules } from "@/lib/form-rule-modules";
 import { copyChange } from "@/lib/copy-records";
 import { linkChanges, unlinkChanges } from "@/lib/record-links";
+import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 
 const actorOf = (u: CurrentUser): ChangeActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -69,9 +71,16 @@ const FORM_KEYS = [
 const PLAN_KEYS = ["impactDetails", "rolloutPlan", "backoutPlan", "checklist"] as const;
 const CLOSURE_KEYS = ["closureCodeId", "closureComments"] as const;
 
-async function guard(user: CurrentUser, id: string, action: string) {
+/**
+ * The change when the person may do `action` on it. Editing also needs their change roles to
+ * allow editing `stage` (default: the current one; Setup > Change roles).
+ */
+async function guard(user: CurrentUser, id: string, action: string, stage?: string) {
   const where = oneChangeWhere(user, action, id);
-  return where ? db.change.findFirst({ where, select: { id: true, number: true } }) : null;
+  const c = where ? await db.change.findFirst({ where, select: { id: true, number: true } }) : null;
+  if (!c || action !== "edit") return c;
+  const rights = await stageRights(user, "CHANGE", id);
+  return rights?.canEdit(stage ?? rights.stage) ? c : null;
 }
 
 export async function saveChange(id: string | null, fromRequestId: string | null, templateId: string | null, _: FormState, formData: FormData): Promise<FormState> {
@@ -82,6 +91,8 @@ export async function saveChange(id: string | null, fromRequestId: string | null
   if (ruleErrors) return { error: "Fill in the required fields.", fieldErrors: ruleErrors };
   const patch = readPatch(formData, FORM_KEYS);
   Object.assign(patch, await readInvolved(formData, user));
+  // Custom change roles; giving them is assigning work, like the built-in ones.
+  const roles = readRoleHolders(formData);
   // Freeze and maintenance conflicts are shown on the change page itself.
   let number: number;
   try {
@@ -91,9 +102,11 @@ export async function saveChange(id: string | null, fromRequestId: string | null
       if (!can(user, "changes", "assign")) {
         const current = await db.change.findUniqueOrThrow({ where: { id }, select: Object.fromEntries(ROLE_KEYS.map((k) => [k, true])) as Record<string, true> });
         const changed = ROLE_KEYS.filter((k) => k in patch && (patch as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k]);
-        if (changed.length) return { error: "You cannot change who works on this change." };
+        const holders = await db.changeRoleHolder.findMany({ where: { changeId: id }, select: { roleId: true, userId: true } });
+        const customChanged = Object.entries(roles ?? {}).some(([roleId, userId]) => (holders.find((h) => h.roleId === roleId)?.userId ?? null) !== userId);
+        if (changed.length || customChanged) return { error: "You cannot change who works on this change." };
       }
-      number = (await updateChange(id, patch, actorOf(user), { canChooseWorkflow: can(user, "changes", "approve"), custom: readRecordFieldInput(formData) })).change.number;
+      number = (await updateChange(id, patch, actorOf(user), { canChooseWorkflow: can(user, "changes", "approve"), custom: readRecordFieldInput(formData), roles })).change.number;
     } else {
       if (!can(user, "changes", "create")) return { error: "You cannot create changes." };
       if (fromRequestId) {
@@ -106,6 +119,7 @@ export async function saveChange(id: string | null, fromRequestId: string | null
           templateId,
           canChooseWorkflow: can(user, "changes", "approve"),
           custom: readRecordFieldInput(formData),
+          roles: can(user, "changes", "assign") ? roles : undefined,
         })
       ).change.number;
     }
@@ -118,7 +132,7 @@ export async function saveChange(id: string | null, fromRequestId: string | null
 
 export async function savePlan(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const c = await guard(user, id, "edit");
+  const c = await guard(user, id, "edit", "planning");
   if (!c) return { error: "You cannot edit this change." };
   try {
     await updateChange(id, readPatch(formData, PLAN_KEYS), actorOf(user));
@@ -131,7 +145,7 @@ export async function savePlan(id: string, _: FormState, formData: FormData): Pr
 
 export async function saveClosure(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const c = await guard(user, id, "edit");
+  const c = await guard(user, id, "edit", "close");
   if (!c) return { error: "You cannot edit this change." };
   try {
     await updateChange(id, readPatch(formData, CLOSURE_KEYS), actorOf(user));
@@ -144,7 +158,7 @@ export async function saveClosure(id: string, _: FormState, formData: FormData):
 
 export async function saveStageNoteAction(id: string, stage: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const c = await guard(user, id, "edit");
+  const c = await guard(user, id, "edit", stage);
   if (!c) return { error: "You cannot edit this change." };
   try {
     await saveStageNote(id, stage, String(formData.get("note") ?? ""), actorOf(user));
@@ -184,6 +198,24 @@ export async function advanceAction(id: string, _: FormState, formData: FormData
   }
   revalidatePath(`/changes/${c.number}`);
   return { ok: true, message: "Moved to the next stage." };
+}
+
+/**
+ * Signs off the current stage. Anyone holding a role that may approve it can, from the change
+ * or from My approvals (where people who are not technicians sign off).
+ */
+export async function approveChangeStageAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await db.change.findFirst({ where: { id, isDeleted: false }, select: { number: true } });
+  if (!c) return { error: "That change no longer exists." };
+  try {
+    await approveChangeStage(id, String(formData.get("comment") ?? "").trim() || null, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  revalidatePath("/approvals");
+  return { ok: true, message: "Stage signed off." };
 }
 
 export async function sendBackAction(id: string, _: FormState, formData: FormData): Promise<FormState> {

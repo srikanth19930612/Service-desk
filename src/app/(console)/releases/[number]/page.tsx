@@ -1,3 +1,4 @@
+import { customRoleHolders, stageRights, stageSignOff } from "@/lib/stage-roles";
 import { trackView } from "@/lib/recent";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
@@ -45,6 +46,7 @@ import { RELEASE_PROBLEM_KINDS } from "@/lib/record-links";
 import {
   addSubReleaseAction,
   advanceReleaseAction,
+  approveReleaseStageAction,
   assignReleaseAction,
   cancelReleaseAction,
   linkChangeAction,
@@ -163,7 +165,11 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
     neighbourNumbers(db.release.findFirst, listScope, release.number),
   ]);
   const open = !release.completedAt && !release.isDeleted;
-  const canEdit = editable > 0 && open;
+  // The person's release roles decide which stages they may edit, see and sign off (Setup > Release roles).
+  const [rights, signOff, customRoles] = await Promise.all([stageRights(user, "RELEASE", release.id), stageSignOff("RELEASE", release.id), customRoleHolders("RELEASE", release.id)]);
+  const mayEditStage = (stage: string) => editable > 0 && open && Boolean(rights?.canEdit(stage));
+  const canEdit = mayEditStage(release.stage);
+  const canSignOff = open && Boolean(signOff?.needed && !signOff.given && rights?.canApprove(release.stage));
   const ref = `${settings.releasePrefix}${release.number}`;
   const owner = { kind: "release" as const, id: release.id };
   const current = RELEASE_STAGE_KEYS.indexOf(release.stage);
@@ -307,6 +313,27 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
             </Badge>
           }
         >
+          {open && signOff?.needed ? (
+            <div className="mb-3 flex flex-wrap items-end gap-3 text-[0.8667rem]">
+              <p className="text-sd-text">
+                {signOff.given ? `${signOff.label} signed off by ${signOff.given.user?.name ?? "someone"}.` : `${signOff.label} needs a sign-off before it moves on.`}
+              </p>
+              {canSignOff ? (
+                <ActionForm action={approveReleaseStageAction.bind(null, release.id)} hideSubmit hideMessages className="flex flex-wrap items-end gap-2">
+                  <label htmlFor="signoff-comment" className="sr-only">
+                    Sign-off comment
+                  </label>
+                  <input id="signoff-comment" name="comment" placeholder="Comment" className={cx(bandControl, "w-44")} />
+                  <span className={bandSecondary}>
+                    <SubmitButton label={`Sign off ${signOff.label}`} />
+                  </span>
+                  <div className="basis-full empty:hidden">
+                    <FormMessages />
+                  </div>
+                </ActionForm>
+              ) : null}
+            </div>
+          ) : null}
           {canEdit ? (
             <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
               <ActionForm action={setReleaseStatusAction.bind(null, release.id)} hideSubmit hideMessages className="flex flex-wrap items-end gap-2">
@@ -362,29 +389,36 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
     >
       {tab === "planning" ? (
         <Card className="p-5">
-          <ActionForm action={saveReleasePlan.bind(null, release.id)} hideSubmit={!canEdit} className="space-y-4">
+          <ActionForm action={saveReleasePlan.bind(null, release.id)} hideSubmit={!mayEditStage("planning")} className="space-y-4">
             <Field label="Rollout plan" name="rolloutPlan" hint="How the release goes live.">
-              <Textarea name="rolloutPlan" rows={5} defaultValue={release.rolloutPlan ?? ""} disabled={!canEdit} />
+              <Textarea name="rolloutPlan" rows={5} defaultValue={release.rolloutPlan ?? ""} disabled={!mayEditStage("planning")} />
             </Field>
             <Field label="Backout plan" name="backoutPlan" hint="How to undo it.">
-              <Textarea name="backoutPlan" rows={5} defaultValue={release.backoutPlan ?? ""} disabled={!canEdit} />
+              <Textarea name="backoutPlan" rows={5} defaultValue={release.backoutPlan ?? ""} disabled={!mayEditStage("planning")} />
             </Field>
           </ActionForm>
         </Card>
       ) : tab === "stages" ? (
         <div className="space-y-4">
-          {RELEASE_STAGE_KEYS.map((s, i) => (
-            <Card key={s} id={`stage-${s}`} className="scroll-mt-16 p-4">
-              <ActionForm action={saveReleaseNote.bind(null, release.id, s)} hideSubmit={!canEdit || i > current} className="space-y-2">
-                <Field label={`${RELEASE_STAGE_LABEL[s]} notes`} name="note" id={`note-${s}`}>
-                  <Textarea name="note" id={`note-${s}`} rows={3} defaultValue={notes[s] ?? ""} disabled={!canEdit || i > current} />
-                </Field>
-              </ActionForm>
-              <div className="mt-3">
-                <TasksTab owner={owner} canEdit={canEdit && i >= current} technicians={options.technician} stage={s} />
-              </div>
-            </Card>
-          ))}
+          {RELEASE_STAGE_KEYS.map((s, i) =>
+            rights && !rights.canView(s) ? (
+              <Card key={s} id={`stage-${s}`} className="scroll-mt-16 p-4">
+                <h3 className="text-[0.8667rem] font-medium text-sd-title">{RELEASE_STAGE_LABEL[s]}</h3>
+                <p className="text-[0.8667rem] text-sd-muted">Your release roles do not show this stage.</p>
+              </Card>
+            ) : (
+              <Card key={s} id={`stage-${s}`} className="scroll-mt-16 p-4">
+                <ActionForm action={saveReleaseNote.bind(null, release.id, s)} hideSubmit={!mayEditStage(s) || i > current} className="space-y-2">
+                  <Field label={`${RELEASE_STAGE_LABEL[s]} notes`} name="note" id={`note-${s}`}>
+                    <Textarea name="note" id={`note-${s}`} rows={3} defaultValue={notes[s] ?? ""} disabled={!mayEditStage(s) || i > current} />
+                  </Field>
+                </ActionForm>
+                <div className="mt-3">
+                  <TasksTab owner={owner} canEdit={mayEditStage(s) && i >= current} technicians={options.technician} stage={s} />
+                </div>
+              </Card>
+            ),
+          )}
         </div>
       ) : tab === "assets" ? (
         <AssetLinksPanel kind="release" ownerId={release.id} canEdit={canEdit} user={user} />
@@ -429,6 +463,11 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
                   {(release[r.key] as { name: string } | null)?.name}
                 </DetailRow>
               ))}
+              {customRoles.map((r) => (
+                <DetailRow key={r.id} label={r.name}>
+                  {r.holder?.name}
+                </DetailRow>
+              ))}
             </DetailSection>
             <DetailSection title="CSI section">
               <DetailRow label="Category">{release.category?.name}</DetailRow>
@@ -448,12 +487,12 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
           </Card>
           <Card className="p-5">
             <h2 className="mb-3 text-sm font-semibold">Closure</h2>
-            <ActionForm action={saveReleaseClosure.bind(null, release.id)} hideSubmit={!canEdit} className="grid gap-3 sm:grid-cols-2">
+            <ActionForm action={saveReleaseClosure.bind(null, release.id)} hideSubmit={!mayEditStage("closure")} className="grid gap-3 sm:grid-cols-2">
               <Field label="Closure code" name="closureCodeId">
-                <Select name="closureCodeId" options={options.releaseClosureCode} placeholder="— None —" defaultValue={release.closureCodeId ?? ""} disabled={!canEdit} />
+                <Select name="closureCodeId" options={options.releaseClosureCode} placeholder="— None —" defaultValue={release.closureCodeId ?? ""} disabled={!mayEditStage("closure")} />
               </Field>
               <Field label="Closure comments" name="closureComments">
-                <Input name="closureComments" defaultValue={release.closureComments ?? ""} disabled={!canEdit} />
+                <Input name="closureComments" defaultValue={release.closureComments ?? ""} disabled={!mayEditStage("closure")} />
               </Field>
             </ActionForm>
             {release.completedAt ? <p className="mt-2 text-xs text-slate-500">Closed {formatDateTime(release.completedAt)}</p> : null}

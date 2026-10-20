@@ -5,6 +5,8 @@ import { AssignmentFields, CategoryFields } from "@/components/itsm-fields";
 import { FormFooter } from "@/components/screens";
 import { ButtonLink, Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
+import { CustomRoleFields } from "@/components/custom-role-fields";
+import type { customRoleHolders } from "@/lib/stage-roles";
 import type { ChangeOptions } from "@/lib/changes/options";
 import type { Involved } from "@/lib/involved";
 
@@ -24,7 +26,10 @@ export function ChangeForm({
   cancelHref,
   additional,
   involved,
+  customRoles = [],
 }: {
+  /** Custom change roles (Setup > Change roles) and who holds them. */
+  customRoles?: Awaited<ReturnType<typeof customRoleHolders>>;
   action: Parameters<typeof ActionForm>[0]["action"];
   options: ChangeOptions;
   values: Record<string, unknown>;
@@ -117,6 +122,7 @@ export function ChangeForm({
           {role("uatOwnerId", "UAT owner")}
           {role("approverId", "Change approver")}
           {sel("cabId", "CAB", options.cab, "Needed when the workflow has CAB evaluation.")}
+          <CustomRoleFields roles={customRoles} technicians={options.technician} canAssign={canAssign} />
         </div>
       </section>
 

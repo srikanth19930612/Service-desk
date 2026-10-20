@@ -7,9 +7,10 @@ import { DateTime } from "luxon";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
-import { isChangeStage, NOTIFY_ROLE_OPTIONS, validateWorkflowStages } from "@/lib/changes/stages";
+import { isChangeStage, validateWorkflowStages } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
-import { isReleaseStage, RELEASE_NOTIFY_OPTIONS } from "@/lib/releases/stages";
+import { isReleaseStage } from "@/lib/releases/stages";
+import { notifyRoleOptions } from "@/lib/stage-roles";
 import { dbErrorToState, formToObject, type FormState } from "@/lib/form";
 
 const AREA = "admin.helpdesk";
@@ -20,8 +21,8 @@ const fail = (field: string, message: string): FormState => ({ error: message, f
 // Stage statuses ------------------------------------------------------------------
 
 const MODULES = {
-  CHANGE: { isStage: isChangeStage, roles: NOTIFY_ROLE_OPTIONS, path: "/admin/change-statuses" },
-  RELEASE: { isStage: isReleaseStage, roles: RELEASE_NOTIFY_OPTIONS, path: "/admin/release-statuses" },
+  CHANGE: { isStage: isChangeStage, path: "/admin/change-statuses" },
+  RELEASE: { isStage: isReleaseStage, path: "/admin/release-statuses" },
 } as const;
 
 export async function saveStageStatus(module: "CHANGE" | "RELEASE", id: string | null, stage: string, _: FormState, formData: FormData): Promise<FormState> {
@@ -32,7 +33,9 @@ export async function saveStageStatus(module: "CHANGE" | "RELEASE", id: string |
   const name = text(raw.name);
   if (!name) return fail("name", "Enter a name.");
   if (!config.isStage(stage)) return { error: "Unknown stage." };
-  const roles = list(raw.notifyRoles).filter((r) => config.roles.some((o) => o.value === r));
+  // The module's roles, custom ones included (Setup > Change roles / Release roles).
+  const options = await notifyRoleOptions(module);
+  const roles = list(raw.notifyRoles).filter((r) => options.some((o) => o.value === r));
   const color = /^#[0-9a-fA-F]{6}$/.test(text(raw.color)) ? text(raw.color) : null;
   const data = { name: name.slice(0, 100), description: text(raw.description).slice(0, 500) || null, color, notifyRoles: roles, isActive: raw.isActive === "on" };
   try {

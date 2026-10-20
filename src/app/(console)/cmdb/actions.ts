@@ -11,6 +11,7 @@ import { linkCi, linkRequestAsset, type CiOwnerKind } from "@/lib/cmdb/links";
 import { oneReleaseWhere } from "@/lib/releases/scope";
 import { addRelationship, ciWhereFor, CmdbError, createCiForAsset, oneCiWhere, removeRelationship, retireCi, saveCi, type CmdbActor } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
+import { stageRights } from "@/lib/stage-roles";
 import { formToObject, type FormState } from "@/lib/form";
 import { oneProblemWhere } from "@/lib/problems/scope";
 import { oneRequestWhere } from "@/lib/requests/scope";
@@ -126,12 +127,19 @@ async function editableRecord(user: CurrentUser, kind: "problem" | "change" | "r
     const w = oneProblemWhere(user, "edit", id);
     return w ? db.problem.findFirst({ where: w, select: { number: true } }) : null;
   }
+  // Changes and releases: the person's roles must also allow editing the current stage.
+  const stageOk = async (module: "CHANGE" | "RELEASE") => {
+    const rights = await stageRights(user, module, id);
+    return Boolean(rights?.canEdit(rights.stage));
+  };
   if (kind === "change") {
     const w = oneChangeWhere(user, "edit", id);
-    return w ? db.change.findFirst({ where: w, select: { number: true } }) : null;
+    const c = w ? await db.change.findFirst({ where: w, select: { number: true } }) : null;
+    return c && (await stageOk("CHANGE")) ? c : null;
   }
   const w = oneReleaseWhere(user, "edit", id);
-  return w ? db.release.findFirst({ where: w, select: { number: true } }) : null;
+  const r = w ? await db.release.findFirst({ where: w, select: { number: true } }) : null;
+  return r && (await stageOk("RELEASE")) ? r : null;
 }
 
 export async function itsmCiAction(kind: CiOwnerKind, ownerId: string, link: boolean, _: FormState, formData: FormData): Promise<FormState> {

@@ -4,6 +4,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { approverIdsFor } from "@/lib/delegation";
+import { pendingSignOffs } from "@/lib/stage-roles";
 
 /**
  * A request an approval can still be decided on: not in the trash and not completed (resolved,
@@ -26,9 +27,12 @@ export function pendingCabVoteWhere(ids: string[]): Prisma.CabVoteWhereInput {
   return { approverId: { in: ids }, decision: "PENDING", round: { isCurrent: true, status: "PENDING", change: { isDeleted: false, stage: "cab" } } };
 }
 
-/** How many request approvals and CAB votes wait on this person (delegations included). */
+/**
+ * How many request approvals, CAB votes and change or release stage sign-offs wait on this
+ * person (delegations included for approvals and votes).
+ */
 export async function pendingApprovalCount(userId: string): Promise<number> {
   const ids = await approverIdsFor(db, userId);
-  const [approvals, votes] = await Promise.all([db.approval.count({ where: pendingApprovalWhere(ids) }), db.cabVote.count({ where: pendingCabVoteWhere(ids) })]);
-  return approvals + votes;
+  const [approvals, votes, signOffs] = await Promise.all([db.approval.count({ where: pendingApprovalWhere(ids) }), db.cabVote.count({ where: pendingCabVoteWhere(ids) }), pendingSignOffs(userId)]);
+  return approvals + votes + signOffs.length;
 }

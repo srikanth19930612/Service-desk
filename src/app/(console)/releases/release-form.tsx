@@ -8,6 +8,8 @@ import { UserPicker } from "@/components/user-picker";
 import type { Involved } from "@/lib/involved";
 import type { ReleaseOptions } from "@/lib/releases/options";
 import { RELEASE_ROLES } from "@/lib/releases/stages";
+import { CustomRoleFields } from "@/components/custom-role-fields";
+import type { customRoleHolders } from "@/lib/stage-roles";
 
 const local = (d?: Date | null) => toLocalInput(d);
 // Two columns of side-labelled fields under section headings, as on the reference's forms.
@@ -25,7 +27,10 @@ export function ReleaseForm({
   additional,
   templateId,
   involved,
+  customRoles = [],
 }: {
+  /** Custom release roles (Setup > Release roles) and who holds them. */
+  customRoles?: Awaited<ReturnType<typeof customRoleHolders>>;
   action: Parameters<typeof ActionForm>[0]["action"];
   options: ReleaseOptions;
   values: Record<string, unknown>;
@@ -91,6 +96,7 @@ export function ReleaseForm({
           {RELEASE_ROLES.filter((r) => r.key !== "requester").map((r) =>
             canAssign ? <div key={r.field}>{sel(r.field, r.label, options.technician)}</div> : <input key={r.field} type="hidden" name={r.field} value={values[r.field] ?? ""} />,
           )}
+          <CustomRoleFields roles={customRoles} technicians={options.technician} canAssign={canAssign} />
         </div>
       </section>
       <section>

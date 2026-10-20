@@ -16,6 +16,7 @@ import { CHANGE_ROLES, CHANGE_STAGE_LABEL, earlierStages, nextStage } from "./st
 import { parseTemplateDefaults, parseTemplateTasks, templateWorkflowAllowed } from "./templates";
 import { checkSchedule, type Conflicts } from "./windows";
 import { stageExitErrors } from "@/lib/closure-rules";
+import { approveStage, checkSignOffBeforeLeaving, clearSignOffsFrom, holdersOfKeys, StageRoleError, syncRoleHolders } from "@/lib/stage-roles";
 
 type Tx = Prisma.TransactionClient;
 export type ChangeActor = WorkActor & { name: string };
@@ -193,6 +194,8 @@ async function notifyRoles(tx: Tx, changeId: string, roles: string[], event: str
     const id = (change as Record<string, unknown>)[r.field] as string | null;
     if (roles.includes(r.key) && id) ids.add(id);
   }
+  // Custom roles (Setup > Change roles) by their keys.
+  for (const id of await holdersOfKeys("CHANGE", changeId, roles, tx)) ids.add(id);
   if (roles.includes("cab")) {
     const members = (change.cab?.members ?? []).filter((m) => m.user.isActive).map((m) => m.user.id);
     members.forEach((id) => ids.add(id));
@@ -238,7 +241,16 @@ export type WorkflowOptions = {
   canChooseWorkflow?: boolean;
 };
 
-export async function createChange(input: ChangeInput, actor: ChangeActor, options: { fromRequestId?: string; templateId?: string | null; custom?: Record<string, unknown> } & WorkflowOptions = {}) {
+/** Custom role holders from the form (role id -> user id or null); left out: unchanged. */
+type RoleOptions = { roles?: Record<string, string | null> };
+
+/** A role problem as the form shows it. */
+function roleFail(err: unknown): never {
+  if (err instanceof StageRoleError) throw new ChangeError(err.message, err.fieldErrors);
+  throw err;
+}
+
+export async function createChange(input: ChangeInput, actor: ChangeActor, options: { fromRequestId?: string; templateId?: string | null; custom?: Record<string, unknown> } & WorkflowOptions & RoleOptions = {}) {
   const template = options.templateId ? await db.changeTemplate.findUnique({ where: { id: options.templateId }, include: { workflow: true } }) : null;
   if (options.templateId && !template?.isActive) throw new ChangeError("That change template is no longer available.");
   // Template defaults fill whatever the form left empty.
@@ -280,6 +292,7 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
       ...(conflicts?.freezes.length ? ["Scheduled inside a freeze window."] : []),
     ];
     await recordWork(tx, owner(change.id), actor, "change.created", notes.length ? { detail: notes.join(" ") } : undefined);
+    if (options.roles) await syncRoleHolders(tx, "CHANGE", change.id, options.roles).catch(roleFail);
     if (assetIds?.length) await syncAssets(tx, "change", change.id, assetIds);
     if (ciIds?.length) await syncCis(tx, "change", change.id, ciIds);
     const tasks = template ? parseTemplateTasks(template.tasks) : [];
@@ -302,7 +315,7 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
   });
 }
 
-export async function updateChange(id: string, patch: ChangePatch, actor: ChangeActor, options: WorkflowOptions & { custom?: Record<string, unknown> } = {}) {
+export async function updateChange(id: string, patch: ChangePatch, actor: ChangeActor, options: WorkflowOptions & RoleOptions & { custom?: Record<string, unknown> } = {}) {
   const { assetIds, ciIds, ...data } = parse(ChangeSchema.partial(), patch) as Partial<ChangeData>;
   // A change always has a workflow; an empty value means "leave it".
   if (!data.workflowId || !options.canChooseWorkflow) delete data.workflowId;
@@ -340,12 +353,16 @@ export async function updateChange(id: string, patch: ChangePatch, actor: Change
       const c = await syncCis(tx, "change", id, ciIds);
       if (c) changes.push(c);
     }
+    const roleSync = options.roles ? await syncRoleHolders(tx, "CHANGE", id, options.roles).catch(roleFail) : null;
+    if (roleSync) changes.push(...roleSync.changes);
     if (!changes.length) return { change: current, conflicts };
     const change = await tx.change.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } as Prisma.ChangeUncheckedUpdateInput });
     await recordWork(tx, owner(id), actor, "change.updated", { changes });
     const newRoles = CHANGE_ROLES.filter((r) => r.field in data && (data as Record<string, unknown>)[r.field] && (data as Record<string, unknown>)[r.field] !== (current as Record<string, unknown>)[r.field]);
-    if (newRoles.length) {
-      await notifyRoles(tx, id, newRoles.map((r) => r.key), "change.role.assigned", { "change.roles": newRoles.map((r) => r.label).join(", ") }, actor);
+    const customKeys = (roleSync?.changes ?? []).filter((c) => c.to).map((c) => c.field.slice(5));
+    if (newRoles.length || customKeys.length) {
+      const labels = [...newRoles.map((r) => r.label), ...(roleSync?.gained ?? []).map((g) => g.label)];
+      await notifyRoles(tx, id, [...newRoles.map((r) => r.key), ...customKeys], "change.role.assigned", { "change.roles": labels.join(", ") }, actor);
     }
     // People taken out of a role hear about it (each once, with the roles they lost).
     const lost = new Map<string, string[]>();
@@ -354,6 +371,7 @@ export async function updateChange(id: string, patch: ChangePatch, actor: Change
       if (!(r.field in data) || !before || before === (data as Record<string, unknown>)[r.field] || before === actor.id) continue;
       lost.set(before, [...(lost.get(before) ?? []), r.label]);
     }
+    for (const l of roleSync?.lost ?? []) if (l.userId !== actor.id) lost.set(l.userId, [...(lost.get(l.userId) ?? []), l.label]);
     if (lost.size) {
       const people = await tx.user.findMany({ where: { id: { in: [...lost.keys()] }, isActive: true }, select: { id: true, email: true } });
       const ref = await changeRef(change.number);
@@ -453,6 +471,8 @@ export async function advanceStage(id: string, comment: string | null, actor: Ch
     }
     const missing = await stageExitErrors(tx, "change", current, current.stage);
     if (missing) throw new ChangeError(`Fill in ${missing.join(", ")} before leaving ${CHANGE_STAGE_LABEL[current.stage]}.`);
+    const waiting = await checkSignOffBeforeLeaving(tx, "CHANGE", id, actor.id);
+    if (waiting) throw new ChangeError(waiting);
     const status = await enterStage(tx, current, target, actor, comment);
     await recordWork(tx, owner(id), actor, "change.stage", {
       changes: [{ field: "stage", label: "Stage", from: CHANGE_STAGE_LABEL[current.stage], to: CHANGE_STAGE_LABEL[target] }],
@@ -471,6 +491,8 @@ export async function sendBack(id: string, target: string, comment: string, acto
     if (current.completedAt) throw new ChangeError("This change is closed.");
     if (!earlierStages(current.workflow.stages, current.stage).includes(target)) throw new ChangeError("Choose an earlier stage.");
     const status = await enterStage(tx, current, target, actor, comment);
+    // The stages it goes back over need signing off again.
+    await clearSignOffsFrom(tx, "CHANGE", id, current.workflow.stages, target);
     // Going back before CAB evaluation means a fresh CAB decision later.
     const stages = current.workflow.stages;
     if (stages.includes("cab") && stages.indexOf(target) < stages.indexOf("cab")) {
@@ -496,6 +518,19 @@ export async function cancelChange(id: string, comment: string, actor: ChangeAct
     await tx.cabRound.updateMany({ where: { changeId: id, isCurrent: true, status: "PENDING" }, data: { isCurrent: false } });
     await recordWork(tx, owner(id), actor, "change.cancelled", { detail: comment });
     await enteredStatus(tx, id, status, actor, comment);
+  });
+}
+
+/** Signs off the change's current stage (Setup > Change roles: Approve). */
+export async function approveChangeStage(id: string, comment: string | null, actor: ChangeActor) {
+  await db.$transaction(async (tx) => {
+    const current = await tx.change.findUnique({ where: { id } });
+    if (!current || current.isDeleted) throw new ChangeError("That change no longer exists.");
+    if (current.completedAt) throw new ChangeError("This change is closed.");
+    if (!actor.id) throw new ChangeError("Only a person can sign off a stage.");
+    const done = await approveStage(tx, "CHANGE", id, actor.id, comment).catch(roleFail);
+    if (!done) throw new ChangeError("This stage is already signed off.");
+    await recordWork(tx, owner(id), actor, "change.stage_approved", { detail: `${CHANGE_STAGE_LABEL[current.stage]}${comment?.trim() ? `: ${comment.trim()}` : ""}` });
   });
 }
 

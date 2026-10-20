@@ -13,6 +13,7 @@ import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { ModuleFormRules } from "@/components/module-form-rules";
+import { customRoleHolders } from "@/lib/stage-roles";
 
 export default async function EditChangePage({ params }: PageProps<"/changes/[number]/edit">) {
   const user = await requireUser();
@@ -35,6 +36,7 @@ export default async function EditChangePage({ params }: PageProps<"/changes/[nu
       back={back}
     >
       <ChangeForm
+        customRoles={await customRoleHolders("CHANGE", change.id)}
         additional={<><RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={change.customFields} /><ModuleFormRules module="CHANGE" templateId={change.templateId} isCreate={false} /></>}
         involved={await (async () => {
           const ciIds = await linkedCiIds("change", change.id);

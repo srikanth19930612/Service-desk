@@ -9,10 +9,12 @@ import { impactAnalysis } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 import { delegatorsOf } from "@/lib/delegation";
 import { pendingApprovalWhere, pendingCabVoteWhere } from "@/lib/my-approvals";
+import { pendingSignOffs } from "@/lib/stage-roles";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { castVoteAction } from "../(console)/changes/actions";
+import { approveChangeStageAction, castVoteAction } from "../(console)/changes/actions";
+import { approveReleaseStageAction } from "../(console)/releases/actions";
 import { decide } from "../(console)/requests/[number]/actions";
 
 // Open to every signed-in user: approvers are often managers without console access. The
@@ -55,7 +57,9 @@ export default async function MyApprovalsPage() {
     getSetting("portal"),
     moneyFormatter(),
   ]);
-  const waiting = pending.length + cabVotes.length;
+  // Change and release stages waiting for the person's sign-off (Setup > Change / Release roles).
+  const signOffs = await pendingSignOffs(user.id);
+  const waiting = pending.length + cabVotes.length + signOffs.length;
 
   return (
     <ListScreen selector={<ViewSelector title="My pending approvals" label="Approval views" count={`${waiting} waiting for your decision`} />}>
@@ -123,6 +127,26 @@ export default async function MyApprovalsPage() {
             </Card>
           );
         })}
+        {signOffs.map((s) => (
+          <Card key={`${s.module}-${s.id}`} className="p-4">
+            <CardHead
+              module={s.module === "CHANGE" ? "change" : "release"}
+              reference={`${s.module === "CHANGE" ? itsm.changePrefix : itsm.releasePrefix}${s.number}`}
+              title={s.title}
+              href={isTechnician ? `/${s.module === "CHANGE" ? "changes" : "releases"}/${s.number}` : null}
+            />
+            <Facts items={[<span key="what">Sign-off of the {s.stageLabel} stage</span>]} />
+            <ActionForm
+              action={(s.module === "CHANGE" ? approveChangeStageAction : approveReleaseStageAction).bind(null, s.id)}
+              submitLabel="Sign off stage"
+              className="mt-3 grid gap-3"
+            >
+              <Field label="Comment" name="comment" id={`signoff-${s.id}`}>
+                <Textarea name="comment" id={`signoff-${s.id}`} rows={2} />
+              </Field>
+            </ActionForm>
+          </Card>
+        ))}
         {pending.map((a) => {
           const r = a.stage.request;
           const behalf = onBehalf(a.approverId);
@@ -179,7 +203,7 @@ export default async function MyApprovalsPage() {
  * The card's first line: the module icon, the reference and the title. Technicians get a link
  * to the record; requester approvers do not, since the portal only opens their own requests.
  */
-function CardHead({ module, reference, title, href }: { module: "change" | "incident" | "service"; reference: string; title: string; href: string | null }) {
+function CardHead({ module, reference, title, href }: { module: "change" | "release" | "incident" | "service"; reference: string; title: string; href: string | null }) {
   return (
     <div className="flex flex-wrap items-start gap-2 text-[0.9333rem]">
       <span className="mt-px flex shrink-0">

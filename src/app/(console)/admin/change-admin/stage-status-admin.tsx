@@ -7,7 +7,7 @@ type Status = { id: string; name: string; description: string | null; color: str
 
 type Opt = { value: string; label: string };
 
-function StatusFields({ status, roles }: { status?: Status; roles: Opt[] }) {
+function StatusFields({ status, roles, noun }: { status?: Status; roles: Opt[]; noun: string }) {
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-[1fr_6rem_2fr]">
@@ -23,7 +23,7 @@ function StatusFields({ status, roles }: { status?: Status; roles: Opt[] }) {
         </Field>
       </div>
       <fieldset>
-        <legend className="text-xs text-slate-500">Email these roles when a change enters this status</legend>
+        <legend className="text-xs text-slate-500">Email these roles when a {noun} enters this status</legend>
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
           {roles.map((r) => (
             <Checkbox key={r.value} name="notifyRoles" value={r.value} label={r.label} defaultChecked={status?.notifyRoles.includes(r.value)} />
@@ -71,7 +71,7 @@ export async function StageStatusAdmin({
                   </summary>
                   <div className="mt-3 space-y-3">
                     <ActionForm action={saveStageStatus.bind(null, module, s.id, stage.key)} className="space-y-3">
-                      <StatusFields status={s} roles={roles} />
+                      <StatusFields status={s} roles={roles} noun={module === "RELEASE" ? "release" : "change"} />
                     </ActionForm>
                     {s.systemKey ? null : <ConfirmButton action={deleteStageStatus.bind(null, s.id)} label="Delete status" variant="ghost" confirm="Delete this status?" />}
                   </div>
@@ -80,7 +80,7 @@ export async function StageStatusAdmin({
             <details className="rounded-md border border-dashed border-slate-300 p-3">
               <summary className="cursor-pointer text-sm text-indigo-700">Add a status to {stage.label}</summary>
               <ActionForm action={saveStageStatus.bind(null, module, null, stage.key)} submitLabel="Add status" className="mt-3 space-y-3">
-                <StatusFields roles={roles} />
+                <StatusFields roles={roles} noun={module === "RELEASE" ? "release" : "change"} />
               </ActionForm>
             </details>
           </div>

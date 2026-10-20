@@ -15,6 +15,8 @@ export function releaseWhereFor(user: ScopedUser, action: string): Prisma.Releas
     { devHeadId: user.id },
     { qaManagerId: user.id },
     { createdById: user.id },
+    // Custom release roles (Setup > Release roles).
+    { roleHolders: { some: { userId: user.id } } },
   ];
   switch (scope) {
     case "ALL":

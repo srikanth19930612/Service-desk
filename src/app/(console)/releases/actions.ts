@@ -13,6 +13,7 @@ import { readInvolved } from "@/lib/involved";
 import { oneReleaseWhere, releaseWhereFor } from "@/lib/releases/scope";
 import {
   advanceRelease,
+  approveReleaseStage,
   cancelRelease,
   createRelease,
   linkChange,
@@ -31,6 +32,7 @@ import { RELEASE_ROLES } from "@/lib/releases/stages";
 import { checkModuleFormRules } from "@/lib/form-rule-modules";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { linkReleaseProblem, setParentRelease, unlinkReleaseProblem } from "@/lib/record-links";
+import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 
 const actorOf = (u: CurrentUser): ReleaseActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -59,9 +61,16 @@ function readPatch(formData: FormData, keys: string[]): Partial<ReleaseInput> {
   return out as Partial<ReleaseInput>;
 }
 
-async function guard(user: CurrentUser, id: string, action: string) {
+/**
+ * The release when the person may do `action` on it. Editing also needs their release roles to
+ * allow editing `stage` (default: the current one; Setup > Release roles).
+ */
+async function guard(user: CurrentUser, id: string, action: string, stage?: string) {
   const where = oneReleaseWhere(user, action, id);
-  return where ? db.release.findFirst({ where, select: { id: true, number: true } }) : null;
+  const r = where ? await db.release.findFirst({ where, select: { id: true, number: true } }) : null;
+  if (!r || action !== "edit") return r;
+  const rights = await stageRights(user, "RELEASE", id);
+  return rights?.canEdit(stage ?? rights.stage) ? r : null;
 }
 
 export async function saveRelease(id: string | null, fromChangeId: string | null, _: FormState, formData: FormData): Promise<FormState> {
@@ -72,17 +81,21 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
   if (ruleErrors) return { error: "Fill in the required fields.", fieldErrors: ruleErrors };
   const patch = readPatch(formData, FORM_KEYS);
   Object.assign(patch, await readInvolved(formData, user));
+  // Custom release roles; giving them is assigning work, like the built-in ones.
+  const roles = readRoleHolders(formData);
   let number: number;
   try {
     if (id) {
       if (!(await guard(user, id, "edit"))) return { error: "You cannot edit this release." };
       if (!can(user, "releases", "assign")) {
         const current = await db.release.findUniqueOrThrow({ where: { id } });
-        if (ASSIGN_KEYS.some((k) => k in patch && (patch as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k])) {
+        const holders = await db.releaseRoleHolder.findMany({ where: { releaseId: id }, select: { roleId: true, userId: true } });
+        const customChanged = Object.entries(roles ?? {}).some(([roleId, userId]) => (holders.find((h) => h.roleId === roleId)?.userId ?? null) !== userId);
+        if (customChanged || ASSIGN_KEYS.some((k) => k in patch && (patch as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k])) {
           return { error: "You cannot change who works on this release." };
         }
       }
-      number = (await updateRelease(id, patch, actorOf(user), { custom: readRecordFieldInput(formData) })).number;
+      number = (await updateRelease(id, patch, actorOf(user), { custom: readRecordFieldInput(formData), roles })).number;
     } else {
       if (!can(user, "releases", "create")) return { error: "You cannot create releases." };
       if (fromChangeId) {
@@ -90,7 +103,14 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
         if (!w || !(await db.change.findFirst({ where: w, select: { id: true } }))) fromChangeId = null;
       }
       const templateId = String(formData.get("templateId") ?? "") || undefined;
-      number = (await createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), { fromChangeId: fromChangeId ?? undefined, templateId, custom: readRecordFieldInput(formData) })).number;
+      number = (
+        await createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), {
+          fromChangeId: fromChangeId ?? undefined,
+          templateId,
+          custom: readRecordFieldInput(formData),
+          roles: can(user, "releases", "assign") ? roles : undefined,
+        })
+      ).number;
     }
   } catch (err) {
     return fail(err);
@@ -99,9 +119,9 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
   redirect(`/releases/${number}`);
 }
 
-async function simple(id: string, fn: (user: CurrentUser) => Promise<unknown>, message: string): Promise<FormState> {
+async function simple(id: string, fn: (user: CurrentUser) => Promise<unknown>, message: string, stage?: string): Promise<FormState> {
   const user = await requireUser();
-  const r = await guard(user, id, "edit");
+  const r = await guard(user, id, "edit", stage);
   if (!r) return { error: "You cannot edit this release." };
   try {
     await fn(user);
@@ -113,15 +133,15 @@ async function simple(id: string, fn: (user: CurrentUser) => Promise<unknown>, m
 }
 
 export async function saveReleasePlan(id: string, _: FormState, formData: FormData) {
-  return simple(id, (u) => updateRelease(id, readPatch(formData, PLAN_KEYS), actorOf(u)), "Plan saved.");
+  return simple(id, (u) => updateRelease(id, readPatch(formData, PLAN_KEYS), actorOf(u)), "Plan saved.", "planning");
 }
 
 export async function saveReleaseClosure(id: string, _: FormState, formData: FormData) {
-  return simple(id, (u) => updateRelease(id, readPatch(formData, CLOSURE_KEYS), actorOf(u)), "Saved.");
+  return simple(id, (u) => updateRelease(id, readPatch(formData, CLOSURE_KEYS), actorOf(u)), "Saved.", "closure");
 }
 
 export async function saveReleaseNote(id: string, stage: string, _: FormState, formData: FormData) {
-  return simple(id, (u) => saveReleaseStageNote(id, stage, String(formData.get("note") ?? ""), actorOf(u)), "Saved.");
+  return simple(id, (u) => saveReleaseStageNote(id, stage, String(formData.get("note") ?? ""), actorOf(u)), "Saved.", stage);
 }
 
 export async function setReleaseStatusAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
@@ -132,6 +152,21 @@ export async function setReleaseStatusAction(id: string, _: FormState, formData:
     return { error: "You cannot close releases." };
   }
   return simple(id, (u) => setReleaseStatus(id, statusId, String(formData.get("comment") ?? "").trim() || null, actorOf(u)), "Status updated.");
+}
+
+/** Signs off the current stage, for anyone whose release role may approve it (also from My approvals). */
+export async function approveReleaseStageAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const r = await db.release.findFirst({ where: { id, isDeleted: false }, select: { number: true } });
+  if (!r) return { error: "That release no longer exists." };
+  try {
+    await approveReleaseStage(id, String(formData.get("comment") ?? "").trim() || null, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/releases/${r.number}`);
+  revalidatePath("/approvals");
+  return { ok: true, message: "Stage signed off." };
 }
 
 export async function advanceReleaseAction(id: string, _: FormState, formData: FormData) {

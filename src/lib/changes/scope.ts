@@ -15,7 +15,10 @@ export function changeWhereFor(user: ScopedUser, action: string): Prisma.ChangeW
     { reviewerId: user.id },
     { lineManagerId: user.id },
     { uatOwnerId: user.id },
+    { approverId: user.id },
     { createdById: user.id },
+    // Custom change roles (Setup > Change roles).
+    { roleHolders: { some: { userId: user.id } } },
   ];
   switch (scope) {
     case "ALL":

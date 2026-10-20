@@ -265,6 +265,9 @@ model User {
   /// Address of the SMS gateway for this technician (e.g. number@carrier).
   smsEmail             String?
   changesApproved      Change[]                   @relation("ChangeApprover")
+  changeRoleHolds      ChangeRoleHolder[]         @relation("ChangeRoleHolder")
+  releaseRoleHolds     ReleaseRoleHolder[]        @relation("ReleaseRoleHolder")
+  stageApprovals       StageApproval[]            @relation("StageApprover")
   purchasesOwned       PurchaseOrder[]            @relation("PurchaseOwner")
 
   @@index([userType, isActive])
@@ -1587,6 +1590,81 @@ enum StageModule {
   RELEASE
 }
 
+enum StageRolePlayedBy {
+  ALL_USERS
+  TECHNICIANS
+}
+
+/// A change or release role (Setup > Change roles / Release roles). `permissions` holds
+/// { <stage key>: { view, edit, approve } }. Built-ins (systemKey = key) are stored in the
+/// record's own columns (owner, manager...) and the CAB; custom roles in the holder tables.
+model StageRole {
+  id             String              @id @default(cuid())
+  module         StageModule
+  /// Stable key used by status notification lists: the built-in column key or role_<slug>.
+  key            String
+  name           String
+  description    String?
+  playedBy       StageRolePlayedBy   @default(TECHNICIANS)
+  permissions    Json                @default("{}")
+  /// Holders may edit earlier stages until the change is approved.
+  editEarlier    Boolean             @default(false)
+  systemKey      String?
+  isActive       Boolean             @default(true)
+  sortOrder      Int                 @default(0)
+  changeHolders  ChangeRoleHolder[]
+  releaseHolders ReleaseRoleHolder[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@unique([module, key])
+  @@unique([module, name])
+}
+
+/// Who holds a custom change role on one change.
+model ChangeRoleHolder {
+  changeId String
+  change   Change    @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  roleId   String
+  role     StageRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User      @relation("ChangeRoleHolder", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([changeId, roleId])
+  @@index([userId])
+}
+
+/// Who holds a custom release role on one release.
+model ReleaseRoleHolder {
+  releaseId String
+  release   Release   @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  roleId    String
+  role      StageRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation("ReleaseRoleHolder", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([releaseId, roleId])
+  @@index([userId])
+}
+
+/// A stage signed off by someone whose role may approve it. Sending the record back removes
+/// the sign-offs of the stages it goes back over.
+model StageApproval {
+  id        String   @id @default(cuid())
+  changeId  String?
+  change    Change?  @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  releaseId String?
+  release   Release? @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  stage     String
+  userId    String?
+  user      User?    @relation("StageApprover", fields: [userId], references: [id], onDelete: SetNull)
+  comment   String?
+  createdAt DateTime @default(now())
+
+  @@index([changeId, stage])
+  @@index([releaseId, stage])
+}
+
 /// Admin-editable statuses within a change or release stage. The engine acts on
 /// `systemKey` (for example "cab.approved"), never on names, so statuses can be renamed.
 model StageStatus {
@@ -1728,26 +1806,28 @@ enum CabStatus {
 }
 
 model Change {
-  linksFrom     ChangeLink[]        @relation("ChangeLinkFrom")
-  linksTo       ChangeLink[]        @relation("ChangeLinkTo")
-  id            String              @id @default(cuid())
-  projectLinks  ProjectChange[]
+  linksFrom      ChangeLink[]        @relation("ChangeLinkFrom")
+  linksTo        ChangeLink[]        @relation("ChangeLinkTo")
+  roleHolders    ChangeRoleHolder[]
+  stageApprovals StageApproval[]
+  id             String              @id @default(cuid())
+  projectLinks   ProjectChange[]
   /// Additional fields (RecordField keys of this module).
-  customFields  Json                @default("{}")
-  ciLinks       ChangeCi[]
-  releaseLinks  ReleaseChangeLink[]
+  customFields   Json                @default("{}")
+  ciLinks        ChangeCi[]
+  releaseLinks   ReleaseChangeLink[]
   /// From the change_number_seq sequence.
-  number        Int                 @unique
-  title         String
-  description   String?
-  changeTypeId  String?
-  changeType    ChangeType?         @relation(fields: [changeTypeId], references: [id], onDelete: SetNull)
-  workflowId    String
-  workflow      ChangeWorkflow      @relation(fields: [workflowId], references: [id])
-  stage         String
-  statusId      String
-  status        StageStatus         @relation(fields: [statusId], references: [id])
-  statusComment String?
+  number         Int                 @unique
+  title          String
+  description    String?
+  changeTypeId   String?
+  changeType     ChangeType?         @relation(fields: [changeTypeId], references: [id], onDelete: SetNull)
+  workflowId     String
+  workflow       ChangeWorkflow      @relation(fields: [workflowId], references: [id])
+  stage          String
+  statusId       String
+  status         StageStatus         @relation(fields: [statusId], references: [id])
+  statusComment  String?
 
   priorityId       String?
   priority         Priority?        @relation(fields: [priorityId], references: [id], onDelete: SetNull)
@@ -2021,24 +2101,26 @@ model Release {
   tasks       WorkTask[]
   timeEntries TimeEntry[]
 
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  typeId        String?
-  type          ReleaseType?   @relation(fields: [typeId], references: [id], onDelete: SetNull)
-  impactId      String?
-  impact        Impact?        @relation(fields: [impactId], references: [id], onDelete: SetNull)
-  urgencyId     String?
-  urgency       Urgency?       @relation(fields: [urgencyId], references: [id], onDelete: SetNull)
-  categoryId    String?
-  category      Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  subCategoryId String?
-  subCategory   SubCategory?   @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
-  itemId        String?
-  item          Item?          @relation(fields: [itemId], references: [id], onDelete: SetNull)
-  reasonId      String?
-  reason        ChangeReason?  @relation(fields: [reasonId], references: [id], onDelete: SetNull)
-  assetLinks    ReleaseAsset[]
-  ciLinks       ReleaseCi[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  typeId         String?
+  type           ReleaseType?        @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  impactId       String?
+  impact         Impact?             @relation(fields: [impactId], references: [id], onDelete: SetNull)
+  urgencyId      String?
+  urgency        Urgency?            @relation(fields: [urgencyId], references: [id], onDelete: SetNull)
+  categoryId     String?
+  category       Category?           @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  subCategoryId  String?
+  subCategory    SubCategory?        @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  itemId         String?
+  item           Item?               @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  reasonId       String?
+  reason         ChangeReason?       @relation(fields: [reasonId], references: [id], onDelete: SetNull)
+  assetLinks     ReleaseAsset[]
+  ciLinks        ReleaseCi[]
+  roleHolders    ReleaseRoleHolder[]
+  stageApprovals StageApproval[]
 
   @@index([stage, statusId])
   @@index([managerId])

@@ -6,6 +6,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { CONTRACT_STATE_LABEL, contractState, contractWhereFor, type ContractState } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
+import { pageNumber } from "@/lib/record-number";
 
 const VIEWS = { current: "Current", ending: "Ending soon", ended: "Ended", all: "All" } as const;
 type View = keyof typeof VIEWS;
@@ -18,7 +19,7 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
   if (!scope) redirect("/forbidden");
   const sp = await searchParams;
   const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "current") as View;
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   const canCreate = can(user, "contracts", "create");
   const [rows, settings, templates] = await Promise.all([
     db.contract.findMany({ where: scope, orderBy: [{ endDate: "asc" }, { id: "asc" }], include: { vendor: { select: { name: true } }, contractType: { select: { name: true } }, owner: { select: { name: true } } }, take: 1000 }),

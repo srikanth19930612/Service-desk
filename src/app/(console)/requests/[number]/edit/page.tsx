@@ -17,10 +17,11 @@ import { getSetting } from "@/lib/settings";
 import { updateRequestAction } from "../../form-actions";
 import { RequestFields } from "../../request-fields";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
+import { recordNumber } from "@/lib/record-number";
 
 export default async function EditRequestPage({ params }: PageProps<"/requests/[number]/edit">) {
   const user = await requireUser();
-  const number = Number((await params).number);
+  const number = recordNumber((await params).number) ?? 0;
   const scope = requestWhereFor(user, "edit");
   if (!scope || !Number.isInteger(number)) notFound();
   const request = await db.request.findFirst({

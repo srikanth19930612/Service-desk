@@ -13,12 +13,13 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { ModuleFormRules } from "@/components/module-form-rules";
 import { customRoleHolders } from "@/lib/stage-roles";
+import { recordNumber } from "@/lib/record-number";
 
 export default async function NewChangePage({ searchParams }: PageProps<"/changes/new">) {
   const user = await requireUser();
   if (!can(user, "changes", "create")) redirect("/forbidden");
   const sp = await searchParams;
-  const fromNumber = Number(sp.fromRequest);
+  const fromNumber = recordNumber(sp.fromRequest) ?? 0;
   const scope = requestWhereFor(user, "view");
   // Starting from a request copies its subject and classification and links it.
   const source =

@@ -18,3 +18,26 @@ describe("recordNumber", () => {
     expect(recordNumber("12345678901")).toBeNull();
   });
 });
+
+describe("trailingRecordNumber and digitsRecordNumber", () => {
+  it("read the number at the end, or the digits, within range", async () => {
+    const { trailingRecordNumber, digitsRecordNumber } = await import("./record-number");
+    expect(trailingRecordNumber("INC-12")).toBe(12);
+    expect(trailingRecordNumber(" PB 3 ")).toBe(3);
+    expect(trailingRecordNumber("printer")).toBeNull();
+    expect(trailingRecordNumber("INC-12345678901")).toBeNull();
+    expect(digitsRecordNumber("CH 1,234")).toBe(1234);
+    expect(digitsRecordNumber("99999999999")).toBeNull();
+    expect(digitsRecordNumber("")).toBeNull();
+  });
+});
+
+describe("pageNumber", () => {
+  it("keeps a page between 1 and the cap", async () => {
+    const { MAX_PAGE, pageNumber } = await import("./record-number");
+    expect(pageNumber("3")).toBe(3);
+    expect(pageNumber("2.7")).toBe(2);
+    for (const raw of [undefined, "", "0", "-4", "abc"]) expect(pageNumber(raw)).toBe(1);
+    expect(pageNumber("1e20")).toBe(MAX_PAGE);
+  });
+});

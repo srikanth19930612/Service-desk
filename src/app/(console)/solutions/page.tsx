@@ -9,6 +9,7 @@ import { searchSolutions, solutionRef, type SearchOptions } from "@/lib/solution
 import { STATUS_BADGE } from "@/lib/solutions/labels";
 import { loadTopicTree, withDescendants } from "@/lib/solutions/topics";
 import { formatDateTime } from "@/lib/time";
+import { pageNumber } from "@/lib/record-number";
 
 const VIEWS = {
   published: "Published",
@@ -31,7 +32,7 @@ export default async function SolutionsPage({ searchParams }: PageProps<"/soluti
   const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "published") as View;
   const q = typeof sp.q === "string" ? sp.q : "";
   const topic = typeof sp.topic === "string" ? sp.topic : "";
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   const canCreate = can(user, "solutions", "create");
   const [tree, templates] = await Promise.all([
     loadTopicTree(),

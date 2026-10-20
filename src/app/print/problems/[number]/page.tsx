@@ -8,12 +8,13 @@ import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { recordNumber } from "@/lib/record-number";
 
 /** A printable problem: the same access as the problem page, laid out for paper. */
 export default async function PrintProblemPage({ params }: PageProps<"/print/problems/[number]">) {
   const user = await requireUser();
   if (user.userType !== "TECHNICIAN") redirect("/portal");
-  const number = Number((await params).number);
+  const number = recordNumber((await params).number) ?? 0;
   const scope = problemWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();
   const p = await db.problem.findFirst({

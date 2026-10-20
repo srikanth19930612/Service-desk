@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { orderTotal, PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { pageNumber } from "@/lib/record-number";
 
 const VIEWS = { open: "Open", approval: "Waiting for approval", receiving: "To receive", closed: "Closed", all: "All" } as const;
 type View = keyof typeof VIEWS;
@@ -21,7 +22,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
   if (!scope) redirect("/forbidden");
   const sp = await searchParams;
   const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "open") as View;
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   const byView: Record<View, Prisma.PurchaseOrderWhereInput> = {
     open: { status: { notIn: ["RECEIVED", "CLOSED", "CANCELLED"] } },
     approval: { status: "PENDING_APPROVAL" },

@@ -9,11 +9,12 @@ import { canEditSolution, latestSentBack, solutionRef } from "@/lib/solutions/se
 import { loadTopicTree } from "@/lib/solutions/topics";
 import { saveSolution } from "../../actions";
 import { SolutionForm } from "../../solution-form";
+import { recordNumber } from "@/lib/record-number";
 
 export default async function EditSolutionPage({ params }: PageProps<"/solutions/[number]/edit">) {
   const user = await requireUser();
   if (!can(user, "solutions", "view")) redirect("/forbidden");
-  const number = Number((await params).number);
+  const number = recordNumber((await params).number) ?? 0;
   const solution = Number.isInteger(number) ? await db.solution.findUnique({ where: { number } }) : null;
   if (!solution || solution.isDeleted) notFound();
   if (!canEditSolution(user.id, can(user, "solutions", "edit"), solution)) redirect("/forbidden");

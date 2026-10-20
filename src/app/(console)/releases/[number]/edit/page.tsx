@@ -14,10 +14,11 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { ModuleFormRules } from "@/components/module-form-rules";
 import { customRoleHolders } from "@/lib/stage-roles";
+import { recordNumber } from "@/lib/record-number";
 
 export default async function EditReleasePage({ params }: PageProps<"/releases/[number]/edit">) {
   const user = await requireUser();
-  const number = Number((await params).number);
+  const number = recordNumber((await params).number) ?? 0;
   const scope = releaseWhereFor(user, "edit");
   if (!scope || !Number.isInteger(number)) notFound();
   const release = await db.release.findFirst({ where: { AND: [scope, { number, completedAt: null }] }, include: { requester: { select: { id: true, name: true, email: true } } } });

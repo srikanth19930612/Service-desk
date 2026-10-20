@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { pageNumber } from "@/lib/record-number";
 
 const PAGE_SIZE = 50;
 
@@ -11,7 +12,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
   const sp = await searchParams;
   const type = sp.type === "REQUESTER" ? "REQUESTER" : "TECHNICIAN";
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
 
   const where: Prisma.UserWhereInput = {
     userType: type,

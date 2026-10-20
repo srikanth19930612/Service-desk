@@ -14,6 +14,7 @@ import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { bulkChangeAction } from "./actions";
+import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 
 const VIEWS = {
   open: "Open changes",
@@ -39,7 +40,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   const sp = await searchParams;
   const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "open") as View;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   const now = new Date();
   const board = sp.layout === "board" && sp.view !== "trash";
 
@@ -63,8 +64,8 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   const canAssign = Boolean(editScope) && can(user, "changes", "assign");
   const bulk = !board && (view === "trash" ? canDelete : canDelete || canAssign);
   const base: Prisma.ChangeWhereInput = view === "trash" ? (deleteScope ? { ...deleteScope, isDeleted: true } : { id: "-" }) : scope;
-  const num = q.match(/(\d+)\s*$/)?.[1];
-  const search: Prisma.ChangeWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: Number(num) }] : [])] } : {};
+  const num = trailingRecordNumber(q);
+  const search: Prisma.ChangeWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
   const where: Prisma.ChangeWhereInput = { AND: [base, byView[view], search] };
   const [rows, total, settings, templates, people] = await Promise.all([
     db.change.findMany({

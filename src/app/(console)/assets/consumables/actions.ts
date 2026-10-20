@@ -7,6 +7,7 @@ import { ConsumableError, consumableWhereFor, createConsumable, moveStock, updat
 import { db } from "@/lib/db";
 import type { FormState } from "@/lib/form";
 import { requestWhereFor } from "@/lib/requests/scope";
+import { digitsRecordNumber } from "@/lib/record-number";
 
 const actorOf = (u: CurrentUser): ConsumableActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -54,11 +55,11 @@ export async function moveStockAction(id: string, kind: MovementInput["kind"], _
   if (!(await editable(user, id))) return { error: "You cannot change this consumable." };
   const s = (k: string) => String(formData.get(k) ?? "").trim();
   let requestId: string | null = null;
-  const number = s("requestNumber").replace(/\D/g, "");
+  const number = digitsRecordNumber(s("requestNumber"));
   if (kind === "ISSUE" && number) {
     // The request must be one the person may edit.
     const scope = requestWhereFor(user, "edit");
-    const r = scope ? await db.request.findFirst({ where: { AND: [scope, { number: Number(number) }] }, select: { id: true } }) : null;
+    const r = scope ? await db.request.findFirst({ where: { AND: [scope, { number }] }, select: { id: true } }) : null;
     if (!r) return { fieldErrors: { requestNumber: ["No request with that number that you can edit."] } };
     requestId = r.id;
   }

@@ -1164,6 +1164,19 @@ grid of View, Edit and Approve per stage.
 - Not done: the release role's "filter users by criteria" and its two approval-list switches
   (releases have no approval list), and reports or form rules on custom roles.
 
+## Phase 40 — Unread requests, and numbers that cannot fail a page
+- Unread requests: in the request list, a request assigned to the viewer is in bold (with an
+  "Unread" label for screen readers) when something happened on it since they last opened
+  it. Opening the request marks it read without counting as an update; the technician's own
+  replies, notes and changes leave it read. Requests assigned before this phase count as
+  read. (Request.technicianSeenAt against lastActivityAt.)
+- Record numbers: every console address (/requests/n, /problems/n, /changes/n, /releases/n,
+  /solutions/n and the print pages), every list search, every "link by number" field and
+  incoming email subjects read numbers through one helper (src/lib/record-number.ts), so a
+  number longer than the database holds matches nothing (404, "no match" or a new request)
+  instead of failing. List pages cap ?page= at 100,000 for the same reason: a page number of
+  1e20 made the database offset overflow.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

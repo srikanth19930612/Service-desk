@@ -9,6 +9,7 @@ import { getSetting } from "@/lib/settings";
 import { searchSolutions, solutionRef } from "@/lib/solutions/service";
 import { loadTopicTree } from "@/lib/solutions/topics";
 import { formatDateTime } from "@/lib/time";
+import { pageNumber } from "@/lib/record-number";
 
 const PAGE_SIZE = 25;
 
@@ -18,7 +19,7 @@ export default async function PortalSolutions({ searchParams }: PageProps<"/port
   if (!(await getSetting("solutions")).portalSearch) notFound();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   const [profile, tree] = await Promise.all([loadPortalProfile(user.id), loadTopicTree()]);
   const { hits, total } = await searchSolutions({ q, publicOnly: true, viewerGroupIds: profile.userGroupIds, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
   const topicName = new Map(tree.map((t) => [t.id, t.name]));

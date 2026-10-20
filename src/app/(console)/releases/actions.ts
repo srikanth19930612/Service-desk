@@ -33,6 +33,7 @@ import { checkModuleFormRules } from "@/lib/form-rule-modules";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { linkReleaseProblem, setParentRelease, unlinkReleaseProblem } from "@/lib/record-links";
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
+import { trailingRecordNumber } from "@/lib/record-number";
 
 const actorOf = (u: CurrentUser): ReleaseActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -185,10 +186,10 @@ export async function cancelReleaseAction(id: string, _: FormState, formData: Fo
 
 export async function linkChangeAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const m = String(formData.get("change") ?? "").match(/(\d+)\s*$/);
-  if (!m) return { fieldErrors: { change: ["Enter a change number, such as CH-4."] } };
+  const changeNumber = trailingRecordNumber(String(formData.get("change") ?? ""));
+  if (!changeNumber) return { fieldErrors: { change: ["Enter a change number, such as CH-4."] } };
   const scope = changeWhereFor(user, "view");
-  const change = scope ? await db.change.findFirst({ where: { AND: [scope, { number: Number(m[1]) }] }, select: { id: true } }) : null;
+  const change = scope ? await db.change.findFirst({ where: { AND: [scope, { number: changeNumber }] }, select: { id: true } }) : null;
   if (!change) return { fieldErrors: { change: ["No change with that number that you can see."] } };
   return simple(id, (u) => linkChange(id, change.id, actorOf(u)), "Change linked.");
 }
@@ -287,10 +288,7 @@ export async function restoreReleaseAction(id: string): Promise<FormState> {
 
 // Phase 35: sub releases and problems ------------------------------------------------------
 
-const trailing = (input: string) => {
-  const m = input.trim().match(/(\d+)\s*$/);
-  return m ? Number(m[1]) : null;
-};
+const trailing = (input: string) => trailingRecordNumber(input);
 
 export async function setParentReleaseAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const raw = String(formData.get("parent") ?? "").trim();

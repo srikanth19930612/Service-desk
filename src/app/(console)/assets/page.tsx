@@ -19,6 +19,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/time";
 import { bulkAssetAction } from "./actions";
+import { pageNumber } from "@/lib/record-number";
 
 const VIEWS = {
   all: "All",
@@ -46,7 +47,7 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
   const type = typeof sp.type === "string" ? sp.type : "";
   const kind = isKind(sp.kind) ? sp.kind : null;
   const group = typeof sp.group === "string" ? sp.group : "";
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   const now = new Date();
 
   const byView: Record<View, Prisma.AssetWhereInput> = {

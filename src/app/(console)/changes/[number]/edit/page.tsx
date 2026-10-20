@@ -14,10 +14,11 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { ModuleFormRules } from "@/components/module-form-rules";
 import { customRoleHolders } from "@/lib/stage-roles";
+import { recordNumber } from "@/lib/record-number";
 
 export default async function EditChangePage({ params }: PageProps<"/changes/[number]/edit">) {
   const user = await requireUser();
-  const number = Number((await params).number);
+  const number = recordNumber((await params).number) ?? 0;
   const scope = changeWhereFor(user, "edit");
   if (!scope || !Number.isInteger(number)) notFound();
   const change = await db.change.findFirst({

@@ -10,7 +10,7 @@ import { departmentOnlyWhere, loadPortalProfile, ownTabWhere, parseSummaryFilter
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { recordNumber } from "@/lib/record-number";
+import { pageNumber, recordNumber } from "@/lib/record-number";
 
 const PAGE_SIZE = 20;
 
@@ -37,7 +37,7 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
   const sharedWhere = { isDeleted: false, shares: { some: { userId: user.id } } };
   const sharedCount = await db.request.count({ where: sharedWhere });
   const tab: Tab = sp.tab === "closed" ? "closed" : sp.tab === "department" && department ? "department" : sp.tab === "shared" && sharedCount ? "shared" : "open";
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   // A cell of the home page's summary narrows the open or closed tab it belongs to.
   const asked = parseSummaryFilter(sp.filter);
   const filter = asked && SUMMARY_FILTERS[asked].tab === tab ? asked : null;

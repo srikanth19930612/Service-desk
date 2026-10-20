@@ -48,6 +48,7 @@ import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { recordNumber } from "@/lib/record-number";
 import {
   advanceAction,
   approveChangeStageAction,
@@ -137,7 +138,7 @@ function Gap() {
 
 export default async function ChangePage({ params, searchParams }: PageProps<"/changes/[number]">) {
   const user = await requireUser();
-  const number = Number((await params).number);
+  const number = recordNumber((await params).number) ?? 0;
   const tab = String((await searchParams).tab ?? "overview");
   const scope = changeWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();

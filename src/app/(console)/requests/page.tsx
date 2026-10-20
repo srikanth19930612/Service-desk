@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { onlineUserIds } from "@/lib/presence";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { LIST_COLUMNS, listQuery, parseColumns } from "@/lib/requests/list-columns";
-import { buildListWhere, isOverdueNow, LIST_INCLUDE, maintenanceRequestIds, parseListParams, SORTS, updatedByMeIds, VIEWS } from "@/lib/requests/queries";
+import { buildListWhere, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, SORTS, updatedByMeIds, VIEWS } from "@/lib/requests/queries";
 import { listSavedViews, viewHref } from "@/lib/saved-views";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
@@ -83,6 +83,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     category: r.category?.name ?? null,
     site: r.site?.name ?? null,
     lastActivity: formatDateTime(r.lastActivityAt, r.site?.timeZone),
+    unread: isUnreadFor(user.id, r),
     quickViewHref: `/requests${qs({ layout: "split", open: r.number })}`,
   }));
   const shown = LIST_COLUMNS.filter((c) => cols.includes(c.key));

@@ -772,6 +772,8 @@ model Request {
   projectLinks            ProjectRequest[]
   /// Set when the requester writes and cleared when a technician replies ("awaiting update").
   awaitingSince           DateTime?
+  /// When the assigned technician last opened or worked on the request; activity after it shows the request in bold for them.
+  technicianSeenAt        DateTime?
   /// Request metrics kept as the request changes (for reports).
   reopenCount             Int                  @default(0)
   onHoldCount             Int                  @default(0)

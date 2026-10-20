@@ -7,6 +7,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { projectProgress, projectWhereFor } from "@/lib/projects/service";
 import { getSetting } from "@/lib/settings";
+import { pageNumber } from "@/lib/record-number";
 
 const VIEWS = { open: "Open", mine: "My projects", closed: "Closed", all: "All" } as const;
 type View = keyof typeof VIEWS;
@@ -19,7 +20,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
   if (!scope) redirect("/forbidden");
   const sp = await searchParams;
   const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "open") as View;
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   const byView: Record<View, Prisma.ProjectWhereInput> = {
     open: { status: { statusType: "PENDING" } },
     mine: { OR: [{ ownerId: user.id }, { members: { some: { userId: user.id } } }] },

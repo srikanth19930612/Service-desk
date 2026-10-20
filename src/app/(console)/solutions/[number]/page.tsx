@@ -14,6 +14,7 @@ import { loadTopicTree } from "@/lib/solutions/topics";
 import { formatDateTime } from "@/lib/time";
 import { decide, decideRevisionAction, restore, restoreVersionAction, trash, withdrawRevisionAction } from "../actions";
 import { DiffView, MetaChanges } from "@/components/diff-view";
+import { recordNumber } from "@/lib/record-number";
 
 type Snap = { title: string; keywords: string[]; topicId: string | null; isPublic: boolean };
 
@@ -30,7 +31,7 @@ function metaChanges(from: Snap, to: Snap, topicPath: (id: string | null) => str
 export default async function SolutionPage({ params, searchParams }: PageProps<"/solutions/[number]">) {
   const user = await requireUser();
   const sp = await searchParams;
-  const number = Number((await params).number);
+  const number = recordNumber((await params).number) ?? 0;
   if (!Number.isInteger(number) || !can(user, "solutions", "view")) notFound();
   const solution = await db.solution.findUnique({
     where: { number },

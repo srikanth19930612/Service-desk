@@ -43,6 +43,7 @@ import { formatRef } from "@/lib/requests/ref";
 import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { RELEASE_PROBLEM_KINDS } from "@/lib/record-links";
+import { recordNumber } from "@/lib/record-number";
 import {
   addSubReleaseAction,
   advanceReleaseAction,
@@ -113,7 +114,7 @@ const bandSecondary = cx(bandSubmit, "[&>button]:border [&>button]:border-sd-inp
 
 export default async function ReleasePage({ params, searchParams }: PageProps<"/releases/[number]">) {
   const user = await requireUser();
-  const number = Number((await params).number);
+  const number = recordNumber((await params).number) ?? 0;
   const tab = String((await searchParams).tab ?? "overview");
   const scope = releaseWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();

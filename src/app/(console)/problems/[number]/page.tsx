@@ -49,6 +49,7 @@ import { formatDateTime } from "@/lib/time";
 import { copyProblemAction, notifyProblemAction, linkRequestToProblem, pickUpProblem, problemTransitionAction, restoreProblemAction, revokeLifeCycleAction, saveSection, trashProblemAction, unlinkRequestFromProblem } from "../actions";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import { problemMoveButtons } from "@/lib/problems/life-cycle";
+import { recordNumber } from "@/lib/record-number";
 
 const TABS = [
   ["details", "Details"],
@@ -70,7 +71,7 @@ function Gap() {
 
 export default async function ProblemPage({ params, searchParams }: PageProps<"/problems/[number]">) {
   const user = await requireUser();
-  const number = Number((await params).number);
+  const number = recordNumber((await params).number) ?? 0;
   const tab = String((await searchParams).tab ?? "details");
   const scope = problemWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();

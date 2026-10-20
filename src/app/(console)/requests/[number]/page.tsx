@@ -12,7 +12,7 @@ import { neighbourNumbers } from "@/lib/neighbours";
 import { onlineUserIds } from "@/lib/presence";
 import { limitStatusChoices } from "@/lib/requests/life-cycle";
 import { loadRequestOptions } from "@/lib/requests/options";
-import { isOverdueNow } from "@/lib/requests/queries";
+import { isOverdueNow, markSeenByTechnician } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { filledTemplates } from "@/lib/requests/response-templates";
@@ -38,6 +38,7 @@ import { contractWhereFor } from "@/lib/contracts/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { isDecidable } from "@/lib/my-approvals";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
+import { recordNumber } from "@/lib/record-number";
 
 // The reference's order; all stay visible ("Time in status" is not folded away).
 const TABS = [
@@ -53,7 +54,7 @@ const TABS = [
 
 export default async function RequestDetailPage({ params, searchParams }: PageProps<"/requests/[number]">) {
   const user = await requireUser();
-  const number = Number((await params).number);
+  const number = recordNumber((await params).number) ?? 0;
   const sp = await searchParams;
   const tab = String(sp.tab ?? "conversations");
   const solutionQuery = typeof sp.sq === "string" ? sp.sq : "";
@@ -65,6 +66,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const request = await db.request.findFirst({ where: { AND: [scope, { number }] }, include: REQUEST_DETAIL_INCLUDE });
   if (!request) notFound();
   await trackView(user.id, "Request", request.id);
+  // The assigned technician has now seen it (the list stops showing it in bold).
+  if (request.technicianId === user.id) await markSeenByTechnician(request.id);
 
   const [settings, allOptions, reminders, shares, counts, previous, neighbours, online] = await Promise.all([
     getSetting("requests"),

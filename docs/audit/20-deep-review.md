@@ -108,8 +108,8 @@ buttons on problems, the assets and CMDB tree panel on the left, the asset age a
 cards, the activities list with calendar-style due chips, the "delay by 9 hrs 13 mins"
 figure, unread requests in bold, the presence dot beside technicians and the VIP shield.
 These were built in Phase 36 (docs/audit/17-look-and-feel.md lists them), except the bold
-unread rows (no "read by the technician" field yet) and the asset age and scan cards (scans
-are left out); "delay by" shows in the Properties panel's Due by row.
+unread rows, added in Phase 40, and the asset age and scan cards (scans are left out);
+"delay by" shows in the Properties panel's Due by row.
 The requester portal followed in Phase 37: the console's frame with the requester's modules,
 the home hero with three tiles and the My summary, Announcements and My assets widgets, the
 catalog as a category tree, and the request, article and announcement pages as record cards

@@ -29,6 +29,8 @@ export type RequestRow = {
   category: string | null;
   site: string | null;
   lastActivity: string;
+  /** Assigned to the viewer, with activity since they last opened it: shown in bold. */
+  unread?: boolean;
   /** The split view with this request in the preview pane. */
   quickViewHref: string;
 };
@@ -350,7 +352,8 @@ export function RequestTable({
                       <span className="mt-px flex shrink-0">
                         <ModuleIcon module={r.kind === "INCIDENT" ? "incident" : "service"} />
                       </span>
-                      <Link href={`/requests/${r.number}`} className="font-normal text-sd-text hover:text-indigo-700 hover:underline">
+                      {r.unread ? <span className="sr-only">Unread: </span> : null}
+                      <Link href={`/requests/${r.number}`} className={cx("text-sd-text hover:text-indigo-700 hover:underline", r.unread ? "font-semibold" : "font-normal")}>
                         {r.subject}
                       </Link>
                     </div>

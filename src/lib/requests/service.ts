@@ -658,6 +658,8 @@ export async function updateRequest(
       ...(slaPatch as Prisma.RequestUncheckedUpdateInput),
       ...(timestamps as Prisma.RequestUncheckedUpdateInput),
       lastActivityAt: now,
+      // The assigned technician's own changes do not make the request unread for them.
+      ...(actor.id && actor.id === ((next.technicianId as string | null) ?? null) ? { technicianSeenAt: now } : {}),
     };
 
     const fieldChanges = [
@@ -778,6 +780,8 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
         where: { id: requestId },
         data: {
           lastActivityAt: now,
+          // The assigned technician's own replies and notes do not make the request unread for them.
+          ...(actor.id && actor.id === request.technicianId ? { technicianSeenAt: now } : {}),
           // "Awaiting update": the requester wrote and no technician has replied since.
           ...(input.kind === "REQUESTER_MESSAGE" && !request.awaitingSince ? { awaitingSince: now } : {}),
           ...(input.kind === "REPLY" ? { awaitingSince: null } : {}),

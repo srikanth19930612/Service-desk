@@ -10,6 +10,7 @@ import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { deleteReminderAction } from "./actions";
+import { pageNumber } from "@/lib/record-number";
 
 const PAGE_SIZE = 25;
 
@@ -19,7 +20,7 @@ export default async function RemindersPage({ searchParams }: PageProps<"/remind
   const sp = await searchParams;
   const [all, settings, itsm] = await Promise.all([myReminders(user.id, { take: 200 }), getSetting("requests"), getSetting("itsm")]);
   const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
-  const page = Math.min(pages, Math.max(1, Math.floor(Number(sp.page)) || 1));
+  const page = Math.min(pages, pageNumber(sp.page));
   const rows = all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   return (
     <ListScreen

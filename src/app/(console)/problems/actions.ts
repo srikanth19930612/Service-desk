@@ -16,6 +16,7 @@ import { oneProblemWhere, problemWhereFor } from "@/lib/problems/scope";
 import { ProblemError, createProblem, linkRequest, restoreProblem, revokeProblemLifeCycle, trashProblem, type ProblemActor, type ProblemPatch, unlinkRequest, updateProblem } from "@/lib/problems/service";
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { checkModuleFormRules } from "@/lib/form-rule-modules";
+import { trailingRecordNumber } from "@/lib/record-number";
 
 const actorOf = (u: CurrentUser): ProblemActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -213,8 +214,7 @@ export async function bulkProblemAction(_: FormState, formData: FormData): Promi
 
 /** Parses "INC-12", "SR-12", "#12" or "12". */
 function requestNumber(input: string) {
-  const m = input.match(/(\d+)\s*$/);
-  return m ? Number(m[1]) : null;
+  return trailingRecordNumber(input);
 }
 
 export async function linkRequestToProblem(problemId: string, _: FormState, formData: FormData): Promise<FormState> {

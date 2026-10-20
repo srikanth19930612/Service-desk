@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/time";
 import { retryEmail } from "./actions";
+import { pageNumber } from "@/lib/record-number";
 
 const TABS = {
   received: { label: "Received", where: { direction: "INBOUND" } },
@@ -24,7 +25,7 @@ export default async function MailboxPage({ searchParams }: PageProps<"/admin/ma
   const sp = await searchParams;
   const tab: TabKey = typeof sp.tab === "string" && sp.tab in TABS ? (sp.tab as TabKey) : "received";
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   const where: Prisma.EmailMessageWhereInput = {
     AND: [
       TABS[tab].where,

@@ -36,6 +36,7 @@ import { checkModuleFormRules } from "@/lib/form-rule-modules";
 import { copyChange } from "@/lib/copy-records";
 import { linkChanges, unlinkChanges } from "@/lib/record-links";
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
+import { trailingRecordNumber } from "@/lib/record-number";
 
 const actorOf = (u: CurrentUser): ChangeActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -342,10 +343,7 @@ export async function bulkChangeAction(_: FormState, formData: FormData): Promis
 }
 
 /** Parses "INC-12", "PB-3", "#12" or "12". */
-const trailingNumber = (input: string) => {
-  const m = input.match(/(\d+)\s*$/);
-  return m ? Number(m[1]) : null;
-};
+const trailingNumber = (input: string) => trailingRecordNumber(input);
 
 export async function linkRequestAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();

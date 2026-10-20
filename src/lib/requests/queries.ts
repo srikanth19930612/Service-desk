@@ -4,6 +4,7 @@ import { DateTime } from "luxon";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { requestWhereFor, type ScopedUser } from "./scope";
+import { pageNumber, recordNumber } from "@/lib/record-number";
 
 export const VIEWS = {
   open: "Open requests",
@@ -78,7 +79,7 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     templateId: s("template"),
     serviceCategoryId: s("service"),
     sort,
-    page: Math.max(1, Number(s("page")) || 1),
+    page: pageNumber(s("page")),
     size: [25, 50, 100].includes(Number(s("size"))) ? Number(s("size")) : 25,
     layout: LAYOUTS.find((l) => l === s("layout")) ?? "list",
     open: Number(s("open")) > 0 ? Number(s("open")) : null,
@@ -147,13 +148,13 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
 
   const filters: Prisma.RequestWhereInput[] = [viewWhere[p.view]];
   if (p.q) {
-    const n = Number(p.q.replace(/^[A-Za-z]+-/, ""));
+    const n = recordNumber(p.q);
     filters.push({
       OR: [
         { subject: { contains: p.q, mode: "insensitive" } },
         { requester: { name: { contains: p.q, mode: "insensitive" } } },
         { requester: { email: { contains: p.q, mode: "insensitive" } } },
-        ...(Number.isInteger(n) && n > 0 ? [{ number: n }] : []),
+        ...(n ? [{ number: n }] : []),
       ],
     });
   }
@@ -174,6 +175,16 @@ export const LIST_INCLUDE = {
   status: { select: { name: true, color: true, statusType: true, stopTimer: true } },
   priority: { select: { name: true, color: true } },
 } satisfies Prisma.RequestInclude;
+
+/** True when the request is the viewer's and something happened since they last opened it (shown in bold). */
+export function isUnreadFor(viewerId: string, r: { technicianId: string | null; technicianSeenAt: Date | null; lastActivityAt: Date }) {
+  return r.technicianId === viewerId && (!r.technicianSeenAt || r.lastActivityAt > r.technicianSeenAt);
+}
+
+/** Records that the assigned technician has seen the request, without touching its "updated" time. */
+export async function markSeenByTechnician(requestId: string) {
+  await db.$executeRaw`UPDATE "Request" SET "technicianSeenAt" = now() WHERE "id" = ${requestId}`;
+}
 
 /** True when the resolution target has passed and the clock is still running. */
 export function isOverdueNow(r: { isOverdue: boolean; resolutionDueAt: Date | null; slaPausedAt: Date | null; status: { statusType: string } }, now = new Date()) {

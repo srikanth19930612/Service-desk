@@ -13,10 +13,11 @@ import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { ModuleFormRules } from "@/components/module-form-rules";
+import { recordNumber } from "@/lib/record-number";
 
 export default async function EditProblemPage({ params }: PageProps<"/problems/[number]/edit">) {
   const user = await requireUser();
-  const number = Number((await params).number);
+  const number = recordNumber((await params).number) ?? 0;
   const scope = problemWhereFor(user, "edit");
   if (!scope || !Number.isInteger(number)) notFound();
   const problem = await db.problem.findFirst({ where: { AND: [scope, { number }] }, include: { reportedBy: { select: { id: true, name: true, email: true } } } });

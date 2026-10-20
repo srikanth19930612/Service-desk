@@ -8,6 +8,7 @@ import { Badge, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { ciWhereFor } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
+import { pageNumber } from "@/lib/record-number";
 
 const PAGE_SIZE = 50;
 
@@ -53,7 +54,7 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
   const type = typeof sp.type === "string" ? sp.type : "";
   // A state id, or "active" / "eol" for every state of that type.
   const state = typeof sp.state === "string" ? sp.state : "";
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   const stateWhere: Prisma.CiWhereInput =
     state === "active" ? { state: { type: "ACTIVE" } } : state === "eol" ? { state: { type: "END_OF_LIFE" } } : state ? { stateId: state } : {};
   const where: Prisma.CiWhereInput = {

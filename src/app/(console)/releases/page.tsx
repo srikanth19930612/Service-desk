@@ -13,6 +13,7 @@ import { RELEASE_STAGE_ICON, RELEASE_STAGE_LABEL, type ReleaseStageKey } from "@
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { bulkReleaseAction } from "./actions";
+import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 
 const VIEWS = { open: "Open releases", mine: "My releases", closed: "Closed releases", all: "All releases", trash: "Trash" } as const;
 type View = keyof typeof VIEWS;
@@ -29,7 +30,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   const sp = await searchParams;
   const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "open") as View;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   const byView: Record<View, Prisma.ReleaseWhereInput> = {
     open: { completedAt: null },
     mine: { completedAt: null, OR: [{ managerId: user.id }, { engineerId: user.id }, { devHeadId: user.id }, { qaManagerId: user.id }, { uatOwnerId: user.id }, { reviewerId: user.id }] },
@@ -45,8 +46,8 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   const canAssign = Boolean(editScope) && can(user, "releases", "assign");
   const bulk = view === "trash" ? canDelete : canDelete || canAssign;
   const base: Prisma.ReleaseWhereInput = view === "trash" ? (deleteScope ? { ...deleteScope, isDeleted: true } : { id: "-" }) : scope;
-  const num = q.match(/(\d+)\s*$/)?.[1];
-  const search: Prisma.ReleaseWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: Number(num) }] : [])] } : {};
+  const num = trailingRecordNumber(q);
+  const search: Prisma.ReleaseWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
   const where: Prisma.ReleaseWhereInput = { AND: [base, byView[view], search] };
   const [rows, total, settings, templates, technicians] = await Promise.all([
     db.release.findMany({

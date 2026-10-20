@@ -6,12 +6,13 @@ import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { recordNumber } from "@/lib/record-number";
 
 /** A printable request: the same access as the request page, laid out for paper. */
 export default async function PrintRequestPage({ params }: PageProps<"/print/requests/[number]">) {
   const user = await requireUser();
   if (user.userType !== "TECHNICIAN") redirect("/portal");
-  const number = Number((await params).number);
+  const number = recordNumber((await params).number) ?? 0;
   const scope = requestWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();
   const r = await db.request.findFirst({

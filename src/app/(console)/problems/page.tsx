@@ -13,6 +13,7 @@ import { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { getSetting } from "@/lib/settings";
 import { bulkProblemAction, moveProblemAction } from "./actions";
+import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 
 const VIEWS = {
   open: "Open problems",
@@ -39,7 +40,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const sp = await searchParams;
   const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "open") as View;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   const board = sp.layout === "board" && sp.view !== "trash";
 
   const byView: Record<View, Prisma.ProblemWhereInput> = {
@@ -60,9 +61,9 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const bulk = !board && (view === "trash" ? canDelete : canDelete || canAssign);
   // The normal scopes hide deleted rows; the trash shows them within the delete scope.
   const base: Prisma.ProblemWhereInput = view === "trash" ? (deleteScope ? { ...deleteScope, isDeleted: true } : { id: "-" }) : scope;
-  const num = q.match(/(\d+)\s*$/)?.[1];
+  const num = trailingRecordNumber(q);
   const search: Prisma.ProblemWhereInput = q
-    ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: Number(num) }] : [])] }
+    ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] }
     : {};
   const where: Prisma.ProblemWhereInput = { AND: [base, byView[view], search] };
   const [rows, total, settings, templates, people] = await Promise.all([

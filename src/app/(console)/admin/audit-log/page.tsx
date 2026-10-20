@@ -4,6 +4,7 @@ import { PageHeader, Table, Td } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/time";
+import { pageNumber } from "@/lib/record-number";
 
 const PAGE_SIZE = 100;
 
@@ -11,7 +12,7 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/admin/a
   await requireAdmin("admin.data");
   const sp = await searchParams;
   const entity = typeof sp.entity === "string" ? sp.entity : "";
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   const where: Prisma.AuditLogWhereInput = entity ? { entityType: entity } : {};
   const [rows, total, entityTypes] = await Promise.all([
     db.auditLog.findMany({

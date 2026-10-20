@@ -32,6 +32,7 @@ import {
 } from "@/lib/requests/service-extras";
 import { linkSolutionToRequest, sharedWith, solutionRef } from "@/lib/solutions/service";
 import { saveFiles, validateFiles } from "@/lib/storage";
+import { digitsRecordNumber, trailingRecordNumber } from "@/lib/record-number";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -332,7 +333,7 @@ export async function decide(id: string, approvalId: string, _: FormState, formD
 export async function link(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };
-  const target = Number(String(formData.get("number") ?? "").replace(/\D/g, ""));
+  const target = digitsRecordNumber(String(formData.get("number") ?? ""));
   if (!target) return { fieldErrors: { number: ["Enter a request number."] } };
   // The target must be a request this user can see.
   const targetRow = await db.request.findUnique({ where: { number: target }, select: { id: true } });
@@ -360,10 +361,10 @@ export async function unlink(id: string, otherId: string): Promise<FormState> {
 export async function linkReleaseAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };
-  const m = String(formData.get("release") ?? "").match(/(\d+)\s*$/);
-  if (!m) return { fieldErrors: { release: ["Enter a release number, such as RL-4."] } };
+  const releaseNumber = trailingRecordNumber(String(formData.get("release") ?? ""));
+  if (!releaseNumber) return { fieldErrors: { release: ["Enter a release number, such as RL-4."] } };
   const scope = releaseWhereFor(user, "view");
-  const release = scope ? await db.release.findFirst({ where: { AND: [scope, { number: Number(m[1]) }] }, select: { number: true } }) : null;
+  const release = scope ? await db.release.findFirst({ where: { AND: [scope, { number: releaseNumber }] }, select: { number: true } }) : null;
   if (!release) return { fieldErrors: { release: ["No release with that number that you can see."] } };
   try {
     await linkRelease(id, release.number, actorOf(user));
@@ -385,10 +386,10 @@ export async function unlinkReleaseAction(id: string, releaseId: string): Promis
 export async function linkContractAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };
-  const m = String(formData.get("contract") ?? "").match(/(\d+)\s*$/);
-  if (!m) return { fieldErrors: { contract: ["Enter a contract number, such as CT-3."] } };
+  const contractNumber = trailingRecordNumber(String(formData.get("contract") ?? ""));
+  if (!contractNumber) return { fieldErrors: { contract: ["Enter a contract number, such as CT-3."] } };
   const scope = contractWhereFor(user, "view");
-  const contract = scope ? await db.contract.findFirst({ where: { AND: [scope, { number: Number(m[1]) }] }, select: { number: true } }) : null;
+  const contract = scope ? await db.contract.findFirst({ where: { AND: [scope, { number: contractNumber }] }, select: { number: true } }) : null;
   if (!contract) return { fieldErrors: { contract: ["No contract with that number that you can see."] } };
   try {
     await linkContract(id, contract.number, actorOf(user));
@@ -411,8 +412,8 @@ export async function mergeInto(id: string, _: FormState, formData: FormData): P
   if (!request) return { error: "You cannot edit this request." };
   const numbers = String(formData.get("numbers") ?? "")
     .split(/[,\s]+/)
-    .map((n) => Number(n.replace(/\D/g, "")))
-    .filter((n) => n > 0);
+    .map((n) => digitsRecordNumber(n))
+    .filter((n): n is number => n !== null);
   if (numbers.length === 0) return { fieldErrors: { numbers: ["Enter the numbers to merge into this request."] } };
   const children = await db.request.findMany({ where: { number: { in: numbers }, isDeleted: false }, select: { id: true } });
   const permitted = [];

@@ -9,6 +9,7 @@ import { getSetting } from "@/lib/settings";
 import { loadTopicTree } from "@/lib/solutions/topics";
 import { saveSolution } from "../actions";
 import { SolutionForm } from "../solution-form";
+import { recordNumber } from "@/lib/record-number";
 
 export default async function NewSolutionPage({ searchParams }: PageProps<"/solutions/new">) {
   const user = await requireUser();
@@ -23,7 +24,7 @@ export default async function NewSolutionPage({ searchParams }: PageProps<"/solu
 
   // "Create solution from request": start from its subject and resolution.
   let from: { id: string; subject: string; resolution: string | null } | null = null;
-  const fromNumber = Number(sp.fromRequest);
+  const fromNumber = recordNumber(sp.fromRequest) ?? 0;
   const scope = requestWhereFor(user, "view");
   if (fromNumber && scope) {
     from = await db.request.findFirst({ where: { AND: [scope, { number: fromNumber }] }, select: { id: true, subject: true, resolution: true } });

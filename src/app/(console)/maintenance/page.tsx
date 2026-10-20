@@ -9,6 +9,7 @@ import { formatDateTime } from "@/lib/time";
 import { saveMaintenanceAction } from "./actions";
 import { MaintenanceForm } from "./maintenance-form";
 import { loadMaintenanceOptions } from "./options";
+import { pageNumber } from "@/lib/record-number";
 
 const PAGE_SIZE = 25;
 
@@ -18,7 +19,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
   const sp = await searchParams;
   const canEdit = can(user, "maintenance", "edit");
   const adding = sp.new === "1" && canEdit;
-  const page = Math.max(1, Number(sp.page) || 1);
+  const page = pageNumber(sp.page);
   const [rows, total] = await Promise.all([
     db.maintenanceSchedule.findMany({
       orderBy: [{ isActive: "desc" }, { nextRunAt: "asc" }, { id: "asc" }],

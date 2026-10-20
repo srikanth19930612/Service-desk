@@ -11,12 +11,13 @@ import { involvedOptions } from "@/lib/involved";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { ModuleFormRules } from "@/components/module-form-rules";
+import { recordNumber } from "@/lib/record-number";
 
 export default async function NewProblemPage({ searchParams }: PageProps<"/problems/new">) {
   const user = await requireUser();
   if (!can(user, "problems", "create")) redirect("/forbidden");
   const sp = await searchParams;
-  const fromNumber = Number(sp.fromRequest);
+  const fromNumber = recordNumber(sp.fromRequest) ?? 0;
   // Starting from a request copies its subject, description and classification.
   const scope = requestWhereFor(user, "edit");
   const source =

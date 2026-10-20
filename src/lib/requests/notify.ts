@@ -3,7 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { enqueueEmail, renderEmailHtml, requestThreadId } from "@/lib/mail/outbox";
 import { formatDateTime } from "@/lib/time";
-import { NOTIFICATION_EVENTS, renderTemplate } from "./notification-events";
+import { NOTIFICATION_EVENTS, pickedFor, renderTemplate } from "./notification-events";
 import { formatRef } from "./ref";
 import { evaluateCriteria, type CriteriaSubject } from "./criteria";
 import { getSetting } from "@/lib/settings";
@@ -58,7 +58,7 @@ export async function notifyRequest(
   to: (string | null | undefined)[],
   prefixes: { incidentPrefix: string; servicePrefix: string },
   extra: Record<string, string | null | undefined> = {},
-  options: { cc?: string[]; overrideSubject?: string; overrideBody?: string } = {},
+  options: { cc?: string[]; overrideSubject?: string; overrideBody?: string; autoReply?: boolean } = {},
 ) {
   const recipients = [...new Set(to.filter((x): x is string => Boolean(x)).map((x) => x.toLowerCase()))];
   if (recipients.length === 0) return;
@@ -91,6 +91,7 @@ export async function notifyRequest(
       entityId: request.id,
       inReplyTo: thread,
       references: thread,
+      autoReply: options.autoReply,
     },
     tx,
   );
@@ -104,4 +105,17 @@ async function isJunk(tx: Tx, request: NotifiableRequest) {
   const r = request as unknown as Record<string, unknown> & { requester?: { email?: string } };
   const subject = { ...r, requesterEmail: r.requester?.email ?? "" } as unknown as CriteriaSubject;
   return evaluateCriteria(junk, subject);
+}
+
+/**
+ * The addresses of the technicians picked on a request rule (or its default), still active
+ * technicians, without the person acting.
+ */
+export async function pickedTechnicianEmails(tx: Tx, event: string, actorId: string | null) {
+  const def = NOTIFICATION_EVENTS.find((e) => e.event === event);
+  if (!def) return [];
+  const row = await tx.notificationTemplate.findUnique({ where: { event }, select: { recipients: true } });
+  const ids = pickedFor(def, row).filter((id) => id !== actorId);
+  if (!ids.length) return [];
+  return (await tx.user.findMany({ where: { id: { in: ids }, isActive: true, userType: "TECHNICIAN" }, select: { email: true } })).map((u) => u.email);
 }

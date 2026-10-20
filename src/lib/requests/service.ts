@@ -15,7 +15,7 @@ import { loadCalendar } from "./calendar";
 import type { CriteriaSubject } from "./criteria";
 import { isWithinBusinessHours } from "./business-hours";
 import { diffRequest, recordHistory } from "./history";
-import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest } from "./notify";
+import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest, pickedTechnicianEmails } from "./notify";
 import { applyCustomValues, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
 import { missingRequired, parseDefaults, parseFieldConfig, type FieldConfig } from "./form-fields";
 import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, toFormRule, type FormValues } from "./form-rules";
@@ -713,6 +713,20 @@ export async function updateRequest(
       await notifyRequest(tx, event, full, [full.requester.email], settings, extra);
       if (completing && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed")) await maybeSendSurvey(tx, id, settings);
     }
+    if (newStatus.id !== before.statusId && newStatus.systemKey === "canceled") {
+      await notifyRequest(tx, "request.canceled.picked", full, await pickedTechnicianEmails(tx, "request.canceled.picked", actor.id), settings, extra);
+    }
+    if (newStatus.id !== before.statusId && before.status.systemKey === "canceled" && newStatus.statusType !== "COMPLETED") {
+      if (actor.id !== before.requesterId) await notifyRequest(tx, "request.reopened_from_cancel.requester", full, [full.requester.email], settings, extra);
+      // The request's technician hears by default, as well as the technicians picked on the rule.
+      const ownTech = full.technicianId && full.technicianId !== actor.id ? full.technician?.email : null;
+      await notifyRequest(tx, "request.reopened_from_cancel.technicians", full, [ownTech, ...(await pickedTechnicianEmails(tx, "request.reopened_from_cancel.technicians", actor.id))], settings, extra);
+    }
+    // A new SLA on an update: the requester learns the new target date (they do not know SLA names well).
+    if ("slaId" in slaPatch && (slaPatch.slaId ?? null) !== before.slaId && actor.id !== before.requesterId) {
+      const slaName = slaPatch.slaId ? ((await tx.sla.findUnique({ where: { id: String(slaPatch.slaId) }, select: { name: true } }))?.name ?? "a new SLA") : "no SLA";
+      await notifyRequest(tx, "request.sla.changed.requester", full, [full.requester.email], settings, { ...extra, "sla.name": slaName });
+    }
     if (audience === "portal" && actor.id === before.requesterId && ("subject" in changes || "description" in changes) && full.technician) {
       await notifyRequest(tx, "request.edited_by_requester.technician", full, [full.technician.email], settings, { "actor.name": actor.name });
     }
@@ -823,7 +837,8 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
         await notifyRequest(tx, "request.note.technician", full, [full.technician.email], settings, extra);
       }
       if (input.kind === "NOTE" && isPublic) await notifyRequest(tx, "request.note.requester", full, [full.requester.email], settings, extra);
-      await notifyRequest(tx, "request.conversation.followers", full, await followerAddresses(tx, requestId, actor.id), settings, extra);
+      const followersEvent = input.kind === "REPLY" ? "request.reply.followers" : input.kind === "REQUESTER_MESSAGE" ? "request.requester_message.followers" : "request.note.followers";
+      await notifyRequest(tx, followersEvent, full, await followerAddresses(tx, requestId, actor.id), settings, extra);
       return comment;
     });
   } catch (err) {

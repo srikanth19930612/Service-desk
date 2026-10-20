@@ -1,3 +1,5 @@
+import { notifyFollowerChange } from "./followers";
+import { NOTIFICATION_EVENTS, pickedFor } from "./notification-events";
 // Request sub-records: tasks, worklogs, approvals, links, followers, merge, trash.
 import { runTriggers } from "@/lib/automation/triggers";
 import { labourCost, rateOf } from "@/lib/costs";
@@ -260,6 +262,30 @@ async function finishApproval(tx: Tx, requestId: string, outcome: "APPROVED" | "
     "approval.decision": outcome.toLowerCase(),
     "approval.comment": comment ?? "",
   });
+  await notifyRequest(tx, "request.approval.decided.requester", full, [full.requester.email], settings, { "actor.name": actor.name, "approval.decision": outcome.toLowerCase() });
+}
+
+/**
+ * "Select users to notify whenever an approver acts": who sent the request for approval (the
+ * latest person to do so; nobody when a template sent it) and the requester, as picked on the
+ * rule, never the approver who acted.
+ */
+async function notifyApprovalParties(tx: Tx, requestId: string, decision: string, comment: string | null, actor: Actor, settings: Awaited<ReturnType<typeof getSetting<"requests">>>) {
+  const def = NOTIFICATION_EVENTS.find((e) => e.event === "request.approval.acted.picked")!;
+  const row = await tx.notificationTemplate.findUnique({ where: { event: def.event }, select: { recipients: true } });
+  const parties = pickedFor(def, row);
+  if (!parties.length) return;
+  const full = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
+  const ids = new Set<string>();
+  if (parties.includes("approvalSender")) {
+    const sent = await tx.auditLog.findFirst({ where: { entityType: "Request", entityId: requestId, action: "approval.submitted", actorType: "user" }, orderBy: { createdAt: "desc" }, select: { actorId: true } });
+    if (sent?.actorId) ids.add(sent.actorId);
+  }
+  if (parties.includes("requester")) ids.add(full.requesterId);
+  if (actor.id) ids.delete(actor.id);
+  if (!ids.size) return;
+  const people = await tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { email: true } });
+  await notifyRequest(tx, def.event, full, people.map((p) => p.email), settings, { "actor.name": actor.name, "approval.decision": decision.toLowerCase(), "approval.comment": comment ?? "" });
 }
 
 async function notifyStageApprovers(tx: Tx, requestId: string, stage: number, actor: Actor, settings: Awaited<ReturnType<typeof getSetting<"requests">>>) {
@@ -293,6 +319,7 @@ export async function decideApproval(approvalId: string, decision: "APPROVED" | 
 
     await tx.approval.update({ where: { id: approvalId }, data: { status: decision, comment: comment?.trim() || null, actedAt: new Date() } });
     const requestId = approval.stage.requestId;
+    await notifyApprovalParties(tx, requestId, decision, comment?.trim() || null, actor, settings);
     await recordHistory(tx, requestId, actor, `approval.${decision.toLowerCase()}`, { stage: approval.stage.stage, comment, ...(acting.onBehalfOf ? { onBehalfOf: acting.onBehalfOf } : {}) });
 
     // The other approvers of this stage hear that someone acted (Approval settings).
@@ -378,10 +405,14 @@ export async function unlinkRequests(fromId: string, toId: string, actor: Actor)
 }
 
 export async function toggleFollow(requestId: string, userId: string) {
-  const existing = await db.requestFollower.findUnique({ where: { requestId_userId: { requestId, userId } } });
-  if (existing) await db.requestFollower.delete({ where: { requestId_userId: { requestId, userId } } });
-  else await db.requestFollower.create({ data: { requestId, userId } });
-  return !existing;
+  return db.$transaction(async (tx) => {
+    const existing = await tx.requestFollower.findUnique({ where: { requestId_userId: { requestId, userId } } });
+    if (existing) await tx.requestFollower.delete({ where: { requestId_userId: { requestId, userId } } });
+    else await tx.requestFollower.create({ data: { requestId, userId } });
+    const me = await tx.user.findUnique({ where: { id: userId }, select: { name: true } });
+    if (me) await notifyFollowerChange(tx, requestId, userId, me.name, existing ? "removed" : "added", { id: userId, name: me.name, type: "user" });
+    return !existing;
+  });
 }
 
 /** Closes `childIds` as merged into `parentId`. Their conversations stay on the children. */

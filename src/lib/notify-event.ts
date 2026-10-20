@@ -17,7 +17,7 @@ export async function notifyEvent(
   event: string,
   values: Record<string, string | null | undefined>,
   to: (string | null | undefined)[],
-  entity: { entityType: string; entityId: string; link?: { label: string; url: string } | null },
+  entity: { entityType: string; entityId: string; link?: { label: string; url: string } | null; autoReply?: boolean },
 ) {
   const recipients = [...new Set(to.filter((x): x is string => Boolean(x)).map((x) => x.toLowerCase()))];
   if (!recipients.length) return false;
@@ -36,6 +36,7 @@ export async function notifyEvent(
       html: renderEmailHtml(subject, text.split(/\n{2,}/), entity.link ?? undefined),
       entityType: entity.entityType,
       entityId: entity.entityId,
+      autoReply: entity.autoReply,
     },
     tx,
   );

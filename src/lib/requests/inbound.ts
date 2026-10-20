@@ -2,11 +2,13 @@
 import { activeFilterRules, FILTER_KIND_LABEL, matchFilter } from "@/lib/mail/filter";
 import type { EmailMessage } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { defaultFrom, requestIdFromReferences } from "@/lib/mail/outbox";
+import { appUrl, defaultFrom, requestIdFromReferences } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
+import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
 import { getSetting } from "@/lib/settings";
 import type { StoredFile } from "@/lib/storage";
 import { numberFromSubject } from "./ref";
-import { loopReason, splitQuoted, stripQuotedReply } from "./email-utils";
+import { loopReason, splitQuoted, stripQuotedReply, viaMailingList } from "./email-utils";
 import { loadUserContext } from "@/lib/auth/user-context";
 import { allowedOnCreate, applyCommandsToRequest, noteSkipped, resolveCommands, type Skipped } from "./email-command-apply";
 import { parseEmailCommands } from "./email-commands";
@@ -46,16 +48,70 @@ async function findRequestForEmail(msg: EmailMessage, settings: { incidentPrefix
   return number ? db.request.findUnique({ where: { number }, include }) : null;
 }
 
-/** The entity type of our outbound email this message replies to, when it is not a request. */
+/** The record of our outbound email this message replies to, when it is not a request. */
 async function otherEntityReply(msg: EmailMessage) {
   const ids = `${msg.inReplyTo ?? ""} ${msg.references ?? ""}`.match(/<[^<>\s]+>/g) ?? [];
   if (!ids.length) return null;
   const ours = await db.emailMessage.findFirst({
     where: { direction: "OUTBOUND", messageId: { in: ids }, entityType: { not: null } },
     orderBy: { createdAt: "desc" },
-    select: { entityType: true },
+    select: { entityType: true, entityId: true },
   });
-  return ours?.entityType && ours.entityType !== "Request" ? ours.entityType.toLowerCase() : null;
+  return ours?.entityType && ours.entityType !== "Request" ? { type: ours.entityType.toLowerCase(), id: ours.entityId } : null;
+}
+
+/** Problem emails (automatic ones, and those sent with "Send notification"). */
+const PROBLEM_EMAIL_TYPES = new Set(["problem", "problemnotification"]);
+
+/**
+ * A reply to one of a problem's emails: kept on the problem as a response (its text only;
+ * attachments are not shown there) and its technician hears of it, unless they sent it.
+ */
+async function problemResponse(msg: EmailMessage, problemId: string, bodyText: string, fromName: string | null) {
+  const problem = await db.problem.findUnique({ where: { id: problemId }, select: { id: true, number: true, title: true, isDeleted: true, technician: { select: { email: true, isActive: true } } } });
+  if (!problem || problem.isDeleted) return null;
+  const from = msg.fromAddress.toLowerCase();
+  if (problem.technician?.isActive && problem.technician.email.toLowerCase() !== from) {
+    const ref = `${(await getSetting("itsm")).problemPrefix}${problem.number}`;
+    await notifyEvent(
+      db,
+      "problem.response.technician",
+      { "problem.ref": ref, "problem.title": problem.title, "comment.body": stripQuotedReply(bodyText).slice(0, 5000), "actor.name": fromName?.trim() || from },
+      [problem.technician.email],
+      { entityType: "Problem", entityId: problem.id, link: { label: "Open the problem", url: `${appUrl()}/problems/${problem.number}?tab=conversations` } },
+    );
+  }
+  return problem.id;
+}
+
+/**
+ * "New request by email rejected": the sender hears why, at most once per email and once an
+ * hour per sender. Only for reasons a person can act on; never for loops (checked before),
+ * automated senders or mail the filter blocked (mostly spam, often with forged senders).
+ */
+async function tellRejected(msg: EmailMessage, reason: string) {
+  const from = msg.fromAddress.toLowerCase();
+  if (!from.includes("@") || viaMailingList(msg)) return;
+  const already = await db.emailMessage.count({
+    where: { direction: "OUTBOUND", entityType: "EmailRejection", OR: [{ entityId: msg.id }, { toAddresses: { has: from }, createdAt: { gt: new Date(Date.now() - 3_600_000) } }] },
+  });
+  if (already) return;
+  // Tagged with its own type: a reply to it is ignored, so it can never earn another one.
+  await notifyEvent(db, "request.email_rejected.sender", { "email.subject": msg.subject.slice(0, 200), "email.reason": reason.toLowerCase() }, [from], { entityType: "EmailRejection", entityId: msg.id, link: null, autoReply: true });
+}
+
+/**
+ * "Email reply received": the person who replied by email hears that it was added, at most
+ * once an hour per request. Sent as an automatic answer.
+ */
+async function sendReplyReceipt(requestId: string, to: string) {
+  const recent = await db.emailMessage.count({
+    where: { direction: "OUTBOUND", entityType: "Request", entityId: requestId, headers: { path: ["auto-submitted"], equals: "auto-replied" }, createdAt: { gt: new Date(Date.now() - 3_600_000) } },
+  });
+  if (recent) return;
+  const full = await db.request.findUnique({ where: { id: requestId }, include: NOTIFY_INCLUDE });
+  if (!full) return;
+  await notifyRequest(db, "request.reply_receipt.requester", full, [to], await getSetting("requests"), {}, { autoReply: true });
 }
 
 export async function processInboundEmails(batch = 50) {
@@ -72,7 +128,9 @@ export async function processInboundEmails(batch = 50) {
         where: { id: msg.id },
         data: result.ignored
           ? { status: "IGNORED", note: result.ignored }
-          : { status: "PROCESSED", entityType: "Request", entityId: result.requestId },
+          : result.problemId
+            ? { status: "PROCESSED", entityType: "ProblemResponse", entityId: result.problemId }
+            : { status: "PROCESSED", entityType: "Request", entityId: result.requestId },
       });
       processed++;
     } catch (err) {
@@ -85,16 +143,20 @@ export async function processInboundEmails(batch = 50) {
   return { processed };
 }
 
-async function processOne(msg: EmailMessage): Promise<{ requestId?: string; ignored?: string }> {
+async function processOne(msg: EmailMessage): Promise<{ requestId?: string; problemId?: string; ignored?: string }> {
   const loop = loopReason(msg, OWN_ADDRESSES());
   if (loop) return { ignored: loop };
 
   // Replies to problem, change, release or knowledge-base emails are not new requests.
   const other = await otherEntityReply(msg);
-  if (other) return { ignored: `Reply to a ${other} email; not turned into a request.` };
+  const headers = (msg.headers ?? {}) as { fromName?: string | null; attachments?: StoredFile[] };
+  if (other && PROBLEM_EMAIL_TYPES.has(other.type) && other.id) {
+    const problemId = await problemResponse(msg, other.id, msg.textBody ?? "", headers.fromName ?? null);
+    if (problemId) return { problemId };
+  }
+  if (other) return { ignored: `Reply to a ${other.type} email; not turned into a request.` };
 
   const settings = await getSetting("requests");
-  const headers = (msg.headers ?? {}) as { fromName?: string | null; attachments?: StoredFile[] };
   const files = headers.attachments ?? [];
   const from = msg.fromAddress.toLowerCase();
   const sender = await db.user.findUnique({ where: { email: from } });
@@ -142,6 +204,7 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; igno
           actor,
           files,
         );
+        if (sender?.userType !== "TECHNICIAN" && !viaMailingList(msg)) await sendReplyReceipt(existing.id, from);
       }
       if (parsed && commandUser && (parsed.commands.length || parsed.ignoredCount)) {
         const resolved = await resolveCommands(parsed.commands, existing);
@@ -155,12 +218,18 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; igno
   }
 
   // 2. New request.
-  if (!settings.createFromEmail) return { ignored: "Creating requests from email is turned off" };
+  if (!settings.createFromEmail) {
+    await tellRejected(msg, "Requests are not logged from email");
+    return { ignored: "Creating requests from email is turned off" };
+  }
   const blocked = matchFilter(await activeFilterRules(), { from, subject: msg.subject });
   if (blocked) return { ignored: `Blocked by the mail filter (${FILTER_KIND_LABEL[blocked.kind].toLowerCase()} "${blocked.value}")` };
   let requester = sender;
   if (!requester) {
-    if (!settings.acceptUnknownSenders) return { ignored: "Sender is not a known user" };
+    if (!settings.acceptUnknownSenders) {
+      await tellRejected(msg, "Your address is not known to the service desk");
+      return { ignored: "Sender is not a known user" };
+    }
     requester = await db.user.create({
       data: {
         email: from,
@@ -172,7 +241,10 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; igno
       },
     });
   }
-  if (!requester.isActive) return { ignored: "Sender account is inactive" };
+  if (!requester.isActive) {
+    await tellRejected(msg, "Your account is not active");
+    return { ignored: "Sender account is inactive" };
+  }
 
   const own = OWN_ADDRESSES();
   const actor: Actor = { id: requester.id, name: requester.name, type: "user" };

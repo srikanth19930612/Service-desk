@@ -1,6 +1,6 @@
 // A problem's Conversations tab, as in the reference: notes, emails sent with "Send
 // notification" and system notifications in one timeline, with filters and the two actions.
-import { Mail, MessageSquare, StickyNote } from "lucide-react";
+import { Mail, MessageSquare, Reply, StickyNote } from "lucide-react";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { listToolButton } from "@/components/screens";
 import { Card, cx, Field, Input, Select, Textarea } from "@/components/ui";
@@ -23,6 +23,7 @@ const KIND = {
   note: { label: "Note", icon: StickyNote, tone: "text-amber-700" },
   email: { label: "Email", icon: Mail, tone: "text-indigo-700" },
   system: { label: "System notification", icon: MessageSquare, tone: "text-slate-500" },
+  response: { label: "Response", icon: Reply, tone: "text-emerald-700" },
 } as const;
 
 export async function ProblemConversationsTab({
@@ -113,7 +114,7 @@ export async function ProblemConversationsTab({
                   <Icon className="h-3.5 w-3.5" aria-hidden />
                   {k.label}
                 </span>
-                {e.kind === "note" ? <span className="font-medium text-sd-text">{e.author ?? "Someone"}</span> : <span>To {e.to.join(", ")}</span>}
+                {e.kind === "note" ? <span className="font-medium text-sd-text">{e.author ?? "Someone"}</span> : e.kind === "response" ? <span>From {e.from}</span> : <span>To {e.to.join(", ")}</span>}
                 <span>{formatDateTime(e.at)}</span>
                 {e.kind === "note" && canEdit && e.authorId === userId ? (
                   <span className="ml-auto">

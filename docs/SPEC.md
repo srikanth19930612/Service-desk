@@ -1303,6 +1303,31 @@ grid of View, Edit and Approve per stage.
   the CAB stage of its own workflow (stage moves and system edits do not count; workflows
   without CAB never trigger it).
 
+## Phase 47 — Request notification rules, and responses to problem emails
+- The Requests tab of Setup > Notification rules gains the reference's remaining rules that
+  need no new feature: to the requester, email reply received (an automatic answer, at most
+  one an hour per request), request approved or rejected, SLA changed (when an update moves
+  the request onto another SLA; the mail gives the new due date), and canceled request
+  reopened; to the sender, new request by email rejected (creating from email switched off,
+  unknown sender, inactive account; never for mail the filter blocked, for automatic or
+  mailing-list mail, at most once per email and once an hour per sender); request canceled
+  and canceled request reopened to technicians picked on the rule (a reopen also tells the
+  request's technician); follower added or removed (to the request's technician); and "an
+  approver acted", to the people picked: who sent it for approval (by default) and the
+  requester. Mails to requesters carry the portal's address of their request.
+- The followers' one rule became the reference's three: technician replied, requester
+  replied, note added (a saved copy of the old rule carries over to all three). Followers are
+  technicians, so notes reach them.
+- Automatic answers (the receipt, the rejection) go out marked Auto-Submitted, and mail that
+  came through a mailing list is never answered automatically (it can still become a
+  request, since a support address can be a group mailbox).
+- Problems: a reply to one of a problem's emails is kept on the problem as a response (shown
+  under Emails in its Conversations, text only; attachments are not shown there) and the
+  problem's technician is told ("New response received"), unless they sent it.
+- Not built yet (they need features of their own): request editors ("waiting for update"),
+  'Need More Info' on approvals, cancel flags, @mentions in notes, "left unpicked" reminders
+  for groups, and organizational-role approval gaps.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

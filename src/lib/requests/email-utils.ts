@@ -40,3 +40,9 @@ export function stripQuotedReply(text: string) {
   );
   return (cut > 0 ? lines.slice(0, cut) : lines).join("\n").trim();
 }
+
+/**
+ * Mail sent through a mailing list (List-Id). It may still become a request (a support address
+ * can be a group mailbox), but automatic answers are never sent to it.
+ */
+export const viaMailingList = (msg: Pick<EmailMessage, "headers">) => Boolean(((msg.headers ?? {}) as Record<string, unknown>)["list-id"]);

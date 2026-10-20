@@ -21,6 +21,11 @@ export const PLACEHOLDERS: Record<string, string> = {
   "escalation.level": "Escalation level",
   "approval.comment": "Approver comment",
   "approval.decision": "Approved or rejected",
+  "sla.name": "The request's SLA",
+  "follower.name": "The follower added or removed",
+  "follower.change": "added or removed",
+  "email.subject": "Subject of the email",
+  "email.reason": "Why the email did not become a request",
 };
 
 export const NOTIFICATION_MODULES = {
@@ -40,7 +45,7 @@ export type NotificationModule = keyof typeof NOTIFICATION_MODULES;
 
 /** Placeholders the other modules' events can use (requests use PLACEHOLDERS). */
 export const MODULE_PLACEHOLDERS: Record<Exclude<NotificationModule, "request">, Record<string, string>> = {
-  problem: { "problem.ref": "Problem reference", "problem.title": "Title", "problem.link": "Link to the problem", "technician.name": "Assigned technician", "actor.name": "Person who made the change" },
+  problem: { "problem.ref": "Problem reference", "problem.title": "Title", "problem.link": "Link to the problem", "technician.name": "Assigned technician", "comment.body": "The response's text", "actor.name": "Person who made the change" },
   change: {
     "change.ref": "Change reference",
     "change.title": "Title",
@@ -68,6 +73,15 @@ export const MODULE_PLACEHOLDERS: Record<Exclude<NotificationModule, "request">,
   task: { "task.title": "Task", "task.parent": "The record the task belongs to", "task.dueBy": "Due date", "task.start": "Scheduled start", "user.name": "Task owner", "actor.name": "Person who made the change" },
 };
 
+/** Who "An approver acted" can go to (the reference's $ApprovalSender and $Requester). */
+export const APPROVAL_PARTIES = { approvalSender: "Who sent it for approval", requester: "The requester" } as const;
+
+/** What a rule with a picker has picked: what was saved, or its default while never saved. */
+export function pickedFor(def: NotificationEvent, row: { recipients: unknown } | null) {
+  if (!row || row.recipients === null || row.recipients === undefined) return def.defaultPicked ?? [];
+  return Array.isArray(row.recipients) ? row.recipients.filter((x): x is string => typeof x === "string") : [];
+}
+
 export type NotificationEvent = {
   event: string;
   label: string;
@@ -79,7 +93,9 @@ export type NotificationEvent = {
   /** Off until an admin switches it on (for the chatty ones); on when left out. */
   defaultEnabled?: boolean;
   /** Recipients the admin picks on the rule: technicians, or change roles. */
-  pick?: "technicians" | "changeRoles";
+  pick?: "technicians" | "changeRoles" | "approvalParties";
+  /** What is picked while the rule has never been saved. */
+  defaultPicked?: string[];
 };
 
 export const NOTIFICATION_EVENTS: NotificationEvent[] = [
@@ -273,12 +289,28 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     body: "{{actor.name}} updated {{request.ref}} \"{{request.subject}}\", which you follow.\nStatus: {{request.status}}\n\n{{request.link}}",
   },
   {
-    event: "request.conversation.followers",
-    label: "Reply, requester reply or note (to followers)",
+    event: "request.reply.followers",
+    label: "Technician replied (to followers)",
     audience: "Followers",
     defaultEnabled: false,
-    subject: "[{{request.ref}}] New message: {{request.subject}}",
-    body: "{{actor.name}} wrote on {{request.ref}}, which you follow:\n\n{{comment.body}}\n\n{{request.link}}",
+    subject: "[{{request.ref}}] Reply sent: {{request.subject}}",
+    body: "{{actor.name}} replied on {{request.ref}}, which you follow:\n\n{{comment.body}}\n\n{{request.link}}",
+  },
+  {
+    event: "request.requester_message.followers",
+    label: "Requester replied (to followers)",
+    audience: "Followers",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] The requester replied: {{request.subject}}",
+    body: "{{actor.name}} replied on {{request.ref}}, which you follow:\n\n{{comment.body}}\n\n{{request.link}}",
+  },
+  {
+    event: "request.note.followers",
+    label: "Note added (to followers)",
+    audience: "Followers",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Note added: {{request.subject}}",
+    body: "{{actor.name}} added a note on {{request.ref}}, which you follow:\n\n{{comment.body}}\n\n{{request.link}}",
   },
   {
     event: "request.follower.removed.user",
@@ -294,6 +326,79 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     defaultEnabled: false,
     subject: "[{{request.ref}}] Updated: {{request.subject}}",
     body: "{{actor.name}} updated {{request.ref}} \"{{request.subject}}\" in your group.\nStatus: {{request.status}}\n\n{{request.link}}",
+  },
+  {
+    event: "request.reply_receipt.requester",
+    label: "Email reply received (to the requester)",
+    audience: "Requester who replied by email",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] We received your reply",
+    body: "Hello {{requester.name}},\n\nYour reply on {{request.ref}} \"{{request.subject}}\" was added to the request.\n\n{{request.portalLink}}",
+  },
+  {
+    event: "request.email_rejected.sender",
+    label: "New request by email rejected (to the sender)",
+    audience: "The person who emailed",
+    defaultEnabled: false,
+    subject: "Your email could not be logged: {{email.subject}}",
+    body: "Hello,\n\nWe could not log your email \"{{email.subject}}\" as a request: {{email.reason}}. Please contact the service desk another way.",
+  },
+  {
+    event: "request.approval.decided.requester",
+    label: "Request approved or rejected (to the requester)",
+    audience: "Requester",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Your request was {{approval.decision}}: {{request.subject}}",
+    body: "Hello {{requester.name}},\n\nYour request {{request.ref}} \"{{request.subject}}\" was {{approval.decision}}.\n\n{{request.portalLink}}",
+  },
+  {
+    event: "request.sla.changed.requester",
+    label: "SLA changed (to the requester)",
+    audience: "Requester",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] New target date: {{request.subject}}",
+    body: "Hello {{requester.name}},\n\nThe service level for {{request.ref}} \"{{request.subject}}\" changed to {{sla.name}}. It is now due by {{request.dueBy}}.\n\n{{request.portalLink}}",
+  },
+  {
+    event: "request.reopened_from_cancel.requester",
+    label: "Canceled request reopened (to the requester)",
+    audience: "Requester",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Your request was reopened: {{request.subject}}",
+    body: "Hello {{requester.name}},\n\n{{actor.name}} reopened your canceled request {{request.ref}} \"{{request.subject}}\".\n\n{{request.portalLink}}",
+  },
+  {
+    event: "request.canceled.picked",
+    label: "Request canceled (to technicians)",
+    audience: "The technicians picked on this rule",
+    pick: "technicians",
+    subject: "[{{request.ref}}] Request canceled: {{request.subject}}",
+    body: "{{actor.name}} canceled {{request.ref}} \"{{request.subject}}\".\n\n{{request.link}}",
+  },
+  {
+    event: "request.reopened_from_cancel.technicians",
+    label: "Canceled request reopened (to technicians)",
+    audience: "The request's technician and the technicians picked on this rule",
+    pick: "technicians",
+    subject: "[{{request.ref}}] Canceled request reopened: {{request.subject}}",
+    body: "{{actor.name}} reopened the canceled request {{request.ref}} \"{{request.subject}}\".\n\n{{request.link}}",
+  },
+  {
+    event: "request.follower.changed.technician",
+    label: "Follower added or removed (to the technician)",
+    audience: "The request's technician",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Follower {{follower.change}}: {{request.subject}}",
+    body: "{{actor.name}} {{follower.change}} {{follower.name}} as a follower of {{request.ref}} \"{{request.subject}}\".\n\n{{request.link}}",
+  },
+  {
+    event: "request.approval.acted.picked",
+    label: "An approver acted (to the people picked)",
+    audience: "The people picked on this rule: who sent it for approval, the requester",
+    pick: "approvalParties",
+    defaultPicked: ["approvalSender"],
+    subject: "[{{request.ref}}] {{actor.name}} {{approval.decision}} the request: {{request.subject}}",
+    body: "{{actor.name}} {{approval.decision}} {{request.ref}} \"{{request.subject}}\".\n\n{{approval.comment}}",
   },
   {
     event: "approval.acted.approvers",
@@ -423,6 +528,14 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     subject: "The underlying problem behind your request is fixed",
     body: "The problem behind your request, \"{{problem.title}}\", has been fixed and closed.",
     defaultEnabled: false,
+  },
+  {
+    module: "problem",
+    event: "problem.response.technician",
+    label: "New response received",
+    audience: "The problem's technician",
+    subject: "[{{problem.ref}}] New response: {{problem.title}}",
+    body: "{{actor.name}} replied to an email about the problem:\n\n{{comment.body}}",
   },
   {
     module: "change",

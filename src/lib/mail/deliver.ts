@@ -55,6 +55,8 @@ export async function deliverQueuedEmails(batchSize = 25) {
           messageId: msg.messageId ?? undefined,
           inReplyTo: msg.inReplyTo ?? undefined,
           references: msg.references ?? undefined,
+          // Automatic answers say so, and ask auto-responders not to answer them.
+          ...((msg.headers as Record<string, unknown> | null)?.["auto-submitted"] ? { headers: { "Auto-Submitted": "auto-replied", "X-Auto-Response-Suppress": "All" } } : {}),
         });
         await db.emailMessage.update({
           where: { id: msg.id },

@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 // Followers added by someone else, and a direct email to the assigned technician. Callers
 // check that the person acting may edit the request.
 import { db } from "@/lib/db";
@@ -23,6 +24,7 @@ export async function addFollower(requestId: string, userId: string, actor: Acto
     if (existing) return;
     await tx.requestFollower.create({ data: { requestId, userId } });
     await recordHistory(tx, requestId, actor, "follower.added", { title: person.name });
+    await notifyFollowerChange(tx, requestId, person.id, person.name, "added", actor);
     if (person.id === actor.id) return;
     const full = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
     await notifyRequest(tx, "request.follower.added.user", full, [person.email], await getSetting("requests", tx), { "actor.name": actor.name });
@@ -35,6 +37,7 @@ export async function removeFollower(requestId: string, userId: string, actor: A
     if (!row) return;
     await tx.requestFollower.delete({ where: { requestId_userId: { requestId, userId } } });
     await recordHistory(tx, requestId, actor, "follower.removed", { title: row.user.name });
+    await notifyFollowerChange(tx, requestId, userId, row.user.name, "removed", actor);
     if (userId !== actor.id) {
       const [person, full] = await Promise.all([tx.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } }), tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE })]);
       await notifyRequest(tx, "request.follower.removed.user", full, [person.email], await getSetting("requests", tx), { "actor.name": actor.name });
@@ -65,4 +68,11 @@ export async function emailTechnician(requestId: string, message: string, actor:
     );
     await recordHistory(tx, requestId, actor, "technician.emailed", { title: tech.name });
   });
+}
+
+/** The request's technician hears that a follower was added or removed (unless it is them, or they did it). */
+export async function notifyFollowerChange(tx: Prisma.TransactionClient, requestId: string, followerId: string, followerName: string, change: "added" | "removed", actor: Actor) {
+  const full = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
+  if (!full.technician || full.technicianId === followerId || full.technicianId === actor.id) return;
+  await notifyRequest(tx, "request.follower.changed.technician", full, [full.technician.email], await getSetting("requests", tx), { "actor.name": actor.name, "follower.name": followerName, "follower.change": change });
 }

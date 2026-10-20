@@ -1259,6 +1259,28 @@ grid of View, Edit and Approve per stage.
   Emails sent to requesters one by one read as one entry. Notifications sent before this
   phase show as system notifications. Old links to the Notes tab open Conversations.
 
+## Phase 45 — Solution configuration and solution comments
+- Setup > Solution configuration, as in the reference's Solution Management > Configuration:
+  the solution ID prefix (letters and digits with an optional hyphen; "SOL-" by default,
+  used in every list, page, search, report and email) and the starting solution ID (the
+  next number; it only moves forward, never below a number already used), then: approvers
+  may approve their own solutions; only approved solutions in technicians' suggestions and
+  resolution picks; no suggested solutions on the request forms; no comments from
+  requesters; Solutions hidden from requesters; solution versioning (when off, published
+  states are not kept as versions and Restore is not offered; versions kept earlier stay);
+  plus approval of new and changed solutions and the review period. These moved here from
+  the portal settings page.
+- Solution pages have the reference's tabs under the article: Comments (with All and
+  Private comment views), Keywords, Associations (requests that refer to it) and History.
+  The solutions list shows each solution's comment count.
+- Comments work as on announcements: plain text, one level of replies, Edit and Delete for
+  the author (and for solution approvers), and a lock that shows a comment to requesters.
+  Technicians comment on the solutions they may see; requesters comment on the published
+  public articles they may read in the portal (unless switched off) and see the comments
+  shown to requesters plus their own, which stay with the desk until a technician shows
+  them. The solution's author is emailed about comments from others. The review forms'
+  field is now called "Review comment".
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

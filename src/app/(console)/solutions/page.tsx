@@ -1,3 +1,5 @@
+import { solutionCommentCounts } from "@/lib/solutions/comments";
+import { getSetting } from "@/lib/settings";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FilterPanel, ListScreen, listToolButton, ModuleIcon, NewSplitButton, Paging, RecordCell, ViewSelector } from "@/components/screens";
@@ -27,6 +29,7 @@ const PAGE_SIZE = 25;
 
 export default async function SolutionsPage({ searchParams }: PageProps<"/solutions">) {
   const user = await requireUser();
+  const solPrefix = (await getSetting("solutions")).prefix;
   if (!can(user, "solutions", "view")) redirect("/forbidden");
   const sp = await searchParams;
   const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "published") as View;
@@ -58,6 +61,7 @@ export default async function SolutionsPage({ searchParams }: PageProps<"/soluti
     offset: (page - 1) * PAGE_SIZE,
   });
   const topicName = new Map(tree.map((t) => [t.id, t.path]));
+  const commentCounts = await solutionCommentCounts(hits.map((h) => h.id));
   const qs = (patch: Record<string, string | number>) => {
     const p = new URLSearchParams({ view, ...(q ? { q } : {}), ...(topic ? { topic } : {}) });
     for (const [k, v] of Object.entries(patch)) p.set(k, String(v));
@@ -115,7 +119,7 @@ export default async function SolutionsPage({ searchParams }: PageProps<"/soluti
               <td className="px-4 py-3 md:px-6">
                 <RecordCell
                   icon={<ModuleIcon module="solution" decorative />}
-                  reference={solutionRef(h.number)}
+                  reference={solutionRef(h.number, solPrefix)}
                   title={h.title}
                   href={`/solutions/${h.number}`}
                   extra={h.isPublic ? <Badge>Public</Badge> : null}
@@ -134,6 +138,7 @@ export default async function SolutionsPage({ searchParams }: PageProps<"/soluti
                     { label: "Visibility", value: h.isPublic ? "Public" : "Internal" },
                     { label: "Views", value: h.views },
                     { label: "Helpful", value: h.helpfulCount },
+                    { label: "Comments", value: commentCounts.get(h.id) ?? 0 },
                     { label: "Updated", value: formatDateTime(h.updatedAt) },
                   ]}
                 />

@@ -27,6 +27,7 @@ const AREA_LABEL: Record<"all" | Area, string> = {
 /** Portal search across the requester's requests, announcements, the knowledge base and the service catalog. */
 export default async function PortalSearch({ searchParams }: PageProps<"/portal/search">) {
   const user = await requireUser();
+  const solPrefix = (await getSetting("solutions")).prefix;
   const sp = await searchParams;
   const q = String(sp.q ?? "").trim();
   const [kb, portal, profile, settings] = await Promise.all([getSetting("solutions"), getSetting("portal"), loadPortalProfile(user.id), getSetting("requests")]);
@@ -112,7 +113,7 @@ export default async function PortalSearch({ searchParams }: PageProps<"/portal/
             <Section label="Solutions" count={articles.length}>
               {articles.map((a) => (
                 <li key={a.id} className="border-b border-sd-border px-4 py-3 md:px-6">
-                  <RecordCell icon={<ModuleIcon module="solution" />} reference={solutionRef(a.number)} title={a.title} href={`/portal/solutions/${a.number}`} />
+                  <RecordCell icon={<ModuleIcon module="solution" />} reference={solutionRef(a.number, solPrefix)} title={a.title} href={`/portal/solutions/${a.number}`} />
                   {a.snippet ? <p className="mt-1 line-clamp-2 text-[0.8rem] text-sd-muted">{a.snippet}</p> : null}
                 </li>
               ))}

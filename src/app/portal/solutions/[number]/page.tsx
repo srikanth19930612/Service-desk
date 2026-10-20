@@ -10,14 +10,18 @@ import { loadTopicTree } from "@/lib/solutions/topics";
 import { formatDateTime } from "@/lib/time";
 import { recordNumber } from "@/lib/record-number";
 import { HelpfulButtons } from "./helpful";
+import { SolutionComments } from "@/components/solution-comments";
 
 /**
- * A published article as the requester sees it: the text, its files and the vote. Never the
- * internal comments, keywords, author, review dates, status or visibility.
+ * A published article as the requester sees it: the text, its files, the vote and the comments
+ * shown to requesters (plus their own). Never the internal comments, keywords, author, review
+ * dates, status or visibility.
  */
 export default async function PortalSolution({ params }: PageProps<"/portal/solutions/[number]">) {
   const user = await requireUser();
-  if (!(await getSetting("solutions")).portalSearch) notFound();
+  const kb = await getSetting("solutions");
+  const solPrefix = kb.prefix;
+  if (!kb.portalSearch) notFound();
   const number = recordNumber((await params).number);
   const solution = number ? await db.solution.findUnique({ where: { number }, include: { attachments: true } }) : null;
   if (!solution || !(await requesterMaySeeSolution(user.id, solution))) notFound();
@@ -41,7 +45,7 @@ export default async function PortalSolution({ params }: PageProps<"/portal/solu
         </>
       }
       icon={<ModuleIcon module="solution" size="lg" />}
-      reference={solutionRef(solution.number)}
+      reference={solutionRef(solution.number, solPrefix)}
       title={solution.title}
       meta={
         <>
@@ -52,7 +56,7 @@ export default async function PortalSolution({ params }: PageProps<"/portal/solu
       }
       aside={
         <PropertiesPanel>
-          <PropRow label="Solution ID">{solutionRef(solution.number)}</PropRow>
+          <PropRow label="Solution ID">{solutionRef(solution.number, solPrefix)}</PropRow>
           <PropRow label="Topic">{topic?.path}</PropRow>
           <PropRow label="Updated">{formatDateTime(solution.updatedAt)}</PropRow>
           <PropRow label="Views">
@@ -82,6 +86,9 @@ export default async function PortalSolution({ params }: PageProps<"/portal/solu
         </Link>{" "}
         and we will help.
       </p>
+      <div className="border-t border-sd-border pt-4">
+        <SolutionComments solutionId={solution.id} user={user} where="portal" />
+      </div>
     </RecordScreen>
   );
 }

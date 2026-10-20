@@ -23,6 +23,7 @@ export type SearchGroup = { key: string; label: string; hits: SearchHit[]; more:
 const contains = (q: string) => ({ contains: q, mode: "insensitive" as const });
 
 export async function globalSearch(user: CurrentUser, rawQuery: string, perGroup = 6): Promise<SearchGroup[]> {
+  const solPrefix = (await getSetting("solutions")).prefix;
   const q = rawQuery.trim().slice(0, 200);
   if (q.length < 2 && !parseReference(q)) return [];
   const ref = parseReference(q);
@@ -83,11 +84,11 @@ export async function globalSearch(user: CurrentUser, rawQuery: string, perGroup
       (async () => {
         const viewer = { id: user.id, groupIds: user.groupIds, canApprove: Boolean(scopeFor(user.grants, "solutions", "approve")) };
         const fromText = (await searchSolutions({ q, limit: take, viewer })).hits;
-        const found = ref && prefixFits(ref.prefix, "SOL") ? await db.solution.findFirst({ where: { number: ref.number, isDeleted: false }, select: { number: true, title: true, status: true, sharedGroupIds: true, authorId: true } }) : null;
+        const found = ref && prefixFits(ref.prefix, solPrefix) ? await db.solution.findFirst({ where: { number: ref.number, isDeleted: false }, select: { number: true, title: true, status: true, sharedGroupIds: true, authorId: true } }) : null;
         const exact = found && sharedWith(found, viewer) ? found : null;
         const hits = [
-          ...(exact ? [{ ref: solutionRef(exact.number), title: exact.title, href: `/solutions/${exact.number}` }] : []),
-          ...fromText.filter((h) => h.number !== exact?.number).map((h) => ({ ref: solutionRef(h.number), title: h.title, href: `/solutions/${h.number}` })),
+          ...(exact ? [{ ref: solutionRef(exact.number, solPrefix), title: exact.title, href: `/solutions/${exact.number}` }] : []),
+          ...fromText.filter((h) => h.number !== exact?.number).map((h) => ({ ref: solutionRef(h.number, solPrefix), title: h.title, href: `/solutions/${h.number}` })),
         ];
         return group("solutions", "Solutions", hits, `/solutions?view=all&q=${encodeURIComponent(q)}`);
       })(),

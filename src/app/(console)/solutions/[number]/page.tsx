@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, Card, Field, Select, Textarea } from "@/components/ui";
-import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen, RecordTabs } from "@/components/screens";
+import { SolutionComments } from "@/components/solution-comments";
+import { HistoryTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formatRef } from "@/lib/requests/ref";
@@ -18,6 +20,26 @@ import { recordNumber } from "@/lib/record-number";
 
 type Snap = { title: string; keywords: string[]; topicId: string | null; isPublic: boolean };
 
+const SOLUTION_TABS = [
+  ["comments", "Comments"],
+  ["keywords", "Keywords"],
+  ["associations", "Associations"],
+  ["history", "History"],
+] as const;
+
+const HISTORY_LABELS: Record<string, string> = {
+  "solution.created": "Solution created",
+  "solution.updated": "Updated",
+  "solution.approved": "Approved",
+  "solution.rejected": "Sent back",
+  "solution.revision.proposed": "Changes proposed",
+  "solution.revision.approved": "Changes approved",
+  "solution.revision.rejected": "Changes sent back",
+  "solution.revision.withdrawn": "Changes withdrawn",
+  "solution.trashed": "Moved to trash",
+  "solution.restored": "Restored from trash",
+};
+
 /** Changes other than the text, in words. */
 function metaChanges(from: Snap, to: Snap, topicPath: (id: string | null) => string) {
   const out: string[] = [];
@@ -30,6 +52,8 @@ function metaChanges(from: Snap, to: Snap, topicPath: (id: string | null) => str
 
 export default async function SolutionPage({ params, searchParams }: PageProps<"/solutions/[number]">) {
   const user = await requireUser();
+  const kb = await getSetting("solutions");
+  const solPrefix = kb.prefix;
   const sp = await searchParams;
   const number = recordNumber((await params).number) ?? 0;
   if (!Number.isInteger(number) || !can(user, "solutions", "view")) notFound();
@@ -69,6 +93,7 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
   const canEdit = canEditSolution(user.id, can(user, "solutions", "edit"), solution);
   const canDelete = can(user, "solutions", "delete");
   const restoreHere = canDelete && solution.isDeleted;
+  const tab = SOLUTION_TABS.some(([k]) => k === sp.tab) ? String(sp.tab) : "comments";
 
   return (
     <RecordScreen
@@ -95,7 +120,7 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
         ) : null
       }
       icon={<ModuleIcon module="solution" size="lg" />}
-      reference={solutionRef(solution.number)}
+      reference={solutionRef(solution.number, solPrefix)}
       title={solution.title}
       badges={
         <>
@@ -107,7 +132,7 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
       meta={<MetaField label="Updated">{formatDateTime(solution.updatedAt)}</MetaField>}
       aside={
         <PropertiesPanel>
-          <PropRow label="Solution ID">{solutionRef(solution.number)}</PropRow>
+          <PropRow label="Solution ID">{solutionRef(solution.number, solPrefix)}</PropRow>
           <PropRow label="Status">
             <Badge color={badge.color} shape="square">
               {badge.label}
@@ -155,7 +180,6 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
             <p className="whitespace-pre-wrap text-amber-900">{solution.internalComments}</p>
           </div>
         ) : null}
-        {solution.keywords.length ? <p className="mt-4 text-xs text-slate-500">Keywords: {solution.keywords.join(", ")}</p> : null}
       </Card>
 
       {sp.restored ? (
@@ -200,7 +224,7 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
                   defaultValue="APPROVED"
                 />
               </Field>
-              <Field label="Comment" name="comment" id="revision-comment">
+              <Field label="Review comment" name="comment" id="revision-comment">
                 <Textarea id="revision-comment" name="comment" rows={2} />
                 <FieldError name="comment" />
               </Field>
@@ -238,15 +262,15 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
                 defaultValue="APPROVED"
               />
             </Field>
-            <Field label="Comment" name="comment">
-              <Textarea name="comment" rows={2} />
+            <Field label="Review comment" name="comment" id="review-comment">
+              <Textarea id="review-comment" name="comment" rows={2} />
               <FieldError name="comment" />
             </Field>
           </ActionForm>
         </Card>
       ) : null}
 
-      {versions.length ? (
+      {kb.versioning && versions.length ? (
         <Card className="p-4">
           <h2 className="mb-2 text-sm font-semibold">Versions</h2>
           <ul className="divide-y divide-slate-100 text-sm">
@@ -283,21 +307,43 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
         </Card>
       ) : null}
 
-      {solution.requests.length ? (
-        <Card className="p-4">
-          <h2 className="mb-2 text-sm font-semibold">Linked requests</h2>
-          <ul className="space-y-1 text-sm">
-            {solution.requests.map((r) => (
-              <li key={r.requestId}>
-                <Link href={`/requests/${r.request.number}`} className="text-indigo-700 hover:underline">
-                  {formatRef(r.request, settings)}
-                </Link>{" "}
-                {r.request.subject} <span className="text-xs text-slate-400">({r.relation === "CREATED" ? "written from" : "used to resolve"})</span>
+      {/* The reference's tabs under the article. */}
+      <RecordTabs tabs={SOLUTION_TABS.map(([key, label]) => ({ key, label, href: `/solutions/${number}?tab=${key}` }))} current={tab} />
+      {tab === "keywords" ? (
+        solution.keywords.length ? (
+          <ul className="flex flex-wrap gap-2">
+            {solution.keywords.map((k) => (
+              <li key={k} className="rounded-full border border-sd-border bg-slate-50 px-2.5 py-0.5 text-[0.8667rem] text-sd-text">
+                {k}
               </li>
             ))}
           </ul>
-        </Card>
-      ) : null}
+        ) : (
+          <p className="text-[0.8667rem] text-sd-muted">No keywords.</p>
+        )
+      ) : tab === "associations" ? (
+        <div>
+          <h2 className="mb-2 text-[0.8667rem] font-semibold text-sd-title">Referred in requests</h2>
+          {solution.requests.length ? (
+            <ul className="space-y-1 text-sm">
+              {solution.requests.map((r) => (
+                <li key={r.requestId}>
+                  <Link href={`/requests/${r.request.number}`} className="text-indigo-700 hover:underline">
+                    {formatRef(r.request, settings)}
+                  </Link>{" "}
+                  {r.request.subject} <span className="text-xs text-slate-400">({r.relation === "CREATED" ? "written from" : "used to resolve"})</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[0.8667rem] text-sd-muted">No request refers to this solution.</p>
+          )}
+        </div>
+      ) : tab === "history" ? (
+        <HistoryTab entity={{ type: "Solution", id: solution.id }} labels={HISTORY_LABELS} />
+      ) : (
+        <SolutionComments solutionId={solution.id} user={user} where="console" view={sp.view === "private" ? "private" : "all"} viewHref={(v) => `/solutions/${number}?tab=comments&view=${v}`} />
+      )}
     </RecordScreen>
   );
 }

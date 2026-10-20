@@ -24,7 +24,9 @@ function coerce(key: SettingKey, raw: Record<string, unknown>) {
 }
 
 export async function saveSettingsForm(key: "requests" | "closure" | "approvals" | "portal" | "survey" | "solutions" | "itsm" | "assets" | "operations" | "appearance", _: FormState, formData: FormData): Promise<FormState> {
-  const portalArea = key === "portal" || key === "survey" || key === "solutions";
+  // Solutions have their own page and action (Setup > Solution configuration).
+  if (key === "solutions") return { error: "Use Setup > Solution configuration." };
+  const portalArea = key === "portal" || key === "survey";
   const admin = await requireAdmin(portalArea ? "admin.portal" : key === "assets" || key === "operations" ? "admin.assets" : key === "appearance" ? "admin.organization" : "admin.helpdesk");
   const schema = SETTINGS[key] as z.ZodType;
   const parsed = schema.safeParse(coerce(key, formToObject(formData)));

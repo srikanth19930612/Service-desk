@@ -146,6 +146,18 @@ export const SETTINGS = {
     approveOwn: z.boolean().default(true),
     /** Suggest matching solutions while a subject is typed on the new request forms. */
     suggestOnRequestForm: z.boolean().default(true),
+    /** Shown before solution numbers ("SOL-4"): letters and digits, with an optional hyphen. */
+    prefix: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9]{1,8}-?$/, { error: "Letters and digits (at most 8), with an optional hyphen at the end." })
+      .default("SOL-"),
+    /** Technicians' suggested solutions and resolution picks list approved solutions only. */
+    approvedOnlySuggestions: z.boolean().default(true),
+    /** Requesters may add and edit their own comments on the articles they can read. */
+    requesterComments: z.boolean().default(true),
+    /** Each published state is kept as a numbered version that can be compared and restored. */
+    versioning: z.boolean().default(true),
   }),
   survey: z.object({
     enabled: z.boolean().default(false),

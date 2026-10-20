@@ -72,12 +72,13 @@ export async function runReport(config: ReportConfig, user: CurrentUser): Promis
         .map(([key, values]) => ds.filters.find((f) => f.key === key)!.where(values)),
     ],
   };
-  const [requests, itsm, site] = await Promise.all([
+  const [requests, itsm, solutions, site] = await Promise.all([
     getSetting("requests"),
     getSetting("itsm"),
+    getSetting("solutions"),
     db.site.findFirst({ orderBy: { createdAt: "asc" }, select: { timeZone: true } }),
   ]);
-  const ctx: RunContext = { requests, itsm, zone: site?.timeZone ?? appTimeZone() };
+  const ctx: RunContext = { requests, itsm, solutionPrefix: solutions.prefix, zone: site?.timeZone ?? appTimeZone() };
   const periodLabel = `${date.label}: ${days === null ? "any time" : `last ${days} days`}`;
   const model = ds.delegate();
   const done = (result: ReportResult): RunOutcome => ({ ok: true, dataset: ds, result, zone: ctx.zone, periodLabel });

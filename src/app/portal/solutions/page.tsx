@@ -16,6 +16,7 @@ const PAGE_SIZE = 25;
 /** The requester's knowledge base: published public articles only, in the console's list layout. */
 export default async function PortalSolutions({ searchParams }: PageProps<"/portal/solutions">) {
   const user = await requireUser();
+  const solPrefix = (await getSetting("solutions")).prefix;
   if (!(await getSetting("solutions")).portalSearch) notFound();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
@@ -47,7 +48,7 @@ export default async function PortalSolutions({ searchParams }: PageProps<"/port
             <td className="px-4 py-3 md:px-6">
               <RecordCell
                 icon={<ModuleIcon module="solution" decorative />}
-                reference={solutionRef(h.number)}
+                reference={solutionRef(h.number, solPrefix)}
                 title={h.title}
                 href={`/portal/solutions/${h.number}`}
                 meta={[

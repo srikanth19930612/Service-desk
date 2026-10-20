@@ -1,5 +1,7 @@
 "use server";
 
+import { getSetting } from "@/lib/settings";
+
 import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -200,7 +202,7 @@ export async function applySolution(id: string, solutionId: string): Promise<For
     return { ok: true, message: "Internal solution linked. Its text was not copied, because requesters see the resolution." };
   }
   const current = await db.request.findUniqueOrThrow({ where: { id }, select: { resolution: true } });
-  const text = `${solution.title}\n\n${solution.content}\n\n(From ${solutionRef(solution.number)})`;
+  const text = `${solution.title}\n\n${solution.content}\n\n(From ${solutionRef(solution.number, (await getSetting("solutions")).prefix)})`;
   try {
     await updateRequest(id, { resolution: current.resolution ? `${current.resolution}\n\n${text}` : text }, actorOf(user));
     await linkSolutionToRequest(id, solutionId);

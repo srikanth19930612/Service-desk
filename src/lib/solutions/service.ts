@@ -20,7 +20,8 @@ export class SolutionError extends Error {
   }
 }
 
-export const solutionRef = (number: number) => `SOL-${number}`;
+/** "SOL-4": the configured prefix (Setup > Solution configuration) and the number. */
+export const solutionRef = (number: number, prefix: string) => `${prefix}${number}`;
 
 /**
  * Editors (solutions.edit) can change any article; authors can always revise their own
@@ -96,8 +97,9 @@ async function nextVersion(tx: Tx, solutionId: string) {
   return (last._max.version ?? 0) + 1;
 }
 
-/** Records a published state of the article as its next numbered version. */
+/** Records a published state of the article as its next numbered version (when versioning is on). */
 async function addVersion(tx: Tx, solutionId: string, snap: Snapshot, authorId: string | null, deciderId: string | null, note?: string | null) {
+  if (!(await getSetting("solutions", tx)).versioning) return null;
   const version = await nextVersion(tx, solutionId);
   return tx.solutionRevision.create({
     data: { solutionId, version, status: "APPROVED", ...snapshotOf(snap), authorId, decidedById: deciderId, decidedAt: new Date(), note: note ?? null },
@@ -302,7 +304,7 @@ export async function decideRevision(revisionId: string, decision: "APPROVED" | 
         tx,
         "solution.decided.author",
         {
-          "solution.ref": solutionRef(sol.number),
+          "solution.ref": solutionRef(sol.number, (await getSetting("solutions", tx)).prefix),
           "solution.title": rev.title,
           "solution.outcome": decision === "APPROVED" ? "Changes approved" : "Changes need more work",
           "solution.decision": decision === "APPROVED" ? "approved and published" : "sent back",
@@ -327,6 +329,7 @@ export async function withdrawRevision(revisionId: string, actor: Actor) {
 
 /** Brings back the text of an earlier version, through the normal edit path. */
 export async function restoreVersion(solutionId: string, version: number, actor: Actor, options: { canApprove?: boolean } = {}) {
+  if (!(await getSetting("solutions")).versioning) throw new SolutionError("Solution versioning is switched off.");
   const [old, current] = await Promise.all([
     db.solutionRevision.findUnique({ where: { solutionId_version: { solutionId, version } } }),
     db.solution.findUniqueOrThrow({ where: { id: solutionId } }),
@@ -365,7 +368,7 @@ export async function decideSolution(id: string, decision: "APPROVED" | "REJECTE
         tx,
         "solution.decided.author",
         {
-          "solution.ref": solutionRef(current.number),
+          "solution.ref": solutionRef(current.number, (await getSetting("solutions", tx)).prefix),
           "solution.title": current.title,
           "solution.outcome": decision === "APPROVED" ? "Solution approved" : "Solution needs changes",
           "solution.decision": decision === "APPROVED" ? "approved and published" : "sent back",
@@ -387,7 +390,7 @@ async function notifyApprovers(solutionId: string, number: number, title: string
     db,
     "solution.pending.approvers",
     {
-      "solution.ref": solutionRef(number),
+      "solution.ref": solutionRef(number, (await getSetting("solutions")).prefix),
       "solution.title": title,
       "author.name": authorName,
       "solution.kind": revision ? "changes to a published solution (the published text stays live until they are approved)" : "a new solution",
@@ -529,4 +532,23 @@ export async function searchSolutions(o: SearchOptions): Promise<{ hits: Solutio
 export function isPortalVisible(s: { status: string; isPublic: boolean; isDeleted: boolean; expiresAt: Date | null; userGroupIds?: string[] }, viewerGroupIds: string[] = []) {
   if (!(s.status === "APPROVED" && s.isPublic && !s.isDeleted && (!s.expiresAt || s.expiresAt > new Date()))) return false;
   return !s.userGroupIds?.length || s.userGroupIds.some((g) => viewerGroupIds.includes(g));
+}
+
+// Numbering ---------------------------------------------------------------------
+
+/** The number the next new solution gets (from solution_number_seq). */
+export async function nextSolutionNumber() {
+  const [row] = await db.$queryRaw<{ last_value: bigint; is_called: boolean }[]>`SELECT last_value, is_called FROM solution_number_seq`;
+  return Number(row.is_called ? row.last_value + BigInt(1) : row.last_value);
+}
+
+/**
+ * "Starting solution ID": new solutions are numbered from `start` on. The sequence only moves
+ * forward, never below a number already given out. Returns the next number now.
+ */
+export async function setSolutionStart(start: number) {
+  const [next, max] = await Promise.all([nextSolutionNumber(), db.solution.aggregate({ _max: { number: true } })]);
+  const target = Math.max(start, next, (max._max.number ?? 0) + 1);
+  if (target > next) await db.$queryRaw`SELECT setval('solution_number_seq', ${target}::bigint, false)`;
+  return target;
 }

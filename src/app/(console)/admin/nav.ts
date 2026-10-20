@@ -130,6 +130,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/announcements", label: "Announcements" },
       { href: "/admin/lookups/announcement-types", label: "Announcement types" },
       { href: "/admin/lookups/announcement-templates", label: "Announcement templates" },
+      { href: "/admin/solution-settings", label: "Solution configuration" },
       { href: "/admin/lookups/solution-templates", label: "Solution templates" },
       { href: "/admin/lookups/survey-questions", label: "Survey questions" },
       { href: "/admin/survey-results", label: "Survey results" },

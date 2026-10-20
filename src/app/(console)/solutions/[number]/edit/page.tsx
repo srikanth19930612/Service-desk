@@ -13,6 +13,7 @@ import { recordNumber } from "@/lib/record-number";
 
 export default async function EditSolutionPage({ params }: PageProps<"/solutions/[number]/edit">) {
   const user = await requireUser();
+  const solPrefix = (await getSetting("solutions")).prefix;
   if (!can(user, "solutions", "view")) redirect("/forbidden");
   const number = recordNumber((await params).number) ?? 0;
   const solution = Number.isInteger(number) ? await db.solution.findUnique({ where: { number } }) : null;
@@ -45,7 +46,7 @@ export default async function EditSolutionPage({ params }: PageProps<"/solutions
 
   return (
     <FormScreen
-      title={`Edit ${solutionRef(number)}`}
+      title={`Edit ${solutionRef(number, solPrefix)}`}
       subtitle={solution.title}
       back={back}
     >

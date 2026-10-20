@@ -60,7 +60,7 @@ test("an author revises a draft, gets it sent back, fixes it and resubmits", asy
   await asAdmin(admin);
   await admin.goto(url);
   await admin.getByLabel("Decision").selectOption("REJECTED");
-  await admin.getByLabel("Comment").fill("Add the server path to use.");
+  await admin.getByLabel("Review comment").fill("Add the server path to use.");
   await admin.getByRole("button", { name: "Submit review" }).click();
   await expect(admin.getByText("Sent back", { exact: true })).toBeVisible();
 
@@ -231,7 +231,7 @@ test("an edit to a published solution waits for approval while the published tex
 
   await page.goto(url);
   await page.getByLabel("Decision").selectOption("REJECTED");
-  await page.getByLabel("Comment").fill("Say which model this applies to.");
+  await page.getByLabel("Review comment").fill("Say which model this applies to.");
   await page.getByRole("button", { name: "Submit review" }).click();
   await expect(page.getByText("were sent back: Say which model this applies to.")).toBeVisible();
 

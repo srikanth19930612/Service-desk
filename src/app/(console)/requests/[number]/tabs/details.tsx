@@ -45,10 +45,12 @@ export async function DetailsTab({
   canWriteSolution: boolean;
   resolutionTemplates?: FilledTemplate[];
 }) {
+  const solutionSettings = await getSetting("solutions");
+  const solPrefix = solutionSettings.prefix;
   const completed = request.status.statusType === "COMPLETED";
   const askAcknowledgement = (await getSetting("closureRules")).request.confirmAcknowledgement;
   const [found, linked, customDefs, userDefs] = await Promise.all([
-    solutionQuery ? searchSolutions({ q: solutionQuery, status: "APPROVED", limit: 5, viewer: solutionViewer }) : null,
+    solutionQuery ? searchSolutions({ q: solutionQuery, status: solutionSettings.approvedOnlySuggestions ? "APPROVED" : undefined, limit: 5, viewer: solutionViewer }) : null,
     db.requestSolution.findMany({
       where: { requestId: request.id },
       include: { solution: { select: { number: true, title: true } } },
@@ -205,7 +207,7 @@ export async function DetailsTab({
             {linked.map((l) => (
               <li key={l.solutionId}>
                 <Link href={`/solutions/${l.solution.number}`} className="text-indigo-700 hover:underline">
-                  {solutionRef(l.solution.number)} {l.solution.title}
+                  {solutionRef(l.solution.number, solPrefix)} {l.solution.title}
                 </Link>{" "}
                 <span className="text-xs text-slate-400">({l.relation === "CREATED" ? "written from this request" : "used to resolve"})</span>
               </li>
@@ -231,7 +233,7 @@ export async function DetailsTab({
                 <li key={h.id} className="flex items-start justify-between gap-3 py-2 text-sm">
                   <div className="min-w-0">
                     <Link href={`/solutions/${h.number}`} className="font-medium text-indigo-700 hover:underline">
-                      {solutionRef(h.number)} {h.title}
+                      {solutionRef(h.number, solPrefix)} {h.title}
                     </Link>
                     {h.isPublic ? null : <span className="ml-2 text-xs text-amber-700">Internal: not shown to the requester</span>}
                     <p className="line-clamp-2 text-slate-600">{h.snippet}</p>

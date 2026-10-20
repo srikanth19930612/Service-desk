@@ -12,7 +12,7 @@ import { saveSettingsForm } from "../request-settings/actions";
 
 export default async function PortalSettingsPage() {
   await requireAdmin("admin.portal");
-  const [portal, survey, solutions] = await Promise.all([getSetting("portal"), getSetting("survey"), getSetting("solutions")]);
+  const [portal, survey] = await Promise.all([getSetting("portal"), getSetting("survey")]);
   return (
     <div className="space-y-8">
       <PageHeader title="Portal settings" description="What requesters can do in the self-service portal, the knowledge base, and the satisfaction survey." />
@@ -127,19 +127,13 @@ export default async function PortalSettingsPage() {
           />
         </ActionForm>
       </Card>
-      <Card className="p-5">
-        <h2 className="mb-4 font-semibold">Knowledge base</h2>
-        <ActionForm action={saveSettingsForm.bind(null, "solutions")}>
-          <Checkbox name="requireApproval" label="New and changed articles need approval before they are published" defaultChecked={solutions.requireApproval} />
-          <Checkbox name="portalSearch" label="Requesters can search and read public articles in the portal" defaultChecked={solutions.portalSearch} />
-          <Checkbox name="approveOwn" label="Approvers may approve their own articles" defaultChecked={solutions.approveOwn} />
-          <Checkbox name="suggestOnRequestForm" label="Suggest matching solutions on the new request forms" defaultChecked={solutions.suggestOnRequestForm} />
-          <Field label="Review new articles after (months, 0 = no review date)" name="reviewMonths">
-            <Input name="reviewMonths" type="number" min={0} max={60} defaultValue={solutions.reviewMonths} className="w-32" />
-            <FieldError name="reviewMonths" />
-          </Field>
-        </ActionForm>
-      </Card>
+      <p className="text-[0.8667rem] text-sd-muted">
+        The knowledge base (numbering, suggestions, approval, what requesters see) is set under{" "}
+        <a href="/admin/solution-settings" className="text-indigo-700 hover:underline">
+          Solution configuration
+        </a>
+        .
+      </p>
       <Card className="p-5">
         <h2 className="mb-4 font-semibold">Satisfaction survey</h2>
         <ActionForm action={saveSettingsForm.bind(null, "survey")}>

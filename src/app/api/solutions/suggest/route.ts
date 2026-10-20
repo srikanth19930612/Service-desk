@@ -9,10 +9,12 @@ export async function GET(request: Request) {
   const q = (new URL(request.url).searchParams.get("q") ?? "").trim().slice(0, 200);
   if (q.length < 3) return Response.json([]);
   const technician = user.userType === "TECHNICIAN" && can(user, "solutions", "view");
-  if (!technician && !(await getSetting("solutions")).portalSearch) return Response.json([]);
-  const { hits } = await searchSolutions(technician ? { q, status: "APPROVED", limit: 5, viewer: { id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") } } : { q, publicOnly: true, limit: 5 });
+  const kb = await getSetting("solutions");
+  const solPrefix = kb.prefix;
+  if (!technician && !kb.portalSearch) return Response.json([]);
+  const { hits } = await searchSolutions(technician ? { q, status: kb.approvedOnlySuggestions ? "APPROVED" : undefined, limit: 5, viewer: { id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") } } : { q, publicOnly: true, limit: 5 });
   return Response.json(
-    hits.map((h) => ({ ref: solutionRef(h.number), number: h.number, title: h.title, snippet: h.snippet })),
+    hits.map((h) => ({ ref: solutionRef(h.number, solPrefix), number: h.number, title: h.title, snippet: h.snippet })),
     { headers: { "Cache-Control": "no-store" } },
   );
 }

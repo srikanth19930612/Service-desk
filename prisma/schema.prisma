@@ -251,6 +251,7 @@ model User {
   announcementComments       AnnouncementComment[]
   announcementFollows        AnnouncementFollower[]
   problemApprovals           ProblemApproval[]
+  solutionComments           SolutionComment[]
   problemApprovalLevelsAdded ProblemApprovalLevel[]     @relation("ProblemApprovalLevelAuthor")
   solutionsAuthored          Solution[]                 @relation("SolutionAuthor")
   solutionsApproved          Solution[]                 @relation("SolutionApprover")
@@ -1369,6 +1370,7 @@ model Solution {
   search           Unsupported("tsvector")?
   attachments      Attachment[]
   feedback         SolutionFeedback[]
+  comments         SolutionComment[]
   requests         RequestSolution[]
   createdAt        DateTime                 @default(now())
   updatedAt        DateTime                 @updatedAt
@@ -1383,6 +1385,27 @@ model Solution {
 }
 
 /// One helpful / not helpful vote per user per article.
+/// A comment on a solution (its Comments tab), or a reply to one (one level deep).
+model SolutionComment {
+  id              String            @id @default(cuid())
+  solutionId      String
+  solution        Solution          @relation(fields: [solutionId], references: [id], onDelete: Cascade)
+  authorId        String?
+  author          User?             @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  parentId        String?
+  parent          SolutionComment?  @relation("SolutionReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies         SolutionComment[] @relation("SolutionReplies")
+  /// Plain text.
+  body            String
+  /// Requesters see it in the portal (and its author always does).
+  showToRequester Boolean           @default(false)
+  createdAt       DateTime          @default(now())
+  editedAt        DateTime?
+
+  @@index([solutionId, createdAt])
+  @@index([parentId])
+}
+
 model SolutionFeedback {
   solutionId String
   solution   Solution @relation(fields: [solutionId], references: [id], onDelete: Cascade)

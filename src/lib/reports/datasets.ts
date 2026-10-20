@@ -23,7 +23,7 @@ import type { SettingValue } from "@/lib/settings";
 
 export type Row = Record<string, unknown>;
 export type Opt = { value: string; label: string };
-export type RunContext = { requests: SettingValue<"requests">; itsm: SettingValue<"itsm">; zone: string };
+export type RunContext = { requests: SettingValue<"requests">; itsm: SettingValue<"itsm">; solutionPrefix: string; zone: string };
 type Cell = string | number | Date | null;
 
 /** Minimal surface of a Prisma delegate used by the engine. */
@@ -411,7 +411,7 @@ const solutions: Dataset = {
     { key: "helpful", label: "Total helpful votes", select: { helpfulCount: true }, read: (r) => Number(r.helpfulCount ?? 0), agg: "sum", format: (n) => String(Math.round(n)) },
   ],
   columns: [
-    { key: "number", label: "Number", select: { number: true }, read: (r) => `SOL-${r.number}` },
+    { key: "number", label: "Number", select: { number: true }, read: (r, c) => `${c.solutionPrefix}${r.number}` },
     { key: "title", label: "Title", select: { title: true }, read: (r) => r.title as string },
     { key: "status", label: "Status", select: { status: true }, read: (r) => r.status as string },
     { key: "views", label: "Views", select: { views: true }, read: (r) => Number(r.views ?? 0) },

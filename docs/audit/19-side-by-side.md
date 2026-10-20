@@ -123,7 +123,7 @@ Middle: ours. Right: status.
 ## 3. Self-service portal
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
-| Home with welcome text, search, catalog tiles, announcements, my requests | Yes | ✅ |
+| Home with welcome text, search, catalog tiles, announcements, my requests | Yes; since Phase 37 on the console's frame (module rail with the portal tabs, white top bar with search, bell and account menu), with the hero, three tiles and the My summary, Announcements and My assets widgets | ✅ |
 | Service catalog by category; templates with questions (resources), approvals, cost | Yes | ✅ |
 | Raise incident; raise on behalf (department / site / all) | Yes | ✅ |
 | My requests (open, closed, department's), reply, attachments, close resolved, cancel directly or ask | Yes | ✅ |
@@ -132,7 +132,7 @@ Middle: ours. Right: status.
 | Knowledge base search and articles; announcements; my assets with acknowledgement; surveys | Yes | ✅ |
 | Portal search scope (announcements, solutions, templates, requests) | Yes | ✅ |
 | Edit own profile (phone, mobile, job title) | Yes | ✅ |
-| Hide default template; show only own assets; auto-attach assets to email requests | Hide default template | 🟡 asset options not applicable (no asset field on the portal form) |
+| Hide default template; show only own assets; auto-attach assets to email requests | Hide default template; own assets only; Report an issue from My assets links the asset (Phase 37) | 🟡 assets are not attached to requests raised by email |
 | Requester portal customisation (page builder) | — | ⛔ |
 | AI assistant as landing page | — | ⛔ |
 | Requester navigation and footer settings | Tabs, extra links, footer text and links (Phase 33) | ✅ |

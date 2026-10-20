@@ -1,128 +1,186 @@
 import Link from "next/link";
-import { PageHeader } from "@/components/ui";
+import type { ReactNode } from "react";
+import { ListScreen, ModuleIcon, RecordCell, ViewSelector } from "@/components/screens";
+import { ToolbarSearch } from "@/components/screens-client";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { loadPortalProfile, portalVisibleWhere, visibleTemplates } from "@/lib/portal";
+import { loadPortalProfile, portalStatus, portalVisibleWhere, visibleTemplates } from "@/lib/portal";
+import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
-import { searchSolutions } from "@/lib/solutions/service";
+import { searchSolutions, solutionRef } from "@/lib/solutions/service";
+import { formatDateTime } from "@/lib/time";
+import { recordNumber } from "@/lib/record-number";
 
-/** Portal search across the service catalog and the knowledge base. */
+type Area = "requests" | "solutions" | "templates" | "announcements";
+
+/** The views of the "Search in" drop-down, in their order. */
+const AREAS: Area[] = ["requests", "solutions", "templates", "announcements"];
+const AREA_LABEL: Record<"all" | Area, string> = {
+  all: "All",
+  requests: "Requests",
+  solutions: "Solutions",
+  templates: "Request templates",
+  announcements: "Announcements",
+};
+
+/** Portal search across the requester's requests, announcements, the knowledge base and the service catalog. */
 export default async function PortalSearch({ searchParams }: PageProps<"/portal/search">) {
   const user = await requireUser();
-  const q = String((await searchParams).q ?? "").trim();
-  const [kb, templates, portal] = await Promise.all([getSetting("solutions"), visibleTemplates(await loadPortalProfile(user.id)), getSetting("portal")]);
+  const sp = await searchParams;
+  const q = String(sp.q ?? "").trim();
+  const [kb, portal, profile, settings] = await Promise.all([getSetting("solutions"), getSetting("portal"), loadPortalProfile(user.id), getSetting("requests")]);
   const look = new Set(portal.searchModules);
+  // The areas the administrator left on; solutions also need the knowledge base open to the portal.
+  const enabled = AREAS.filter((a) => look.has(a) && (a !== "solutions" || kb.portalSearch));
+  const asked = Array.isArray(sp.in) ? sp.in[0] : sp.in;
+  const inParam: "all" | Area = enabled.find((a) => a === asked) ?? "all";
+  const shows = (a: Area) => Boolean(q) && enabled.includes(a) && (inParam === "all" || inParam === a);
+  const hrefFor = (key: "all" | Area) => {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (key !== "all") params.set("in", key);
+    const query = params.toString();
+    return query ? `/portal/search?${query}` : "/portal/search";
+  };
+
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const services = q && look.has("templates")
-    ? templates.filter((t) => {
-        const text = `${t.name} ${t.description ?? ""} ${t.serviceCategory?.name ?? ""}`.toLowerCase();
-        return words.some((w) => text.includes(w));
-      })
-    : [];
-  const articles = q && kb.portalSearch && look.has("solutions") ? (await searchSolutions({ q, publicOnly: true, limit: 8 })).hits : [];
+  const [requests, announcements, articles, services] = await Promise.all([
+    shows("requests") ? requestHits(user.id, q) : null,
+    shows("announcements") ? announcementHits(q) : null,
+    shows("solutions") ? searchSolutions({ q, publicOnly: true, limit: 8, viewerGroupIds: profile.userGroupIds }).then((r) => r.hits) : null,
+    shows("templates")
+      ? visibleTemplates(profile).then((templates) =>
+          templates.filter((t) => {
+            const text = `${t.name} ${t.description ?? ""} ${t.serviceCategory?.name ?? ""}`.toLowerCase();
+            return words.some((w) => text.includes(w));
+          }),
+        )
+      : null,
+  ]);
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <PageHeader title={q ? `Results for “${q}”` : "Search"} />
-      <form className="flex gap-2">
-        <input name="q" defaultValue={q} aria-label="Search" className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        <button className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Search</button>
-      </form>
-      {look.has("requests") && q ? <MyRequestHits userId={user.id} q={q} /> : null}
-      {look.has("announcements") && q ? <AnnouncementHits q={q} /> : null}
-      {kb.portalSearch && look.has("solutions") ? (
-        <section>
-          <h2 className="mb-2 font-semibold">Help articles</h2>
-          {articles.length === 0 ? (
-            <p className="text-sm text-slate-500">No articles match.</p>
-          ) : (
-            <ul className="space-y-3">
-              {articles.map((a) => (
-                <li key={a.id}>
-                  <Link href={`/portal/solutions/${a.number}`} className="font-medium text-indigo-700 hover:underline">
-                    {a.title}
-                  </Link>
-                  <p className="line-clamp-2 text-sm text-slate-600">{a.snippet}</p>
+    <ListScreen
+      selector={
+        <ViewSelector
+          title={q ? `Results for “${q}”` : "Search"}
+          label="Search in"
+          current={inParam}
+          views={(["all", ...enabled] as const).map((key) => ({ key, label: AREA_LABEL[key], href: hrefFor(key) }))}
+        />
+      }
+      filter={<ToolbarSearch label="Search the help center" value={q} keep={{ in: inParam === "all" ? "" : inParam }} />}
+    >
+      {!q ? (
+        <p className="px-4 py-6 text-[0.8667rem] text-sd-muted md:px-6">Type what you are looking for.</p>
+      ) : !enabled.length ? (
+        <p className="px-4 py-6 text-[0.8667rem] text-sd-muted md:px-6">No matches.</p>
+      ) : (
+        <>
+          {requests ? (
+            <Section label="Requests" count={requests.length}>
+              {requests.map((r) => (
+                <li key={r.number} className="border-b border-sd-border px-4 py-3 md:px-6">
+                  <RecordCell
+                    icon={<ModuleIcon module={r.kind === "INCIDENT" ? "incident" : "service"} />}
+                    reference={formatRef(r, settings)}
+                    title={r.subject}
+                    href={`/portal/requests/${r.number}`}
+                    meta={[{ label: "Status", value: portalStatus(r.status) }]}
+                  />
                 </li>
               ))}
-            </ul>
-          )}
-        </section>
-      ) : null}
-      {look.has("templates") ? (
-      <section>
-        <h2 className="mb-2 font-semibold">Services</h2>
-        {services.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            No services match.{" "}
-            <Link href="/portal/catalog" className="text-indigo-700 underline">
-              Browse the catalog
-            </Link>
-            .
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {services.map((t) => (
-              <li key={t.id}>
-                <Link href={`/portal/new/${t.id}`} className="font-medium text-indigo-700 hover:underline">
-                  {t.name}
-                </Link>
-                {t.description ? <p className="text-sm text-slate-600">{t.description}</p> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      ) : null}
-    </div>
+            </Section>
+          ) : null}
+          {announcements ? (
+            <Section label="Announcements" count={announcements.length}>
+              {announcements.map((a) => (
+                <li key={a.id} className="border-b border-sd-border px-4 py-3 md:px-6">
+                  <RecordCell
+                    icon={<ModuleIcon module="announcement" />}
+                    reference=""
+                    title={a.title}
+                    href={`/portal/announcements/${a.id}`}
+                    meta={[{ label: "Starts", value: formatDateTime(a.startsAt) }]}
+                  />
+                  <p className="mt-1 line-clamp-2 text-[0.8rem] text-sd-muted">{a.body}</p>
+                </li>
+              ))}
+            </Section>
+          ) : null}
+          {articles ? (
+            <Section label="Solutions" count={articles.length}>
+              {articles.map((a) => (
+                <li key={a.id} className="border-b border-sd-border px-4 py-3 md:px-6">
+                  <RecordCell icon={<ModuleIcon module="solution" />} reference={solutionRef(a.number)} title={a.title} href={`/portal/solutions/${a.number}`} />
+                  {a.snippet ? <p className="mt-1 line-clamp-2 text-[0.8rem] text-sd-muted">{a.snippet}</p> : null}
+                </li>
+              ))}
+            </Section>
+          ) : null}
+          {services ? (
+            <Section
+              label="Request templates"
+              count={services.length}
+              empty={
+                <>
+                  No matches.{" "}
+                  <Link href="/portal/catalog" className="text-indigo-700 hover:underline">
+                    Browse the catalog
+                  </Link>
+                  .
+                </>
+              }
+            >
+              {services.map((t) => (
+                <li key={t.id} className="border-b border-sd-border px-4 py-3 md:px-6">
+                  <RecordCell
+                    icon={<ModuleIcon module={t.kind === "INCIDENT" ? "incident" : "service"} />}
+                    reference=""
+                    title={t.name}
+                    href={`/portal/new/${t.id}`}
+                    meta={t.serviceCategory ? [{ label: "Category", value: t.serviceCategory.name }] : undefined}
+                  />
+                  {t.description ? <p className="mt-1 line-clamp-2 text-[0.8rem] text-sd-muted">{t.description}</p> : null}
+                </li>
+              ))}
+            </Section>
+          ) : null}
+        </>
+      )}
+    </ListScreen>
   );
 }
 
-async function MyRequestHits({ userId, q }: { userId: string; q: string }) {
-  const n = Number(q.replace(/^[A-Za-z]+-/, ""));
-  const rows = await db.request.findMany({
-    where: { AND: [await portalVisibleWhere(userId), { OR: [{ subject: { contains: q, mode: "insensitive" } }, ...(Number.isInteger(n) && n > 0 ? [{ number: n }] : [])] }] },
-    orderBy: { createdAt: "desc" },
-    take: 10,
-    select: { number: true, subject: true, status: { select: { name: true } } },
-  });
+/** One area's results under a grey band with its count; an empty area says so in one line. */
+function Section({ label, count, empty = "No matches.", children }: { label: string; count: number; empty?: ReactNode; children: ReactNode }) {
   return (
     <section>
-      <h2 className="mb-2 font-semibold">My requests</h2>
-      {rows.length === 0 ? <p className="text-sm text-slate-500">None of your requests match.</p> : null}
-      <ul className="space-y-1 text-sm">
-        {rows.map((r) => (
-          <li key={r.number}>
-            <Link href={`/portal/requests/${r.number}`} className="font-medium text-indigo-700 hover:underline">
-              {r.subject}
-            </Link>{" "}
-            <span className="text-xs text-slate-500">({r.status.name})</span>
-          </li>
-        ))}
-      </ul>
+      <h2 className="flex h-[2.4rem] items-center bg-sd-panel px-4 text-[0.8rem] font-semibold text-sd-label md:px-6">
+        {label} ({count})
+      </h2>
+      {count ? <ul>{children}</ul> : <p className="border-b border-sd-border px-4 py-3 text-[0.8667rem] text-sd-muted md:px-6">{empty}</p>}
     </section>
   );
 }
 
-async function AnnouncementHits({ q }: { q: string }) {
+/** The requests the person may read whose subject or number matches. */
+async function requestHits(userId: string, q: string) {
+  const n = recordNumber(q);
+  return db.request.findMany({
+    where: { AND: [await portalVisibleWhere(userId), { OR: [{ subject: { contains: q, mode: "insensitive" } }, ...(n ? [{ number: n }] : [])] }] },
+    orderBy: { createdAt: "desc" },
+    take: 10,
+    select: { number: true, subject: true, kind: true, status: { select: { name: true, systemKey: true, statusType: true, stopTimer: true, color: true } } },
+  });
+}
+
+/** Live announcements shown to requesters whose title or text matches. */
+async function announcementHits(q: string) {
   const now = new Date();
-  const rows = await db.announcement.findMany({
+  return db.announcement.findMany({
     where: { showToRequesters: true, startsAt: { lte: now }, AND: [{ OR: [{ endsAt: null }, { endsAt: { gt: now } }] }, { OR: [{ title: { contains: q, mode: "insensitive" } }, { body: { contains: q, mode: "insensitive" } }] }] },
     orderBy: { startsAt: "desc" },
     take: 5,
+    select: { id: true, title: true, body: true, startsAt: true },
   });
-  if (!rows.length) return null;
-  return (
-    <section>
-      <h2 className="mb-2 font-semibold">Announcements</h2>
-      <ul className="space-y-2 text-sm">
-        {rows.map((a) => (
-          <li key={a.id}>
-            <div className="font-medium">{a.title}</div>
-            <p className="line-clamp-2 text-slate-600">{a.body}</p>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
 }

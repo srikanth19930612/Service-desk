@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   // brings little benefit here and would force Suspense around every session read.
   cacheComponents: false,
   poweredByHeader: false,
+  // No dev-tools button: in its bottom-left corner it covered the rail's More entry (and showed
+  // in screenshots). Build and runtime errors still open the dev overlay.
+  devIndicators: false,
   // Forward only browser errors to the dev log. Forwarding everything made the dev server
   // see its own log file change and reload open pages in a loop.
   logging: { browserToTerminal: "error" },

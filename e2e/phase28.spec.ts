@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_REQUESTER_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { openMenuItem, signIn } from "./helpers";
 
 const SWITCHES = [
   "Requesters can set reminders on their requests",
@@ -35,7 +35,7 @@ test("requesters edit their request, set a reminder and change their details whe
     await expect(page.getByText(/your request .* has been received/)).toBeVisible();
 
     // Edit the subject.
-    await page.getByText("Edit this request").click();
+    await page.getByRole("group", { name: "Record actions" }).getByText("Edit", { exact: true }).click();
     await page.locator("#edit-subject").fill("E2E portal edited");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: /E2E portal edited/ })).toBeVisible();
@@ -44,7 +44,7 @@ test("requesters edit their request, set a reminder and change their details whe
     const t = new Date(Date.now() + 86_400_000);
     const pad = (n: number) => String(n).padStart(2, "0");
     const local = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T09:00`;
-    await page.getByText(/^Remind me/).first().click();
+    await openMenuItem(page, "reminder");
     await page.getByLabel("Remind me about").fill("E2E chase the licence");
     await page.getByLabel("When").fill(local);
     await page.getByRole("button", { name: "Remind me", exact: true }).click();
@@ -65,6 +65,6 @@ test("requesters edit their request, set a reminder and change their details whe
   // Switched off again: no edit form, no reminders.
   await page.goto("/portal/requests");
   await page.getByRole("link", { name: "E2E portal edited" }).click();
-  await expect(page.getByText("Edit this request")).toHaveCount(0);
-  await expect(page.getByText(/^Remind me/)).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Record actions" }).getByText("Edit", { exact: true })).toHaveCount(0);
+  await expect(page.locator('details[data-item="reminder"]')).toHaveCount(0);
 });

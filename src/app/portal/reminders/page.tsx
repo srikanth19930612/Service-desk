@@ -1,41 +1,52 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmButton } from "@/components/action-form";
-import { PageHeader, Table, Td } from "@/components/ui";
+import { ListScreen, Paging, ViewSelector } from "@/components/screens";
+import { Table, Td } from "@/components/ui";
 import { deleteReminderAction } from "@/app/(console)/reminders/actions";
 import { requireUser } from "@/lib/auth/session";
 import { myReminders } from "@/lib/reminders";
+import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 
-export default async function PortalReminders() {
+const PAGE_SIZE = 25;
+
+/** The requester's waiting reminders, set from their requests. */
+export default async function PortalReminders({ searchParams }: PageProps<"/portal/reminders">) {
   const user = await requireUser();
   if (!(await getSetting("portal")).requesterReminders) notFound();
-  const rows = await myReminders(user.id);
+  const sp = await searchParams;
+  const [all, settings] = await Promise.all([myReminders(user.id, { take: 200 }), getSetting("requests")]);
+  const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(sp.page)) || 1));
+  const rows = all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   return (
-    <div className="max-w-3xl space-y-4">
-      <PageHeader title="My reminders" description="We email you at the time you chose. Set them from one of your requests." />
-      <Table head={["When", "About", ""]} empty="No reminders waiting.">
+    <ListScreen
+      selector={<ViewSelector title="My reminders" label="Reminder views" />}
+      paging={<Paging total={all.length} page={page} size={PAGE_SIZE} hrefFor={(n) => `/portal/reminders?page=${n}`} />}
+      below={<p className="text-[0.8rem] text-sd-muted">We email you at the time you chose. Set them from one of your requests.</p>}
+    >
+      <Table flush head={["Summary", "Date", "Request", <span key="remove" className="sr-only">Remove</span>]} empty="No reminders waiting.">
         {rows.map((r) => (
           <tr key={r.id}>
+            <Td className="break-words">{r.note}</Td>
             <Td className="whitespace-nowrap">{formatDateTime(r.remindAt)}</Td>
-            <Td>
-              {r.note}
+            <Td className="whitespace-nowrap">
               {r.request ? (
-                <>
-                  {" · "}
-                  <Link href={`/portal/requests/${r.request.number}`} className="text-indigo-700 hover:underline">
-                    {r.request.subject}
-                  </Link>
-                </>
-              ) : null}
+                <Link href={`/portal/requests/${r.request.number}`} title={r.request.subject} className="text-indigo-700 hover:underline">
+                  {formatRef(r.request, settings)}
+                </Link>
+              ) : (
+                "—"
+              )}
             </Td>
-            <Td className="text-right">
+            <Td className="w-24 py-2">
               <ConfirmButton action={deleteReminderAction.bind(null, r.id)} label="Remove" variant="ghost" />
             </Td>
           </tr>
         ))}
       </Table>
-    </div>
+    </ListScreen>
   );
 }

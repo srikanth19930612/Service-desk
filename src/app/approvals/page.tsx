@@ -1,19 +1,22 @@
 import { moneyFormatter } from "@/lib/money";
 import Link from "next/link";
+import { Fragment, type ReactNode } from "react";
 import { ActionForm, FieldError } from "@/components/action-form";
-import { Card, Field, PageHeader, Select, Textarea } from "@/components/ui";
-import { UserMenu } from "@/components/user-menu";
+import { ListScreen, ModuleIcon, rowTitleLink, ViewSelector } from "@/components/screens";
+import { Card, Field, Select, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { impactAnalysis } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 import { delegatorsOf } from "@/lib/delegation";
+import { pendingApprovalWhere, pendingCabVoteWhere } from "@/lib/my-approvals";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { castVoteAction } from "../(console)/changes/actions";
 import { decide } from "../(console)/requests/[number]/actions";
 
-// Open to every signed-in user: approvers are often managers without console access.
+// Open to every signed-in user: approvers are often managers without console access. The
+// layout puts it in the console for technicians and in the portal for everyone else.
 export default async function MyApprovalsPage() {
   const user = await requireUser();
   const isTechnician = user.userType === "TECHNICIAN";
@@ -25,7 +28,7 @@ export default async function MyApprovalsPage() {
     getSetting("requests"),
     getSetting("itsm"),
     db.cabVote.findMany({
-      where: { approverId: { in: approverIds }, decision: "PENDING", round: { isCurrent: true, status: "PENDING", change: { isDeleted: false, stage: "cab" } } },
+      where: pendingCabVoteWhere(approverIds),
       orderBy: { round: { createdAt: "asc" } },
       include: {
         round: {
@@ -43,7 +46,7 @@ export default async function MyApprovalsPage() {
       },
     }),
     db.approval.findMany({
-      where: { approverId: { in: approverIds }, status: "PENDING", stage: { isActive: true, request: { isDeleted: false } } },
+      where: pendingApprovalWhere(approverIds),
       orderBy: { createdAt: "asc" },
       include: {
         stage: { include: { request: { include: { requester: { select: { name: true } }, priority: { select: { name: true } }, template: { select: { cost: true, costNote: true } } } } } },
@@ -52,23 +55,15 @@ export default async function MyApprovalsPage() {
     getSetting("portal"),
     moneyFormatter(),
   ]);
+  const waiting = pending.length + cabVotes.length;
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-          <Link href={isTechnician ? "/" : "/portal"} className="font-semibold text-indigo-700">
-            SVNT Service Desk
-          </Link>
-          <UserMenu name={user.name} email={user.email} />
-        </div>
-      </header>
-      <main className="mx-auto max-w-4xl space-y-4 px-4 py-8">
-        <PageHeader title="My pending approvals" description={`${pending.length + cabVotes.length} waiting for your decision.`} />
-        {pending.length + cabVotes.length === 0 ? <p className="text-sm text-slate-500">Nothing to approve right now.</p> : null}
+    <ListScreen selector={<ViewSelector title="My pending approvals" label="Approval views" count={`${waiting} waiting for your decision`} />}>
+      <div className="space-y-3.5 px-4 pb-6 md:px-6">
+        {waiting === 0 ? <p className="text-[0.8667rem] text-sd-muted">Nothing to approve right now.</p> : null}
         {cabVotes.map((v) => {
           const c = v.round.change;
-          const title = `${itsm.changePrefix}${c.number} ${c.title}`;
+          const behalf = onBehalf(v.approverId);
           const plan = [
             ["Impact", c.impactDetails],
             ["Rollout plan", c.rolloutPlan],
@@ -76,35 +71,39 @@ export default async function MyApprovalsPage() {
           ] as const;
           return (
             <Card key={v.id} className="p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                {isTechnician ? (
-                  <Link href={`/changes/${c.number}?tab=cab`} className="font-medium text-indigo-700 hover:underline">
-                    {title}
-                  </Link>
-                ) : (
-                  <span className="font-medium">{title}</span>
-                )}
-                <span className="text-xs text-slate-500">
-                  {onBehalf(v.approverId) ? `On behalf of ${onBehalf(v.approverId)} · ` : ""}CAB decision ({v.round.cabName}) · {c.changeType?.name ?? "Change"}
-                  {c.risk ? ` · ${c.risk.name} risk` : ""} · owner {c.owner?.name ?? "not set"}
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-slate-500">
-                Scheduled {c.scheduledStart ? `${formatDateTime(c.scheduledStart)} – ${c.scheduledEnd ? formatDateTime(c.scheduledEnd) : "?"}` : "not yet"}
-              </p>
-              {c.description ? <p className="mt-2 line-clamp-6 text-sm whitespace-pre-wrap text-slate-600">{c.description}</p> : null}
+              <CardHead
+                module="change"
+                reference={`${itsm.changePrefix}${c.number}`}
+                title={c.title}
+                href={isTechnician ? `/changes/${c.number}?tab=cab` : null}
+              />
+              <Facts
+                items={[
+                  behalf ? <Fact key="behalf" label="On behalf of" value={behalf} /> : null,
+                  <span key="cab">CAB decision ({v.round.cabName})</span>,
+                  <Fact key="type" label="Type" value={c.changeType?.name ?? "—"} />,
+                  <Fact key="risk" label="Risk" value={c.risk?.name ?? "—"} />,
+                  <Fact key="owner" label="Owner" value={c.owner?.name ?? "Not set"} />,
+                  <Fact
+                    key="scheduled"
+                    label="Scheduled"
+                    value={c.scheduledStart ? `${formatDateTime(c.scheduledStart)} – ${c.scheduledEnd ? formatDateTime(c.scheduledEnd) : "?"}` : "Not yet"}
+                  />,
+                ]}
+              />
+              {c.description ? <p className="mt-2 line-clamp-6 whitespace-pre-wrap text-[0.8667rem] text-sd-text">{c.description}</p> : null}
               <CabImpact changeId={c.id} />
-              <dl className="mt-2 space-y-1 text-sm">
+              <dl className="mt-2 space-y-1 text-[0.8667rem]">
                 {plan
                   .filter(([, text]) => text)
                   .map(([label, text]) => (
                     <div key={label}>
-                      <dt className="text-xs font-medium text-slate-500">{label}</dt>
-                      <dd className="line-clamp-4 whitespace-pre-wrap text-slate-700">{text}</dd>
+                      <dt className="text-[0.8rem] font-medium text-sd-muted">{label}</dt>
+                      <dd className="line-clamp-4 whitespace-pre-wrap text-sd-text">{text}</dd>
                     </div>
                   ))}
               </dl>
-              <ActionForm action={castVoteAction.bind(null, v.id)} submitLabel="Submit decision" className="mt-3 grid gap-3 sm:grid-cols-[12rem_1fr]">
+              <ActionForm action={castVoteAction.bind(null, v.id)} submitLabel="Submit decision" className="mt-3 grid gap-3 md:grid-cols-[12rem_minmax(0,1fr)]">
                 <Field label="Decision" name="decision" id={`decision-${v.id}`}>
                   <Select
                     name="decision"
@@ -126,30 +125,32 @@ export default async function MyApprovalsPage() {
         })}
         {pending.map((a) => {
           const r = a.stage.request;
-          const title = `${formatRef(r, settings)} ${r.subject}`;
+          const behalf = onBehalf(a.approverId);
           return (
             <Card key={a.id} className="p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                {isTechnician ? (
-                  <Link href={`/requests/${r.number}?tab=approvals`} className="font-medium text-indigo-700 hover:underline">
-                    {title}
-                  </Link>
-                ) : (
-                  <span className="font-medium">{title}</span>
-                )}
-                <span className="text-xs text-slate-500">
-                  {onBehalf(a.approverId) ? `On behalf of ${onBehalf(a.approverId)} · ` : ""}Stage {a.stage.stage} · requested {formatDateTime(a.createdAt)} · raised by {r.requester.name}
-                  {r.priority ? ` · ${r.priority.name} priority` : ""}
-                </span>
-              </div>
-              {r.description ? <p className="mt-2 line-clamp-6 text-sm whitespace-pre-wrap text-slate-600">{r.description}</p> : null}
+              <CardHead
+                module={r.kind === "INCIDENT" ? "incident" : "service"}
+                reference={formatRef(r, settings)}
+                title={r.subject}
+                href={isTechnician ? `/requests/${r.number}?tab=approvals` : null}
+              />
+              <Facts
+                items={[
+                  behalf ? <Fact key="behalf" label="On behalf of" value={behalf} /> : null,
+                  <Fact key="stage" label="Stage" value={a.stage.stage} />,
+                  <Fact key="requested" label="Requested" value={formatDateTime(a.createdAt)} />,
+                  <Fact key="raised" label="Raised by" value={r.requester.name} />,
+                  r.priority ? <Fact key="priority" label="Priority" value={r.priority.name} /> : null,
+                ]}
+              />
+              {r.description ? <p className="mt-2 line-clamp-6 whitespace-pre-wrap text-[0.8667rem] text-sd-text">{r.description}</p> : null}
               {portal.showCostsToApprovers && r.template?.cost ? (
-                <p className="mt-1 text-sm text-slate-700">
+                <p className="mt-1 text-[0.8667rem] text-sd-text">
                   Cost: {money(r.template.cost)}
                   {r.template.costNote ? ` · ${r.template.costNote}` : ""}
                 </p>
               ) : null}
-              <ActionForm action={decide.bind(null, r.id, a.id)} submitLabel="Submit decision" className="mt-3 grid gap-3 sm:grid-cols-[12rem_1fr]">
+              <ActionForm action={decide.bind(null, r.id, a.id)} submitLabel="Submit decision" className="mt-3 grid gap-3 md:grid-cols-[12rem_minmax(0,1fr)]">
                 <Field label="Decision" name="decision" id={`decision-${a.id}`}>
                   <Select
                     name="decision"
@@ -169,7 +170,57 @@ export default async function MyApprovalsPage() {
             </Card>
           );
         })}
-      </main>
+      </div>
+    </ListScreen>
+  );
+}
+
+/**
+ * The card's first line: the module icon, the reference and the title. Technicians get a link
+ * to the record; requester approvers do not, since the portal only opens their own requests.
+ */
+function CardHead({ module, reference, title, href }: { module: "change" | "incident" | "service"; reference: string; title: string; href: string | null }) {
+  return (
+    <div className="flex flex-wrap items-start gap-2 text-[0.9333rem]">
+      <span className="mt-px flex shrink-0">
+        <ModuleIcon module={module} />
+      </span>
+      <span className="whitespace-nowrap text-sd-label">{reference}</span>
+      {href ? (
+        <Link href={href} className={rowTitleLink}>
+          {title}
+        </Link>
+      ) : (
+        <span className="text-sd-title">{title}</span>
+      )}
+    </div>
+  );
+}
+
+/** "Label : value", as the list rows show their facts. */
+function Fact({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <span>
+      {label} : <span className="text-sd-text">{value}</span>
+    </span>
+  );
+}
+
+/** The 12px facts line under the title, separated by bars. Empty items are left out. */
+function Facts({ items }: { items: ReactNode[] }) {
+  const shown = items.filter(Boolean);
+  return (
+    <div className="mt-1 text-[0.8rem] text-sd-muted">
+      {shown.map((item, i) => (
+        <Fragment key={i}>
+          {i > 0 ? (
+            <span aria-hidden className="mx-1.5 text-sd-input">
+              |
+            </span>
+          ) : null}
+          {item}
+        </Fragment>
+      ))}
     </div>
   );
 }
@@ -180,13 +231,13 @@ async function CabImpact({ changeId }: { changeId: string }) {
   if (!ids.length) return null;
   const [cis, impact] = await Promise.all([db.ci.findMany({ where: { id: { in: ids } }, select: { name: true } }), impactAnalysis(ids, 6, 50)]);
   return (
-    <div className="mt-2 text-sm" data-testid="cab-impact">
-      <span className="text-xs font-medium text-slate-500">Touches: </span>
+    <div className="mt-2 text-[0.8667rem] text-sd-text" data-testid="cab-impact">
+      <span className="text-[0.8rem] font-medium text-sd-muted">Touches: </span>
       {cis.map((c) => c.name).join(", ")}
       {impact.impacted.length ? (
         <>
           <br />
-          <span className="text-xs font-medium text-slate-500">Could also affect: </span>
+          <span className="text-[0.8rem] font-medium text-sd-muted">Could also affect: </span>
           {impact.impacted.map((i) => i.ci.name).join(", ")}
           {impact.truncated ? " and more" : ""}
         </>

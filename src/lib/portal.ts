@@ -4,6 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { isVisibleTo, parseVisibility } from "@/lib/requests/catalog";
 import { getSetting } from "@/lib/settings";
+import { isPortalVisible } from "@/lib/solutions/service";
 
 /** "Label | URL" lines from the portal settings; only web links and same-site paths are kept. */
 export function parseLinks(text: string): { label: string; href: string }[] {
@@ -25,6 +26,16 @@ export async function loadPortalProfile(userId: string) {
 }
 export type PortalProfile = Awaited<ReturnType<typeof loadPortalProfile>>;
 
+/**
+ * Whether a requester may read an article and download its files: the knowledge base is open to
+ * the portal, and the article is published, public, current and meant for one of their groups.
+ * The article page, its vote and the attachment route all ask this.
+ */
+export async function requesterMaySeeSolution(userId: string, solution: Parameters<typeof isPortalVisible>[0]) {
+  if (!(await getSetting("solutions")).portalSearch) return false;
+  return isPortalVisible(solution, (await loadPortalProfile(userId)).userGroupIds);
+}
+
 /** Active templates offered in the portal that this requester may use. */
 export async function visibleTemplates(profile: PortalProfile) {
   const { hideDefaultTemplate } = await getSetting("portal");
@@ -42,6 +53,48 @@ export async function visibleTemplates(profile: PortalProfile) {
  */
 export function portalRequestWhere(userId: string): Prisma.RequestWhereInput {
   return { isDeleted: false, OR: [{ requesterId: userId }, { createdById: userId }] };
+}
+
+/** The template behind "Report an issue": the default incident template, else the first incident one. */
+export function incidentTemplate<T extends { kind: string; isDefault: boolean }>(templates: T[]): T | null {
+  return templates.find((t) => t.kind === "INCIDENT" && t.isDefault) ?? templates.find((t) => t.kind === "INCIDENT") ?? null;
+}
+
+/**
+ * The home page's summary of the requester's own requests: each cell narrows one tab of the
+ * requests list. The seed gives Resolved the Completed type, so "To confirm" sits under the
+ * closed tab and "Completed" leaves it out; those two never overlap. "Awaiting update" can
+ * overlap Pending and On hold.
+ */
+export const SUMMARY_FILTERS = {
+  pending: { tab: "open", label: "Pending", where: { status: { stopTimer: false } } },
+  on_hold: { tab: "open", label: "On hold", where: { status: { stopTimer: true } } },
+  awaiting: { tab: "open", label: "Awaiting update", where: { awaitingSince: { not: null } } },
+  // Prisma's `not` drops rows whose key is NULL, so statuses without a key are named as well.
+  done: { tab: "closed", label: "Completed", where: { status: { OR: [{ systemKey: null }, { systemKey: { not: "resolved" } }] } } },
+  confirm: { tab: "closed", label: "To confirm", where: { status: { systemKey: "resolved" } } },
+} satisfies Record<string, { tab: "open" | "closed"; label: string; where: Prisma.RequestWhereInput }>;
+
+export type SummaryFilter = keyof typeof SUMMARY_FILTERS;
+
+/** A summary filter from a query string value, or null when it is not one. */
+export function parseSummaryFilter(v: unknown): SummaryFilter | null {
+  return typeof v === "string" && Object.prototype.hasOwnProperty.call(SUMMARY_FILTERS, v) ? (v as SummaryFilter) : null;
+}
+
+/**
+ * One tab of the requester's own requests, narrowed by a summary filter when it belongs to
+ * that tab. The home counts and the requests list both use it, so a cell's number is its
+ * list's total.
+ */
+export function ownTabWhere(userId: string, tab: "open" | "closed", filter?: SummaryFilter | null): Prisma.RequestWhereInput {
+  return {
+    AND: [
+      portalRequestWhere(userId),
+      { status: { statusType: tab === "open" ? "IN_PROGRESS" : "COMPLETED" } },
+      ...(filter && SUMMARY_FILTERS[filter].tab === tab ? [SUMMARY_FILTERS[filter].where] : []),
+    ],
+  };
 }
 
 /**

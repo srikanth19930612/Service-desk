@@ -1,33 +1,38 @@
 import Link from "next/link";
-import { Badge, Card, PageHeader } from "@/components/ui";
+import { ListScreen, Paging, rowTitleLink, ViewSelector } from "@/components/screens";
+import { Badge, Table, Td } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/time";
 
+/** The announcements running now that are shown to requesters; each opens on its own page. */
 export default async function PortalAnnouncements() {
   await requireUser();
   const now = new Date();
-  const announcements = await db.announcement.findMany({
+  const rows = await db.announcement.findMany({
     where: { showToRequesters: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
     orderBy: { startsAt: "desc" },
     include: { type: { select: { name: true, color: true } } },
   });
   return (
-    <div className="max-w-3xl space-y-4">
-      <PageHeader title="Announcements" />
-      {announcements.length === 0 ? <p className="text-sm text-slate-500">No announcements right now.</p> : null}
-      {announcements.map((a) => (
-        <Card key={a.id} className="p-4">
-          <h2 className="font-semibold">
-            {a.type ? <Badge color={a.type.color ?? undefined}>{a.type.name}</Badge> : null}{" "}
-            <Link href={`/portal/announcements/${a.id}`} className="hover:underline">
-              {a.title}
-            </Link>
-          </h2>
-          <p className="text-xs text-slate-500">{formatDateTime(a.startsAt)}</p>
-          <p className="mt-2 text-sm whitespace-pre-wrap">{a.body}</p>
-        </Card>
-      ))}
-    </div>
+    <ListScreen
+      selector={<ViewSelector title="Announcements" label="Announcement views" />}
+      paging={<Paging total={rows.length} page={1} size={Math.max(1, rows.length)} hrefFor={() => "/portal/announcements"} />}
+    >
+      <Table flush head={["Title", "Type", "Starts", "Ends"]} empty="No announcements right now.">
+        {rows.map((a) => (
+          <tr key={a.id}>
+            <Td>
+              <Link href={`/portal/announcements/${a.id}`} className={rowTitleLink}>
+                {a.title}
+              </Link>
+            </Td>
+            <Td>{a.type ? <Badge color={a.type.color}>{a.type.name}</Badge> : "—"}</Td>
+            <Td className="whitespace-nowrap">{formatDateTime(a.startsAt)}</Td>
+            <Td className="whitespace-nowrap">{a.endsAt ? formatDateTime(a.endsAt) : "—"}</Td>
+          </tr>
+        ))}
+      </Table>
+    </ListScreen>
   );
 }

@@ -17,7 +17,8 @@ async function raiseSoftwareRequest(page: Page, subject: string) {
 
 test("requester raises a catalog request, a technician resolves it, the requester confirms", async ({ page, browser }) => {
   await asRequester(page);
-  await expect(page.getByRole("heading", { level: 1, name: /Hello E2E/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Hello, E2E/ })).toBeVisible();
+  await page.goto("/portal/catalog");
   await expect(page.getByRole("link", { name: /Hardware and equipment/ })).toBeVisible();
 
   await raiseSoftwareRequest(page, "E2E portal software request");
@@ -53,7 +54,7 @@ test("requester raises a catalog request, a technician resolves it, the requeste
 test("requester cancels an open request", async ({ page }) => {
   await asRequester(page);
   await raiseSoftwareRequest(page, "E2E cancel me");
-  await page.getByText("Cancel this request").click();
+  await page.getByRole("group", { name: "Record actions" }).getByText("Cancel", { exact: true }).click();
   await page.getByLabel("Reason (optional)").fill("No longer needed.");
   await page.getByRole("button", { name: "Cancel request" }).click();
   await expect(page.getByText("Canceled", { exact: true })).toBeVisible();
@@ -205,7 +206,7 @@ test("department colleagues can read, but not act on, each other's requests when
     await expect(other.getByText("You can read this request because it was raised in your department.")).toBeVisible();
     // Read-only: no message box, no cancel; internal notes and their files stay hidden.
     await expect(other.getByLabel("Add a message")).toHaveCount(0);
-    await expect(other.getByText("Cancel this request")).toHaveCount(0);
+    await expect(other.getByRole("group", { name: "Record actions" })).toHaveCount(0);
     await expect(other.getByText("E2E internal: only for technicians.")).toHaveCount(0);
     expect((await other.request.get(fileHref!)).status()).toBe(404);
   } finally {

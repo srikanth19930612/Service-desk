@@ -1,71 +1,111 @@
 import { moneyFormatter } from "@/lib/money";
-import Link from "next/link";
-import { PageHeader } from "@/components/ui";
+import { ChevronRight } from "lucide-react";
+import { ListScreen, ModuleIcon, RecordCell, TreeScreen, ViewSelector } from "@/components/screens";
+import { ToolbarSearch } from "@/components/screens-client";
+import { TreePanel, type TreeNode } from "@/components/tree-panel";
 import { requireUser } from "@/lib/auth/session";
+import { isCategoryIcon } from "@/lib/category-icons";
 import { loadPortalProfile, visibleTemplates } from "@/lib/portal";
 import { getSetting } from "@/lib/settings";
+
+type Template = Awaited<ReturnType<typeof visibleTemplates>>[number];
+
+/** Whether a template sits under a tree node: "" is all, then the uncategorised incidents, the other uncategorised ones, or a category id. */
+function inNode(t: Template, node: string) {
+  if (!node) return true;
+  if (node === "incidents") return !t.serviceCategory && t.kind === "INCIDENT";
+  if (node === "other") return !t.serviceCategory && t.kind !== "INCIDENT";
+  return t.serviceCategoryId === node;
+}
+
+/** The tree node a template is listed under, as the rows' Category shows it. */
+const groupLabel = (t: Template) => t.serviceCategory?.name ?? (t.kind === "INCIDENT" ? "Report a problem" : "Other requests");
 
 export default async function CatalogPage({ searchParams }: PageProps<"/portal/catalog">) {
   const money = await moneyFormatter();
   const user = await requireUser();
   const sp = await searchParams;
-  const q = typeof sp.q === "string" ? sp.q.trim().toLowerCase() : "";
-  const categoryId = typeof sp.category === "string" ? sp.category : "";
+  const rawQ = typeof sp.q === "string" ? sp.q.trim() : "";
+  const q = rawQ.toLowerCase();
   const [portal, templates] = await Promise.all([getSetting("portal"), visibleTemplates(await loadPortalProfile(user.id))]);
 
-  const matches = templates.filter(
-    (t) =>
-      (!categoryId || t.serviceCategoryId === categoryId) &&
-      (!q || `${t.name} ${t.description ?? ""} ${t.serviceCategory?.name ?? ""}`.toLowerCase().includes(q)),
-  );
-  const groups = new Map<string, { title: string; description: string | null; items: typeof matches }>();
-  for (const t of matches) {
-    const key = t.serviceCategory?.id ?? (t.kind === "INCIDENT" ? "__incidents" : "__other");
-    const title = t.serviceCategory?.name ?? (t.kind === "INCIDENT" ? "Report a problem" : "Other requests");
-    const g = groups.get(key) ?? { title, description: t.serviceCategory?.description ?? null, items: [] };
-    g.items.push(t);
-    groups.set(key, g);
-  }
-  const categories = new Map(templates.filter((t) => t.serviceCategory).map((t) => [t.serviceCategory!.id, t.serviceCategory!.name]));
+  // The tree is built from the templates this requester may use, so it never shows a category
+  // they would find empty.
+  const categories = new Map<string, NonNullable<Template["serviceCategory"]>>();
+  for (const t of templates) if (t.serviceCategory) categories.set(t.serviceCategory.id, t.serviceCategory);
+  const count = (node: string) => templates.filter((t) => inNode(t, node)).length;
+  const incidents = count("incidents");
+  const other = count("other");
+  const branches: TreeNode[] = [
+    ...(incidents > 0 ? [{ key: "incidents", label: "Report a problem", href: "/portal/catalog?category=incidents", icon: "ticket", count: incidents }] : []),
+    ...[...categories.values()]
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+      .map((c) => ({ key: c.id, label: c.name, href: `/portal/catalog?category=${encodeURIComponent(c.id)}`, icon: isCategoryIcon(c.icon) ? c.icon : "folder", count: count(c.id) })),
+    ...(other > 0 ? [{ key: "other", label: "Other requests", href: "/portal/catalog?category=other", icon: "folder", count: other }] : []),
+  ];
+  // A category that is not in this requester's tree shows all services.
+  const asked = typeof sp.category === "string" ? sp.category : "";
+  const category = branches.some((n) => n.key === asked) ? asked : "";
+  const nodes: TreeNode[] = [
+    { key: "all", label: "All services", href: "/portal/catalog", icon: "all", count: templates.length, current: !category },
+    ...branches.map((n) => ({ ...n, current: n.key === category })),
+  ];
+  const currentLabel = nodes.find((n) => n.current)?.label ?? "All services";
+  const description = categories.get(category)?.description?.trim();
+
+  const matches = templates.filter((t) => inNode(t, category) && (!q || `${t.name} ${t.description ?? ""} ${t.serviceCategory?.name ?? ""}`.toLowerCase().includes(q)));
+  const showCategory = !category || Boolean(rawQ);
+  const n = matches.length;
 
   return (
-    <div>
-      <PageHeader title="Raise a request" description="Pick the service that matches what you need." />
-      <form className="mb-6 flex flex-wrap gap-2">
-        <input name="q" defaultValue={q} placeholder="Search services" aria-label="Search services" className="w-72 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
-        <select name="category" defaultValue={categoryId} aria-label="Category" className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm">
-          <option value="">All categories</option>
-          {[...categories].map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm">Search</button>
-      </form>
-      {groups.size === 0 ? <p className="text-sm text-slate-500">No services match your search.</p> : null}
-      <div className="space-y-8">
-        {[...groups.values()].map((g) => (
-          <section key={g.title}>
-            <h2 className="text-lg font-semibold">{g.title}</h2>
-            {g.description ? <p className="mb-3 text-sm text-slate-600">{g.description}</p> : <div className="mb-3" />}
-            <div className="grid gap-3 sm:grid-cols-2">
-              {g.items.map((t) => (
-                <Link key={t.id} href={`/portal/new/${t.id}`} className="rounded-lg border border-slate-200 bg-white p-4 hover:border-indigo-300">
-                  <div className="font-medium">{t.name}</div>
-                  {t.description ? <p className="mt-1 text-sm text-slate-600">{t.description}</p> : null}
-                  {portal.showCosts && t.cost ? (
-                    <p className="mt-2 text-xs text-slate-500">
-                      Cost: {money(t.cost)}
-                      {t.costNote ? ` · ${t.costNote}` : ""}
-                    </p>
-                  ) : null}
-                </Link>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-    </div>
+    <TreeScreen
+      tree={<TreePanel label="Service categories" title="Service catalog" searchLabel="Search categories" phoneSummary="Browse by category" currentStyle="bar" nodes={nodes} />}
+    >
+      <ListScreen
+        embedded
+        selector={
+          <ViewSelector
+            title={rawQ ? `Results for “${rawQ}”` : currentLabel}
+            label="Catalog"
+            crumbs={[
+              { label: "Home", href: "/portal" },
+              { label: "Service catalog", href: "/portal/catalog" },
+            ]}
+          />
+        }
+        filter={<ToolbarSearch label="Search services" value={rawQ} keep={{ category }} />}
+        paging={
+          <span className="text-[0.8rem] text-sd-muted">
+            {n} service{n === 1 ? "" : "s"}
+          </span>
+        }
+      >
+        {description ? <p className="border-b border-sd-border px-4 py-2.5 text-[0.8rem] text-sd-muted md:px-6">{description}</p> : null}
+        {n ? (
+          <ul>
+            {matches.map((t) => (
+              <li key={t.id} className="flex items-start gap-3 border-b border-sd-border px-4 py-3 md:px-6">
+                <div className="min-w-0 flex-1">
+                  <RecordCell
+                    icon={<ModuleIcon module={t.kind === "INCIDENT" ? "incident" : "service"} />}
+                    reference=""
+                    title={t.name}
+                    href={`/portal/new/${t.id}`}
+                    meta={[
+                      ...(showCategory ? [{ label: "Category", value: groupLabel(t) }] : []),
+                      ...(portal.showCosts && t.cost ? [{ label: "Cost", value: `${money(t.cost)}${t.costNote ? ` · ${t.costNote}` : ""}` }] : []),
+                    ]}
+                  />
+                  {t.description ? <p className="mt-1 line-clamp-2 text-[0.8rem] text-sd-muted">{t.description}</p> : null}
+                </div>
+                <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="px-4 py-8 text-center text-[0.8667rem] text-sd-muted md:px-6">No services match your search.</p>
+        )}
+      </ListScreen>
+    </TreeScreen>
   );
 }

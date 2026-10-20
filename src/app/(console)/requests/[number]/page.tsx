@@ -36,6 +36,7 @@ import { SidePanel } from "./side-panel";
 import { REQUEST_DETAIL_INCLUDE } from "./detail-data";
 import { contractWhereFor } from "@/lib/contracts/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
+import { isDecidable } from "@/lib/my-approvals";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
 
 // The reference's order; all stay visible ("Time in status" is not folded away).
@@ -361,7 +362,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
       ) : tab === "worklogs" ? (
         <WorklogsTab requestId={request.id} userId={user.id} options={options} canEdit={canEdit} timeZone={tz} />
       ) : tab === "approvals" ? (
-        <ApprovalsTab requestId={request.id} userId={user.id} canEdit={canEdit} timeZone={tz} />
+        <ApprovalsTab requestId={request.id} userId={user.id} canEdit={canEdit} decidable={isDecidable(request)} timeZone={tz} />
       ) : tab === "status-time" ? (
         <StatusTimeTab request={request} />
       ) : tab === "history" ? (

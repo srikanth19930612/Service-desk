@@ -98,7 +98,7 @@ export const SETTINGS = {
      * and their files stay hidden. Off by default: it widens who sees what.
      */
     showDepartmentRequests: z.boolean().default(false),
-    welcomeText: z.string().max(500).default("How can we help you today?"),
+    welcomeText: z.string().max(500).default("How can we help you?"),
     /** Who a requester may raise requests for (when allowOnBehalf is on). */
     onBehalfScope: z.enum(["department", "site", "all"]).default("department"),
     /** "direct": the requester cancels; "request": the requester asks the technician to. */

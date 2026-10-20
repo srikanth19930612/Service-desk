@@ -126,7 +126,7 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     overdue: { ...inProgress, OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] },
     due_today: { ...inProgress, resolutionDueAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } },
     on_hold: { status: { statusType: "IN_PROGRESS", stopTimer: true } },
-    pending_approval: { approvalStatus: "PENDING" },
+    pending_approval: { approvalStatus: "PENDING", status: { statusType: "IN_PROGRESS" } },
     created_today: { createdAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } },
     // The requester wrote and no technician has replied since.
     awaiting: { ...inProgress, awaitingSince: { not: null } },

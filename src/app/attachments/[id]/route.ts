@@ -1,8 +1,7 @@
 import { can, getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { portalVisibleWhere } from "@/lib/portal";
+import { portalVisibleWhere, requesterMaySeeSolution } from "@/lib/portal";
 import { oneRequestWhere } from "@/lib/requests/scope";
-import { isPortalVisible } from "@/lib/solutions/service";
 import { readStoredFile } from "@/lib/storage";
 
 /** Serves an attachment after checking the user may see its request. Always a download. */
@@ -14,14 +13,15 @@ export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
     where: { id },
     include: {
       comment: { select: { requestId: true, kind: true, isPublic: true } },
-      solution: { select: { status: true, isPublic: true, isDeleted: true, expiresAt: true } },
+      solution: { select: { status: true, isPublic: true, isDeleted: true, expiresAt: true, userGroupIds: true } },
     },
   });
   if (!attachment) return new Response("Not found", { status: 404 });
 
   if (attachment.solution) {
-    // Knowledge base files: technicians with solution access, or anyone for a published public article.
-    const ok = user.userType === "TECHNICIAN" ? can(user, "solutions", "view") : isPortalVisible(attachment.solution);
+    // Knowledge base files: technicians with solution access; others only what the portal's article
+    // page would show them (the knowledge base on, a published public article, their user groups).
+    const ok = user.userType === "TECHNICIAN" ? can(user, "solutions", "view") : await requesterMaySeeSolution(user.id, attachment.solution);
     if (!ok) return new Response("Not found", { status: 404 });
   } else {
     const requestId = attachment.requestId ?? attachment.comment?.requestId;

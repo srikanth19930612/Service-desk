@@ -137,6 +137,10 @@ test("requesters read public articles, vote, and never see internal ones", async
   await expect(page.getByText("Switch the printer off")).toBeVisible();
   await page.getByRole("button", { name: "Yes" }).click();
   await expect(page.getByText("Thanks for the feedback.")).toBeVisible();
+  // The answer given stays pressed, also after a reload.
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "No" })).toHaveAttribute("aria-pressed", "false");
 
   await page.goto("/portal/solutions?q=firewall%20runbook");
   await expect(page.getByRole("link", { name: "E2E Internal firewall runbook" })).toHaveCount(0);
@@ -149,7 +153,7 @@ test("requesters read public articles, vote, and never see internal ones", async
 test("the portal suggests articles while a requester describes a problem", async ({ page }) => {
   await asRequester(page);
   await page.goto("/portal");
-  await page.getByRole("link", { name: /Report a problem/ }).click();
+  await page.getByRole("link", { name: /^Something not working/ }).click();
   await page.getByLabel("Subject *").fill("My VPN will not connect from home");
   await expect(page.getByText("These articles might solve it:")).toBeVisible();
   await expect(page.getByRole("link", { name: "VPN will not connect" })).toBeVisible();
@@ -158,8 +162,8 @@ test("the portal suggests articles while a requester describes a problem", async
 test("portal search covers services and articles", async ({ page }) => {
   await asRequester(page);
   await page.goto("/portal");
-  await page.getByLabel("Search services and articles").fill("software");
-  await page.getByRole("button", { name: "Search" }).click();
+  await page.getByLabel("Search the help center").fill("software");
+  await page.getByLabel("Search the help center").press("Enter");
   await expect(page.getByRole("link", { name: "Request new software" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Install software" })).toBeVisible();
 });

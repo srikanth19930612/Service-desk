@@ -2,7 +2,7 @@ import { saveProfile } from "@/app/portal/actions";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Field, Input, Select, Table, Td } from "@/components/ui";
+import { Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { formatDateTime } from "@/lib/time";
 import { ACCENTS, FONT_SIZES, THEMES } from "@/lib/appearance";
 import { NavTabsForm } from "@/components/nav-tabs-form";
@@ -29,162 +29,162 @@ export default async function AccountPage() {
   ]);
   const orgDefault = (label: string) => ({ value: "", label: `Organisation default (${label})` });
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
-      <Link href={user.userType === "TECHNICIAN" ? "/" : "/portal"} className="text-sm text-indigo-700 underline">
-        ← Back
-      </Link>
-      <h1 className="mt-4 text-2xl font-semibold">My account</h1>
-      <dl className="mt-4 grid grid-cols-[8rem_1fr] gap-y-1 text-sm">
-        <dt className="text-slate-500">Name</dt>
-        <dd>{user.name}</dd>
-        <dt className="text-slate-500">Email</dt>
-        <dd>{user.email}</dd>
-      </dl>
-      {portalSettings.allowProfileEdit ? (
-        <>
-          <h2 className="mt-8 mb-4 text-lg font-semibold">My details</h2>
-          <ActionForm action={saveProfile} submitLabel="Save details" className="grid max-w-3xl gap-3 sm:grid-cols-3">
-            <Field label="Phone" name="phone" id="profile-phone">
-              <Input id="profile-phone" name="phone" defaultValue={me?.phone ?? ""} maxLength={50} />
+    <>
+      {/* First on the page, so the header bar reaches the edges of the content area. */}
+      <PageHeader title="My account" />
+      <div className="max-w-3xl">
+        <dl className="grid grid-cols-[8rem_1fr] gap-y-1 text-sm">
+          <dt className="text-slate-500">Name</dt>
+          <dd>{user.name}</dd>
+          <dt className="text-slate-500">Email</dt>
+          <dd>{user.email}</dd>
+        </dl>
+        {portalSettings.allowProfileEdit ? (
+          <>
+            <h2 className="mt-8 mb-4 text-lg font-semibold">My details</h2>
+            <ActionForm action={saveProfile} submitLabel="Save details" className="grid max-w-3xl gap-3 sm:grid-cols-3">
+              <Field label="Phone" name="phone" id="profile-phone">
+                <Input id="profile-phone" name="phone" defaultValue={me?.phone ?? ""} maxLength={50} />
+              </Field>
+              <Field label="Mobile" name="mobile" id="profile-mobile">
+                <Input id="profile-mobile" name="mobile" defaultValue={me?.mobile ?? ""} maxLength={50} />
+              </Field>
+              <Field label="Job title" name="jobTitle" id="profile-job">
+                <Input id="profile-job" name="jobTitle" defaultValue={me?.jobTitle ?? ""} maxLength={100} />
+              </Field>
+            </ActionForm>
+          </>
+        ) : null}
+        <h2 className="mt-8 mb-4 text-lg font-semibold">Appearance</h2>
+        {org.allowPersonal ? (
+          <ActionForm action={saveAppearance} submitLabel="Save appearance" className="max-w-md space-y-3">
+            <Field label="Theme" name="uiTheme">
+              <Select name="uiTheme" defaultValue={look?.uiTheme ?? ""} options={[orgDefault(THEMES[org.theme]), ...Object.entries(THEMES).map(([value, label]) => ({ value, label }))]} />
             </Field>
-            <Field label="Mobile" name="mobile" id="profile-mobile">
-              <Input id="profile-mobile" name="mobile" defaultValue={me?.mobile ?? ""} maxLength={50} />
+            <Field label="Accent colour" name="uiAccent">
+              <Select name="uiAccent" defaultValue={look?.uiAccent ?? ""} options={[orgDefault(ACCENTS[org.accent]), ...Object.entries(ACCENTS).map(([value, label]) => ({ value, label }))]} />
             </Field>
-            <Field label="Job title" name="jobTitle" id="profile-job">
-              <Input id="profile-job" name="jobTitle" defaultValue={me?.jobTitle ?? ""} maxLength={100} />
+            <Field label="Text size" name="uiFontSize">
+              <Select name="uiFontSize" defaultValue={look?.uiFontSize ?? ""} options={[orgDefault(FONT_SIZES[org.fontSize]), ...Object.entries(FONT_SIZES).map(([value, label]) => ({ value, label }))]} />
             </Field>
           </ActionForm>
-        </>
-      ) : null}
-      <h2 className="mt-8 mb-4 text-lg font-semibold">Appearance</h2>
-      {org.allowPersonal ? (
-        <ActionForm action={saveAppearance} submitLabel="Save appearance" className="max-w-md space-y-3">
-          <Field label="Theme" name="uiTheme">
-            <Select name="uiTheme" defaultValue={look?.uiTheme ?? ""} options={[orgDefault(THEMES[org.theme]), ...Object.entries(THEMES).map(([value, label]) => ({ value, label }))]} />
+        ) : (
+          <p className="text-sm text-slate-600">Your organisation sets the theme, colour and text size for everyone.</p>
+        )}
+        {isTechnician && org.allowPersonal ? (
+          <>
+            <h2 className="mt-8 mb-2 text-lg font-semibold">Navigation tabs</h2>
+            <p className="mb-3 text-sm text-slate-600">Choose the order of the tabs at the top and which ones go under More.</p>
+            <NavTabsForm
+              action={saveMyTabs}
+              layout={parseNavLayout(look?.navTabs) ?? parseNavLayout(navSetting)}
+              submitLabel="Save tabs"
+              extra={
+                look?.navTabs ? (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="reset" value="1" /> Go back to the organisation&apos;s tabs
+                  </label>
+                ) : null
+              }
+            />
+          </>
+        ) : null}
+
+        <h2 className="mt-8 mb-2 text-lg font-semibold">Approval delegation</h2>
+        <p className="mb-3 text-sm text-slate-600">
+          While you are away, someone else can decide your request approvals and CAB votes. You can still decide them yourself; the history shows who acted.
+        </p>
+        {given.length ? (
+          <Table head={["Delegated to", "From", "Until", ""]}>
+            {given.map((d) => (
+              <tr key={d.id}>
+                <Td>
+                  {d.delegate.name} <span className="text-xs text-slate-500">{d.delegate.email}</span>
+                </Td>
+                <Td>{formatDateTime(d.startsAt)}</Td>
+                <Td>{formatDateTime(d.endsAt)}</Td>
+                <Td className="text-right">
+                  <ConfirmButton action={endDelegationAction.bind(null, d.id)} label={d.startsAt > now ? "Remove" : "End now"} variant="ghost" />
+                </Td>
+              </tr>
+            ))}
+          </Table>
+        ) : null}
+        <ActionForm action={addDelegationAction} submitLabel="Delegate approvals" className="mt-3 grid max-w-3xl gap-3 sm:grid-cols-2">
+          <Field label="Delegate to (email)" name="delegateEmail">
+            <Input name="delegateEmail" type="email" autoComplete="off" />
+            <FieldError name="delegateEmail" />
           </Field>
-          <Field label="Accent colour" name="uiAccent">
-            <Select name="uiAccent" defaultValue={look?.uiAccent ?? ""} options={[orgDefault(ACCENTS[org.accent]), ...Object.entries(ACCENTS).map(([value, label]) => ({ value, label }))]} />
+          <Field label="Reason (optional)" name="reason">
+            <Input name="reason" maxLength={200} />
           </Field>
-          <Field label="Text size" name="uiFontSize">
-            <Select name="uiFontSize" defaultValue={look?.uiFontSize ?? ""} options={[orgDefault(FONT_SIZES[org.fontSize]), ...Object.entries(FONT_SIZES).map(([value, label]) => ({ value, label }))]} />
+          <Field label="From" name="startsAt" id="delegation-from">
+            <Input id="delegation-from" name="startsAt" type="datetime-local" />
+            <FieldError name="startsAt" />
+          </Field>
+          <Field label="Until" name="endsAt" id="delegation-until">
+            <Input id="delegation-until" name="endsAt" type="datetime-local" />
+            <FieldError name="endsAt" />
           </Field>
         </ActionForm>
-      ) : (
-        <p className="text-sm text-slate-600">Your organisation sets the theme, colour and text size for everyone.</p>
-      )}
-      {isTechnician && org.allowPersonal ? (
-        <>
-          <h2 className="mt-8 mb-2 text-lg font-semibold">Navigation tabs</h2>
-          <p className="mb-3 text-sm text-slate-600">Choose the order of the tabs at the top and which ones go under More.</p>
-          <NavTabsForm
-            action={saveMyTabs}
-            layout={parseNavLayout(look?.navTabs) ?? parseNavLayout(navSetting)}
-            submitLabel="Save tabs"
-            extra={
-              look?.navTabs ? (
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" name="reset" value="1" /> Go back to the organisation&apos;s tabs
-                </label>
-              ) : null
-            }
-          />
-        </>
-      ) : null}
-
-      <h2 className="mt-8 mb-2 text-lg font-semibold">Approval delegation</h2>
-      <p className="mb-3 text-sm text-slate-600">
-        While you are away, someone else can decide your request approvals and CAB votes. You can still decide them yourself; the history shows who acted.
-      </p>
-      {given.length ? (
-        <Table head={["Delegated to", "From", "Until", ""]}>
-          {given.map((d) => (
-            <tr key={d.id}>
-              <Td>
-                {d.delegate.name} <span className="text-xs text-slate-500">{d.delegate.email}</span>
-              </Td>
-              <Td>{formatDateTime(d.startsAt)}</Td>
-              <Td>{formatDateTime(d.endsAt)}</Td>
-              <Td className="text-right">
-                <ConfirmButton action={endDelegationAction.bind(null, d.id)} label={d.startsAt > now ? "Remove" : "End now"} variant="ghost" />
-              </Td>
-            </tr>
-          ))}
-        </Table>
-      ) : null}
-      <ActionForm action={addDelegationAction} submitLabel="Delegate approvals" className="mt-3 grid max-w-3xl gap-3 sm:grid-cols-2">
-        <Field label="Delegate to (email)" name="delegateEmail">
-          <Input name="delegateEmail" type="email" autoComplete="off" />
-          <FieldError name="delegateEmail" />
-        </Field>
-        <Field label="Reason (optional)" name="reason">
-          <Input name="reason" maxLength={200} />
-        </Field>
-        <Field label="From" name="startsAt" id="delegation-from">
-          <Input id="delegation-from" name="startsAt" type="datetime-local" />
-          <FieldError name="startsAt" />
-        </Field>
-        <Field label="Until" name="endsAt" id="delegation-until">
-          <Input id="delegation-until" name="endsAt" type="datetime-local" />
-          <FieldError name="endsAt" />
-        </Field>
-      </ActionForm>
-      {received.length ? (
-        <div className="mt-4 text-sm">
-          <h3 className="font-medium">Covering for</h3>
-          <ul className="mt-1 list-inside list-disc text-slate-700">
-            {received.map((d) => (
-              <li key={d.id}>
-                {d.delegator.name}, {formatDateTime(d.startsAt)} – {formatDateTime(d.endsAt)}
-              </li>
-            ))}
-          </ul>
-          <Link href="/approvals" className="text-indigo-700 underline">
-            Open my approvals
-          </Link>
-        </div>
-      ) : null}
-
-      {isTechnician ? (
-        <>
-          <h2 className="mt-8 mb-2 text-lg font-semibold">My leave</h2>
-          <p className="mb-3 text-sm text-slate-600">Auto-assign skips you while you are away, and the scheduler shows it.</p>
-          {leave.length ? (
-            <Table head={["Type", "From", "Until", "Reason", ""]}>
-              {leave.map((e) => (
-                <tr key={e.id}>
-                  <Td>{e.type?.name ?? ""}</Td>
-                  <Td>{formatDateTime(e.startsAt)}</Td>
-                  <Td>{formatDateTime(e.endsAt)}</Td>
-                  <Td>{e.reason ?? ""}</Td>
-                  <Td className="text-right">
-                    <ConfirmButton action={removeMyLeave.bind(null, e.id)} label="Remove" variant="ghost" />
-                  </Td>
-                </tr>
+        {received.length ? (
+          <div className="mt-4 text-sm">
+            <h3 className="font-medium">Covering for</h3>
+            <ul className="mt-1 list-inside list-disc text-slate-700">
+              {received.map((d) => (
+                <li key={d.id}>
+                  {d.delegator.name}, {formatDateTime(d.startsAt)} – {formatDateTime(d.endsAt)}
+                </li>
               ))}
-            </Table>
-          ) : null}
-          <ActionForm action={addMyLeave} submitLabel="Add leave" className="mt-3 grid max-w-3xl gap-3 sm:grid-cols-2">
-            <Field label="Type" name="typeId" id="leave-type">
-              <Select id="leave-type" name="typeId" options={types.map((t) => ({ value: t.id, label: t.name }))} placeholder="— None —" />
-              <FieldError name="typeId" />
-            </Field>
-            <Field label="Reason (optional)" name="reason" id="leave-reason">
-              <Input id="leave-reason" name="reason" maxLength={200} />
-            </Field>
-            <Field label="Away from" name="startsAt" id="leave-from">
-              <Input id="leave-from" name="startsAt" type="datetime-local" />
-              <FieldError name="startsAt" />
-            </Field>
-            <Field label="Back on" name="endsAt" id="leave-until">
-              <Input id="leave-until" name="endsAt" type="datetime-local" />
-              <FieldError name="endsAt" />
-            </Field>
-          </ActionForm>
-        </>
-      ) : null}
+            </ul>
+            <Link href="/approvals" className="text-indigo-700 underline">
+              Open my approvals
+            </Link>
+          </div>
+        ) : null}
 
-      <h2 className="mt-8 mb-4 text-lg font-semibold">Change password</h2>
-      <ChangePasswordForm />
-    </main>
+        {isTechnician ? (
+          <>
+            <h2 className="mt-8 mb-2 text-lg font-semibold">My leave</h2>
+            <p className="mb-3 text-sm text-slate-600">Auto-assign skips you while you are away, and the scheduler shows it.</p>
+            {leave.length ? (
+              <Table head={["Type", "From", "Until", "Reason", ""]}>
+                {leave.map((e) => (
+                  <tr key={e.id}>
+                    <Td>{e.type?.name ?? ""}</Td>
+                    <Td>{formatDateTime(e.startsAt)}</Td>
+                    <Td>{formatDateTime(e.endsAt)}</Td>
+                    <Td>{e.reason ?? ""}</Td>
+                    <Td className="text-right">
+                      <ConfirmButton action={removeMyLeave.bind(null, e.id)} label="Remove" variant="ghost" />
+                    </Td>
+                  </tr>
+                ))}
+              </Table>
+            ) : null}
+            <ActionForm action={addMyLeave} submitLabel="Add leave" className="mt-3 grid max-w-3xl gap-3 sm:grid-cols-2">
+              <Field label="Type" name="typeId" id="leave-type">
+                <Select id="leave-type" name="typeId" options={types.map((t) => ({ value: t.id, label: t.name }))} placeholder="— None —" />
+                <FieldError name="typeId" />
+              </Field>
+              <Field label="Reason (optional)" name="reason" id="leave-reason">
+                <Input id="leave-reason" name="reason" maxLength={200} />
+              </Field>
+              <Field label="Away from" name="startsAt" id="leave-from">
+                <Input id="leave-from" name="startsAt" type="datetime-local" />
+                <FieldError name="startsAt" />
+              </Field>
+              <Field label="Back on" name="endsAt" id="leave-until">
+                <Input id="leave-until" name="endsAt" type="datetime-local" />
+                <FieldError name="endsAt" />
+              </Field>
+            </ActionForm>
+          </>
+        ) : null}
+
+        <h2 className="mt-8 mb-4 text-lg font-semibold">Change password</h2>
+        <ChangePasswordForm />
+      </div>
+    </>
   );
 }

@@ -1,13 +1,34 @@
+import { X } from "lucide-react";
 import Link from "next/link";
-import { Badge, ButtonLink, PageHeader } from "@/components/ui";
+import { ListScreen, ModuleIcon, NewSplitButton, Paging, rowTitleLink, ViewSelector } from "@/components/screens";
+import { ToolbarSearch } from "@/components/screens-client";
+import { Badge, Table, Td } from "@/components/ui";
+import type { Prisma } from "@/generated/prisma/client";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { departmentOnlyWhere, portalRequestWhere, portalStatus } from "@/lib/portal";
+import { departmentOnlyWhere, loadPortalProfile, ownTabWhere, parseSummaryFilter, portalStatus, SUMMARY_FILTERS, visibleTemplates } from "@/lib/portal";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { recordNumber } from "@/lib/record-number";
 
 const PAGE_SIZE = 20;
+
+type Tab = "open" | "closed" | "department" | "shared";
+
+const VIEW: Record<Tab, string> = {
+  open: "My open requests",
+  closed: "My closed requests",
+  department: "My department's requests",
+  shared: "Shared with me",
+};
+
+const EMPTY: Record<Tab, string> = {
+  open: "You have no open requests.",
+  closed: "No closed requests yet.",
+  department: "No other requests from your department.",
+  shared: "Nothing is shared with you.",
+};
 
 export default async function MyRequestsPage({ searchParams }: PageProps<"/portal/requests">) {
   const user = await requireUser();
@@ -15,16 +36,19 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
   const department = await departmentOnlyWhere(user.id);
   const sharedWhere = { isDeleted: false, shares: { some: { userId: user.id } } };
   const sharedCount = await db.request.count({ where: sharedWhere });
-  const tab = sp.tab === "closed" ? "closed" : sp.tab === "department" && department ? "department" : sp.tab === "shared" && sharedCount ? "shared" : "open";
+  const tab: Tab = sp.tab === "closed" ? "closed" : sp.tab === "department" && department ? "department" : sp.tab === "shared" && sharedCount ? "shared" : "open";
   const page = Math.max(1, Number(sp.page) || 1);
+  // A cell of the home page's summary narrows the open or closed tab it belongs to.
+  const asked = parseSummaryFilter(sp.filter);
+  const filter = asked && SUMMARY_FILTERS[asked].tab === tab ? asked : null;
+  const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 200) : "";
   // Department requests are read-only for everyone but their requester (see the detail page).
-  const where =
-    tab === "department" && department
-      ? department
-      : tab === "shared"
-        ? sharedWhere
-        : { AND: [portalRequestWhere(user.id), { status: { statusType: tab === "open" ? ("IN_PROGRESS" as const) : ("COMPLETED" as const) } }] };
-  const [settings, total, requests] = await Promise.all([
+  const tabWhere: Prisma.RequestWhereInput =
+    tab === "department" && department ? department : tab === "shared" ? sharedWhere : ownTabWhere(user.id, tab === "closed" ? "closed" : "open", filter);
+  // A search matches the subject, or the number with or without its prefix ("INC-12" or "12").
+  const n = recordNumber(q);
+  const where: Prisma.RequestWhereInput = q ? { AND: [tabWhere, { OR: [{ subject: { contains: q, mode: "insensitive" } }, ...(n ? [{ number: n }] : [])] }] } : tabWhere;
+  const [settings, total, requests, templates] = await Promise.all([
     getSetting("requests"),
     db.request.count({ where }),
     db.request.findMany({
@@ -34,53 +58,75 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
       take: PAGE_SIZE,
       include: { status: true, technician: { select: { name: true } }, requester: { select: { name: true } } },
     }),
+    loadPortalProfile(user.id).then(visibleTemplates),
   ]);
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const showRequester = tab === "department" || tab === "shared";
+  const tabs: Tab[] = ["open", "closed", ...(department ? (["department"] as const) : []), ...(sharedCount ? (["shared"] as const) : [])];
+  const hrefFor = (p: number) => {
+    const params = new URLSearchParams({ tab });
+    if (filter) params.set("filter", filter);
+    if (q) params.set("q", q);
+    if (p > 1) params.set("page", String(p));
+    return `/portal/requests?${params}`;
+  };
+  const filterLabel = filter ? SUMMARY_FILTERS[filter].label : "";
 
   return (
-    <div>
-      <PageHeader title="My requests" actions={<ButtonLink href="/portal/catalog">Raise a request</ButtonLink>} />
-      <nav className="mb-4 flex gap-1 text-sm" aria-label="Request filter">
-        {(["open", "closed", ...(department ? ["department"] : []), ...(sharedCount ? ["shared"] : [])] as const).map((t) => (
-          <Link
-            key={t}
-            href={`/portal/requests?tab=${t}`}
-            className={`rounded-md px-3 py-1.5 ${t === tab ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
-          >
-            {t === "open" ? "Open" : t === "closed" ? "Closed" : t === "shared" ? "Shared with me" : "My department"}
-          </Link>
-        ))}
-      </nav>
-      {requests.length === 0 ? (
-        <p className="text-sm text-slate-500">{tab === "open" ? "You have no open requests." : tab === "closed" ? "No closed requests yet." : tab === "shared" ? "Nothing is shared with you." : "No other requests from your department."}</p>
-      ) : (
-        <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
-          {requests.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
-              <div className="min-w-0">
-                <Link href={`/portal/requests/${r.number}`} className="font-medium text-indigo-700 hover:underline">
+    <ListScreen
+      selector={<ViewSelector title={VIEW[tab]} label="Request views" current={tab} views={tabs.map((t) => ({ key: t, label: VIEW[t], href: `/portal/requests?tab=${t}` }))} />}
+      filter={<ToolbarSearch label="Search my requests" value={q} keep={{ tab, filter: filter ?? "" }} />}
+      right={
+        filter ? (
+          <span className="inline-flex h-[1.6667rem] items-center gap-1 rounded border border-sd-input px-2 text-[0.8rem] text-sd-text">
+            {filterLabel}
+            <Link href={`/portal/requests?tab=${tab}`} aria-label={`Clear the ${filterLabel} filter`} className="text-slate-500 hover:text-indigo-700">
+              <X className="h-3 w-3" aria-hidden />
+            </Link>
+          </span>
+        ) : null
+      }
+      toolbar={
+        <NewSplitButton href="/portal/catalog" label="Raise a request" templates={templates.map((t) => ({ id: t.id, name: t.name }))} templateHref={(id) => `/portal/new/${id}`} />
+      }
+      paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={hrefFor} />}
+    >
+      <Table
+        flush
+        head={[
+          // The cells below start at the page's edge padding; the heading lines up with them.
+          <span key="id" className="pl-1.5 md:pl-3.5">
+            ID
+          </span>,
+          "Subject",
+          ...(showRequester ? ["Requester"] : []),
+          "Technician",
+          "Status",
+          "Created",
+        ]}
+        empty={EMPTY[tab]}
+      >
+        {requests.map((r) => (
+          <tr key={r.id}>
+            <Td className="whitespace-nowrap pl-4 text-sd-ref md:pl-6">{formatRef(r, settings)}</Td>
+            <Td>
+              <div className="flex items-start gap-2">
+                <ModuleIcon module={r.kind === "INCIDENT" ? "incident" : "service"} />
+                <Link href={`/portal/requests/${r.number}`} className={rowTitleLink}>
                   {r.subject}
                 </Link>
-                <div className="text-xs text-slate-500">
-                  {formatRef(r, settings)} · raised {formatDateTime(r.createdAt)}
-                  {tab === "department" ? ` by ${r.requester.name}` : ""}
-                  {r.technician ? ` · handled by ${r.technician.name}` : ""}
-                </div>
               </div>
-              <Badge color={r.status.color}>{portalStatus(r.status)}</Badge>
-            </li>
-          ))}
-        </ul>
-      )}
-      {pages > 1 ? (
-        <div className="mt-4 flex items-center gap-3 text-sm">
-          {page > 1 ? <Link href={`/portal/requests?tab=${tab}&page=${page - 1}`} className="text-indigo-700">← Previous</Link> : null}
-          <span>
-            Page {page} of {pages}
-          </span>
-          {page < pages ? <Link href={`/portal/requests?tab=${tab}&page=${page + 1}`} className="text-indigo-700">Next →</Link> : null}
-        </div>
-      ) : null}
-    </div>
+            </Td>
+            {showRequester ? <Td>{r.requester.name}</Td> : null}
+            <Td>{r.technician ? r.technician.name : <span className="text-sd-muted">Unassigned</span>}</Td>
+            <Td>
+              <Badge shape="flag" color={r.status.color}>
+                {portalStatus(r.status)}
+              </Badge>
+            </Td>
+            <Td className="whitespace-nowrap">{formatDateTime(r.createdAt)}</Td>
+          </tr>
+        ))}
+      </Table>
+    </ListScreen>
   );
 }

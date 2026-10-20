@@ -88,13 +88,35 @@ test("console screens", async ({ page }) => {
 
 test("portal screens", async ({ page }) => {
   await signIn(page, E2E_REQUESTER_EMAIL, process.env.E2E_REQUESTER_PASSWORD!);
+  await defaultLook(page);
   for (const [name, url] of [
     ["portal-home", "/portal"],
     ["portal-requests", "/portal/requests"],
     ["portal-catalog", "/portal/catalog"],
     ["portal-solutions", "/portal/solutions"],
+    ["portal-announcements", "/portal/announcements"],
+    ["portal-assets", "/portal/assets"],
+    ["portal-notifications", "/portal/notifications"],
+    ["portal-reminders", "/portal/reminders"],
+    ["portal-search", "/portal/search?q=wifi"],
+    ["portal-approvals", "/approvals"],
   ] as const) {
     await page.goto(url);
     await shot(page, name);
+  }
+  // A record of each kind, opened from its list.
+  for (const [name, url, pattern] of [
+    ["portal-request-record", "/portal/requests", /^\/portal\/requests\/\d+$/],
+    ["portal-new", "/portal/catalog", /^\/portal\/new\/[a-z0-9]+$/],
+    ["portal-solution-record", "/portal/solutions", /^\/portal\/solutions\/\d+$/],
+    ["portal-announcement-record", "/portal/announcements", /^\/portal\/announcements\/[a-z0-9]+$/],
+  ] as const) {
+    await page.goto(url);
+    const hrefs = await page.locator("main a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+    const href = hrefs.find((h) => pattern.test(h));
+    if (href) {
+      await page.goto(href);
+      await shot(page, name);
+    }
   }
 });

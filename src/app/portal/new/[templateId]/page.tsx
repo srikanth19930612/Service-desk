@@ -1,12 +1,12 @@
 import { moneyFormatter } from "@/lib/money";
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { ActionForm, FieldError } from "@/components/action-form";
+import { notFound, redirect } from "next/navigation";
+import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
 import { CustomFieldInputs } from "@/components/custom-field-inputs";
 import { FormRulesRunner, RequiredMark } from "@/components/form-rules-runner";
 import { QuestionFields } from "@/components/question-fields";
+import { FormFooter, FormScreen } from "@/components/screens";
 import { SolutionSuggestions } from "@/components/solution-suggestions";
-import { Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
+import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadPortalProfile, peopleInScope, visibleTemplates } from "@/lib/portal";
@@ -17,19 +17,28 @@ import { parseDefaults, parseFieldConfig } from "@/lib/requests/form-fields";
 import { getSetting } from "@/lib/settings";
 import { submitPortalRequest } from "../../actions";
 
-export default async function PortalNewRequest({ params }: PageProps<"/portal/new/[templateId]">) {
+export default async function PortalNewRequest({ params, searchParams }: PageProps<"/portal/new/[templateId]">) {
   const money = await moneyFormatter();
   const user = await requireUser();
   const { templateId } = await params;
+  const sp = await searchParams;
+  // Reported from one of the requester's own assets (My assets, Report an issue). Anyone
+  // else's asset, or an unknown id, is ignored.
+  const assetId = typeof sp.asset === "string" ? sp.asset : "";
+  const asset = assetId ? await db.asset.findFirst({ where: { id: assetId, userId: user.id, isDeleted: false }, select: { id: true, name: true, tag: true } }) : null;
+  // "Select template" reloads with ?template=; the template's own page checks it may be used.
+  if (typeof sp.template === "string" && sp.template && sp.template !== templateId) {
+    redirect(`/portal/new/${encodeURIComponent(sp.template)}${asset ? `?asset=${encodeURIComponent(asset.id)}` : ""}`);
+  }
   const profile = await loadPortalProfile(user.id);
-  const template = (await visibleTemplates(profile)).find((t) => t.id === templateId);
+  const visible = await visibleTemplates(profile);
+  const template = visible.find((t) => t.id === templateId);
   if (!template) notFound();
   const [portal, solutionSettings, customDefs] = await Promise.all([
     getSetting("portal"),
     getSetting("solutions"),
     db.customField.findMany({ where: { isActive: true, showInPortal: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
   ]);
-  const solutionsInPortal = solutionSettings.portalSearch;
   const onBehalfScope = portal.allowOnBehalf ? peopleInScope(profile, portal.onBehalfScope) : null;
   const colleagues = onBehalfScope ? await db.user.findMany({ where: onBehalfScope, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 500 }) : [];
   const defaults = parseDefaults(template.defaults);
@@ -37,31 +46,58 @@ export default async function PortalNewRequest({ params }: PageProps<"/portal/ne
   const formRules = await formRulesForPage(template.kind, template.id, config, customDefs);
   const needsApproval = parseApprovalConfig(template.approvalConfig).length > 0;
 
+  // The line under the header: what the service is, whether it needs approval and what it costs.
+  const hintLines = [
+    template.description,
+    needsApproval ? "This request needs approval before work starts. We will email you when it is approved." : null,
+    portal.showCosts && template.cost ? `Cost: ${money(template.cost)}${template.costNote ? ` · ${template.costNote}` : ""}` : null,
+  ].filter((line): line is string => Boolean(line));
+  const hint = hintLines.length ? (
+    <>
+      {hintLines.map((line, i) => (
+        <span key={i} className="block">
+          {line}
+        </span>
+      ))}
+    </>
+  ) : undefined;
+
   return (
-    <div className="max-w-3xl">
-      <Link href="/portal/catalog" className="text-sm text-indigo-700 hover:underline">
-        ← Catalog
-      </Link>
-      <PageHeader title={template.name} description={template.description ?? undefined} />
-      {needsApproval ? <p className="mb-4 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-800">This request needs approval before work starts. We will email you when it is approved.</p> : null}
-      {portal.showCosts && template.cost ? (
-        <p className="mb-4 text-sm text-slate-600">
-          Cost: {money(template.cost)}
-          {template.costNote ? ` · ${template.costNote}` : ""}
-        </p>
-      ) : null}
-      <ActionForm action={submitPortalRequest.bind(null, template.id)} submitLabel="Submit request" className="space-y-5">
+    <FormScreen
+      title={template.name}
+      back="/portal/catalog"
+      template={{ options: visible.map((t) => ({ id: t.id, name: t.name })), current: template.id, keep: asset ? { asset: asset.id } : undefined, hint }}
+    >
+      <ActionForm key={template.id} action={submitPortalRequest.bind(null, template.id)} className="sd-form space-y-6" hideSubmit hideMessages>
         {colleagues.length ? (
-          <Field label="Request for" name="onBehalfOf">
-            <Select name="onBehalfOf" options={[{ value: "", label: "Myself" }, ...colleagues.map((c) => ({ value: c.id, label: c.name }))]} defaultValue="" />
-            <FieldError name="onBehalfOf" />
-          </Field>
+          <>
+            <h3 className="text-[0.9333rem] font-semibold text-sd-title">Requester details</h3>
+            <Field label="Request for" name="onBehalfOf">
+              <Select name="onBehalfOf" options={[{ value: "", label: "Myself" }, ...colleagues.map((c) => ({ value: c.id, label: c.name }))]} defaultValue="" />
+              <FieldError name="onBehalfOf" />
+            </Field>
+          </>
+        ) : null}
+        {asset ? (
+          <p className="text-[0.8667rem] text-sd-text sm:pl-[12.75rem]">
+            <input type="hidden" name="fromAssetId" value={asset.id} />
+            Asset : {asset.name} ({asset.tag})
+          </p>
         ) : null}
         <Field label="Subject *" name="subject" hint="A short summary, e.g. “Laptop will not charge”.">
-          <Input name="subject" defaultValue={defaults.subject ?? (template.kind === "SERVICE_REQUEST" ? template.name : "")} maxLength={250} required />
+          <Input
+            name="subject"
+            defaultValue={defaults.subject ?? (asset ? `Problem with ${asset.name}` : template.kind === "SERVICE_REQUEST" ? template.name : "")}
+            maxLength={250}
+            required
+          />
           <FieldError name="subject" />
         </Field>
-        {template.kind === "INCIDENT" && solutionsInPortal && (await getSetting("solutions")).suggestOnRequestForm ? <SolutionSuggestions inputId="subject" linkBase="/portal/solutions" /> : null}
+        {template.kind === "INCIDENT" && solutionSettings.portalSearch && solutionSettings.suggestOnRequestForm ? (
+          <div className="sm:pl-[12.75rem]">
+            <SolutionSuggestions inputId="subject" linkBase="/portal/solutions" />
+          </div>
+        ) : null}
         <div data-rule-field="description">
           <Field
             label={
@@ -84,7 +120,14 @@ export default async function PortalNewRequest({ params }: PageProps<"/portal/ne
           <input id="files" name="files" type="file" multiple className="mt-1 block text-sm" />
           <FieldError name="files" />
         </Field>
+        <FormMessages />
+        <FormFooter>
+          <SubmitButton label="Submit request" />
+          <ButtonLink href="/portal/catalog" variant="secondary">
+            Cancel
+          </ButtonLink>
+        </FormFooter>
       </ActionForm>
-    </div>
+    </FormScreen>
   );
 }

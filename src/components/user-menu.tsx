@@ -9,8 +9,8 @@ const initials = (name: string) =>
     .map((w) => w[0]!.toUpperCase())
     .join("");
 
-/** The avatar at the right of the top bar: opens the account menu with sign-out. */
-export function UserMenu({ name, email }: { name: string; email: string }) {
+/** The avatar at the right of the top bar: opens the account menu with sign-out. Extra `links` sit above My account. */
+export function UserMenu({ name, email, links = [] }: { name: string; email: string; links?: { href: string; label: string }[] }) {
   return (
     <details data-menu="account" className="relative">
       <summary
@@ -29,6 +29,11 @@ export function UserMenu({ name, email }: { name: string; email: string }) {
             <div className="truncate text-xs text-sd-muted">{email}</div>
           </div>
         </div>
+        {links.map((l) => (
+          <Link key={l.href} href={l.href} className="block rounded px-2 py-1.5 text-[0.8667rem] text-slate-700 hover:bg-slate-50">
+            {l.label}
+          </Link>
+        ))}
         <Link href="/account" className="block rounded px-2 py-1.5 text-[0.8667rem] text-slate-700 hover:bg-slate-50">
           My account
         </Link>

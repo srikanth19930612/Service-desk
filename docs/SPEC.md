@@ -1052,6 +1052,53 @@ e2e/visual-data.ts) takes the screenshots for the comparison.
 - Forms: a back arrow and the template picker at the top right, side-labelled fields in two
   columns at the reference's sizes, and a sticky footer.
 
+## Phase 37 — The requester portal on the console's frame (UI)
+The reference gives requesters the console's own frame with fewer modules, so the portal
+left its centred top menu and moved onto the Phase 36 kit. docs/audit/17-look-and-feel.md
+has the details; the rules a requester lives by did not change.
+- Frame: the dark module rail with Home and the tabs the administrator left on in Setup >
+  Portal settings (Requests, Catalog, Solutions, Assets, Approvals; Announcements, Reminders
+  and the extra links under More), and the white top bar with the help centre's name, a
+  search that looks in the portal, the bell and the account menu (technicians find
+  "Technician console" there). Approvals carries a badge with what waits on the person and
+  shows whenever something waits, even with its tab off. A tab switched off only leaves the
+  rail; its page still opens by its address. My approvals and My account open in the portal
+  frame for requesters and in the console for technicians.
+- Home: a hero with "Hello, <first name>", the welcome text, a search that names what it
+  looks in, and up to three tiles (report an issue, service request, knowledge base). Under
+  it, My summary (Pending, On hold, Completed, Awaiting update, To confirm; Approvals waiting
+  for approvers), Announcements and My assets, each shown with its tab. Every summary number
+  opens the requests list with the same filter, so the number is the list's total.
+- Catalog: a tree of service categories (each with an icon chosen in Setup) beside the list
+  of services the requester may use, with search.
+- New request: the side-labelled form with the template picker and a sticky footer. "Report
+  an issue" on one of the requester's assets fills the subject and links the asset to the new
+  incident; anyone else's asset on the address is ignored, here and on submit.
+- Requests: the list screen with the requester's views, search, summary filters and the
+  split "Raise a request" button. The request page is a record card: back arrow, an action
+  group holding only what the requester may do (Edit, Cancel or Ask to cancel, Reopen),
+  reminders under Actions, a green band to confirm a fix, a read-only Properties panel, the
+  public conversation as a timeline with the composer above it, and an Approvals tab when
+  the request has approval stages.
+- Solutions, announcements, my assets, notifications, reminders and search are list screens;
+  articles and announcements are record cards. Pending asset receipts sit in a band above
+  the assets table.
+- Rules: Approvals in the portal count CAB votes as well as request approvals (a requester
+  on a CAB reaches the decision without the tab); "To confirm" (resolved, waiting for the
+  requester) stands in for the reference's "Pending Clarification"; and the summary shows
+  Approvals in place of Tasks, which requesters never open.
+- Fixed on review: an approval on a request that was canceled, closed or resolved meanwhile
+  (or put in the trash) no longer waits, counts or reminds, and deciding it from a page left
+  open is refused (approving used to move a canceled request back to Open). The console's
+  Approvals tab, the Pending approval view and the portal's labels say the same; a finished
+  request cannot be sent for approval ("Reopen the request"), and reopening one makes its
+  approval wait again. The console's My approvals tile counts CAB votes too, as /approvals
+  lists them. Article files
+  follow the article: requesters download them only when its page would show it to them
+  (knowledge base open to the portal, their user groups). Portal searches and addresses read
+  record numbers through one helper, so a 10-digit number matches nothing instead of failing
+  the page. The rail's More menu is no longer clipped by the rail, in the console too.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

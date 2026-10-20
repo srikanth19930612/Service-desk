@@ -2,6 +2,7 @@
 import { runTriggers } from "@/lib/automation/triggers";
 import { labourCost, rateOf } from "@/lib/costs";
 import { actingFor, delegatesOf } from "@/lib/delegation";
+import { DECIDABLE_REQUEST, isDecidable } from "@/lib/my-approvals";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -168,7 +169,9 @@ export async function submitForApproval(requestId: string, stages: string[][], a
   const clean = stages.map((s) => [...new Set(s.filter(Boolean))]).filter((s) => s.length > 0);
   if (clean.length === 0) throw new RequestError("Add at least one approver.", { approvers: ["Add at least one approver."] });
   return db.$transaction(async (tx) => {
-    const request = await tx.request.findUniqueOrThrow({ where: { id: requestId } });
+    const request = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: { status: { select: { statusType: true } } } });
+    // Nobody could decide it: approvals wait only on requests still open.
+    if (!isDecidable(request)) throw new RequestError("Reopen the request to send it for approval.");
     // PENDING without active stages means the template could not find an approver: allow setting one up.
     const active = await tx.approvalStage.count({ where: { requestId, isActive: true, status: "PENDING" } });
     if (request.approvalStatus === "PENDING" && active > 0) throw new RequestError("An approval is already in progress.");
@@ -274,10 +277,16 @@ async function notifyStageApprovers(tx: Tx, requestId: string, stage: number, ac
 
 export async function decideApproval(approvalId: string, decision: "APPROVED" | "REJECTED", comment: string | null, actor: Actor) {
   return db.$transaction(async (tx) => {
-    const approval = await tx.approval.findUniqueOrThrow({ where: { id: approvalId }, include: { stage: true } });
+    const approval = await tx.approval.findUniqueOrThrow({
+      where: { id: approvalId },
+      include: { stage: { include: { request: { select: { isDeleted: true, status: { select: { statusType: true } } } } } } },
+    });
     const acting = await actingFor(tx, approval.approverId, actor.id);
     if (!acting) throw new RequestError("This approval is assigned to someone else.");
     if (approval.status !== "PENDING" || !approval.stage.isActive) throw new RequestError("This approval is no longer waiting for you.");
+    // A request canceled, closed or resolved meanwhile (or put in the trash) no longer needs the decision;
+    // approving it would move it back to the approved status.
+    if (!isDecidable(approval.stage.request)) throw new RequestError("This request is no longer waiting for approval.");
     const approvalSettings = await getSetting("approvals", tx);
     const settings = await getSetting("requests", tx);
     if (approvalSettings.requireComments && !comment?.trim()) throw new RequestError("Add a comment.", { comment: ["Add a comment."] });
@@ -327,7 +336,7 @@ export async function sendApprovalReminders(now = new Date()) {
       reminderCount: { lt: rules.reminderDays },
       createdAt: { lt: dayAgo },
       OR: [{ remindedAt: null }, { remindedAt: { lt: dayAgo } }],
-      stage: { isActive: true, request: { isDeleted: false, approvalStatus: "PENDING" } },
+      stage: { isActive: true, request: { ...DECIDABLE_REQUEST, approvalStatus: "PENDING" } },
     },
     include: { approver: { select: { email: true } }, stage: { select: { requestId: true } } },
     take: 500,

@@ -8,7 +8,7 @@ import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import type { WidgetKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
-import { approverIdsFor } from "@/lib/delegation";
+import { pendingApprovalCount } from "@/lib/my-approvals";
 import { listTasks } from "@/lib/my-tasks";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { onlineTechnicians } from "@/lib/presence";
@@ -107,7 +107,7 @@ async function Tiles({ ctx }: { ctx: WidgetCtx }) {
     db.request.count({ where: { AND: [open, { technicianId: user.id }, { resolutionDueAt: { gte: start.toJSDate(), lt: start.plus({ days: 1 }).toJSDate() } }] } }),
     db.request.count({ where: { AND: [open, { technicianId: null }] } }),
     db.request.count({ where: { AND: [open, { status: { stopTimer: true } }] } }),
-    approverIdsFor(db, user.id).then((ids) => db.approval.count({ where: { approverId: { in: ids }, status: "PENDING", stage: { isActive: true } } })),
+    pendingApprovalCount(user.id),
     db.request.count({ where: { AND: [open, { technicianId: user.id, awaitingSince: { not: null } }] } }),
   ]);
   return (

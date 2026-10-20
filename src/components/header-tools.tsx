@@ -16,11 +16,20 @@ const iconButton = "flex h-[2.1333rem] w-[2.1333rem] shrink-0 items-center justi
 /**
  * Top-bar tools: global search and the "New" menu. Search is an icon that opens the search
  * box; the box stays in the page so "/" can focus it. Shortcuts: "/" jumps to search, "n"
- * opens the New menu, Escape closes either. The search is a plain GET form to /search, so it
- * works before the scripts load: the magnifier is its submit button (the scripts turn a click
- * with nothing typed into "open the box"), and the box also opens on focus through CSS alone.
+ * opens the New menu, Escape closes either. The search is a plain GET form to /search (the
+ * portal passes its own search page), so it works before the scripts load: the magnifier is
+ * its submit button (the scripts turn a click with nothing typed into "open the box"), and
+ * the box also opens on focus through CSS alone.
  */
-export function HeaderTools({ createItems, query = "" }: { createItems: { href: string; label: string }[]; query?: string }) {
+export function HeaderTools({
+  createItems,
+  query = "",
+  searchAction = "/search",
+}: {
+  createItems: { href: string; label: string }[];
+  query?: string;
+  searchAction?: string;
+}) {
   const search = useRef<HTMLInputElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -58,7 +67,7 @@ export function HeaderTools({ createItems, query = "" }: { createItems: { href: 
     <div className="flex items-center gap-1.5">
       {/* Open while anything inside has focus; it folds away again when left empty. */}
       <form
-        action="/search"
+        action={searchAction}
         method="get"
         role="search"
         className="relative hidden items-center sm:flex"
@@ -106,7 +115,7 @@ export function HeaderTools({ createItems, query = "" }: { createItems: { href: 
           )}
         />
       </form>
-      <Link href="/search" className={cx(iconButton, "text-slate-600 sm:hidden")} aria-label="Search">
+      <Link href={searchAction} className={cx(iconButton, "text-slate-600 sm:hidden")} aria-label="Search">
         <Search className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.75} aria-hidden />
       </Link>
       {createItems.length ? (

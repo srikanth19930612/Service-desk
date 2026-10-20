@@ -411,9 +411,9 @@ export async function recordView(id: string) {
   await db.solution.update({ where: { id }, data: { views: { increment: 1 } } });
 }
 
-/** One vote per person; changing a vote moves it. Counts are recomputed from the votes. */
+/** One vote per person; changing a vote moves it. Counts are recomputed from the votes and returned. */
 export async function rateSolution(id: string, userId: string, helpful: boolean) {
-  await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     await tx.solutionFeedback.upsert({
       where: { solutionId_userId: { solutionId: id, userId } },
       update: { helpful },
@@ -422,6 +422,7 @@ export async function rateSolution(id: string, userId: string, helpful: boolean)
     const yes = await tx.solutionFeedback.count({ where: { solutionId: id, helpful: true } });
     const no = await tx.solutionFeedback.count({ where: { solutionId: id, helpful: false } });
     await tx.solution.update({ where: { id }, data: { helpfulCount: yes, unhelpfulCount: no } });
+    return { yes, no };
   });
 }
 

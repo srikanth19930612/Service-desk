@@ -25,6 +25,11 @@
   --color-sd-ref: #767676;
   /* 12px labels, breadcrumbs and association headings. */
   --color-sd-label: #666666;
+  /* The portal home: the hero's gradient, the frame round its search and the tiles' shadow. */
+  --color-sd-hero-from: #eef1f4;
+  --color-sd-hero-to: #d9dee4;
+  --color-sd-hero-frame: #e1e3e6;
+  --color-sd-tile-shadow: rgb(211 211 211);
   /* Cards (the class name stays rounded-lg). */
   --radius-lg: 10px;
 }
@@ -169,6 +174,10 @@ select option {
   --color-sd-panel: oklch(16.5% 0.042 265);
   --color-sd-ref: oklch(70.4% 0.04 256.788);
   --color-sd-label: oklch(70.4% 0.04 256.788);
+  --color-sd-hero-from: oklch(24% 0.042 265);
+  --color-sd-hero-to: oklch(16.5% 0.042 265);
+  --color-sd-hero-frame: oklch(37.2% 0.044 257.287);
+  --color-sd-tile-shadow: rgb(0 0 0 / 0.45);
   --color-slate-50: oklch(12.9% 0.042 264.695);
   --color-slate-100: oklch(20.8% 0.042 265.755);
   --color-slate-200: oklch(27.9% 0.041 260.031);
@@ -245,6 +254,10 @@ select option {
     --color-sd-panel: oklch(16.5% 0.042 265);
     --color-sd-ref: oklch(70.4% 0.04 256.788);
     --color-sd-label: oklch(70.4% 0.04 256.788);
+    --color-sd-hero-from: oklch(24% 0.042 265);
+    --color-sd-hero-to: oklch(16.5% 0.042 265);
+    --color-sd-hero-frame: oklch(37.2% 0.044 257.287);
+    --color-sd-tile-shadow: rgb(0 0 0 / 0.45);
     --color-slate-50: oklch(12.9% 0.042 264.695);
     --color-slate-100: oklch(20.8% 0.042 265.755);
     --color-slate-200: oklch(27.9% 0.041 260.031);

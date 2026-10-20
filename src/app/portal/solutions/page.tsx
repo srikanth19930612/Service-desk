@@ -1,47 +1,64 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { ListScreen, ModuleIcon, Paging, RecordCell, ViewSelector } from "@/components/screens";
+import { ToolbarSearch } from "@/components/screens-client";
+import { Table } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { loadPortalProfile } from "@/lib/portal";
 import { getSetting } from "@/lib/settings";
-import { searchSolutions } from "@/lib/solutions/service";
+import { searchSolutions, solutionRef } from "@/lib/solutions/service";
+import { loadTopicTree } from "@/lib/solutions/topics";
+import { formatDateTime } from "@/lib/time";
 
+const PAGE_SIZE = 25;
+
+/** The requester's knowledge base: published public articles only, in the console's list layout. */
 export default async function PortalSolutions({ searchParams }: PageProps<"/portal/solutions">) {
   const user = await requireUser();
   if (!(await getSetting("solutions")).portalSearch) notFound();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
-  const profile = await loadPortalProfile(user.id);
-  const { hits, total } = await searchSolutions({ q, publicOnly: true, limit: 30, viewerGroupIds: profile.userGroupIds });
+  const page = Math.max(1, Number(sp.page) || 1);
+  const [profile, tree] = await Promise.all([loadPortalProfile(user.id), loadTopicTree()]);
+  const { hits, total } = await searchSolutions({ q, publicOnly: true, viewerGroupIds: profile.userGroupIds, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  const topicName = new Map(tree.map((t) => [t.id, t.name]));
 
   return (
-    <div className="max-w-3xl">
-      <PageHeader title="Knowledge base" description="Answers to common questions and step-by-step fixes." />
-      <form className="mb-6 flex gap-2">
-        <input name="q" defaultValue={q} placeholder="Describe your problem, e.g. VPN will not connect" aria-label="Search articles" className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        <button className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Search</button>
-      </form>
-      <p className="mb-2 text-sm text-slate-500">{q ? `${total} article${total === 1 ? "" : "s"} found` : "Latest articles"}</p>
-      {hits.length === 0 ? (
-        <p className="text-sm text-slate-500">
-          Nothing found. You can{" "}
-          <Link href="/portal/catalog" className="text-indigo-700 underline">
-            raise a request
-          </Link>{" "}
-          instead.
-        </p>
-      ) : (
-        <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
-          {hits.map((h) => (
-            <li key={h.id} className="px-4 py-3">
-              <Link href={`/portal/solutions/${h.number}`} className="font-medium text-indigo-700 hover:underline">
-                {h.title}
-              </Link>
-              <p className="mt-1 line-clamp-2 text-sm text-slate-600">{h.snippet}</p>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <ListScreen
+      selector={<ViewSelector title="Solutions" label="Solution views" />}
+      filter={<ToolbarSearch label="Search solutions" value={q} />}
+      paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/portal/solutions?${q ? `q=${encodeURIComponent(q)}&` : ""}page=${n}`} />}
+      below={
+        hits.length === 0 ? (
+          <p className="text-[0.8667rem] text-sd-muted">
+            Nothing found. You can{" "}
+            <Link href="/portal/catalog" className="text-indigo-700 underline">
+              raise a request
+            </Link>{" "}
+            instead.
+          </p>
+        ) : null
+      }
+    >
+      <Table flush head={["Solution"]} empty="No articles match.">
+        {hits.map((h) => (
+          <tr key={h.id}>
+            <td className="px-4 py-3 md:px-6">
+              <RecordCell
+                icon={<ModuleIcon module="solution" decorative />}
+                reference={solutionRef(h.number)}
+                title={h.title}
+                href={`/portal/solutions/${h.number}`}
+                meta={[
+                  { label: "Topic", value: (h.topicId ? topicName.get(h.topicId) : null) ?? "—" },
+                  { label: "Updated", value: formatDateTime(h.updatedAt) },
+                ]}
+              />
+              {h.snippet ? <p className="mt-1 line-clamp-2 text-[0.8667rem] text-sd-label">{h.snippet}</p> : null}
+            </td>
+          </tr>
+        ))}
+      </Table>
+    </ListScreen>
   );
 }

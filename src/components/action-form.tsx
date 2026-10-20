@@ -3,7 +3,7 @@
 import { createContext, Fragment, startTransition, use, useActionState, type ReactNode, type SubmitEventHandler } from "react";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "@/lib/form";
-import { Button, cx, FormError, groupItem, menuItem } from "./ui";
+import { Button, cx, FormError, groupItem, listToolButton, menuItem } from "./ui";
 
 const FormStateContext = createContext<FormState>(undefined);
 const PendingContext = createContext(false);
@@ -104,8 +104,9 @@ const groupMessage = "absolute left-0 top-full z-30 mt-1 w-max max-w-xs rounded 
 
 /**
  * A form with a single button, for actions such as delete or toggle. Shows any error.
- * The "group" variant is an item of a record's joined action group and the "menu" variant a
- * row of the Actions menu; the other variants are ordinary buttons.
+ * The "group" variant is an item of a record's joined action group, the "menu" variant a
+ * row of the Actions menu and the "tool" variant a list toolbar button; the other variants
+ * are ordinary buttons.
  */
 export function ConfirmButton({
   action,
@@ -118,7 +119,7 @@ export function ConfirmButton({
   action: () => Promise<void | FormState>;
   label: string;
   confirm?: string;
-  variant?: "primary" | "secondary" | "danger" | "ghost" | "group" | "menu";
+  variant?: "primary" | "secondary" | "danger" | "ghost" | "group" | "menu" | "tool";
   /** Accessible name when the visible label is only a symbol. */
   ariaLabel?: string;
   /** Extra classes for the button. */
@@ -132,6 +133,24 @@ export function ConfirmButton({
     return (
       <form action={formAction} onSubmit={onSubmit} className="relative flex">
         <button type="submit" disabled={pending} aria-label={ariaLabel} className={cx(groupItem, "disabled:opacity-60", className)}>
+          {label}
+        </button>
+        {state?.error ? (
+          <p role="alert" className={cx(groupMessage, "text-red-600")}>
+            {state.error}
+          </p>
+        ) : state?.ok && state.message ? (
+          <p role="status" className={cx(groupMessage, "text-green-700")}>
+            {state.message}
+          </p>
+        ) : null}
+      </form>
+    );
+  }
+  if (variant === "tool") {
+    return (
+      <form action={formAction} onSubmit={onSubmit} className="relative flex">
+        <button type="submit" disabled={pending} aria-label={ariaLabel} className={cx(listToolButton, "disabled:opacity-60", className)}>
           {label}
         </button>
         {state?.error ? (

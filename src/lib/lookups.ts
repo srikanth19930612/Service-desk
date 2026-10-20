@@ -1,6 +1,7 @@
 // Registry for simple admin-managed lists (name, description, colour, flags...).
 // One generic admin UI (/admin/lookups/[kind]) serves every entry here.
 import * as z from "zod";
+import { CATEGORY_ICONS } from "@/lib/category-icons";
 import { db } from "@/lib/db";
 import { zCheckbox, zOptionalText, zText } from "@/lib/form";
 
@@ -192,6 +193,7 @@ LOOKUPS["service-categories"] = {
   fields: [
     ...nameDesc,
     sortOrder,
+    { name: "icon", label: "Icon", type: "select", options: CATEGORY_ICONS },
     { name: "isActive", label: "Active", type: "checkbox" },
   ],
   columns: ["name", "description", "isActive"],

@@ -3,15 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
+import { linkRequestAsset } from "@/lib/cmdb/links";
 import { db } from "@/lib/db";
 import { formToObject, parseForm, type FormState } from "@/lib/form";
-import { loadPortalProfile, mayEditOwn, peopleInScope, portalRequestWhere, visibleTemplates } from "@/lib/portal";
+import { loadPortalProfile, mayEditOwn, peopleInScope, portalRequestWhere, requesterMaySeeSolution, visibleTemplates } from "@/lib/portal";
 import { addReminder, ReminderError, ReminderSchema } from "@/lib/reminders";
 import { readAnswers, parseQuestions } from "@/lib/requests/catalog";
 import { readCustomInput } from "@/lib/requests/custom-fields";
 import { addComment, createRequest, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
 import { getSetting } from "@/lib/settings";
-import { isPortalVisible, rateSolution } from "@/lib/solutions/service";
+import { rateSolution } from "@/lib/solutions/service";
 import { saveFiles, validateFiles } from "@/lib/storage";
 
 function fail(err: unknown): FormState {
@@ -61,6 +62,11 @@ export async function submitPortalRequest(templateId: string, _: FormState, form
       actor,
       { source: "portal", files: stored, answers },
     );
+    // Raised from one of the requester's own assets: checked again here, then linked.
+    const fromAssetId = String(formData.get("fromAssetId") ?? "");
+    if (fromAssetId && (await db.asset.findFirst({ where: { id: fromAssetId, userId: user.id, isDeleted: false }, select: { id: true } }))) {
+      await linkRequestAsset(created.id, fromAssetId, actor, true);
+    }
     number = created.number;
   } catch (err) {
     return fail(err);
@@ -69,14 +75,18 @@ export async function submitPortalRequest(templateId: string, _: FormState, form
   redirect(`/portal/requests/${number}?created=1`);
 }
 
-export async function rateArticle(solutionId: string, _: FormState, formData: FormData): Promise<FormState> {
+/** A vote's result: the answer given ("yes" or "no") and the article's new totals. */
+export type RateState = { ok?: boolean; message?: string; error?: string; yes?: number; no?: number } | undefined;
+
+export async function rateArticle(solutionId: string, _: RateState, formData: FormData): Promise<RateState> {
   const user = await requireUser();
   const solution = await db.solution.findUnique({ where: { id: solutionId } });
-  const visible = solution && (user.userType === "TECHNICIAN" || isPortalVisible(solution, (await loadPortalProfile(user.id)).userGroupIds));
+  const visible = solution && (user.userType === "TECHNICIAN" || (await requesterMaySeeSolution(user.id, solution)));
   if (!visible) return { error: "Article not found." };
   const helpful = formData.get("helpful") === "yes";
-  await rateSolution(solutionId, user.id, helpful);
-  return { ok: true, message: helpful ? "yes" : "no" };
+  // The totals come back with the answer: the page is not re-rendered, which would count a view.
+  const { yes, no } = await rateSolution(solutionId, user.id, helpful);
+  return { ok: true, message: helpful ? "yes" : "no", yes, no };
 }
 
 /** Loads a request the requester owns, or null. */

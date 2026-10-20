@@ -20,6 +20,7 @@ import { applyCustomValues, customSubject, diffCustomValues, parseValues, templa
 import { missingRequired, parseDefaults, parseFieldConfig, type FieldConfig } from "./form-fields";
 import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, toFormRule, type FormValues } from "./form-rules";
 import { formatRef } from "./ref";
+import { reopensOnReply } from "./reopen";
 import { evaluateRules, type RuleOutcome, type SettableField } from "./rules";
 import { computeDueDates, matchSla, pauseClock, resumeClock, type SlaState } from "./sla";
 import { maybeSendSurvey } from "./survey";
@@ -790,10 +791,7 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
       if (input.kind === "REQUESTER_MESSAGE") {
         let targetKey: string | null = null;
         if (request.status.statusType === "COMPLETED") {
-          const completedAt = request.closedAt ?? request.resolvedAt ?? request.updatedAt;
-          const withinDays = (now.getTime() - completedAt.getTime()) / 86_400_000 <= settings.reopenWithinDays;
-          const fromAllowed = settings.reopenFromStatusIds.length ? settings.reopenFromStatusIds.includes(request.statusId) : request.status.systemKey !== "canceled";
-          if (withinDays && fromAllowed) {
+          if (reopensOnReply(request, settings, now)) {
             targetKey = settings.reopenStatus;
             reopened = true;
           }

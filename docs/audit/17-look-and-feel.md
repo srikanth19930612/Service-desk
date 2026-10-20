@@ -223,3 +223,213 @@ and `home-tabs.tsx`. The small class strings (`listToolButton`, `groupItem`, `me
   - The problem, change, project and asset cards stay on Details. Only linked requests, releases and contracts become aside rows.
 - **Tree panels:** no "Expand" link.
 - **Record numbers:** #767676, not the reference's #888, which fails the contrast check on white.
+
+## Applied in Phase 37: the requester portal
+
+The reference does not give requesters a separate site: they get the console's own frame with
+fewer modules. We measured the reference's requester pages (2026-10-20) and moved the portal
+onto the Phase 36 kit. Who sees what did not change: requesters still see only their own
+requests (plus those shared with them, and their department's when that is switched on),
+the templates they may use, public conversation entries and requester actions.
+
+### Shell
+- `PortalShell` (`src/components/portal-shell.tsx`) replaces the centred top menu. The
+  console's frame moved unchanged into `ConsoleShell`; the `(console)` layout still sends
+  everyone who is not a technician to `/portal` before rendering it.
+- **Rail** (nav "Modules"), from Setup > Portal settings:
+  - Home, current only on `/portal` itself.
+  - Requests, Catalog (also current on `/portal/new/…`), Solutions (also needs the knowledge
+    base switch), Assets and Approvals.
+  - Approvals shows when its tab is on or whenever something waits on the person. Its icon
+    then carries an amber count (99+ at most), and the link's name gains ", N waiting".
+  - More holds Announcements, Reminders (also needs the reminders switch) and the extra links.
+    There is no Notifications entry: the bell is the way in.
+  - Only the main list scrolls when the rail is too short (or the phone strip too narrow); More
+    sits outside that scrolling box, so its menu opens beside it instead of being clipped.
+    This also fixed the console's More menu, which was clipped since Phase 36.
+  - The Setup page's tab names now match the rail, with a hint saying where each tab goes.
+- **Top bar:** "SVNT Help Center" on the left; on the right the search icon (to
+  `/portal/search`, "/" still jumps to it), the bell (to `/portal/notifications`) and the
+  account menu. Technicians find "Technician console" in that menu. Requesters get no New,
+  Recent, Team or Setup.
+- `/approvals` and `/account` have their own layouts: the console frame for technicians, the
+  portal frame for everyone else. The URLs did not move.
+- The content area is full width with the console's padding; the announcement banner and the
+  optional footer stay.
+
+### Home
+- **Hero:** a light grey gradient (`sd-hero-from` to `sd-hero-to`, dark values included) with
+  a soft inset shadow, and our own line drawing of a desk on the left from the `lg` width.
+  ManageEngine's photo is not copied.
+  - "Hello, {first name} 👋" at 24px/400, then the welcome text at 32px/900. The default
+    welcome text is now "How can we help you?".
+  - The search sits in a 6px grey frame (`sd-hero-frame`). Its placeholder names what portal
+    search looks in, from the settings.
+- **Tiles:** up to three, white text on fixed colours, 10px corners and the
+  `sd-tile-shadow` shadow. Hover darkens them (a lighter tile would drop the white text under
+  4.5:1) and the focus ring is the dark title colour, which stays visible on the light hero:
+  - "Something not working?" / "Report an issue" (the default incident template);
+  - "Need something new?" / "Service request" (the catalog);
+  - "Need quick answers?" / "Knowledge base" (solutions).
+- **Widgets:** three white cards in a row, each with a 64px title row and a body that scrolls
+  inside 18rem. Each shows only with its tab.
+  - My summary: a "Requests" band with Pending, On hold and Completed, then Awaiting update
+    and To confirm. People who approve, or ever have, also get an "Approvals" band with
+    "Waiting for you".
+  - Announcements: the title and the date of each running announcement.
+  - My assets: an icon from the product type, the name, the product, the serial number and a
+    "Report an issue" pill.
+- Every summary number links to the requests list with the same filter. `SUMMARY_FILTERS` and
+  `ownTabWhere` in `src/lib/portal.ts` build both the count and the list, so the number is the
+  list's total.
+
+### Catalog
+- A tree page (`TreeScreen`, `TreePanel` "Service categories") with:
+  - All services;
+  - Report a problem, for incident templates without a category;
+  - the categories in their sort order;
+  - Other requests, for the rest without a category.
+- The tree is built from the templates the requester may use, so it never offers an empty
+  category.
+- Each category has an icon, chosen in Setup (a new Icon field on service categories, 24
+  icons), in the grey 16px style of the console trees.
+- The list beside it: incident or service icon, the template name as the only link, a
+  "Category" and "Cost" meta line, and two lines of description. A chosen category's own
+  description from Setup sits above its services.
+
+### Requests
+- The list is a `ListScreen`:
+  - the views: My open, My closed, My department's (when switched on) and Shared with me;
+  - search on the subject or the number;
+  - a chip for the summary filter, with a link to clear it;
+  - the split "Raise a request" button, whose caret lists the requester's templates;
+  - a flush table of ID, Subject, Requester (department and shared views only), Technician,
+    Status and Created.
+
+### Record
+- **Request page** (`RecordScreen`):
+  - A back arrow, then an action group with only what the requester may do: Edit, Cancel
+    (or Ask to cancel) and Reopen. Each opens a small form below it. There is no Close item:
+    the fix is confirmed in the band.
+  - Reminders sit under Actions, when they are switched on.
+  - The title row: the large module icon, the reference, the subject, a "Waiting for
+    approval" badge, the template chip, "Raised on" and "Handled by".
+  - The band holds the "has been received" note, the department note, and for a resolved
+    request a green band in the status band's shape ("We think this is fixed.", the
+    resolution, "Yes, it is fixed"). Its last line says a reply reopens the request only when
+    it would (the reopen rule); otherwise it suggests a new request, as the reply box does. A
+    completed request otherwise shows its resolution.
+  - The Properties panel is read-only: Request ID (with a copy button), Status, Request type,
+    Technician, Requester (department view only), Raised on, Last updated, Approval status
+    and Attachments. Nothing internal is shown.
+  - Conversations: the composer above the console's timeline (`ConversationTimeline`,
+    `TimelineEntry`), with public entries only. The composer's label says whether a reply
+    reopens a completed request (`reopensOnReply`, the rule the reply itself follows).
+  - An Approvals tab (stage, approver, decision) when the request has approval stages.
+- **Articles and announcements** are record cards too. Announcements share one view between
+  the console and the portal, with a pink announcement icon. On an article, "Was this
+  helpful?" keeps the answer given pressed, with a tick, bold text and an accent bar, so it
+  does not rely on colour (the dark theme repaints the white buttons). "N of M found it
+  helpful" sits beside the buttons and follows each vote; the vote returns the new totals, so
+  the page is not reloaded (which would count another view).
+
+### Forms
+- The new request form is a `FormScreen`:
+  - a back arrow to the catalog and "Select template" at the top right;
+  - the template's description, approval note and cost as the hint under the header;
+  - side-labelled fields, with "Requester details" when the requester may raise for others;
+  - the article suggestions lined up with the fields;
+  - a sticky footer with "Submit request" and Cancel.
+- **Report an issue** from My assets opens the default incident template with `?asset=`.
+  - The page checks that the asset is the requester's and not deleted.
+  - It shows "Asset : name (tag)" and fills the subject "Problem with {name}".
+  - On submit the asset is checked again, then linked to the new request.
+  - Anyone else's asset, or an unknown id, is ignored.
+
+### Lists
+- **Solutions:** 25 per page, with Topic and Updated in the meta line. An empty search
+  suggests raising a request.
+- **Announcements:** Title, Type, Starts and Ends.
+- **My assets:**
+  - Receipts waiting for an answer sit in a band above the table.
+  - The table has a Receipt column and the "Report an issue" pill.
+- **Notifications** (console and portal): the toolbar holds "Mark all as read", "Delete all
+  read" and "Do not disturb".
+- **Reminders:** Summary, Date, Request and Remove.
+- **Search:**
+  - a section per area with its count;
+  - a view list to narrow it to one area (`?in=`);
+  - the toolbar search "Search the help center".
+- **My approvals:** one card per decision, with a line of facts under the title.
+
+### For the browser tests
+- **Rail:** `getByRole("navigation", { name: "Modules" })`. While something waits, the
+  Approvals link's name is "Approvals, N waiting": match `/^Approvals/`, and scope it to the
+  rail, because the request page's "Approvals" tab matches it too.
+- **Request page:**
+  - The actions are `getByRole("group", { name: "Record actions" })`, with the summaries
+    "Edit", "Cancel" (or "Ask to cancel") and "Reopen"; match them with `exact: true`.
+  - Their fields are `#edit-subject`, `#edit-description`, `#cancel-note` and `#reopen-body`.
+  - Reminders: `openMenuItem(page, "reminder")`.
+  - A check that something is absent targets these elements (the group, or
+    `details[data-item="reminder"]`), not a text, so it cannot pass on a page that never had
+    it.
+- **Hidden DOM:** a closed `<details>` keeps its popover in the page. `getByRole` skips it,
+  but `getByText` and `getByLabel` still find it. So a text a spec expects once must not
+  repeat inside a closed popover. The subject (the h1), the status (the Properties panel)
+  and the reminder fields each appear once on the request page.
+- **Home:**
+  - The regions are "My summary", "Announcements" and "My assets", each named by its h2.
+  - The hero search is `getByRole("search", { name: "Portal search" })`, with the input
+    "Search the help center".
+  - Tiles are named by their question first: `/^Something not working/`.
+  - Asset pills are named "Report an issue with {asset name}".
+- **Names used more than once:**
+  - "Home" on the catalog (rail and breadcrumb): scope to the nav "Breadcrumb".
+  - "Announcements" while a banner is live (the banner and the home widget).
+  - "Search": the top-bar magnifier and the hero's button carry exactly that name, and a
+    list's search icon starts with it ("Search services"). Fill the field and press Enter
+    instead of clicking a button by that name.
+  - "Technician console" sits in the closed account menu: click "Account menu" first.
+  - Tree pages render a phone copy of the tree: take the desktop link with `.last()`.
+- **Search areas:** `/portal/search?in=requests|solutions|templates|announcements`, with the
+  headings "Requests (n)", "Announcements (n)", "Solutions (n)" and "Request templates (n)".
+
+### Not done, and why
+- **Deliberate rules:**
+  - The portal's Approvals badge, and the rule that shows Approvals with its tab off, count
+    CAB votes as well as request approvals. A requester who sits on a CAB reaches the
+    decision without the tab.
+  - "To confirm" (resolved, waiting for the requester) replaces the reference's "Pending
+    Clarification", which has no matching state here. It is a substitution, not parity.
+  - My summary shows "Approvals" in place of "Tasks", only to people who approve. Requesters
+    cannot open tasks anywhere.
+- **Following announcements:** no Follow / Following. It needs a followers table, a
+  migration and a notice when an announcement changes.
+- **Bold unread rows** on the requester's list: there is no per-person read state on
+  requests (a new field and a migration), as on the console.
+- **ManageEngine's desk photo:** our own gradient and line drawing instead.
+- **The "▾" on My assets:** there is only one list to choose.
+- **Coloured category tiles in the tree:** a tree node has no tint. Categories get their own
+  icon in the grey style instead.
+- **A shared announcements table:** the portal writes its own four columns and the console's
+  list is untouched; only the record view is shared.
+- **Previous / next arrows and a History tab on the request page:** history is not filtered
+  for requesters, and the arrows would need a neighbours query for little gain.
+- **A Close item in the action group:** closing stays "Yes, it is fixed" in the band, which
+  the server action already guards.
+- **A Notifications entry in the rail:** the bell is the only way in, and
+  e2e/phase9.spec.ts expects a single link named "Notifications".
+- **Guarding the addresses of switched-off tabs:** those pages still open by their address,
+  as before; only the rail hides them.
+- **The reference's exact colours:** the tile end stop #e8336d, the teal #0f9d7a and the
+  green rgb(129,176,0) became #d42a5f, #0b7f63 and green-700, so the 12px white text and the
+  numbers pass 4.5:1.
+- **/portal/approvals:** `/approvals` keeps its address and picks its frame in a layout; no
+  move and no redirect.
+- **The reminders screenshot:** e2e/visual-data.ts does not switch requester reminders on,
+  because that would change a shared setting for every later test. The capture stays a 404
+  unless they are switched on by hand.
+- **Left out of the reference's preview:** the trial banner, Buy Now, the phone number, Quick
+  Setup, the PREVIEW badge, Ask Zia and the chat bubble. Requesters also get none of the
+  console-only top-bar tools (New, Recent, Team, Setup).

@@ -1,9 +1,9 @@
 import { Mail, Reply, StickyNote } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { ActionForm, FieldError } from "@/components/action-form";
+import { ConversationTimeline, TimelineEntry } from "@/components/screens";
 import { TemplatePicker } from "@/components/template-picker";
-import { Card, cx, Field, Input, rowIconLink } from "@/components/ui";
+import { Card, Field, Input, rowIconLink } from "@/components/ui";
 import type { FilledTemplate } from "@/lib/requests/response-templates";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/time";
@@ -14,25 +14,6 @@ import { ComposerKind, ConversationFilter } from "./composer-kind";
 type CommentKind = "REPLY" | "REQUESTER_MESSAGE" | "NOTE";
 
 const KIND_LABEL: Record<CommentKind, string> = { REPLY: "Reply", REQUESTER_MESSAGE: "From requester", NOTE: "Note" };
-
-/** One entry of the timeline: a round icon on the line, then the bubble. */
-function Entry({ icon, label, note = false, header, children, footer }: { icon: ReactNode; label: string; note?: boolean; header: ReactNode; children: ReactNode; footer?: ReactNode }) {
-  return (
-    <li className="relative pb-5 pl-7 last:pb-0">
-      <span title={label} className="absolute -left-3.5 top-0 flex h-7 w-7 items-center justify-center rounded-full border border-sd-border bg-white text-slate-500">
-        {icon}
-      </span>
-      <div className={cx("rounded-md p-3", note ? "bg-amber-50" : "bg-sd-bubble")}>
-        <div className="flex flex-wrap items-center gap-x-1.5 text-[0.8rem] text-sd-muted">
-          <span className="sr-only">{label}: </span>
-          {header}
-        </div>
-        <div className="mt-1.5 text-[0.8667rem] whitespace-pre-wrap text-sd-text">{children}</div>
-        {footer}
-      </div>
-    </li>
-  );
-}
 
 export async function ConversationsTab({
   request,
@@ -110,62 +91,59 @@ export async function ConversationsTab({
         </Card>
       ) : null}
 
-      <div>
-        <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[0.8rem] text-sd-text">Description</span>
-        <ol className="ml-3.5 mt-3 border-l border-sd-border">
-          <Entry
-            icon={<Mail className="h-3.5 w-3.5" aria-hidden />}
-            label="Description"
+      <ConversationTimeline>
+        <TimelineEntry
+          icon={<Mail className="h-3.5 w-3.5" aria-hidden />}
+          label="Description"
+          header={
+            <>
+              <span className="font-medium text-indigo-600">{request.requester.name}</span>
+              <span>-</span>
+              <span>{formatDateTime(request.createdAt, timeZone)}</span>
+            </>
+          }
+          footer={footer}
+        >
+          {/* Plain text only: request content is never rendered as HTML. */}
+          {request.description || <span className="text-slate-400">No description.</span>}
+        </TimelineEntry>
+        {comments.map((c) => (
+          <TimelineEntry
+            key={c.id}
+            icon={c.kind === "NOTE" ? <StickyNote className="h-3.5 w-3.5" aria-hidden /> : <Mail className="h-3.5 w-3.5" aria-hidden />}
+            label={KIND_LABEL[c.kind]}
+            note={c.kind === "NOTE"}
             header={
               <>
-                <span className="font-medium text-indigo-600">{request.requester.name}</span>
+                <span className="font-medium text-indigo-600">{c.author?.name ?? c.authorEmail ?? "Unknown"}</span>
                 <span>-</span>
-                <span>{formatDateTime(request.createdAt, timeZone)}</span>
+                <span>{formatDateTime(c.createdAt, timeZone)}</span>
+                {c.kind === "NOTE" ? <span>{c.isPublic ? "· visible to requester" : "· internal"}</span> : null}
+                {c.emailMessageId ? <span>· by email</span> : null}
+                {c.ccAddresses.length ? <span>· cc {c.ccAddresses.join(", ")}</span> : null}
               </>
             }
-            footer={footer}
+            footer={
+              <>
+                {c.attachments.length ? (
+                  <ul className="mt-2 flex flex-wrap gap-2 text-xs">
+                    {c.attachments.map((a) => (
+                      <li key={a.id}>
+                        <a href={`/attachments/${a.id}`} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-indigo-700 hover:underline">
+                          {a.fileName}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {footer}
+              </>
+            }
           >
-            {/* Plain text only: request content is never rendered as HTML. */}
-            {request.description || <span className="text-slate-400">No description.</span>}
-          </Entry>
-          {comments.map((c) => (
-            <Entry
-              key={c.id}
-              icon={c.kind === "NOTE" ? <StickyNote className="h-3.5 w-3.5" aria-hidden /> : <Mail className="h-3.5 w-3.5" aria-hidden />}
-              label={KIND_LABEL[c.kind]}
-              note={c.kind === "NOTE"}
-              header={
-                <>
-                  <span className="font-medium text-indigo-600">{c.author?.name ?? c.authorEmail ?? "Unknown"}</span>
-                  <span>-</span>
-                  <span>{formatDateTime(c.createdAt, timeZone)}</span>
-                  {c.kind === "NOTE" ? <span>{c.isPublic ? "· visible to requester" : "· internal"}</span> : null}
-                  {c.emailMessageId ? <span>· by email</span> : null}
-                  {c.ccAddresses.length ? <span>· cc {c.ccAddresses.join(", ")}</span> : null}
-                </>
-              }
-              footer={
-                <>
-                  {c.attachments.length ? (
-                    <ul className="mt-2 flex flex-wrap gap-2 text-xs">
-                      {c.attachments.map((a) => (
-                        <li key={a.id}>
-                          <a href={`/attachments/${a.id}`} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-indigo-700 hover:underline">
-                            {a.fileName}
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  {footer}
-                </>
-              }
-            >
-              {c.body}
-            </Entry>
-          ))}
-        </ol>
-      </div>
+            {c.body}
+          </TimelineEntry>
+        ))}
+      </ConversationTimeline>
     </div>
   );
 }

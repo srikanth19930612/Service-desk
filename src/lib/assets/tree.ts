@@ -36,7 +36,7 @@ export async function assetTree(user: ScopedUser): Promise<TreeKind[]> {
 const KIND_ICON: Record<ProductKind, string> = { IT: "laptop", NON_IT: "package", COMPONENT: "cpu" };
 
 /** A product type's icon, guessed from its name (types have no icon of their own). */
-function typeIcon(name: string): string {
+export function typeIcon(name: string): string {
   const n = name.toLowerCase();
   const guesses: [RegExp, string][] = [
     [/laptop|notebook/, "laptop"],

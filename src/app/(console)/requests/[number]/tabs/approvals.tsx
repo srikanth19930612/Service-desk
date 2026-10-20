@@ -15,11 +15,14 @@ export async function ApprovalsTab({
   requestId,
   userId,
   canEdit,
+  decidable,
   timeZone,
 }: {
   requestId: string;
   userId: string;
   canEdit: boolean;
+  /** False once the request is completed or in the trash: nothing waits, nothing can be sent. */
+  decidable: boolean;
   timeZone?: string;
 }) {
   const [stages, approvers, actFor] = await Promise.all([
@@ -42,7 +45,9 @@ export async function ApprovalsTab({
           <div className="mb-2 flex items-center gap-2 text-sm">
             <span className="font-semibold">Stage {s.stage}</span>
             <Badge color={DECISION[s.status].color}>{DECISION[s.status].label}</Badge>
-            {s.isActive ? <span className="text-xs text-amber-700">waiting for decisions</span> : null}
+            {s.isActive && s.status === "PENDING" ? (
+              <span className="text-xs text-amber-700">{decidable ? "waiting for decisions" : "not waiting: the request is completed"}</span>
+            ) : null}
           </div>
           <ul className="space-y-3">
             {s.approvals.map((a) => (
@@ -53,7 +58,7 @@ export async function ApprovalsTab({
                   {a.actedAt ? <span className="text-xs text-slate-500">{formatDateTime(a.actedAt, timeZone)}</span> : null}
                 </div>
                 {a.comment ? <p className="mt-1 whitespace-pre-wrap text-slate-600">{a.comment}</p> : null}
-                {actFor.includes(a.approverId) && a.status === "PENDING" && s.isActive ? (
+                {decidable && actFor.includes(a.approverId) && a.status === "PENDING" && s.isActive ? (
                   <ActionForm action={decide.bind(null, requestId, a.id)} submitLabel="Submit decision" className="mt-2 max-w-lg space-y-2">
                     <Field label="Decision" name="decision">
                       <Select
@@ -77,7 +82,10 @@ export async function ApprovalsTab({
         </Card>
       ))}
 
-      {canEdit && !stages.some((s) => s.isActive && s.status === "PENDING") ? (
+      {canEdit && !decidable && !stages.some((s) => s.isActive && s.status === "PENDING") ? (
+        <p className="text-sm text-slate-500">Reopen the request to send it for approval.</p>
+      ) : null}
+      {canEdit && decidable && !stages.some((s) => s.isActive && s.status === "PENDING") ? (
         <Card className="p-4">
           <h2 className="mb-1 text-sm font-semibold">{stages.length ? "Request approval again" : "Request approval"}</h2>
           <p className="mb-3 text-xs text-slate-500">

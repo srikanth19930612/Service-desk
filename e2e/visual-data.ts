@@ -13,6 +13,7 @@ import { addMilestone, saveProject, saveTask as saveProjectTask } from "../src/l
 import { savePurchase } from "../src/lib/purchases/service";
 import { createRelease } from "../src/lib/releases/service";
 import { createRequest } from "../src/lib/requests/service";
+import { createSolution } from "../src/lib/solutions/service";
 import { addTask, setTaskStatus } from "../src/lib/work/items";
 import { E2E_ADMIN_EMAIL, E2E_REQUESTER_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
 
@@ -86,6 +87,10 @@ async function main() {
   // An order and a contract.
   const vendor = await db.vendor.findFirst();
   await savePurchase(null, { title: "E2E Shot Laptops batch 1", vendorId: vendor?.id ?? null, ownerId: admin.id, expectedAt: inDays(21), lines: [{ productId: product("Standard business laptop 14-inch"), description: "Standard business laptop 14-inch", quantity: 10, unitPrice: 70000, taxRate: 18 }] }, admin);
+  // A published article and announcements for the portal.
+  await createSolution({ title: "E2E Shot Connect to the office Wi-Fi", content: "Choose SVNT-Staff, sign in with your network account, and accept the certificate.", keywords: "wifi, wireless", isPublic: true } as never, admin, { submit: true, canApprove: true });
+  await db.announcement.create({ data: { title: "E2E Shot Wi-Fi maintenance on Saturday", body: "The office Wi-Fi is down from 22:00 to 23:00 on Saturday.", showToRequesters: true, createdById: admin.id } });
+  await db.announcement.create({ data: { title: "E2E Shot New laptops arrive next week", body: "Laptop refresh starts on Monday; your IT contact will book a slot.", showToRequesters: true, createdById: admin.id } });
   await saveContract(null, { name: "E2E Shot Server support 2026", description: "Next-business-day on-site support.", vendorId: vendor?.id ?? null, ownerId: admin.id, startDate: inDays(-300), endDate: inDays(65), value: 240000, notifyDaysBefore: 30 }, admin);
 }
 

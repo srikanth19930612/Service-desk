@@ -110,6 +110,10 @@ figure, unread requests in bold, the presence dot beside technicians and the VIP
 These were built in Phase 36 (docs/audit/17-look-and-feel.md lists them), except the bold
 unread rows (no "read by the technician" field yet) and the asset age and scan cards (scans
 are left out); "delay by" shows in the Properties panel's Due by row.
+The requester portal followed in Phase 37: the console's frame with the requester's modules,
+the home hero with three tiles and the My summary, Announcements and My assets widgets, the
+catalog as a category tree, and the request, article and announcement pages as record cards
+(docs/audit/17-look-and-feel.md). The reference's photo is replaced by our own drawing.
 
 ## 2. Re-read today and matching
 Sites, operational hours (with special hours), organization roles, roles (the reference's

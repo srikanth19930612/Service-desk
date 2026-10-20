@@ -23,6 +23,7 @@ import {
   Layers,
   ListChecks,
   ListFilterPlus,
+  Megaphone,
   Monitor,
   Network,
   NotebookPen,
@@ -318,9 +319,10 @@ const MODULE_ICON: Record<string, { label: string; tile: string | null; Icon: Lu
   contract: { label: "Contract", tile: "bg-[#475569]", Icon: FileText },
   ci: { label: "Configuration item", tile: "bg-cyan-600", Icon: Boxes },
   asset: { label: "Asset", tile: null, Icon: Monitor },
+  announcement: { label: "Announcement", tile: "bg-pink-600", Icon: Megaphone },
 };
 
-export type ModuleKind = "incident" | "service" | "problem" | "change" | "release" | "project" | "solution" | "purchase" | "contract" | "ci" | "asset";
+export type ModuleKind = "incident" | "service" | "problem" | "change" | "release" | "project" | "solution" | "purchase" | "contract" | "ci" | "asset" | "announcement";
 
 /**
  * A module's icon: a coloured hexagon with a white glyph (18px in lists, 40px on a record),
@@ -808,6 +810,38 @@ export function DetailRow({ label, children }: { label: ReactNode; children?: Re
       <span className="pr-3 text-sd-label">{label}</span>
       <div className="min-w-0 text-sd-text">{isBlank(children) ? "—" : children}</div>
     </div>
+  );
+}
+
+/**
+ * A conversation: the pill at the top of the line, then the entries down the line. The
+ * caller loads the messages, so each side shows only what its reader may see.
+ */
+export function ConversationTimeline({ children, pill = "Description" }: { children: ReactNode; pill?: string }) {
+  return (
+    <div>
+      <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[0.8rem] text-sd-text">{pill}</span>
+      <ol className="ml-3.5 mt-3 border-l border-sd-border">{children}</ol>
+    </div>
+  );
+}
+
+/** One entry of the timeline: a round icon on the line, then the bubble. */
+export function TimelineEntry({ icon, label, note = false, header, children, footer }: { icon: ReactNode; label: string; note?: boolean; header: ReactNode; children: ReactNode; footer?: ReactNode }) {
+  return (
+    <li className="relative pb-5 pl-7 last:pb-0">
+      <span title={label} className="absolute -left-3.5 top-0 flex h-7 w-7 items-center justify-center rounded-full border border-sd-border bg-white text-slate-500">
+        {icon}
+      </span>
+      <div className={cx("rounded-md p-3", note ? "bg-amber-50" : "bg-sd-bubble")}>
+        <div className="flex flex-wrap items-center gap-x-1.5 text-[0.8rem] text-sd-muted">
+          <span className="sr-only">{label}: </span>
+          {header}
+        </div>
+        <div className="mt-1.5 text-[0.8667rem] whitespace-pre-wrap text-sd-text">{children}</div>
+        {footer}
+      </div>
+    </li>
   );
 }
 

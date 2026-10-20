@@ -1,9 +1,27 @@
-import Link from "next/link";
+import { Mail, StickyNote } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CustomFieldValues } from "@/components/custom-field-inputs";
 import { AnswerList } from "@/components/question-fields";
-import { Badge, Card, Field, Input, Textarea } from "@/components/ui";
+import {
+  ActionGroup,
+  ActionsMenu,
+  BackButton,
+  ConversationTimeline,
+  CountBox,
+  groupItem,
+  groupPopover,
+  MenuDisclosure,
+  MetaChip,
+  MetaSep,
+  ModuleIcon,
+  PropertiesPanel,
+  PropRow,
+  RecordScreen,
+  TimelineEntry,
+} from "@/components/screens";
+import { CopyButton } from "@/components/screens-client";
+import { Badge, Card, cx, Field, Input, Table, Td, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadPortalProfile, mayEditOwn, peopleInScope, portalStatus, portalVisibleWhere, PUBLIC_COMMENTS } from "@/lib/portal";
@@ -11,19 +29,47 @@ import { myReminders } from "@/lib/reminders";
 import { deleteReminderAction } from "@/app/(console)/reminders/actions";
 import { parseValues } from "@/lib/requests/custom-fields";
 import { formatRef } from "@/lib/requests/ref";
+import { reopensOnReply } from "@/lib/requests/reopen";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { recordNumber } from "@/lib/record-number";
 import { portalCloseOrCancel, portalEdit, portalReminder, portalReply } from "../../actions";
+
+/** An approver's decision, in the requester's words. */
+const DECISION: Record<"PENDING" | "APPROVED" | "REJECTED", { label: string; color: string }> = {
+  PENDING: { label: "Waiting", color: "#d97706" },
+  APPROVED: { label: "Approved", color: "#16a34a" },
+  REJECTED: { label: "Rejected", color: "#dc2626" },
+};
+
+const COMMENT_LABEL: Record<"REPLY" | "REQUESTER_MESSAGE" | "NOTE", string> = { REPLY: "Reply", REQUESTER_MESSAGE: "Message", NOTE: "Note" };
+
+/** File chips under a message, as on the console's conversation. */
+function Files({ files, className }: { files: { id: string; fileName: string }[]; className?: string }) {
+  return (
+    <ul className={cx("flex flex-wrap gap-2 text-xs", className)}>
+      {files.map((a) => (
+        <li key={a.id}>
+          <a href={`/attachments/${a.id}`} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-indigo-700 hover:underline">
+            {a.fileName}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export default async function PortalRequestPage({ params, searchParams }: PageProps<"/portal/requests/[number]">) {
   const user = await requireUser();
-  const number = Number((await params).number);
-  const created = (await searchParams).created === "1";
-  if (!Number.isInteger(number)) notFound();
+  const number = recordNumber((await params).number);
+  const sp = await searchParams;
+  const created = sp.created === "1";
+  if (!number) notFound();
   const request = await db.request.findFirst({
     where: { AND: [await portalVisibleWhere(user.id), { number }] },
     include: {
       status: true,
+      requester: { select: { name: true } },
       technician: { select: { name: true } },
       template: { select: { name: true } },
       attachments: { where: { commentId: null } },
@@ -49,208 +95,313 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   // the person it is for and whoever raised it (the server actions check the same).
   const mine = request.requesterId === user.id || request.createdById === user.id;
   const canEditOwn = mine && !completed && mayEditOwn(portal.editOwn, request.kind);
+  const canCancel = mine && !completed && portal.allowCancel;
+  // The same rule the reply follows, so the page can say whether a reply reopens the request.
+  const reopenable = mine && request.status.systemKey !== "canceled" && reopensOnReply(request, settings);
+  const showApprovalsTab = mine && portal.showApprovals && request.approvalStages.length > 0;
+  const tab = sp.tab === "approvals" && showApprovalsTab ? "approvals" : "conversations";
+  const confirmFix = mine && request.status.systemKey === "resolved" && portal.allowClose;
+  const showResolution = !confirmFix && completed && Boolean(request.resolution);
   const recipientScope = mine && portal.allowRecipients ? peopleInScope(profile, portal.recipientScope) : null;
   const [recipients, reminders] = await Promise.all([
     recipientScope ? db.user.findMany({ where: recipientScope, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 300 }) : [],
     mine && portal.requesterReminders ? myReminders(user.id, { requestId: request.id, take: 20 }) : [],
   ]);
+  const values = parseValues(request.customFields);
+  const hasAnswers = Array.isArray(request.answers) && request.answers.length > 0;
+  const hasFields = portalFields.some((d) => values[d.key] !== undefined);
+  const footerBlock = "mt-3 border-t border-sd-border pt-3";
 
   return (
-    <div className="space-y-5">
-      <Link href="/portal/requests" className="text-sm text-indigo-700 hover:underline">
-        ← My requests
-      </Link>
-      {created ? (
-        <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
-          Thanks, your request {ref} has been received. We have emailed you a confirmation.
-        </p>
-      ) : null}
-      <div>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-          <span>{ref}</span>
-          <Badge color={request.status.color}>{portalStatus(request.status)}</Badge>
-          {request.approvalStatus === "PENDING" ? <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Waiting for approval</span> : null}
-        </div>
-        <h1 className="mt-1 text-xl font-semibold">{request.subject}</h1>
-        <p className="text-sm text-slate-500">
-          Raised {formatDateTime(request.createdAt)}
-          {request.template ? ` · ${request.template.name}` : ""}
-          {request.technician ? ` · handled by ${request.technician.name}` : ""}
-        </p>
-        {!mine ? <p className="mt-1 text-xs text-slate-500">You can read this request because it was raised in your department.</p> : null}
-      </div>
-
-      {canEditOwn ? (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-indigo-700">Edit this request</summary>
-          <ActionForm action={portalEdit.bind(null, request.id)} submitLabel="Save" className="mt-2 max-w-2xl space-y-2">
-            <Field label="Subject" name="subject" id="edit-subject">
-              <Input id="edit-subject" name="subject" defaultValue={request.subject} maxLength={250} />
-              <FieldError name="subject" />
-            </Field>
-            <Field label="Description" name="description" id="edit-description">
-              <Textarea id="edit-description" name="description" rows={4} defaultValue={request.description ?? ""} />
-            </Field>
-          </ActionForm>
-        </details>
-      ) : null}
-      {mine && portal.requesterReminders ? (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-indigo-700">Remind me{reminders.length ? ` · ${reminders.length}` : ""}</summary>
-          <div className="mt-2 max-w-lg space-y-2">
-            <ActionForm action={portalReminder.bind(null, request.id)} submitLabel="Remind me" className="space-y-2">
-              <Field label="Remind me about" name="note" id="portal-reminder-note">
-                <Input id="portal-reminder-note" name="note" defaultValue="Check on this request" maxLength={500} />
-                <FieldError name="note" />
-              </Field>
-              <Field label="When" name="remindAt" id="portal-reminder-at">
-                <Input id="portal-reminder-at" name="remindAt" type="datetime-local" />
-                <FieldError name="remindAt" />
-              </Field>
-            </ActionForm>
-            {reminders.length ? (
-              <ul className="space-y-1">
-                {reminders.map((r) => (
-                  <li key={r.id} className="flex items-center justify-between gap-2">
-                    <span>
-                      {r.note} <span className="text-xs text-slate-500">{formatDateTime(r.remindAt)}</span>
-                    </span>
-                    <ConfirmButton action={deleteReminderAction.bind(null, r.id)} label="Remove" variant="ghost" />
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        </details>
-      ) : null}
-
-      {mine && request.status.systemKey === "resolved" && portal.allowClose ? (
-        <Card className="border-green-200 bg-green-50 p-4">
-          <p className="text-sm font-medium">We think this is fixed.</p>
-          {request.resolution ? <p className="mt-1 text-sm whitespace-pre-wrap">{request.resolution}</p> : null}
-          <div className="mt-3 flex flex-wrap gap-3">
-            <ActionForm action={portalCloseOrCancel.bind(null, request.id, "close")} submitLabel="Yes, it is fixed" className="flex flex-col gap-2">
-              <span className="sr-only">Confirm the fix</span>
-            </ActionForm>
-            <p className="self-center text-sm text-slate-600">Still a problem? Reply below and we will reopen it.</p>
-          </div>
-        </Card>
-      ) : completed && request.resolution ? (
-        <Card className="p-4">
-          <h2 className="text-sm font-semibold">Resolution</h2>
-          <p className="mt-1 text-sm whitespace-pre-wrap">{request.resolution}</p>
-        </Card>
-      ) : null}
-
-      <Card className="p-4">
-        <h2 className="mb-2 text-sm font-semibold">Description</h2>
-        <p className="text-sm whitespace-pre-wrap">{request.description || <span className="text-slate-400">No description.</span>}</p>
-        {Array.isArray(request.answers) && request.answers.length ? (
-          <div className="mt-4 border-t border-slate-100 pt-4">
-            <AnswerList answers={request.answers} />
-          </div>
-        ) : null}
-        {portalFields.some((d) => parseValues(request.customFields)[d.key] !== undefined) ? (
-          <div className="mt-4 border-t border-slate-100 pt-4">
-            <CustomFieldValues defs={portalFields} values={parseValues(request.customFields)} />
-          </div>
-        ) : null}
-        {request.attachments.length ? (
-          <ul className="mt-3 flex flex-wrap gap-2 text-xs">
-            {request.attachments.map((a) => (
-              <li key={a.id}>
-                <a href={`/attachments/${a.id}`} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-indigo-700 hover:underline">
-                  {a.fileName}
-                </a>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </Card>
-
-      {mine && portal.showApprovals && request.approvalStages.length ? (
-        <Card className="p-4">
-          <h2 className="mb-2 text-sm font-semibold">Approvals</h2>
-          <ol className="space-y-1 text-sm">
-            {request.approvalStages.map((s) => (
-              <li key={s.id}>
-                Stage {s.stage}: {s.status === "PENDING" ? (s.isActive ? "waiting" : "not started") : s.status.toLowerCase()}
-                <span className="text-slate-500"> · {s.approvals.map((a) => `${a.approver.name} (${a.status.toLowerCase()})`).join(", ")}</span>
-              </li>
-            ))}
-          </ol>
-        </Card>
-      ) : null}
-
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold">Conversation</h2>
-        {request.comments.length === 0 ? <p className="text-sm text-slate-500">No messages yet.</p> : null}
-        {request.comments.map((c) => {
-          const mine = c.kind === "REQUESTER_MESSAGE";
-          return (
-            <div key={c.id} className={`rounded-lg border p-4 ${mine ? "border-sky-200 bg-sky-50/50" : "border-slate-200 bg-white"}`}>
-              <div className="mb-1 text-xs text-slate-500">
-                <span className="font-medium text-slate-700">{mine ? "You" : (c.author?.name ?? "Service desk")}</span> · {formatDateTime(c.createdAt)}
-              </div>
-              <div className="text-sm whitespace-pre-wrap">{c.body}</div>
-              {c.attachments.length ? (
-                <ul className="mt-2 flex flex-wrap gap-2 text-xs">
-                  {c.attachments.map((a) => (
-                    <li key={a.id}>
-                      <a href={`/attachments/${a.id}`} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-indigo-700 hover:underline">
-                        {a.fileName}
-                      </a>
+    <RecordScreen
+      actions={
+        <>
+          <BackButton href="/portal/requests" label="my requests" />
+          {/* Only the requester's own actions; read-only views get no group at all. */}
+          {canEditOwn || canCancel || reopenable ? (
+            <ActionGroup>
+              {canEditOwn ? (
+                <details className="relative">
+                  <summary className={groupItem}>Edit</summary>
+                  <div className={groupPopover}>
+                    <ActionForm action={portalEdit.bind(null, request.id)} submitLabel="Save" className="space-y-3">
+                      <Field label="Subject" name="subject" id="edit-subject">
+                        <Input id="edit-subject" name="subject" defaultValue={request.subject} maxLength={250} />
+                        <FieldError name="subject" />
+                      </Field>
+                      <Field label="Description" name="description" id="edit-description">
+                        <Textarea id="edit-description" name="description" rows={4} defaultValue={request.description ?? ""} />
+                      </Field>
+                    </ActionForm>
+                  </div>
+                </details>
+              ) : null}
+              {canCancel ? (
+                <details className="relative">
+                  <summary className={groupItem}>{portal.cancelMode === "request" ? "Ask to cancel" : "Cancel"}</summary>
+                  <div className={groupPopover}>
+                    <ActionForm
+                      action={portalCloseOrCancel.bind(null, request.id, "cancel")}
+                      submitLabel={portal.cancelMode === "request" ? "Ask to cancel" : "Cancel request"}
+                      className="space-y-3"
+                    >
+                      <Field label="Reason (optional)" name="note" id="cancel-note">
+                        <Textarea id="cancel-note" name="note" rows={2} />
+                      </Field>
+                    </ActionForm>
+                  </div>
+                </details>
+              ) : null}
+              {reopenable ? (
+                <details className="relative">
+                  <summary className={groupItem}>Reopen</summary>
+                  <div className={groupPopover}>
+                    <ActionForm action={portalReply.bind(null, request.id)} submitLabel="Reopen request" className="space-y-3">
+                      <Field label="What is still wrong?" name="body" id="reopen-body">
+                        <Textarea id="reopen-body" name="body" rows={3} required />
+                        <FieldError name="body" />
+                      </Field>
+                    </ActionForm>
+                  </div>
+                </details>
+              ) : null}
+            </ActionGroup>
+          ) : null}
+        </>
+      }
+      menu={
+        mine && portal.requesterReminders ? (
+          <ActionsMenu>
+            <MenuDisclosure item="reminder" label={`Set a reminder${reminders.length ? ` · ${reminders.length}` : ""}`}>
+              <ActionForm action={portalReminder.bind(null, request.id)} submitLabel="Remind me" className="space-y-2">
+                <Field label="Remind me about" name="note" id="portal-reminder-note">
+                  <Input id="portal-reminder-note" name="note" defaultValue="Check on this request" maxLength={500} />
+                  <FieldError name="note" />
+                </Field>
+                <Field label="When" name="remindAt" id="portal-reminder-at">
+                  <Input id="portal-reminder-at" name="remindAt" type="datetime-local" />
+                  <FieldError name="remindAt" />
+                </Field>
+              </ActionForm>
+              {reminders.length ? (
+                <ul className="mt-3 space-y-1 border-t border-sd-border pt-2 text-[0.8667rem] text-sd-text">
+                  {reminders.map((r) => (
+                    <li key={r.id} className="flex items-center justify-between gap-2">
+                      <span className="min-w-0">
+                        {r.note} <span className="text-[0.8rem] text-sd-muted">{formatDateTime(r.remindAt)}</span>
+                      </span>
+                      <ConfirmButton action={deleteReminderAction.bind(null, r.id)} label="Remove" variant="ghost" />
                     </li>
                   ))}
                 </ul>
               ) : null}
-            </div>
-          );
-        })}
-        {mine && request.status.systemKey !== "canceled" ? (
-          <Card className="p-4">
-            <ActionForm action={portalReply.bind(null, request.id)} submitLabel="Send message" className="space-y-3">
-              <Field label={completed ? "Reply (this reopens the request if it was closed recently)" : "Add a message"} name="body">
-                <Textarea name="body" rows={4} />
-                <FieldError name="body" />
-              </Field>
-              <Field label="Attachments" name="files">
-                <input id="files" name="files" type="file" multiple className="mt-1 block text-sm" />
-                <FieldError name="files" />
-              </Field>
-              {recipients.length ? (
-                <Field label="Also keep informed" name="recipients" id="portal-recipients" hint="They get the updates on this request by email. Hold Ctrl to pick several.">
-                  <select id="portal-recipients" name="recipients" multiple className="mt-1 block h-28 w-full rounded-md border border-slate-300 px-2 py-1 text-sm">
-                    {recipients
-                      .filter((p) => !request.emailsToNotify.includes(p.email))
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                  </select>
-                  <FieldError name="recipients" />
+            </MenuDisclosure>
+          </ActionsMenu>
+        ) : null
+      }
+      icon={<ModuleIcon module={request.kind === "INCIDENT" ? "incident" : "service"} size="lg" />}
+      reference={ref}
+      title={request.subject}
+      badges={request.approvalStatus === "PENDING" && !completed ? <span className="rounded bg-amber-100 px-2 py-0.5 text-[0.8rem] text-amber-800">Waiting for approval</span> : null}
+      meta={
+        <>
+          <MetaChip>{request.template?.name ?? (request.kind === "INCIDENT" ? "Incident" : "Service request")}</MetaChip>
+          <MetaSep />
+          <span>Raised on {formatDateTime(request.createdAt)}</span>
+          {request.technician ? (
+            <>
+              <MetaSep />
+              <span>Handled by {request.technician.name}</span>
+            </>
+          ) : null}
+        </>
+      }
+      band={
+        created || !mine || confirmFix || showResolution ? (
+          <div className="space-y-2">
+            {created ? (
+              <p role="status" className="rounded bg-green-50 px-3 py-2 text-[0.8667rem] text-green-800">
+                Thanks, your request {ref} has been received. We have emailed you a confirmation.
+              </p>
+            ) : null}
+            {!mine ? <p className="text-[0.8rem] text-sd-muted">You can read this request because it was raised in your department.</p> : null}
+            {confirmFix ? (
+              // The StatusBand's shape in green: the requester confirms the fix here.
+              <div className="flex min-h-[4rem] rounded bg-green-50">
+                <div className="w-[7.3333rem] shrink-0 rounded-l bg-green-100 px-4 py-3">
+                  <div className="text-[0.8rem] text-green-800">Status</div>
+                  <div className="mt-1 text-[0.8667rem] font-semibold text-green-800">Resolved</div>
+                </div>
+                <div className="min-w-0 flex-1 space-y-2 px-4 py-3">
+                  <p className="text-[0.8667rem] font-semibold text-sd-text">We think this is fixed.</p>
+                  {request.resolution ? <p className="whitespace-pre-wrap text-[0.8667rem] text-sd-text">{request.resolution}</p> : null}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <ActionForm action={portalCloseOrCancel.bind(null, request.id, "close")} submitLabel="Yes, it is fixed" className="flex flex-col gap-2">
+                      <span className="sr-only">Confirm the fix</span>
+                    </ActionForm>
+                    <p className="text-[0.8667rem] text-sd-muted">
+                      {reopenable ? "Still a problem? Reply and we will reopen it." : "Still a problem? Raise a new request."}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : showResolution ? (
+              <div className="rounded bg-sd-panel px-4 py-3">
+                <div className="text-[0.8rem] text-sd-muted">Resolution</div>
+                <p className="mt-1 whitespace-pre-wrap text-[0.8667rem] text-sd-text">{request.resolution}</p>
+              </div>
+            ) : null}
+          </div>
+        ) : null
+      }
+      tabs={
+        showApprovalsTab
+          ? [
+              { key: "conversations", label: "Conversations", href: `/portal/requests/${request.number}` },
+              { key: "approvals", label: "Approvals", href: `/portal/requests/${request.number}?tab=approvals` },
+            ]
+          : undefined
+      }
+      current={tab}
+      aside={
+        // Only what a requester may know: no group, site, SLA, tasks, worklogs, costs or problems.
+        <PropertiesPanel>
+          <PropRow label="Request ID">
+            <span className="inline-flex items-center gap-1">
+              {ref}
+              <CopyButton text={ref} label="Copy the request ID" />
+            </span>
+          </PropRow>
+          <PropRow label="Status">
+            <Badge shape="flag" color={request.status.color}>
+              {portalStatus(request.status)}
+            </Badge>
+          </PropRow>
+          <PropRow label="Request type">{request.kind === "INCIDENT" ? "Incident" : "Service request"}</PropRow>
+          <PropRow label="Technician">{request.technician?.name}</PropRow>
+          {!mine ? <PropRow label="Requester">{request.requester.name}</PropRow> : null}
+          <PropRow label="Raised on">{formatDateTime(request.createdAt)}</PropRow>
+          <PropRow label="Last updated">{formatDateTime(request.lastActivityAt)}</PropRow>
+          {mine && portal.showApprovals && request.approvalStatus !== "NOT_CONFIGURED" ? <PropRow label="Approval status">{DECISION[request.approvalStatus].label}</PropRow> : null}
+          <PropRow label="Attachments">
+            <CountBox>{request.attachments.length}</CountBox>
+          </PropRow>
+        </PropertiesPanel>
+      }
+    >
+      {tab === "approvals" ? (
+        <Table head={["Stage", "Approver", "Status"]} empty="No approvers yet.">
+          {request.approvalStages.flatMap((s) =>
+            s.approvals.map((a) => (
+              <tr key={a.id}>
+                <Td>
+                  Stage {s.stage} ({s.status === "PENDING" ? (completed ? "not waiting" : s.isActive ? "waiting" : "not started") : s.status.toLowerCase()})
+                </Td>
+                <Td>{a.approver.name}</Td>
+                <Td>
+                  <Badge color={DECISION[a.status].color}>{DECISION[a.status].label}</Badge>
+                </Td>
+              </tr>
+            )),
+          )}
+        </Table>
+      ) : (
+        <>
+          <h2 className="text-[1.0667rem] font-semibold text-sd-title">Conversations</h2>
+          {mine && request.status.systemKey !== "canceled" ? (
+            <Card id="composer" className="p-4">
+              <ActionForm action={portalReply.bind(null, request.id)} submitLabel="Send message" className="space-y-3">
+                <Field
+                  label={
+                    !completed
+                      ? "Add a message"
+                      : reopenable
+                        ? "Reply (this reopens the request)"
+                        : "Reply (the request stays closed; raise a new request if the problem is back)"
+                  }
+                  name="body"
+                >
+                  <Textarea name="body" rows={4} />
+                  <FieldError name="body" />
                 </Field>
-              ) : null}
-            </ActionForm>
-          </Card>
-        ) : null}
-      </section>
-
-      {mine && !completed && portal.allowCancel ? (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-slate-600">{portal.cancelMode === "request" ? "Ask to cancel this request" : "Cancel this request"}</summary>
-          <ActionForm
-            action={portalCloseOrCancel.bind(null, request.id, "cancel")}
-            submitLabel={portal.cancelMode === "request" ? "Ask to cancel" : "Cancel request"}
-            className="mt-2 max-w-lg space-y-2"
-          >
-            <Field label="Reason (optional)" name="note">
-              <Textarea name="note" rows={2} />
-            </Field>
-          </ActionForm>
-        </details>
-      ) : null}
-    </div>
+                <Field label="Attachments" name="files">
+                  <input id="files" name="files" type="file" multiple className="mt-1 block text-sm" />
+                  <FieldError name="files" />
+                </Field>
+                {recipients.length ? (
+                  <Field label="Also keep informed" name="recipients" id="portal-recipients" hint="They get the updates on this request by email. Hold Ctrl to pick several.">
+                    <select id="portal-recipients" name="recipients" multiple className="mt-1 block h-28 w-full rounded-md border border-slate-300 px-2 py-1 text-sm">
+                      {recipients
+                        .filter((p) => !request.emailsToNotify.includes(p.email))
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                    </select>
+                    <FieldError name="recipients" />
+                  </Field>
+                ) : null}
+              </ActionForm>
+            </Card>
+          ) : null}
+          <ConversationTimeline>
+            <TimelineEntry
+              icon={<Mail className="h-3.5 w-3.5" aria-hidden />}
+              label="Description"
+              header={
+                <>
+                  <span className="font-medium text-indigo-600">{request.requesterId === user.id ? "You" : request.requester.name}</span>
+                  <span>-</span>
+                  <span>{formatDateTime(request.createdAt)}</span>
+                </>
+              }
+              footer={
+                hasAnswers || hasFields || request.attachments.length ? (
+                  <>
+                    {hasAnswers ? (
+                      <div className={footerBlock}>
+                        <AnswerList answers={request.answers} />
+                      </div>
+                    ) : null}
+                    {hasFields ? (
+                      <div className={footerBlock}>
+                        <CustomFieldValues defs={portalFields} values={values} />
+                      </div>
+                    ) : null}
+                    {request.attachments.length ? (
+                      <div className={footerBlock}>
+                        <Files files={request.attachments} />
+                      </div>
+                    ) : null}
+                  </>
+                ) : null
+              }
+            >
+              {/* Plain text only: request content is never rendered as HTML. */}
+              {request.description || <span className="text-slate-400">No description.</span>}
+            </TimelineEntry>
+            {request.comments.map((c) => (
+              <TimelineEntry
+                key={c.id}
+                icon={c.kind === "NOTE" ? <StickyNote className="h-3.5 w-3.5" aria-hidden /> : <Mail className="h-3.5 w-3.5" aria-hidden />}
+                label={COMMENT_LABEL[c.kind]}
+                note={c.kind === "NOTE"}
+                header={
+                  <>
+                    <span className="font-medium text-indigo-600">{c.authorId === user.id ? "You" : (c.author?.name ?? "Service desk")}</span>
+                    <span>-</span>
+                    <span>{formatDateTime(c.createdAt)}</span>
+                  </>
+                }
+                footer={c.attachments.length ? <Files files={c.attachments} className="mt-2" /> : null}
+              >
+                {c.body}
+              </TimelineEntry>
+            ))}
+          </ConversationTimeline>
+        </>
+      )}
+    </RecordScreen>
   );
 }

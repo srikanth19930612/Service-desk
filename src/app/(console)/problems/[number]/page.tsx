@@ -1,3 +1,4 @@
+import { RecordAnnouncements } from "@/components/record-announcements";
 import { PROBLEM_AUDIENCES } from "@/lib/problems/notify";
 import { ReminderForm, ReminderList } from "@/components/reminders";
 import {
@@ -61,6 +62,7 @@ const TABS = [
   ["requests", "Requests"],
   ["assets", "Assets"],
   ["cis", "CIs"],
+  ["announcements", "Announcements"],
   ["history", "History"],
 ] as const;
 
@@ -387,6 +389,8 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
         <NotesTab owner={owner} userId={user.id} canEdit={canEdit} />
       ) : tab === "time" ? (
         <TimeTab owner={owner} userId={user.id} canEdit={canEdit} types={options.worklogType} />
+      ) : tab === "announcements" ? (
+        <RecordAnnouncements kind="problem" recordId={problem.id} canEdit={canEdit} defaults={{ title: problem.title, body: problem.description }} />
       ) : tab === "history" ? (
         <HistoryTab owner={owner} />
       ) : (

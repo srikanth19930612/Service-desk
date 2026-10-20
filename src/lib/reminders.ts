@@ -1,4 +1,4 @@
-// Personal reminders: a note and a time, optionally about a request or a problem. The worker emails the
+// Personal reminders: a note and a time, optionally about a request, problem, change or release. The worker emails the
 // person when it is due (which also rings their bell), once.
 import { DateTime } from "luxon";
 import * as z from "zod";
@@ -38,10 +38,18 @@ export const ReminderSchema = z.object({
     }),
 });
 
-export async function addReminder(userId: string, input: z.output<typeof ReminderSchema>, requestId: string | null = null, problemId: string | null = null) {
+export async function addReminder(
+  userId: string,
+  input: z.output<typeof ReminderSchema>,
+  requestId: string | null = null,
+  problemId: string | null = null,
+  /** A change or release instead (one record per reminder). */
+  other: { changeId?: string | null; releaseId?: string | null } = {},
+) {
   const open = await db.reminder.count({ where: { userId, sentAt: null } });
   if (open >= MAX_OPEN) throw new ReminderError(`You already have ${MAX_OPEN} reminders waiting. Remove some first.`);
-  return db.reminder.create({ data: { userId, requestId, problemId: requestId ? null : problemId, note: input.note, remindAt: input.remindAt } });
+  const about = requestId ? { requestId } : problemId ? { problemId } : other.changeId ? { changeId: other.changeId } : other.releaseId ? { releaseId: other.releaseId } : {};
+  return db.reminder.create({ data: { userId, ...about, note: input.note, remindAt: input.remindAt } });
 }
 
 /** Only the owner can remove a reminder. */
@@ -50,12 +58,24 @@ export async function deleteReminder(userId: string, id: string) {
   return count > 0;
 }
 
-export const myReminders = (userId: string, opts: { requestId?: string; problemId?: string; take?: number } = {}) =>
+export const myReminders = (userId: string, opts: { requestId?: string; problemId?: string; changeId?: string; releaseId?: string; take?: number } = {}) =>
   db.reminder.findMany({
-    where: { userId, sentAt: null, ...(opts.requestId ? { requestId: opts.requestId } : {}), ...(opts.problemId ? { problemId: opts.problemId } : {}) },
+    where: {
+      userId,
+      sentAt: null,
+      ...(opts.requestId ? { requestId: opts.requestId } : {}),
+      ...(opts.problemId ? { problemId: opts.problemId } : {}),
+      ...(opts.changeId ? { changeId: opts.changeId } : {}),
+      ...(opts.releaseId ? { releaseId: opts.releaseId } : {}),
+    },
     orderBy: { remindAt: "asc" },
     take: opts.take ?? 100,
-    include: { request: { select: { number: true, kind: true, subject: true } }, problem: { select: { number: true, title: true } } },
+    include: {
+      request: { select: { number: true, kind: true, subject: true } },
+      problem: { select: { number: true, title: true } },
+      change: { select: { number: true, title: true } },
+      release: { select: { number: true, title: true } },
+    },
   });
 
 /**
@@ -71,6 +91,8 @@ export async function sendDueReminders(now = new Date()) {
       user: { select: { email: true, isActive: true, userType: true } },
       request: { select: { id: true, number: true, kind: true, subject: true, isDeleted: true } },
       problem: { select: { number: true, title: true, isDeleted: true } },
+      change: { select: { number: true, title: true, isDeleted: true } },
+      release: { select: { number: true, title: true, isDeleted: true } },
     },
   });
   if (due.length === 0) return { reminders: 0 };
@@ -81,10 +103,18 @@ export async function sendDueReminders(now = new Date()) {
       const claim = await tx.reminder.updateMany({ where: { id: r.id, sentAt: null }, data: { sentAt: now } });
       if (claim.count === 0 || !r.user.isActive || !r.user.email) return;
       const req = r.request && !r.request.isDeleted ? r.request : null;
-      const problem = !req && r.problem && !r.problem.isDeleted ? r.problem : null;
-      const ref = req ? formatRef(req, settings) : problem ? `${itsm.problemPrefix}${problem.number}` : null;
-      const url = req ? `${appUrl()}${r.user.userType === "TECHNICIAN" ? "/requests" : "/portal/requests"}/${req.number}` : problem ? `${appUrl()}/problems/${problem.number}` : `${appUrl()}/reminders`;
-      const about = req ? [`About ${ref}: ${req.subject}`] : problem ? [`About ${ref}: ${problem.title}`] : [];
+      // A problem, change or release: its prefix, its page and its title.
+      const record =
+        r.problem && !r.problem.isDeleted
+          ? { ref: `${itsm.problemPrefix}${r.problem.number}`, path: `/problems/${r.problem.number}`, title: r.problem.title }
+          : r.change && !r.change.isDeleted
+            ? { ref: `${itsm.changePrefix}${r.change.number}`, path: `/changes/${r.change.number}`, title: r.change.title }
+            : r.release && !r.release.isDeleted
+              ? { ref: `${itsm.releasePrefix}${r.release.number}`, path: `/releases/${r.release.number}`, title: r.release.title }
+              : null;
+      const ref = req ? formatRef(req, settings) : (record?.ref ?? null);
+      const url = req ? `${appUrl()}${r.user.userType === "TECHNICIAN" ? "/requests" : "/portal/requests"}/${req.number}` : record ? `${appUrl()}${record.path}` : `${appUrl()}/reminders`;
+      const about = req ? [`About ${ref}: ${req.subject}`] : record ? [`About ${ref}: ${record.title}`] : [];
       const lines = [r.note, ...about, `Set for ${formatDateTime(r.remindAt)}.`];
       await enqueueEmail(
         {

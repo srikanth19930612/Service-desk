@@ -1,10 +1,22 @@
+import Link from "next/link";
 import { BackButton, MetaSep, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { Badge } from "@/components/ui";
 import { formatDateTime } from "@/lib/time";
 import type { openAnnouncement } from "@/lib/announcements";
 
-/** One announcement as a record page, shared by the console and the portal; `back` leads to the caller's list. */
-export function AnnouncementView({ a, back }: { a: NonNullable<Awaited<ReturnType<typeof openAnnouncement>>>; back: { href: string; label: string } }) {
+/**
+ * One announcement as a record page, shared by the console and the portal; `back` leads to the
+ * caller's list, and `about` (console only) to the problem, change or release it was made from.
+ */
+export function AnnouncementView({
+  a,
+  back,
+  about = null,
+}: {
+  a: NonNullable<Awaited<ReturnType<typeof openAnnouncement>>>;
+  back: { href: string; label: string };
+  about?: { ref: string; title: string; href: string } | null;
+}) {
   const type = a.type ? <Badge color={a.type.color}>{a.type.name}</Badge> : null;
   const priority = a.priority ? <Badge color={a.priority.color}>{a.priority.name}</Badge> : null;
   return (
@@ -43,6 +55,14 @@ export function AnnouncementView({ a, back }: { a: NonNullable<Awaited<ReturnTyp
           <PropRow label="Priority">{priority}</PropRow>
           <PropRow label="Starts">{formatDateTime(a.startsAt)}</PropRow>
           <PropRow label="Ends">{a.endsAt ? formatDateTime(a.endsAt) : null}</PropRow>
+          {about ? (
+            <PropRow label="About">
+              <Link href={about.href} className="text-indigo-700 hover:underline">
+                {about.ref}
+              </Link>{" "}
+              {about.title}
+            </PropRow>
+          ) : null}
         </PropertiesPanel>
       }
     >

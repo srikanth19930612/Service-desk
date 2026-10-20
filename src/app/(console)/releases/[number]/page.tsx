@@ -1,3 +1,5 @@
+import { RecordAnnouncements } from "@/components/record-announcements";
+import { RecordReminders } from "@/components/reminders";
 import { customRoleHolders, stageRights, stageSignOff } from "@/lib/stage-roles";
 import { trackView } from "@/lib/recent";
 import { RecordFieldValues } from "@/components/record-field-inputs";
@@ -80,11 +82,16 @@ const SECTIONS = [
   ["tasks", "Tasks"],
   ["notes", "Notes"],
   ["time", "Worklogs"],
+  ["reminders", "Reminders"],
+  ["announcements", "Announcements"],
   ["history", "History"],
 ] as const;
 
 const HISTORY_LABELS: Record<string, string> = {
   "release.created": "Release created",
+  "release.stage_approved": "Stage signed off",
+  "announcement.added": "Announcement added",
+  "announcement.deleted": "Announcement deleted",
   "release.updated": "Updated",
   "release.status": "Status changed",
   "release.stage": "Moved to the next stage",
@@ -439,6 +446,10 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
         <NotesTab owner={owner} userId={user.id} canEdit={canEdit} />
       ) : tab === "time" ? (
         <TimeTab owner={owner} userId={user.id} canEdit={canEdit} types={options.worklogType} />
+      ) : tab === "reminders" ? (
+        <RecordReminders kind="release" recordId={release.id} userId={user.id} />
+      ) : tab === "announcements" ? (
+        <RecordAnnouncements kind="release" recordId={release.id} canEdit={canEdit} defaults={{ title: release.title, body: release.description }} />
       ) : tab === "history" ? (
         <HistoryTab owner={owner} labels={HISTORY_LABELS} />
       ) : (

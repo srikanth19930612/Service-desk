@@ -2,7 +2,7 @@ import Link from "next/link";
 import { DateTime } from "luxon";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Field, Input } from "@/components/ui";
-import { addProblemReminderAction, addReminderAction, deleteReminderAction } from "@/app/(console)/reminders/actions";
+import { addProblemReminderAction, addRecordReminderAction, addReminderAction, deleteReminderAction } from "@/app/(console)/reminders/actions";
 import { formatRef } from "@/lib/requests/ref";
 import { appTimeZone, formatDateTime } from "@/lib/time";
 
@@ -13,6 +13,8 @@ type Row = {
   remindAt: Date;
   request: { number: number; kind: "INCIDENT" | "SERVICE_REQUEST"; subject: string } | null;
   problem?: { number: number; title: string } | null;
+  change?: { number: number; title: string } | null;
+  release?: { number: number; title: string } | null;
 };
 
 const inAnHour = () => DateTime.now().setZone(appTimeZone()).plus({ hours: 1 }).startOf("minute").toFormat("yyyy-MM-dd'T'HH:mm");
@@ -20,16 +22,23 @@ const inAnHour = () => DateTime.now().setZone(appTimeZone()).plus({ hours: 1 }).
 export function ReminderForm({
   requestId = null,
   problemId = null,
+  record = null,
   idPrefix = "reminder",
   defaultNote = "",
 }: {
   requestId?: string | null;
   /** A reminder about a problem instead of a request. */
   problemId?: string | null;
+  /** Or about a change or release. */
+  record?: { kind: "change" | "release"; id: string } | null;
   idPrefix?: string;
   defaultNote?: string;
 }) {
-  const action = problemId ? addProblemReminderAction.bind(null, problemId) : addReminderAction.bind(null, requestId);
+  const action = record
+    ? addRecordReminderAction.bind(null, record.kind, record.id)
+    : problemId
+      ? addProblemReminderAction.bind(null, problemId)
+      : addReminderAction.bind(null, requestId);
   return (
     <ActionForm action={action} submitLabel="Remind me" className="space-y-2">
       <Field label="Remind me about" name="note" id={`${idPrefix}-note`}>
@@ -70,11 +79,46 @@ export function ReminderList({ rows, settings, timeZone, showRequest = true }: {
                   </Link>
                 </>
               ) : null}
+              {showRequest && r.change ? (
+                <>
+                  {" · "}
+                  <Link href={`/changes/${r.change.number}`} className="text-indigo-700 hover:underline">
+                    Change #{r.change.number}
+                  </Link>
+                </>
+              ) : null}
+              {showRequest && r.release ? (
+                <>
+                  {" · "}
+                  <Link href={`/releases/${r.release.number}`} className="text-indigo-700 hover:underline">
+                    Release #{r.release.number}
+                  </Link>
+                </>
+              ) : null}
             </div>
           </div>
           <ConfirmButton action={deleteReminderAction.bind(null, r.id)} label="Remove" variant="ghost" />
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The Reminders tab of a change or release: the person's own reminders about it, and a form. */
+export async function RecordReminders({ kind, recordId, userId }: { kind: "change" | "release"; recordId: string; userId: string }) {
+  const { myReminders } = await import("@/lib/reminders");
+  const { getSetting } = await import("@/lib/settings");
+  const [rows, settings] = await Promise.all([myReminders(userId, kind === "change" ? { changeId: recordId } : { releaseId: recordId }), getSetting("requests")]);
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <div className="rounded-lg border border-sd-border bg-white p-4">
+        <h2 className="mb-2 text-[0.8667rem] font-semibold text-sd-title">Your reminders about this {kind}</h2>
+        <ReminderList rows={rows} settings={settings} showRequest={false} />
+      </div>
+      <div className="rounded-lg border border-sd-border bg-white p-4">
+        <h2 className="mb-2 text-[0.8667rem] font-semibold text-sd-title">Add a reminder</h2>
+        <ReminderForm record={{ kind, id: recordId }} idPrefix={`${kind}-reminder`} defaultNote="Follow up" />
+      </div>
+    </div>
   );
 }

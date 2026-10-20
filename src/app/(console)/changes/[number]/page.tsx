@@ -1,3 +1,5 @@
+import { RecordAnnouncements } from "@/components/record-announcements";
+import { RecordReminders } from "@/components/reminders";
 import { customRoleHolders, stageRights, stageSignOff } from "@/lib/stage-roles";
 import { CalendarDays, ChevronDown, Workflow } from "lucide-react";
 import { ProjectLinks } from "@/components/project-links";
@@ -82,11 +84,16 @@ const SECTIONS = [
   ["tasks", "Tasks"],
   ["notes", "Notes"],
   ["time", "Worklogs"],
+  ["reminders", "Reminders"],
+  ["announcements", "Announcements"],
   ["history", "History"],
 ] as const;
 
 const HISTORY_LABELS: Record<string, string> = {
   "change.created": "Change created",
+  "change.stage_approved": "Stage signed off",
+  "announcement.added": "Announcement added",
+  "announcement.deleted": "Announcement deleted",
   "change.updated": "Updated",
   "change.status": "Status changed",
   "change.stage": "Moved to the next stage",
@@ -585,6 +592,10 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
         <NotesTab owner={owner} userId={user.id} canEdit={canEdit} />
       ) : tab === "time" ? (
         <TimeTab owner={owner} userId={user.id} canEdit={canEdit} types={options.worklogType} />
+      ) : tab === "reminders" ? (
+        <RecordReminders kind="change" recordId={change.id} userId={user.id} />
+      ) : tab === "announcements" ? (
+        <RecordAnnouncements kind="change" recordId={change.id} canEdit={canEdit} defaults={{ title: change.title, body: change.description }} />
       ) : tab === "history" ? (
         <HistoryTab owner={owner} labels={HISTORY_LABELS} />
       ) : (

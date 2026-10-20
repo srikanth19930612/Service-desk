@@ -1242,10 +1242,20 @@ model Announcement {
   endsAt           DateTime?
   createdById      String?
   createdBy        User?             @relation("AnnouncementAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  /// Made from a problem, change or release (its Announcements tab); outlives the record.
+  problemId        String?
+  problem          Problem?          @relation(fields: [problemId], references: [id], onDelete: SetNull)
+  changeId         String?
+  change           Change?           @relation(fields: [changeId], references: [id], onDelete: SetNull)
+  releaseId        String?
+  release          Release?          @relation(fields: [releaseId], references: [id], onDelete: SetNull)
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 
   @@index([startsAt, endsAt])
+  @@index([problemId])
+  @@index([changeId])
+  @@index([releaseId])
 }
 
 model SurveyQuestion {
@@ -1407,6 +1417,7 @@ model ProblemClosureCode {
 
 /// A problem: the underlying cause of one or more incidents.
 model Problem {
+  announcements    Announcement[]
   releaseLinks     ReleaseProblemLink[]
   templateId       String?
   template         ProblemTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
@@ -1808,6 +1819,8 @@ enum CabStatus {
 }
 
 model Change {
+  reminders      Reminder[]
+  announcements  Announcement[]
   linksFrom      ChangeLink[]        @relation("ChangeLinkFrom")
   linksTo        ChangeLink[]        @relation("ChangeLinkTo")
   roleHolders    ChangeRoleHolder[]
@@ -2036,6 +2049,8 @@ model ReleaseClosureCode {
 
 /// A release: one or more changes built, tested and deployed together.
 model Release {
+  reminders     Reminder[]
+  announcements Announcement[]
   /// The release this one is part of (sub releases).
   parentId      String?
   parent        Release?             @relation("ReleaseTree", fields: [parentId], references: [id], onDelete: SetNull)
@@ -3313,6 +3328,11 @@ model Reminder {
   /// A reminder about a problem instead of a request.
   problemId String?
   problem   Problem?  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  /// Or about a change or a release.
+  changeId  String?
+  change    Change?   @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  releaseId String?
+  release   Release?  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
   note      String
   remindAt  DateTime
   sentAt    DateTime?

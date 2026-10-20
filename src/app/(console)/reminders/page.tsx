@@ -42,7 +42,7 @@ export default async function RemindersPage({ searchParams }: PageProps<"/remind
           <tr key={r.id}>
             <Td className="break-words">{r.note}</Td>
             <Td className="whitespace-nowrap">{formatDateTime(r.remindAt)}</Td>
-            <Td>{r.request ? (r.request.kind === "INCIDENT" ? "Incident" : "Service request") : r.problem ? "Problem" : "—"}</Td>
+            <Td>{r.request ? (r.request.kind === "INCIDENT" ? "Incident" : "Service request") : r.problem ? "Problem" : r.change ? "Change" : r.release ? "Release" : "—"}</Td>
             <Td className="whitespace-nowrap">
               {r.request ? (
                 <Link href={`/requests/${r.request.number}`} title={r.request.subject} className="text-indigo-700 hover:underline">
@@ -51,6 +51,14 @@ export default async function RemindersPage({ searchParams }: PageProps<"/remind
               ) : r.problem ? (
                 <Link href={`/problems/${r.problem.number}`} title={r.problem.title} className="text-indigo-700 hover:underline">
                   {`${itsm.problemPrefix}${r.problem.number}`}
+                </Link>
+              ) : r.change ? (
+                <Link href={`/changes/${r.change.number}`} title={r.change.title} className="text-indigo-700 hover:underline">
+                  {`${itsm.changePrefix}${r.change.number}`}
+                </Link>
+              ) : r.release ? (
+                <Link href={`/releases/${r.release.number}`} title={r.release.title} className="text-indigo-700 hover:underline">
+                  {`${itsm.releasePrefix}${r.release.number}`}
                 </Link>
               ) : (
                 "—"

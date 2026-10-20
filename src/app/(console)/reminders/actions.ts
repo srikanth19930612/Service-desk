@@ -1,6 +1,8 @@
 "use server";
 
 import { problemWhereFor } from "@/lib/problems/scope";
+import { changeWhereFor } from "@/lib/changes/scope";
+import { releaseWhereFor } from "@/lib/releases/scope";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -59,5 +61,29 @@ export async function addProblemReminderAction(problemId: string, _: FormState, 
   }
   revalidatePath("/reminders");
   revalidatePath(`/problems/${problem.number}`);
+  return { ok: true, message: "Reminder set." };
+}
+
+/** A reminder about a change or release the person may see. */
+export async function addRecordReminderAction(kind: "change" | "release", recordId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (user.userType !== "TECHNICIAN") return { error: "Reminders are for technicians." };
+  const parsed = parseForm(ReminderSchema, formData);
+  if (!parsed.ok) return parsed.state;
+  const scope = kind === "change" ? changeWhereFor(user, "view") : releaseWhereFor(user, "view");
+  const record = scope
+    ? kind === "change"
+      ? await db.change.findFirst({ where: { AND: [scope as never, { id: recordId }] }, select: { number: true } })
+      : await db.release.findFirst({ where: { AND: [scope as never, { id: recordId }] }, select: { number: true } })
+    : null;
+  if (!record) return { error: `That ${kind} is not available.` };
+  try {
+    await addReminder(user.id, parsed.data, null, null, kind === "change" ? { changeId: recordId } : { releaseId: recordId });
+  } catch (err) {
+    if (err instanceof ReminderError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/reminders");
+  revalidatePath(`/${kind}s/${record.number}`);
   return { ok: true, message: "Reminder set." };
 }

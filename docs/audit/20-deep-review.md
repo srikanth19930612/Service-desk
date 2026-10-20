@@ -74,7 +74,7 @@ the phase that builds the row.
 | Business rules also run when a request is deleted, and can abort processing | Created / edited; stop after a match. Triggers run when a request is trashed; aborting the operation is not built | 🟡 |
 | Unavailability types are "leave" or "non-leave" (meeting, away) | "Counts as leave" flag | ✅ (Phase 35) |
 | Solution settings: ID prefix and start, approvers may approve their own, only approved solutions in suggestions, hide suggestions on the request form, requesters may not comment, hide Solutions from requesters, versioning on / off | Approve own, suggestions on the request forms (Phase 35); suggestions were always approved-only and portal search hides Solutions; no prefix, comments or versioning switch | 🟡 |
-| Announcements: banner, priority, module they belong to, access level, comments, views, followers | Banner, priority and views (Phase 35); no module, comments or followers | 🟡 |
+| Announcements: banner, priority, module they belong to, access level, comments, views, followers | Banner, priority and views (Phase 35); made from a problem, change or release and linked back to it (Phase 41); no comments or followers | 🟡 |
 | Home tabs: dashboard, scheduler, technician availability chart, tasks, reminders, announcements | All six tabs (Phase 36; the availability chart is the scheduler's team view) | ✅ (Phase 36) |
 
 ### Lists we keep fixed, the reference lets admins edit
@@ -91,8 +91,8 @@ the phase that builds the row.
 | --- | --- | --- |
 | Copy a problem, a change, a project (also "copy as project template"), an asset; duplicate a purchase order | All of them | ✅ (Phase 35) |
 | Linked changes; parent release and sub releases; problems caused by / that initiated a release; projects caused by a change | Linked changes, sub releases, release problems (Phase 35); projects link to changes already | ✅ (Phase 35) |
-| Problem: notify the incidents' technicians or requesters; send notification; reminders, approvals, conversations and announcements tabs | Notifications (Phase 35); no reminders, approvals, conversations or announcements tabs | 🟡 |
-| Change: enter impact / rollout / backout / checklist / review details from Actions; refresh schedule conflicts; reminders and announcements | Planning fields from the stage navigator, conflicts, copy, the Actions menu (Phase 36); no reminders or announcements on changes | 🟡 |
+| Problem: notify the incidents' technicians or requesters; send notification; reminders, approvals, conversations and announcements tabs | Notifications (Phase 35); reminders from the Actions menu; announcements tab (Phase 41); no approvals or conversations tabs | 🟡 |
+| Change: enter impact / rollout / backout / checklist / review details from Actions; refresh schedule conflicts; reminders and announcements | Planning fields from the stage navigator, conflicts, copy, the Actions menu (Phase 36); reminders and announcements tabs, also on releases (Phase 41) | ✅ (Phase 41) |
 | Asset: mark as loanable, email the user, raise an incident or service request from the asset, age shown | All of them (Phase 35); lending only loanable assets is a setting | ✅ (Phase 35) |
 | Request maintenance uses the whole request form (request type, mode, level, impact, urgency, category tree, asset, emails to notify, attachments, resolution, `$` variables in the subject) | Site, category tree, impact, urgency, level, mode, request type, emails to notify, `$` variables (Phase 35); no asset, attachments or resolution | 🟡 |
 | Purchase defaults: sales tax rate, signing authority, tax on shipping, shipping and billing address, cost centre, approvers, terms, remarks, "PO owner as approver", approver limit | Sales tax, signing authority, addresses, cost centre, terms, remarks (Phase 35); approvers stay in purchase approval levels; no tax on shipping or owner-as-approver | 🟡 |

@@ -1177,6 +1177,19 @@ grid of View, Edit and Approve per stage.
   instead of failing. List pages cap ?page= at 100,000 for the same reason: a page number of
   1e20 made the database offset overflow.
 
+## Phase 41 — Reminders and announcements on problems, changes and releases
+- Reminders: changes and releases get a Reminders tab with the same form as requests and
+  problems (problems keep theirs in the Actions menu). A reminder belongs to the person who
+  set it; the reminders page and the email it sends link back to the change or release.
+- Announcements: problems, changes and releases get an Announcements tab listing what was
+  announced about the record (access level, when it shows, who made it), and a form that
+  starts from the record's title and description: message, show from / until, type,
+  priority, public (portal) or technicians only, banner, and "Email to" addresses that get
+  it by email straight away. Adding or deleting one is noted in the record's history; for
+  changes and releases it needs the right to edit the current stage. On the announcement's
+  own page technicians see which record it was made from. Deleting the record leaves its
+  announcements in place, unlinked.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

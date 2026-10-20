@@ -41,7 +41,23 @@ export type NotificationModule = keyof typeof NOTIFICATION_MODULES;
 /** Placeholders the other modules' events can use (requests use PLACEHOLDERS). */
 export const MODULE_PLACEHOLDERS: Record<Exclude<NotificationModule, "request">, Record<string, string>> = {
   problem: { "problem.ref": "Problem reference", "problem.title": "Title", "problem.link": "Link to the problem", "technician.name": "Assigned technician", "actor.name": "Person who made the change" },
-  change: { "change.ref": "Change reference", "change.title": "Title", "change.status": "New status", "change.roles": "Roles given", "change.comment": "Comment", "actor.name": "Person who made the change" },
+  change: {
+    "change.ref": "Change reference",
+    "change.title": "Title",
+    "change.status": "New status",
+    "change.roles": "Roles given or taken away",
+    "change.comment": "Comment",
+    "change.changes": "What was edited, one per line",
+    "change.downtime": "The downtime window",
+    "link.what": "The record linked or detached, e.g. problem PB-3",
+    "request.ref": "Request reference",
+    "request.subject": "Request subject",
+    "project.ref": "Project reference",
+    "project.title": "Project title",
+    "ci.names": "The CIs taken down",
+    "approval.what": "What the approver did",
+    "actor.name": "Person who made the change",
+  },
   release: { "release.ref": "Release reference", "release.title": "Title", "release.status": "New status", "release.comment": "Comment", "actor.name": "Person who made the change" },
   purchase: { "purchase.ref": "Order reference", "purchase.title": "Title", "purchase.step": "Approval step", "purchase.total": "Order total", "purchase.decision": "approved or rejected", "purchase.comment": "Comment", "actor.name": "Person who made the change" },
   contract: { "contract.ref": "Contract reference", "contract.name": "Name", "contract.vendor": "Vendor", "contract.days": "Days until it ends", "contract.endDate": "End date" },
@@ -62,6 +78,8 @@ export type NotificationEvent = {
   module?: NotificationModule;
   /** Off until an admin switches it on (for the chatty ones); on when left out. */
   defaultEnabled?: boolean;
+  /** Recipients the admin picks on the rule: technicians, or change roles. */
+  pick?: "technicians" | "changeRoles";
 };
 
 export const NOTIFICATION_EVENTS: NotificationEvent[] = [
@@ -437,6 +455,98 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "The people given a role",
     subject: "[{{change.ref}}] You have a role on a change: {{change.title}}",
     body: "{{actor.name}} gave you a role on this change: {{change.roles}}.",
+  },
+  {
+    module: "change",
+    event: "change.created.picked",
+    label: "New change created",
+    audience: "The technicians picked on this rule",
+    pick: "technicians",
+    subject: "[{{change.ref}}] New change: {{change.title}}",
+    body: "{{actor.name}} created a new change.",
+  },
+  {
+    module: "change",
+    event: "change.unlinked.owner",
+    label: "Record detached from a change",
+    audience: "Change owner",
+    subject: "[{{change.ref}}] {{link.what}} detached: {{change.title}}",
+    body: "{{actor.name}} detached {{link.what}} from the change.",
+  },
+  {
+    module: "change",
+    event: "change.request.linked.requester",
+    label: "Request linked to a change (to its requester)",
+    audience: "The requester of the linked request",
+    subject: "Your request {{request.ref}} is linked to a change",
+    body: "{{actor.name}} linked your request \"{{request.subject}}\" to the change \"{{change.title}}\" ({{change.ref}}).",
+  },
+  {
+    module: "change",
+    event: "change.request.unlinked.requester",
+    label: "Request detached from a change (to its requester)",
+    audience: "The requester of the detached request",
+    subject: "Your request {{request.ref}} is no longer linked to a change",
+    body: "{{actor.name}} detached your request \"{{request.subject}}\" from the change \"{{change.title}}\" ({{change.ref}}).",
+  },
+  {
+    module: "change",
+    event: "change.project.linked.owner",
+    label: "Project associated with a change",
+    audience: "Project owner",
+    subject: "[{{project.ref}}] Change {{change.ref}} associated: {{project.title}}",
+    body: "{{actor.name}} associated the change \"{{change.title}}\" with your project.",
+  },
+  {
+    module: "change",
+    event: "change.project.unlinked.owner",
+    label: "Project detached from a change",
+    audience: "Project owner",
+    subject: "[{{project.ref}}] Change {{change.ref}} detached: {{project.title}}",
+    body: "{{actor.name}} detached the change \"{{change.title}}\" from your project.",
+  },
+  {
+    module: "change",
+    event: "change.downtime.scheduled",
+    label: "CI downtime scheduled",
+    audience: "Owners of the change's CIs",
+    subject: "[{{change.ref}}] Downtime scheduled for {{ci.names}}",
+    body: "The change \"{{change.title}}\" takes these CIs down: {{ci.names}}.\n\nDowntime: {{change.downtime}}",
+  },
+  {
+    module: "change",
+    event: "change.downtime.canceled",
+    label: "CI downtime canceled",
+    audience: "Owners of the change's CIs",
+    subject: "[{{change.ref}}] Downtime canceled for {{ci.names}}",
+    body: "The downtime the change \"{{change.title}}\" scheduled for {{ci.names}} is canceled.",
+  },
+  {
+    module: "change",
+    event: "change.closed.picked",
+    label: "Change closed",
+    audience: "The technicians picked on this rule",
+    pick: "technicians",
+    subject: "[{{change.ref}}] Change closed: {{change.title}}",
+    body: "{{actor.name}} completed and closed the change.",
+  },
+  {
+    module: "change",
+    event: "change.approval.acted",
+    label: "Approval action on a change",
+    audience: "Change manager, owner and approver, and the CAB members",
+    defaultEnabled: false,
+    subject: "[{{change.ref}}] {{actor.name}} {{approval.what}}: {{change.title}}",
+    body: "{{actor.name}} {{approval.what}}.\n\n{{change.comment}}",
+  },
+  {
+    module: "change",
+    event: "change.edited.afterCab",
+    label: "Change edited during or after CAB evaluation",
+    audience: "The change roles picked on this rule",
+    pick: "changeRoles",
+    subject: "[{{change.ref}}] Change edited after CAB evaluation: {{change.title}}",
+    body: "{{actor.name}} edited the change:\n\n{{change.changes}}",
   },
   {
     module: "release",

@@ -1281,6 +1281,28 @@ grid of View, Edit and Approve per stage.
   them. The solution's author is emailed about comments from others. The review forms'
   field is now called "Review comment".
 
+## Phase 46 — Change notification rules
+- The Changes tab of Setup > Notification rules now has the reference's rules (in our own
+  words): new change created and change closed (to the technicians picked on the rule),
+  problem or request detached (to the change owner), request linked or detached (to its
+  requester), change associated with or detached from a project (to the project owner, from
+  the project's page), CI downtime scheduled or canceled (to the owners of the change's
+  CIs; CIs have owners, not a "managed by"), approval action on a change (to the change
+  manager, owner and approver and the CAB members; off by default), and change edited during
+  or after CAB evaluation (to the change roles picked on the rule). The existing rules (role
+  given or taken away, record linked, status entered) stay.
+- Rules that need recipients show a picker on their page (active technicians, or the change
+  roles including custom ones and CAB); the list says "nobody picked yet" until someone is.
+  Nobody is ever told about their own action, and people who are not technicians never get a
+  console link: requesters get their request's portal address, other people no link.
+- Definitions: "closed" is moving to the completed status (canceling does not count);
+  downtime is "scheduled" when its window is set or moved, "canceled" when it is cleared or
+  the change is canceled (not when it goes to the trash), and a CI added while a window is
+  set tells that CI's owner; an "approval action" is a CAB vote or a stage sign-off; "edited
+  during or after CAB evaluation" is a real edit by a person while the change is at or past
+  the CAB stage of its own workflow (stage moves and system edits do not count; workflows
+  without CAB never trigger it).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

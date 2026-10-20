@@ -37,7 +37,10 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/ad
                   {e.label}
                 </Link>
               </Td>
-              <Td>{e.audience}</Td>
+              <Td>
+                {e.audience}
+                {e.pick && !(Array.isArray(row?.recipients) && row.recipients.length) ? <span className="ml-1 text-[0.8rem] text-amber-700">(nobody picked yet)</span> : null}
+              </Td>
               <Td className="text-slate-600">{row?.subject ?? e.subject}</Td>
               <Td>{row?.enabled === false || (!row && e.defaultEnabled === false) ? <Badge color="#94a3b8">Off</Badge> : <Badge color="#16a34a">On</Badge>}</Td>
             </tr>

@@ -212,7 +212,7 @@ export async function linkProjectAction(id: string, kind: "request" | "change", 
 }
 
 export async function unlinkProjectAction(id: string, kind: "request" | "change", recordId: string): Promise<FormState> {
-  return step(id, (a) => a.projects.edit, (u) => unlinkFromProject(id, kind, recordId, u.id));
+  return step(id, (a) => a.projects.edit, (u) => unlinkFromProject(id, kind, recordId, u));
 }
 
 export async function copyProjectAction(id: string, _: FormState, formData: FormData): Promise<FormState> {

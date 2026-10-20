@@ -6,6 +6,7 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { parseForm, zCheckbox, type FormState } from "@/lib/form";
+import { CHANGE_ROLES } from "@/lib/changes/stages";
 import { NOTIFICATION_EVENTS } from "@/lib/requests/notification-events";
 import { saveSetting } from "@/lib/settings";
 import { unknownCustomFieldError } from "@/lib/requests/criteria-fields";
@@ -22,10 +23,24 @@ export async function saveTemplate(event: string, _: FormState, formData: FormDa
   if (!NOTIFICATION_EVENTS.some((e) => e.event === event)) return { error: "Unknown event." };
   const parsed = parseForm(TemplateSchema, formData);
   if (!parsed.ok) return parsed.state;
-  await db.notificationTemplate.upsert({ where: { event }, update: parsed.data, create: { event, ...parsed.data } });
+  // Picked recipients belong to the events that ask for them; other saves leave them alone.
+  const def = NOTIFICATION_EVENTS.find((e) => e.event === event)!;
+  const recipients = def.pick ? await readPicked(def.pick, formData) : undefined;
+  const data = { ...parsed.data, ...(recipients ? { recipients } : {}) };
+  await db.notificationTemplate.upsert({ where: { event }, update: data, create: { event, ...data } });
   await audit({ actorId: admin.id, action: "update", entityType: "NotificationTemplate", entityId: event, changes: parsed.data });
   revalidatePath("/admin/notifications");
   return { ok: true, message: "Template saved." };
+}
+
+/** The technicians (active ones) or change roles (existing keys) ticked on the rule. */
+async function readPicked(pick: "technicians" | "changeRoles", formData: FormData) {
+  const ids = [...new Set(formData.getAll("recipients").filter((v): v is string => typeof v === "string" && v.length > 0))].slice(0, 200);
+  if (pick === "technicians") {
+    return (await db.user.findMany({ where: { id: { in: ids }, isActive: true, userType: "TECHNICIAN" }, select: { id: true } })).map((u) => u.id);
+  }
+  const keys = new Set([...CHANGE_ROLES.map((r) => r.key), "cab", ...(await db.stageRole.findMany({ where: { module: "CHANGE", isActive: true }, select: { key: true } })).map((r) => r.key)]);
+  return ids.filter((k) => keys.has(k));
 }
 
 export async function resetTemplate(event: string): Promise<FormState> {

@@ -66,7 +66,7 @@ the phase that builds the row.
 | Junk notification filter: requests matching criteria send no notifications | — | ✅ (Phase 34) |
 | Projects: assigned, re-assigned, comments added / edited / deleted / replied, change owner told when a project it started closes; milestones assigned and re-assigned; and the same depth for releases, solutions, assets, CMDB, purchases, contracts and tasks | One to three events per module | 🟡 later |
 | Problem: incident attached / detached, group members on a new problem, new response; closure mail to the incidents' technicians and requesters | All but "new response" (Phase 35; the closure mails ship switched off) | 🟡 |
-| Change: removed from a role, problem / incident / project attached or detached, CI downtime scheduled or cancelled | Removed from a role, problem or request linked (Phase 35); no detach or downtime mails | 🟡 |
+| Change: removed from a role, problem / incident / project attached or detached, CI downtime scheduled or cancelled | All of the reference's Change notification rules: role given or taken away, new change and change closed to picked technicians, link and detach mails to the owner, the incident requester and the project owner, CI downtime scheduled or canceled to CI owners, approval actions, edits during or after CAB to picked roles (Phase 46); CIs have owners only, no "managed by" | ✅ (Phase 46) |
 
 ### Other settings read in the second pass
 | Reference | Ours | Status |

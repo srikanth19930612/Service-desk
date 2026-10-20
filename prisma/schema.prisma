@@ -1191,12 +1191,14 @@ model BusinessRule {
 
 /// Editable email template for one notification event.
 model NotificationTemplate {
-  id        String   @id @default(cuid())
-  event     String   @unique
-  enabled   Boolean  @default(true)
-  subject   String
-  body      String
-  updatedAt DateTime @updatedAt
+  id         String   @id @default(cuid())
+  event      String   @unique
+  enabled    Boolean  @default(true)
+  subject    String
+  body       String
+  /// Picked recipients for events that ask for them: user ids, or change role keys.
+  recipients Json?
+  updatedAt  DateTime @updatedAt
 }
 
 /// Technician leave, used by auto-assign availability.

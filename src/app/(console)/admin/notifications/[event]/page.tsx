@@ -12,6 +12,15 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
   const def = NOTIFICATION_EVENTS.find((e) => e.event === event);
   if (!def) notFound();
   const row = await db.notificationTemplate.findUnique({ where: { event } });
+  const picked = Array.isArray(row?.recipients) ? row.recipients.filter((x): x is string => typeof x === "string") : [];
+  const choices =
+    def.pick === "technicians"
+      ? (await db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 500 })).map((u) => ({ value: u.id, label: u.name }))
+      : def.pick === "changeRoles"
+        ? [
+            ...(await db.stageRole.findMany({ where: { module: "CHANGE", isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { key: true, name: true } })).map((r) => ({ value: r.key, label: r.name })),
+          ].filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i)
+        : [];
   const mod = def.module ?? "request";
   const placeholders = mod === "request" ? PLACEHOLDERS : MODULE_PLACEHOLDERS[mod];
 
@@ -25,6 +34,21 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
       <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
         <ActionForm action={saveTemplate.bind(null, event)} className="space-y-4">
           <Checkbox name="enabled" label="Send this notification" defaultChecked={row?.enabled ?? def?.defaultEnabled !== false} />
+          {def.pick ? (
+            <fieldset className="rounded border border-sd-border p-3">
+              <legend className="px-1 text-[0.8667rem] font-medium text-sd-text">{def.pick === "technicians" ? "Technicians to notify" : "Change roles to notify"}</legend>
+              {choices.length ? (
+                <div className="grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">
+                  {choices.map((c) => (
+                    <Checkbox key={c.value} name="recipients" value={c.value} label={c.label} defaultChecked={picked.includes(c.value)} />
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[0.8rem] text-sd-muted">Nothing to pick yet.</p>
+              )}
+              <p className="mt-2 text-[0.8rem] text-sd-muted">Nobody is told until someone is picked. Whoever makes the change is never told about it.</p>
+            </fieldset>
+          ) : null}
           <Field label="Subject" name="subject">
             <Input name="subject" defaultValue={row?.subject ?? def.subject} />
             <FieldError name="subject" />

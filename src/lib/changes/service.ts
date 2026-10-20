@@ -10,6 +10,7 @@ import { syncCis } from "@/lib/cmdb/links";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields, recordHistory } from "@/lib/requests/history";
+import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
 import { CHANGE_ROLES, CHANGE_STAGE_LABEL, earlierStages, nextStage } from "./stages";
@@ -171,16 +172,102 @@ async function enforceFreeze(tx: Tx, c: { scheduledStart: Date | null; scheduled
 
 // Notifications --------------------------------------------------------------------
 
-/** The change owner hears when a request or problem is linked to the change (not by themselves). */
-async function notifyChangeOwner(tx: Tx, changeId: string, what: string, actor: ChangeActor) {
+/** The change owner hears when a request or problem is linked to or detached from the change (not by themselves). */
+async function notifyChangeOwner(tx: Tx, changeId: string, what: string, actor: ChangeActor, event: "change.linked.owner" | "change.unlinked.owner" = "change.linked.owner") {
   const c = await tx.change.findUniqueOrThrow({ where: { id: changeId }, select: { number: true, title: true, owner: { select: { id: true, email: true, isActive: true } } } });
   if (!c.owner?.isActive || c.owner.id === actor.id) return;
   const url = `${appUrl()}/changes/${c.number}`;
-  await notifyEvent(tx, "change.linked.owner", { "change.ref": await changeRef(c.number), "change.title": c.title, "link.what": what, "actor.name": actor.name }, [c.owner.email], {
+  await notifyEvent(tx, event, { "change.ref": await changeRef(c.number), "change.title": c.title, "link.what": what, "actor.name": actor.name }, [c.owner.email], {
     entityType: "Change",
     entityId: changeId,
     link: { label: "Open the change", url },
   });
+}
+
+/**
+ * The requester of a request linked to (or detached from) a change hears about it. People who
+ * are not technicians get their request's portal address, never the console's.
+ */
+async function notifyRequestRequester(tx: Tx, changeId: string, requestId: string, linked: boolean, actor: ChangeActor) {
+  const [c, r, settings] = await Promise.all([
+    tx.change.findUniqueOrThrow({ where: { id: changeId }, select: { number: true, title: true } }),
+    tx.request.findUnique({ where: { id: requestId }, select: { number: true, kind: true, subject: true, requester: { select: { id: true, email: true, isActive: true, userType: true } } } }),
+    getSetting("requests", tx),
+  ]);
+  if (!r?.requester?.isActive || r.requester.id === actor.id) return;
+  const technician = r.requester.userType === "TECHNICIAN";
+  await notifyEvent(
+    tx,
+    linked ? "change.request.linked.requester" : "change.request.unlinked.requester",
+    { "change.ref": await changeRef(c.number), "change.title": c.title, "request.ref": formatRef(r, settings), "request.subject": r.subject, "actor.name": actor.name },
+    [r.requester.email],
+    { entityType: "Change", entityId: changeId, link: { label: "Open your request", url: `${appUrl()}${technician ? "/requests" : "/portal/requests"}/${r.number}` } },
+  );
+}
+
+/** Ids saved on an event's rule (Setup > Notification rules): technicians or change role keys. */
+async function pickedOnRule(tx: Tx, event: string) {
+  const row = await tx.notificationTemplate.findUnique({ where: { event }, select: { recipients: true } });
+  return Array.isArray(row?.recipients) ? row.recipients.filter((x): x is string => typeof x === "string") : [];
+}
+
+/** The technicians picked on a rule who are still active technicians hear about the change (never the actor). */
+async function notifyPickedTechnicians(tx: Tx, event: "change.created.picked" | "change.closed.picked", changeId: string, actor: ChangeActor) {
+  const ids = (await pickedOnRule(tx, event)).filter((id) => id !== actor.id);
+  if (!ids.length) return;
+  const [people, c] = await Promise.all([
+    tx.user.findMany({ where: { id: { in: ids }, isActive: true, userType: "TECHNICIAN" }, select: { email: true } }),
+    tx.change.findUniqueOrThrow({ where: { id: changeId }, select: { number: true, title: true } }),
+  ]);
+  await notifyEvent(tx, event, { "change.ref": await changeRef(c.number), "change.title": c.title, "actor.name": actor.name }, people.map((u) => u.email), {
+    entityType: "Change",
+    entityId: changeId,
+    link: { label: "Open the change", url: `${appUrl()}/changes/${c.number}` },
+  });
+}
+
+/** The change role keys picked on a rule that still exist. */
+async function pickedRoleKeys(tx: Tx, event: string) {
+  const valid = new Set([...CHANGE_ROLES.map((r) => r.key), "cab", ...(await tx.stageRole.findMany({ where: { module: "CHANGE", isActive: true }, select: { key: true } })).map((r) => r.key)]);
+  return (await pickedOnRule(tx, event)).filter((k) => valid.has(k));
+}
+
+const fmt = (d: Date | null) => (d ? d.toISOString().slice(0, 16).replace("T", " ") : "?");
+
+/**
+ * The owners of the change's CIs (those in `ciIds`, or all of them) hear that downtime was
+ * scheduled or canceled. Owners who are not technicians get no console link.
+ */
+async function notifyCiOwners(tx: Tx, changeId: string, scheduled: boolean, actor: ChangeActor, ciIds?: string[]) {
+  const c = await tx.change.findUniqueOrThrow({
+    where: { id: changeId },
+    select: { number: true, title: true, downtimeStart: true, downtimeEnd: true, ciLinks: { where: ciIds ? { ciId: { in: ciIds } } : {}, select: { ci: { select: { name: true, isDeleted: true, owner: { select: { id: true, email: true, isActive: true, userType: true } } } } } } },
+  });
+  const cis = c.ciLinks.map((x) => x.ci).filter((ci) => !ci.isDeleted && ci.owner?.isActive && ci.owner.id !== actor.id);
+  if (!cis.length) return;
+  // Each owner once, with the names of their CIs.
+  const byOwner = new Map<string, { email: string; technician: boolean; names: string[] }>();
+  for (const ci of cis) {
+    const o = ci.owner!;
+    const entry = byOwner.get(o.id) ?? { email: o.email, technician: o.userType === "TECHNICIAN", names: [] };
+    entry.names.push(ci.name);
+    byOwner.set(o.id, entry);
+  }
+  const ref = await changeRef(c.number);
+  for (const o of byOwner.values()) {
+    await notifyEvent(
+      tx,
+      scheduled ? "change.downtime.scheduled" : "change.downtime.canceled",
+      { "change.ref": ref, "change.title": c.title, "ci.names": o.names.join(", "), "change.downtime": `${fmt(c.downtimeStart)} to ${fmt(c.downtimeEnd)} (UTC)`, "actor.name": actor.name },
+      [o.email],
+      { entityType: "Change", entityId: changeId, link: o.technician ? { label: "Open the change", url: `${appUrl()}/changes/${c.number}` } : null },
+    );
+  }
+}
+
+/** An approval action (a CAB vote, a stage sign-off): the manager, owner, approver and CAB hear of it. */
+async function notifyApprovalAction(tx: Tx, changeId: string, what: string, comment: string | null, actor: ChangeActor) {
+  await notifyRoles(tx, changeId, ["manager", "owner", "approver", "cab"], "change.approval.acted", { "approval.what": what, "change.comment": comment ? `Comment: ${comment}` : "" }, actor);
 }
 
 async function notifyRoles(tx: Tx, changeId: string, roles: string[], event: string, values: Record<string, string | null | undefined>, actor: ChangeActor) {
@@ -311,6 +398,8 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
     }
     if (options.fromRequestId) await attachRequest(tx, change, options.fromRequestId, "INITIATED", actor);
     await enteredStatus(tx, change.id, status, actor);
+    await notifyPickedTechnicians(tx, "change.created.picked", change.id, actor);
+    if ((change.downtimeStart || change.downtimeEnd) && ciIds?.length) await notifyCiOwners(tx, change.id, true, actor);
     return { change, conflicts };
   });
 }
@@ -349,6 +438,7 @@ export async function updateChange(id: string, patch: ChangePatch, actor: Change
       const c = await syncAssets(tx, "change", id, assetIds);
       if (c) changes.push(c);
     }
+    const ciBefore = ciIds ? (await tx.changeCi.findMany({ where: { changeId: id }, select: { ciId: true } })).map((x) => x.ciId) : [];
     if (ciIds) {
       const c = await syncCis(tx, "change", id, ciIds);
       if (c) changes.push(c);
@@ -358,6 +448,24 @@ export async function updateChange(id: string, patch: ChangePatch, actor: Change
     if (!changes.length) return { change: current, conflicts };
     const change = await tx.change.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } as Prisma.ChangeUncheckedUpdateInput });
     await recordWork(tx, owner(id), actor, "change.updated", { changes });
+    // Downtime: set or moved -> scheduled; cleared -> canceled; a CI added under it -> its owner.
+    const had = Boolean(current.downtimeStart || current.downtimeEnd);
+    const has = Boolean(change.downtimeStart || change.downtimeEnd);
+    const moved = current.downtimeStart?.getTime() !== change.downtimeStart?.getTime() || current.downtimeEnd?.getTime() !== change.downtimeEnd?.getTime();
+    if (has && moved) await notifyCiOwners(tx, id, true, actor);
+    else if (had && !has) await notifyCiOwners(tx, id, false, actor, ciBefore.length ? ciBefore : undefined);
+    else if (has && ciIds) {
+      const added = ciIds.filter((x) => !ciBefore.includes(x));
+      if (added.length) await notifyCiOwners(tx, id, true, actor, added);
+    }
+    // Edited during or after CAB evaluation (by a person): the roles picked on the rule hear of it.
+    const wf = await tx.changeWorkflow.findUnique({ where: { id: change.workflowId }, select: { stages: true } });
+    const cabAt = wf?.stages.indexOf("cab") ?? -1;
+    if (actor.type !== "system" && cabAt >= 0 && wf!.stages.indexOf(current.stage) >= cabAt) {
+      const keys = await pickedRoleKeys(tx, "change.edited.afterCab");
+      const lines = changes.map((c) => `${c.label}: ${c.from ?? "empty"} -> ${c.to ?? "empty"}`).join("\n");
+      if (keys.length) await notifyRoles(tx, id, keys, "change.edited.afterCab", { "change.changes": lines }, actor);
+    }
     const newRoles = CHANGE_ROLES.filter((r) => r.field in data && (data as Record<string, unknown>)[r.field] && (data as Record<string, unknown>)[r.field] !== (current as Record<string, unknown>)[r.field]);
     const customKeys = (roleSync?.changes ?? []).filter((c) => c.to).map((c) => c.field.slice(5));
     if (newRoles.length || customKeys.length) {
@@ -427,6 +535,7 @@ export async function setStatus(id: string, statusId: string, comment: string | 
     const from = await tx.stageStatus.findUniqueOrThrow({ where: { id: current.statusId } });
     await recordWork(tx, owner(id), actor, "change.status", { changes: [{ field: "statusId", label: "Status", from: from.name, to: status.name }], detail: comment ?? undefined });
     await enteredStatus(tx, id, status, actor, comment);
+    if (status.systemKey === "close.completed") await notifyPickedTechnicians(tx, "change.closed.picked", id, actor);
   });
 }
 
@@ -515,6 +624,7 @@ export async function cancelChange(id: string, comment: string, actor: ChangeAct
     if (current.completedAt) throw new ChangeError("This change is already closed.");
     const status = await statusFor(tx, "close.cancelled");
     await moveGuarded(tx, current, { stage: "close", statusId: status.id, statusComment: comment, completedAt: new Date() });
+    if (current.downtimeStart || current.downtimeEnd) await notifyCiOwners(tx, id, false, actor);
     await tx.cabRound.updateMany({ where: { changeId: id, isCurrent: true, status: "PENDING" }, data: { isCurrent: false } });
     await recordWork(tx, owner(id), actor, "change.cancelled", { detail: comment });
     await enteredStatus(tx, id, status, actor, comment);
@@ -531,6 +641,7 @@ export async function approveChangeStage(id: string, comment: string | null, act
     const done = await approveStage(tx, "CHANGE", id, actor.id, comment).catch(roleFail);
     if (!done) throw new ChangeError("This stage is already signed off.");
     await recordWork(tx, owner(id), actor, "change.stage_approved", { detail: `${CHANGE_STAGE_LABEL[current.stage]}${comment?.trim() ? `: ${comment.trim()}` : ""}` });
+    await notifyApprovalAction(tx, id, `signed off the ${CHANGE_STAGE_LABEL[current.stage]} stage`, comment?.trim() || null, actor);
   });
 }
 
@@ -551,6 +662,7 @@ export async function castVote(voteId: string, decision: "APPROVED" | "REJECTED"
     if (n.count !== 1) throw new ChangeError("You have already decided on this change.");
     const detail = [acting.onBehalfOf ? `On behalf of ${acting.onBehalfOf}.` : null, comment].filter(Boolean).join(" ") || undefined;
     await recordWork(tx, owner(round.changeId), actor, decision === "APPROVED" ? "cab.approved_vote" : "cab.rejected_vote", { detail });
+    await notifyApprovalAction(tx, round.changeId, decision === "APPROVED" ? "approved the change in CAB evaluation" : "rejected the change in CAB evaluation", comment?.trim() || null, actor);
 
     const votes = await tx.cabVote.findMany({ where: { roundId: round.id } });
     const outcome =
@@ -584,6 +696,7 @@ async function attachRequest(tx: Tx, change: { id: string }, requestId: string, 
   const c = await tx.change.findUniqueOrThrow({ where: { id: change.id }, select: { number: true } });
   await recordWork(tx, owner(change.id), actor, "change.request_linked", { request: request.number });
   await notifyChangeOwner(tx, change.id, `request #${request.number}`, actor);
+  await notifyRequestRequester(tx, change.id, request.id, true, actor);
   await recordHistory(tx, request.id, actor, "change.linked", { title: await changeRef(c.number) });
 }
 
@@ -599,6 +712,8 @@ export async function unlinkRequest(changeId: string, requestId: string, actor: 
     await tx.changeRequestLink.delete({ where: { changeId_requestId: { changeId, requestId } } });
     await recordWork(tx, owner(changeId), actor, "change.request_unlinked", { request: link.request.number });
     await recordHistory(tx, requestId, actor, "change.unlinked", { title: await changeRef(link.change.number) });
+    await notifyChangeOwner(tx, changeId, `request #${link.request.number}`, actor, "change.unlinked.owner");
+    await notifyRequestRequester(tx, changeId, requestId, false, actor);
   });
 }
 
@@ -618,6 +733,8 @@ export async function unlinkProblem(changeId: string, problemId: string, actor: 
   await db.$transaction(async (tx) => {
     const n = await tx.changeProblemLink.deleteMany({ where: { changeId, problemId } });
     if (!n.count) throw new ChangeError("That problem is not linked.");
+    const problem = await tx.problem.findUnique({ where: { id: problemId }, select: { number: true } });
+    if (problem) await notifyChangeOwner(tx, changeId, `problem ${(await getSetting("itsm", tx)).problemPrefix}${problem.number}`, actor, "change.unlinked.owner");
     await recordWork(tx, owner(changeId), actor, "change.problem_unlinked");
     await recordWork(tx, { kind: "problem", id: problemId }, actor, "problem.change_unlinked");
   });
@@ -638,4 +755,21 @@ export async function restoreChange(id: string, actor: ChangeActor) {
     await tx.change.update({ where: { id }, data: { isDeleted: false, deletedAt: null } });
     await recordWork(tx, owner(id), actor, "change.restored");
   });
+}
+
+/** The project's owner hears that a change was associated with (or detached from) their project. */
+export async function notifyProjectOwner(projectId: string, changeId: string, linked: boolean, actor: ChangeActor) {
+  const [p, c, ops] = await Promise.all([
+    db.project.findUnique({ where: { id: projectId }, select: { id: true, number: true, title: true, owner: { select: { id: true, email: true, isActive: true } } } }),
+    db.change.findUnique({ where: { id: changeId }, select: { number: true, title: true } }),
+    getSetting("operations"),
+  ]);
+  if (!p || !c || !p.owner?.isActive || p.owner.id === actor.id) return;
+  await notifyEvent(
+    db,
+    linked ? "change.project.linked.owner" : "change.project.unlinked.owner",
+    { "project.ref": `${ops.projectPrefix}${p.number}`, "project.title": p.title, "change.ref": await changeRef(c.number), "change.title": c.title, "actor.name": actor.name },
+    [p.owner.email],
+    { entityType: "Project", entityId: projectId, link: { label: "Open the project", url: `${appUrl()}/projects/${p.id}` } },
+  );
 }

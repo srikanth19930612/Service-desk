@@ -72,6 +72,8 @@ async function cleanup() {
   await db.announcement.deleteMany({ where: { title: { startsWith: "E2E " } } });
   // Reminders stay listed until completed, so leftovers would pile up across runs.
   await db.reminder.deleteMany({ where: { note: { startsWith: "E2E " } } });
+  // Change and release roles made by the tests (unique names, so retries do not collide).
+  await db.stageRole.deleteMany({ where: { name: { startsWith: "E2E " }, systemKey: null } });
   await db.responseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.changeTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   // Failed sign-ins from earlier local runs would otherwise count towards the per-IP throttle.

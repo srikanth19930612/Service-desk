@@ -4,6 +4,7 @@ import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
 import { requestWhereFor } from "@/lib/requests/scope";
+import { notifyProjectOwner } from "@/lib/changes/service";
 import { ProjectError } from "./service";
 
 const audit = (projectId: string, actorId: string, action: string, detail: string) =>
@@ -21,12 +22,16 @@ export async function linkToProject(projectId: string, kind: "request" | "change
     const c = scope ? await db.change.findFirst({ where: { AND: [scope, { number }] }, select: { id: true } }) : null;
     if (!c) throw new ProjectError("No change with that number that you can see.", { number: ["Not found."] });
     await db.projectChange.upsert({ where: { projectId_changeId: { projectId, changeId: c.id } }, update: {}, create: { projectId, changeId: c.id } });
+    await notifyProjectOwner(projectId, c.id, true, { id: user.id, name: user.name, type: "user" });
   }
   await audit(projectId, user.id, "project.linked", `${kind} #${number}`);
 }
 
-export async function unlinkFromProject(projectId: string, kind: "request" | "change", id: string, actorId: string) {
+export async function unlinkFromProject(projectId: string, kind: "request" | "change", id: string, actor: { id: string; name: string }) {
   if (kind === "request") await db.projectRequest.deleteMany({ where: { projectId, requestId: id } });
-  else await db.projectChange.deleteMany({ where: { projectId, changeId: id } });
-  await audit(projectId, actorId, "project.unlinked", kind);
+  else {
+    const { count } = await db.projectChange.deleteMany({ where: { projectId, changeId: id } });
+    if (count) await notifyProjectOwner(projectId, id, false, { id: actor.id, name: actor.name, type: "user" });
+  }
+  await audit(projectId, actor.id, "project.unlinked", kind);
 }

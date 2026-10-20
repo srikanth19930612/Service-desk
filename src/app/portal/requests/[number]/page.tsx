@@ -1,3 +1,4 @@
+import { EMAIL_BEFORE } from "@/lib/reminder-options";
 import { Mail, StickyNote } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -21,7 +22,7 @@ import {
   TimelineEntry,
 } from "@/components/screens";
 import { CopyButton } from "@/components/screens-client";
-import { Badge, Card, cx, Field, Input, Table, Td, Textarea } from "@/components/ui";
+import { Badge, Card, cx, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadPortalProfile, mayEditOwn, peopleInScope, portalStatus, portalVisibleWhere, PUBLIC_COMMENTS } from "@/lib/portal";
@@ -174,13 +175,17 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
           <ActionsMenu>
             <MenuDisclosure item="reminder" label={`Set a reminder${reminders.length ? ` · ${reminders.length}` : ""}`}>
               <ActionForm action={portalReminder.bind(null, request.id)} submitLabel="Remind me" className="space-y-2">
-                <Field label="Remind me about" name="note" id="portal-reminder-note">
+                <Field label="Summary" name="note" id="portal-reminder-note">
                   <Input id="portal-reminder-note" name="note" defaultValue="Check on this request" maxLength={500} />
                   <FieldError name="note" />
                 </Field>
-                <Field label="When" name="remindAt" id="portal-reminder-at">
+                <Field label="Date" name="remindAt" id="portal-reminder-at">
                   <Input id="portal-reminder-at" name="remindAt" type="datetime-local" />
                   <FieldError name="remindAt" />
+                </Field>
+                <Field label="Email me before" name="emailBefore" id="portal-reminder-email">
+                  <Select id="portal-reminder-email" name="emailBefore" options={EMAIL_BEFORE.map((o) => ({ value: o.value, label: o.label }))} defaultValue="" />
+                  <FieldError name="emailBefore" />
                 </Field>
               </ActionForm>
               {reminders.length ? (

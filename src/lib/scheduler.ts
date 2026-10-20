@@ -139,7 +139,7 @@ export async function myWeek(viewer: CurrentUser, start: DateTime) {
         })
       : [],
     listTasks(viewer, { who: "mine", open: true }, 500),
-    db.reminder.findMany({ where: { userId: viewer.id, sentAt: null, remindAt: { gte: from, lt: to } }, take: 200 }),
+    db.reminder.findMany({ where: { userId: viewer.id, completedAt: null, remindAt: { gte: from, lt: to } }, take: 200 }),
     db.technicianUnavailability.findMany({ where: { userId: viewer.id, startsAt: { lt: to }, endsAt: { gt: from } } }),
   ]);
   const items: AgendaItem[] = [

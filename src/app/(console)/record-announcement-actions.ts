@@ -1,6 +1,6 @@
 "use server";
 
-// The Announcements tab of problems, changes and releases.
+// The Announcements tab of requests, problems, changes and releases.
 import { revalidatePath } from "next/cache";
 import { AnnouncementSchema, announcementLookups, readEmailTo } from "@/lib/announcement-form";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
@@ -10,10 +10,16 @@ import { parseForm, type FormState } from "@/lib/form";
 import { oneProblemWhere } from "@/lib/problems/scope";
 import { addRecordAnnouncement, deleteRecordAnnouncement, type RecordKind } from "@/lib/record-announcements";
 import { oneReleaseWhere } from "@/lib/releases/scope";
+import { oneRequestWhere } from "@/lib/requests/scope";
 import { stageRights } from "@/lib/stage-roles";
 
 /** The record when the person may edit it (for changes and releases, its current stage too). */
 async function editableRecord(user: CurrentUser, kind: RecordKind, id: string) {
+  if (kind === "request") {
+    if (user.userType !== "TECHNICIAN") return null;
+    const w = oneRequestWhere(user, "edit", id);
+    return w ? db.request.findFirst({ where: w, select: { id: true, number: true, kind: true } }) : null;
+  }
   if (kind === "problem") {
     const w = oneProblemWhere(user, "edit", id);
     return w ? db.problem.findFirst({ where: w, select: { id: true, number: true } }) : null;

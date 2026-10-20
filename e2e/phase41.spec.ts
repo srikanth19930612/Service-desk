@@ -30,7 +30,8 @@ test("a change gets an announcement and a reminder from its own tabs", async ({ 
   await expect(page.locator(`main a[href="${new URL(url).pathname}"]`)).toBeVisible();
 
   await page.goto(`${url}?tab=reminders`);
-  await page.getByLabel("Remind me about").fill("E2E P41 Check the relay logs");
+  await page.getByText("New reminder", { exact: true }).click();
+  await page.getByLabel("Summary").fill("E2E P41 Check the relay logs");
   await page.getByRole("button", { name: "Remind me" }).click();
   await expect(page.getByText("Reminder set.")).toBeVisible();
   await expect(page.getByText("E2E P41 Check the relay logs")).toBeVisible();

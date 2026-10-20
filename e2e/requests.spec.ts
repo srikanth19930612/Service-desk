@@ -116,7 +116,7 @@ const ADMIN_PAGES = [
   ["/search", "Search"],
   ["/notifications", "Notifications"],
   ["/activities", "Activities"],
-  ["/reminders", "My reminders"],
+  ["/reminders", "All reminders"],
   ["/maintenance/calendar", "Maintenance calendar"],
   ["/admin/work-templates", "Checklists and task templates"],
   ["/admin/problem-templates", "Problem templates"],

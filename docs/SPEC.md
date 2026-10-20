@@ -1190,6 +1190,27 @@ grid of View, Edit and Approve per stage.
   own page technicians see which record it was made from. Deleting the record leaves its
   announcements in place, unlinked.
 
+## Phase 42 — Reminders the reference's way, and the request's own tabs
+- Reminders: the form is Summary, Date and "Email me before" (Never, 15, 30 or 45 minutes,
+  1, 2, 6 or 12 hours, 1 or 2 days, 1 week, plus our "At the time"); Never is the default.
+  At its time a reminder shows in the person's bell; with an email choice, the worker also
+  emails it that long ahead (an email at the time stands in for the bell notice), straight
+  away when that moment has already passed. People on "do not disturb" get no bell notice.
+  Reminders set before this phase keep emailing at their time.
+- A reminder stays open, and listed, until the person marks it completed or deletes it.
+  Lists (Home > Reminders, the portal's reminders, each record's Reminders tab) have the
+  reference's toolbar: New reminder, Delete, and "Modify reminder state to" Completed / Open
+  on the ticked rows; columns Summary, Date, (Module and Link on the Home list; "General"
+  when not about a record), Email me before, State. Views: All, Completed and Incomplete
+  reminders. The pencil opens an edit page; a new date or email choice makes it ring again,
+  and an unchanged past date may stay. Completed reminders are neither emailed nor shown in
+  the bell; past-due open ones do not count towards the 200 waiting.
+- Requests get Reminders and Announcements tabs, and problems a Reminders tab (the Actions
+  menus keep their reminder entry). A request's announcement starts from its subject and
+  description, needs edit rights on the request, and is noted in its history; the Actions
+  menu's "Make an announcement" now opens that tab for anyone who may edit the request
+  (before, only portal admins, through Setup).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

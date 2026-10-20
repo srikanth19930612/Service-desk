@@ -132,7 +132,7 @@ describe("reminders", () => {
     expect(ReminderSchema.safeParse({ note: "x", remindAt: "2001-01-01T09:00" }).success).toBe(false);
     const r = await createRequest({ kind: "INCIDENT", subject: "P10 remind me", requesterId }, actor, { source: "console" });
     const later = new Date(Date.now() + 3_600_000);
-    const due = await addReminder(techId, { note: "Call the vendor", remindAt: later }, r.id);
+    const due = await addReminder(techId, { note: "Call the vendor", remindAt: later, emailBefore: 0 }, r.id);
     const kept = await addReminder(techId, { note: "Not yet", remindAt: new Date(Date.now() + 7_200_000) });
 
     expect(await deleteReminder(requesterId, due.id)).toBe(false); // not theirs

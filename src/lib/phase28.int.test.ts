@@ -53,7 +53,7 @@ describe("portal settings", () => {
 
     // A requester's reminder links to the portal, not the console.
     const r = await createRequest({ kind: "INCIDENT", subject: `${P}remind me`, requesterId: me.id }, { id: me.id, name: me.name, type: "user" });
-    const rem = await addReminder(me.id, { note: "Check", remindAt: new Date(Date.now() + 120_000) }, r.id);
+    const rem = await addReminder(me.id, { note: "Check", remindAt: new Date(Date.now() + 120_000), emailBefore: 0 }, r.id);
     await sendDueReminders(new Date(Date.now() + 180_000));
     const mail = await db.emailMessage.findFirstOrThrow({ where: { entityType: "Reminder", entityId: rem.id } });
     expect(mail.textBody).toContain(`/portal/requests/${r.number}`);

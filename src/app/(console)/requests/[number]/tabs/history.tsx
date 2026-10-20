@@ -52,6 +52,8 @@ const ACTION_LABELS: Record<string, string> = {
   "technician.emailed": "Technician emailed",
   "request.unarchived": "Restored from archive",
   "request.unshared": "Sharing removed",
+  "announcement.added": "Announcement added",
+  "announcement.deleted": "Announcement deleted",
 };
 
 const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));

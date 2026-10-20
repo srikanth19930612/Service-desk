@@ -2,6 +2,7 @@
 // leaves a notice for them, created in the same transaction as the email.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { safeLocalPath } from "@/lib/safe-redirect";
 import { noticeBody, noticeLink } from "./notification-text";
 
 type Tx = Prisma.TransactionClient | typeof db;
@@ -31,6 +32,27 @@ export async function noticesForEmail(
     })),
   });
   return count;
+}
+
+/**
+ * A notice for one person without an email (a reminder set to "never" email). Skipped for
+ * inactive people and people on "do not disturb"; the link must be a path on this site.
+ */
+export async function noticeFor(tx: Tx, userId: string, notice: { title: string; body?: string | null; link?: string | null; entityType?: string | null; entityId?: string | null }) {
+  const user = await tx.user.findFirst({ where: { id: userId, isActive: true, notificationsPaused: false }, select: { id: true } });
+  if (!user) return false;
+  const link = notice.link ? safeLocalPath(notice.link) : null;
+  await tx.notification.create({
+    data: {
+      userId,
+      title: notice.title.slice(0, 300),
+      body: notice.body ? notice.body.slice(0, 300) : null,
+      link,
+      entityType: notice.entityType ?? null,
+      entityId: notice.entityId ?? null,
+    },
+  });
+  return true;
 }
 
 export const unreadCount = (userId: string) => db.notification.count({ where: { userId, readAt: null } });

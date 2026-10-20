@@ -41,7 +41,7 @@ describe("reminders about changes and releases", () => {
     const { change } = await createChange({ title: `${P}Rotate keys`, workflowId: standard }, tech, { canChooseWorkflow: true });
     const release = await createRelease({ title: `${P}Payroll 6` }, tech);
     const soon = new Date(Date.now() + 120_000);
-    await addReminder(tech.id, { note: `${P}check the change`, remindAt: soon }, null, null, { changeId: change.id });
+    await addReminder(tech.id, { note: `${P}check the change`, remindAt: soon, emailBefore: 0 }, null, null, { changeId: change.id });
     await addReminder(tech.id, { note: `${P}check the release`, remindAt: soon }, null, null, { releaseId: release.id });
     expect((await myReminders(tech.id, { changeId: change.id })).map((r) => r.change?.number)).toEqual([change.number]);
     expect((await myReminders(tech.id, { releaseId: release.id })).map((r) => r.release?.number)).toEqual([release.number]);

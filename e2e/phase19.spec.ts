@@ -55,7 +55,7 @@ test("text size, dashboard filter, mailbox, problem print and reminders, solutio
   await page.getByRole("button", { name: "Create problem" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E Printable problem" })).toBeVisible();
   await openMenuItem(page, "reminder");
-  await page.getByLabel("Remind me about").fill("E2E check the problem");
+  await page.locator('details[data-item="reminder"]').getByLabel("Summary").fill("E2E check the problem");
   await page.getByRole("button", { name: "Remind me" }).click();
   await expect(page.getByText("Reminder set.")).toBeVisible();
   const printHref = await page.getByRole("link", { name: "Print" }).getAttribute("href");

@@ -70,6 +70,8 @@ async function cleanup() {
   await db.customMenuItem.deleteMany({ where: { label: { startsWith: "E2E " } } });
   await db.customAction.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.announcement.deleteMany({ where: { title: { startsWith: "E2E " } } });
+  // Reminders stay listed until completed, so leftovers would pile up across runs.
+  await db.reminder.deleteMany({ where: { note: { startsWith: "E2E " } } });
   await db.responseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.changeTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   // Failed sign-ins from earlier local runs would otherwise count towards the per-IP throttle.

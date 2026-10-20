@@ -45,8 +45,8 @@ test("requesters edit their request, set a reminder and change their details whe
     const pad = (n: number) => String(n).padStart(2, "0");
     const local = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T09:00`;
     await openMenuItem(page, "reminder");
-    await page.getByLabel("Remind me about").fill("E2E chase the licence");
-    await page.getByLabel("When").fill(local);
+    await page.locator('details[data-item="reminder"]').getByLabel("Summary").fill("E2E chase the licence");
+    await page.locator('details[data-item="reminder"]').getByLabel("Date").fill(local);
     await page.getByRole("button", { name: "Remind me", exact: true }).click();
     await expect(page.getByText("Reminder set.")).toBeVisible();
     await page.goto("/portal/reminders");

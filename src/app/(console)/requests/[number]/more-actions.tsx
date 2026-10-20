@@ -25,7 +25,7 @@ export function MoreActions({
 }: {
   /** Admin-defined entries that run a custom action (Admin > Custom menu). */
   menuItems?: { id: string; label: string }[];
-  /** For people who manage the portal: a new announcement pre-filled from this request. */
+  /** The request's Announcements tab, for people who may edit it. */
   announceHref?: string | null;
   request: { id: string; number: number; kind: "INCIDENT" | "SERVICE_REQUEST" };
   canEdit: boolean;

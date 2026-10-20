@@ -1,3 +1,5 @@
+import { RecordAnnouncements } from "@/components/record-announcements";
+import { RecordReminders } from "@/components/reminders";
 import { ProjectLinks } from "@/components/project-links";
 import { trackView } from "@/lib/recent";
 import { ReplyAll, StickyNote } from "lucide-react";
@@ -48,8 +50,10 @@ const TABS = [
   ["tasks", "Tasks"],
   ["history", "History"],
   ["checklists", "Checklists"],
+  ["reminders", "Reminders"],
   ["worklogs", "Worklogs"],
   ["status-time", "Time in status"],
+  ["announcements", "Announcements"],
 ] as const;
 
 export default async function RequestDetailPage({ params, searchParams }: PageProps<"/requests/[number]">) {
@@ -229,7 +233,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
       menu={
         <MoreActions
           request={request}
-          announceHref={can(user, "admin.portal", "manage") ? `/admin/announcements/new?fromRequest=${request.id}` : null}
+          announceHref={canEdit ? `/requests/${request.number}?tab=announcements` : null}
           canEdit={canEdit}
           canCreate={can(user, "requests", "create")}
           canDelete={canDelete}
@@ -368,6 +372,10 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
         <ApprovalsTab requestId={request.id} userId={user.id} canEdit={canEdit} decidable={isDecidable(request)} timeZone={tz} />
       ) : tab === "status-time" ? (
         <StatusTimeTab request={request} />
+      ) : tab === "reminders" ? (
+        <RecordReminders kind="request" recordId={request.id} userId={user.id} />
+      ) : tab === "announcements" ? (
+        <RecordAnnouncements kind="request" recordId={request.id} canEdit={canEdit} defaults={{ title: request.subject, body: request.description }} />
       ) : tab === "history" ? (
         <HistoryTab requestId={request.id} timeZone={tz} />
       ) : (

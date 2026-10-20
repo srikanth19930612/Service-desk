@@ -1,16 +1,19 @@
-// Announcements made from a problem, change or release (its Announcements tab). They are
+// Announcements made from a request, problem, change or release (its Announcements tab). They are
 // ordinary announcements, shown in the console and, when public, in the portal, with a link
 // back to the record.
 import type * as z from "zod";
 import type { AnnouncementSchema } from "@/lib/announcement-form";
 import { db } from "@/lib/db";
 import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { recordHistory } from "@/lib/requests/history";
+import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { recordWork } from "@/lib/work/items";
 import { formatDateTime } from "@/lib/time";
 
-export type RecordKind = "problem" | "change" | "release";
-const FIELD = { problem: "problemId", change: "changeId", release: "releaseId" } as const;
+export type RecordKind = "request" | "problem" | "change" | "release";
+const FIELD = { request: "requestId", problem: "problemId", change: "changeId", release: "releaseId" } as const;
+type RecordRow = { id: string; number: number; kind?: "INCIDENT" | "SERVICE_REQUEST" };
 
 /** The record's announcements, newest first. */
 export function recordAnnouncements(kind: RecordKind, id: string) {
@@ -21,14 +24,26 @@ export function recordAnnouncements(kind: RecordKind, id: string) {
   });
 }
 
-/** "CH-6", "PB-3" or "RL-2" for a record. */
-export async function recordRef(kind: RecordKind, number: number) {
+/** "CH-6", "PB-3", "RL-2", or the request's own reference, for a record. */
+export async function recordRef(kind: RecordKind, row: { number: number; kind?: "INCIDENT" | "SERVICE_REQUEST" }) {
+  if (kind === "request") return formatRef({ number: row.number, kind: row.kind ?? "INCIDENT" }, await getSetting("requests"));
   const itsm = await getSetting("itsm");
-  return `${kind === "problem" ? itsm.problemPrefix : kind === "change" ? itsm.changePrefix : itsm.releasePrefix}${number}`;
+  return `${kind === "problem" ? itsm.problemPrefix : kind === "change" ? itsm.changePrefix : itsm.releasePrefix}${row.number}`;
+}
+
+/** The record's history: the request's own, or the work history of the others. */
+async function noteInHistory(tx: Parameters<typeof recordWork>[0], kind: RecordKind, id: string, actor: { id: string; name: string }, action: string, title: string) {
+  if (kind === "request") await recordHistory(tx as never, id, { id: actor.id, type: "user" }, action, { title });
+  else await recordWork(tx, { kind, id }, { id: actor.id, type: "user", name: actor.name }, action, { detail: title });
 }
 
 /** What an announcement is about, for its page: the record's reference, title and address. */
-export async function announcementAbout(a: { problemId: string | null; changeId: string | null; releaseId: string | null }) {
+export async function announcementAbout(a: { requestId?: string | null; problemId: string | null; changeId: string | null; releaseId: string | null }) {
+  if (a.requestId) {
+    const r = await db.request.findUnique({ where: { id: a.requestId }, select: { number: true, kind: true, subject: true, isDeleted: true } });
+    if (!r || r.isDeleted) return null;
+    return { ref: await recordRef("request", r), title: r.subject, href: `/requests/${r.number}` };
+  }
   const [kind, id] = a.problemId ? (["problem", a.problemId] as const) : a.changeId ? (["change", a.changeId] as const) : a.releaseId ? (["release", a.releaseId] as const) : [null, null];
   if (!kind || !id) return null;
   const row =
@@ -38,7 +53,7 @@ export async function announcementAbout(a: { problemId: string | null; changeId:
         ? await db.change.findUnique({ where: { id }, select: { number: true, title: true, isDeleted: true } })
         : await db.release.findUnique({ where: { id }, select: { number: true, title: true, isDeleted: true } });
   if (!row || row.isDeleted) return null;
-  return { ref: await recordRef(kind, row.number), title: row.title, href: `/${kind}s/${row.number}` };
+  return { ref: await recordRef(kind, row), title: row.title, href: `/${kind}s/${row.number}` };
 }
 
 /**
@@ -47,16 +62,16 @@ export async function announcementAbout(a: { problemId: string | null; changeId:
  */
 export async function addRecordAnnouncement(
   kind: RecordKind,
-  record: { id: string; number: number },
+  record: RecordRow,
   data: z.output<typeof AnnouncementSchema> & { typeId: string | null; priorityId: string | null },
   actor: { id: string; name: string },
   emailTo: string[],
 ) {
   return db.$transaction(async (tx) => {
     const a = await tx.announcement.create({ data: { ...data, startsAt: data.startsAt!, [FIELD[kind]]: record.id, createdById: actor.id } });
-    await recordWork(tx, { kind, id: record.id }, { id: actor.id, type: "user", name: actor.name }, "announcement.added", { detail: a.title });
+    await noteInHistory(tx, kind, record.id, actor, "announcement.added", a.title);
     if (emailTo.length) {
-      const ref = await recordRef(kind, record.number);
+      const ref = await recordRef(kind, record);
       const lines = [a.body, `From ${formatDateTime(a.startsAt)}${a.endsAt ? ` until ${formatDateTime(a.endsAt)}` : ""}.`, `About ${ref}.`];
       await enqueueEmail(
         {
@@ -80,6 +95,6 @@ export async function deleteRecordAnnouncement(kind: RecordKind, recordId: strin
     const a = await tx.announcement.findFirst({ where: { id: announcementId, [FIELD[kind]]: recordId }, select: { title: true } });
     if (!a) return;
     await tx.announcement.delete({ where: { id: announcementId } });
-    await recordWork(tx, { kind, id: recordId }, { id: actor.id, type: "user", name: actor.name }, "announcement.deleted", { detail: a.title });
+    await noteInHistory(tx, kind, recordId, actor, "announcement.deleted", a.title);
   });
 }

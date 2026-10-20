@@ -102,7 +102,7 @@ describe("additional fields on more records", () => {
 describe("problem reminders", () => {
   it("email the person with a link to the problem", async () => {
     const problem = await db.problem.create({ data: { title: `${P}Slow VPN`, number: 900000 + Math.floor(Math.random() * 99999) } });
-    const rem = await addReminder(tech.id, { note: "Check the VPN logs", remindAt: new Date(Date.now() + 120_000) }, null, problem.id);
+    const rem = await addReminder(tech.id, { note: "Check the VPN logs", remindAt: new Date(Date.now() + 120_000), emailBefore: 0 }, null, problem.id);
     await sendDueReminders(new Date(Date.now() + 180_000));
     const mail = await db.emailMessage.findFirstOrThrow({ where: { entityType: "Reminder", entityId: rem.id } });
     expect(mail.textBody).toContain(`/problems/${problem.number}`);

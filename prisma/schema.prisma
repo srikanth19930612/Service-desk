@@ -785,6 +785,7 @@ model Request {
   /// Completed at the first assignment: never reassigned or reopened.
   firstCallResolved       Boolean              @default(false)
   reminders               Reminder[]
+  announcements           Announcement[]
   consumableMovements     ConsumableMovement[]
   id                      String               @id @default(cuid())
   /// Custom field values keyed by CustomField.key.
@@ -1249,6 +1250,9 @@ model Announcement {
   change           Change?           @relation(fields: [changeId], references: [id], onDelete: SetNull)
   releaseId        String?
   release          Release?          @relation(fields: [releaseId], references: [id], onDelete: SetNull)
+  /// Or from a request's Announcements tab.
+  requestId        String?
+  request          Request?          @relation(fields: [requestId], references: [id], onDelete: SetNull)
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 
@@ -1256,6 +1260,7 @@ model Announcement {
   @@index([problemId])
   @@index([changeId])
   @@index([releaseId])
+  @@index([requestId])
 }
 
 model SurveyQuestion {
@@ -3320,25 +3325,34 @@ model TaskTemplate {
 
 /// A personal reminder, delivered to the bell (and by email) at remindAt.
 model Reminder {
-  id        String    @id @default(cuid())
-  userId    String
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  requestId String?
-  request   Request?  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestId   String?
+  request     Request?  @relation(fields: [requestId], references: [id], onDelete: Cascade)
   /// A reminder about a problem instead of a request.
-  problemId String?
-  problem   Problem?  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  problemId   String?
+  problem     Problem?  @relation(fields: [problemId], references: [id], onDelete: Cascade)
   /// Or about a change or a release.
-  changeId  String?
-  change    Change?   @relation(fields: [changeId], references: [id], onDelete: Cascade)
-  releaseId String?
-  release   Release?  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
-  note      String
-  remindAt  DateTime
-  sentAt    DateTime?
-  createdAt DateTime  @default(now())
+  changeId    String?
+  change      Change?   @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  releaseId   String?
+  release     Release?  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  note        String
+  remindAt    DateTime
+  /// When it was handled at its time: the bell notice, or the email when it goes at the time.
+  sentAt      DateTime?
+  /// Minutes before remindAt to email the person; null = never (the bell only).
+  emailBefore Int?
+  /// remindAt minus emailBefore, kept so the worker can find what is due; null = no email.
+  emailAt     DateTime?
+  emailedAt   DateTime?
+  /// Open until the person marks it completed.
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
 
   @@index([sentAt, remindAt])
+  @@index([emailedAt, emailAt])
   @@index([userId, remindAt])
 }
 

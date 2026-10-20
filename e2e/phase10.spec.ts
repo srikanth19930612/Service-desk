@@ -52,14 +52,16 @@ test("a technician sets a reminder on a request and sees it in My reminders", as
   await asAdmin(page);
   const number = await newRequest(page, "E2E remind me later");
   await openMenuItem(page, "reminder");
-  await page.getByLabel("Remind me about").fill("E2E chase the vendor");
+  await page.locator('details[data-item="reminder"]').getByLabel("Summary").fill("E2E chase the vendor");
   await page.getByRole("button", { name: "Remind me" }).click();
   await expect(page.getByText("Reminder set.")).toBeVisible();
 
   await page.goto("/reminders");
   const row = page.getByRole("row").filter({ hasText: "E2E chase the vendor" });
   await expect(row.getByRole("link", { name: new RegExp(`${number}$`) })).toBeVisible();
-  await row.getByRole("button", { name: "Remove" }).click();
+  await row.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("1 reminder deleted.")).toBeVisible();
   await expect(page.getByText("E2E chase the vendor")).toHaveCount(0);
 });
 

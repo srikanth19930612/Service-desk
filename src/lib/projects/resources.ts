@@ -15,7 +15,7 @@ export const remainingHours = (t: { estimatedHours: number | null; percent: numb
 export async function resourceLoad(user: CurrentUser, opts: { projectId?: string } = {}) {
   const scope = projectWhereFor(user, "view");
   if (!scope) return [];
-  const projectWhere = { AND: [scope, { isDeleted: false }, opts.projectId ? { id: opts.projectId } : { status: { in: ["PLANNED", "ACTIVE", "ON_HOLD"] as ("PLANNED" | "ACTIVE" | "ON_HOLD")[] } }] };
+  const projectWhere = { AND: [scope, { isDeleted: false }, opts.projectId ? { id: opts.projectId } : { status: { statusType: "PENDING" as const } }] };
   const now = new Date();
   const [tasks, time, members] = await Promise.all([
     db.projectTask.findMany({ where: { project: projectWhere, status: { in: [...OPEN] }, ownerId: { not: null } }, select: { ownerId: true, projectId: true, estimatedHours: true, percent: true, dueDate: true } }),

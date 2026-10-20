@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import type { CurrentUser } from "@/lib/auth/session";
-import { CI_STATUS_LABEL, ciWhereFor } from "@/lib/cmdb/service";
+import { ciWhereFor } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
@@ -69,7 +69,7 @@ export async function AssetSoftwareTab({ assetId, canEdit }: { assetId: string; 
 export async function AssetCmdbTab({ asset, canEdit, user }: { asset: { id: string }; canEdit: boolean; user: CurrentUser }) {
   const scope = ciWhereFor(user, "view");
   const [ci, types] = await Promise.all([
-    scope ? db.ci.findFirst({ where: { AND: [scope, { assetId: asset.id }] }, include: { ciType: true, _count: { select: { outgoing: true, incoming: true } } } }) : null,
+    scope ? db.ci.findFirst({ where: { AND: [scope, { assetId: asset.id }] }, include: { ciType: true, state: true, _count: { select: { outgoing: true, incoming: true } } } }) : null,
     db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
   ]);
   if (ci) {
@@ -80,7 +80,7 @@ export async function AssetCmdbTab({ asset, canEdit, user }: { asset: { id: stri
           <Link href={`/cmdb/${ci.id}`} className="font-medium text-indigo-700 hover:underline">
             {ci.name}
           </Link>{" "}
-          ({ci.ciType.name}) <Badge color={CI_STATUS_LABEL[ci.status].color}>{CI_STATUS_LABEL[ci.status].label}</Badge>
+          ({ci.ciType.name}) <Badge color={ci.state.color ?? "#64748b"}>{ci.state.name}</Badge>
         </p>
         <p className="mt-1 text-slate-500">{ci._count.outgoing + ci._count.incoming} relationships.</p>
       </Card>

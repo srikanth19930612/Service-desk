@@ -61,7 +61,7 @@ async function main() {
   await createRelease({ title: "E2E Shot Wi-Fi controller firmware 8.2", description: "Firmware with the hourly-drop fix.", priorityId: await priority("Medium"), managerId: tech.id, scheduledStart: inDays(14), scheduledEnd: inDays(14.1) }, admin);
 
   // A project with milestones and tasks.
-  const project = await saveProject(null, { title: "E2E Shot Laptop refresh", description: "Replace every laptop older than four years.", status: "ACTIVE", ownerId: admin.id, startDate: inDays(-20), endDate: inDays(70), estimatedHours: 320 }, admin);
+  const project = await saveProject(null, { title: "E2E Shot Laptop refresh", description: "Replace every laptop older than four years.", statusId: "pstatus_in_progress", ownerId: admin.id, startDate: inDays(-20), endDate: inDays(70), estimatedHours: 320 }, admin);
   await addMilestone(project.id, "Inventory and ordering", inDays(10), admin);
   const m = await db.projectMilestone.findFirstOrThrow({ where: { projectId: project.id } });
   await saveProjectTask(project.id, null, { title: "Audit old laptops", milestoneId: m.id, ownerId: admin.id, dueDate: inDays(5), percent: 60, estimatedHours: 16 }, admin);
@@ -79,8 +79,8 @@ async function main() {
   }
   const ciTypes = await db.ciType.findMany({ select: { id: true, name: true } });
   const ciType = (n: string) => ciTypes.find((t) => t.name === n)?.id ?? ciTypes[0]!.id;
-  const app = await saveCi(null, { name: "E2E Shot CRM application", ciTypeId: ciType("Application"), status: "ACTIVE", description: "Customer relationship management." }, admin);
-  const dbCi = await saveCi(null, { name: "E2E Shot CRM database", ciTypeId: ciType("Database CI"), status: "ACTIVE", description: "Production database of the CRM." }, admin);
+  const app = await saveCi(null, { name: "E2E Shot CRM application", ciTypeId: ciType("Application"), description: "Customer relationship management." }, admin);
+  const dbCi = await saveCi(null, { name: "E2E Shot CRM database", ciTypeId: ciType("Database CI"), description: "Production database of the CRM." }, admin);
   const relType = await db.relationshipType.findFirst({ where: { name: "depends on" } });
   if (relType) await addRelationship(app.id, dbCi.id, relType.id, admin);
 

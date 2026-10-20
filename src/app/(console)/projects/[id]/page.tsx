@@ -18,10 +18,10 @@ import { UserPicker } from "@/components/user-picker";
 import { HistoryTab, NotesTab, TimeTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { canManagePeople, PROJECT_STATUS_LABEL, projectProgress, projectWhereFor } from "@/lib/projects/service";
+import { defaultMemberRoleId, projectAccess, projectProgress, projectRoleOptions, seesMilestone, seesTask } from "@/lib/projects/service";
 import { getSetting } from "@/lib/settings";
 import { daysAgo } from "@/lib/time";
-import { deleteTaskAction, memberAction, milestoneAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
+import { deleteTaskAction, memberAction, milestoneAction, milestoneOwnerAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
 import { TaskFieldInputs, type TaskFieldValues } from "@/components/task-field-inputs";
 
 const TABS = [
@@ -35,7 +35,6 @@ const TABS = [
   ["history", "History"],
 ] as const;
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
-const ROLE = { MANAGER: "Project manager", MEMBER: "Member", STAKEHOLDER: "Stakeholder" } as const;
 const HISTORY = {
   "project.created": "Project created",
   "project.updated": "Updated",
@@ -44,6 +43,7 @@ const HISTORY = {
   "project.milestone_added": "Milestone added",
   "project.milestone_done": "Milestone reached",
   "project.milestone_reopened": "Milestone reopened",
+  "project.milestone_owner": "Milestone owner changed",
   "project.task_added": "Task added",
   "project.task_updated": "Task updated",
   "project.task_deleted": "Task deleted",
@@ -54,43 +54,51 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const user = await requireUser();
   const { id } = await params;
   const tab = String((await searchParams).tab ?? "plan");
-  const scope = projectWhereFor(user, "view");
-  const p = scope
-    ? await db.project.findFirst({
-        where: { AND: [scope, { id }] },
+  const access = await projectAccess(user, id);
+  const p = access
+    ? await db.project.findUnique({
+        where: { id },
         include: {
+          status: { select: { name: true, color: true } },
           owner: { select: { name: true } },
           priority: { select: { name: true, color: true } },
           requester: { select: { name: true } },
           department: { select: { name: true } },
           site: { select: { name: true } },
-          milestones: { orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }] },
-          tasks: { orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }], include: { owner: { select: { name: true } }, milestone: { select: { title: true } } } },
-          members: { include: { user: { select: { id: true, name: true, email: true } } }, orderBy: { role: "asc" } },
+          milestones: { orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }], include: { owner: { select: { name: true } } } },
+          tasks: {
+            orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }],
+            include: { owner: { select: { name: true } }, milestone: { select: { title: true, ownerId: true } } },
+          },
+          members: { include: { user: { select: { id: true, name: true, email: true } }, role: { select: { id: true, name: true } } }, orderBy: [{ role: { sortOrder: "asc" } }, { user: { name: "asc" } }] },
         },
       })
     : null;
-  if (!p) notFound();
+  if (!p || !access) notFound();
   await trackView(user.id, "Project", p.id);
-  const editScope = projectWhereFor(user, "edit");
-  const deleteScope = projectWhereFor(user, "delete");
-  const [canEdit, canDelete, settings, managesPeople, worklogTypes, money, logged] = await Promise.all([
-    editScope ? db.project.count({ where: { AND: [editScope, { id }] } }).then(Boolean) : false,
-    deleteScope ? db.project.count({ where: { AND: [deleteScope, { id }] } }).then(Boolean) : false,
+  // A role may see only its own milestones or tasks (Setup > Project roles).
+  const milestones = p.milestones.filter((m) => seesMilestone(access, user.id, m));
+  const tasks = p.tasks.filter((t) => seesTask(access, user.id, t));
+  const canEdit = access.projects.edit;
+  const canDelete = access.projects.delete;
+  const managesPeople = access.manageMembers;
+  // Notes and time go with working on the project or its tasks.
+  const canWork = access.projects.edit || access.tasks.edit;
+  const [settings, worklogTypes, money, logged, roleOpts, defaultRole] = await Promise.all([
     getSetting("operations"),
-    canManagePeople(user, id),
     db.worklogType.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
     moneyFormatter(),
     db.timeEntry.findMany({ where: { projectId: id }, select: { minutes: true, cost: true, otherCharges: true } }),
+    managesPeople ? projectRoleOptions(p.members.map((m) => m.roleId)) : Promise.resolve([]),
+    managesPeople ? defaultMemberRoleId() : Promise.resolve(null),
   ]);
   const loggedHours = Math.round((logged.reduce((n, l) => n + l.minutes, 0) / 60) * 10) / 10;
-  const status = PROJECT_STATUS_LABEL[p.status];
   const canCopy = can(user, "projects", "create");
   const owner = { kind: "project" as const, id };
   const progress = projectProgress(p.tasks);
   const memberOpts = p.members.map((m) => ({ value: m.user.id, label: m.user.name }));
   // Option lists for the task fields every kind of task shares.
-  const [priorityRows, taskTypeRows, groupRows] = canEdit
+  const [priorityRows, taskTypeRows, groupRows] = access.tasks.add || access.tasks.edit
     ? await Promise.all([
         db.priority.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
         db.taskType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
@@ -102,7 +110,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     taskTypes: taskTypeRows.map((r) => ({ value: r.id, label: r.name })),
     groups: groupRows.map((r) => ({ value: r.id, label: r.name })),
   };
-  const milestoneOpts = p.milestones.map((m) => ({ value: m.id, label: m.title }));
+  const milestoneOpts = milestones.map((m) => ({ value: m.id, label: m.title }));
   const today = daysAgo(0);
 
   return (
@@ -143,8 +151,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         <PropertiesPanel>
           <PropRow label="Code">{p.code}</PropRow>
           <PropRow label="Status">
-            <Badge color={status.color} shape="square">
-              {status.label}
+            <Badge color={p.status.color ?? "#64748b"} shape="square">
+              {p.status.name}
             </Badge>
           </PropRow>
           <PropRow label="Priority">
@@ -176,7 +184,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
       {tab === "tasks" ? (
         <div className="space-y-4">
-          {p.tasks.map((t) => (
+          {tasks.map((t) => (
             <details key={t.id} className="rounded-lg border border-slate-200 bg-white p-3">
               <summary className="flex cursor-pointer flex-wrap items-center gap-3 text-sm">
                 <span className="font-medium">{t.title}</span>
@@ -184,16 +192,18 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   {t.owner?.name ?? "No owner"} · {day(t.startDate)} → {day(t.dueDate)} · {t.percent}%{t.milestone ? ` · ${t.milestone.title}` : ""}
                 </span>
               </summary>
-              {canEdit ? (
+              {access.tasks.edit || access.tasks.delete ? (
                 <div className="mt-3 space-y-2">
-                  <TaskFields action={taskAction.bind(null, id, t.id)} idp={`t-${t.id}-`} values={t} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} submitLabel="Save task" />
-                  <ConfirmButton action={deleteTaskAction.bind(null, id, t.id)} label="Delete task" variant="ghost" confirm="Delete this task?" />
+                  {access.tasks.edit ? (
+                    <TaskFields action={taskAction.bind(null, id, t.id)} idp={`t-${t.id}-`} values={t} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} submitLabel="Save task" />
+                  ) : null}
+                  {access.tasks.delete ? <ConfirmButton action={deleteTaskAction.bind(null, id, t.id)} label="Delete task" variant="ghost" confirm="Delete this task?" /> : null}
                 </div>
               ) : null}
             </details>
           ))}
-          {!p.tasks.length ? <p className="text-sm text-slate-500">No tasks yet.</p> : null}
-          {canEdit ? (
+          {!tasks.length ? <p className="text-sm text-slate-500">{access.limit ? "No tasks of yours yet." : "No tasks yet."}</p> : null}
+          {access.tasks.add ? (
             <Card className="p-4">
               <h3 className="mb-2 text-sm font-semibold">Add a task</h3>
               <TaskFields action={taskAction.bind(null, id, null)} idp="new-" values={null} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} submitLabel="Add task" />
@@ -208,7 +218,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 <Td>
                   {m.user.name} <span className="text-xs text-slate-500">{m.user.email}</span>
                 </Td>
-                <Td>{ROLE[m.role]}</Td>
+                <Td>{m.role.name}</Td>
                 <Td className="text-right">{managesPeople ? <ConfirmButton action={removeMemberAction.bind(null, id, m.userId)} label="Remove" variant="ghost" /> : null}</Td>
               </tr>
             ))}
@@ -221,8 +231,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   <UserPicker name="userId" label="Person" />
                   <FieldError name="userId" />
                 </div>
-                <Field label="Role" name="role" id="member-role">
-                  <Select name="role" id="member-role" options={Object.entries(ROLE).map(([value, label]) => ({ value, label }))} defaultValue="MEMBER" />
+                <Field label="Role" name="roleId" id="member-role" hint="What the role allows is set in Setup > Project management > Project roles.">
+                  <Select name="roleId" id="member-role" options={roleOpts} defaultValue={defaultRole ?? ""} />
+                  <FieldError name="roleId" />
                 </Field>
               </ActionForm>
             </Card>
@@ -231,9 +242,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       ) : tab === "resources" ? (
         <ResourceTable rows={await resourceLoad(user, { projectId: id })} showProjects={false} />
       ) : tab === "notes" ? (
-        <NotesTab owner={owner} userId={user.id} canEdit={canEdit} />
+        <NotesTab owner={owner} userId={user.id} canEdit={canWork} />
       ) : tab === "time" ? (
-        <TimeTab owner={owner} userId={user.id} canEdit={canEdit} types={worklogTypes.map((t) => ({ value: t.id, label: t.name }))} />
+        <TimeTab owner={owner} userId={user.id} canEdit={canWork} types={worklogTypes.map((t) => ({ value: t.id, label: t.name }))} />
       ) : tab === "associations" ? (
         <ProjectAssociations projectId={p.id} canEdit={canEdit} />
       ) : tab === "history" ? (
@@ -241,10 +252,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       ) : (
         <div className="space-y-4">
           <Card className="overflow-x-auto p-3">
-            <Gantt tasks={p.tasks} milestones={p.milestones} today={today} />
+            <Gantt tasks={tasks} milestones={milestones} today={today} />
           </Card>
-          <Table head={["Task", "Owner", "Starts", "Due", "Done"]} empty="No tasks yet.">
-            {p.tasks.map((t) => (
+          <Table head={["Task", "Owner", "Starts", "Due", "Done"]} empty={access.limit ? "No tasks of yours yet." : "No tasks yet."}>
+            {tasks.map((t) => (
               <tr key={t.id}>
                 <Td>{t.title}</Td>
                 <Td>{t.owner?.name ?? "—"}</Td>
@@ -257,16 +268,26 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           <section className="space-y-2">
             <h2 className="font-semibold">Milestones</h2>
             <ul className="space-y-1 text-sm">
-              {p.milestones.map((m) => (
+              {milestones.map((m) => (
                 <li key={m.id} className="flex flex-wrap items-center gap-2">
                   <span className={m.done ? "text-slate-400 line-through" : ""}>{m.title}</span>
-                  <span className="text-xs text-slate-500">{day(m.dueDate)}</span>
-                  {canEdit ? <ConfirmButton action={toggleMilestoneAction.bind(null, id, m.id)} label={m.done ? "Reopen" : "Mark reached"} variant="ghost" /> : null}
+                  <span className="text-xs text-slate-500">
+                    {day(m.dueDate)} · {m.owner?.name ?? "No owner"}
+                  </span>
+                  {access.milestones.edit ? <ConfirmButton action={toggleMilestoneAction.bind(null, id, m.id)} label={m.done ? "Reopen" : "Mark reached"} variant="ghost" /> : null}
+                  {access.milestones.edit && !access.limit ? (
+                    <ActionForm action={milestoneOwnerAction.bind(null, id, m.id)} submitLabel="Set owner" className="flex items-end gap-2">
+                      <label className="sr-only" htmlFor={`ms-owner-${m.id}`}>
+                        Owner of {m.title}
+                      </label>
+                      <Select name="ownerId" id={`ms-owner-${m.id}`} options={memberOpts} placeholder="— Nobody —" defaultValue={m.ownerId ?? ""} />
+                    </ActionForm>
+                  ) : null}
                 </li>
               ))}
-              {!p.milestones.length ? <li className="text-slate-500">No milestones yet.</li> : null}
+              {!milestones.length ? <li className="text-slate-500">{access.limit === "milestones" ? "No milestones of yours yet." : "No milestones yet."}</li> : null}
             </ul>
-            {canEdit ? (
+            {access.milestones.add ? (
               <ActionForm action={milestoneAction.bind(null, id)} submitLabel="Add milestone" className="flex flex-wrap items-end gap-3">
                 <Field label="Milestone" name="title" id="ms-title">
                   <Input name="title" id="ms-title" className="w-64" />
@@ -274,6 +295,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 </Field>
                 <Field label="Due" name="dueDate" id="ms-due">
                   <Input name="dueDate" id="ms-due" type="date" />
+                </Field>
+                <Field label="Owner" name="ownerId" id="ms-owner">
+                  <Select name="ownerId" id="ms-owner" options={memberOpts} placeholder="— Nobody —" defaultValue={access.limit === "milestones" ? user.id : ""} />
+                  <FieldError name="ownerId" />
                 </Field>
               </ActionForm>
             ) : null}

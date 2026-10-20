@@ -47,7 +47,8 @@ export function oneCiWhere(user: ScopedUser, action: string, id: string): Prisma
 export const CiSchema = z.object({
   name: z.string().trim().min(1, { error: "Enter a name." }).max(200),
   ciTypeId: z.string({ error: "Choose a CI type." }).min(1, { error: "Choose a CI type." }),
-  status: z.enum(["PLANNED", "ACTIVE", "MAINTENANCE", "RETIRED"]).default("ACTIVE"),
+  /** A CI state (Setup > CMDB > CI states); left out: the default on create, unchanged on edit. */
+  stateId: z.string().min(1).nullish(),
   description: z.string().trim().max(10_000).nullish(),
   ownerId: z.string().min(1).nullish(),
   siteId: z.string().min(1).nullish(),
@@ -57,18 +58,41 @@ export type CiInput = z.input<typeof CiSchema>;
 const TRACKED: Record<string, { label: string; ref?: string }> = {
   name: { label: "Name" },
   ciTypeId: { label: "CI type", ref: "ciType" },
-  status: { label: "Status" },
+  stateId: { label: "State", ref: "ciState" },
   description: { label: "Description" },
   ownerId: { label: "Owner", ref: "user" },
   siteId: { label: "Site", ref: "site" },
 };
 
-export const CI_STATUS_LABEL = {
-  PLANNED: { label: "Planned", color: "#2563eb" },
-  ACTIVE: { label: "Active", color: "#16a34a" },
-  MAINTENANCE: { label: "In maintenance", color: "#d97706" },
-  RETIRED: { label: "Retired", color: "#94a3b8" },
-} as const;
+/** The state new CIs get: Operational while it is active, else the first active in-service state. */
+export async function defaultCiStateId(tx: Tx | typeof db = db) {
+  const operational = await tx.ciState.findFirst({ where: { systemKey: "operational", isActive: true }, select: { id: true } });
+  if (operational) return operational.id;
+  const first = await tx.ciState.findFirst({ where: { isActive: true, type: "ACTIVE" }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true } });
+  if (!first) throw new CmdbError("Set up an active CI state first (Setup > CMDB > CI states).");
+  return first.id;
+}
+
+/** A state picked on the form: it must exist and be active, unless the CI already has it. */
+async function checkState(tx: Tx, stateId: string, currentId?: string) {
+  if (stateId === currentId) return;
+  const state = await tx.ciState.findUnique({ where: { id: stateId }, select: { isActive: true } });
+  if (!state?.isActive) throw new CmdbError("Check the highlighted fields.", { stateId: ["Choose an active state."] });
+}
+
+/** The State choices on the CI form: the active states, plus the CI's own when it was switched off. */
+export async function ciStateOptions(currentId?: string | null) {
+  const rows = await db.ciState.findMany({
+    where: { OR: [{ isActive: true }, ...(currentId ? [{ id: currentId }] : [])] },
+    orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, type: true },
+  });
+  return rows.map((r) => ({ value: r.id, label: r.type === "END_OF_LIFE" ? `${r.name} (end of life)` : r.name }));
+}
+
+/** End-of-life CIs keep their links but get no new ones. */
+export const LINKABLE_CI: Prisma.CiWhereInput = { isDeleted: false, state: { type: "ACTIVE" } };
+const END_OF_LIFE_MESSAGE = "End-of-life CIs cannot get new relationships or links.";
 
 async function audit(tx: Tx | typeof db, ciId: string, actor: CmdbActor, action: string, changes?: object) {
   await tx.auditLog.create({
@@ -94,18 +118,22 @@ export async function saveCi(id: string | null, input: CiInput, actor: CmdbActor
     if (!id) {
       const cf = await applyRecordFields(tx, "CI", custom, {}, defs);
       if (cf?.errors) throw new CmdbError("Check the highlighted fields.", cf.errors);
-      const ci = await tx.ci.create({ data: { ...data, customFields: cf?.values ?? {} } });
+      const stateId = data.stateId ?? (await defaultCiStateId(tx));
+      await checkState(tx, stateId);
+      const ci = await tx.ci.create({ data: { ...data, stateId, customFields: cf?.values ?? {} } });
       await audit(tx, ci.id, actor, "ci.created");
       return ci;
     }
     const current = await tx.ci.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new CmdbError("That CI no longer exists.");
-    const changes = await diffFields(tx, TRACKED, current, data);
+    const stateId = data.stateId ?? current.stateId;
+    await checkState(tx, stateId, current.stateId);
+    const changes = await diffFields(tx, TRACKED, current, { ...data, stateId });
     const cf = await applyRecordFields(tx, "CI", custom, current.customFields, defs);
     if (cf?.errors) throw new CmdbError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
     if (!changes.length) return current;
-    const ci = await tx.ci.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
+    const ci = await tx.ci.update({ where: { id }, data: { ...data, stateId, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
     await audit(tx, id, actor, "ci.updated", { changes });
     // The owner hears about changes other people make.
     if (current.ownerId && current.ownerId !== actor.id) {
@@ -134,7 +162,7 @@ export async function createCiForAsset(assetId: string, ciTypeId: string, actor:
     if (!asset || asset.isDeleted) throw new CmdbError("That asset no longer exists.");
     if (asset.ci) throw new CmdbError("This asset is already in the CMDB.");
     const ci = await tx.ci.create({
-      data: { name: asset.hostname || asset.name, ciTypeId, assetId, ownerId: asset.userId, siteId: asset.siteId, status: "ACTIVE" },
+      data: { name: asset.hostname || asset.name, ciTypeId, assetId, ownerId: asset.userId, siteId: asset.siteId, stateId: await defaultCiStateId(tx) },
     });
     await audit(tx, ci.id, actor, "ci.created", { detail: `From asset ${asset.tag}` });
     await tx.auditLog.create({ data: { actorId: actor.id, actorType: actor.type, action: "asset.ci_created", entityType: "Asset", entityId: assetId } });
@@ -156,11 +184,12 @@ export async function addRelationship(fromId: string, toId: string, typeId: stri
   if (fromId === toId) throw new CmdbError("A CI cannot relate to itself.");
   await db.$transaction(async (tx) => {
     const [from, to, type] = await Promise.all([
-      tx.ci.findUnique({ where: { id: fromId } }),
-      tx.ci.findUnique({ where: { id: toId } }),
+      tx.ci.findUnique({ where: { id: fromId }, include: { state: { select: { type: true } } } }),
+      tx.ci.findUnique({ where: { id: toId }, include: { state: { select: { type: true } } } }),
       tx.relationshipType.findUnique({ where: { id: typeId } }),
     ]);
     if (!from || !to || from.isDeleted || to.isDeleted) throw new CmdbError("That CI no longer exists.");
+    if (from.state.type === "END_OF_LIFE" || to.state.type === "END_OF_LIFE") throw new CmdbError(END_OF_LIFE_MESSAGE);
     if (!type?.isActive) throw new CmdbError("Choose a relationship type.");
     const exists = await tx.ciRelationship.findUnique({ where: { fromId_toId_typeId: { fromId, toId, typeId } } });
     if (exists) throw new CmdbError("That relationship already exists.");

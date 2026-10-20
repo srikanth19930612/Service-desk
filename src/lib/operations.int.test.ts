@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { contractState, renewContract, saveContract, sendContractReminders } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
 import { nextRunAfter, runDueMaintenance, saveSchedule } from "@/lib/maintenance/service";
-import { canManagePeople, projectProgress, projectWhereFor, saveProject, setMember } from "@/lib/projects/service";
+import { projectAccess, projectProgress, projectWhereFor, saveProject, setMember } from "@/lib/projects/service";
 import { decidePurchase, markOrdered, receiveGoods, savePurchase, submitPurchase } from "@/lib/purchases/service";
 
 const MARK = "@ops.int.test";
@@ -124,15 +124,21 @@ describe("projects", () => {
     const asBob = { id: bob.id, grants: [{ module: "projects", action: "edit", scope: "OWN" as const }], groupIds: [], siteIds: [] };
     const visible = async () => db.project.count({ where: { AND: [projectWhereFor(asBob, "edit")!, { id: p.id }] } });
     expect(await visible()).toBe(0);
-    await setMember(p.id, bob.id, "MEMBER", alice);
+    // A project manager may edit the project; a team member may work on its tasks only.
+    await setMember(p.id, bob.id, "prole_manager", alice);
     expect(await visible()).toBe(1);
+    await setMember(p.id, bob.id, "prole_member", alice);
+    expect(await visible()).toBe(0);
+    const bobAccess = await projectAccess({ ...asBob, grants: [...asBob.grants, { module: "projects", action: "view", scope: "OWN" }] }, p.id);
+    expect(bobAccess).toMatchObject({ projects: { edit: false }, tasks: { add: true, edit: true, delete: false }, manageMembers: false });
     await expect(setMember(p.id, alice.id, null, alice)).rejects.toThrow(/project manager stays/);
     // Stakeholders can see the project but not change it, and only the manager manages people.
-    await setMember(p.id, bob.id, "STAKEHOLDER", alice);
+    await setMember(p.id, bob.id, "prole_stakeholder", alice);
     expect(await visible()).toBe(0);
     expect(await db.project.count({ where: { AND: [projectWhereFor({ ...asBob, grants: [{ module: "projects", action: "view", scope: "OWN" }] }, "view")!, { id: p.id }] } })).toBe(1);
-    expect(await canManagePeople(asBob, p.id)).toBe(false);
-    expect(await canManagePeople({ ...asBob, id: alice.id }, p.id)).toBe(true);
+    const viewOwn = { module: "projects", action: "view", scope: "OWN" as const };
+    expect((await projectAccess({ ...asBob, grants: [...asBob.grants, viewOwn] }, p.id))?.manageMembers).toBe(false);
+    expect((await projectAccess({ ...asBob, id: alice.id, grants: [...asBob.grants, viewOwn] }, p.id))?.manageMembers).toBe(true);
     expect(projectProgress([{ percent: 100, estimatedHours: 1 }, { percent: 0, estimatedHours: 3 }])).toBe(25);
     expect(projectProgress([])).toBe(0);
   });

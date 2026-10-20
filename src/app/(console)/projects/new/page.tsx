@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { FormScreen } from "@/components/screens";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { defaultProjectStatusId, projectStatusOptions } from "@/lib/projects/service";
 import { projectTemplateDefaults, templateMilestones, templateTasks } from "@/lib/projects/templates";
 import { saveProjectAction } from "../actions";
 import { ProjectForm } from "../project-form";
@@ -41,7 +42,8 @@ export default async function NewProjectPage({ searchParams }: PageProps<"/proje
         key={template?.id ?? "blank"}
         templateId={template?.id}
         action={saveProjectAction.bind(null, null)}
-        values={template ? projectTemplateDefaults(template.defaults) : {}}
+        statuses={await projectStatusOptions()}
+        values={{ statusId: await defaultProjectStatusId().catch(() => undefined), ...(template ? projectTemplateDefaults(template.defaults) : {}) }}
         owner={{ id: user.id, name: user.name, email: user.email }}
         submitLabel="Create project"
         cancelHref="/projects"

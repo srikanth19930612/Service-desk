@@ -32,7 +32,10 @@ export default async function EditReleasePage({ params }: PageProps<"/releases/[
     >
       <ReleaseForm
         additional={<><RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={release.customFields} /><ModuleFormRules module="RELEASE" templateId={release.templateId} isCreate={false} /></>}
-        involved={{ options: await involvedOptions(user), assetIds: await linkedAssetIds("release", release.id), ciIds: await linkedCiIds("release", release.id) }}
+        involved={await (async () => {
+          const ciIds = await linkedCiIds("release", release.id);
+          return { options: await involvedOptions(user, ciIds), assetIds: await linkedAssetIds("release", release.id), ciIds };
+        })()}
         action={saveRelease.bind(null, release.id, null)}
         options={options}
         values={release}

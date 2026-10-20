@@ -2,7 +2,6 @@ import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components
 import { FormFooter } from "@/components/screens";
 import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
-import { PROJECT_STATUS_LABEL } from "@/lib/projects/service";
 
 const day = (d?: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : "");
 // Two columns of side-labelled fields, as on the reference's forms.
@@ -17,11 +16,14 @@ export function ProjectForm({
   templateId,
   additional,
   types = [],
+  statuses,
   lists,
   requester,
 }: {
   /** Active project types. */
   types?: { value: string; label: string }[];
+  /** Project statuses (Setup > Project management > Project statuses). */
+  statuses: { value: string; label: string }[];
   /** Priorities, departments and sites to choose from. */
   lists?: { priority: { value: string; label: string }[]; department: { value: string; label: string }[]; site: { value: string; label: string }[] };
   requester?: { id: string; name: string; email: string } | null;
@@ -62,8 +64,9 @@ export function ProjectForm({
         <Field label="Priority" name="priorityId">
           <Select name="priorityId" options={lists?.priority ?? []} placeholder="— None —" defaultValue={v("priorityId")} />
         </Field>
-        <Field label="Status" name="status">
-          <Select name="status" options={Object.entries(PROJECT_STATUS_LABEL).map(([value, s]) => ({ value, label: s.label }))} defaultValue={v("status") || "PLANNED"} />
+        <Field label="Status" name="statusId">
+          <Select name="statusId" options={statuses} defaultValue={v("statusId") || statuses[0]?.value} />
+          <FieldError name="statusId" />
         </Field>
         {picker("Project manager", "ownerId", owner)}
         {picker("Project requester", "requesterId", requester ?? null)}

@@ -2,8 +2,9 @@
 // Every list, detail page, export, bulk action and attachment download goes through this.
 import type { Prisma } from "@/generated/prisma/client";
 import { scopeFor, type Grant } from "@/lib/permissions";
+import type { RolePermissions } from "@/lib/projects/permissions";
 
-export type ScopedUser = { id: string; grants: Grant[]; groupIds: string[]; siteIds: string[]; reporteeIds?: string[] };
+export type ScopedUser = { id: string; grants: Grant[]; groupIds: string[]; siteIds: string[]; reporteeIds?: string[]; projectWide?: RolePermissions | null };
 
 /** Prisma filter for requests the user may perform `action` on, or null for no access at all. */
 export function requestWhereFor(user: ScopedUser, action: string, options: { includeArchived?: boolean } = {}): Prisma.RequestWhereInput | null {

@@ -9,7 +9,7 @@ import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { oneChangeWhere } from "@/lib/changes/scope";
 import { linkCi, linkRequestAsset, type CiOwnerKind } from "@/lib/cmdb/links";
 import { oneReleaseWhere } from "@/lib/releases/scope";
-import { addRelationship, ciWhereFor, CmdbError, createCiForAsset, oneCiWhere, removeRelationship, retireCi, saveCi, type CiInput, type CmdbActor } from "@/lib/cmdb/service";
+import { addRelationship, ciWhereFor, CmdbError, createCiForAsset, oneCiWhere, removeRelationship, retireCi, saveCi, type CmdbActor } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import { oneProblemWhere } from "@/lib/problems/scope";
@@ -37,7 +37,7 @@ export async function saveCiAction(id: string | null, _: FormState, formData: Fo
     ciId = (
       await saveCi(
         id,
-        { name: s("name") ?? "", ciTypeId: s("ciTypeId") ?? "", status: (s("status") ?? "ACTIVE") as CiInput["status"], description: s("description"), ownerId: s("ownerId"), siteId: s("siteId") },
+        { name: s("name") ?? "", ciTypeId: s("ciTypeId") ?? "", stateId: s("stateId"), description: s("description"), ownerId: s("ownerId"), siteId: s("siteId") },
         actorOf(user),
         { custom: readRecordFieldInput(formData), customType: String(formData.get(TYPE_MARKER) ?? "") || null },
       )
@@ -142,9 +142,11 @@ export async function itsmCiAction(kind: CiOwnerKind, ownerId: string, link: boo
   const ciId = String(formData.get("ciId") ?? "");
   const name = String(formData.get("ci") ?? "").trim();
   const ci = scope
-    ? await db.ci.findFirst({ where: { AND: [scope, ciId ? { id: ciId } : { name: { equals: name, mode: "insensitive" } }] }, select: { id: true } })
+    ? await db.ci.findFirst({ where: { AND: [scope, ciId ? { id: ciId } : { name: { equals: name, mode: "insensitive" } }] }, select: { id: true, state: { select: { type: true } } } })
     : null;
   if (!ci) return { fieldErrors: { ci: ["No CI with that name that you can see."] } };
+  // End-of-life CIs keep the links they have but get no new ones.
+  if (link && ci.state.type === "END_OF_LIFE") return { fieldErrors: { ci: ["That CI is at end of life; it cannot be linked."] } };
   await linkCi(kind, ownerId, ci.id, actorOf(user), link);
   revalidatePath(`/${kind}s/${owner.number}`);
   return { ok: true, message: link ? "CI linked." : "CI unlinked." };

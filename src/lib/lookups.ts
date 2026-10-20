@@ -168,6 +168,39 @@ LOOKUPS["project-types"] = {
   area: "admin.assets",
 };
 
+LOOKUPS["project-statuses"] = {
+  ...helpdeskList(
+    "Project statuses",
+    "project status",
+    "Where a project stands. Completed statuses close a project; Open means not started, and Canceled closes it without an actual end date. Built-in statuses can be renamed but not deleted.",
+    db.projectStatus,
+    [
+      color,
+      {
+        name: "statusType",
+        label: "Type",
+        type: "select",
+        options: [
+          { value: "PENDING", label: "Pending" },
+          { value: "COMPLETED", label: "Completed" },
+        ],
+      },
+    ],
+  ),
+  area: "admin.assets",
+  groupBy: "statusType",
+  validate: async (data, id): Promise<Record<string, string> | null> => {
+    const row = id ? await db.projectStatus.findUnique({ where: { id }, select: { systemKey: true } }) : null;
+    if (row?.systemKey === "open" && data.statusType !== "PENDING") return { statusType: "Open is where projects start; it stays Pending." };
+    if (row?.systemKey === "canceled" && data.statusType !== "COMPLETED") return { statusType: "Canceled closes a project; it stays Completed." };
+    if (id && data.isActive === false) {
+      const others = await db.projectStatus.count({ where: { id: { not: id }, isActive: true, statusType: "PENDING" } });
+      if (!others) return { isActive: "Keep at least one active Pending status." };
+    }
+    return null;
+  },
+};
+
 LOOKUPS["announcement-templates"] = {
   title: "Announcement templates",
   singular: "announcement template",
@@ -227,7 +260,7 @@ LOOKUPS["survey-questions"] = {
 };
 
 /** Lookups whose rows have a systemKey that code depends on: those rows cannot be deleted. */
-export const PROTECTED_LOOKUPS = new Set(["statuses", "modes", "asset-states"]);
+export const PROTECTED_LOOKUPS = new Set(["statuses", "modes", "asset-states", "ci-states", "project-statuses"]);
 
 /** Builds a zod schema for a lookup's form fields. */
 /** An asset-management list (admin.assets). */
@@ -288,6 +321,33 @@ LOOKUPS["asset-states"] = {
   ...assetList("Asset states", "state", "Life-cycle states. Built-in states can be renamed but not deleted.", db.assetState, [color]),
   fields: [...nameDesc, color, sortOrder, { name: "isActive", label: "Active", type: "checkbox" }],
   orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+};
+LOOKUPS["ci-states"] = {
+  ...assetList("CI states", "CI state", "Whether a CI is in service. End-of-life CIs keep their history and links but cannot be linked again. Built-in states can be renamed but not deleted.", db.ciState),
+  fields: [
+    ...nameDesc,
+    {
+      name: "type",
+      label: "Type",
+      type: "select",
+      options: [
+        { value: "ACTIVE", label: "Active" },
+        { value: "END_OF_LIFE", label: "End of life" },
+      ],
+    },
+    color,
+    sortOrder,
+    { name: "isActive", label: "Active", type: "checkbox", hint: "Inactive states stay on the CIs that have them but cannot be picked." },
+  ],
+  columns: ["name", "description", "color", "isActive"],
+  groupBy: "type",
+  orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+  // New CIs need an in-service state to start in.
+  validate: async (data, id) => {
+    if (!id || (data.isActive !== false && data.type === "ACTIVE")) return null;
+    const others = await db.ciState.count({ where: { id: { not: id }, isActive: true, type: "ACTIVE" } });
+    return others ? null : { type: "Keep at least one active state of type Active." };
+  },
 };
 LOOKUPS.manufacturers = assetList("Manufacturers", "manufacturer", "Makers of the hardware and publishers of the software you track; picked on products and software titles.", db.manufacturer);
 LOOKUPS["software-categories"] = assetList("Software categories", "software category", "What a software title is for, such as an office suite, a database or security.", db.softwareCategory);

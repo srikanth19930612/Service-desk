@@ -36,7 +36,10 @@ export default async function EditChangePage({ params }: PageProps<"/changes/[nu
     >
       <ChangeForm
         additional={<><RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={change.customFields} /><ModuleFormRules module="CHANGE" templateId={change.templateId} isCreate={false} /></>}
-        involved={{ options: await involvedOptions(user), assetIds: await linkedAssetIds("change", change.id), ciIds: await linkedCiIds("change", change.id) }}
+        involved={await (async () => {
+          const ciIds = await linkedCiIds("change", change.id);
+          return { options: await involvedOptions(user, ciIds), assetIds: await linkedAssetIds("change", change.id), ciIds };
+        })()}
         action={saveChange.bind(null, change.id, null, null)}
         options={options}
         values={change}

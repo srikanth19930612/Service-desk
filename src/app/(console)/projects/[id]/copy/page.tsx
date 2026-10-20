@@ -22,7 +22,7 @@ export default async function CopyProjectPage({ params }: PageProps<"/projects/[
       <div className="grid max-w-4xl gap-5 lg:grid-cols-2">
         <Card className="p-5">
           <h2 className="mb-1 font-semibold">Copy project</h2>
-          <p className="mb-4 text-sm text-slate-500">A new planned project with the same details.</p>
+          <p className="mb-4 text-sm text-slate-500">A new project with the same details, in the starting status.</p>
           <ActionForm action={copyProjectAction.bind(null, id)} submitLabel="Copy project">
             <Field label="Title" name="title">
               <Input name="title" defaultValue={`Copy of ${p.title}`} />

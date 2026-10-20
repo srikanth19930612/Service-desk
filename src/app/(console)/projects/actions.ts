@@ -8,7 +8,24 @@ import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { copyProject, saveProjectAsTemplate } from "@/lib/copy-records";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
-import { addMilestone, canManagePeople, deleteTask, ProjectError, projectWhereFor, saveProject, saveTask, setMember, toggleMilestone, trashProject, type Actor, type ProjectInput } from "@/lib/projects/service";
+import {
+  addMilestone,
+  defaultMemberRoleId,
+  deleteTask,
+  ProjectError,
+  projectAccess,
+  saveProject,
+  saveTask,
+  seesMilestone,
+  seesTask,
+  setMember,
+  setMilestoneOwner,
+  toggleMilestone,
+  trashProject,
+  type Actor,
+  type ProjectAccess,
+} from "@/lib/projects/service";
+import { recordNumber } from "@/lib/record-number";
 import { readTaskFields } from "@/lib/tasks/fields";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
@@ -18,19 +35,15 @@ function fail(err: unknown): FormState {
 }
 const text = (formData: FormData, k: string) => (String(formData.get(k) ?? "").trim() === "" ? null : String(formData.get(k)).trim());
 
-async function guard(user: CurrentUser, id: string, action: string) {
-  const scope = projectWhereFor(user, action);
-  return scope ? db.project.findFirst({ where: { AND: [scope, { id }] }, select: { id: true } }) : null;
-}
-
 export async function saveProjectAction(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  if (id ? !(await guard(user, id, "edit")) : !can(user, "projects", "create")) return { error: "You cannot change projects." };
+  const access = id ? await projectAccess(user, id) : null;
+  if (id ? !access?.projects.edit : !can(user, "projects", "create")) return { error: "You cannot change projects." };
   const raw = formToObject(formData);
   const s = (k: string) => (String(raw[k] ?? "").trim() === "" ? null : String(raw[k]).trim());
   if (id && s("ownerId")) {
     const current = await db.project.findUnique({ where: { id }, select: { ownerId: true } });
-    if (current?.ownerId !== s("ownerId") && !(await canManagePeople(user, id))) return { error: "Only the project manager can hand the project to someone else." };
+    if (current?.ownerId !== s("ownerId") && !access?.manageMembers) return { error: "Only the project manager can hand the project to someone else." };
   }
   let projectId: string;
   try {
@@ -40,7 +53,7 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
         {
           title: s("title") ?? "",
           description: s("description"),
-          status: (s("status") ?? "PLANNED") as ProjectInput["status"],
+          statusId: s("statusId"),
           // Only an active type; anything else posted is dropped.
           typeId: s("typeId") ? ((await db.projectType.findFirst({ where: { id: s("typeId")!, isActive: true }, select: { id: true } }))?.id ?? null) : null,
           ownerId: s("ownerId"),
@@ -67,9 +80,14 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
   redirect(`/projects/${projectId}`);
 }
 
-async function step(id: string, fn: (u: CurrentUser) => Promise<unknown>, message?: string): Promise<FormState> {
+/**
+ * Runs one change to a project when the person's rights allow it (`allowed` gets their access
+ * and returns whether this change is theirs to make).
+ */
+async function step(id: string, allowed: (a: ProjectAccess, u: CurrentUser) => boolean | Promise<boolean>, fn: (u: CurrentUser) => Promise<unknown>, message?: string): Promise<FormState> {
   const user = await requireUser();
-  if (!(await guard(user, id, "edit"))) return { error: "You cannot change this project." };
+  const access = await projectAccess(user, id);
+  if (!access || !(await allowed(access, user))) return { error: "You cannot change this project." };
   try {
     await fn(user);
   } catch (err) {
@@ -79,28 +97,56 @@ async function step(id: string, fn: (u: CurrentUser) => Promise<unknown>, messag
   return { ok: true, message };
 }
 
+const milestoneOf = (projectId: string, milestoneId: string | null) =>
+  milestoneId ? db.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, select: { ownerId: true } }) : Promise.resolve(null);
+const taskOf = (projectId: string, taskId: string) => db.projectTask.findFirst({ where: { id: taskId, projectId }, select: { ownerId: true, milestone: { select: { ownerId: true } } } });
+
 export async function memberAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireUser();
-  if (!(await canManagePeople(user, id))) return { error: "Only the project manager can change members." };
   const userId = text(formData, "userId");
   if (!userId) return { fieldErrors: { userId: ["Choose a person."] } } satisfies FormState;
-  const role = text(formData, "role") as "MANAGER" | "MEMBER" | "STAKEHOLDER" | null;
-  return step(id, (u) => setMember(id, userId, role ?? "MEMBER", actorOf(u)), "Member saved.");
+  const roleId = text(formData, "roleId") ?? (await defaultMemberRoleId());
+  if (!roleId) return { fieldErrors: { roleId: ["Choose a role."] } } satisfies FormState;
+  return step(id, (a) => a.manageMembers, (u) => setMember(id, userId, roleId, actorOf(u)), "Member saved.");
 }
 
 export async function removeMemberAction(id: string, userId: string): Promise<FormState> {
-  const user = await requireUser();
-  if (!(await canManagePeople(user, id))) return { error: "Only the project manager can change members." };
-  return step(id, (u) => setMember(id, userId, null, actorOf(u)));
+  return step(id, (a) => a.manageMembers, (u) => setMember(id, userId, null, actorOf(u)));
 }
 
 export async function milestoneAction(id: string, _: FormState, formData: FormData) {
   const due = text(formData, "dueDate");
-  return step(id, (u) => addMilestone(id, text(formData, "title") ?? "", due ? new Date(`${due}T00:00:00Z`) : null, actorOf(u)), "Milestone added.");
+  const ownerId = text(formData, "ownerId");
+  return step(
+    id,
+    // Someone who sees only their own milestones adds milestones they own.
+    (a, u) => a.milestones.add && seesMilestone(a, u.id, { ownerId }),
+    (u) => addMilestone(id, text(formData, "title") ?? "", due ? new Date(`${due}T00:00:00Z`) : null, actorOf(u), ownerId),
+    "Milestone added.",
+  );
 }
 
 export async function toggleMilestoneAction(id: string, milestoneId: string) {
-  return step(id, (u) => toggleMilestone(id, milestoneId, actorOf(u)));
+  return step(
+    id,
+    async (a, u) => {
+      const m = await milestoneOf(id, milestoneId);
+      return a.milestones.edit && Boolean(m) && seesMilestone(a, u.id, m!);
+    },
+    (u) => toggleMilestone(id, milestoneId, actorOf(u)),
+  );
+}
+
+export async function milestoneOwnerAction(id: string, milestoneId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const ownerId = text(formData, "ownerId");
+  return step(
+    id,
+    async (a, u) => {
+      const m = await milestoneOf(id, milestoneId);
+      return a.milestones.edit && Boolean(m) && seesMilestone(a, u.id, m!) && seesMilestone(a, u.id, { ownerId });
+    },
+    (u) => setMilestoneOwner(id, milestoneId, ownerId, actorOf(u)),
+    "Milestone owner saved.",
+  );
 }
 
 export async function taskAction(id: string, taskId: string | null, _: FormState, formData: FormData) {
@@ -108,8 +154,18 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
     const v = text(formData, k);
     return v ? new Date(`${v}T00:00:00Z`) : null;
   };
+  const ownerId = text(formData, "ownerId");
+  const milestoneId = text(formData, "milestoneId");
   return step(
     id,
+    async (a, u) => {
+      if (taskId) {
+        const t = await taskOf(id, taskId);
+        if (!a.tasks.edit || !t || !seesTask(a, u.id, t)) return false;
+      } else if (!a.tasks.add) return false;
+      // The task must stay among the ones this person sees.
+      return seesTask(a, u.id, { ownerId, milestone: await milestoneOf(id, milestoneId) });
+    },
     (u) =>
       saveTask(
         id,
@@ -132,29 +188,36 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
 }
 
 export async function deleteTaskAction(id: string, taskId: string) {
-  return step(id, (u) => deleteTask(id, taskId, actorOf(u)));
+  return step(
+    id,
+    async (a, u) => {
+      const t = await taskOf(id, taskId);
+      return a.tasks.delete && Boolean(t) && seesTask(a, u.id, t!);
+    },
+    (u) => deleteTask(id, taskId, actorOf(u)),
+  );
 }
 
 export async function trashProjectAction(id: string): Promise<FormState> {
   const user = await requireUser();
-  if (!(await guard(user, id, "delete"))) return { error: "You cannot delete this project." };
+  if (!(await projectAccess(user, id))?.projects.delete) return { error: "You cannot delete this project." };
   await trashProject(id, actorOf(user));
   revalidatePath("/projects");
   redirect("/projects");
 }
 
 export async function linkProjectAction(id: string, kind: "request" | "change", _: FormState, formData: FormData): Promise<FormState> {
-  const number = Number(String(formData.get("number") ?? "").replace(/\D/g, ""));
-  return step(id, (u) => linkToProject(id, kind, number, u), kind === "request" ? "Request linked." : "Change linked.");
+  const number = recordNumber(String(formData.get("number") ?? "")) ?? 0;
+  return step(id, (a) => a.projects.edit, (u) => linkToProject(id, kind, number, u), kind === "request" ? "Request linked." : "Change linked.");
 }
 
 export async function unlinkProjectAction(id: string, kind: "request" | "change", recordId: string): Promise<FormState> {
-  return step(id, (u) => unlinkFromProject(id, kind, recordId, u.id));
+  return step(id, (a) => a.projects.edit, (u) => unlinkFromProject(id, kind, recordId, u.id));
 }
 
 export async function copyProjectAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  if (!(await guard(user, id, "view")) || !can(user, "projects", "create")) return { error: "You cannot copy this project." };
+  if (!(await projectAccess(user, id)) || !can(user, "projects", "create")) return { error: "You cannot copy this project." };
   let copyId: string;
   try {
     copyId = (await copyProject(id, actorOf(user), { title: String(formData.get("title") ?? ""), withPlan: formData.get("withPlan") === "on" })).id;
@@ -167,7 +230,7 @@ export async function copyProjectAction(id: string, _: FormState, formData: Form
 
 export async function saveProjectAsTemplateAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  if (!(await guard(user, id, "view")) || !can(user, "admin.assets", "manage")) return { error: "You cannot save project templates." };
+  if (!(await projectAccess(user, id)) || !can(user, "admin.assets", "manage")) return { error: "You cannot save project templates." };
   try {
     await saveProjectAsTemplate(id, String(formData.get("name") ?? ""), actorOf(user));
   } catch (err) {

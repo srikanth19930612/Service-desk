@@ -13,7 +13,7 @@ export default async function ProjectResourcesPage() {
     <div className="space-y-4">
       <PageHeader back={{ href: "/projects", label: "Projects" }}
         title="Project resources"
-        description="Who carries the open work on planned, active and on-hold projects: open tasks they own, the estimate still to do (by percent complete), overdue tasks and time logged."
+        description="Who carries the open work on projects that are not completed: open tasks they own, the estimate still to do (by percent complete), overdue tasks and time logged."
       />
       <ResourceTable rows={rows} showProjects />
     </div>

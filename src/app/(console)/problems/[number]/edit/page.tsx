@@ -33,7 +33,10 @@ export default async function EditProblemPage({ params }: PageProps<"/problems/[
     >
       <ProblemForm
         additional={<><RecordFieldInputs defs={await recordFieldDefs("PROBLEM")} values={problem.customFields} /><ModuleFormRules module="PROBLEM" templateId={problem.templateId} isCreate={false} /></>}
-        involved={{ options: await involvedOptions(user), assetIds: await linkedAssetIds("problem", problem.id), ciIds: await linkedCiIds("problem", problem.id) }}
+        involved={await (async () => {
+          const ciIds = await linkedCiIds("problem", problem.id);
+          return { options: await involvedOptions(user, ciIds), assetIds: await linkedAssetIds("problem", problem.id), ciIds };
+        })()}
         action={saveProblem.bind(null, problem.id, null)}
         options={options}
         values={problem}

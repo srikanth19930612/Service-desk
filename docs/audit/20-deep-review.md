@@ -80,9 +80,9 @@ the phase that builds the row.
 ### Lists we keep fixed, the reference lets admins edit
 | Reference | Ours | Status |
 | --- | --- | --- |
-| Project statuses, project roles | Fixed | 🟡 later |
+| Project statuses, project roles | Setup lists; roles with the access grid and visibility (Phase 38) | ✅ |
 | Change roles, release roles | Fixed | 🟡 later |
-| CI states | Fixed | 🟡 later |
+| CI states | Setup list with Active / End of life (Phase 38) | ✅ |
 | Software licence types: track by computer / user / CAL, installations allowed (single, volume, unlimited, OEM), perpetual, free; ten defaults | Setup list with the ten defaults; a licence's type sets how it counts | ✅ (Phase 35) |
 | Service types (others, training / consultancy, labour, infrastructure, annual maintenance) and services (part number, type, GL code) bought on purchase orders | Both lists; services on order lines | ✅ (Phase 35) |
 

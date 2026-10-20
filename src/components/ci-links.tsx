@@ -6,7 +6,7 @@ import { itsmCiAction, requestAssetAction } from "@/app/(console)/cmdb/actions";
 import { assetWhereFor } from "@/lib/assets/scope";
 import type { CurrentUser } from "@/lib/auth/session";
 import type { CiOwnerKind } from "@/lib/cmdb/links";
-import { CI_STATUS_LABEL, ciWhereFor, impactAnalysis } from "@/lib/cmdb/service";
+import { ciWhereFor, impactAnalysis } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 
 export async function linkedCiIds(kind: CiOwnerKind, ownerId: string) {
@@ -25,7 +25,7 @@ export async function CiLinksPanel({ kind, ownerId, canEdit, user, showImpact }:
   if (!scope) return <p className="text-sm text-slate-500">You do not have access to the CMDB.</p>;
   const ids = await linkedCiIds(kind, ownerId);
   const [cis, impact] = await Promise.all([
-    db.ci.findMany({ where: { AND: [scope, { id: { in: ids } }] }, include: { ciType: true }, orderBy: { name: "asc" } }),
+    db.ci.findMany({ where: { AND: [scope, { id: { in: ids } }] }, include: { ciType: true, state: true }, orderBy: { name: "asc" } }),
     showImpact && ids.length ? impactAnalysis(ids) : null,
   ]);
   const visibleImpact = impact
@@ -43,7 +43,7 @@ export async function CiLinksPanel({ kind, ownerId, canEdit, user, showImpact }:
             </Td>
             <Td>{c.ciType.name}</Td>
             <Td>
-              <Badge color={CI_STATUS_LABEL[c.status].color}>{CI_STATUS_LABEL[c.status].label}</Badge>
+              <Badge color={c.state.color ?? "#64748b"}>{c.state.name}</Badge>
             </Td>
             <Td className="text-right">
               {canEdit ? (

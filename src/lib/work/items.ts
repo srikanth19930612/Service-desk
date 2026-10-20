@@ -207,8 +207,8 @@ async function ownerClosed(owner: Owner) {
   if (owner.kind === "problem") return ["CLOSED", "CANCELLED"].includes((await db.problem.findUnique({ where: { id: owner.id }, select: { status: true } }))?.status ?? "");
   if (owner.kind === "change") return Boolean((await db.change.findUnique({ where: { id: owner.id }, select: { completedAt: true } }))?.completedAt);
   if (owner.kind === "release") return Boolean((await db.release.findUnique({ where: { id: owner.id }, select: { completedAt: true } }))?.completedAt);
-  const p = await db.project.findUnique({ where: { id: owner.id }, select: { status: true } });
-  return p?.status === "COMPLETED" || p?.status === "CANCELLED";
+  const p = await db.project.findUnique({ where: { id: owner.id }, select: { status: { select: { statusType: true } } } });
+  return p?.status.statusType === "COMPLETED";
 }
 
 export const TimeEntrySchema = z.object({

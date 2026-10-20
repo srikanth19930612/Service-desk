@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
-import { ListScreen, NewSplitButton, Paging, rowTitleLink, TreeScreen, ViewSelector, type Crumb } from "@/components/screens";
-import { ToolbarSearch } from "@/components/screens-client";
+import { FilterPanel, ListScreen, listToolButton, NewSplitButton, Paging, rowTitleLink, TreeScreen, ViewSelector, type Crumb } from "@/components/screens";
+import { AutoSubmitSelect, ToolbarSearch } from "@/components/screens-client";
 import { TreePanel, type TreeNode } from "@/components/tree-panel";
 import { Badge, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
-import { CI_STATUS_LABEL, ciWhereFor } from "@/lib/cmdb/service";
+import { ciWhereFor } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 
 const PAGE_SIZE = 50;
@@ -51,21 +51,26 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const type = typeof sp.type === "string" ? sp.type : "";
+  // A state id, or "active" / "eol" for every state of that type.
+  const state = typeof sp.state === "string" ? sp.state : "";
   const page = Math.max(1, Number(sp.page) || 1);
+  const stateWhere: Prisma.CiWhereInput =
+    state === "active" ? { state: { type: "ACTIVE" } } : state === "eol" ? { state: { type: "END_OF_LIFE" } } : state ? { stateId: state } : {};
   const where: Prisma.CiWhereInput = {
-    AND: [scope, q ? { name: { contains: q, mode: "insensitive" } } : {}, type ? { ciTypeId: type } : {}],
+    AND: [scope, q ? { name: { contains: q, mode: "insensitive" } } : {}, type ? { ciTypeId: type } : {}, stateWhere],
   };
-  const [rows, total, types, perType] = await Promise.all([
+  const [rows, total, types, perType, states] = await Promise.all([
     db.ci.findMany({
       where,
       orderBy: { name: "asc" },
       take: PAGE_SIZE,
       skip: (page - 1) * PAGE_SIZE,
-      include: { ciType: { select: { name: true } }, asset: { select: { id: true, tag: true } }, owner: { select: { name: true } }, _count: { select: { outgoing: true, incoming: true } } },
+      include: { ciType: { select: { name: true } }, state: true, asset: { select: { id: true, tag: true } }, owner: { select: { name: true } }, _count: { select: { outgoing: true, incoming: true } } },
     }),
     db.ci.count({ where }),
     db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, parentId: true } }),
     db.ci.groupBy({ by: ["ciTypeId"], where: scope, _count: { _all: true } }),
+    db.ciState.findMany({ orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, type: true } }),
   ]);
   const counts = new Map(perType.map((r) => [r.ciTypeId, r._count._all]));
   const chosen = types.find((t) => t.id === type);
@@ -74,7 +79,7 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
     ? [{ label: "CMDB", href: "/cmdb" }, ...(parent ? [{ label: parent.name, href: `/cmdb?type=${encodeURIComponent(parent.id)}` }] : []), { label: chosen.name, href: `/cmdb?type=${encodeURIComponent(chosen.id)}` }]
     : [];
   const all = perType.reduce((n, r) => n + r._count._all, 0);
-  const qs = (n: number) => `/cmdb?${new URLSearchParams({ page: String(n), ...(q ? { q } : {}), ...(type ? { type } : {}) })}`;
+  const qs = (n: number) => `/cmdb?${new URLSearchParams({ page: String(n), ...(q ? { q } : {}), ...(type ? { type } : {}), ...(state ? { state } : {}) })}`;
 
   return (
     <TreeScreen
@@ -91,11 +96,34 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
       <ListScreen
         embedded
         selector={<ViewSelector title={chosen?.name ?? "CMDB"} label="CI views" crumbs={crumbs} />}
-        filter={<ToolbarSearch label="Search CIs" value={q} keep={{ type }} />}
+        filter={
+          <>
+            <FilterPanel active={Boolean(state)}>
+              <form className="flex flex-wrap items-center gap-2">
+                {q ? <input type="hidden" name="q" value={q} /> : null}
+                {type ? <input type="hidden" name="type" value={type} /> : null}
+                <AutoSubmitSelect name="state" defaultValue={state} aria-label="State" className="h-[2rem] rounded border border-sd-input bg-white px-2 text-[0.8667rem] text-sd-text">
+                  <option value="">All states</option>
+                  <option value="active">In service (all active states)</option>
+                  <option value="eol">End of life</option>
+                  {states.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.type === "END_OF_LIFE" ? `${s.name} (end of life)` : s.name}
+                    </option>
+                  ))}
+                </AutoSubmitSelect>
+                <noscript>
+                  <button className={listToolButton}>Apply</button>
+                </noscript>
+              </form>
+            </FilterPanel>
+            <ToolbarSearch label="Search CIs" value={q} keep={{ type, state }} />
+          </>
+        }
         toolbar={can(user, "assets", "create") ? <NewSplitButton href={type ? `/cmdb/new?type=${encodeURIComponent(type)}` : "/cmdb/new"} label="New CI" /> : null}
         paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={qs} />}
       >
-        <Table flush head={["Name", "Type", "Status", "Asset", "Owner", "Relationships"]} empty="No CIs yet.">
+        <Table flush head={["Name", "Type", "State", "Asset", "Owner", "Relationships"]} empty={state || q ? "No CIs match." : "No CIs yet."}>
           {rows.map((c) => (
             <tr key={c.id}>
               <Td>
@@ -105,7 +133,7 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
               </Td>
               <Td>{c.ciType.name}</Td>
               <Td>
-                <Badge color={CI_STATUS_LABEL[c.status].color}>{CI_STATUS_LABEL[c.status].label}</Badge>
+                <Badge color={c.state.color ?? "#64748b"}>{c.state.name}</Badge>
               </Td>
               <Td>
                 {c.asset ? (

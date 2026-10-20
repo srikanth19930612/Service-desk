@@ -540,9 +540,8 @@ const worklogs: Dataset = {
 
 // Projects ----------------------------------------------------------------------------------
 
-const PROJECT_STATUS: Record<string, string> = { PLANNED: "Planned", ACTIVE: "Active", ON_HOLD: "On hold", COMPLETED: "Completed", CANCELLED: "Cancelled" };
 const projectHours = (r: Row) => ((r.timeEntries as { minutes: number }[] | undefined) ?? []).reduce((s, t) => s + t.minutes, 0) / 60;
-const projectOverdue = (r: Row) => r.endDate instanceof Date && r.endDate < new Date() && r.status !== "COMPLETED" && r.status !== "CANCELLED";
+const projectOverdue = (r: Row) => r.endDate instanceof Date && r.endDate < new Date() && get(r, "status.statusType") !== "COMPLETED";
 
 const projects: Dataset = {
   key: "projects",
@@ -557,10 +556,10 @@ const projects: Dataset = {
     { key: "endDate", label: "Ends" },
   ],
   groups: [
-    { key: "status", label: "Status", column: "status", labels: fixed(PROJECT_STATUS) },
+    { key: "status", label: "Status", column: "statusId", labels: names("projectStatus") },
     { key: "type", label: "Project type", column: "typeId", labels: names("projectType"), empty: "No type" },
     { key: "owner", label: "Project manager", column: "ownerId", labels: names("user"), empty: "No manager" },
-    { key: "overdue", label: "Overdue", select: { endDate: true, status: true }, read: (r) => (projectOverdue(r) ? "Overdue" : "On time") },
+    { key: "overdue", label: "Overdue", select: { endDate: true, status: { select: { statusType: true } } }, read: (r) => (projectOverdue(r) ? "Overdue" : "On time") },
     { key: "hoursOver", label: "Hours against estimate", select: { estimatedHours: true, timeEntries: { select: { minutes: true } } }, read: (r) => (r.estimatedHours == null ? "No estimate" : projectHours(r) > (r.estimatedHours as number) ? "Over the estimate" : "Within the estimate") },
   ],
   measures: [
@@ -570,7 +569,7 @@ const projects: Dataset = {
   ],
   columns: [
     { key: "title", label: "Project", select: { title: true }, read: (r) => r.title as string },
-    { key: "status", label: "Status", select: { status: true }, read: (r) => PROJECT_STATUS[r.status as string] ?? null },
+    { key: "status", label: "Status", select: { status: { select: { name: true } } }, read: (r) => name(r.status) },
     { key: "owner", label: "Manager", select: { owner: { select: { name: true } } }, read: (r) => name(r.owner) },
     { key: "startDate", label: "Starts", select: { startDate: true }, read: (r) => r.startDate as Date | null },
     { key: "endDate", label: "Ends", select: { endDate: true }, read: (r) => r.endDate as Date | null },
@@ -579,9 +578,9 @@ const projects: Dataset = {
   ],
   defaultColumns: ["title", "status", "owner", "endDate", "estimatedHours", "actualHours"],
   filters: [
-    { key: "status", label: "Status", options: Object.entries(PROJECT_STATUS).map(([value, label]) => ({ value, label })), where: (v) => ({ status: { in: v } }) },
+    { key: "status", label: "Status", options: options("projectStatus"), where: inIds("statusId") },
     { key: "type", label: "Project type", options: options("projectType"), where: inIds("typeId") },
-    { key: "open", label: "Open or closed", options: [{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }], where: (v) => (v.length === 1 ? { status: v[0] === "open" ? { in: ["PLANNED", "ACTIVE", "ON_HOLD"] } : { in: ["COMPLETED", "CANCELLED"] } } : {}) },
+    { key: "open", label: "Open or closed", options: [{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }], where: (v) => (v.length === 1 ? { status: { statusType: v[0] === "open" ? "PENDING" : "COMPLETED" } } : {}) },
   ],
   hrefSelect: { id: true },
   href: (r) => `/projects/${r.id}`,

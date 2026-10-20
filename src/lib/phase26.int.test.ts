@@ -40,16 +40,19 @@ afterAll(async () => {
 describe("projects", () => {
   it("fill in actual start and end as the status moves, and link requests", async () => {
     const now = new Date("2026-10-18T10:00:00Z");
-    expect(actualDates(null, "PLANNED", now)).toEqual({ actualStart: null, actualEnd: null });
-    expect(actualDates({ status: "PLANNED", actualStart: null, actualEnd: null }, "ACTIVE", now)).toEqual({ actualStart: now, actualEnd: null });
+    const open = { systemKey: "open", statusType: "PENDING" as const };
+    const active = { systemKey: "in_progress", statusType: "PENDING" as const };
+    const closed = { systemKey: "closed", statusType: "COMPLETED" as const };
+    expect(actualDates(null, open, now)).toEqual({ actualStart: null, actualEnd: null });
+    expect(actualDates({ status: open, actualStart: null, actualEnd: null }, active, now)).toEqual({ actualStart: now, actualEnd: null });
     const started = new Date("2026-10-01T00:00:00Z");
-    expect(actualDates({ status: "ACTIVE", actualStart: started, actualEnd: null }, "COMPLETED", now)).toEqual({ actualStart: started, actualEnd: now });
-    expect(actualDates({ status: "COMPLETED", actualStart: started, actualEnd: now }, "ACTIVE", now)).toEqual({ actualStart: started, actualEnd: null });
+    expect(actualDates({ status: active, actualStart: started, actualEnd: null }, closed, now)).toEqual({ actualStart: started, actualEnd: now });
+    expect(actualDates({ status: closed, actualStart: started, actualEnd: now }, active, now)).toEqual({ actualStart: started, actualEnd: null });
 
-    const p = await saveProject(null, { title: `${P}Network refresh`, code: "NET-26", estimatedCost: 5000, status: "ACTIVE" }, tech);
+    const p = await saveProject(null, { title: `${P}Network refresh`, code: "NET-26", estimatedCost: 5000, statusId: "pstatus_in_progress" }, tech);
     expect(p).toMatchObject({ code: "NET-26" });
     expect(p.actualStart).not.toBeNull();
-    const done = await saveProject(p.id, { title: `${P}Network refresh`, code: "NET-26", estimatedCost: 5000, status: "COMPLETED" }, tech);
+    const done = await saveProject(p.id, { title: `${P}Network refresh`, code: "NET-26", estimatedCost: 5000, statusId: "pstatus_closed" }, tech);
     expect(done.actualEnd).not.toBeNull();
 
     const r = await createRequest({ kind: "INCIDENT", subject: `${P}linked`, requesterId }, tech);

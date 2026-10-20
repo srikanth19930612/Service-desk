@@ -61,6 +61,10 @@ async function cleanup() {
   await db.asset.updateMany({ where: { id: { in: assets.map((a) => a.id) } }, data: { parentId: null } });
   await db.asset.deleteMany({ where: { id: { in: assets.map((a) => a.id) } } });
   await db.cab.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  // Setup lists made by the Phase 38 tests, once nothing uses them.
+  await db.projectRole.deleteMany({ where: { name: { startsWith: "E2E " }, members: { none: {} } } });
+  await db.projectStatus.deleteMany({ where: { name: { startsWith: "E2E " }, projects: { none: {} } } });
+  await db.ciState.deleteMany({ where: { name: { startsWith: "E2E " }, cis: { none: {} } } });
   await db.businessRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.trigger.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.customMenuItem.deleteMany({ where: { label: { startsWith: "E2E " } } });

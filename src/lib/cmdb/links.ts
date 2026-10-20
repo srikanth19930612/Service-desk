@@ -48,7 +48,8 @@ async function ciLinkRows(tx: Prisma.TransactionClient, kind: CiOwnerKind, owner
 
 export async function linkCi(kind: CiOwnerKind, ownerId: string, ciId: string, actor: Actor, link: boolean) {
   await db.$transaction(async (tx) => {
-    const ci = await tx.ci.findUniqueOrThrow({ where: { id: ciId }, select: { name: true } });
+    const ci = await tx.ci.findUniqueOrThrow({ where: { id: ciId }, select: { name: true, state: { select: { type: true } } } });
+    if (link && ci.state.type === "END_OF_LIFE") throw new Error("End-of-life CIs cannot be linked.");
     await setCiLink(tx, kind, ownerId, ciId, link);
     await recordWork(tx, { kind, id: ownerId }, actor, link ? "ci.linked" : "ci.unlinked", { detail: ci.name });
     await log(tx, "Ci", ciId, actor, link ? `${kind}.linked` : `${kind}.unlinked`, kind);
@@ -57,12 +58,14 @@ export async function linkCi(kind: CiOwnerKind, ownerId: string, ciId: string, a
 
 /**
  * Replaces the record's CIs with the given set (the form's "CIs involved"); ids that are not
- * live CIs are dropped. Returns the change for the record's history, or null.
+ * live CIs are dropped, and an end-of-life CI stays only if it was linked already. Returns the
+ * change for the record's history, or null.
  */
 export async function syncCis(tx: Prisma.TransactionClient, kind: CiOwnerKind, ownerId: string, ciIds: string[]) {
   const wanted = [...new Set(ciIds)];
-  const valid = wanted.length ? (await tx.ci.findMany({ where: { id: { in: wanted }, isDeleted: false }, select: { id: true } })).map((c) => c.id) : [];
   const before = (await ciLinkRows(tx, kind, ownerId)).map((r) => r.ciId);
+  const live = wanted.length ? await tx.ci.findMany({ where: { id: { in: wanted }, isDeleted: false }, select: { id: true, state: { select: { type: true } } } }) : [];
+  const valid = live.filter((c) => c.state.type === "ACTIVE" || before.includes(c.id)).map((c) => c.id);
   const add = valid.filter((id) => !before.includes(id));
   const remove = before.filter((id) => !valid.includes(id));
   if (!add.length && !remove.length) return null;

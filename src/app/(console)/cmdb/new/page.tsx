@@ -3,6 +3,7 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { FormScreen } from "@/components/screens";
 import { Button, Card, Select } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
+import { ciStateOptions, defaultCiStateId } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 import { ciFieldDefs } from "@/lib/record-fields";
 import { saveCiAction } from "../actions";
@@ -11,7 +12,12 @@ import { CiForm } from "../ci-form";
 export default async function NewCiPage({ searchParams }: PageProps<"/cmdb/new">) {
   const user = await requireUser();
   if (!can(user, "assets", "create")) redirect("/forbidden");
-  const [types, sites] = await Promise.all([db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }), db.site.findMany({ orderBy: { name: "asc" } })]);
+  const [types, sites, states, defaultState] = await Promise.all([
+    db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+    db.site.findMany({ orderBy: { name: "asc" } }),
+    ciStateOptions(),
+    defaultCiStateId().catch(() => undefined),
+  ]);
   const asked = (await searchParams).type;
   // The CI type is chosen first, so the form can show that type's own fields.
   const type = typeof asked === "string" ? types.find((t) => t.id === asked) : undefined;
@@ -38,8 +44,9 @@ export default async function NewCiPage({ searchParams }: PageProps<"/cmdb/new">
         key={type?.id ?? "none"}
         action={saveCiAction.bind(null, null)}
         types={types.map((t) => ({ value: t.id, label: t.name }))}
+        states={states}
         sites={sites.map((s) => ({ value: s.id, label: s.name }))}
-        values={type ? { ciTypeId: type.id } : {}}
+        values={{ ciTypeId: type?.id, stateId: defaultState }}
         owner={null}
         submitLabel="Add CI"
         cancelHref="/cmdb"

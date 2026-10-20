@@ -5,7 +5,7 @@ import { ListScreen, listToolButton, NewSplitButton, Paging, rowTitleLink, TaskR
 import { Badge, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { PROJECT_STATUS_LABEL, projectProgress, projectWhereFor } from "@/lib/projects/service";
+import { projectProgress, projectWhereFor } from "@/lib/projects/service";
 import { getSetting } from "@/lib/settings";
 
 const VIEWS = { open: "Open", mine: "My projects", closed: "Closed", all: "All" } as const;
@@ -21,9 +21,9 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
   const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "open") as View;
   const page = Math.max(1, Number(sp.page) || 1);
   const byView: Record<View, Prisma.ProjectWhereInput> = {
-    open: { status: { in: ["PLANNED", "ACTIVE", "ON_HOLD"] } },
+    open: { status: { statusType: "PENDING" } },
     mine: { OR: [{ ownerId: user.id }, { members: { some: { userId: user.id } } }] },
-    closed: { status: { in: ["COMPLETED", "CANCELLED"] } },
+    closed: { status: { statusType: "COMPLETED" } },
     all: {},
   };
   const where: Prisma.ProjectWhereInput = { AND: [scope, byView[view]] };
@@ -34,6 +34,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
       orderBy: [{ endDate: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }, { id: "asc" }],
       include: {
         owner: { select: { name: true } },
+        status: { select: { name: true, color: true, statusType: true } },
         tasks: { select: { percent: true, estimatedHours: true, status: true } },
         milestones: { select: { done: true } },
         _count: { select: { members: true } },
@@ -70,7 +71,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
               </Link>
             </Td>
             <Td>
-              <Badge color={PROJECT_STATUS_LABEL[p.status].color}>{PROJECT_STATUS_LABEL[p.status].label}</Badge>
+              <Badge color={p.status.color ?? "#64748b"}>{p.status.name}</Badge>
             </Td>
             <Td className="tabular-nums">{p.milestones.length ? `${p.milestones.filter((m) => m.done).length}/${p.milestones.length}` : "—"}</Td>
             <Td>
@@ -79,7 +80,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
             <Td>{p.owner?.name ?? "—"}</Td>
             <Td className="whitespace-nowrap">
               {day(p.endDate)}
-              {p.endDate && p.endDate < now && p.status !== "COMPLETED" && p.status !== "CANCELLED" ? (
+              {p.endDate && p.endDate < now && p.status.statusType !== "COMPLETED" ? (
                 <span className="ml-1 text-xs text-red-700">({Math.ceil((now.getTime() - p.endDate.getTime()) / 86_400_000)} days late)</span>
               ) : null}
             </Td>

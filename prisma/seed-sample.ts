@@ -293,7 +293,7 @@ async function main() {
 
   // ---- projects
   const pType = (n: string) => projectTypes.find((t) => t.name === n)?.id ?? projectTypes[0]?.id ?? null;
-  const p1 = await saveProject(null, { title: "Laptop refresh 2026", description: "Replace every laptop older than four years.", status: "ACTIVE", typeId: pType("Rollout"), ownerId: vikram.id, startDate: daysAgo(20), endDate: inDays(70), estimatedHours: 320, code: "PRJ-REFRESH", priorityId: await priority("Medium"), requesterId: R["Arjun Kumar"].id, departmentId: await dept("IT"), siteId: site?.id ?? null, estimatedCost: 1250000 }, vikram);
+  const p1 = await saveProject(null, { title: "Laptop refresh 2026", description: "Replace every laptop older than four years.", statusId: "pstatus_in_progress", typeId: pType("Rollout"), ownerId: vikram.id, startDate: daysAgo(20), endDate: inDays(70), estimatedHours: 320, code: "PRJ-REFRESH", priorityId: await priority("Medium"), requesterId: R["Arjun Kumar"].id, departmentId: await dept("IT"), siteId: site?.id ?? null, estimatedCost: 1250000 }, vikram);
   keep("project", p1.id);
   await addMilestone(p1.id, "Inventory and ordering", inDays(10), vikram);
   await addMilestone(p1.id, "Rollout by floor", inDays(60), vikram);
@@ -303,7 +303,7 @@ async function main() {
   await saveProjectTask(p1.id, null, { title: "Audit laptops older than four years", milestoneId: m1.id, ownerId: vikram.id, dueDate: inDays(5), percent: 60, estimatedHours: 16 }, vikram);
   await saveProjectTask(p1.id, null, { title: "Raise the purchase order", milestoneId: m1.id, ownerId: vikram.id, dueDate: inDays(10), percent: 0, estimatedHours: 4 }, vikram);
   await saveProjectTask(p1.id, null, { title: "Roll out the 2nd floor", milestoneId: m2.id, ownerId: priya.id, dueDate: inDays(40), percent: 0, estimatedHours: 40 }, vikram);
-  const p2 = await saveProject(null, { title: "Move the CRM to the new database cluster", description: "Migrate the CRM database to the clustered platform with no data loss.", status: "PLANNED", typeId: pType("Upgrade"), ownerId: anita.id, startDate: inDays(15), endDate: inDays(75), estimatedHours: 200, code: "PRJ-CRMDB", priorityId: await priority("High"), departmentId: await dept("IT"), siteId: site?.id ?? null, estimatedCost: 600000 }, anita);
+  const p2 = await saveProject(null, { title: "Move the CRM to the new database cluster", description: "Migrate the CRM database to the clustered platform with no data loss.", statusId: "pstatus_open", typeId: pType("Upgrade"), ownerId: anita.id, startDate: inDays(15), endDate: inDays(75), estimatedHours: 200, code: "PRJ-CRMDB", priorityId: await priority("High"), departmentId: await dept("IT"), siteId: site?.id ?? null, estimatedCost: 600000 }, anita);
   keep("project", p2.id);
   await addMilestone(p2.id, "Test migration", inDays(40), anita);
 
@@ -355,7 +355,7 @@ async function main() {
   ];
   const C: Record<string, string> = {};
   for (const c of ciRows) {
-    const ci = await saveCi(null, { name: c.name, ciTypeId: ciType(c.type), status: "ACTIVE", description: c.desc, ownerId: c.owner, siteId: site?.id ?? null }, vikram);
+    const ci = await saveCi(null, { name: c.name, ciTypeId: ciType(c.type), description: c.desc, ownerId: c.owner, siteId: site?.id ?? null }, vikram);
     C[c.name] = ci.id;
     keep("ci", ci.id);
   }

@@ -165,7 +165,7 @@ Middle: ours. Right: status.
 | Projects: milestones, tasks, members and roles, Gantt, timesheets, templates, ID prefix, resources | Yes | ✅ |
 | Project fields: code, priority, requester, department, site, estimated hours/cost, actual start/end | Yes | ✅ |
 | Project fields: % completed, projected end, actual hours and cost | Yes (Phase 32) | ✅ |
-| Project types; project statuses; project roles (admin lists) | Types editable; statuses and roles fixed | 🟡 |
+| Project types; project statuses; project roles (admin lists) | All three editable; roles with the reference's access grid and visibility (Phase 38) | ✅ |
 | Maintenance: scheduled requests and changes (daily / weekly / monthly / once), calendar, "generate now" | Yes | ✅ |
 | Maintenance for tasks | Scheduled standalone tasks (built before Phase 34, found in the deep review) | ✅ |
 | Purchase orders: vendors, lines, cost centres, GL codes, approval levels, receiving into assets, invoices, payments, totals with tax and shipping | Yes | ✅ |
@@ -202,7 +202,7 @@ Middle: ours. Right: status.
 | Consumables: quantity, cost, vendor, site, movements, reorder level | Yes | ✅ |
 | Consumables: batches, barcode, location | Yes (Phase 32) | ✅ |
 | CMDB: CI types, relationship types, relationship map, impact analysis, CIs tied to assets, links from problems and changes | Yes | ✅ |
-| CI states as a lookup; sync rules | Fixed statuses; no sync | 🟡 / ⛔ |
+| CI states as a lookup; sync rules | CI states with Active / End of life (Phase 38); no sync | 🟡 / ⛔ sync rules |
 | Asset auto-assign | — | ❌ |
 | Services and service types (asset lookups) | — | ❌ |
 | Fine-grained access (asset, CMDB) | Roles and sites | ⛔ |
@@ -261,13 +261,13 @@ Middle: ours. Right: status.
 | Problem management: closure codes, configurations | Yes | ✅ |
 | Change management: change type, CAB, risk, reason, closure code, stages and statuses | Yes | ✅ |
 | Change roles (editable list) | Fixed roles | 🟡 |
-| Project management: types, statuses, roles | Types | 🟡 statuses and roles fixed |
+| Project management: types, statuses, roles | Types, statuses and roles (Phase 38) | ✅ |
 | Release management: closure codes, stages and statuses, roles | Closure codes, stages and statuses; roles fixed | 🟡 |
 | Solution management: configuration | Portal and survey settings | ✅ |
 | Asset management: product type, product, vendor, asset state, acknowledgement, configurations | Yes | ✅ |
 | Asset management: service type, service, software type, software category, licence types, manufacturers | Software type and category, manufacturers (Phase 33); licence types fixed; no services | 🟡 |
 | CMDB: CI types, relationship types, configurations | Yes | ✅ |
-| CMDB: CI states, sync rules | Fixed; none | 🟡 / ⛔ |
+| CMDB: CI states, sync rules | CI states (Phase 38); no sync rules | 🟡 / ⛔ sync rules |
 | Purchase: default values, cost center, GL code | Settings, cost centres, GL codes | ✅ |
 | Contract: configuration, contract type | Yes | ✅ |
 | Additional fields: request, user, technician, problem, change, project, solution, purchase, contract, agreement | Yes | ✅ |

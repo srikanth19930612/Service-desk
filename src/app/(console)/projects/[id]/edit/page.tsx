@@ -4,15 +4,17 @@ import { notFound } from "next/navigation";
 import { FormScreen } from "@/components/screens";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { projectWhereFor } from "@/lib/projects/service";
+import { projectAccess, projectStatusOptions } from "@/lib/projects/service";
 import { saveProjectAction } from "../../actions";
 import { ProjectForm } from "../../project-form";
 
 export default async function EditProjectPage({ params }: PageProps<"/projects/[id]/edit">) {
   const user = await requireUser();
   const { id } = await params;
-  const scope = projectWhereFor(user, "edit");
-  const p = scope ? await db.project.findFirst({ where: { AND: [scope, { id }] }, include: { requester: { select: { id: true, name: true, email: true } }, owner: { select: { id: true, name: true, email: true } } } }) : null;
+  const access = await projectAccess(user, id);
+  const p = access?.projects.edit
+    ? await db.project.findUnique({ where: { id }, include: { requester: { select: { id: true, name: true, email: true } }, owner: { select: { id: true, name: true, email: true } } } })
+    : null;
   if (!p) notFound();
   const back = `/projects/${id}`;
   return (
@@ -28,6 +30,7 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
         }}
         requester={p.requester}
         types={(await db.projectType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] })).map((t) => ({ value: t.id, label: t.name }))}
+        statuses={await projectStatusOptions(p.statusId)}
         action={saveProjectAction.bind(null, id)}
         values={p}
         owner={p.owner}

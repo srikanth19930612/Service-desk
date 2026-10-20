@@ -86,7 +86,6 @@ export async function copyProject(id: string, actor: ProjectActor, options: { ti
     {
       title: options.title?.trim() || `Copy of ${p.title}`.slice(0, 200),
       description: p.description,
-      status: "PLANNED",
       typeId: p.typeId,
       ownerId: p.ownerId,
       startDate: p.startDate,

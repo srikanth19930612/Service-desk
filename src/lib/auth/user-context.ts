@@ -2,6 +2,7 @@
 // Shared by the web session and background jobs that act for a user (scheduled reports).
 import { db } from "@/lib/db";
 import type { Grant } from "@/lib/permissions";
+import { mergePermissions, type RolePermissions } from "@/lib/projects/permissions";
 
 export type CurrentUser = {
   id: string;
@@ -15,12 +16,16 @@ export type CurrentUser = {
   siteIds: string[];
   /** Direct reports whose requests the user may read (empty unless allowed on their record). */
   reporteeIds?: string[];
+  /** What the person's "all projects" project roles let them do on every project, or null. */
+  projectWide?: RolePermissions | null;
 };
 
 export const USER_CONTEXT_INCLUDE = {
   roles: { include: { role: { include: { permissions: true } } } },
   technicianGroups: { select: { groupId: true } },
   directReports: { select: { id: true } },
+  // Project roles whose holders see every project.
+  projectMemberships: { where: { role: { visibility: "ALL_PROJECTS" }, project: { isDeleted: false } }, select: { role: { select: { permissions: true } } } },
 } as const;
 
 type UserWithRoles = {
@@ -33,6 +38,7 @@ type UserWithRoles = {
   technicianGroups: { groupId: string }[];
   seesReporteeRequests?: boolean;
   directReports?: { id: string }[];
+  projectMemberships?: { role: { permissions: unknown } }[];
 };
 
 export function toCurrentUser(user: UserWithRoles): CurrentUser {
@@ -46,6 +52,7 @@ export function toCurrentUser(user: UserWithRoles): CurrentUser {
     groupIds: user.technicianGroups.map((g) => g.groupId),
     siteIds: [...new Set([user.siteId, ...user.roles.map((r) => r.siteId)].filter((x): x is string => Boolean(x)))],
     reporteeIds: user.seesReporteeRequests ? (user.directReports ?? []).map((r) => r.id) : [],
+    projectWide: user.projectMemberships?.length ? mergePermissions(user.projectMemberships.map((m) => m.role.permissions)) : null,
   };
 }
 

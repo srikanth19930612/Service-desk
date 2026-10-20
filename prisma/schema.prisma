@@ -180,6 +180,7 @@ model User {
   projectsOwned        Project[]                  @relation("ProjectOwner")
   projectMemberships   ProjectMember[]            @relation("ProjectMembership")
   projectTasks         ProjectTask[]              @relation("ProjectTaskOwner")
+  projectMilestones    ProjectMilestone[]         @relation("ProjectMilestoneOwner")
   reports              Report[]                   @relation("ReportOwner")
   assetsAssigned       Asset[]                    @relation("AssetUser")
   assetsCreated        Asset[]                    @relation("AssetCreatedBy")
@@ -2394,11 +2395,26 @@ model RelationshipType {
   updatedAt     DateTime         @updatedAt
 }
 
-enum CiStatus {
-  PLANNED
+enum CiStateType {
   ACTIVE
-  MAINTENANCE
-  RETIRED
+  END_OF_LIFE
+}
+
+/// A CI's state, a Setup list (Setup > CMDB > CI states). End-of-life CIs are kept for
+/// history but left out of pickers and new links. Built-ins carry a `systemKey` and a fixed
+/// id; `cistate_operational` is the default for new CIs.
+model CiState {
+  id          String      @id @default(cuid())
+  name        String      @unique
+  description String?
+  type        CiStateType @default(ACTIVE)
+  color       String?
+  systemKey   String?     @unique
+  isActive    Boolean     @default(true)
+  sortOrder   Int         @default(0)
+  cis         Ci[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 }
 
 /// A configuration item. It may stand for one asset (`assetId` unique) or for something
@@ -2410,7 +2426,8 @@ model Ci {
   /// Additional fields for its CI type (RecordField module CI).
   customFields Json             @default("{}")
   ciType       CiType           @relation(fields: [ciTypeId], references: [id])
-  status       CiStatus         @default(ACTIVE)
+  stateId      String           @default("cistate_operational")
+  state        CiState          @relation(fields: [stateId], references: [id])
   description  String?
   assetId      String?          @unique
   asset        Asset?           @relation(fields: [assetId], references: [id], onDelete: SetNull)
@@ -2792,18 +2809,51 @@ model MaintenanceSchedule {
 // Stage 6: projects
 // ---------------------------------------------------------------------------
 
-enum ProjectStatus {
-  PLANNED
-  ACTIVE
-  ON_HOLD
+enum ProjectStatusType {
+  PENDING
   COMPLETED
-  CANCELLED
 }
 
-enum ProjectRole {
-  MANAGER
-  MEMBER
-  STAKEHOLDER
+/// A project status, a Setup list (Setup > Project management > Project statuses). Built-ins
+/// carry a `systemKey` (open, in_progress, on_hold, closed, canceled) and a fixed id; the
+/// code relies on open (not started) and canceled (completed without an actual end).
+model ProjectStatus {
+  id          String            @id @default(cuid())
+  name        String            @unique
+  description String?
+  statusType  ProjectStatusType @default(PENDING)
+  color       String?
+  systemKey   String?           @unique
+  isActive    Boolean           @default(true)
+  sortOrder   Int               @default(0)
+  projects    Project[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+}
+
+/// Which projects and parts of a project a role's holders see.
+enum ProjectVisibility {
+  ALL_PROJECTS
+  PROJECTS
+  MILESTONES
+  TASKS
+}
+
+/// A project role, a Setup list (Setup > Project management > Project roles). `permissions`
+/// holds { projects | milestones | tasks: { full, view, add, edit, delete } }. Built-ins carry
+/// a `systemKey` (admin, manager, leader, member, stakeholder) and a fixed id.
+model ProjectRole {
+  id          String            @id @default(cuid())
+  name        String            @unique
+  description String?
+  permissions Json              @default("{}")
+  visibility  ProjectVisibility @default(PROJECTS)
+  systemKey   String?           @unique
+  isActive    Boolean           @default(true)
+  sortOrder   Int               @default(0)
+  members     ProjectMember[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
 }
 
 model Project {
@@ -2818,7 +2868,8 @@ model Project {
   description     String?
   /// Additional field values (RecordField, module PROJECT).
   customFields    Json               @default("{}")
-  status          ProjectStatus      @default(PLANNED)
+  statusId        String             @default("pstatus_open")
+  status          ProjectStatus      @relation(fields: [statusId], references: [id])
   ownerId         String?
   owner           User?              @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   startDate       DateTime?
@@ -2853,7 +2904,7 @@ model Project {
   percentComplete Int?
   projectedEnd    DateTime?
 
-  @@index([status])
+  @@index([statusId])
   @@index([isDeleted, createdAt])
 }
 
@@ -2862,7 +2913,8 @@ model ProjectMember {
   project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
   userId    String
   user      User        @relation("ProjectMembership", fields: [userId], references: [id], onDelete: Cascade)
-  role      ProjectRole @default(MEMBER)
+  roleId    String      @default("prole_member")
+  role      ProjectRole @relation(fields: [roleId], references: [id])
 
   @@id([projectId, userId])
   @@index([userId])
@@ -2873,6 +2925,9 @@ model ProjectMilestone {
   projectId String
   project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
   title     String
+  /// Who leads the milestone; a role that sees only its milestones goes by this.
+  ownerId   String?
+  owner     User?         @relation("ProjectMilestoneOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   dueDate   DateTime?
   done      Boolean       @default(false)
   sortOrder Int           @default(0)

@@ -1,5 +1,6 @@
 // Projects with members, milestones and tasks. Notes and time entries use the shared work
-// tables. Projects have no site or group: anything narrower than ALL means "a member".
+// tables. Projects have no site or group: anything narrower than ALL means "a member", and a
+// member's project role (Setup > Project management > Project roles) decides what they may do.
 import { applyRecordFields } from "@/lib/record-fields";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
@@ -12,6 +13,7 @@ import type { ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { planDates, projectTemplateDefaults, templateMilestones, templateTasks } from "./templates";
 import { completeMessage, missingToComplete, TaskFieldsSchema } from "@/lib/tasks/fields";
+import { FULL_PERMISSIONS, mergePermissions, NO_PERMISSIONS, type Ops, type RolePermissions } from "./permissions";
 
 type Tx = Prisma.TransactionClient;
 export type Actor = { id: string; name: string; type: "user" };
@@ -25,36 +27,125 @@ export class ProjectError extends Error {
   }
 }
 
+/**
+ * Projects a person may view, edit or delete (the project itself, for lists and the record's
+ * header). The module grant comes first; below ALL, the project manager and the creator count,
+ * and a member counts when their role allows that operation on projects. A role that sees all
+ * projects (`user.projectWide`) reaches every project for what it allows.
+ */
 export function projectWhereFor(user: ScopedUser, action: string): Prisma.ProjectWhereInput | null {
   const scope = scopeFor(user.grants, "projects", action);
   if (!scope) return null;
   if (scope === "ALL") return { isDeleted: false };
-  // Stakeholders can see a project but not change it.
-  const member = action === "view" ? { userId: user.id } : { userId: user.id, role: { in: ["MANAGER", "MEMBER"] as ("MANAGER" | "MEMBER")[] } };
-  return { isDeleted: false, OR: [{ ownerId: user.id }, { createdById: user.id }, { members: { some: member } }] };
+  const op = action === "view" ? "view" : action === "delete" ? "delete" : "edit";
+  if (user.projectWide?.projects[op]) return { isDeleted: false };
+  const role = op === "view" ? {} : { role: { permissions: { path: ["projects", op], equals: true } } };
+  return { isDeleted: false, OR: [{ ownerId: user.id }, { createdById: user.id }, { members: { some: { userId: user.id, ...role } } }] };
 }
 
-/** Changing the manager or the members: the project manager, or someone with projects edit at ALL. */
-export async function canManagePeople(user: ScopedUser, projectId: string) {
-  if (scopeFor(user.grants, "projects", "edit") === "ALL") return true;
-  const p = await db.project.findUnique({ where: { id: projectId }, select: { ownerId: true } });
-  return p?.ownerId === user.id;
+/** What one person may do in one project. `limit` narrows the milestones and tasks they see. */
+export type ProjectAccess = {
+  projects: Ops;
+  milestones: Ops;
+  tasks: Ops;
+  /** Change the manager and the members. */
+  manageMembers: boolean;
+  /** null: everything; "milestones": the milestones they own and their tasks; "tasks": the tasks they own. */
+  limit: null | "milestones" | "tasks";
+};
+
+const copyPerms = (p: RolePermissions): RolePermissions => ({ projects: { ...p.projects }, milestones: { ...p.milestones }, tasks: { ...p.tasks } });
+
+/** A person's rights in a project, or null when they may not see it. */
+export async function projectAccess(user: ScopedUser, projectId: string): Promise<ProjectAccess | null> {
+  const viewScope = scopeFor(user.grants, "projects", "view");
+  if (!viewScope) return null;
+  const p = await db.project.findUnique({
+    where: { id: projectId },
+    select: { isDeleted: true, ownerId: true, createdById: true, members: { where: { userId: user.id }, select: { role: { select: { permissions: true, visibility: true } } } } },
+  });
+  if (!p || p.isDeleted) return null;
+  const role = p.members[0]?.role ?? null;
+  const wide = user.projectWide ?? null;
+  const lead = p.ownerId === user.id || p.createdById === user.id;
+  if (!(viewScope === "ALL" || lead || role || wide?.projects.view)) return null;
+  const editScope = scopeFor(user.grants, "projects", "edit");
+  const deleteScope = scopeFor(user.grants, "projects", "delete");
+  const perms = copyPerms(editScope === "ALL" || lead ? FULL_PERMISSIONS : role || wide ? mergePermissions([role?.permissions, wide].filter(Boolean)) : NO_PERMISSIONS);
+  // Full control of projects in the role is what lets a member manage people, delete grant or not.
+  const fullControl = perms.projects.full;
+  for (const area of ["projects", "milestones", "tasks"] as const) {
+    if (viewScope === "ALL") perms[area].view = true;
+    // The module grants cap what a role may do.
+    if (!editScope) perms[area] = { ...perms[area], full: false, add: false, edit: false, delete: false };
+  }
+  perms.projects.view = true;
+  if (!deleteScope) perms.projects = { ...perms.projects, full: false, delete: false };
+  const fullView = editScope === "ALL" || lead || viewScope === "ALL" || (!role && Boolean(wide));
+  return {
+    ...perms,
+    manageMembers: Boolean(editScope) && (editScope === "ALL" || p.ownerId === user.id || fullControl),
+    limit: fullView ? null : role?.visibility === "MILESTONES" ? "milestones" : role?.visibility === "TASKS" ? "tasks" : null,
+  };
 }
 
-export const PROJECT_STATUS_LABEL = {
-  PLANNED: { label: "Planned", color: "#2563eb" },
-  ACTIVE: { label: "Active", color: "#16a34a" },
-  ON_HOLD: { label: "On hold", color: "#d97706" },
-  COMPLETED: { label: "Completed", color: "#475569" },
-  CANCELLED: { label: "Cancelled", color: "#94a3b8" },
-} as const;
+/** Whether a milestone is in what the person sees of the project. */
+export function seesMilestone(access: ProjectAccess, userId: string, m: { ownerId: string | null }) {
+  return access.limit !== "milestones" || m.ownerId === userId;
+}
+
+/** Whether a task is in what the person sees of the project. */
+export function seesTask(access: ProjectAccess, userId: string, t: { ownerId: string | null; milestone?: { ownerId: string | null } | null }) {
+  if (access.limit === "tasks") return t.ownerId === userId;
+  if (access.limit === "milestones") return t.ownerId === userId || t.milestone?.ownerId === userId;
+  return true;
+}
+
+/** The status new projects start in: Open while it is active, else the first active pending status. */
+export async function defaultProjectStatusId(tx: Tx | typeof db = db) {
+  const open = await tx.projectStatus.findFirst({ where: { systemKey: "open", isActive: true }, select: { id: true } });
+  if (open) return open.id;
+  const first = await tx.projectStatus.findFirst({ where: { isActive: true, statusType: "PENDING" }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true } });
+  if (!first) throw new ProjectError("Set up an active pending project status first (Setup > Project management > Project statuses).");
+  return first.id;
+}
+
+/** Status choices on the project form: the active ones, plus the project's own when it was switched off. */
+export async function projectStatusOptions(currentId?: string | null) {
+  const rows = await db.projectStatus.findMany({
+    where: { OR: [{ isActive: true }, ...(currentId ? [{ id: currentId }] : [])] },
+    orderBy: [{ statusType: "desc" }, { sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true },
+  });
+  return rows.map((r) => ({ value: r.id, label: r.name }));
+}
+
+/** Role choices for members: the active roles, plus `keep` (roles members already hold). */
+export async function projectRoleOptions(keep: string[] = []) {
+  const rows = await db.projectRole.findMany({ where: { OR: [{ isActive: true }, { id: { in: keep } }] }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } });
+  return rows.map((r) => ({ value: r.id, label: r.name }));
+}
+
+/** The role the project manager holds as a member: the built-in Project manager role. */
+async function managerRoleId(tx: Tx) {
+  const role = await tx.projectRole.findUnique({ where: { systemKey: "manager" }, select: { id: true } });
+  if (!role) throw new ProjectError("The Project manager role is missing.");
+  return role.id;
+}
+
+/** The project's member roles in a default order, for the Members tab and the default for new members. */
+export async function defaultMemberRoleId(tx: Tx | typeof db = db) {
+  const member = await tx.projectRole.findFirst({ where: { systemKey: "member", isActive: true }, select: { id: true } });
+  return member?.id ?? (await tx.projectRole.findFirst({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true } }))?.id ?? null;
+}
 
 const optDate = z.coerce.date().nullish();
 export const ProjectSchema = z
   .object({
     title: z.string().trim().min(1, { error: "Enter a title." }).max(200),
     description: z.string().trim().max(20_000).nullish(),
-    status: z.enum(["PLANNED", "ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED"]).default("PLANNED"),
+    /** A project status (Setup > Project management); left out: the default on create, unchanged on edit. */
+    statusId: z.string().min(1).nullish(),
     typeId: z.string().min(1).nullish(),
     ownerId: z.string().min(1).nullish(),
     startDate: optDate,
@@ -93,7 +184,7 @@ export type TaskInput = z.input<typeof TaskSchema>;
 const TRACKED: Record<string, { label: string; ref?: string }> = {
   title: { label: "Title" },
   description: { label: "Description" },
-  status: { label: "Status" },
+  statusId: { label: "Status", ref: "projectStatus" },
   ownerId: { label: "Project manager", ref: "user" },
   startDate: { label: "Starts" },
   endDate: { label: "Ends" },
@@ -114,13 +205,28 @@ export async function projectActuals(projectId: string) {
   return { hours: Math.round(((agg._sum.minutes ?? 0) / 60) * 100) / 100, cost: Number(agg._sum.cost ?? 0) };
 }
 
-/** Actual start is set the first time a project is active; actual end when it is completed. Pure. */
-export function actualDates(before: { status: string; actualStart: Date | null; actualEnd: Date | null } | null, status: string, now: Date) {
-  const started = status === "ACTIVE" || status === "ON_HOLD" || status === "COMPLETED";
+type StatusKind = { systemKey: string | null; statusType: "PENDING" | "COMPLETED" };
+/** A status that finishes the project with an actual end: completed, but not Canceled. */
+const finishes = (s: StatusKind) => s.statusType === "COMPLETED" && s.systemKey !== "canceled";
+
+/**
+ * Actual start is set the first time the project leaves Open (Canceled does not start it);
+ * actual end when it reaches a completed status other than Canceled, cleared when it goes back
+ * to a pending one. Pure.
+ */
+export function actualDates(before: { status: StatusKind; actualStart: Date | null; actualEnd: Date | null } | null, status: StatusKind, now: Date) {
+  const started = status.systemKey !== "open" && status.systemKey !== "canceled";
   return {
     actualStart: before?.actualStart ?? (started ? now : null),
-    actualEnd: status === "COMPLETED" ? (before?.status === "COMPLETED" ? (before.actualEnd ?? now) : now) : null,
+    actualEnd: finishes(status) ? (before && finishes(before.status) ? (before.actualEnd ?? now) : now) : null,
   };
+}
+
+/** A status picked on the form: it must exist and be active, unless the project already has it. */
+async function pickStatus(tx: Tx, statusId: string, currentId?: string) {
+  const s = await tx.projectStatus.findUnique({ where: { id: statusId }, select: { id: true, name: true, systemKey: true, statusType: true, isActive: true } });
+  if (!s || (!s.isActive && s.id !== currentId)) throw new ProjectError("Check the highlighted fields.", { statusId: ["Choose an active status."] });
+  return s;
 }
 
 function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
@@ -150,8 +256,19 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
       const ownerId = data.ownerId ?? actor.id;
       const cf = await applyRecordFields(tx, "PROJECT", options.custom, {});
       if (cf?.errors) throw new ProjectError("Check the highlighted fields.", cf.errors);
+      const status = await pickStatus(tx, data.statusId ?? (await defaultProjectStatusId(tx)));
       const p = await tx.project.create({
-        data: { ...data, ...actualDates(null, data.status, new Date()), customFields: cf?.values ?? {}, ownerId, templateId: template?.id ?? null, number: Number(nextval), createdById: actor.id, members: { create: { userId: ownerId, role: "MANAGER" } } },
+        data: {
+          ...data,
+          statusId: status.id,
+          ...actualDates(null, status, new Date()),
+          customFields: cf?.values ?? {},
+          ownerId,
+          templateId: template?.id ?? null,
+          number: Number(nextval),
+          createdById: actor.id,
+          members: { create: { userId: ownerId, roleId: await managerRoleId(tx) } },
+        },
       });
       await audit(tx, p.id, actor, "project.created", template ? { detail: `From template "${template.name}".` } : undefined);
       if (template) {
@@ -178,22 +295,26 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
       }
       return p;
     }
-    const current = await tx.project.findUnique({ where: { id } });
+    const current = await tx.project.findUnique({ where: { id }, include: { status: { select: { systemKey: true, statusType: true } } } });
     if (!current || current.isDeleted) throw new ProjectError("That project no longer exists.");
-    const changes = await diffFields(tx, TRACKED, current, data);
+    const status = await pickStatus(tx, data.statusId ?? current.statusId, current.statusId);
+    const changes = await diffFields(tx, TRACKED, current, { ...data, statusId: status.id });
     const cf = await applyRecordFields(tx, "PROJECT", options.custom, current.customFields);
     if (cf?.errors) throw new ProjectError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
-    const p = await tx.project.update({ where: { id }, data: { ...data, ...actualDates(current, data.status, new Date()), ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
-    if (data.ownerId) await tx.projectMember.upsert({ where: { projectId_userId: { projectId: id, userId: data.ownerId } }, update: { role: "MANAGER" }, create: { projectId: id, userId: data.ownerId, role: "MANAGER" } });
+    const p = await tx.project.update({ where: { id }, data: { ...data, statusId: status.id, ...actualDates(current, status, new Date()), ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
+    if (data.ownerId) {
+      const roleId = await managerRoleId(tx);
+      await tx.projectMember.upsert({ where: { projectId_userId: { projectId: id, userId: data.ownerId } }, update: { roleId }, create: { projectId: id, userId: data.ownerId, roleId } });
+    }
     if (changes.length) await audit(tx, id, actor, "project.updated", { changes });
-    if (data.status !== current.status) {
+    if (status.id !== current.statusId) {
       // Members and stakeholders hear about a status change (not the person who made it).
       const members = await tx.projectMember.findMany({ where: { projectId: id, NOT: { userId: actor.id } }, include: { user: { select: { email: true, isActive: true } } } });
       await notifyEvent(
         tx,
         "project.status.members",
-        { "project.ref": await projectRef(current.number), "project.title": p.title, "project.status": PROJECT_STATUS_LABEL[data.status].label, "actor.name": actor.name },
+        { "project.ref": await projectRef(current.number), "project.title": p.title, "project.status": status.name, "actor.name": actor.name },
         members.filter((m) => m.user.isActive).map((m) => m.user.email),
         { entityType: "Project", entityId: id, link: { label: "Open the project", url: `${appUrl()}/projects/${id}` } },
       );
@@ -202,25 +323,28 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
   });
 }
 
-export async function setMember(projectId: string, userId: string, role: "MANAGER" | "MEMBER" | "STAKEHOLDER" | null, actor: Actor) {
+/** Adds a member, changes their role (a project role id), or removes them (`roleId` null). */
+export async function setMember(projectId: string, userId: string, roleId: string | null, actor: Actor) {
   await db.$transaction(async (tx) => {
     const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerId: true } });
     const user = await tx.user.findUnique({ where: { id: userId }, select: { name: true, email: true, isActive: true } });
     if (!user?.isActive) throw new ProjectError("Choose an active person.");
-    if (!role) {
+    if (!roleId) {
       if (p.ownerId === userId) throw new ProjectError("The project manager stays a member. Change the manager first.");
       await tx.projectMember.deleteMany({ where: { projectId, userId } });
       await audit(tx, projectId, actor, "project.member_removed", { detail: user.name });
     } else {
-      const existing = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId, userId } }, select: { role: true } });
-      await tx.projectMember.upsert({ where: { projectId_userId: { projectId, userId } }, update: { role }, create: { projectId, userId, role } });
-      await audit(tx, projectId, actor, "project.member_set", { detail: `${user.name} (${role.toLowerCase()})` });
+      const existing = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId, userId } }, select: { roleId: true } });
+      const role = await tx.projectRole.findUnique({ where: { id: roleId }, select: { id: true, name: true, isActive: true } });
+      if (!role || (!role.isActive && role.id !== existing?.roleId)) throw new ProjectError("Check the highlighted fields.", { roleId: ["Choose an active role."] });
+      await tx.projectMember.upsert({ where: { projectId_userId: { projectId, userId } }, update: { roleId }, create: { projectId, userId, roleId } });
+      await audit(tx, projectId, actor, "project.member_set", { detail: `${user.name} (${role.name})` });
       if (!existing && userId !== actor.id) {
         const proj = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { number: true, title: true } });
         await notifyEvent(
           tx,
           "project.member.added",
-          { "project.ref": await projectRef(proj.number), "project.title": proj.title, "project.role": role.toLowerCase(), "user.name": user.name, "actor.name": actor.name },
+          { "project.ref": await projectRef(proj.number), "project.title": proj.title, "project.role": role.name, "user.name": user.name, "actor.name": actor.name },
           [user.email],
           { entityType: "Project", entityId: projectId, link: { label: "Open the project", url: `${appUrl()}/projects/${projectId}` } },
         );
@@ -229,13 +353,33 @@ export async function setMember(projectId: string, userId: string, role: "MANAGE
   });
 }
 
-export async function addMilestone(projectId: string, title: string, dueDate: Date | null, actor: Actor) {
+/** The owner of a milestone must be a member of the project. */
+async function checkMilestoneOwner(tx: Tx, projectId: string, ownerId: string | null) {
+  if (ownerId && !(await tx.projectMember.findUnique({ where: { projectId_userId: { projectId, userId: ownerId } }, select: { userId: true } }))) {
+    throw new ProjectError("Check the highlighted fields.", { ownerId: ["Choose a member of the project."] });
+  }
+}
+
+export async function addMilestone(projectId: string, title: string, dueDate: Date | null, actor: Actor, ownerId: string | null = null) {
   const t = title.trim();
   if (!t) throw new ProjectError("Enter a title.", { title: ["Enter a title."] });
   await db.$transaction(async (tx) => {
+    await checkMilestoneOwner(tx, projectId, ownerId);
     const n = await tx.projectMilestone.count({ where: { projectId } });
-    await tx.projectMilestone.create({ data: { projectId, title: t.slice(0, 200), dueDate, sortOrder: n } });
+    await tx.projectMilestone.create({ data: { projectId, title: t.slice(0, 200), dueDate, ownerId, sortOrder: n } });
     await audit(tx, projectId, actor, "project.milestone_added", { detail: t });
+  });
+}
+
+/** Gives a milestone to a member (or to nobody). */
+export async function setMilestoneOwner(projectId: string, milestoneId: string, ownerId: string | null, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const m = await tx.projectMilestone.findFirst({ where: { id: milestoneId, projectId } });
+    if (!m) throw new ProjectError("That milestone no longer exists.");
+    await checkMilestoneOwner(tx, projectId, ownerId);
+    await tx.projectMilestone.update({ where: { id: m.id }, data: { ownerId } });
+    const owner = ownerId ? await tx.user.findUnique({ where: { id: ownerId }, select: { name: true } }) : null;
+    await audit(tx, projectId, actor, "project.milestone_owner", { detail: `${m.title}: ${owner?.name ?? "nobody"}` });
   });
 }
 

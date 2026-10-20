@@ -8,7 +8,7 @@ import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { ActionGroup, ActionsMenu, BackButton, groupItem, ModuleIcon, RecordScreen } from "@/components/screens";
 import { HistoryTab } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
-import { CI_STATUS_LABEL, ciWhereFor, impactAnalysis, neighbourhood } from "@/lib/cmdb/service";
+import { ciWhereFor, impactAnalysis, neighbourhood } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 import { addRelationshipAction, removeRelationshipAction, retireCiAction } from "../actions";
 
@@ -41,7 +41,7 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
   const ci = scope
     ? await db.ci.findFirst({
         where: { AND: [scope, { id }] },
-        include: { ciType: true, owner: { select: { name: true } }, site: { select: { name: true } }, asset: { select: { id: true, tag: true, name: true } } },
+        include: { ciType: true, state: true, owner: { select: { name: true } }, site: { select: { name: true } }, asset: { select: { id: true, tag: true, name: true } } },
       })
     : null;
   if (!ci || !scope) notFound();
@@ -80,7 +80,7 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
       badges={
         <>
             <Badge>{ci.ciType.name}</Badge>
-            <Badge color={CI_STATUS_LABEL[ci.status].color}>{CI_STATUS_LABEL[ci.status].label}</Badge>
+            <Badge color={ci.state.color ?? "#64748b"}>{ci.state.name}</Badge>
         </>
       }
       meta={

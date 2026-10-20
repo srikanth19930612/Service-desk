@@ -3,7 +3,7 @@ import type { CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { oneChangeWhere } from "@/lib/changes/scope";
 import { oneProblemWhere } from "@/lib/problems/scope";
-import { projectWhereFor } from "@/lib/projects/service";
+import { projectAccess } from "@/lib/projects/service";
 import { oneReleaseWhere } from "@/lib/releases/scope";
 import type { Owner } from "./items";
 
@@ -26,9 +26,10 @@ export async function ownerPathFor(user: CurrentUser, owner: Owner, action: "vie
       return r ? `/releases/${r.number}` : null;
     }
     case "project": {
-      const where = projectWhereFor(user, action);
-      const p = where ? await db.project.findFirst({ where: { AND: [where, { id: owner.id }] }, select: { id: true } }) : null;
-      return p ? `/projects/${p.id}` : null;
+      // Notes and time go with working on the project: editing it or its tasks.
+      const access = await projectAccess(user, owner.id);
+      const ok = access && (action === "view" || access.projects.edit || access.tasks.edit);
+      return ok ? `/projects/${owner.id}` : null;
     }
   }
 }

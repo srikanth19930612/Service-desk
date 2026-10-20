@@ -166,6 +166,7 @@ test("asset and CMDB admin pages render", async ({ page }) => {
     "/admin/lookups/asset-states",
     "/admin/lookups/software",
     "/admin/lookups/ci-types",
+    "/admin/lookups/ci-states",
     "/admin/lookups/relationship-types",
   ]) {
     expect((await page.goto(path))?.status(), path).toBe(200);

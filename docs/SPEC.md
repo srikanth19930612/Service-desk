@@ -249,9 +249,10 @@ Built and tested (unit, integration and browser tests):
   once.
 - Projects (PRJ-n): status, manager, members with roles, milestones, tasks with dates,
   owner, estimate and percent done; progress weighted by estimate; notes and time spent;
-  a Gantt timeline with a table next to it. Stakeholders can only read; members can edit
-  plans and tasks; only the manager (or someone with projects edit at ALL) changes the
-  manager or the members.
+  a Gantt timeline with a table next to it. Since Phase 38 statuses and member roles are
+  Setup lists: a member's project role decides what they may do (see Phase 38), and the
+  manager (or someone with projects edit at ALL, or a role with full control of projects)
+  changes the manager or the members.
 - Reports cover contracts and purchase orders too (22 library reports).
 - Navigation: one "Operations" entry for contracts, purchases, projects and maintenance.
 - Permissions: contracts, purchases (with approve), projects and maintenance modules.
@@ -1098,6 +1099,39 @@ has the details; the rules a requester lives by did not change.
   (knowledge base open to the portal, their user groups). Portal searches and addresses read
   record numbers through one helper, so a 10-digit number matches nothing instead of failing
   the page. The rail's More menu is no longer clipped by the rail, in the console too.
+
+## Phase 38 — CI states, project statuses and project roles as Setup lists
+Three lists that were fixed in code became Setup lists, as in the reference (read
+2026-10-20). Change roles and release roles, with their per-stage View / Edit / Approve
+grid, are the next phase: they need a server-side stage check we do not have yet.
+- CI states (Setup > CMDB > CI states): name, description, type Active or End of life,
+  colour, order, active. Built-ins: Operational (new CIs start here), Non-operational,
+  Maintenance, Planned (ours, for the old Planned value) and Decommissioned (end of life).
+  End-of-life CIs keep their history and existing links, but the "CIs involved" picker,
+  linking by name and new relationships refuse them. The CMDB list has a State filter (any
+  state, in service, end of life) and a State column.
+- Project statuses (Setup > Project management > Project statuses): name, description,
+  type Pending or Completed, colour, order, active. Built-ins: Open, In progress, On hold,
+  Closed and Canceled. Open and closed views, "days late", reports and the closed-project
+  time rule go by the type. Actual start is set the first time a project leaves Open
+  (Canceled does not start it); actual end on a completed status other than Canceled.
+  Saved project reports filtered by the old codes were moved to the new statuses.
+- Project roles (Setup > Project management > Project roles): a grid of Projects,
+  Milestones and Tasks against Full control, View, Add, Edit and Delete, and what members
+  with the role see: all projects, their projects, the milestones they own, or the tasks
+  they own. Built-ins: Project admin (all projects), Project manager, Team leader (their
+  milestones), Team member (tasks) and Stakeholder (ours, read only). Old members became
+  Project manager, Team member or Stakeholder.
+- Rules: the Setup permission role still gates the module (without projects edit, a role
+  cannot edit); the project manager and the creator keep full control; members get their
+  role's grid; full control of projects lets a member manage the people. Milestones have an
+  owner, who must be a member. Notes and time on a project go with editing it or its tasks.
+- Built-in states, statuses and roles can be renamed or switched off but not deleted, and a
+  value in use cannot be deleted. At least one active in-service CI state and one active
+  pending project status always remain.
+- Not done: the role grid's "advanced" project-settings permissions (we have no project
+  settings screen for members), and filtering My tasks, search and reports by a role's
+  milestone or task visibility (they follow project visibility).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

@@ -393,7 +393,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
       ) : tab === "reminders" ? (
         <RecordReminders kind="problem" recordId={problem.id} userId={user.id} />
       ) : tab === "announcements" ? (
-        <RecordAnnouncements kind="problem" recordId={problem.id} canEdit={canEdit} defaults={{ title: problem.title, body: problem.description }} />
+        <RecordAnnouncements kind="problem" recordId={problem.id} viewer={user} canEdit={canEdit} defaults={{ title: problem.title, body: problem.description }} />
       ) : tab === "history" ? (
         <HistoryTab owner={owner} />
       ) : (

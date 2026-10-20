@@ -54,7 +54,7 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
             <UserMenu name={user.name} email={user.email} links={user.userType === "TECHNICIAN" ? [{ href: "/", label: "Technician console" }] : undefined} />
           </div>
         </header>
-        <AnnouncementBanner audience="portal" />
+        <AnnouncementBanner audience="portal" viewer={user} />
         <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
         {portal.footerText || footerLinks.length ? (
           <footer className="border-t border-sd-border bg-white px-4 py-2.5 text-[0.8rem] text-sd-muted md:px-6">

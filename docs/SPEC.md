@@ -1211,6 +1211,31 @@ grid of View, Edit and Approve per stage.
   menu's "Make an announcement" now opens that tab for anyone who may edit the request
   (before, only portal admins, through Setup).
 
+## Phase 43 — Announcements: access levels, sharing, comments and followers
+- Access level replaces "show to requesters": Private (technicians only, the reference's
+  default), Public (the portal too) or Shared, which needs "Share with": all technicians
+  (ticked by default), technician groups and user groups. Existing announcements kept what
+  they had: shown to requesters became Public, console-only became Private.
+- One rule decides who reads an announcement, used by every list, page, banner, search and
+  record tab: technicians read Private and Public ones, their own, and Shared ones shared
+  with all technicians or a group they are in; requesters (and anyone in the portal) read
+  Public ones and Shared ones shared with a user group they are in. A record's
+  Announcements tab lists only those the viewer may read.
+- Comments under each announcement (console and portal), plain text, with one level of
+  replies (a reply to a reply joins the same comment). Technicians choose "Show this
+  comment to requesters" and can switch it later (the lock); a requester's own comments
+  stay with the desk until a technician shows them, though they always see their own.
+  Authors, and people who manage announcements, edit and delete comments; deleting one
+  deletes its replies.
+- Follow / Following on each announcement (unfollowing asks first). Commenting follows it.
+  Followers get an email and a bell notice for new comments, replies, edits and deletions,
+  and when the announcement is edited in Setup; each follower is checked against what they
+  may still read, so desk-only comments never reach requesters.
+- Home > Announcements has the reference's columns: the announcement with its line of
+  details (created by, banner, start and end dates, priority, type, views, following),
+  Module (the record it was made from), Access level and Comments; people who manage
+  announcements get New announcement and Delete. The portal list shows Following.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -60,7 +60,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
             <UserMenu name={user.name} email={user.email} />
           </div>
         </header>
-        <AnnouncementBanner audience="console" />
+        <AnnouncementBanner audience="console" viewer={user} />
         <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
       </div>
       {/* Closes the <details data-menu> drop-downs on a choice, Escape, a click outside or a navigation. */}

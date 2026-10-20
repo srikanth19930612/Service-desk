@@ -2,7 +2,7 @@
 
 // The Announcements tab of requests, problems, changes and releases.
 import { revalidatePath } from "next/cache";
-import { AnnouncementSchema, announcementLookups, readEmailTo } from "@/lib/announcement-form";
+import { AnnouncementSchema, announcementLookups, readEmailTo, readShares } from "@/lib/announcement-form";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
 import { oneChangeWhere } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
@@ -40,7 +40,9 @@ export async function addRecordAnnouncementAction(kind: RecordKind, recordId: st
   if (!parsed.ok) return parsed.state;
   const emailTo = readEmailTo(formData.get("emailTo"));
   if (emailTo.error) return { fieldErrors: { emailTo: [emailTo.error] } };
-  await addRecordAnnouncement(kind, record, { ...parsed.data, ...(await announcementLookups(formData)) }, user, emailTo.emails);
+  const shared = await readShares(parsed.data.access, formData);
+  if (shared.error) return { fieldErrors: { shareWith: [shared.error] } };
+  await addRecordAnnouncement(kind, record, { ...parsed.data, ...(await announcementLookups(formData)) }, user, emailTo.emails, shared.shares);
   revalidatePath(`/${kind}s/${record.number}`);
   revalidatePath("/portal");
   return { ok: true, message: emailTo.emails.length ? `Announcement added and emailed to ${emailTo.emails.length}.` : "Announcement added." };

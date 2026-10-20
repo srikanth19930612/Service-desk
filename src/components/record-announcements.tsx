@@ -7,18 +7,34 @@ import { addRecordAnnouncementAction, deleteRecordAnnouncementAction } from "@/a
 import { db } from "@/lib/db";
 import { toLocalInput } from "@/lib/local-time";
 import { recordAnnouncements, type RecordKind } from "@/lib/record-announcements";
+import { AnnouncementAccessFields } from "@/components/announcement-access-fields";
+import { shareOptions } from "@/lib/announcement-form";
+import { ACCESS_LABEL, type AnnouncementReader } from "@/lib/announcements";
 import { formatDateTime } from "@/lib/time";
 
-export async function RecordAnnouncements({ kind, recordId, canEdit, defaults }: { kind: RecordKind; recordId: string; canEdit: boolean; defaults: { title: string; body: string | null } }) {
-  const [rows, types, priorities] = await Promise.all([
-    recordAnnouncements(kind, recordId),
+export async function RecordAnnouncements({
+  kind,
+  recordId,
+  canEdit,
+  defaults,
+  viewer,
+}: {
+  kind: RecordKind;
+  recordId: string;
+  canEdit: boolean;
+  defaults: { title: string; body: string | null };
+  viewer: AnnouncementReader;
+}) {
+  const [rows, types, priorities, groups] = await Promise.all([
+    recordAnnouncements(kind, recordId, viewer),
     canEdit ? db.announcementType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
     canEdit ? db.priority.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
+    canEdit ? shareOptions() : { technicianGroups: [], userGroups: [] },
   ]);
   const idp = `${kind}-announcement`;
   return (
     <div className="space-y-4">
-      <Table head={["Announcement", "Access level", "Shown", "By", ""]} empty={`No announcements about this ${kind} yet.`}>
+      <Table head={["Announcement", "Access level", "Comments", "Shown", "By", ""]} empty={`No announcements about this ${kind} yet.`}>
         {rows.map((a) => (
           <tr key={a.id}>
             <Td>
@@ -31,7 +47,8 @@ export async function RecordAnnouncements({ kind, recordId, canEdit, defaults }:
                 </span>
               ) : null}
             </Td>
-            <Td className="whitespace-nowrap">{a.showToRequesters ? "Public" : "Private (technicians)"}</Td>
+            <Td className="whitespace-nowrap">{ACCESS_LABEL[a.access]}</Td>
+            <Td>{a._count.comments}</Td>
             <Td className="whitespace-nowrap">
               {formatDateTime(a.startsAt)}
               {a.endsAt ? ` – ${formatDateTime(a.endsAt)}` : ""}
@@ -69,7 +86,7 @@ export async function RecordAnnouncements({ kind, recordId, canEdit, defaults }:
                 <Select name="priorityId" id={`${idp}-priority`} options={priorities.map((p) => ({ value: p.id, label: p.name }))} placeholder="— None —" />
               </Field>
             </div>
-            <Checkbox name="showToRequesters" label="Public: show to requesters in the portal (otherwise technicians only)" />
+            <AnnouncementAccessFields idPrefix={idp} options={groups} />
             <Checkbox name="isBanner" label="Show as a banner across the top of every page while it runs" />
             <Field label="Email to" name="emailTo" id={`${idp}-email`} hint="Addresses that get the announcement by email now, separated by commas.">
               <Input name="emailTo" id={`${idp}-email`} />

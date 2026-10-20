@@ -1,3 +1,4 @@
+import { listPortalAnnouncements } from "@/lib/announcements";
 import { Lightbulb, Search, ShoppingCart, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
@@ -36,19 +37,13 @@ type Tile = { href: string; Icon: LucideIcon; question: string; label: string; b
 export default async function PortalHome() {
   const user = await requireUser();
   const profile = await loadPortalProfile(user.id);
-  const now = new Date();
   const [portal, kb, templates] = await Promise.all([getSetting("portal"), getSetting("solutions"), visibleTemplates(profile)]);
   const tabs = new Set(portal.navTabs);
   const incident = incidentTemplate(templates);
   const [summary, announcements, assets] = await Promise.all([
     tabs.has("requests") ? loadSummary(user.id) : null,
     tabs.has("announcements")
-      ? db.announcement.findMany({
-          where: { showToRequesters: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
-          orderBy: { startsAt: "desc" },
-          take: 10,
-          select: { id: true, title: true, startsAt: true },
-        })
+      ? listPortalAnnouncements(user, { take: 10 })
       : null,
     tabs.has("assets")
       ? db.asset.findMany({

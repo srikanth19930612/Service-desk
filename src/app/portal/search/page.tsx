@@ -1,3 +1,4 @@
+import { listPortalAnnouncements, type AnnouncementReader } from "@/lib/announcements";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ListScreen, ModuleIcon, RecordCell, ViewSelector } from "@/components/screens";
@@ -46,7 +47,7 @@ export default async function PortalSearch({ searchParams }: PageProps<"/portal/
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const [requests, announcements, articles, services] = await Promise.all([
     shows("requests") ? requestHits(user.id, q) : null,
-    shows("announcements") ? announcementHits(q) : null,
+    shows("announcements") ? announcementHits(user, q) : null,
     shows("solutions") ? searchSolutions({ q, publicOnly: true, limit: 8, viewerGroupIds: profile.userGroupIds }).then((r) => r.hits) : null,
     shows("templates")
       ? visibleTemplates(profile).then((templates) =>
@@ -174,13 +175,7 @@ async function requestHits(userId: string, q: string) {
   });
 }
 
-/** Live announcements shown to requesters whose title or text matches. */
-async function announcementHits(q: string) {
-  const now = new Date();
-  return db.announcement.findMany({
-    where: { showToRequesters: true, startsAt: { lte: now }, AND: [{ OR: [{ endsAt: null }, { endsAt: { gt: now } }] }, { OR: [{ title: { contains: q, mode: "insensitive" } }, { body: { contains: q, mode: "insensitive" } }] }] },
-    orderBy: { startsAt: "desc" },
-    take: 5,
-    select: { id: true, title: true, body: true, startsAt: true },
-  });
+/** Live announcements the requester may read whose title or text matches. */
+function announcementHits(reader: AnnouncementReader, q: string) {
+  return listPortalAnnouncements(reader, { q, take: 5 });
 }

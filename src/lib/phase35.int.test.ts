@@ -490,13 +490,13 @@ describe("solutions and announcements", () => {
   });
 
   it("counts announcement views, and keeps console-only ones out of the portal", async () => {
-    const a = await db.announcement.create({ data: { title: `${P}maintenance tonight`, body: "Down 22:00-23:00", isBanner: true, showToRequesters: false } });
-    const techReader = { userType: "TECHNICIAN" };
+    const a = await db.announcement.create({ data: { title: `${P}maintenance tonight`, body: "Down 22:00-23:00", isBanner: true, access: "PRIVATE" } });
+    const techReader = { id: "p35-tech", userType: "TECHNICIAN" };
     expect((await openAnnouncement(a.id, techReader, "console"))?.viewCount).toBe(1);
     expect((await openAnnouncement(a.id, techReader, "console"))?.viewCount).toBe(2);
     expect(await openAnnouncement(a.id, techReader, "portal")).toBeNull();
     // A requester who opens the console address still only gets announcements shown to requesters.
-    expect(await openAnnouncement(a.id, { userType: "REQUESTER" }, "console")).toBeNull();
+    expect(await openAnnouncement(a.id, { id: "p35-requester", userType: "REQUESTER" }, "console")).toBeNull();
     expect((await db.announcement.findUniqueOrThrow({ where: { id: a.id } })).viewCount).toBe(2);
   });
 });

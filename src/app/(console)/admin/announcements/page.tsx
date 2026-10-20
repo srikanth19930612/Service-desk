@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { ACCESS_LABEL } from "@/lib/announcements";
 import { formatDateTime } from "@/lib/time";
 
 export default async function AnnouncementsAdmin() {
@@ -15,7 +16,7 @@ export default async function AnnouncementsAdmin() {
         description="Notices shown on the portal home page, e.g. planned outages."
         actions={<ButtonLink href="/admin/announcements/new">New announcement</ButtonLink>}
       />
-      <Table head={["Title", "Shown", "From", "Until", "Views", ""]} empty="No announcements yet.">
+      <Table head={["Title", "Access level", "From", "Until", "Views", ""]} empty="No announcements yet.">
         {rows.map((a) => {
           const live = a.startsAt <= now && (!a.endsAt || a.endsAt > now);
           return (
@@ -26,7 +27,7 @@ export default async function AnnouncementsAdmin() {
                 </Link>
               </Td>
               <Td>
-                {a.showToRequesters ? "Portal and console" : "Console only"}
+                {ACCESS_LABEL[a.access]}
                 {a.isBanner ? " · banner" : ""}
               </Td>
               <Td>{formatDateTime(a.startsAt)}</Td>

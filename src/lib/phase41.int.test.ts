@@ -59,17 +59,17 @@ describe("announcements made from a record", () => {
     const a = await addRecordAnnouncement(
       "change",
       change,
-      { title: `${P}Mail down tonight`, body: "22:00 to 23:00.", showToRequesters: true, isBanner: false, startsAt: new Date(), endsAt: null, typeId: null, priorityId: null },
+      { title: `${P}Mail down tonight`, body: "22:00 to 23:00.", access: "PUBLIC", isBanner: false, startsAt: new Date(), endsAt: null, typeId: null, priorityId: null },
       tech,
       [`watcher${MARK}`],
     );
-    expect((await recordAnnouncements("change", change.id)).map((x) => x.id)).toEqual([a.id]);
+    expect((await recordAnnouncements("change", change.id, { id: tech.id, userType: "TECHNICIAN" })).map((x) => x.id)).toEqual([a.id]);
     expect(await db.auditLog.count({ where: { entityId: change.id, action: "announcement.added" } })).toBe(1);
     expect(await db.emailMessage.count({ where: { toAddresses: { has: `watcher${MARK}` }, subject: { contains: `${P}Mail down tonight` } } })).toBe(1);
     expect(await announcementAbout(a)).toMatchObject({ href: `/changes/${change.number}`, title: `${P}Mail outage` });
 
     await deleteRecordAnnouncement("change", change.id, a.id, tech);
-    expect(await recordAnnouncements("change", change.id)).toEqual([]);
+    expect(await recordAnnouncements("change", change.id, { id: tech.id, userType: "TECHNICIAN" })).toEqual([]);
   });
 
   it("check the addresses to email", () => {

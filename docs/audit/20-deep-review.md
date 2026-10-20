@@ -74,7 +74,7 @@ the phase that builds the row.
 | Business rules also run when a request is deleted, and can abort processing | Created / edited; stop after a match. Triggers run when a request is trashed; aborting the operation is not built | 🟡 |
 | Unavailability types are "leave" or "non-leave" (meeting, away) | "Counts as leave" flag | ✅ (Phase 35) |
 | Solution settings: ID prefix and start, approvers may approve their own, only approved solutions in suggestions, hide suggestions on the request form, requesters may not comment, hide Solutions from requesters, versioning on / off | Approve own, suggestions on the request forms (Phase 35); suggestions were always approved-only and portal search hides Solutions; no prefix, comments or versioning switch | 🟡 |
-| Announcements: banner, priority, module they belong to, access level, comments, views, followers | Banner, priority and views (Phase 35); made from a problem, change or release and linked back to it (Phase 41); no comments or followers | 🟡 |
+| Announcements: banner, priority, module they belong to, access level, comments, views, followers | Banner, priority and views (Phase 35); made from a record and linked back to it (Phases 41, 42); access levels Private / Public / Shared with groups, comments with replies, followers (Phase 43) | ✅ (Phase 43) |
 | Home tabs: dashboard, scheduler, technician availability chart, tasks, reminders, announcements | All six tabs (Phase 36; the availability chart is the scheduler's team view) | ✅ (Phase 36) |
 
 ### Lists we keep fixed, the reference lets admins edit

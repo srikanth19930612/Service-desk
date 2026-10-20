@@ -6,6 +6,8 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { AnnouncementAccessFields } from "@/components/announcement-access-fields";
+import { shareOptions } from "@/lib/announcement-form";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { deleteAnnouncement, saveAnnouncement } from "../actions";
 
@@ -18,18 +20,19 @@ export default async function AnnouncementEdit({ params, searchParams }: PagePro
   const sp = await searchParams;
   const isNew = id === "new";
   const [found, types, priorities, templates] = await Promise.all([
-    isNew ? null : db.announcement.findUnique({ where: { id } }),
+    isNew ? null : db.announcement.findUnique({ where: { id }, include: { shares: { select: { technicianGroupId: true, userGroupId: true } } } }),
     db.announcementType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     db.priority.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     isNew ? db.announcementTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }) : [],
   ]);
+  const groups = await shareOptions();
   // A new announcement can start from a template's title, message and type.
   const template = isNew && typeof sp.template === "string" ? templates.find((t) => t.id === sp.template) : undefined;
   // ... or from a request ("Make announcement" on its page): its subject and description, read in the admin's own request scope.
   const requestWhere = isNew && typeof sp.fromRequest === "string" ? oneRequestWhere(user, "view", sp.fromRequest) : null;
   const source = requestWhere ? await db.request.findFirst({ where: requestWhere, select: { subject: true, description: true } }) : null;
-  const fromRequest = source ? { title: source.subject.slice(0, 200), body: (source.description ?? "").slice(0, 5000), typeId: null, startsAt: new Date(), endsAt: null, showToRequesters: true } : null;
-  const row = found ?? (template ? { title: template.title, body: template.body, typeId: template.typeId, startsAt: new Date(), endsAt: null, showToRequesters: true } : fromRequest);
+  const fromRequest = source ? { title: source.subject.slice(0, 200), body: (source.description ?? "").slice(0, 5000), typeId: null, startsAt: new Date(), endsAt: null } : null;
+  const row = found ?? (template ? { title: template.title, body: template.body, typeId: template.typeId, startsAt: new Date(), endsAt: null } : fromRequest);
   if (!isNew && !row) notFound();
 
   return (
@@ -74,7 +77,20 @@ export default async function AnnouncementEdit({ params, searchParams }: PagePro
             <FieldError name="endsAt" />
           </Field>
         </div>
-        <Checkbox name="showToRequesters" label="Show to requesters in the portal" defaultChecked={row?.showToRequesters ?? true} />
+        <AnnouncementAccessFields
+          idPrefix="announcement"
+          options={groups}
+          access={found?.access ?? "PRIVATE"}
+          shares={
+            found
+              ? {
+                  shareAllTechnicians: found.shareAllTechnicians,
+                  technicianGroupIds: found.shares.flatMap((s) => (s.technicianGroupId ? [s.technicianGroupId] : [])),
+                  userGroupIds: found.shares.flatMap((s) => (s.userGroupId ? [s.userGroupId] : [])),
+                }
+              : undefined
+          }
+        />
         <Checkbox name="isBanner" label="Show as a banner across the top of every page while it runs" defaultChecked={found?.isBanner ?? false} />
         <Field label="Priority" name="priorityId">
           <Select name="priorityId" options={priorities.map((p) => ({ value: p.id, label: p.name }))} placeholder="— None —" defaultValue={found?.priorityId ?? ""} />

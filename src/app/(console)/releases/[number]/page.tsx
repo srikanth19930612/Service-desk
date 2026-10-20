@@ -449,7 +449,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
       ) : tab === "reminders" ? (
         <RecordReminders kind="release" recordId={release.id} userId={user.id} />
       ) : tab === "announcements" ? (
-        <RecordAnnouncements kind="release" recordId={release.id} canEdit={canEdit} defaults={{ title: release.title, body: release.description }} />
+        <RecordAnnouncements kind="release" recordId={release.id} viewer={user} canEdit={canEdit} defaults={{ title: release.title, body: release.description }} />
       ) : tab === "history" ? (
         <HistoryTab owner={owner} labels={HISTORY_LABELS} />
       ) : (

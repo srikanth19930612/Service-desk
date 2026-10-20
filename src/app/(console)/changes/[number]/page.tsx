@@ -595,7 +595,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
       ) : tab === "reminders" ? (
         <RecordReminders kind="change" recordId={change.id} userId={user.id} />
       ) : tab === "announcements" ? (
-        <RecordAnnouncements kind="change" recordId={change.id} canEdit={canEdit} defaults={{ title: change.title, body: change.description }} />
+        <RecordAnnouncements kind="change" recordId={change.id} viewer={user} canEdit={canEdit} defaults={{ title: change.title, body: change.description }} />
       ) : tab === "history" ? (
         <HistoryTab owner={owner} labels={HISTORY_LABELS} />
       ) : (

@@ -391,7 +391,7 @@ async function main() {
   ]) {
     const typeId = (annTypes.find((t) => t.name === a.type) ?? annTypes[0])?.id ?? null;
     const row = await db.announcement.create({
-      data: { title: a.title, body: a.body, startsAt: daysAgo(a.days === 0 ? 1 : 0), endsAt: inDays(14 + a.days), showToRequesters: true, typeId, createdById: T["Priya Nair"].id } as never,
+      data: { title: a.title, body: a.body, startsAt: daysAgo(a.days === 0 ? 1 : 0), endsAt: inDays(14 + a.days), access: "PUBLIC", typeId, createdById: T["Priya Nair"].id } as never,
     });
     keep("announcement", row.id);
   }

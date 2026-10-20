@@ -1,5 +1,6 @@
 // The announcement form's fields, shared by Setup > Announcements and the Announcements tab of
-// problems, changes and releases.
+// requests, problems, changes and releases.
+import type { Prisma } from "@/generated/prisma/client";
 import { DateTime } from "luxon";
 import * as z from "zod";
 import { db } from "@/lib/db";
@@ -29,7 +30,7 @@ export const AnnouncementSchema = z
   .object({
     title: z.string().trim().min(1, { error: "Required." }).max(200),
     body: z.string().trim().min(1, { error: "Required." }).max(10_000),
-    showToRequesters: zCheckbox,
+    access: z.enum(["PRIVATE", "PUBLIC", "SHARED"], { error: "Pick an access level." }).default("PRIVATE"),
     isBanner: zCheckbox,
     startsAt: localDate(false),
     endsAt: localDate(true),
@@ -43,6 +44,42 @@ export async function announcementLookups(formData: FormData) {
   const askedPriority = String(formData.get("priorityId") ?? "");
   const priorityId = askedPriority ? ((await db.priority.findFirst({ where: { id: askedPriority, isActive: true }, select: { id: true } }))?.id ?? null) : null;
   return { typeId, priorityId };
+}
+
+export type AnnouncementShares = { shareAllTechnicians: boolean; technicianGroupIds: string[]; userGroupIds: string[] };
+
+/**
+ * "Share with" (Shared announcements only): all technicians, technician groups, user groups,
+ * keeping only groups that exist. Shared needs at least one; other levels share with nobody.
+ */
+export async function readShares(access: "PRIVATE" | "PUBLIC" | "SHARED", formData: FormData): Promise<{ shares: AnnouncementShares; error?: string }> {
+  const none: AnnouncementShares = { shareAllTechnicians: false, technicianGroupIds: [], userGroupIds: [] };
+  if (access !== "SHARED") return { shares: none };
+  const ids = (name: string) => [...new Set(formData.getAll(name).filter((v): v is string => typeof v === "string" && v.length > 0))].slice(0, 200);
+  const [tech, users] = await Promise.all([
+    db.technicianGroup.findMany({ where: { id: { in: ids("shareTechnicianGroup") } }, select: { id: true } }),
+    db.userGroup.findMany({ where: { id: { in: ids("shareUserGroup") } }, select: { id: true } }),
+  ]);
+  const shares = { shareAllTechnicians: formData.get("shareAllTechnicians") === "on", technicianGroupIds: tech.map((g) => g.id), userGroupIds: users.map((g) => g.id) };
+  if (!shares.shareAllTechnicians && shares.technicianGroupIds.length === 0 && shares.userGroupIds.length === 0) return { shares, error: "Pick who to share it with." };
+  return { shares };
+}
+
+/** Replaces the announcement's share rows (none unless it is Shared). */
+export async function saveShares(tx: Prisma.TransactionClient, announcementId: string, shares: AnnouncementShares) {
+  await tx.announcementShare.deleteMany({ where: { announcementId } });
+  const rows = [...shares.technicianGroupIds.map((technicianGroupId) => ({ announcementId, technicianGroupId })), ...shares.userGroupIds.map((userGroupId) => ({ announcementId, userGroupId }))];
+  if (rows.length) await tx.announcementShare.createMany({ data: rows });
+  await tx.announcement.update({ where: { id: announcementId }, data: { shareAllTechnicians: shares.shareAllTechnicians } });
+}
+
+/** The groups the "Share with" field offers. */
+export async function shareOptions() {
+  const [technicianGroups, userGroups] = await Promise.all([
+    db.technicianGroup.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.userGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
+  return { technicianGroups, userGroups };
 }
 
 /** "Email to": comma- or space-separated addresses, each checked; at most 50. */

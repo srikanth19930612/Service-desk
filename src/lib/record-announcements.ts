@@ -2,7 +2,8 @@
 // ordinary announcements, shown in the console and, when public, in the portal, with a link
 // back to the record.
 import type * as z from "zod";
-import type { AnnouncementSchema } from "@/lib/announcement-form";
+import { saveShares, type AnnouncementSchema, type AnnouncementShares } from "@/lib/announcement-form";
+import { announcementVisibleWhere, type AnnouncementReader } from "@/lib/announcements";
 import { db } from "@/lib/db";
 import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
 import { recordHistory } from "@/lib/requests/history";
@@ -16,11 +17,12 @@ const FIELD = { request: "requestId", problem: "problemId", change: "changeId", 
 type RecordRow = { id: string; number: number; kind?: "INCIDENT" | "SERVICE_REQUEST" };
 
 /** The record's announcements, newest first. */
-export function recordAnnouncements(kind: RecordKind, id: string) {
+export function recordAnnouncements(kind: RecordKind, id: string, reader: AnnouncementReader) {
+  // Only those the viewer may read: a Shared one stays hidden from people outside its groups.
   return db.announcement.findMany({
-    where: { [FIELD[kind]]: id },
+    where: { AND: [{ [FIELD[kind]]: id }, announcementVisibleWhere(reader, "console")] },
     orderBy: { startsAt: "desc" },
-    include: { createdBy: { select: { name: true } }, type: { select: { name: true, color: true } } },
+    include: { createdBy: { select: { name: true } }, type: { select: { name: true, color: true } }, _count: { select: { comments: true } } },
   });
 }
 
@@ -66,9 +68,11 @@ export async function addRecordAnnouncement(
   data: z.output<typeof AnnouncementSchema> & { typeId: string | null; priorityId: string | null },
   actor: { id: string; name: string },
   emailTo: string[],
+  shares: AnnouncementShares = { shareAllTechnicians: false, technicianGroupIds: [], userGroupIds: [] },
 ) {
   return db.$transaction(async (tx) => {
     const a = await tx.announcement.create({ data: { ...data, startsAt: data.startsAt!, [FIELD[kind]]: record.id, createdById: actor.id } });
+    await saveShares(tx, a.id, shares);
     await noteInHistory(tx, kind, record.id, actor, "announcement.added", a.title);
     if (emailTo.length) {
       const ref = await recordRef(kind, record);
@@ -78,7 +82,7 @@ export async function addRecordAnnouncement(
           to: emailTo,
           subject: `Announcement: ${a.title.slice(0, 150)}`,
           text: `${a.title}\n\n${lines.join("\n\n")}`,
-          html: renderEmailHtml(a.title, lines, a.showToRequesters ? { label: "Open the announcement", url: `${appUrl()}/portal/announcements/${a.id}` } : undefined),
+          html: renderEmailHtml(a.title, lines, a.access === "PUBLIC" ? { label: "Open the announcement", url: `${appUrl()}/portal/announcements/${a.id}` } : undefined),
           entityType: "Announcement",
           entityId: a.id,
         },

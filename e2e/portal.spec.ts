@@ -74,6 +74,8 @@ test("announcements published by an admin appear in the portal", async ({ page, 
   await page.goto("/admin/announcements/new");
   await page.getByLabel("Title").fill("E2E planned email maintenance");
   await page.getByLabel("Message").fill("Email will be unavailable on Saturday from 22:00.");
+  // Private by default, as in the reference: Public puts it in the portal.
+  await page.getByLabel("Public", { exact: true }).check();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("link", { name: "E2E planned email maintenance" })).toBeVisible();
 

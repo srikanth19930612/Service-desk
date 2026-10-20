@@ -129,11 +129,11 @@ describe("announcements made from a request", () => {
     const a = await addRecordAnnouncement(
       "request",
       r,
-      { title: `${P}Laptops arrive Monday`, body: "Collect them at the desk.", showToRequesters: true, isBanner: false, startsAt: new Date(), endsAt: null, typeId: null, priorityId: null },
+      { title: `${P}Laptops arrive Monday`, body: "Collect them at the desk.", access: "PUBLIC", isBanner: false, startsAt: new Date(), endsAt: null, typeId: null, priorityId: null },
       { id: actor.id!, name: actor.name! },
       [],
     );
-    expect((await recordAnnouncements("request", r.id)).map((x) => x.id)).toEqual([a.id]);
+    expect((await recordAnnouncements("request", r.id, { id: techId, userType: "TECHNICIAN" })).map((x) => x.id)).toEqual([a.id]);
     expect(await db.auditLog.count({ where: { entityType: "Request", entityId: r.id, action: "announcement.added" } })).toBe(1);
     const about = await announcementAbout(a);
     expect(about).toMatchObject({ href: `/requests/${r.number}`, title: `${P}New laptops` });

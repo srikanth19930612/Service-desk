@@ -1,16 +1,10 @@
 import Link from "next/link";
 import { Megaphone } from "lucide-react";
-import { db } from "@/lib/db";
+import { bannerAnnouncements, type AnnouncementReader } from "@/lib/announcements";
 
-/** Live announcements marked as banners, shown across the top of the console or the portal. */
-export async function AnnouncementBanner({ audience }: { audience: "console" | "portal" }) {
-  const now = new Date();
-  const banners = await db.announcement.findMany({
-    where: { isBanner: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gt: now } }], ...(audience === "portal" ? { showToRequesters: true } : {}) },
-    orderBy: [{ startsAt: "desc" }],
-    take: 3,
-    select: { id: true, title: true, priority: { select: { name: true, color: true } } },
-  });
+/** Live announcements marked as banners that the viewer may read, across the top of the console or the portal. */
+export async function AnnouncementBanner({ audience, viewer }: { audience: "console" | "portal"; viewer: AnnouncementReader }) {
+  const banners = await bannerAnnouncements(viewer, audience);
   if (!banners.length) return null;
   const base = audience === "portal" ? "/portal/announcements" : "/announcements";
   return (

@@ -248,6 +248,8 @@ model User {
   unavailability       TechnicianUnavailability[] @relation("Unavailability")
   defaultForCategories Category[]                 @relation("CategoryDefaultTechnician")
   announcements        Announcement[]             @relation("AnnouncementAuthor")
+  announcementComments AnnouncementComment[]
+  announcementFollows  AnnouncementFollower[]
   solutionsAuthored    Solution[]                 @relation("SolutionAuthor")
   solutionsApproved    Solution[]                 @relation("SolutionApprover")
   solutionFeedback     SolutionFeedback[]
@@ -335,6 +337,7 @@ model TechnicianGroup {
   siteId               String?
   site                 Site?                   @relation(fields: [siteId], references: [id], onDelete: SetNull)
   members              TechnicianGroupMember[]
+  announcementShares   AnnouncementShare[]
   requests             Request[]
   tasks                RequestTask[]
   defaultForCategories Category[]              @relation("CategoryDefaultGroup")
@@ -357,12 +360,13 @@ model TechnicianGroupMember {
 
 /// Requester grouping used for template visibility, approvals and notifications.
 model UserGroup {
-  id          String            @id @default(cuid())
-  name        String            @unique
-  description String?
-  members     UserGroupMember[]
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  id                 String              @id @default(cuid())
+  name               String              @unique
+  description        String?
+  members            UserGroupMember[]
+  announcementShares AnnouncementShare[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 }
 
 model UserGroupMember {
@@ -1228,33 +1232,38 @@ model ServiceCategory {
 
 model Announcement {
   /// Shown as a banner across the top of pages while it runs.
-  isBanner         Boolean           @default(false)
-  priorityId       String?
-  priority         Priority?         @relation("AnnouncementPriority", fields: [priorityId], references: [id], onDelete: SetNull)
-  viewCount        Int               @default(0)
-  id               String            @id @default(cuid())
-  title            String
-  body             String
-  typeId           String?
-  type             AnnouncementType? @relation(fields: [typeId], references: [id], onDelete: SetNull)
-  /// Shown on the requester portal as well as the technician console.
-  showToRequesters Boolean           @default(true)
-  startsAt         DateTime          @default(now())
-  endsAt           DateTime?
-  createdById      String?
-  createdBy        User?             @relation("AnnouncementAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  isBanner            Boolean                @default(false)
+  priorityId          String?
+  priority            Priority?              @relation("AnnouncementPriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  viewCount           Int                    @default(0)
+  id                  String                 @id @default(cuid())
+  title               String
+  body                String
+  typeId              String?
+  type                AnnouncementType?      @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  /// Private: technicians only; Public: the portal too; Shared: the groups in `shares`.
+  access              AnnouncementAccess     @default(PRIVATE)
+  /// Shared with every technician (the reference's "$All Technicians").
+  shareAllTechnicians Boolean                @default(false)
+  shares              AnnouncementShare[]
+  comments            AnnouncementComment[]
+  followers           AnnouncementFollower[]
+  startsAt            DateTime               @default(now())
+  endsAt              DateTime?
+  createdById         String?
+  createdBy           User?                  @relation("AnnouncementAuthor", fields: [createdById], references: [id], onDelete: SetNull)
   /// Made from a problem, change or release (its Announcements tab); outlives the record.
-  problemId        String?
-  problem          Problem?          @relation(fields: [problemId], references: [id], onDelete: SetNull)
-  changeId         String?
-  change           Change?           @relation(fields: [changeId], references: [id], onDelete: SetNull)
-  releaseId        String?
-  release          Release?          @relation(fields: [releaseId], references: [id], onDelete: SetNull)
+  problemId           String?
+  problem             Problem?               @relation(fields: [problemId], references: [id], onDelete: SetNull)
+  changeId            String?
+  change              Change?                @relation(fields: [changeId], references: [id], onDelete: SetNull)
+  releaseId           String?
+  release             Release?               @relation(fields: [releaseId], references: [id], onDelete: SetNull)
   /// Or from a request's Announcements tab.
-  requestId        String?
-  request          Request?          @relation(fields: [requestId], references: [id], onDelete: SetNull)
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
+  requestId           String?
+  request             Request?               @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
 
   @@index([startsAt, endsAt])
   @@index([problemId])
@@ -3899,6 +3908,61 @@ model RecentItem {
 // ---------------------------------------------------------------------------
 
 /// Kinds of announcement (outage, maintenance, news...), shown as a coloured label.
+enum AnnouncementAccess {
+  PRIVATE
+  PUBLIC
+  SHARED
+}
+
+/// A user group or technician group a Shared announcement is shared with.
+model AnnouncementShare {
+  id                String           @id @default(cuid())
+  announcementId    String
+  announcement      Announcement     @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userGroupId       String?
+  userGroup         UserGroup?       @relation(fields: [userGroupId], references: [id], onDelete: Cascade)
+  technicianGroupId String?
+  technicianGroup   TechnicianGroup? @relation(fields: [technicianGroupId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userGroupId])
+  @@unique([announcementId, technicianGroupId])
+  @@index([userGroupId])
+  @@index([technicianGroupId])
+}
+
+/// A comment on an announcement, or a reply to one (one level deep).
+model AnnouncementComment {
+  id              String                @id @default(cuid())
+  announcementId  String
+  announcement    Announcement          @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  authorId        String?
+  author          User?                 @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  parentId        String?
+  parent          AnnouncementComment?  @relation("AnnouncementReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies         AnnouncementComment[] @relation("AnnouncementReplies")
+  /// Plain text.
+  body            String
+  /// Requesters see it (and its author always does).
+  showToRequester Boolean               @default(false)
+  createdAt       DateTime              @default(now())
+  editedAt        DateTime?
+
+  @@index([announcementId, createdAt])
+  @@index([parentId])
+}
+
+/// People who get the news of an announcement: new comments, replies, edits.
+model AnnouncementFollower {
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@id([announcementId, userId])
+  @@index([userId])
+}
+
 model AnnouncementType {
   id            String                 @id @default(cuid())
   name          String                 @unique

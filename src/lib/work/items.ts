@@ -2,6 +2,7 @@
 // (WorkNote, WorkTask, TimeEntry) with an owner column per record kind; history goes to the
 // AuditLog under the owner's entity type. Callers check access before calling these.
 import { labourCost, rateOf } from "@/lib/costs";
+import { notifyTaskSaved, shapeOfTask, type TaskKind } from "@/lib/tasks/notices";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -22,6 +23,7 @@ export const OWNERS = {
 export type OwnerKind = keyof typeof OWNERS;
 export type Owner = { kind: OwnerKind; id: string };
 export type WorkActor = { id: string | null; type: "user" | "system"; name?: string | null };
+const whoOf = (a: WorkActor) => ({ id: a.id, name: a.name ?? "The service desk" });
 
 export class WorkError extends Error {
   constructor(
@@ -112,6 +114,7 @@ export async function addTask(owner: Owner, input: z.input<typeof WorkTaskSchema
     });
     await recordWork(tx, owner, actor, "task.created", { title: task.title });
     await notifyTaskOwner(tx, owner, task, actor);
+    await notifyTaskSaved(tx, owner.kind as TaskKind, owner.id, null, shapeOfTask(task), whoOf(actor));
     return task;
   });
 }
@@ -162,6 +165,7 @@ export async function updateTask(owner: Owner, taskId: string, input: z.input<ty
     const task = await tx.workTask.update({ where: { id: found.id }, data: { ...data, ...(cf ? { customFields: cf.values } : {}) } as Prisma.WorkTaskUncheckedUpdateInput });
     await recordWork(tx, owner, actor, "task.updated", { title: task.title });
     if (task.ownerId !== found.ownerId) await notifyTaskOwner(tx, owner, task, actor);
+    await notifyTaskSaved(tx, owner.kind as TaskKind, owner.id, shapeOfTask(found), shapeOfTask(task), whoOf(actor));
     return task;
   });
 }
@@ -181,6 +185,7 @@ export async function setTaskStatus(owner: Owner, taskId: string, status: WorkTa
       data: { status, completedAt: status === "COMPLETED" ? new Date() : null },
     });
     await recordWork(tx, owner, actor, "task.updated", { title: task.title, status });
+    await notifyTaskSaved(tx, owner.kind as TaskKind, owner.id, shapeOfTask(found), shapeOfTask(task), whoOf(actor));
   });
 }
 

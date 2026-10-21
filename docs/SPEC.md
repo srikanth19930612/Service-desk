@@ -1452,6 +1452,28 @@ grid of View, Edit and Approve per stage.
     stays the one rule it was (on), where the reference has one for each.
 - Nobody hears of their own action.
 
+## Phase 54 — Task notification rules
+- The Task tab of Setup > Notification rules gains the reference's rules for every kind of
+  task (request tasks; problem, change and release tasks; project tasks), switched off as
+  the reference ships them:
+  - the previous owner when a task goes to someone else; the owner when it is rescheduled
+    (its start or deadline moves); the person who added it when it closes (completed or
+    canceled; project tasks close at 100%); the technicians of a group it is given to (not
+    the task's owner, who has the "assigned" mail);
+  - overdue: an open task past its deadline, to its owner, else its group's technicians;
+  - the owner of the record it belongs to when a task is rescheduled, completed, when the
+    last open task finishes (canceled ones count as finished) and when one is overdue:
+    request and problem technician, change owner, release manager (our reading), project
+    owner and, for a task in a milestone, the milestone's owner.
+- A task's deadline is its scheduled end, else its due date (project tasks: due date). An
+  hourly worker job sends overdue notices once per deadline, for records not in the trash;
+  tasks already overdue when this shipped count as told.
+- Project tasks now remember who added them; older ones, and those from templates and
+  copies, have no one to tell when they close.
+- Template plans, merges and reminders send none of these; nobody hears of their own action.
+- Not built: task comments, time spent on a task, preceding tasks (dependencies) and their
+  rules, and a reminder before the scheduled end.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

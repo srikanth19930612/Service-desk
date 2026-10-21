@@ -18,6 +18,7 @@ import { sendApprovalReminders } from "@/lib/requests/service-extras";
 import { sendSolutionDateNotices } from "@/lib/solutions/notices";
 import { sendDowntimeNotices } from "@/lib/cmdb/downtimes";
 import { sendOverdueNotices } from "@/lib/purchases/notices";
+import { sendTaskOverdueNotices } from "@/lib/tasks/notices";
 
 export type ScheduledJob = {
   name: string;
@@ -94,6 +95,11 @@ export const JOBS: ScheduledJob[] = [
     name: "assets.acknowledgement-reminders",
     cron: "55 * * * *",
     run: () => sendAcknowledgementReminders(),
+  },
+  {
+    name: "tasks.overdue",
+    cron: "20 * * * *",
+    run: () => sendTaskOverdueNotices(),
   },
   {
     name: "purchases.overdue",

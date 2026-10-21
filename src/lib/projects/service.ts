@@ -2,6 +2,7 @@
 // tables. Projects have no site or group: anything narrower than ALL means "a member", and a
 // member's project role (Setup > Project management > Project roles) decides what they may do.
 import { applyRecordFields } from "@/lib/record-fields";
+import { notifyTaskSaved, shapeOfProjectTask } from "@/lib/tasks/notices";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -437,14 +438,16 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
       const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
       if (!t) throw new ProjectError("That task no longer exists.");
       await checkClosable(t);
-      await tx.projectTask.update({ where: { id: taskId }, data: { ...data, status } });
+      const updated = await tx.projectTask.update({ where: { id: taskId }, data: { ...data, status } });
+      await notifyTaskSaved(tx, "project", projectId, shapeOfProjectTask(t), shapeOfProjectTask(updated), actor);
       await audit(tx, projectId, actor, "project.task_updated", { detail: `${data.title} (${data.percent}%)` });
       await notifyOwner(t.ownerId);
       return t;
     }
     await checkClosable(null);
     const n = await tx.projectTask.count({ where: { projectId } });
-    const t = await tx.projectTask.create({ data: { ...data, status, projectId, sortOrder: n } });
+    const t = await tx.projectTask.create({ data: { ...data, status, projectId, sortOrder: n, createdById: actor.id } });
+    await notifyTaskSaved(tx, "project", projectId, null, shapeOfProjectTask(t), actor);
     await audit(tx, projectId, actor, "project.task_added", { detail: data.title });
     await notifyOwner(null);
     return t;

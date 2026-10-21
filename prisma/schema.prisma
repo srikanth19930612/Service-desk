@@ -994,6 +994,8 @@ model RequestTask {
   notifyBeforeMinutes Int?
   /// The scheduled start the reminder was sent for; a new start re-arms it.
   startRemindedFor    DateTime?
+  /// The deadline the overdue notice was last sent for (a new deadline sends it again).
+  overdueNotifiedFor  DateTime?
   status              TaskStatus       @default(OPEN)
   taskTypeId          String?
   taskType            TaskType?        @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
@@ -1654,6 +1656,8 @@ model WorkTask {
   notifyBeforeMinutes Int?
   /// The scheduled start the reminder was sent for; a new start re-arms it.
   startRemindedFor    DateTime?
+  /// The deadline the overdue notice was last sent for (a new deadline sends it again).
+  overdueNotifiedFor  DateTime?
   taskTypeId          String?
   taskType            TaskType?        @relation("WorkTaskType", fields: [taskTypeId], references: [id], onDelete: SetNull)
   groupId             String?
@@ -3264,6 +3268,10 @@ model ProjectTask {
   /// Additional field values (RecordField, module TASK).
   customFields        Json              @default("{}")
   sortOrder           Int               @default(0)
+  /// Who added it (told when it closes); empty for tasks from templates and copies.
+  createdById         String?
+  /// The deadline the overdue notice was last sent for (a new deadline sends it again).
+  overdueNotifiedFor  DateTime?
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
 

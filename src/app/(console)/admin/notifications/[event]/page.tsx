@@ -18,11 +18,9 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
       ? (await db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 500 })).map((u) => ({ value: u.id, label: u.name }))
       : def.pick === "approvalParties"
         ? Object.entries(APPROVAL_PARTIES).map(([value, label]) => ({ value, label }))
-        : def.pick === "changeRoles"
-        ? [
-            ...(await db.stageRole.findMany({ where: { module: "CHANGE", isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { key: true, name: true } })).map((r) => ({ value: r.key, label: r.name })),
-          ].filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i)
-        : [];
+        : def.pick === "changeRoles" || def.pick === "releaseRoles"
+          ? (await db.stageRole.findMany({ where: { module: def.pick === "changeRoles" ? "CHANGE" : "RELEASE", isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { key: true, name: true } })).map((r) => ({ value: r.key, label: r.name }))
+          : [];
   const mod = def.module ?? "request";
   const placeholders = mod === "request" ? PLACEHOLDERS : MODULE_PLACEHOLDERS[mod];
 
@@ -38,7 +36,7 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
           <Checkbox name="enabled" label="Send this notification" defaultChecked={row?.enabled ?? def?.defaultEnabled !== false} />
           {def.pick ? (
             <fieldset className="rounded border border-sd-border p-3">
-              <legend className="px-1 text-[0.8667rem] font-medium text-sd-text">{def.pick === "technicians" ? "Technicians to notify" : def.pick === "approvalParties" ? "People to notify" : "Change roles to notify"}</legend>
+              <legend className="px-1 text-[0.8667rem] font-medium text-sd-text">{def.pick === "technicians" ? "Technicians to notify" : def.pick === "approvalParties" ? "People to notify" : def.pick === "releaseRoles" ? "Release roles to notify" : "Change roles to notify"}</legend>
               {choices.length ? (
                 <div className="grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">
                   {choices.map((c) => (

@@ -1,3 +1,4 @@
+import { notifyReleaseLink } from "@/lib/releases/service";
 // Releases and vendor contracts associated with a request: the "Associations" card on the
 // request page. A link is a plain pair of ids; both records get a history line.
 import type { Prisma } from "@/generated/prisma/client";
@@ -33,7 +34,10 @@ export async function linkRelease(requestId: string, releaseNumber: number, acto
     await tx.requestRelease.create({ data: { requestId, releaseId: release.id } });
     const itsm = await getSetting("itsm", tx);
     await recordHistory(tx, requestId, actor, "request.release_linked", { title: `${itsm.releasePrefix}${release.number}` });
-    await recordWork(tx, { kind: "release", id: release.id }, actor, "release.request_linked", { detail: await requestRef(tx, requestId) });
+    const ref = await requestRef(tx, requestId);
+    await recordWork(tx, { kind: "release", id: release.id }, actor, "release.request_linked", { detail: ref });
+    const req = await tx.request.findUnique({ where: { id: requestId }, select: { technicianId: true } });
+    await notifyReleaseLink(tx, release.id, "request", true, `request ${ref}`, req?.technicianId ?? null, actor);
     return release;
   });
 }
@@ -44,7 +48,10 @@ export async function unlinkRelease(requestId: string, releaseId: string, actor:
     if (!count) return;
     const [release, itsm] = await Promise.all([tx.release.findUnique({ where: { id: releaseId }, select: { number: true } }), getSetting("itsm", tx)]);
     await recordHistory(tx, requestId, actor, "request.release_unlinked", { title: release ? `${itsm.releasePrefix}${release.number}` : releaseId });
-    await recordWork(tx, { kind: "release", id: releaseId }, actor, "release.request_unlinked", { detail: await requestRef(tx, requestId) });
+    const ref = await requestRef(tx, requestId);
+    await recordWork(tx, { kind: "release", id: releaseId }, actor, "release.request_unlinked", { detail: ref });
+    const req = await tx.request.findUnique({ where: { id: requestId }, select: { technicianId: true } });
+    await notifyReleaseLink(tx, releaseId, "request", false, `request ${ref}`, req?.technicianId ?? null, actor);
   });
 }
 

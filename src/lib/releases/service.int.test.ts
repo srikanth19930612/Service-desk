@@ -37,8 +37,10 @@ describe("releases", () => {
   it("walks every stage, gated by stage tasks, and completes", async () => {
     const r = await createRelease({ title: "INTRL Payroll 2.0", managerId: manager.id }, actor);
     expect(r.stage).toBe("submission");
-    // The manager is told about the new release.
-    expect(await db.emailMessage.count({ where: { entityType: "Release", entityId: r.id, toAddresses: { has: `mgr${MARK}` } } })).toBe(1);
+    // The manager is told about the new release: its status, and (Phase 48) that it is theirs to manage.
+    const toManager = await db.emailMessage.findMany({ where: { entityType: "Release", entityId: r.id, toAddresses: { has: `mgr${MARK}` } }, select: { subject: true } });
+    expect(toManager.filter((m) => m.subject.includes("Release status")).length).toBe(1);
+    expect(toManager.filter((m) => m.subject.includes("You are the manager")).length).toBe(1);
     const owner = { kind: "release" as const, id: r.id };
     const t = await addTask(owner, { title: "Write release notes", stage: "submission" }, actor);
     await expect(advanceRelease(r.id, null, actor)).rejects.toThrow(/Submission tasks first/);

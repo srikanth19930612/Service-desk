@@ -1328,6 +1328,21 @@ grid of View, Edit and Approve per stage.
   'Need More Info' on approvals, cancel flags, @mentions in notes, "left unpicked" reminders
   for groups, and organizational-role approval gaps.
 
+## Phase 48 — Release notification rules
+- The Releases tab of Setup > Notification rules gains the reference's rules: release given
+  to its requester, its engineer and its manager (each its own rule), other release role
+  given (built-in and custom roles), release role taken away; approval action on a release
+  (a stage sign-off; to the release manager and engineer; off by default); request,
+  problem and change associated with or detached from a release (to the release engineer
+  and the request's technician, the problem's technician or the change owner); release
+  deployment in progress and completed (entering and leaving the Deployment stage; to the
+  release engineer and the owners of the release's changes); and "Release updated" (edits
+  by a person, to the release roles picked on the rule, custom ones included).
+- As with changes, nobody hears of their own action and people who are not technicians get
+  no console link. Roles given when the release is created count too.
+- Not built: rules about projects and milestones associated with a release (releases are not
+  linked to them here) and about a change's downtime being approved in a release.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -7,6 +7,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { parseForm, zCheckbox, type FormState } from "@/lib/form";
 import { CHANGE_ROLES } from "@/lib/changes/stages";
+import { RELEASE_ROLES } from "@/lib/releases/stages";
 import { APPROVAL_PARTIES, NOTIFICATION_EVENTS } from "@/lib/requests/notification-events";
 import { saveSetting } from "@/lib/settings";
 import { unknownCustomFieldError } from "@/lib/requests/criteria-fields";
@@ -34,13 +35,15 @@ export async function saveTemplate(event: string, _: FormState, formData: FormDa
 }
 
 /** The technicians (active ones) or change roles (existing keys) ticked on the rule. */
-async function readPicked(pick: "technicians" | "changeRoles" | "approvalParties", formData: FormData) {
+async function readPicked(pick: "technicians" | "changeRoles" | "releaseRoles" | "approvalParties", formData: FormData) {
   const ids = [...new Set(formData.getAll("recipients").filter((v): v is string => typeof v === "string" && v.length > 0))].slice(0, 200);
   if (pick === "approvalParties") return ids.filter((k) => k in APPROVAL_PARTIES);
   if (pick === "technicians") {
     return (await db.user.findMany({ where: { id: { in: ids }, isActive: true, userType: "TECHNICIAN" }, select: { id: true } })).map((u) => u.id);
   }
-  const keys = new Set([...CHANGE_ROLES.map((r) => r.key), "cab", ...(await db.stageRole.findMany({ where: { module: "CHANGE", isActive: true }, select: { key: true } })).map((r) => r.key)]);
+  const release = pick === "releaseRoles";
+  const builtIn = release ? RELEASE_ROLES.map((r) => r.key) : [...CHANGE_ROLES.map((r) => r.key), "cab"];
+  const keys = new Set([...builtIn, ...(await db.stageRole.findMany({ where: { module: release ? "RELEASE" : "CHANGE", isActive: true }, select: { key: true } })).map((r) => r.key)]);
   return ids.filter((k) => keys.has(k));
 }
 

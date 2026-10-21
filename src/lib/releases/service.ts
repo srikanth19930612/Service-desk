@@ -141,6 +141,83 @@ async function notify(tx: Tx, releaseId: string, status: { name: string; notifyR
   }
 }
 
+/**
+ * Tells these people about the release (each once, never the person acting). Technicians get
+ * the release's link; others (who cannot open it) get none.
+ */
+async function tellPeople(tx: Tx, releaseId: string, userIds: (string | null | undefined)[], event: string, values: Record<string, string | null | undefined>, actor: ReleaseActor) {
+  const ids = new Set(userIds.filter((x): x is string => Boolean(x)));
+  if (actor.id) ids.delete(actor.id);
+  if (!ids.size) return;
+  const [release, users, itsm] = await Promise.all([
+    tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { number: true, title: true } }),
+    tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { email: true, userType: true } }),
+    getSetting("itsm", tx),
+  ]);
+  const all = { "release.ref": `${itsm.releasePrefix}${release.number}`, "release.title": release.title, "actor.name": actor.name, ...values };
+  for (const tech of [true, false]) {
+    const to = users.filter((u) => (u.userType === "TECHNICIAN") === tech).map((u) => u.email);
+    if (!to.length) continue;
+    await notifyEvent(tx, event, all, to, { entityType: "Release", entityId: releaseId, link: tech ? { label: "Open the release", url: `${appUrl()}/releases/${release.number}` } : null });
+  }
+}
+
+/** The three roles with rules of their own; the others share "Other release role given". */
+const ASSIGN_EVENTS: Record<string, string> = { requester: "release.assigned.requester", engineer: "release.assigned.engineer", manager: "release.assigned.manager" };
+
+/** People given or taken out of release roles (built-in fields and custom roles) hear about it. */
+async function notifyRoleChanges(
+  tx: Tx,
+  releaseId: string,
+  before: Record<string, unknown> | null,
+  after: Record<string, unknown>,
+  custom: { gained: { userId: string; label: string }[]; lost: { userId: string; label: string }[] } | null,
+  actor: ReleaseActor,
+) {
+  const others = new Map<string, string[]>();
+  const lost = new Map<string, string[]>();
+  for (const r of RELEASE_ROLES) {
+    const was = (before?.[r.field] as string | null | undefined) ?? null;
+    const now = (after[r.field] as string | null | undefined) ?? null;
+    if (now && now !== was) {
+      if (ASSIGN_EVENTS[r.key]) await tellPeople(tx, releaseId, [now], ASSIGN_EVENTS[r.key], {}, actor);
+      else others.set(now, [...(others.get(now) ?? []), r.label]);
+    }
+    if (before && was && was !== now) lost.set(was, [...(lost.get(was) ?? []), r.label]);
+  }
+  for (const g of custom?.gained ?? []) others.set(g.userId, [...(others.get(g.userId) ?? []), g.label]);
+  for (const l of custom?.lost ?? []) lost.set(l.userId, [...(lost.get(l.userId) ?? []), l.label]);
+  for (const [userId, labels] of others) await tellPeople(tx, releaseId, [userId], "release.role.assigned", { "release.roles": labels.join(", ") }, actor);
+  for (const [userId, labels] of lost) await tellPeople(tx, releaseId, [userId], "release.role.removed", { "release.roles": labels.join(", ") }, actor);
+}
+
+/**
+ * A record linked to or detached from the release: the release engineer hears, with the
+ * record's own person (the request's or problem's technician, the change owner).
+ */
+export async function notifyReleaseLink(tx: Tx, releaseId: string, kind: "request" | "problem" | "change", linked: boolean, what: string, recordPerson: string | null, actor: ReleaseActor) {
+  const r = await tx.release.findUnique({ where: { id: releaseId }, select: { engineerId: true } });
+  if (!r) return;
+  await tellPeople(tx, releaseId, [r.engineerId, recordPerson], `release.${kind}.${linked ? "linked" : "unlinked"}`, { "link.what": what }, actor);
+}
+
+/** Deployment started or completed: the release engineer and the owners of the release's changes. */
+async function notifyDeployment(tx: Tx, releaseId: string, completed: boolean, actor: ReleaseActor) {
+  const r = await tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { engineerId: true, changes: { select: { change: { select: { ownerId: true, isDeleted: true } } } } } });
+  const owners = r.changes.filter((c) => !c.change.isDeleted).map((c) => c.change.ownerId);
+  await tellPeople(tx, releaseId, [r.engineerId, ...owners], completed ? "release.deployment.completed" : "release.deployment.started", {}, actor);
+}
+
+/** Holders of the release roles picked on "Release updated" (built-in and custom), as they are now. */
+async function pickedReleaseRoleHolders(tx: Tx, releaseId: string) {
+  const row = await tx.notificationTemplate.findUnique({ where: { event: "release.edited.picked" }, select: { recipients: true } });
+  const keys = Array.isArray(row?.recipients) ? row.recipients.filter((x): x is string => typeof x === "string") : [];
+  if (!keys.length) return [];
+  const release = await tx.release.findUniqueOrThrow({ where: { id: releaseId } });
+  const ids = RELEASE_ROLES.filter((r) => keys.includes(r.key)).map((r) => (release as Record<string, unknown>)[r.field] as string | null);
+  return [...ids, ...(await holdersOfKeys("RELEASE", releaseId, keys, tx))];
+}
+
 export async function createRelease(input: ReleaseInput, actor: ReleaseActor, options: { fromChangeId?: string; templateId?: string; custom?: Record<string, unknown>; roles?: Record<string, string | null> } = {}) {
   const template = options.templateId ? await db.releaseTemplate.findFirst({ where: { id: options.templateId, isActive: true } }) : null;
   if (options.templateId && !template) throw new ReleaseError("That release template is no longer available.");
@@ -158,7 +235,7 @@ export async function createRelease(input: ReleaseInput, actor: ReleaseActor, op
       data: { ...data, customFields: cf?.values ?? {}, number: Number(nextval), templateId: template?.id ?? null, stage: "submission", statusId: status.id, requesterId: data.requesterId ?? actor.id, createdById: actor.id },
     });
     await recordWork(tx, owner(release.id), actor, "release.created", template ? { detail: `From template "${template.name}".` } : undefined);
-    if (options.roles) await syncRoleHolders(tx, "RELEASE", release.id, options.roles).catch(roleFail);
+    const roleSync = options.roles ? await syncRoleHolders(tx, "RELEASE", release.id, options.roles).catch(roleFail) : null;
     if (assetIds?.length) await syncAssets(tx, "release", release.id, assetIds);
     if (ciIds?.length) await syncCis(tx, "release", release.id, ciIds);
     const tasks = template ? releaseTemplateTasks(template.tasks) : [];
@@ -169,6 +246,7 @@ export async function createRelease(input: ReleaseInput, actor: ReleaseActor, op
     }
     if (options.fromChangeId) await attachChange(tx, release.id, options.fromChangeId, actor);
     await notify(tx, release.id, status, actor);
+    await notifyRoleChanges(tx, release.id, null, release as unknown as Record<string, unknown>, roleSync, actor);
     return release;
   });
 }
@@ -192,10 +270,17 @@ export async function updateRelease(id: string, patch: Partial<ReleaseInput>, ac
       const c = await syncCis(tx, "release", id, ciIds);
       if (c) changes.push(c);
     }
-    if (options.roles) changes.push(...(await syncRoleHolders(tx, "RELEASE", id, options.roles).catch(roleFail)).changes);
+    const roleSync = options.roles ? await syncRoleHolders(tx, "RELEASE", id, options.roles).catch(roleFail) : null;
+    if (roleSync) changes.push(...roleSync.changes);
     if (!changes.length) return current;
     const release = await tx.release.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } as Prisma.ReleaseUncheckedUpdateInput });
     await recordWork(tx, owner(id), actor, "release.updated", { changes });
+    await notifyRoleChanges(tx, id, current as unknown as Record<string, unknown>, release as unknown as Record<string, unknown>, roleSync, actor);
+    // "Release updated": the roles picked on the rule hear of edits by a person.
+    if (actor.type !== "system") {
+      const lines = changes.map((c) => `${c.label}: ${c.from ?? "empty"} -> ${c.to ?? "empty"}`).join("\n");
+      await tellPeople(tx, id, await pickedReleaseRoleHolders(tx, id), "release.edited.picked", { "release.changes": lines }, actor);
+    }
     return release;
   });
 }
@@ -262,6 +347,8 @@ export async function advanceRelease(id: string, comment: string | null, actor: 
     if (waiting) throw new ReleaseError(waiting);
     const status = await statusFor(tx, `${target}.default`);
     await moveGuarded(tx, current, { stage: target, statusId: status.id, statusComment: comment });
+    if (target === "deployment") await notifyDeployment(tx, id, false, actor);
+    if (current.stage === "deployment") await notifyDeployment(tx, id, true, actor);
     await recordWork(tx, owner(id), actor, "release.stage", {
       changes: [{ field: "stage", label: "Stage", from: RELEASE_STAGE_LABEL[current.stage], to: RELEASE_STAGE_LABEL[target] }],
       detail: comment ?? undefined,
@@ -297,6 +384,8 @@ export async function approveReleaseStage(id: string, comment: string | null, ac
     const done = await approveStage(tx, "RELEASE", id, actor.id, comment).catch(roleFail);
     if (!done) throw new ReleaseError("This stage is already signed off.");
     await recordWork(tx, owner(id), actor, "release.stage_approved", { detail: `${RELEASE_STAGE_LABEL[current.stage]}${comment?.trim() ? `: ${comment.trim()}` : ""}` });
+    const heads = await tx.release.findUniqueOrThrow({ where: { id }, select: { managerId: true, engineerId: true } });
+    await tellPeople(tx, id, [heads.managerId, heads.engineerId], "release.approval.acted", { "approval.what": `signed off the ${RELEASE_STAGE_LABEL[current.stage]} stage`, "release.comment": comment?.trim() ? `Comment: ${comment.trim()}` : "" }, actor);
   });
 }
 
@@ -312,13 +401,14 @@ export async function cancelRelease(id: string, comment: string, actor: ReleaseA
 }
 
 async function attachChange(tx: Tx, releaseId: string, changeId: string, actor: ReleaseActor) {
-  const change = await tx.change.findUnique({ where: { id: changeId }, select: { number: true, isDeleted: true } });
+  const change = await tx.change.findUnique({ where: { id: changeId }, select: { number: true, isDeleted: true, ownerId: true } });
   if (!change || change.isDeleted) throw new ReleaseError("That change no longer exists.");
   await tx.releaseChangeLink.upsert({ where: { releaseId_changeId: { releaseId, changeId } }, update: {}, create: { releaseId, changeId } });
   const itsm = await getSetting("itsm", tx);
   const release = await tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { number: true } });
   await recordWork(tx, owner(releaseId), actor, "release.change_linked", { detail: `${itsm.changePrefix}${change.number}` });
   await recordWork(tx, { kind: "change", id: changeId }, actor, "change.release_linked", { detail: `${itsm.releasePrefix}${release.number}` });
+  await notifyReleaseLink(tx, releaseId, "change", true, `change ${itsm.changePrefix}${change.number}`, change.ownerId, actor);
 }
 
 /** Callers check the user can edit the release and see the change. */
@@ -330,6 +420,8 @@ export async function unlinkChange(releaseId: string, changeId: string, actor: R
   await db.$transaction(async (tx) => {
     const n = await tx.releaseChangeLink.deleteMany({ where: { releaseId, changeId } });
     if (!n.count) throw new ReleaseError("That change is not linked.");
+    const change = await tx.change.findUnique({ where: { id: changeId }, select: { number: true, ownerId: true } });
+    if (change) await notifyReleaseLink(tx, releaseId, "change", false, `change ${(await getSetting("itsm", tx)).changePrefix}${change.number}`, change.ownerId, actor);
     await recordWork(tx, owner(releaseId), actor, "release.change_unlinked");
     await recordWork(tx, { kind: "change", id: changeId }, actor, "change.release_unlinked");
   });

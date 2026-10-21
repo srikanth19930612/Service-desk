@@ -1,3 +1,4 @@
+import { notifyReleaseLink } from "@/lib/releases/service";
 // Links between ITSM records added in Phase 35: changes linked to changes, sub releases under
 // a parent release, and problems associated with a release. Callers check that the user may
 // edit the record and see the other one; history is written on both ends.
@@ -71,13 +72,14 @@ export const RELEASE_PROBLEM_KINDS = { INITIATED: "Started this release", CAUSED
 /** Associates a problem with a release. */
 export async function linkReleaseProblem(releaseId: string, problemId: string, kind: keyof typeof RELEASE_PROBLEM_KINDS, actor: ReleaseActor) {
   await db.$transaction(async (tx) => {
-    const problem = await tx.problem.findUnique({ where: { id: problemId }, select: { number: true, isDeleted: true } });
+    const problem = await tx.problem.findUnique({ where: { id: problemId }, select: { number: true, isDeleted: true, technicianId: true } });
     if (!problem || problem.isDeleted) throw new ReleaseError("That problem no longer exists.");
     await tx.releaseProblemLink.upsert({ where: { releaseId_problemId: { releaseId, problemId } }, update: { kind }, create: { releaseId, problemId, kind } });
     const itsm = await getSetting("itsm", tx);
     const release = await tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { number: true } });
     await recordWork(tx, { kind: "release", id: releaseId }, actor, "release.problem_linked", { detail: `${itsm.problemPrefix}${problem.number}` });
     await recordWork(tx, { kind: "problem", id: problemId }, actor, "problem.release_linked", { detail: `${itsm.releasePrefix}${release.number}` });
+    await notifyReleaseLink(tx, releaseId, "problem", true, `problem ${itsm.problemPrefix}${problem.number}`, problem.technicianId, actor);
   });
 }
 
@@ -85,6 +87,8 @@ export async function unlinkReleaseProblem(releaseId: string, problemId: string,
   await db.$transaction(async (tx) => {
     const n = await tx.releaseProblemLink.deleteMany({ where: { releaseId, problemId } });
     if (!n.count) throw new ReleaseError("That problem is not linked.");
+    const problem = await tx.problem.findUnique({ where: { id: problemId }, select: { number: true, technicianId: true } });
+    if (problem) await notifyReleaseLink(tx, releaseId, "problem", false, `problem ${(await getSetting("itsm", tx)).problemPrefix}${problem.number}`, problem.technicianId, actor);
     await recordWork(tx, { kind: "release", id: releaseId }, actor, "release.problem_unlinked");
     await recordWork(tx, { kind: "problem", id: problemId }, actor, "problem.release_unlinked");
   });

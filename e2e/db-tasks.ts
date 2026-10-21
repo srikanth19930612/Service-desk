@@ -111,6 +111,7 @@ async function cleanup() {
   await db.projectTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.purchaseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.contractTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.vendor.deleteMany({ where: { name: "E2E Contract vendor" } });
   await db.reportFolder.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.assetAudit.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.purchaseApprovalLevel.deleteMany({ where: { name: { startsWith: "E2E " } } });
@@ -131,6 +132,8 @@ async function cleanup() {
 
 async function setup() {
   await cleanup();
+  // A vendor with an address, for Email the Vendor on a contract.
+  await db.vendor.create({ data: { name: "E2E Contract vendor", contactName: "E2E Vendor contact", email: "vendor-desk@e2e.test" } });
   const [adminRole, requesterRole, techRole] = await Promise.all([
     db.role.findUniqueOrThrow({ where: { name: "Administrator" } }),
     db.role.findUniqueOrThrow({ where: { name: "Requester" } }),

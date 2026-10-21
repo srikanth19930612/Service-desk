@@ -13,6 +13,8 @@ import type { ScopedUser } from "@/lib/requests/scope";
 import { createRequest } from "@/lib/requests/service";
 import { getSetting } from "@/lib/settings";
 
+type Tx = Prisma.TransactionClient | typeof db;
+
 export type Actor = { id: string | null; name: string; type: "user" | "system" };
 
 export class ContractError extends Error {
@@ -30,10 +32,14 @@ export function contractWhereFor(user: ScopedUser, action: string): Prisma.Contr
   return scope === "ALL" ? { isDeleted: false } : { isDeleted: false, OR: [{ ownerId: user.id }, { createdById: user.id }] };
 }
 
-export type ContractState = "UPCOMING" | "ACTIVE" | "EXPIRING" | "EXPIRED";
+export type ContractState = "UPCOMING" | "ACTIVE" | "EXPIRING" | "EXPIRED" | "CANCELED";
 
-/** Status from the dates. "Expiring" means inside the reminder period. No end date: an indefinite term. Pure. */
-export function contractState(c: { startDate: Date; endDate: Date | null; notifyDaysBefore: number }, now = new Date()): ContractState {
+/**
+ * Status from the dates, unless the contract was canceled. "Expiring" means inside the
+ * reminder period. No end date: an indefinite term. Pure.
+ */
+export function contractState(c: { startDate: Date; endDate: Date | null; notifyDaysBefore: number; canceledAt: Date | null }, now = new Date()): ContractState {
+  if (c.canceledAt) return "CANCELED";
   if (now < c.startDate) return "UPCOMING";
   if (!c.endDate) return "ACTIVE";
   const endOfDay = new Date(c.endDate.getTime() + 86_400_000 - 1);
@@ -47,6 +53,7 @@ export const CONTRACT_STATE_LABEL: Record<ContractState, { label: string; color:
   ACTIVE: { label: "Active", color: "#16a34a" },
   EXPIRING: { label: "Ending soon", color: "#d97706" },
   EXPIRED: { label: "Ended", color: "#94a3b8" },
+  CANCELED: { label: "Canceled", color: "#dc2626" },
 };
 
 const money = z
@@ -160,6 +167,7 @@ export async function renewContract(id: string, endDate: Date, actor: Actor) {
     if (!old || old.isDeleted) throw new ContractError("That contract no longer exists.");
     if (old.renewedBy) throw new ContractError("This contract has already been renewed.");
     if (!old.endDate) throw new ContractError("A contract with no end date does not need renewing.");
+    if (old.canceledAt) throw new ContractError("A canceled contract cannot be renewed.");
     const startDate = new Date(old.endDate.getTime() + 86_400_000);
     if (endDate < startDate) throw new ContractError("The new end date must be after the current end date.", { endDate: ["After the current end date."] });
     const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('contract_number_seq')`;
@@ -216,7 +224,7 @@ export async function linkAsset(contractId: string, assetId: string, actor: Acto
 export async function sendContractReminders(now = new Date()) {
   const candidates = await db.contract.findMany({
     // Contracts with no end date never need a reminder.
-    where: { isDeleted: false, endDate: { not: null, gte: new Date(now.getTime() - 86_400_000) }, renewedBy: null },
+    where: { isDeleted: false, canceledAt: null, endDate: { not: null, gte: new Date(now.getTime() - 86_400_000) }, renewedBy: null },
     include: { owner: { select: { id: true } }, vendor: { select: { name: true } } },
   });
   let sent = 0;
@@ -227,21 +235,15 @@ export async function sendContractReminders(now = new Date()) {
     const end = c.endDate;
     const claim = await db.contract.updateMany({ where: { id: c.id, OR: [{ remindedForEnd: null }, { remindedForEnd: { not: end } }] }, data: { remindedForEnd: end } });
     if (claim.count !== 1) continue;
-    const ids = [...new Set([c.ownerId, ...c.notifyUserIds].filter((x): x is string => Boolean(x)))];
-    const users = await db.user.findMany({ where: { id: { in: ids }, isActive: true, userType: "TECHNICIAN" }, select: { email: true } });
-    const to = [...new Set([...users.map((u) => u.email), ...c.emailsToNotify])];
-    if (!to.length) continue;
-    const ref = await contractRef(c.number);
-    const url = `${appUrl()}/contracts/${c.id}`;
     const days = Math.max(0, Math.ceil((end.getTime() - now.getTime()) / 86_400_000));
-    await notifyEvent(
+    const told = await notifyContract(
       db,
       "contract.ending.owner",
-      { "contract.ref": ref, "contract.name": c.name, "contract.vendor": c.vendor ? ` (${c.vendor.name})` : "", "contract.days": `${days} day${days === 1 ? "" : "s"}`, "contract.endDate": end.toISOString().slice(0, 10) },
-      to,
-      { entityType: "Contract", entityId: c.id, link: { label: "Open the contract", url } },
+      { "contract.ref": await contractRef(c.number), "contract.name": c.name, "contract.vendor": c.vendor ? ` (${c.vendor.name})` : "", "contract.days": `${days} day${days === 1 ? "" : "s"}`, "contract.endDate": end.toISOString().slice(0, 10) },
+      c,
+      { entityId: c.id, link: { label: "Open the contract", url: `${appUrl()}/contracts/${c.id}` } },
     );
-    sent++;
+    if (told) sent++;
   }
   return { reminders: sent };
 }
@@ -255,7 +257,7 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10);
  */
 export async function raiseContractRequests(now = new Date()) {
   const candidates = await db.contract.findMany({
-    where: { isDeleted: false, requestBeforeDays: { not: null }, endDate: { not: null, gte: new Date(now.getTime() - 86_400_000) }, renewedBy: null },
+    where: { isDeleted: false, canceledAt: null, requestBeforeDays: { not: null }, endDate: { not: null, gte: new Date(now.getTime() - 86_400_000) }, renewedBy: null },
     include: { vendor: { select: { name: true } }, owner: { select: { id: true, isActive: true } } },
   });
   let raised = 0;
@@ -289,10 +291,49 @@ export async function raiseContractRequests(now = new Date()) {
   return { raised };
 }
 
+/**
+ * Sends one of the contract's rules to its owner and the technicians to notify (active ones),
+ * with the link to the console, and, unless `internal`, to the outside addresses to notify,
+ * without it. `except` (the person acting) hears nothing.
+ */
+export async function notifyContract(
+  tx: Tx,
+  event: string,
+  values: Record<string, string>,
+  c: { ownerId: string | null; notifyUserIds: string[]; emailsToNotify: string[] },
+  entity: { entityId: string; link: { label: string; url: string } },
+  options: { internal?: boolean; except?: string | null } = {},
+) {
+  const ids = [...new Set([c.ownerId, ...c.notifyUserIds].filter((x): x is string => Boolean(x) && x !== options.except))];
+  const users = await tx.user.findMany({ where: { id: { in: ids }, isActive: true, userType: "TECHNICIAN" }, select: { email: true } });
+  const inside = users.map((u) => u.email.toLowerCase());
+  const outside = options.internal ? [] : c.emailsToNotify.map((e) => e.toLowerCase()).filter((e) => !inside.includes(e));
+  const a = await notifyEvent(tx, event, values, inside, { entityType: "Contract", entityId: entity.entityId, link: entity.link });
+  const b = await notifyEvent(tx, event, values, outside, { entityType: "Contract", entityId: entity.entityId });
+  return a || b;
+}
+
+async function notifyAutoRenewed(oldId: string, renewal: { id: string; number: number; endDate: Date | null }) {
+  const c = await db.contract.findUniqueOrThrow({ where: { id: oldId }, include: { vendor: { select: { name: true } } } });
+  await notifyContract(
+    db,
+    "contract.renewed.auto",
+    {
+      "contract.ref": await contractRef(c.number),
+      "contract.name": c.name,
+      "contract.vendor": c.vendor ? ` (${c.vendor.name})` : "",
+      "contract.newRef": await contractRef(renewal.number),
+      "contract.endDate": renewal.endDate ? isoDay(renewal.endDate) : "no end date",
+    },
+    c,
+    { entityId: renewal.id, link: { label: "Open the renewal", url: `${appUrl()}/contracts/${renewal.id}` } },
+  );
+}
+
 /** Renews contracts marked for auto-renewal once they have ended, by their prolongation period. */
 export async function autoRenewContracts(now = new Date()) {
   const due = await db.contract.findMany({
-    where: { isDeleted: false, autoRenew: true, prolongationMonths: { not: null }, endDate: { not: null, lt: now }, renewedBy: null },
+    where: { isDeleted: false, canceledAt: null, autoRenew: true, prolongationMonths: { not: null }, endDate: { not: null, lt: now }, renewedBy: null },
     select: { id: true, endDate: true, prolongationMonths: true },
   });
   let renewed = 0;
@@ -300,7 +341,9 @@ export async function autoRenewContracts(now = new Date()) {
     if (!c.endDate || !c.prolongationMonths) continue;
     const endDate = DateTime.fromJSDate(c.endDate, { zone: "utc" }).plus({ months: c.prolongationMonths }).toJSDate();
     try {
-      await renewContract(c.id, endDate, SYSTEM);
+      const renewal = await renewContract(c.id, endDate, SYSTEM);
+      // Only automatic renewals send this mail; renewing by hand does not.
+      await notifyAutoRenewed(c.id, renewal);
       renewed++;
     } catch (err) {
       // Renewed by hand in the meantime: nothing to do.

@@ -3,15 +3,17 @@ import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, Card, Field, Input, Table, Td } from "@/components/ui";
-import { ActionGroup, ActionsMenu, BackButton, groupItem, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
+import { Badge, Card, Field, Input, Table, Td, Textarea } from "@/components/ui";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuDisclosure, MenuItem, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { HistoryTab } from "@/components/work-tabs";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { can, requireUser } from "@/lib/auth/session";
 import { CONTRACT_STATE_LABEL, contractState, contractWhereFor } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
-import { contractAssetAction, renewAction, trashContractAction } from "../actions";
+import { composeDraft, contractConversations, type ComposeKind } from "@/lib/contracts/mails";
+import { formatDateTime } from "@/lib/time";
+import { addContractNoteAction, cancelContractAction, contractAssetAction, renewAction, sendContractEmailAction, trashContractAction } from "../actions";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { formatRef } from "@/lib/requests/ref";
 
@@ -25,24 +27,35 @@ const HISTORY = {
   "contract.asset_unlinked": "Asset unlinked",
   "contract.request_linked": "Request linked",
   "contract.request_unlinked": "Request unlinked",
+  "contract.canceled": "Canceled",
+  "contract.note_added": "Note added",
+  "contract.emailed_owner": "Emailed the owner",
+  "contract.emailed_vendor": "Emailed the vendor",
 };
+const TABS = [
+  ["details", "Details"],
+  ["conversations", "Conversations"],
+  ["history", "History"],
+] as const;
 
-export default async function ContractPage({ params }: PageProps<"/contracts/[id]">) {
+export default async function ContractPage({ params, searchParams }: PageProps<"/contracts/[id]">) {
   const money = await moneyFormatter();
   const user = await requireUser();
   const { id } = await params;
+  const sp = await searchParams;
+  const tab = String(sp.tab ?? "details");
   const scope = contractWhereFor(user, "view");
   const c = scope
     ? await db.contract.findFirst({
         where: { AND: [scope, { id }] },
         include: {
-          vendor: { select: { name: true } },
+          vendor: { select: { name: true, email: true } },
           contractType: { select: { name: true } },
-          owner: { select: { name: true } },
+          owner: { select: { name: true, isActive: true } },
           renewedFrom: { select: { id: true, number: true } },
           renewedBy: { select: { id: true, number: true } },
           parent: { select: { id: true, number: true, name: true } },
-          children: { where: { isDeleted: false }, select: { id: true, number: true, name: true, startDate: true, endDate: true, notifyDaysBefore: true }, orderBy: { number: "asc" } },
+          children: { where: { isDeleted: false }, select: { id: true, number: true, name: true, startDate: true, endDate: true, notifyDaysBefore: true, canceledAt: true }, orderBy: { number: "asc" } },
           sites: { include: { site: { select: { name: true } } } },
           licenses: { include: { software: { select: { name: true } } }, orderBy: { name: "asc" } },
         },
@@ -71,6 +84,10 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
   ]);
   const state = contractState(c);
   const ref = (n: number) => `${settings.contractPrefix}${n}`;
+  const base = `/contracts/${id}`;
+  const canceled = Boolean(c.canceledAt);
+  const canEmail = { owner: canEdit && Boolean(c.owner?.isActive), vendor: canEdit && Boolean(c.vendor?.email) };
+  const composing = (sp.compose === "owner" || sp.compose === "vendor") && canEmail[sp.compose] ? (sp.compose as ComposeKind) : null;
 
   return (
     <RecordScreen
@@ -87,15 +104,31 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
         </>
       }
       menu={
-        canDelete ? (
+        canDelete || canEdit ? (
           <ActionsMenu>
-            <ConfirmButton action={trashContractAction.bind(null, id)} label="Delete" variant="menu" confirm="Delete this contract?" />
+            {canEdit && !canceled ? (
+              <MenuDisclosure item="cancel" label="Cancel Contract">
+                <ActionForm action={cancelContractAction.bind(null, id)} submitLabel="Cancel contract" className="space-y-2">
+                  <Field label="Reason" name="reason" id="cancel-reason">
+                    <Textarea name="reason" id="cancel-reason" rows={3} />
+                    <FieldError name="reason" />
+                  </Field>
+                  <p className="text-xs text-slate-500">No more reminders, requests or renewals. The owner and the people to notify hear.</p>
+                </ActionForm>
+              </MenuDisclosure>
+            ) : null}
+            {canEdit ? <MenuItem href={`${base}?tab=conversations#add-note`}>Add Note</MenuItem> : null}
+            {canEmail.owner ? <MenuItem href={`${base}?tab=conversations&compose=owner`}>Email the Owner</MenuItem> : null}
+            {canEmail.vendor ? <MenuItem href={`${base}?tab=conversations&compose=vendor`}>Email the Vendor</MenuItem> : null}
+            {canDelete ? <ConfirmButton action={trashContractAction.bind(null, id)} label="Delete" variant="menu" confirm="Delete this contract?" /> : null}
           </ActionsMenu>
         ) : null
       }
       icon={<ModuleIcon module="contract" size="lg" />}
       reference={ref(c.number)}
       title={c.name}
+      tabs={TABS.map(([key, label]) => ({ key, label, href: `${base}?tab=${key}` }))}
+      current={tab}
       aside={
         <PropertiesPanel>
           <PropRow label="Contract ID">{ref(c.number)}</PropRow>
@@ -104,6 +137,7 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
               {CONTRACT_STATE_LABEL[state].label}
             </Badge>
           </PropRow>
+          {c.canceledAt ? <PropRow label="Canceled on">{day(c.canceledAt)}</PropRow> : null}
           <PropRow label="Type">{c.contractType?.name}</PropRow>
           <PropRow label="Vendor">{c.vendor?.name}</PropRow>
           {/* Start and end on one line, as "2026-01-01 to 2027-01-01". */}
@@ -143,6 +177,17 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
         </PropertiesPanel>
       }
     >
+      {tab === "conversations" ? (
+        <Conversations id={id} canEdit={canEdit} composing={composing} />
+      ) : tab === "history" ? (
+        <HistoryTab entity={{ type: "Contract", id }} labels={HISTORY} />
+      ) : (
+        <div className="space-y-4">
+          {c.canceledAt ? (
+            <div className="max-w-3xl rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              Canceled on {day(c.canceledAt)}. Reason: <span className="whitespace-pre-wrap">{c.cancelReason}</span>
+            </div>
+          ) : null}
           {c.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{c.description}</p> : null}
           {c.supportDetails ? (
             <div className="mt-2 max-w-3xl text-sm">
@@ -214,7 +259,7 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
         </section>
       ) : null}
 
-      {canEdit && !c.renewedBy && c.endDate && can(user, "contracts", "create") ? (
+      {canEdit && !canceled && !c.renewedBy && c.endDate && can(user, "contracts", "create") ? (
         <Card className="p-4">
           <h2 className="mb-2 text-sm font-semibold">Renew</h2>
           <ActionForm action={renewAction.bind(null, id)} submitLabel="Renew" className="flex flex-wrap items-end gap-3">
@@ -260,10 +305,66 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
           </ActionForm>
         ) : null}
       </section>
-      <section>
-        <h2 className="mb-2 font-semibold">History</h2>
-        <HistoryTab entity={{ type: "Contract", id }} labels={HISTORY} />
-      </section>
+        </div>
+      )}
     </RecordScreen>
+  );
+}
+
+/** Mails sent about the contract and its notes, with Add Note and the Email the Owner / Vendor form. */
+async function Conversations({ id, canEdit, composing }: { id: string; canEdit: boolean; composing: ComposeKind | null }) {
+  const [items, draft] = await Promise.all([contractConversations(id), composing ? composeDraft(id, composing) : null]);
+  return (
+    <div className="max-w-3xl space-y-4">
+      {composing && draft?.to ? (
+        <Card className="p-4">
+          <h2 className="mb-2 text-sm font-semibold">{composing === "owner" ? "Email the Owner" : "Email the Vendor"}</h2>
+          <ActionForm action={sendContractEmailAction.bind(null, id, composing)} submitLabel="Send" className="space-y-3">
+            <div className="text-sm">
+              <span className="text-slate-500">To:</span> {draft.to.name} &lt;{draft.to.email}&gt;
+            </div>
+            <Field label="Subject" name="subject" id="compose-subject">
+              <Input name="subject" id="compose-subject" defaultValue={draft.subject} />
+              <FieldError name="subject" />
+            </Field>
+            <Field label="Message" name="body" id="compose-body">
+              <Textarea name="body" id="compose-body" rows={8} defaultValue={draft.body} />
+              <FieldError name="body" />
+            </Field>
+          </ActionForm>
+        </Card>
+      ) : null}
+      {canEdit ? (
+        <Card className="p-4" id="add-note">
+          <h2 className="mb-2 text-sm font-semibold">Add Note</h2>
+          <ActionForm action={addContractNoteAction.bind(null, id)} submitLabel="Add note" className="space-y-2">
+            <Field label="Note" name="body" id="contract-note">
+              <Textarea name="body" id="contract-note" rows={3} />
+              <FieldError name="body" />
+            </Field>
+          </ActionForm>
+        </Card>
+      ) : null}
+      {items.length ? (
+        <ul className="space-y-3">
+          {items.map((i) => (
+            <li key={`${i.kind}-${i.id}`} data-conversation={i.kind} className="rounded border border-sd-border bg-white p-3">
+              <div className="flex flex-wrap items-baseline gap-2 text-sm">
+                <Badge shape="square" color={i.kind === "note" ? "#f59e0b" : "#4f46e5"}>
+                  {i.kind === "note" ? "Note" : "Email"}
+                </Badge>
+                <span className="font-medium">{i.title}</span>
+                <span className="text-xs text-slate-500">
+                  {i.kind === "note" ? `by ${i.who}` : `to ${i.who}`} · {formatDateTime(i.at)}
+                </span>
+              </div>
+              <p className="mt-2 text-sm whitespace-pre-wrap text-slate-700">{i.body}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-slate-500">No conversations yet.</p>
+      )}
+    </div>
   );
 }

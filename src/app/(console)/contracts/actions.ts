@@ -7,6 +7,7 @@ import { assetWhereFor } from "@/lib/assets/scope";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { ContractError, contractWhereFor, linkAsset, renewContract, saveContract, trashContract, type Actor } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
+import { addContractNote, cancelContract, sendContractEmail, type ComposeKind } from "@/lib/contracts/mails";
 import { formToObject, type FormState } from "@/lib/form";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
@@ -95,4 +96,44 @@ export async function contractAssetAction(id: string, link: boolean, _: FormStat
   await linkAsset(id, asset.id, actorOf(user), link);
   revalidatePath(`/contracts/${id}`);
   return { ok: true, message: link ? "Asset linked." : "Asset unlinked." };
+}
+
+/** Cancel Contract, with the reason, for whoever may edit it. */
+export async function cancelContractAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "edit"))) return { error: "You cannot cancel this contract." };
+  try {
+    await cancelContract(id, String(formData.get("reason") ?? ""), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/contracts/${id}`);
+  revalidatePath("/contracts");
+  return { ok: true, message: "Contract canceled." };
+}
+
+export async function addContractNoteAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "edit"))) return { error: "You cannot add notes to this contract." };
+  try {
+    await addContractNote(id, String(formData.get("body") ?? ""), { id: user.id, name: user.name, type: "user" });
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/contracts/${id}`);
+  return { ok: true, message: "Note added." };
+}
+
+/** Email the Owner / Email the Vendor. The recipient comes from the contract, never the form. */
+export async function sendContractEmailAction(id: string, kind: ComposeKind, _: FormState, formData: FormData): Promise<FormState> {
+  if (kind !== "owner" && kind !== "vendor") return { error: "Choose whom to email." };
+  const user = await requireUser();
+  if (!(await guard(user, id, "edit"))) return { error: "You cannot email about this contract." };
+  try {
+    await sendContractEmail(id, kind, { subject: String(formData.get("subject") ?? ""), body: String(formData.get("body") ?? "") }, { id: user.id, name: user.name, type: "user" });
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/contracts/${id}`);
+  redirect(`/contracts/${id}?tab=conversations`);
 }

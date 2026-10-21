@@ -255,6 +255,7 @@ model User {
   solutionComments           SolutionComment[]
   solutionTopicsOwned        SolutionTopic[]            @relation("SolutionTopicOwner")
   taskComments               TaskComment[]
+  contractNotes              ContractNote[]
   cisManaged                 Ci[]                       @relation("CiManager")
   ciDowntimesCreated         CiDowntime[]               @relation("CiDowntimeCreatedBy")
   problemApprovalLevelsAdded ProblemApprovalLevel[]     @relation("ProblemApprovalLevelAuthor")
@@ -2782,6 +2783,19 @@ model ProjectTaskLink {
   @@index([dependsOnId])
 }
 
+/// A note on a contract (Add Note), kept in its Conversations tab.
+model ContractNote {
+  id         String   @id @default(cuid())
+  contractId String
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  authorId   String?
+  author     User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  body       String
+  createdAt  DateTime @default(now())
+
+  @@index([contractId, createdAt])
+}
+
 model CiRelationship {
   id        String           @id @default(cuid())
   fromId    String
@@ -2945,6 +2959,10 @@ model Contract {
   /// The end date a request was already raised for (so it is raised once).
   requestedForEnd    DateTime?
   autoRenew          Boolean           @default(false)
+  /// Canceled by hand (the reference's Cancel Contract): no reminders, requests or renewals after.
+  canceledAt         DateTime?
+  cancelReason       String?
+  notes              ContractNote[]
   /// Months added to the term when it renews by itself.
   prolongationMonths Int?
   licenses           SoftwareLicense[]

@@ -58,8 +58,9 @@ export async function unlinkRelease(requestId: string, releaseId: string, actor:
 /** Records that a vendor contract, by number, was invoked for a request. */
 export async function linkContract(requestId: string, contractNumber: number, actor: Actor) {
   return db.$transaction(async (tx) => {
-    const contract = await tx.contract.findFirst({ where: { number: contractNumber, isDeleted: false }, select: { id: true, number: true, name: true } });
+    const contract = await tx.contract.findFirst({ where: { number: contractNumber, isDeleted: false }, select: { id: true, number: true, name: true, canceledAt: true } });
     if (!contract) throw new RequestError("No contract with that number.", { contract: ["No contract with that number."] });
+    if (contract.canceledAt) throw new RequestError("That contract is canceled.", { contract: ["That contract is canceled."] });
     const existing = await tx.requestContract.findUnique({ where: { requestId_contractId: { requestId, contractId: contract.id } } });
     if (existing) return contract;
     await tx.requestContract.create({ data: { requestId, contractId: contract.id } });

@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { pageNumber } from "@/lib/record-number";
 
-const VIEWS = { current: "Current", ending: "Ending soon", ended: "Ended", all: "All" } as const;
+const VIEWS = { current: "Current", ending: "Ending soon", ended: "Ended", canceled: "Canceled", all: "All" } as const;
 type View = keyof typeof VIEWS;
 const PAGE_SIZE = 25;
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -28,9 +28,10 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
   ]);
   const now = new Date();
   const keep: Record<View, (s: ContractState) => boolean> = {
-    current: (s) => s !== "EXPIRED",
+    current: (s) => s !== "EXPIRED" && s !== "CANCELED",
     ending: (s) => s === "EXPIRING",
     ended: (s) => s === "EXPIRED",
+    canceled: (s) => s === "CANCELED",
     all: () => true,
   };
   // The views follow each contract's own reminder period, so they are filtered here and paged in memory.

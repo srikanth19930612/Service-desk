@@ -88,7 +88,19 @@ export const MODULE_PLACEHOLDERS: Record<Exclude<NotificationModule, "request">,
     "user.name": "Person told",
     "actor.name": "Person who made the change",
   },
-  contract: { "contract.ref": "Contract reference", "contract.name": "Name", "contract.vendor": "Vendor", "contract.days": "Days until it ends", "contract.endDate": "End date" },
+  contract: {
+    "contract.ref": "Contract reference",
+    "contract.name": "Name",
+    "contract.vendor": "Vendor",
+    "contract.days": "Days until it ends",
+    "contract.endDate": "End date",
+    "contract.reason": "Why it was canceled",
+    "contract.newRef": "The renewal's reference",
+    "note.body": "The note",
+    "owner.name": "Contract owner",
+    "vendor.contact": "Vendor's contact person",
+    "actor.name": "Person who made the change",
+  },
   asset: {
     "asset.list": "The assets, one per line",
     "asset.tag": "Asset tag",
@@ -188,6 +200,8 @@ export type NotificationEvent = {
   defaultPicked?: string[];
   /** The label of a "notify N days before" box on the rule (saved as leadDays). */
   days?: string;
+  /** A template people send themselves from a record (Email the Owner / Vendor): no on/off switch. */
+  compose?: boolean;
   /** The lead time box counts hours instead of days (still saved as leadDays). */
   unit?: "hours";
   /** The days box also offers "after" the date (saved as leadAfter). */
@@ -1420,6 +1434,48 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Owner and the people to notify",
     subject: "[{{contract.ref}}] Contract ending soon: {{contract.name}}",
     body: "{{contract.name}}{{contract.vendor}} ends in {{contract.days}}, on {{contract.endDate}}.\n\nRenew it, or let it end on purpose.",
+  },
+  {
+    module: "contract",
+    event: "contract.canceled",
+    label: "Contract canceled",
+    audience: "Owner and the people to notify",
+    subject: "[{{contract.ref}}] Contract canceled: {{contract.name}}",
+    body: "{{actor.name}} canceled {{contract.ref}} {{contract.name}}{{contract.vendor}}.\n\nReason: {{contract.reason}}",
+  },
+  {
+    module: "contract",
+    event: "contract.note.added",
+    label: "Note added to a contract",
+    audience: "Owner and the technicians to notify",
+    subject: "[{{contract.ref}}] Note on {{contract.name}}",
+    body: "{{actor.name}} added a note to {{contract.ref}} {{contract.name}}:\n\n{{note.body}}",
+  },
+  {
+    module: "contract",
+    event: "contract.renewed.auto",
+    label: "Contract renewed automatically",
+    audience: "Owner and the people to notify",
+    subject: "[{{contract.ref}}] Renewed automatically: {{contract.name}}",
+    body: "{{contract.ref}} {{contract.name}}{{contract.vendor}} ended and was renewed automatically as {{contract.newRef}}, until {{contract.endDate}}.",
+  },
+  {
+    module: "contract",
+    event: "contract.owner.compose",
+    label: "Email the contract owner",
+    audience: "The contract's owner (written from the contract page)",
+    subject: "[{{contract.ref}}] {{contract.name}}",
+    body: "Hello {{owner.name}},\n\nAbout {{contract.ref}} {{contract.name}}{{contract.vendor}}, which ends on {{contract.endDate}}:\n\n",
+    compose: true,
+  },
+  {
+    module: "contract",
+    event: "contract.vendor.compose",
+    label: "Email the contract vendor",
+    audience: "The vendor's email address (written from the contract page)",
+    subject: "Our contract {{contract.ref}}: {{contract.name}}",
+    body: "Hello {{vendor.contact}},\n\nAbout our contract {{contract.ref}} {{contract.name}}, which ends on {{contract.endDate}}:\n\n",
+    compose: true,
   },
   {
     module: "asset",

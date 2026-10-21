@@ -1505,6 +1505,25 @@ grid of View, Edit and Approve per stage.
   task by someone else; the owner, and the group's technicians, when the last task it waits
   on finishes (canceled counts as finished).
 
+## Phase 57 — Contract mails, notes and cancellation
+- Contract page tabs: Details (what the page showed before), Conversations and History.
+- Cancel Contract (Actions menu, for whoever may edit it) asks for a reason. A canceled
+  contract shows as Canceled with the date and reason, gets no more expiry reminders,
+  requests or automatic renewals, and cannot be renewed by hand or invoked on a request. Canceled contracts have
+  their own list view and leave the current one.
+- Add Note keeps a note on the contract. Email the Owner and Email the Vendor open a form
+  filled from the Contract Owner / Contract Vendor templates (Setup > Notification rules,
+  editable there, with no on/off switch since people send them themselves). The address
+  is the contract's own active owner or its vendor's email; the menu item is hidden when
+  there is none, and the form cannot change it.
+- Conversations: every mail sent about the contract (rules and the two forms) and its
+  notes, newest first, for anyone who may view the contract.
+- Three Contract rules, on as the reference ships them: canceled (owner, technicians to
+  notify and the outside addresses), note added (owner and technicians to notify, not
+  outside addresses), renewed automatically (all of them; not sent when renewing by
+  hand). The person acting is never mailed; outside addresses get no console link (the
+  expiry reminder now follows the same rule).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

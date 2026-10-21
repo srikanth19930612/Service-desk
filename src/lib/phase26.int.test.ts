@@ -65,7 +65,7 @@ describe("projects", () => {
 
 describe("contracts", () => {
   it("can run without an end date, belong to a parent and cover sites", async () => {
-    expect(contractState({ startDate: new Date("2026-01-01"), endDate: null, notifyDaysBefore: 30 })).toBe("ACTIVE");
+    expect(contractState({ startDate: new Date("2026-01-01"), endDate: null, notifyDaysBefore: 30, canceledAt: null })).toBe("ACTIVE");
     const site = await db.site.findFirstOrThrow();
     const parent = await saveContract(null, { name: `${P}Master agreement`, startDate: new Date("2026-01-01"), endDate: null, supportDetails: "24x7 phone support" }, tech, { siteIds: [site.id] });
     expect(parent.endDate).toBeNull();

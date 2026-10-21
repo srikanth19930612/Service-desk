@@ -36,7 +36,14 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
         <ActionForm action={saveTemplate.bind(null, event)} className="space-y-4">
-          <Checkbox name="enabled" label="Send this notification" defaultChecked={row?.enabled ?? def?.defaultEnabled !== false} />
+          {def.compose ? (
+            <>
+              <input type="hidden" name="enabled" value="on" />
+              <p className="text-[0.8667rem] text-sd-muted">A template: people write and send this email themselves from the record, starting from this text.</p>
+            </>
+          ) : (
+            <Checkbox name="enabled" label="Send this notification" defaultChecked={row?.enabled ?? def?.defaultEnabled !== false} />
+          )}
           {def.pick ? (
             <fieldset className="rounded border border-sd-border p-3">
               <legend className="px-1 text-[0.8667rem] font-medium text-sd-text">{def.pick === "technicians" ? "Technicians to notify" : def.pick === "approvalParties" || def.pick === "ciPeople" ? "People to notify" : def.pick === "releaseRoles" ? "Release roles to notify" : "Change roles to notify"}</legend>

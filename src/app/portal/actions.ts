@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
+import { raiseCancelFlag } from "@/lib/requests/cancel-flags";
 import { linkRequestAsset } from "@/lib/cmdb/links";
 import { db } from "@/lib/db";
 import { formToObject, parseForm, type FormState } from "@/lib/form";
@@ -136,9 +137,9 @@ export async function portalCloseOrCancel(id: string, action: "close" | "cancel"
   } else if (!portal.allowCancel || request.status.statusType === "COMPLETED") {
     return { error: "This request cannot be cancelled now." };
   } else if (portal.cancelMode === "request") {
-    // Only ask: the technician decides and cancels.
+    // Only ask: a cancel flag the technician accepts or rejects.
     try {
-      await addComment(id, { kind: "REQUESTER_MESSAGE", body: `Please cancel this request.${note ? `\n\nReason: ${note}` : ""}` }, actor);
+      await raiseCancelFlag(id, note, { ...actor, id: user.id });
     } catch (err) {
       return fail(err);
     }

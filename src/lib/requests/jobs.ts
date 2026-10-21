@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { recordHistory } from "./history";
 import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
-import { groupAddresses, SYSTEM_ACTOR, updateRequest } from "./service";
+import { groupAddresses, groupNoticeAddresses, SYSTEM_ACTOR, updateRequest } from "./service";
 
 const running = { statusType: "IN_PROGRESS" as const, stopTimer: false };
 
@@ -130,4 +130,42 @@ export async function autoCloseResolved(now = new Date()) {
     }
   }
   return { closed: count };
+}
+
+const waited = (minutes: number) => {
+  const d = Math.floor(minutes / 1440);
+  const h = Math.floor((minutes % 1440) / 60);
+  const m = minutes % 60;
+  return [d ? `${d} day${d === 1 ? "" : "s"}` : "", h ? `${h} hour${h === 1 ? "" : "s"}` : "", m || (!d && !h) ? `${m} minute${m === 1 ? "" : "s"}` : ""].filter(Boolean).join(" ");
+};
+
+/**
+ * Left unpicked: open requests in a group with no technician for longer than the group's
+ * wait, when the group asks for the notice. The group's picked technicians hear once per
+ * group (moving it to another group re-arms it); the request is marked whether or not the
+ * rule is on. The mark is written in SQL, so the request does not look edited.
+ */
+export async function sendUnpickedNotices(now = new Date()) {
+  // Columns hold UTC without a zone: compare with a UTC wall time, whatever the session's zone.
+  const utc = now.toISOString().slice(0, 23).replace("T", " ");
+  const due = await db.$queryRaw<{ id: string; groupId: string; waited: number }[]>`
+    SELECT r.id, r."groupId", FLOOR(EXTRACT(EPOCH FROM (${utc}::timestamp - COALESCE(r."groupSince", r."createdAt"))) / 60)::int AS waited FROM "Request" r
+    JOIN "TechnicianGroup" g ON g.id = r."groupId"
+    JOIN "Status" s ON s.id = r."statusId"
+    WHERE g."notifyUnpicked" AND g."isActive" AND r."technicianId" IS NULL
+      AND s."statusType" <> 'COMPLETED' AND NOT r."isDeleted" AND r."archivedAt" IS NULL
+      AND COALESCE(r."groupSince", r."createdAt") <= ${utc}::timestamp - g."unpickedAfterMinutes" * INTERVAL '1 minute'
+      AND r."unpickedNotifiedFor" IS DISTINCT FROM r."groupId"
+    ORDER BY r."createdAt"
+    LIMIT 500`;
+  const settings = await getSetting("requests");
+  let sent = 0;
+  for (const r of due) {
+    const claimed = await db.$executeRaw`UPDATE "Request" SET "unpickedNotifiedFor" = ${r.groupId} WHERE id = ${r.id} AND "groupId" = ${r.groupId} AND "technicianId" IS NULL AND "unpickedNotifiedFor" IS DISTINCT FROM ${r.groupId}`;
+    if (claimed !== 1) continue;
+    const full = await db.request.findUniqueOrThrow({ where: { id: r.id }, include: NOTIFY_INCLUDE });
+    const told = await notifyRequest(db, "request.unpicked.group", full, await groupNoticeAddresses(db, r.groupId, "unpicked"), settings, { "group.waiting": waited(Number(r.waited)) });
+    if (told.length) sent++;
+  }
+  return { sent };
 }

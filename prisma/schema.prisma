@@ -256,6 +256,7 @@ model User {
   solutionTopicsOwned        SolutionTopic[]            @relation("SolutionTopicOwner")
   taskComments               TaskComment[]
   contractNotes              ContractNote[]
+  cancelFlags                Request[]                  @relation("RequestCancelFlag")
   purchaseNotes              PurchaseNote[]             @relation("PurchaseNoteAuthor")
   cisManaged                 Ci[]                       @relation("CiManager")
   ciDowntimesCreated         CiDowntime[]               @relation("CiDowntimeCreatedBy")
@@ -353,6 +354,16 @@ model TechnicianGroup {
   defaultForCategories Category[]              @relation("CategoryDefaultGroup")
   /// Round-robin cursor: the member who received the last auto-assigned request.
   lastAssignedUserId   String?
+  /// Who hears of the group's requests (the reference's "Select technician(s) for
+  /// notifications"); each list empty means the group's email, else all its active members.
+  notifyNew            Boolean                 @default(true)
+  notifyNewIds         String[]                @default([])
+  notifyUpdated        Boolean                 @default(true)
+  notifyUpdatedIds     String[]                @default([])
+  notifyUnpicked       Boolean                 @default(false)
+  notifyUnpickedIds    String[]                @default([])
+  /// How long a request waits in the group with no technician before the unpicked notice.
+  unpickedAfterMinutes Int                     @default(60)
   createdAt            DateTime                @default(now())
   updatedAt            DateTime                @updatedAt
 
@@ -886,14 +897,24 @@ model Request {
   solutions      RequestSolution[]
   survey         SurveyResponse?
 
-  resolvedAt     DateTime?
-  closedAt       DateTime?
-  lastActivityAt DateTime  @default(now())
-  isDeleted      Boolean   @default(false)
-  deletedAt      DateTime?
-  mergedIntoId   String?
-  mergedInto     Request?  @relation("RequestMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
-  mergedRequests Request[] @relation("RequestMerge")
+  resolvedAt          DateTime?
+  closedAt            DateTime?
+  lastActivityAt      DateTime  @default(now())
+  /// When the request came into its current group (the unpicked notice counts from here).
+  groupSince          DateTime?
+  /// The group the unpicked notice was last sent for (moving to another group re-arms it).
+  unpickedNotifiedFor String?
+  /// A requester's cancel flag ("Ask to cancel"), cleared when a technician decides or the
+  /// request is completed.
+  cancelRequestedAt   DateTime?
+  cancelRequestedById String?
+  cancelRequestedBy   User?     @relation("RequestCancelFlag", fields: [cancelRequestedById], references: [id], onDelete: SetNull)
+  cancelRequestReason String?
+  isDeleted           Boolean   @default(false)
+  deletedAt           DateTime?
+  mergedIntoId        String?
+  mergedInto          Request?  @relation("RequestMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedRequests      Request[] @relation("RequestMerge")
 
   comments       RequestComment[]
   attachments    Attachment[]

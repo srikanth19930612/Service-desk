@@ -49,7 +49,8 @@ export function placeholderValues(
 
 /**
  * Sends one notification event about a request to the given addresses.
- * Disabled templates and empty recipient lists are skipped silently.
+ * Disabled templates and empty recipient lists are skipped silently. Returns the addresses
+ * mailed (none when skipped), so a caller can spare them a second mail about the same thing.
  */
 export async function notifyRequest(
   tx: Tx,
@@ -59,11 +60,11 @@ export async function notifyRequest(
   prefixes: { incidentPrefix: string; servicePrefix: string },
   extra: Record<string, string | null | undefined> = {},
   options: { cc?: string[]; overrideSubject?: string; overrideBody?: string; autoReply?: boolean } = {},
-) {
+): Promise<string[]> {
   const recipients = [...new Set(to.filter((x): x is string => Boolean(x)).map((x) => x.toLowerCase()))];
-  if (recipients.length === 0) return;
+  if (recipients.length === 0) return [];
   // Junk notification filter (Setup > Notification templates): matching requests send nothing.
-  if (await isJunk(tx, request)) return;
+  if (await isJunk(tx, request)) return [];
 
   let subjectTpl = options.overrideSubject;
   let bodyTpl = options.overrideBody;
@@ -71,7 +72,7 @@ export async function notifyRequest(
     const row = await tx.notificationTemplate.findUnique({ where: { event } });
     const def = NOTIFICATION_EVENTS.find((e) => e.event === event) ?? null;
     const template = row ?? def;
-    if (!template || (row && !row.enabled) || (!row && def?.defaultEnabled === false)) return;
+    if (!template || (row && !row.enabled) || (!row && def?.defaultEnabled === false)) return [];
     subjectTpl ??= template.subject;
     bodyTpl ??= template.body;
   }
@@ -95,6 +96,7 @@ export async function notifyRequest(
     },
     tx,
   );
+  return recipients;
 }
 
 

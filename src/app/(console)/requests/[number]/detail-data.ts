@@ -4,6 +4,7 @@ export const REQUEST_DETAIL_INCLUDE = {
   requester: { select: { id: true, name: true, email: true, phone: true, mobile: true, jobTitle: true, isVip: true, customFields: true, department: { select: { name: true } }, site: { select: { name: true } } } },
   technician: { select: { id: true, name: true } },
   createdBy: { select: { name: true } },
+  cancelRequestedBy: { select: { name: true } },
   group: { select: { id: true, name: true } },
   status: true,
   priority: true,

@@ -257,6 +257,20 @@ export async function groupAddresses(tx: Tx | typeof db, groupId: string) {
   return group.members.filter((m) => m.user.isActive).map((m) => m.user.email);
 }
 
+/**
+ * Who hears of a group's requests for one of its three notices (Setup > Technician groups):
+ * nobody when the group has it off; else the technicians it picked, while they are active
+ * members; else, with nobody picked, the group's email or all its active members.
+ */
+export async function groupNoticeAddresses(tx: Tx | typeof db, groupId: string, notice: "new" | "updated" | "unpicked") {
+  const g = await tx.technicianGroup.findUnique({ where: { id: groupId }, include: { members: { include: { user: { select: { email: true, isActive: true } } } } } });
+  if (!g) return [];
+  const [on, ids] = notice === "new" ? [g.notifyNew, g.notifyNewIds] : notice === "updated" ? [g.notifyUpdated, g.notifyUpdatedIds] : [g.notifyUnpicked, g.notifyUnpickedIds];
+  if (!on) return [];
+  if (!ids.length) return g.email ? [g.email] : g.members.filter((m) => m.user.isActive).map((m) => m.user.email);
+  return g.members.filter((m) => m.user.isActive && ids.includes(m.userId)).map((m) => m.user.email);
+}
+
 async function loadNotifiable(tx: Tx, id: string) {
   return tx.request.findUniqueOrThrow({ where: { id }, include: NOTIFY_INCLUDE });
 }
@@ -380,6 +394,7 @@ export async function createRequest(
           createdById: actor.id,
           technicianId: (f.technicianId as string) ?? null,
           groupId: (f.groupId as string) ?? null,
+          groupSince: f.groupId ? new Date() : null,
           siteId: (f.siteId as string) ?? null,
           departmentId: (f.departmentId as string) ?? null,
           statusId: status.id,
@@ -444,11 +459,15 @@ export async function createRequest(
       }
       await notifyRequest(tx, "request.created.requester", full, [full.requester.email], settings, { "actor.name": actor.name });
       if (full.emailsToNotify.length) await notifyRequest(tx, "request.created.cc", full, full.emailsToNotify, settings, { "actor.name": actor.name });
+      let told: string[] = [];
       if (full.technicianId && full.technicianId !== actor.id) {
-        await notifyRequest(tx, "request.assigned.technician", full, [full.technician?.email], settings, { "actor.name": actor.name });
+        told = await notifyRequest(tx, "request.assigned.technician", full, [full.technician?.email], settings, { "actor.name": actor.name });
       } else if (!full.technicianId && full.groupId) {
-        await notifyRequest(tx, "request.created.group", full, await groupAddresses(tx, full.groupId), settings, { "actor.name": actor.name });
+        told = await notifyRequest(tx, "request.created.group", full, await groupNoticeAddresses(tx, full.groupId, "new"), settings, { "actor.name": actor.name });
       }
+      // The technicians picked on the rule, unless they just heard of it above.
+      const picked = (await pickedTechnicianEmails(tx, "request.created.picked", actor.id)).filter((e) => !told.includes(e.toLowerCase()));
+      await notifyRequest(tx, "request.created.picked", full, picked, settings, { "actor.name": actor.name });
       await sendRuleNotifications(tx, rules, full, settings);
       return full;
     });
@@ -637,6 +656,9 @@ export async function updateRequest(
       requesterId: next.requesterId as string,
       technicianId: (next.technicianId as string) ?? null,
       groupId: (next.groupId as string) ?? null,
+      ...((next.groupId ?? null) !== before.groupId ? { groupSince: next.groupId ? now : null } : {}),
+      // A completed request has nothing left to cancel: any cancel flag goes.
+      ...(newStatus.statusType === "COMPLETED" ? { cancelRequestedAt: null, cancelRequestedById: null, cancelRequestReason: null } : {}),
       siteId: (next.siteId as string) ?? null,
       departmentId: (next.departmentId as string) ?? null,
       statusId: newStatus.id,
@@ -696,7 +718,7 @@ export async function updateRequest(
     if (actor.type === "user" && actor.id !== before.requesterId && fieldChanges.length) {
       if (newStatus.id === before.statusId) await notifyRequest(tx, "request.updated.requester", full, [full.requester.email], settings, extra);
       await notifyRequest(tx, "request.updated.followers", full, await followerAddresses(tx, id, actor.id), settings, extra);
-      if (full.groupId) await notifyRequest(tx, "request.updated.group", full, (await groupAddresses(tx, full.groupId)).filter((e) => e !== actorEmail(full, actor)), settings, extra);
+      if (full.groupId) await notifyRequest(tx, "request.updated.group", full, (await groupNoticeAddresses(tx, full.groupId, "updated")).filter((e) => e !== actorEmail(full, actor)), settings, extra);
     }
     if (newStatus.id !== before.statusId && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed") && full.emailsToNotify.length) {
       await notifyRequest(tx, newStatus.systemKey === "resolved" ? "request.resolved.cc" : "request.closed.cc", full, full.emailsToNotify, settings, extra);
@@ -712,6 +734,9 @@ export async function updateRequest(
               : "request.status.requester";
       await notifyRequest(tx, event, full, [full.requester.email], settings, extra);
       if (completing && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed")) await maybeSendSurvey(tx, id, settings);
+    }
+    if (newStatus.id !== before.statusId && newStatus.systemKey === "closed") {
+      await notifyRequest(tx, "request.closed.picked", full, await pickedTechnicianEmails(tx, "request.closed.picked", actor.id), settings, extra);
     }
     if (newStatus.id !== before.statusId && newStatus.systemKey === "canceled") {
       await notifyRequest(tx, "request.canceled.picked", full, await pickedTechnicianEmails(tx, "request.canceled.picked", actor.id), settings, extra);

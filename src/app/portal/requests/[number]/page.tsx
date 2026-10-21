@@ -96,7 +96,8 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   // the person it is for and whoever raised it (the server actions check the same).
   const mine = request.requesterId === user.id || request.createdById === user.id;
   const canEditOwn = mine && !completed && mayEditOwn(portal.editOwn, request.kind);
-  const canCancel = mine && !completed && portal.allowCancel;
+  // Once they have asked to cancel, the request waits for the technician's answer.
+  const canCancel = mine && !completed && portal.allowCancel && !request.cancelRequestedAt;
   // The same rule the reply follows, so the page can say whether a reply reopens the request.
   const reopenable = mine && request.status.systemKey !== "canceled" && reopensOnReply(request, settings);
   const showApprovalsTab = mine && portal.showApprovals && request.approvalStages.length > 0;
@@ -207,7 +208,14 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
       icon={<ModuleIcon module={request.kind === "INCIDENT" ? "incident" : "service"} size="lg" />}
       reference={ref}
       title={request.subject}
-      badges={request.approvalStatus === "PENDING" && !completed ? <span className="rounded bg-amber-100 px-2 py-0.5 text-[0.8rem] text-amber-800">Waiting for approval</span> : null}
+      badges={
+        <>
+          {request.approvalStatus === "PENDING" && !completed ? <span className="rounded bg-amber-100 px-2 py-0.5 text-[0.8rem] text-amber-800">Waiting for approval</span> : null}
+          {request.cancelRequestedAt && !completed ? (
+            <span className="rounded bg-red-50 px-2 py-0.5 text-[0.8rem] text-red-800">You asked to cancel it on {formatDateTime(request.cancelRequestedAt)}</span>
+          ) : null}
+        </>
+      }
       meta={
         <>
           <MetaChip>{request.template?.name ?? (request.kind === "INCIDENT" ? "Incident" : "Service request")}</MetaChip>

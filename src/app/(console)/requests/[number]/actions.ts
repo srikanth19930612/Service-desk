@@ -1,5 +1,6 @@
 "use server";
 
+import { acceptCancelFlag, rejectCancelFlag } from "@/lib/requests/cancel-flags";
 import { getSetting } from "@/lib/settings";
 
 import { fromLocalInput } from "@/lib/local-time";
@@ -431,4 +432,29 @@ export async function mergeInto(id: string, _: FormState, formData: FormData): P
   }
   refresh(request.number);
   return { ok: true, message: `${permitted.length} request(s) merged.` };
+}
+
+/** Accept the requester's cancel flag: the request is canceled (needs the right to close). */
+export async function acceptCancelFlagAction(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "close");
+  if (!request) return { error: "You cannot cancel this request." };
+  try {
+    await acceptCancelFlag(id, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+}
+
+/** Reject the requester's cancel flag, saying why; the request stays as it was. */
+export async function rejectCancelFlagAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  try {
+    await rejectCancelFlag(id, String(formData.get("reason") ?? ""), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "The request stays open." };
 }

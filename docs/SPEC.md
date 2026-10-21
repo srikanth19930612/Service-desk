@@ -1544,6 +1544,30 @@ grid of View, Edit and Approve per stage.
 - Conversations: every mail sent about the order and its notes, newest first, for anyone
   who may view the order.
 
+## Phase 59 — Group notices, unpicked requests, cancel flags
+- Technician groups (Setup > Technician groups) pick who hears of their requests, as the
+  reference's "Select technician(s) for notifications": when a new request is added, when
+  a request is left unpicked (after a wait in days, hours and minutes) and when a request
+  is updated. Each needs its rule on too. Picked technicians must be members and are
+  checked again when mailing; with nobody picked the notice goes to the group email or
+  every active member, which is what every existing group keeps.
+- Left unpicked (worker, every five minutes; rule off as in the reference): open requests
+  in a group with no technician for longer than the group's wait, counted from when the
+  request came into the group. The group's picked technicians hear once per group; moving
+  the request to another group starts its wait again. Turning the notice on for a group,
+  with the rule already on, covers the requests already waiting there; requests whose
+  wait passed while the rule was off are marked without a mail.
+- Cancel flags: with Cancelling set to "Requesters ask the technician to cancel", the
+  portal's Ask to cancel raises a flag (with the optional reason) instead of posting a
+  message. The request page shows it with Accept and cancel (the right to close; the
+  usual status change, life cycle and mails) and Reject (a reason; the right to edit).
+  The flag goes when the request is completed by any route. Rules: cancel flag raised (the
+  request's technician, else its group, and the technicians picked; on) and cancellation
+  refused (the requester; off).
+- Chosen technicians on a new request and on closing (rules with technician pickers). A
+  technician already told of a new request as its technician or its group is not told
+  twice.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

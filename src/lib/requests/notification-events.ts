@@ -26,6 +26,8 @@ export const PLACEHOLDERS: Record<string, string> = {
   "follower.change": "added or removed",
   "email.subject": "Subject of the email",
   "email.reason": "Why the email did not become a request",
+  "cancel.reason": "Why the requester asks to cancel, or why it was refused",
+  "group.waiting": "How long the request has waited unpicked",
 };
 
 export const NOTIFICATION_MODULES = {
@@ -496,6 +498,46 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     pick: "technicians",
     subject: "[{{request.ref}}] Request canceled: {{request.subject}}",
     body: "{{actor.name}} canceled {{request.ref}} \"{{request.subject}}\".\n\n{{request.link}}",
+  },
+  {
+    event: "request.created.picked",
+    label: "New request (to technicians)",
+    audience: "The technicians picked on this rule",
+    pick: "technicians",
+    subject: "[{{request.ref}}] New request: {{request.subject}}",
+    body: "{{actor.name}} logged {{request.ref}} \"{{request.subject}}\".\nRequester: {{requester.name}}\nPriority: {{request.priority}}\nGroup: {{group.name}}\n\n{{request.description}}\n\n{{request.link}}",
+  },
+  {
+    event: "request.closed.picked",
+    label: "Request closed (to technicians)",
+    audience: "The technicians picked on this rule",
+    pick: "technicians",
+    subject: "[{{request.ref}}] Request closed: {{request.subject}}",
+    body: "{{actor.name}} closed {{request.ref}} \"{{request.subject}}\".\n\n{{request.link}}",
+  },
+  {
+    event: "request.unpicked.group",
+    label: "Request left unpicked (to the group)",
+    audience: "The technicians the group picks for unpicked requests (Setup > Technician groups)",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Yet to be picked in {{group.name}}: {{request.subject}}",
+    body: "{{request.ref}} has waited {{group.waiting}} in {{group.name}} with no technician.\n\nRequester: {{requester.name}}\nPriority: {{request.priority}}\nDue by: {{request.dueBy}}\n\n{{request.description}}\n\n{{request.link}}",
+  },
+  {
+    event: "request.cancel_flag.technicians",
+    label: "Cancel flag raised (to technicians)",
+    audience: "The request's technician and the technicians picked on this rule",
+    pick: "technicians",
+    subject: "[{{request.ref}}] Requester asks to cancel: {{request.subject}}",
+    body: "{{requester.name}} asks to cancel {{request.ref}} \"{{request.subject}}\".\n\nReason: {{cancel.reason}}\n\nAccept or reject the request to cancel on the request page.\n\n{{request.link}}",
+  },
+  {
+    event: "request.cancel_rejected.requester",
+    label: "Cancellation refused (to the requester)",
+    audience: "Requester",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Your request stays open: {{request.subject}}",
+    body: "Hello {{requester.name}},\n\n{{actor.name}} did not cancel {{request.ref}} \"{{request.subject}}\".\n\nReason: {{cancel.reason}}\n\n{{request.portalLink}}",
   },
   {
     event: "request.reopened_from_cancel.technicians",

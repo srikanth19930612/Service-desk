@@ -10,7 +10,7 @@ import { runDueMaintenance } from "@/lib/maintenance/service";
 import { sendDueReminders } from "@/lib/reminders";
 import { runDueSchedules } from "@/lib/reports/schedules";
 import { archiveClosedRequests } from "@/lib/requests/archive";
-import { autoCloseResolved, checkSlaBreaches } from "@/lib/requests/jobs";
+import { autoCloseResolved, checkSlaBreaches, sendUnpickedNotices } from "@/lib/requests/jobs";
 import { tickTimers } from "@/lib/automation/timers";
 import { deliverWebhooks } from "@/lib/automation/webhooks";
 import { sendTaskStartReminders } from "@/lib/tasks/reminders";
@@ -51,6 +51,12 @@ export const JOBS: ScheduledJob[] = [
     name: "sla.check",
     cron: "* * * * *",
     run: () => checkSlaBreaches(),
+  },
+  {
+    // Requests waiting in a group with no technician: the group's picked technicians hear.
+    name: "requests.unpicked",
+    cron: "*/5 * * * *",
+    run: () => sendUnpickedNotices(),
   },
   {
     name: "requests.auto-close",

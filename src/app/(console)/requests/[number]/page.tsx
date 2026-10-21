@@ -21,7 +21,7 @@ import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { filledTemplates } from "@/lib/requests/response-templates";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
-import { pickUp, quickUpdate, unarchive } from "./actions";
+import { acceptCancelFlagAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
 import { ApprovalsTab } from "./tabs/approvals";
 import { parseItems } from "@/lib/requests/checklists";
 import { MoreActions } from "./more-actions";
@@ -314,8 +314,30 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
         </>
       }
       band={
-        request.archivedAt || request.mergedInto ? (
+        (request.cancelRequestedAt && request.status.statusType !== "COMPLETED") || request.archivedAt || request.mergedInto ? (
           <div className="space-y-1 rounded bg-amber-50 px-3 py-2 text-[0.8667rem] text-amber-800">
+            {request.cancelRequestedAt && request.status.statusType !== "COMPLETED" ? (
+              <div className="flex flex-wrap items-center gap-2" data-band="cancel-flag">
+                <span>
+                  <span className="font-medium">Cancel flag:</span> {request.cancelRequestedBy?.name ?? "The requester"} asked to cancel on {formatDateTime(request.cancelRequestedAt, tz)}.
+                  {request.cancelRequestReason ? <> Reason: {request.cancelRequestReason}</> : null}
+                </span>
+                {canEdit && can(user, "requests", "close") ? <ConfirmButton action={acceptCancelFlagAction.bind(null, request.id)} label="Accept and cancel" variant="secondary" confirm="Cancel this request as the requester asked?" /> : null}
+                {canEdit ? (
+                  <details className="relative">
+                    <summary className={cx(groupItem, "rounded border border-sd-input")}>Reject</summary>
+                    <div className={groupPopover}>
+                      <ActionForm action={rejectCancelFlagAction.bind(null, request.id)} submitLabel="Keep it open" className="space-y-2">
+                        <Field label="Why it stays open" name="reason" id="cancel-flag-reason">
+                          <Textarea id="cancel-flag-reason" name="reason" rows={2} />
+                          <FieldError name="reason" />
+                        </Field>
+                      </ActionForm>
+                    </div>
+                  </details>
+                ) : null}
+              </div>
+            ) : null}
             {request.archivedAt ? (
               <div className="flex flex-wrap items-center gap-2">
                 Archived on {formatDateTime(request.archivedAt, tz)}: read-only.

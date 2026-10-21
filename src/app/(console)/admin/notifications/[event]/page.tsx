@@ -49,6 +49,14 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
               <p className="mt-2 text-[0.8rem] text-sd-muted">Nobody is told until someone is picked. Whoever makes the change is never told about it.</p>
             </fieldset>
           ) : null}
+          {def.days ? (
+            <Field label={`${def.days} (days)`} name="leadDays" hint="Empty or 0: this notice is not sent.">
+              <div className="w-28">
+                <Input name="leadDays" type="number" min={0} max={365} defaultValue={row?.leadDays ?? ""} />
+              </div>
+              <FieldError name="leadDays" />
+            </Field>
+          ) : null}
           <Field label="Subject" name="subject">
             <Input name="subject" defaultValue={row?.subject ?? def.subject} />
             <FieldError name="subject" />

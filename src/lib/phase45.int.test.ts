@@ -44,6 +44,8 @@ beforeAll(async () => {
   const tech = [{ module: "solutions", action: "view", scope: "ALL" as const }, { module: "solutions", action: "edit", scope: "ALL" as const }];
   const group = await db.technicianGroup.create({ data: { name: `${P}Writers` } });
   author = person(await mk("P45 Author", "TECHNICIAN"), "P45 Author", "TECHNICIAN", tech, [group.id]);
+  // Rules only reach people who can open the solution: the author holds the Technician role.
+  await db.userRole.create({ data: { userId: author.id, roleId: (await db.role.findUniqueOrThrow({ where: { name: "Technician" } })).id } });
   approver = person(await mk("P45 Approver", "TECHNICIAN"), "P45 Approver", "TECHNICIAN", [...tech, { module: "solutions", action: "approve", scope: "ALL" }]);
   outsider = person(await mk("P45 Outsider", "TECHNICIAN"), "P45 Outsider", "TECHNICIAN", tech);
   requester = person(await mk("P45 Requester", "REQUESTER"), "P45 Requester", "REQUESTER", []);

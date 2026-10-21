@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { notifyEvent } from "@/lib/notify-event";
 import { getSetting } from "@/lib/settings";
 import { removeFiles, type StoredFile } from "@/lib/storage";
+import { notifySolutionApproved, notifySolutionChanged } from "./notices";
 import { anyWordQuery } from "./search-query";
 
 export type Actor = { id: string | null; name: string; type: "user" | "system" };
@@ -170,6 +171,7 @@ export async function createSolution(
       return s;
     });
     if (status === "PENDING_APPROVAL") await notifyApprovers(solution.id, solution.number, solution.title, actor.name);
+    await notifySolutionChanged(solution, actor, "created");
     return solution;
   } catch (err) {
     if (options.files?.length) await removeFiles(options.files);
@@ -239,6 +241,8 @@ export async function updateSolution(
         throw err;
       });
     if (created) await notifyApprovers(id, current.number, content.title, actor.name, true);
+    // Every save of the form counts as a change (the dates and sharing included).
+    await notifySolutionChanged({ ...current, title: content.title, reviewAt: reviewAt ?? null, expiresAt: expiresAt ?? null, sharedGroupIds: options.sharedGroupIds ?? current.sharedGroupIds }, actor, created ? "proposed changes to" : "edited");
     const pendingRevision = (await db.solutionRevision.count({ where: { solutionId: id, status: "PENDING" } })) > 0;
     return { number: current.number, status: current.status, pendingRevision };
   }
@@ -267,6 +271,7 @@ export async function updateSolution(
     return updated;
   });
   if (status === "PENDING_APPROVAL" && current.status !== "PENDING_APPROVAL") await notifyApprovers(s.id, s.number, s.title, actor.name);
+  await notifySolutionChanged(s, actor, "edited");
   return { number: s.number, status: s.status, pendingRevision: false };
 }
 
@@ -277,7 +282,10 @@ const withEditor = (ids: string[], id: string | null) => (id && !ids.includes(id
 export async function decideRevision(revisionId: string, decision: "APPROVED" | "REJECTED", comment: string | null, actor: Actor) {
   const rev = await db.solutionRevision.findUnique({
     where: { id: revisionId },
-    include: { solution: { select: { id: true, number: true, isDeleted: true } }, author: { select: { name: true, email: true } } },
+    include: {
+      solution: { select: { id: true, number: true, title: true, isDeleted: true, authorId: true, sharedGroupIds: true, topicId: true, reviewAt: true, expiresAt: true } },
+      author: { select: { name: true, email: true } },
+    },
   });
   if (!rev || rev.status !== "PENDING") throw new SolutionError("These changes are no longer waiting for review.");
   if ((rev.authorId === actor.id || (actor.id !== null && rev.contentEditorIds.includes(actor.id))) && !(await getSetting("solutions")).approveOwn) {
@@ -299,6 +307,8 @@ export async function decideRevision(revisionId: string, decision: "APPROVED" | 
       await tx.solution.update({ where: { id: sol.id }, data: { ...snapshotOf(rev), approvedById: actor.id, approvedAt: new Date(), reviewComment: null } });
     }
     await audit(tx, actor, decision === "APPROVED" ? "solution.revision.approved" : "solution.revision.rejected", sol.id, { revisionId, comment });
+    // The other people who wrote the changes (the proposer has the author's rule).
+    if (decision === "APPROVED") await notifySolutionApproved(tx, { ...sol, title: rev.title }, rev.contentEditorIds.filter((x) => x !== rev.authorId), actor);
     if (rev.author) {
       await notifyEvent(
         tx,
@@ -363,6 +373,7 @@ export async function decideSolution(id: string, decision: "APPROVED" | "REJECTE
     if (claimed.count === 0) throw new SolutionError("Someone else has already reviewed this solution.");
     if (decision === "APPROVED") await addVersion(tx, id, current, current.authorId, actor.id);
     await audit(tx, actor, decision === "APPROVED" ? "solution.approved" : "solution.rejected", id, { comment });
+    if (decision === "APPROVED") await notifySolutionApproved(tx, current, current.contentEditorIds.filter((x) => x !== current.authorId), actor);
     if (current.author) {
       await notifyEvent(
         tx,

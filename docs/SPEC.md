@@ -1365,6 +1365,29 @@ grid of View, Edit and Approve per stage.
 - Not built: the milestone's Time sheet tab (time is logged on the project), milestone order
   editing, @mentions in comments, and attachments on milestones.
 
+## Phase 50 — Solution notification rules
+- The Solutions tab of Setup > Notification rules gains the reference's rules, the new ones
+  switched off as the reference ships them: solution approved, to the other technicians who
+  wrote it (the reference's "notify technicians when a solution is approved" has no picker;
+  this is our reading, and the author keeps the existing approved-or-sent-back rule);
+  solution created or edited, and comment added or edited, to the technicians picked on the
+  rule; and four dated rules to the picked technicians and the topic owner: review coming up
+  and expiry coming up ("notify N days before", a box on the rule; empty or 0 sends nothing),
+  review date reached and expired. The mail to a solution's author about new comments, which
+  was always sent, is now the rule "Comment on your solution" (on by default).
+- Every save of the edit form counts as "edited", the review and expiry dates and sharing
+  included; proposed changes to a published solution count too.
+- Everyone told must be able to open the solution: an active technician with the Solutions
+  view permission, in one of its shared groups unless they approve solutions or wrote it.
+  Nobody hears of their own action.
+- Dated notices: an hourly worker job looks at published (approved, not deleted) solutions,
+  sends each notice once for a given date and stamps it, whether or not the rule is on, so
+  switching a rule on later does not send old news; a new date sends it again.
+- Solution topics have an owner (Solutions > Topics: on the Add topic form, defaulting to the
+  person adding it, and on each topic's row). The reference names a topic owner but shows no
+  field for it. Existing topics have no owner until one is set.
+- Not built: forwarding a solution by email (the reference's "Solution Forward" template).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

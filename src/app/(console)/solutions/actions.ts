@@ -162,7 +162,14 @@ const TopicSchema = z.object({
     .string()
     .optional()
     .transform((v) => v || null),
+  ownerId: z
+    .string()
+    .optional()
+    .transform((v) => v || null),
 });
+
+/** A topic owner must be an active technician (they hear of the topic's review and expiry dates). */
+const technicianOwner = async (id: string | null) => !id || Boolean(await db.user.findFirst({ where: { id, isActive: true, userType: "TECHNICIAN" }, select: { id: true } }));
 
 export async function addTopic(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
@@ -171,10 +178,22 @@ export async function addTopic(_: FormState, formData: FormData): Promise<FormSt
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
   const dup = await db.solutionTopic.findFirst({ where: { name: parsed.data.name, parentId: parsed.data.parentId } });
   if (dup) return { fieldErrors: { name: ["A topic with this name already exists here."] } };
+  if (!(await technicianOwner(parsed.data.ownerId))) return { fieldErrors: { ownerId: ["Choose an active technician."] } };
   const t = await db.solutionTopic.create({ data: parsed.data });
   await audit({ actorId: user.id, action: "create", entityType: "SolutionTopic", entityId: t.id, changes: parsed.data });
   revalidatePath("/solutions/topics");
   return { ok: true, message: "Topic added." };
+}
+
+export async function setTopicOwnerAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "solutions", "edit")) return { error: "You cannot manage topics." };
+  const ownerId = String(formData.get("ownerId") ?? "") || null;
+  if (!(await technicianOwner(ownerId))) return { fieldErrors: { ownerId: ["Choose an active technician."] } };
+  const t = await db.solutionTopic.update({ where: { id }, data: { ownerId } });
+  await audit({ actorId: user.id, action: "update", entityType: "SolutionTopic", entityId: id, changes: { ownerId } });
+  revalidatePath("/solutions/topics");
+  return { ok: true, message: `Owner of ${t.name} saved.` };
 }
 
 export async function deleteTopic(id: string): Promise<FormState> {

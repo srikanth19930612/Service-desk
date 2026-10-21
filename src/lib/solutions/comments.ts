@@ -5,15 +5,16 @@
 // comment; "Private comments" are those not shown to requesters. Requesters comment on the
 // published public articles they may read, unless Setup turns requester comments off, and see
 // the comments shown to requesters plus their own (a reply only when its comment is visible
-// too). Comments are plain text. The author of the solution hears of new comments.
+// too). Comments are plain text. Who hears of comments is set in Setup > Notification rules
+// > Solution (./notices).
 import * as z from "zod";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { scopeFor } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { appUrl, enqueueEmail } from "@/lib/mail/outbox";
 import { requesterMaySeeSolution } from "@/lib/portal";
 import { getSetting } from "@/lib/settings";
-import { sharedWith, solutionRef } from "./service";
+import { notifySolutionComment } from "./notices";
+import { sharedWith } from "./service";
 
 export class SolutionCommentError extends Error {}
 
@@ -40,7 +41,7 @@ export const moderatesSolutionComments = (user: CurrentUser) => user.userType ==
 async function readable(user: CurrentUser, solutionId: string, where: CommentWhere) {
   const s = await db.solution.findUnique({
     where: { id: solutionId },
-    select: { id: true, number: true, title: true, status: true, isPublic: true, isDeleted: true, expiresAt: true, userGroupIds: true, sharedGroupIds: true, authorId: true, author: { select: { email: true, isActive: true } } },
+    select: { id: true, number: true, title: true, status: true, isPublic: true, isDeleted: true, expiresAt: true, reviewAt: true, topicId: true, userGroupIds: true, sharedGroupIds: true, authorId: true },
   });
   if (!s) return null;
   if (isTech(user, where)) {
@@ -90,17 +91,8 @@ export async function addSolutionComment(solutionId: string, user: CurrentUser, 
     parent = p.parentId ?? p.id;
   }
   const comment = await db.solutionComment.create({ data: { solutionId, authorId: user.id, parentId: parent, body: input.body, showToRequester: tech ? input.showToRequester : false } });
-  // The solution's author hears of comments from others.
-  if (s.authorId && s.authorId !== user.id && s.author?.isActive && s.author.email) {
-    const ref = solutionRef(s.number, (await getSetting("solutions")).prefix);
-    await enqueueEmail({
-      to: [s.author.email],
-      subject: `Comment on ${ref} ${s.title}`.slice(0, 250),
-      text: `${user.name} ${parent ? "replied to a comment" : "commented"} on ${ref} "${s.title}":\n\n${input.body}\n\n${appUrl()}/solutions/${s.number}`,
-      entityType: "Solution",
-      entityId: s.id,
-    });
-  }
+  // The author and the technicians picked on the rule hear of it.
+  await notifySolutionComment(s, { id: user.id, name: user.name }, "added", input.body);
   return comment;
 }
 
@@ -118,6 +110,8 @@ async function changeable(id: string, user: CurrentUser, where: CommentWhere) {
 export async function editSolutionComment(id: string, user: CurrentUser, where: CommentWhere, input: z.output<typeof SolutionCommentSchema>) {
   const c = await changeable(id, user, where);
   await db.solutionComment.update({ where: { id }, data: { body: input.body, showToRequester: isTech(user, where) ? input.showToRequester : c.showToRequester, editedAt: new Date() } });
+  const s = await readable(user, c.solutionId, where);
+  if (s) await notifySolutionComment(s, { id: user.id, name: user.name }, "edited", input.body);
 }
 
 /** Deletes a comment and its replies. */

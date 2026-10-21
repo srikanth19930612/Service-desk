@@ -27,7 +27,14 @@ export async function saveTemplate(event: string, _: FormState, formData: FormDa
   // Picked recipients belong to the events that ask for them; other saves leave them alone.
   const def = NOTIFICATION_EVENTS.find((e) => e.event === event)!;
   const recipients = def.pick ? await readPicked(def.pick, formData) : undefined;
-  const data = { ...parsed.data, ...(recipients ? { recipients } : {}) };
+  // "Notify N days before", on the rules that have it.
+  let leadDays: number | null | undefined;
+  if (def.days) {
+    const raw = String(formData.get("leadDays") ?? "").trim();
+    leadDays = raw === "" ? null : Number(raw);
+    if (leadDays !== null && (!Number.isInteger(leadDays) || leadDays < 0 || leadDays > 365)) return { fieldErrors: { leadDays: ["Enter a whole number of days from 0 to 365."] } };
+  }
+  const data = { ...parsed.data, ...(recipients ? { recipients } : {}), ...(leadDays !== undefined ? { leadDays } : {}) };
   await db.notificationTemplate.upsert({ where: { event }, update: data, create: { event, ...data } });
   await audit({ actorId: admin.id, action: "update", entityType: "NotificationTemplate", entityId: event, changes: parsed.data });
   revalidatePath("/admin/notifications");

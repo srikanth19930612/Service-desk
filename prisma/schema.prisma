@@ -253,6 +253,7 @@ model User {
   announcementFollows        AnnouncementFollower[]
   problemApprovals           ProblemApproval[]
   solutionComments           SolutionComment[]
+  solutionTopicsOwned        SolutionTopic[]            @relation("SolutionTopicOwner")
   problemApprovalLevelsAdded ProblemApprovalLevel[]     @relation("ProblemApprovalLevelAuthor")
   solutionsAuthored          Solution[]                 @relation("SolutionAuthor")
   solutionsApproved          Solution[]                 @relation("SolutionApprover")
@@ -1200,6 +1201,8 @@ model NotificationTemplate {
   body       String
   /// Picked recipients for events that ask for them: user ids, or change role keys.
   recipients Json?
+  /// "Notify N days before" on the rules that have it (solution review and expiry).
+  leadDays   Int?
   updatedAt  DateTime @updatedAt
 }
 
@@ -1319,6 +1322,9 @@ model SolutionTopic {
   description String?
   parentId    String?
   parent      SolutionTopic?     @relation("TopicTree", fields: [parentId], references: [id], onDelete: Restrict)
+  /// Told of its solutions' review and expiry dates (Setup > Notification rules > Solution).
+  ownerId     String?
+  owner       User?              @relation("SolutionTopicOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   children    SolutionTopic[]    @relation("TopicTree")
   sortOrder   Int                @default(0)
   solutions   Solution[]
@@ -1365,6 +1371,11 @@ model Solution {
   reviewAt         DateTime?
   /// Hidden from searches after this date.
   expiresAt        DateTime?
+  /// The review / expiry date each notice was last sent for (a new date sends it again).
+  reviewSoonFor    DateTime?
+  reviewDueFor     DateTime?
+  expirySoonFor    DateTime?
+  expiredFor       DateTime?
   views            Int                      @default(0)
   helpfulCount     Int                      @default(0)
   unhelpfulCount   Int                      @default(0)

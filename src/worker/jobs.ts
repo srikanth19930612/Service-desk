@@ -14,6 +14,7 @@ import { tickTimers } from "@/lib/automation/timers";
 import { deliverWebhooks } from "@/lib/automation/webhooks";
 import { sendTaskStartReminders } from "@/lib/tasks/reminders";
 import { sendApprovalReminders } from "@/lib/requests/service-extras";
+import { sendSolutionDateNotices } from "@/lib/solutions/notices";
 
 export type ScheduledJob = {
   name: string;
@@ -80,6 +81,11 @@ export const JOBS: ScheduledJob[] = [
     name: "assets.expiry-reminders",
     cron: "15 3 * * *",
     run: () => sendExpiryReminders(),
+  },
+  {
+    name: "solutions.date-notices",
+    cron: "40 * * * *",
+    run: () => sendSolutionDateNotices(),
   },
   {
     name: "maintenance.run",

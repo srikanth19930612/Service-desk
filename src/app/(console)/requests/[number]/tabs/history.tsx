@@ -7,6 +7,8 @@ const ACTION_LABELS: Record<string, string> = {
   "maintenance.raised": "Raised by a maintenance schedule",
   "request.updated": "Updated",
   "request.cancel_flag_raised": "Requester asked to cancel",
+  "approval.info_requested": "More information asked of the requester",
+  "approval.info_answered": "Requester answered",
   "request.cancel_flag_rejected": "Request to cancel rejected",
   "comment.reply": "Reply sent",
   "comment.note": "Note added",

@@ -1,4 +1,5 @@
 import { moneyFormatter } from "@/lib/money";
+import { ApprovalInfo } from "@/components/approval-info";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { ActionForm, FieldError } from "@/components/action-form";
@@ -221,6 +222,7 @@ export default async function MyApprovalsPage() {
                   {r.template.costNote ? ` · ${r.template.costNote}` : ""}
                 </p>
               ) : null}
+              <ApprovalInfo approval={a} waiting />
               <ActionForm action={decide.bind(null, r.id, a.id)} submitLabel="Submit decision" className="mt-3 grid gap-3 md:grid-cols-[12rem_minmax(0,1fr)]">
                 <Field label="Decision" name="decision" id={`decision-${a.id}`}>
                   <Select
@@ -229,6 +231,7 @@ export default async function MyApprovalsPage() {
                     options={[
                       { value: "APPROVED", label: "Approve" },
                       { value: "REJECTED", label: "Reject" },
+                      { value: "NEED_INFO", label: "Need more info" },
                     ]}
                     defaultValue="APPROVED"
                   />

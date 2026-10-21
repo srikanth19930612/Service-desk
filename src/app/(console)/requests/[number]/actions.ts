@@ -1,5 +1,6 @@
 "use server";
 
+import { askForInfo } from "@/lib/requests/need-info";
 import { acceptCancelFlag, rejectCancelFlag } from "@/lib/requests/cancel-flags";
 import { getSetting } from "@/lib/settings";
 
@@ -143,7 +144,7 @@ export async function postComment(id: string, _: FormState, formData: FormData):
     const stored = files.length ? await saveFiles(files) : [];
     await addComment(
       id,
-      { kind, body: String(formData.get("body") ?? ""), isPublic: formData.get("isPublic") === "on", cc },
+      { kind, body: String(formData.get("body") ?? ""), isPublic: formData.get("isPublic") === "on", cc, mentionIds: kind === "NOTE" ? formData.getAll("mentionIds").map(String) : [] },
       actorOf(user),
       stored,
     );
@@ -319,16 +320,20 @@ export async function requestApproval(id: string, _: FormState, formData: FormDa
 
 export async function decide(id: string, approvalId: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const decision = formData.get("decision") === "REJECTED" ? "REJECTED" : "APPROVED";
+  const asked = formData.get("decision");
+  const decision = asked === "REJECTED" ? "REJECTED" : asked === "NEED_INFO" ? "NEED_INFO" : "APPROVED";
+  const comment = String(formData.get("comment") ?? "");
   try {
-    await decideApproval(approvalId, decision, String(formData.get("comment") ?? "") || null, actorOf(user));
+    // Need more info: the comment is the question for the requester; the approval stays open.
+    if (decision === "NEED_INFO") await askForInfo(approvalId, comment, { id: user.id, name: user.name, type: "user" });
+    else await decideApproval(approvalId, decision, comment || null, actorOf(user));
   } catch (err) {
     return fail(err);
   }
   const r = await db.request.findUnique({ where: { id }, select: { number: true } });
   if (r) refresh(r.number);
   revalidatePath("/approvals");
-  return { ok: true, message: decision === "APPROVED" ? "Approved." : "Rejected." };
+  return { ok: true, message: decision === "APPROVED" ? "Approved." : decision === "REJECTED" ? "Rejected." : "Question sent to the requester." };
 }
 
 // Links and merge --------------------------------------------------------------

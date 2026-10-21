@@ -257,6 +257,7 @@ model User {
   taskComments               TaskComment[]
   contractNotes              ContractNote[]
   cancelFlags                Request[]                  @relation("RequestCancelFlag")
+  approvalInfoAsks           Approval[]                 @relation("ApprovalInfoAsker")
   purchaseNotes              PurchaseNote[]             @relation("PurchaseNoteAuthor")
   cisManaged                 Ci[]                       @relation("CiManager")
   ciDowntimesCreated         CiDowntime[]               @relation("CiDowntimeCreatedBy")
@@ -961,6 +962,8 @@ model RequestComment {
   toAddresses    String[]     @default([])
   ccAddresses    String[]     @default([])
   emailMessageId String?
+  /// Technicians @mentioned in a note (checked against what they may see when it was added).
+  mentionIds     String[]     @default([])
   attachments    Attachment[]
   createdAt      DateTime     @default(now())
 
@@ -1135,18 +1138,27 @@ model ApprovalStage {
 }
 
 model Approval {
-  id            String           @id @default(cuid())
-  stageId       String
-  stage         ApprovalStage    @relation(fields: [stageId], references: [id], onDelete: Cascade)
-  approverId    String
-  approver      User             @relation("Approver", fields: [approverId], references: [id], onDelete: Cascade)
-  status        ApprovalDecision @default(PENDING)
-  comment       String?
-  actedAt       DateTime?
+  id                String           @id @default(cuid())
+  stageId           String
+  stage             ApprovalStage    @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  approverId        String
+  approver          User             @relation("Approver", fields: [approverId], references: [id], onDelete: Cascade)
+  status            ApprovalDecision @default(PENDING)
+  comment           String?
+  actedAt           DateTime?
   /// Reminders sent while the approval waits (Approval settings: daily reminders).
-  remindedAt    DateTime?
-  reminderCount Int              @default(0)
-  createdAt     DateTime         @default(now())
+  remindedAt        DateTime?
+  reminderCount     Int              @default(0)
+  /// Need more info: the approver's question to the requester and the answer (one open
+  /// question at a time; every question and answer is also kept in the request's history).
+  infoQuestion      String?
+  infoRequestedAt   DateTime?
+  /// Who asked: the approver, or someone deciding for them.
+  infoRequestedById String?
+  infoRequestedBy   User?            @relation("ApprovalInfoAsker", fields: [infoRequestedById], references: [id], onDelete: SetNull)
+  infoAnswer        String?
+  infoAnsweredAt    DateTime?
+  createdAt         DateTime         @default(now())
 
   @@unique([stageId, approverId])
   @@index([approverId, status])

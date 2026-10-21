@@ -1,4 +1,6 @@
 import { EMAIL_BEFORE } from "@/lib/reminder-options";
+import { plainMentions } from "@/lib/requests/mentions";
+import { openInfoQuestions } from "@/lib/requests/need-info";
 import { Mail, StickyNote } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -34,7 +36,7 @@ import { reopensOnReply } from "@/lib/requests/reopen";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { recordNumber } from "@/lib/record-number";
-import { portalCloseOrCancel, portalEdit, portalReminder, portalReply } from "../../actions";
+import { portalAnswerInfo, portalCloseOrCancel, portalEdit, portalReminder, portalReply } from "../../actions";
 
 /** An approver's decision, in the requester's words. */
 const DECISION: Record<"PENDING" | "APPROVED" | "REJECTED", { label: string; color: string }> = {
@@ -105,9 +107,11 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   const confirmFix = mine && request.status.systemKey === "resolved" && portal.allowClose;
   const showResolution = !confirmFix && completed && Boolean(request.resolution);
   const recipientScope = mine && portal.allowRecipients ? peopleInScope(profile, portal.recipientScope) : null;
-  const [recipients, reminders] = await Promise.all([
+  const [recipients, reminders, questions] = await Promise.all([
     recipientScope ? db.user.findMany({ where: recipientScope, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 300 }) : [],
     mine && portal.requesterReminders ? myReminders(user.id, { requestId: request.id, take: 20 }) : [],
+    // Need more info: questions from approvers that only the requester answers.
+    request.requesterId === user.id ? openInfoQuestions(request.id) : [],
   ]);
   const values = parseValues(request.customFields);
   const hasAnswers = Array.isArray(request.answers) && request.answers.length > 0;
@@ -230,8 +234,22 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         </>
       }
       band={
-        created || !mine || confirmFix || showResolution ? (
+        created || !mine || confirmFix || showResolution || questions.length ? (
           <div className="space-y-2">
+            {questions.map((q) => (
+              <div key={q.id} data-need-info className="space-y-2 rounded bg-amber-50 px-4 py-3 text-[0.8667rem] text-amber-900">
+                <p>
+                  <span className="font-semibold">{q.infoRequestedBy?.name ?? q.approver.name} needs more information before approving:</span>{" "}
+                  <span className="whitespace-pre-wrap">{q.infoQuestion}</span>
+                </p>
+                <ActionForm action={portalAnswerInfo.bind(null, request.id, q.id)} submitLabel="Send answer" className="space-y-2">
+                  <Field label="Your answer" name="answer" id={`answer-${q.id}`}>
+                    <Textarea id={`answer-${q.id}`} name="answer" rows={3} />
+                    <FieldError name="answer" />
+                  </Field>
+                </ActionForm>
+              </div>
+            ))}
             {created ? (
               <p role="status" className="rounded bg-green-50 px-3 py-2 text-[0.8667rem] text-green-800">
                 Thanks, your request {ref} has been received. We have emailed you a confirmation.
@@ -409,7 +427,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                 }
                 footer={c.attachments.length ? <Files files={c.attachments} className="mt-2" /> : null}
               >
-                {c.body}
+                {plainMentions(c.body)}
               </TimelineEntry>
             ))}
           </ConversationTimeline>

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { raiseCancelFlag } from "@/lib/requests/cancel-flags";
+import { answerInfo } from "@/lib/requests/need-info";
 import { linkRequestAsset } from "@/lib/cmdb/links";
 import { db } from "@/lib/db";
 import { formToObject, parseForm, type FormState } from "@/lib/form";
@@ -208,4 +209,18 @@ export async function saveProfile(_: FormState, formData: FormData): Promise<For
   await db.user.update({ where: { id: user.id }, data: { phone: clip("phone", 50), mobile: clip("mobile", 50), jobTitle: clip("jobTitle", 100) } });
   revalidatePath("/account");
   return { ok: true, message: "Details saved." };
+}
+
+/** Need more info: the requester answers an approver's question on their own request. */
+export async function portalAnswerInfo(id: string, approvalId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const request = await ownRequest(user.id, id);
+  if (!request || request.requesterId !== user.id) return { error: "Request not found." };
+  try {
+    await answerInfo(approvalId, String(formData.get("answer") ?? ""), { id: user.id, name: user.name, type: "user" }, request.id);
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/portal/requests/${request.number}`);
+  return { ok: true, message: "Thanks, the approver has your answer." };
 }

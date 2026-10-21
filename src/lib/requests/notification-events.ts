@@ -28,6 +28,8 @@ export const PLACEHOLDERS: Record<string, string> = {
   "email.reason": "Why the email did not become a request",
   "cancel.reason": "Why the requester asks to cancel, or why it was refused",
   "group.waiting": "How long the request has waited unpicked",
+  "approval.question": "The approver's question (Need more info)",
+  "approval.answer": "The requester's answer",
 };
 
 export const NOTIFICATION_MODULES = {
@@ -577,6 +579,27 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Approvers still pending",
     subject: "[{{request.ref}}] Reminder: your approval is needed",
     body: "{{request.ref}} \"{{request.subject}}\" is still waiting for your approval.\n\n{{request.link}}",
+  },
+  {
+    event: "request.approval.need_info.requester",
+    label: "Approval needs more information (to the requester)",
+    audience: "Requester",
+    subject: "[{{request.ref}}] Provide more information for an approval: {{request.subject}}",
+    body: "Hello {{requester.name}},\n\n{{actor.name}} needs more information before deciding on {{request.ref}} \"{{request.subject}}\":\n\n{{approval.question}}\n\nAnswer it on your request (replying to this email only adds a message to the request):\n{{request.portalLink}}",
+  },
+  {
+    event: "approval.info_answered.approver",
+    label: "Requester answered (to the approver)",
+    audience: "The approver who asked (and the approver, when someone asked for them)",
+    subject: "[{{request.ref}}] Requester has added approval information: {{request.subject}}",
+    body: "{{requester.name}} answered on {{request.ref}} \"{{request.subject}}\".\n\nQuestion: {{approval.question}}\nAnswer: {{approval.answer}}\n\nDecide on it here:\n{{approvals.link}}",
+  },
+  {
+    event: "request.mention.user",
+    label: "Mentioned in a note",
+    audience: "The technicians @mentioned in the note",
+    subject: "[{{request.ref}}] You were mentioned: {{request.subject}}",
+    body: "{{actor.name}} mentioned you in a note on {{request.ref}} \"{{request.subject}}\":\n\n{{comment.body}}\n\nRequest: {{request.description}}\n\n{{request.link}}",
   },
   // ---- other modules (sent through src/lib/notify-event.ts)
   {

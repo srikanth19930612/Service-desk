@@ -1568,6 +1568,26 @@ grid of View, Edit and Approve per stage.
   technician already told of a new request as its technician or its group is not told
   twice.
 
+## Phase 60 — Need more info on approvals, @mentions in notes
+- Need more info: a third choice beside Approve and Reject (on My pending approvals and the
+  request's Approvals tab), with the comment as the question for the requester. The
+  approval stays pending and can still be decided without an answer; one open question at
+  a time, and another may follow an answer. The requester answers on their request in the
+  portal; the answer is kept with the approval and in the history, not as a requester
+  message (so it neither reopens the request nor mails as a reply). Whoever asked (and the
+  approver, when someone deciding for them asked) is told. Daily approval reminders pause
+  while a question waits. Rules, on as in the reference: the requester asked, the approver
+  told of the answer. Request approvals only: change and CAB approvals do not have it. The
+  answer is given on the request in the portal: replying to the mail only adds a message
+  to the request (the mail says so), and requesters without portal access cannot answer,
+  so the approver decides without it.
+- @mentions: in a note, typing @ suggests the technicians who may see the request; picking
+  one writes @[Name]. Only those still named in the note, active and able to see the
+  request are mentioned (names typed by hand mention nobody, and never the author). They
+  get the "mentioned in a note" mail (on) and not the generic note mails as well. Notes
+  show their mentions marked in the console and as plain @Name in the portal and print.
+  Notes cannot be edited, so mentions are only made when a note is added.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

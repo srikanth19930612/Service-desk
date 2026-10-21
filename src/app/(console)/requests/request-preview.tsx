@@ -1,5 +1,6 @@
 // The preview pane of the split view: the chosen request's essentials and its latest
 // conversation, without leaving the list.
+import { plainMentions } from "@/lib/requests/mentions";
 import Link from "next/link";
 import { Badge } from "@/components/ui";
 import type { CurrentUser } from "@/lib/auth/session";
@@ -67,7 +68,7 @@ export async function RequestPreview({ number, user, prefixes }: { number: numbe
               <div className="mb-1 text-[0.8rem] text-slate-500">
                 {KIND[c.kind] ?? c.kind} · {c.author?.name ?? c.authorEmail ?? "Unknown"} · {formatDateTime(c.createdAt, tz)}
               </div>
-              <p className="line-clamp-4 whitespace-pre-wrap text-slate-700">{c.body}</p>
+              <p className="line-clamp-4 whitespace-pre-wrap text-slate-700">{plainMentions(c.body)}</p>
             </li>
           ))}
         </ul>

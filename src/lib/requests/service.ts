@@ -16,6 +16,7 @@ import type { CriteriaSubject } from "./criteria";
 import { isWithinBusinessHours } from "./business-hours";
 import { diffRequest, recordHistory } from "./history";
 import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest, pickedTechnicianEmails } from "./notify";
+import { plainMentions, resolveMentions } from "./mentions";
 import { applyCustomValues, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
 import { missingRequired, parseDefaults, parseFieldConfig, type FieldConfig } from "./form-fields";
 import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, toFormRule, type FormValues } from "./form-rules";
@@ -777,6 +778,8 @@ export type CommentInput = {
   cc?: string[];
   authorEmail?: string;
   emailMessageId?: string;
+  /** Notes only: the people picked with @ in the note box (checked, see ./mentions). */
+  mentionIds?: string[];
 };
 
 /**
@@ -800,6 +803,7 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
       }
 
       const isPublic = input.kind === "NOTE" ? Boolean(input.isPublic) : true;
+      const mentioned = input.kind === "NOTE" && input.mentionIds?.length ? await resolveMentions(tx, requestId, body, input.mentionIds, actor.id) : [];
       const comment = await tx.requestComment.create({
         data: {
           requestId,
@@ -810,6 +814,7 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
           body,
           ccAddresses: input.cc ?? [],
           emailMessageId: input.emailMessageId ?? null,
+          mentionIds: mentioned.map((m) => m.id),
           attachments: files.length ? { create: files.map((f) => ({ ...f, requestId, uploadedById: actor.id })) } : undefined,
         },
       });
@@ -850,7 +855,10 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
       }
 
       const full = await loadNotifiable(tx, requestId);
-      const extra = { "actor.name": actor.name, "comment.body": body };
+      const extra = { "actor.name": actor.name, "comment.body": input.kind === "NOTE" ? plainMentions(body) : body };
+      // The people mentioned hear by their own mail, and not again by the note mails below.
+      const told = new Set(await notifyRequest(tx, "request.mention.user", full, mentioned.map((m) => m.email), settings, extra));
+      const untold = (to: string[]) => to.filter((e) => !told.has(e.toLowerCase()));
       if (input.kind === "REPLY") {
         await notifyRequest(tx, "request.reply.requester", full, [full.requester.email], settings, extra, {
           cc: [...new Set([...(input.cc ?? []), ...full.emailsToNotify])],
@@ -859,11 +867,11 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
         const to = full.technician ? [full.technician.email] : full.groupId ? await groupAddresses(tx, full.groupId) : [];
         await notifyRequest(tx, reopened ? "request.reopened_by_requester.technician" : "request.requester_message.technician", full, to, settings, extra);
       } else if (full.technician && full.technicianId !== actor.id) {
-        await notifyRequest(tx, "request.note.technician", full, [full.technician.email], settings, extra);
+        await notifyRequest(tx, "request.note.technician", full, untold([full.technician.email]), settings, extra);
       }
       if (input.kind === "NOTE" && isPublic) await notifyRequest(tx, "request.note.requester", full, [full.requester.email], settings, extra);
       const followersEvent = input.kind === "REPLY" ? "request.reply.followers" : input.kind === "REQUESTER_MESSAGE" ? "request.requester_message.followers" : "request.note.followers";
-      await notifyRequest(tx, followersEvent, full, await followerAddresses(tx, requestId, actor.id), settings, extra);
+      await notifyRequest(tx, followersEvent, full, untold(await followerAddresses(tx, requestId, actor.id)), settings, extra);
       return comment;
     });
   } catch (err) {

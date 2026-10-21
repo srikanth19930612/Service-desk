@@ -1,4 +1,5 @@
 import { Mail, Reply, StickyNote } from "lucide-react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { ConversationTimeline, TimelineEntry } from "@/components/screens";
@@ -10,6 +11,8 @@ import { formatDateTime } from "@/lib/time";
 import { postComment } from "../actions";
 import type { RequestDetail } from "../detail-data";
 import { ComposerKind, ConversationFilter } from "./composer-kind";
+import { MentionBody } from "./mention-body";
+import { MENTION, mentionCandidates } from "@/lib/requests/mentions";
 
 type CommentKind = "REPLY" | "REQUESTER_MESSAGE" | "NOTE";
 
@@ -23,6 +26,7 @@ export async function ConversationsTab({
   templates = [],
   compose = null,
   hide = [],
+  viewerId,
 }: {
   request: RequestDetail;
   canReply: boolean;
@@ -33,6 +37,8 @@ export async function ConversationsTab({
   compose?: "reply" | "note" | null;
   /** ?hide=: the kinds of message left out ("emails", "notes"). */
   hide?: string[];
+  /** The person looking: left out of the @ suggestions. */
+  viewerId: string;
 }) {
   const hidden = new Set(hide);
   const kinds: CommentKind[] = [...(hidden.has("emails") ? [] : (["REPLY", "REQUESTER_MESSAGE"] as const)), ...(hidden.has("notes") ? [] : (["NOTE"] as const))];
@@ -43,6 +49,12 @@ export async function ConversationsTab({
         include: { author: { select: { name: true } }, attachments: true },
       })
     : [];
+  // Names of the people the notes really mention, so only those are shown as mentions.
+  const mentionIds = [...new Set(comments.flatMap((c) => c.mentionIds))];
+  const [mentionedNames, candidates] = await Promise.all([
+    mentionIds.length ? db.user.findMany({ where: { id: { in: mentionIds } }, select: { id: true, name: true } }) : [],
+    compose === "note" ? mentionCandidates(request.id, viewerId) : [],
+  ]);
   const base = `/requests/${request.number}`;
   // Icon links under each message. Their names come from hidden text, not aria-label, so they
   // never match a search by label such as "Message" or "Add a note".
@@ -74,7 +86,7 @@ export async function ConversationsTab({
             <ComposerKind canReply={canReply} notePublicByDefault={notePublicByDefault} initial={compose === "note" ? "NOTE" : "REPLY"} />
             <TemplatePicker target="body" templates={templates} label="Insert reply template" />
             <Field label="Message" name="body">
-              <textarea id="body" name="body" rows={5} className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
+              <MentionBody people={candidates} />
               <FieldError name="body" />
             </Field>
             <Field label="Attachments" name="files">
@@ -140,10 +152,32 @@ export async function ConversationsTab({
               </>
             }
           >
-            {c.body}
+            {c.kind === "NOTE" ? <MentionText text={c.body} names={new Set(mentionedNames.filter((u) => c.mentionIds.includes(u.id)).map((u) => u.name))} /> : c.body}
           </TimelineEntry>
         ))}
       </ConversationTimeline>
     </div>
   );
+}
+
+/** A note's text with its real mentions marked; any other @[Name] reads as plain @Name. */
+function MentionText({ text, names }: { text: string; names: Set<string> }) {
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(MENTION)) {
+    parts.push(text.slice(last, m.index));
+    const name = m[1].trim();
+    parts.push(
+      names.has(name) ? (
+        <span key={m.index} data-mention className="rounded bg-indigo-50 px-0.5 font-medium text-indigo-700">
+          @{name}
+        </span>
+      ) : (
+        `@${name}`
+      ),
+    );
+    last = m.index + m[0].length;
+  }
+  parts.push(text.slice(last));
+  return <>{parts}</>;
 }

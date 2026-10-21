@@ -374,6 +374,8 @@ export async function sendApprovalReminders(now = new Date()) {
       createdAt: { lt: dayAgo },
       OR: [{ remindedAt: null }, { remindedAt: { lt: dayAgo } }],
       stage: { isActive: true, request: { ...DECIDABLE_REQUEST, approvalStatus: "PENDING" } },
+      // Waiting for the requester's answer (Need more info): no reminders until it comes.
+      NOT: { infoRequestedAt: { not: null }, infoAnsweredAt: null },
     },
     include: { approver: { select: { email: true } }, stage: { select: { requestId: true } } },
     take: 500,

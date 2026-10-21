@@ -1,4 +1,5 @@
 import { ActionForm, FieldError } from "@/components/action-form";
+import { ApprovalInfo } from "@/components/approval-info";
 import { Badge, Card, Field, Select, Textarea } from "@/components/ui";
 import { db } from "@/lib/db";
 import { approverIdsFor } from "@/lib/delegation";
@@ -58,6 +59,7 @@ export async function ApprovalsTab({
                   {a.actedAt ? <span className="text-xs text-slate-500">{formatDateTime(a.actedAt, timeZone)}</span> : null}
                 </div>
                 {a.comment ? <p className="mt-1 whitespace-pre-wrap text-slate-600">{a.comment}</p> : null}
+                <ApprovalInfo approval={a} waiting={decidable && a.status === "PENDING" && s.isActive} timeZone={timeZone} />
                 {decidable && actFor.includes(a.approverId) && a.status === "PENDING" && s.isActive ? (
                   <ActionForm action={decide.bind(null, requestId, a.id)} submitLabel="Submit decision" className="mt-2 max-w-lg space-y-2">
                     <Field label="Decision" name="decision">
@@ -66,11 +68,12 @@ export async function ApprovalsTab({
                         options={[
                           { value: "APPROVED", label: "Approve" },
                           { value: "REJECTED", label: "Reject" },
+                          { value: "NEED_INFO", label: "Need more info" },
                         ]}
                         defaultValue="APPROVED"
                       />
                     </Field>
-                    <Field label="Comment" name="comment">
+                    <Field label="Comment" name="comment" hint="With Need more info, this is the question for the requester.">
                       <Textarea name="comment" rows={2} />
                       <FieldError name="comment" />
                     </Field>

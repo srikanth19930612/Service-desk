@@ -414,6 +414,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           templates={canEdit ? await filledTemplates(request.id, "REPLY", user) : []}
           compose={compose}
           hide={hide}
+          viewerId={user.id}
         />
       )}
       {request.mergedRequests.length ? (

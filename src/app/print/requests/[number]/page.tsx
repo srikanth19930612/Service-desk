@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { plainMentions } from "@/lib/requests/mentions";
 import { PrintButton } from "@/components/print-button";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -90,7 +91,7 @@ export default async function PrintRequestPage({ params }: PageProps<"/print/req
               {c.author?.name ?? c.authorEmail ?? "Unknown"} · {formatDateTime(c.createdAt, tz)} ·{" "}
               {c.kind === "NOTE" ? (c.isPublic ? "public note" : "internal note") : c.kind === "REPLY" ? "reply" : "from requester"}
             </p>
-            <p className="whitespace-pre-wrap">{c.body}</p>
+            <p className="whitespace-pre-wrap">{plainMentions(c.body)}</p>
           </li>
         ))}
       </ol>

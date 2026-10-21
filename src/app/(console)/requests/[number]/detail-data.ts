@@ -34,4 +34,6 @@ export type RequestDetail = Prisma.RequestGetPayload<{ include: typeof REQUEST_D
 export type RequestAssociations = {
   releases: { releaseId: string; release: { number: number; title: string; status: { name: string } } }[] | null;
   contracts: { contractId: string; contract: { number: number; name: string; endDate: Date | null } }[] | null;
+  /** Purchase orders raised for the request (linked from the order's page). */
+  purchases?: { id: string; number: number; title: string; status: string }[] | null;
 };

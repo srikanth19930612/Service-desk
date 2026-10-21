@@ -1436,6 +1436,22 @@ grid of View, Edit and Approve per stage.
   nobody hears of their own action.
 - Not built: one downtime covering several CIs entered at once.
 
+## Phase 53 — Purchase notification rules
+- A purchase order can be linked to the service request it is for (the reference's
+  "associated service request"): on the order's page, by request number, by whoever may
+  change the order and can see the request; incidents are refused. The request lists its
+  orders in its Associations panel. Duplicating an order does not copy the link.
+- The Purchase tab of Setup > Notification rules gains the reference's rules:
+  - purchase order overdue, on as in the reference: an approved, ordered or partly received
+    order whose required-by date has passed; to its owner, or to the person who raised it
+    when it has no owner (ours: the reference names only the owner). A daily worker job
+    sends it once per date; orders already overdue when this shipped count as told.
+  - to the technician of the order's service request (off): the order rejected, received,
+    partly received (every receipt that leaves goods still to come) and canceled;
+  - to the person who raised it (off): the order received and closed. "Approved or rejected"
+    stays the one rule it was (on), where the reference has one for each.
+- Nobody hears of their own action.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { duplicatePurchase } from "@/lib/copy-records";
+import { PurchaseLinkError, setPurchaseRequest } from "@/lib/purchases/notices";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import {
@@ -160,6 +161,27 @@ export async function paymentAction(id: string, _: FormState, formData: FormData
 
 export async function removeBillingAction(id: string, kind: "invoice" | "payment", entryId: string) {
   return step(id, { action: "edit" }, (u) => removeBillingEntry(id, kind, entryId, u.id), "Removed.");
+}
+
+async function linkRequest(id: string, number: number | null) {
+  try {
+    return await step(id, { action: "edit", own: true }, (u) => setPurchaseRequest(id, number, u), number === null ? "Request detached." : "Request linked.");
+  } catch (err) {
+    if (err instanceof PurchaseLinkError) return { error: err.message, fieldErrors: number === null ? undefined : { request: [err.message] } } satisfies FormState;
+    throw err;
+  }
+}
+
+/** Links the order to the service request it is for (by number). */
+export async function purchaseRequestAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const raw = String(formData.get("request") ?? "").replace(/^\D+/, "").trim();
+  const number = Number(raw);
+  if (!raw || !Number.isInteger(number) || number < 1) return { fieldErrors: { request: ["Enter a request number."] } };
+  return linkRequest(id, number);
+}
+
+export async function detachPurchaseRequestAction(id: string): Promise<FormState> {
+  return linkRequest(id, null);
 }
 
 export async function duplicatePurchaseAction(id: string): Promise<FormState> {

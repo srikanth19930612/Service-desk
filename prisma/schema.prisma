@@ -805,6 +805,7 @@ model Request {
   assetLinks              RequestAsset[]
   changeLinks             ChangeRequestLink[]
   releaseLinks            RequestRelease[]
+  purchaseOrders          PurchaseOrder[]      @relation("PurchaseForRequest")
   contractLinks           RequestContract[]
   /// Shared incident / service request number from the request_number_seq sequence.
   number                  Int                  @unique
@@ -2946,6 +2947,11 @@ model PurchaseOrder {
   orderedAt            DateTime?
   /// When the goods or services are needed (closure rules can make it mandatory).
   requiredBy           DateTime?
+  /// The required-by date the overdue notice was last sent for (a new date sends it again).
+  overdueNotifiedFor   DateTime?
+  /// The service request the order is for (the reference's "associated service request").
+  requestId            String?
+  request              Request?           @relation("PurchaseForRequest", fields: [requestId], references: [id], onDelete: SetNull)
   closedAt             DateTime?
   siteId               String?
   site                 Site?              @relation(fields: [siteId], references: [id], onDelete: SetNull)
@@ -2974,6 +2980,7 @@ model PurchaseOrder {
 
   @@index([status])
   @@index([requestedById])
+  @@index([requestId])
 }
 
 model PurchaseLine {

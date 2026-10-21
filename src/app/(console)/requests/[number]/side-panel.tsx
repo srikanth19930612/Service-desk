@@ -80,7 +80,7 @@ export function SidePanel({
   /** Closure rule: ask whether the requester accepted the fix when completing. */
   askAcknowledgement?: boolean;
   /** Record prefixes for releases and contracts, as set in Setup. */
-  prefixes: { release: string; contract: string };
+  prefixes: { release: string; contract: string; purchase?: string };
   associations: RequestAssociations;
   previous: { id: string; number: number; kind: "INCIDENT" | "SERVICE_REQUEST"; subject: string; createdAt: Date; status: { name: string } }[];
   /** "done/total" for tasks and checklists, and how many reminders. */
@@ -202,6 +202,21 @@ export function SidePanel({
                   <span className="text-xs text-slate-400">({l.contract.endDate ? `ends ${formatDateTime(l.contract.endDate, tz).split(",")[0]}` : "no end date"})</span>
                 </span>
                 {canEdit ? <ConfirmButton action={unlinkContractAction.bind(null, request.id, l.contractId)} label="✕" variant="ghost" ariaLabel={`Unlink contract ${prefixes.contract}${l.contract.number}`} className="h-6! px-1.5!" /> : null}
+              </li>
+            ))}
+          </ul>
+        </AssocRow>
+      ) : null}
+      {associations.purchases?.length ? (
+        <AssocRow label="Purchase orders">
+          <ul className="space-y-1" aria-label="Purchase orders">
+            {associations.purchases.map((p) => (
+              <li key={p.id}>
+                <Link href={`/purchases/${p.id}`} className="text-indigo-700 hover:underline">
+                  {prefixes.purchase ?? ""}
+                  {p.number}
+                </Link>{" "}
+                {p.title}
               </li>
             ))}
           </ul>

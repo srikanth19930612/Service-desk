@@ -1,4 +1,5 @@
 import { RecordAnnouncements } from "@/components/record-announcements";
+import { purchaseWhereFor } from "@/lib/purchases/service";
 import { RecordReminders } from "@/components/reminders";
 import { ProjectLinks } from "@/components/project-links";
 import { trackView } from "@/lib/recent";
@@ -100,7 +101,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   // (records in the trash or outside their release / contract scope stay hidden).
   const releaseScope = releaseWhereFor(user, "view");
   const contractScope = contractWhereFor(user, "view");
-  const [itsm, ops, releaseLinks, contractLinks, closureRules] = await Promise.all([
+  const purchaseScope = purchaseWhereFor(user, "view");
+  const [itsm, ops, releaseLinks, contractLinks, closureRules, purchaseLinks] = await Promise.all([
     getSetting("itsm"),
     getSetting("operations"),
     releaseScope
@@ -118,9 +120,12 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
         })
       : null,
     getSetting("closureRules"),
+    purchaseScope
+      ? db.purchaseOrder.findMany({ where: { AND: [purchaseScope, { requestId: request.id }] }, select: { id: true, number: true, title: true, status: true }, orderBy: { number: "asc" } })
+      : null,
   ]);
-  const prefixes = { release: itsm.releasePrefix, contract: ops.contractPrefix };
-  const associations = { releases: releaseLinks, contracts: contractLinks };
+  const prefixes = { release: itsm.releasePrefix, contract: ops.contractPrefix, purchase: ops.purchasePrefix };
+  const associations = { releases: releaseLinks, contracts: contractLinks, purchases: purchaseLinks };
   const ref = formatRef(request, settings);
   const tz = request.site?.timeZone;
   // Rights on this record, not just the permission: a request shared with someone is read-only for them.

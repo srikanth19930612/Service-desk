@@ -12,7 +12,8 @@ import { db } from "@/lib/db";
 import { canDecideStep, PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { cancelAction, closeAction, decideAction, duplicatePurchaseAction, invoiceAction, orderedAction, paymentAction, receiveAction, removeBillingAction, submitAction } from "../actions";
+import { cancelAction, closeAction, decideAction, duplicatePurchaseAction, invoiceAction, detachPurchaseRequestAction, orderedAction, paymentAction, purchaseRequestAction, receiveAction, removeBillingAction, submitAction } from "../actions";
+import { formatRef } from "@/lib/requests/ref";
 
 const HISTORY = {
   "purchase.created": "Order raised",
@@ -24,6 +25,8 @@ const HISTORY = {
   "purchase.ordered": "Ordered from the vendor",
   "purchase.received": "Goods received",
   "purchase.cancelled": "Cancelled",
+  "purchase.request_linked": "Service request linked",
+  "purchase.request_unlinked": "Service request detached",
   "purchase.invoiced": "Invoice recorded",
   "purchase.paid": "Payment recorded",
   "purchase.invoice_removed": "Invoice removed",
@@ -41,6 +44,7 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
           vendor: { select: { name: true } },
           requestedBy: { select: { name: true } },
           owner: { select: { name: true } },
+          request: { select: { number: true, kind: true, subject: true } },
           approvedBy: { select: { name: true } },
           costCenter: { select: { name: true } },
           glCode: { select: { name: true } },
@@ -56,7 +60,7 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
   const money = await moneyFormatter(po.currency);
   const totals = orderTotals(po.lines, po);
   const owed = paymentState(totals.total, po.invoices, po.payments);
-  const settings = await getSetting("operations");
+  const [settings, requestSettings] = await Promise.all([getSetting("operations"), getSetting("requests")]);
   const editScope = purchaseWhereFor(user, "edit");
   const canEditOrder = editScope ? (await db.purchaseOrder.count({ where: { AND: [editScope, { id }] } })) > 0 : false;
   const mine = po.requestedById === user.id;
@@ -144,6 +148,27 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
           </PropRow>
           <PropRow label="Vendor">{po.vendor?.name}</PropRow>
           <PropRow label="Owner">{po.owner?.name}</PropRow>
+          <PropRow label="Service request">
+            {po.request ? (
+              <div className="flex items-start justify-between gap-2">
+                <span>
+                  <Link href={`/requests/${po.request.number}`} className="text-indigo-700 hover:underline">
+                    {formatRef(po.request, requestSettings)}
+                  </Link>{" "}
+                  <span className="font-normal">{po.request.subject}</span>
+                </span>
+                {canChangeDraft ? <ConfirmButton action={detachPurchaseRequestAction.bind(null, id)} label="✕" variant="ghost" ariaLabel="Detach the service request" className="h-6! px-1.5!" /> : null}
+              </div>
+            ) : canChangeDraft ? (
+              <ActionForm action={purchaseRequestAction.bind(null, id)} submitLabel="Link" className="flex items-start gap-2">
+                <label className="sr-only" htmlFor="po-request">
+                  Service request number
+                </label>
+                <Input id="po-request" name="request" placeholder={`e.g. ${requestSettings.servicePrefix}12`} className="w-28" />
+                <FieldError name="request" />
+              </ActionForm>
+            ) : null}
+          </PropRow>
           <PropRow label="Cost centre">{po.costCenter?.name}</PropRow>
           <PropRow label="GL code">{po.glCode?.name}</PropRow>
           <PropRow label="Deliver to">{po.site?.name}</PropRow>

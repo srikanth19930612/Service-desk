@@ -11,6 +11,7 @@ import { createAsset } from "@/lib/assets/service";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
+import { notifyPurchaseRequester, notifyRequestTechnician } from "./notices";
 import { scopeFor } from "@/lib/permissions";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
@@ -242,6 +243,7 @@ export async function decidePurchase(id: string, approve: boolean, comment: stri
     }
     await move(tx, id, ["PENDING_APPROVAL"], { status: approve ? "APPROVED" : "REJECTED", approvedById: actor.id, decidedAt: new Date(), decisionComment: comment || null });
     if (approve) await audit(tx, id, actor, "purchase.approved");
+    else await notifyRequestTechnician(tx, po, "purchase.request.rejected", actor, comment);
     if (po.requestedBy.isActive) {
       const ref = await purchaseRef(po.number);
       const url = `${appUrl()}/purchases/${id}`;
@@ -280,6 +282,7 @@ export async function closePurchase(id: string, actor: Actor) {
     if (missing.length) throw new PurchaseError(`Add ${missing.join(", ")} before closing the order.`);
     await move(tx, id, ["RECEIVED", "PARTLY_RECEIVED"], { status: "CLOSED", closedAt: new Date() });
     await audit(tx, id, actor, "purchase.closed");
+    await notifyPurchaseRequester(tx, po, "purchase.closed.requester", actor);
   });
 }
 
@@ -289,6 +292,8 @@ export async function cancelPurchase(id: string, actor: Actor) {
     if (received) throw new PurchaseError("Goods have been received on this order; it cannot be cancelled.");
     await move(tx, id, ["DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED", "ORDERED"], { status: "CANCELLED" });
     await audit(tx, id, actor, "purchase.cancelled");
+    const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id } });
+    await notifyRequestTechnician(tx, po, "purchase.request.canceled", actor);
   });
 }
 
@@ -339,6 +344,9 @@ export async function receiveGoods(id: string, quantities: Record<string, number
       const complete = lines.every((l) => l.receivedQty >= l.quantity);
       await tx.purchaseOrder.update({ where: { id }, data: { status: complete ? "RECEIVED" : "PARTLY_RECEIVED" } });
       await audit(tx, id, actor, "purchase.received", { detail: `${wanted.reduce((s, [, q]) => s + q, 0)} item(s) received, ${created} asset(s) added` });
+      // Every receipt that leaves goods still to come is "partly received"; the last one is "received".
+      await notifyRequestTechnician(tx, po, complete ? "purchase.request.received" : "purchase.request.partly", actor);
+      if (complete) await notifyPurchaseRequester(tx, po, "purchase.received.requester", actor);
       return { created, complete };
     },
     { timeout: 120_000, maxWait: 10_000 },

@@ -105,7 +105,10 @@ export async function copyProject(id: string, actor: ProjectActor, options: { ti
     if (options.withPlan) {
       const ids = new Map<string, string>();
       for (const m of p.milestones) {
-        const row = await tx.projectMilestone.create({ data: { projectId: copy.id, title: m.title, dueDate: m.dueDate, sortOrder: m.sortOrder } });
+        // The plan is copied; the owner, status, actual dates and hours start afresh.
+        const row = await tx.projectMilestone.create({
+          data: { projectId: copy.id, title: m.title, description: m.description, priorityId: m.priorityId, startDate: m.startDate, dueDate: m.dueDate, estimatedHours: m.estimatedHours, sortOrder: m.sortOrder },
+        });
         ids.set(m.id, row.id);
       }
       if (p.tasks.length) {

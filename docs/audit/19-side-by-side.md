@@ -299,7 +299,7 @@ Middle: ours. Right: status.
 | Schedules (custom functions on a calendar) | — | ⛔ |
 | Custom actions: notification, approval, field update, timer, task, checklist, webhook | Yes | ✅ |
 | Custom actions: custom function | — | ⛔ |
-| Notification rules: request, problem, change, release, purchase, contract, asset | Yes (editable per event) | ✅ |
+| Notification rules: request, problem, change, project, release, purchase, contract, asset | Yes (editable per event; projects and milestones from Phase 49) | ✅ |
 | Notification rules: project, solution, CMDB, task, other | Project, solution, CMDB and task modules (Phase 33) | ✅ |
 | Closure rules: request, problem, change, release | Yes | ✅ |
 | Closure rules: purchase order, task | Yes, plus wider request, problem, change and release rules (Phase 34) | ✅ |

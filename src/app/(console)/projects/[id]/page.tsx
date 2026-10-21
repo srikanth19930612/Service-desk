@@ -16,6 +16,7 @@ import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaChip, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { UserPicker } from "@/components/user-picker";
 import { HistoryTab, NotesTab, TimeTab } from "@/components/work-tabs";
+import { ProjectComments } from "@/components/project-comments";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { defaultMemberRoleId, projectAccess, projectProgress, projectRoleOptions, seesMilestone, seesTask } from "@/lib/projects/service";
@@ -32,6 +33,7 @@ const TABS = [
   ["notes", "Notes"],
   ["time", "Time spent"],
   ["associations", "Associations"],
+  ["comments", "Comments"],
   ["history", "History"],
 ] as const;
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
@@ -44,6 +46,10 @@ const HISTORY = {
   "project.milestone_done": "Milestone reached",
   "project.milestone_reopened": "Milestone reopened",
   "project.milestone_owner": "Milestone owner changed",
+  "project.milestone_updated": "Milestone updated",
+  "project.milestone_deleted": "Milestone deleted",
+  "project.linked": "Associated",
+  "project.unlinked": "Association removed",
   "project.task_added": "Task added",
   "project.task_updated": "Task updated",
   "project.task_deleted": "Task deleted",
@@ -247,6 +253,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         <TimeTab owner={owner} userId={user.id} canEdit={canWork} types={worklogTypes.map((t) => ({ value: t.id, label: t.name }))} />
       ) : tab === "associations" ? (
         <ProjectAssociations projectId={p.id} canEdit={canEdit} />
+      ) : tab === "comments" ? (
+        <ProjectComments projectId={id} milestoneId={null} readerId={user.id} access={access} />
       ) : tab === "history" ? (
         <HistoryTab entity={{ type: "Project", id }} labels={HISTORY} />
       ) : (
@@ -270,7 +278,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             <ul className="space-y-1 text-sm">
               {milestones.map((m) => (
                 <li key={m.id} className="flex flex-wrap items-center gap-2">
-                  <span className={m.done ? "text-slate-400 line-through" : ""}>{m.title}</span>
+                  <Link href={`/projects/${id}/milestones/${m.id}`} className={m.done ? "text-slate-400 line-through hover:underline" : "text-indigo-700 hover:underline"}>
+                    {m.title}
+                  </Link>
                   <span className="text-xs text-slate-500">
                     {day(m.dueDate)} · {m.owner?.name ?? "No owner"}
                   </span>
@@ -287,6 +297,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               ))}
               {!milestones.length ? <li className="text-slate-500">{access.limit === "milestones" ? "No milestones of yours yet." : "No milestones yet."}</li> : null}
             </ul>
+            {access.milestones.add ? (
+              <Link href={`/projects/${id}/milestones/new`} className="text-sm text-indigo-700 hover:underline">
+                New milestone with all its details
+              </Link>
+            ) : null}
             {access.milestones.add ? (
               <ActionForm action={milestoneAction.bind(null, id)} submitLabel="Add milestone" className="flex flex-wrap items-end gap-3">
                 <Field label="Milestone" name="title" id="ms-title">
@@ -412,7 +427,7 @@ async function ProjectAssociations({ projectId, canEdit }: { projectId: string; 
       </Card>
       <Card className="space-y-3 p-4">
         <h2 className="text-sm font-semibold">Changes</h2>
-        <Table head={["Change", "Status", ""]} empty="No changes linked.">
+        <Table head={["Change", "Relationship", "Status", ""]} empty="No changes linked.">
           {changes
             .filter((c) => visibleC.has(c.changeId))
             .map((c) => (
@@ -424,6 +439,7 @@ async function ProjectAssociations({ projectId, canEdit }: { projectId: string; 
                   </Link>{" "}
                   {c.change.title}
                 </Td>
+                <Td>{c.kind === "INITIATED" ? "Started this project" : "Caused by this project"}</Td>
                 <Td>{c.change.status.name}</Td>
                 <Td className="text-right">{canEdit ? <ConfirmButton action={unlinkProjectAction.bind(null, projectId, "change", c.changeId)} label="Unlink" variant="ghost" /> : null}</Td>
               </tr>
@@ -434,6 +450,18 @@ async function ProjectAssociations({ projectId, canEdit }: { projectId: string; 
             <Field label="Change number" name="number" id="link-change">
               <Input id="link-change" name="number" placeholder="e.g. 7" className="w-32" />
               <FieldError name="number" />
+            </Field>
+            <Field label="Relationship" name="relation" id="link-change-relation">
+              <Select
+                id="link-change-relation"
+                name="relation"
+                options={[
+                  { value: "CAUSED", label: "Caused by this project" },
+                  { value: "INITIATED", label: "Started this project" },
+                ]}
+                defaultValue="CAUSED"
+              />
+              <FieldError name="relation" />
             </Field>
           </ActionForm>
         ) : null}

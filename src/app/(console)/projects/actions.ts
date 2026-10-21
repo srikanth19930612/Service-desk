@@ -8,8 +8,8 @@ import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { copyProject, saveProjectAsTemplate } from "@/lib/copy-records";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
+import { addMilestone, setMilestoneOwner, toggleMilestone } from "@/lib/projects/milestones";
 import {
-  addMilestone,
   defaultMemberRoleId,
   deleteTask,
   ProjectError,
@@ -19,8 +19,6 @@ import {
   seesMilestone,
   seesTask,
   setMember,
-  setMilestoneOwner,
-  toggleMilestone,
   trashProject,
   type Actor,
   type ProjectAccess,
@@ -93,7 +91,8 @@ async function step(id: string, allowed: (a: ProjectAccess, u: CurrentUser) => b
   } catch (err) {
     return fail(err);
   }
-  revalidatePath(`/projects/${id}`);
+  // The layout too: the milestone pages under the project.
+  revalidatePath(`/projects/${id}`, "layout");
   return { ok: true, message };
 }
 
@@ -208,7 +207,8 @@ export async function trashProjectAction(id: string): Promise<FormState> {
 
 export async function linkProjectAction(id: string, kind: "request" | "change", _: FormState, formData: FormData): Promise<FormState> {
   const number = recordNumber(String(formData.get("number") ?? "")) ?? 0;
-  return step(id, (a) => a.projects.edit, (u) => linkToProject(id, kind, number, u), kind === "request" ? "Request linked." : "Change linked.");
+  const relation = formData.get("relation") === "INITIATED" ? "INITIATED" : "CAUSED";
+  return step(id, (a) => a.projects.edit, (u) => linkToProject(id, kind, number, u, relation), kind === "request" ? "Request linked." : "Change linked.");
 }
 
 export async function unlinkProjectAction(id: string, kind: "request" | "change", recordId: string): Promise<FormState> {

@@ -7,7 +7,8 @@ import { db } from "@/lib/db";
 import { LOOKUPS, PROTECTED_LOOKUPS } from "@/lib/lookups";
 import { createProblem } from "@/lib/problems/service";
 import { mergePermissions, normalizePermissions } from "@/lib/projects/permissions";
-import { addMilestone, projectAccess, projectWhereFor, saveProject, saveTask, seesMilestone, seesTask, setMember } from "@/lib/projects/service";
+import { addMilestone } from "@/lib/projects/milestones";
+import { projectAccess, projectWhereFor, saveProject, saveTask, seesMilestone, seesTask, setMember } from "@/lib/projects/service";
 import type { Grant } from "@/lib/permissions";
 
 const MARK = "@p38.int.test";
@@ -30,6 +31,7 @@ async function cleanup() {
   await db.ciState.deleteMany({ where: { name: { startsWith: P } } });
   const projects = await db.project.findMany({ where: { title: { startsWith: P } }, select: { id: true } });
   await db.auditLog.deleteMany({ where: { entityType: "Project", entityId: { in: projects.map((p) => p.id) } } });
+  await db.auditLog.deleteMany({ where: { entityType: "ProjectMilestone", entityId: { in: (await db.projectMilestone.findMany({ where: { projectId: { in: projects.map((p) => p.id) } }, select: { id: true } })).map((m) => m.id) } } });
   await db.emailMessage.deleteMany({ where: { entityType: "Project", entityId: { in: projects.map((p) => p.id) } } });
   await db.project.deleteMany({ where: { id: { in: projects.map((p) => p.id) } } });
   await db.projectStatus.deleteMany({ where: { name: { startsWith: P } } });

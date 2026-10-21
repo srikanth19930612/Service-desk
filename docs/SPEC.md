@@ -1343,6 +1343,28 @@ grid of View, Edit and Approve per stage.
 - Not built: rules about projects and milestones associated with a release (releases are not
   linked to them here) and about a change's downtime being approved in a release.
 
+## Phase 49 — Project notification rules, milestones and project comments
+- The Projects tab of Setup > Notification rules gains the reference's twenty rules, all
+  switched off as the reference ships them: project given to its owner, and the owner it was
+  taken from told; comment added, edited, deleted, replied to and reply edited on a project
+  (to its owner); the owner of the change that started a project told when the project is
+  closed or canceled; milestone given to its owner, and the previous owner told; project
+  owner told when a milestone closes, when the last one closes, when one is rescheduled and
+  when its projected end changes; milestone owner told when theirs is rescheduled; and the
+  five comment rules on milestones (to the milestone owner). Nobody hears of their own action.
+- Milestones are full records, as in the reference: description, schedule start and end,
+  actual start and end, owner (a project member), status (one of the project statuses;
+  Closed and Canceled finish it), priority, estimated and actual hours and projected end, on
+  a page of their own with Details, Tasks, Comments and History, Edit, Close / Reopen and
+  Delete (its tasks stay on the project). The Plan tab's quick add and owner picker remain.
+- Projects and milestones have comment threads with one level of replies. Anyone who sees
+  the project comments on it; a milestone's thread goes with seeing that milestone. Authors
+  change their own comments; people who manage the project's members change any.
+- A change linked to a project is either the one that started it (one per project) or one
+  the project caused, as in the reference's Associations.
+- Not built: the milestone's Time sheet tab (time is logged on the project), milestone order
+  editing, @mentions in comments, and attachments on milestones.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -1,0 +1,21 @@
+import { notFound } from "next/navigation";
+import { FormScreen } from "@/components/screens";
+import { requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { projectAccess, seesMilestone } from "@/lib/projects/service";
+import { saveMilestoneAction } from "../../../../milestone-actions";
+import { MilestoneForm, milestoneFormLists } from "../../milestone-form";
+
+export default async function EditMilestonePage({ params }: PageProps<"/projects/[id]/milestones/[milestoneId]/edit">) {
+  const user = await requireUser();
+  const { id, milestoneId } = await params;
+  const access = await projectAccess(user, id);
+  const m = access?.milestones.edit ? await db.projectMilestone.findFirst({ where: { id: milestoneId, projectId: id } }) : null;
+  if (!m || !access || !seesMilestone(access, user.id, m)) notFound();
+  const back = `/projects/${id}/milestones/${m.id}`;
+  return (
+    <FormScreen title={`Edit ${m.title}`} back={back}>
+      <MilestoneForm action={saveMilestoneAction.bind(null, id, m.id)} values={m} lists={await milestoneFormLists(id, m.statusId)} submitLabel="Save changes" cancelHref={back} />
+    </FormScreen>
+  );
+}

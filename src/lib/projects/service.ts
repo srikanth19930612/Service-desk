@@ -271,6 +271,7 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
         },
       });
       await audit(tx, p.id, actor, "project.created", template ? { detail: `From template "${template.name}".` } : undefined);
+      await notifyOwners(tx, p, null, actor);
       if (template) {
         // Milestones first, so tasks can point at them by title.
         const plan = planDates(data.startDate ?? null, templateMilestones(template.milestones), templateTasks(template.tasks));
@@ -308,6 +309,8 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
       await tx.projectMember.upsert({ where: { projectId_userId: { projectId: id, userId: data.ownerId } }, update: { roleId }, create: { projectId: id, userId: data.ownerId, roleId } });
     }
     if (changes.length) await audit(tx, id, actor, "project.updated", { changes });
+    if (p.ownerId !== current.ownerId) await notifyOwners(tx, p, current.ownerId, actor);
+    if (status.id !== current.statusId && (status.systemKey === "closed" || status.systemKey === "canceled")) await notifyInitiatingChange(tx, p, status.name, actor);
     if (status.id !== current.statusId) {
       // Members and stakeholders hear about a status change (not the person who made it).
       const members = await tx.projectMember.findMany({ where: { projectId: id, NOT: { userId: actor.id } }, include: { user: { select: { email: true, isActive: true } } } });
@@ -321,6 +324,50 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
     }
     return p;
   });
+}
+
+const projectLink = (id: string) => ({ label: "Open the project", url: `${appUrl()}/projects/${id}` });
+
+/**
+ * The project rules for a new owner: they hear the project is theirs, and the owner it was taken
+ * from hears who has it now. Nobody hears of their own change.
+ */
+async function notifyOwners(tx: Tx, p: { id: string; number: number; title: string; ownerId: string | null }, previousOwnerId: string | null, actor: Actor) {
+  if (!p.ownerId) return;
+  const people = new Map((await tx.user.findMany({ where: { id: { in: [p.ownerId, previousOwnerId].filter((x): x is string => Boolean(x)) } }, select: { id: true, name: true, email: true, isActive: true } })).map((u) => [u.id, u]));
+  const values = { "project.ref": await projectRef(p.number), "project.title": p.title, "owner.name": people.get(p.ownerId)?.name ?? "", "actor.name": actor.name };
+  for (const [event, userId] of [
+    ["project.assigned", p.ownerId],
+    ["project.reassigned", previousOwnerId],
+  ] as const) {
+    const u = userId && userId !== actor.id ? people.get(userId) : null;
+    if (u?.isActive) await notifyEvent(tx, event, { ...values, "user.name": u.name }, [u.email], { entityType: "Project", entityId: p.id, link: projectLink(p.id) });
+  }
+}
+
+/** A project started by a change is closed or canceled: that change's owner hears of it. */
+async function notifyInitiatingChange(tx: Tx, p: { id: string; number: number; title: string }, statusName: string, actor: Actor) {
+  const link = await tx.projectChange.findFirst({
+    where: { projectId: p.id, kind: "INITIATED" },
+    select: { change: { select: { number: true, title: true, owner: { select: { id: true, name: true, email: true, isActive: true } } } } },
+  });
+  const owner = link?.change.owner;
+  if (!link || !owner?.isActive || owner.id === actor.id) return;
+  await notifyEvent(
+    tx,
+    "project.closed.changeOwner",
+    {
+      "project.ref": await projectRef(p.number),
+      "project.title": p.title,
+      "project.status": statusName,
+      "change.ref": `${(await getSetting("itsm")).changePrefix}${link.change.number}`,
+      "change.title": link.change.title,
+      "user.name": owner.name,
+      "actor.name": actor.name,
+    },
+    [owner.email],
+    { entityType: "Project", entityId: p.id, link: projectLink(p.id) },
+  );
 }
 
 /** Adds a member, changes their role (a project role id), or removes them (`roleId` null). */
@@ -350,45 +397,6 @@ export async function setMember(projectId: string, userId: string, roleId: strin
         );
       }
     }
-  });
-}
-
-/** The owner of a milestone must be a member of the project. */
-async function checkMilestoneOwner(tx: Tx, projectId: string, ownerId: string | null) {
-  if (ownerId && !(await tx.projectMember.findUnique({ where: { projectId_userId: { projectId, userId: ownerId } }, select: { userId: true } }))) {
-    throw new ProjectError("Check the highlighted fields.", { ownerId: ["Choose a member of the project."] });
-  }
-}
-
-export async function addMilestone(projectId: string, title: string, dueDate: Date | null, actor: Actor, ownerId: string | null = null) {
-  const t = title.trim();
-  if (!t) throw new ProjectError("Enter a title.", { title: ["Enter a title."] });
-  await db.$transaction(async (tx) => {
-    await checkMilestoneOwner(tx, projectId, ownerId);
-    const n = await tx.projectMilestone.count({ where: { projectId } });
-    await tx.projectMilestone.create({ data: { projectId, title: t.slice(0, 200), dueDate, ownerId, sortOrder: n } });
-    await audit(tx, projectId, actor, "project.milestone_added", { detail: t });
-  });
-}
-
-/** Gives a milestone to a member (or to nobody). */
-export async function setMilestoneOwner(projectId: string, milestoneId: string, ownerId: string | null, actor: Actor) {
-  await db.$transaction(async (tx) => {
-    const m = await tx.projectMilestone.findFirst({ where: { id: milestoneId, projectId } });
-    if (!m) throw new ProjectError("That milestone no longer exists.");
-    await checkMilestoneOwner(tx, projectId, ownerId);
-    await tx.projectMilestone.update({ where: { id: m.id }, data: { ownerId } });
-    const owner = ownerId ? await tx.user.findUnique({ where: { id: ownerId }, select: { name: true } }) : null;
-    await audit(tx, projectId, actor, "project.milestone_owner", { detail: `${m.title}: ${owner?.name ?? "nobody"}` });
-  });
-}
-
-export async function toggleMilestone(projectId: string, milestoneId: string, actor: Actor) {
-  await db.$transaction(async (tx) => {
-    const m = await tx.projectMilestone.findFirst({ where: { id: milestoneId, projectId } });
-    if (!m) throw new ProjectError("That milestone no longer exists.");
-    await tx.projectMilestone.update({ where: { id: m.id }, data: { done: !m.done } });
-    await audit(tx, projectId, actor, m.done ? "project.milestone_reopened" : "project.milestone_done", { detail: m.title });
   });
 }
 

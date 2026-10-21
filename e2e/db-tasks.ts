@@ -34,9 +34,9 @@ async function cleanup() {
   await db.changeWindow.deleteMany({ where: { name: { startsWith: "E2E " } } });
   const pos = await db.purchaseOrder.findMany({ where: { OR: [{ title: { startsWith: "E2E " } }, { title: { startsWith: "Restock: E2E " } }] }, select: { id: true } });
   const contracts = await db.contract.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
-  const projects = await db.project.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
+  const projects = await db.project.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true, milestones: { select: { id: true } } } });
   const schedules = await db.maintenanceSchedule.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
-  const ops = [...pos, ...contracts, ...projects, ...schedules].map((r) => r.id);
+  const ops = [...pos, ...contracts, ...projects, ...projects.flatMap((p) => p.milestones), ...schedules].map((r) => r.id);
   // Assets received on test orders carry product names, so find them through the order.
   const received = await db.asset.findMany({ where: { purchaseLine: { orderId: { in: pos.map((p) => p.id) } } }, select: { id: true } });
   await db.auditLog.deleteMany({ where: { entityId: { in: [...ops, ...received.map((a) => a.id)] } } });

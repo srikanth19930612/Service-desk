@@ -181,6 +181,7 @@ model User {
   projectMemberships         ProjectMember[]            @relation("ProjectMembership")
   projectTasks               ProjectTask[]              @relation("ProjectTaskOwner")
   projectMilestones          ProjectMilestone[]         @relation("ProjectMilestoneOwner")
+  projectComments            ProjectComment[]
   reports                    Report[]                   @relation("ReportOwner")
   assetsAssigned             Asset[]                    @relation("AssetUser")
   assetsCreated              Asset[]                    @relation("AssetCreatedBy")
@@ -530,6 +531,7 @@ model Priority {
   workTasksP           WorkTask[]            @relation("WorkTaskPriority")
   activitiesP          Activity[]            @relation("ActivityPriority")
   projectTasksP        ProjectTask[]         @relation("ProjectTaskPriority")
+  projectMilestonesP   ProjectMilestone[]    @relation("ProjectMilestonePriority")
   taskTemplatesP       TaskTemplate[]        @relation("TaskTemplatePriority")
   id                   String                @id @default(cuid())
   maintenanceSchedules MaintenanceSchedule[]
@@ -3007,17 +3009,18 @@ enum ProjectStatusType {
 /// carry a `systemKey` (open, in_progress, on_hold, closed, canceled) and a fixed id; the
 /// code relies on open (not started) and canceled (completed without an actual end).
 model ProjectStatus {
-  id          String            @id @default(cuid())
-  name        String            @unique
+  id          String             @id @default(cuid())
+  name        String             @unique
   description String?
-  statusType  ProjectStatusType @default(PENDING)
+  statusType  ProjectStatusType  @default(PENDING)
   color       String?
-  systemKey   String?           @unique
-  isActive    Boolean           @default(true)
-  sortOrder   Int               @default(0)
+  systemKey   String?            @unique
+  isActive    Boolean            @default(true)
+  sortOrder   Int                @default(0)
   projects    Project[]
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  milestones  ProjectMilestone[]
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
 }
 
 /// Which projects and parts of a project a role's holders see.
@@ -3087,6 +3090,7 @@ model Project {
   tasks           ProjectTask[]
   notes           WorkNote[]
   timeEntries     TimeEntry[]
+  comments        ProjectComment[]
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
   /// Progress entered by hand (null: computed from the tasks).
@@ -3110,19 +3114,58 @@ model ProjectMember {
 }
 
 model ProjectMilestone {
-  id        String        @id @default(cuid())
-  projectId String
-  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  title     String
+  id             String           @id @default(cuid())
+  projectId      String
+  project        Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title          String
+  description    String?
   /// Who leads the milestone; a role that sees only its milestones goes by this.
-  ownerId   String?
-  owner     User?         @relation("ProjectMilestoneOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  dueDate   DateTime?
-  done      Boolean       @default(false)
-  sortOrder Int           @default(0)
-  tasks     ProjectTask[]
+  ownerId        String?
+  owner          User?            @relation("ProjectMilestoneOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// One of the project statuses; `done` follows it (a completed status).
+  statusId       String           @default("pstatus_open")
+  status         ProjectStatus    @relation(fields: [statusId], references: [id])
+  priorityId     String?
+  priority       Priority?        @relation("ProjectMilestonePriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  /// Schedule start; `dueDate` is the schedule end.
+  startDate      DateTime?
+  dueDate        DateTime?
+  actualStart    DateTime?
+  actualEnd      DateTime?
+  estimatedHours Int?
+  actualHours    Int?
+  projectedEnd   DateTime?
+  done           Boolean          @default(false)
+  sortOrder      Int              @default(0)
+  tasks          ProjectTask[]
+  comments       ProjectComment[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   @@index([projectId])
+}
+
+/// A comment on a project (its Comments tab) or on one of its milestones, or a reply to one
+/// (one level deep).
+model ProjectComment {
+  id          String            @id @default(cuid())
+  projectId   String
+  project     Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Set for a milestone's comments; null for the project's own.
+  milestoneId String?
+  milestone   ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  authorId    String?
+  author      User?             @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  parentId    String?
+  parent      ProjectComment?   @relation("ProjectCommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies     ProjectComment[]  @relation("ProjectCommentReplies")
+  /// Plain text.
+  body        String
+  createdAt   DateTime          @default(now())
+  editedAt    DateTime?
+
+  @@index([projectId, milestoneId, createdAt])
+  @@index([parentId])
 }
 
 model ProjectTask {
@@ -4238,6 +4281,8 @@ model ProjectChange {
   project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   changeId  String
   change    Change   @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  /// INITIATED: the change started the project (one per project); CAUSED: the project caused it.
+  kind      String   @default("CAUSED")
   createdAt DateTime @default(now())
 
   @@id([projectId, changeId])

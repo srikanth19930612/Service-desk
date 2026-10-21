@@ -12,7 +12,7 @@ export default async function EditCiPage({ params }: PageProps<"/cmdb/[id]/edit"
   const user = await requireUser();
   const { id } = await params;
   const where = oneCiWhere(user, "edit", id);
-  const ci = where ? await db.ci.findFirst({ where, include: { owner: { select: { id: true, name: true, email: true } } } }) : null;
+  const ci = where ? await db.ci.findFirst({ where, include: { owner: { select: { id: true, name: true, email: true } }, managedBy: { select: { id: true, name: true, email: true } } } }) : null;
   if (!ci) notFound();
   const [types, sites, defs, states] = await Promise.all([
     db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
@@ -33,6 +33,7 @@ export default async function EditCiPage({ params }: PageProps<"/cmdb/[id]/edit"
         sites={sites.map((s) => ({ value: s.id, label: s.name }))}
         values={ci}
         owner={ci.owner}
+        managedBy={ci.managedBy}
         submitLabel="Save changes"
         cancelHref={back}
         additional={<RecordFieldInputs defs={defs} values={ci.customFields} typeId={ci.ciTypeId} />}

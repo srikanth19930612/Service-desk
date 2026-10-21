@@ -121,7 +121,17 @@ export const MODULE_PLACEHOLDERS: Record<Exclude<NotificationModule, "request">,
     "author.name": "Author",
     "actor.name": "Person who made the change",
   },
-  cmdb: { "ci.name": "CI name", "ci.type": "CI type", "ci.changes": "What changed, one per line", "actor.name": "Person who made the change" },
+  cmdb: {
+    "ci.name": "CI name",
+    "ci.type": "CI type",
+    "ci.changes": "What changed, one per line",
+    "ci.names": "The CIs of the downtime",
+    "downtime.description": "What the downtime is for",
+    "downtime.type": "Downtime type",
+    "downtime.start": "Scheduled start",
+    "downtime.end": "Scheduled end",
+    "actor.name": "Person who made the change",
+  },
   task: { "task.title": "Task", "task.parent": "The record the task belongs to", "task.dueBy": "Due date", "task.start": "Scheduled start", "user.name": "Task owner", "actor.name": "Person who made the change" },
 };
 
@@ -129,6 +139,9 @@ export const MODULE_PLACEHOLDERS: Record<Exclude<NotificationModule, "request">,
 export const APPROVAL_PARTIES = { approvalSender: "Who sent it for approval", requester: "The requester" } as const;
 
 /** What a rule with a picker has picked: what was saved, or its default while never saved. */
+/** The CI's people a CMDB rule can pick besides technicians (the reference's "CMDB user fields"). */
+export const CI_PEOPLE: Record<string, string> = { "ci.owner": "Owned by", "ci.manager": "Managed by" };
+
 export function pickedFor(def: NotificationEvent, row: { recipients: unknown } | null) {
   if (!row || row.recipients === null || row.recipients === undefined) return def.defaultPicked ?? [];
   return Array.isArray(row.recipients) ? row.recipients.filter((x): x is string => typeof x === "string") : [];
@@ -145,11 +158,13 @@ export type NotificationEvent = {
   /** Off until an admin switches it on (for the chatty ones); on when left out. */
   defaultEnabled?: boolean;
   /** Recipients the admin picks on the rule: technicians, or change roles. */
-  pick?: "technicians" | "changeRoles" | "releaseRoles" | "approvalParties";
+  pick?: "technicians" | "changeRoles" | "releaseRoles" | "approvalParties" | "ciPeople";
   /** What is picked while the rule has never been saved. */
   defaultPicked?: string[];
   /** The label of a "notify N days before" box on the rule (saved as leadDays). */
   days?: string;
+  /** The lead time box counts hours instead of days (still saved as leadDays). */
+  unit?: "hours";
   /** The days box also offers "after" the date (saved as leadAfter). */
   when?: boolean;
   /** The label of a "keep reminding every N days" choice, 1 to 7 (saved as repeatDays). */
@@ -779,6 +794,40 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "CI owner",
     subject: "CI {{ci.name}} was changed",
     body: "{{actor.name}} changed the {{ci.type}} {{ci.name}}:\n\n{{ci.changes}}",
+  },
+  {
+    module: "cmdb",
+    event: "ci.downtime.scheduled",
+    label: "CI downtime scheduled",
+    audience: "People picked on the rule, and the CIs' owners or managers when picked",
+    subject: "Downtime scheduled for {{ci.names}}",
+    body: "{{actor.name}} scheduled a downtime.\n\nDowntime: {{downtime.description}}\nType: {{downtime.type}}\nCIs: {{ci.names}}\nScheduled: {{downtime.start}} to {{downtime.end}}",
+    defaultEnabled: false,
+    pick: "ciPeople",
+  },
+  {
+    module: "cmdb",
+    event: "ci.downtime.start.soon",
+    label: "CI downtime about to start",
+    audience: "People picked on the rule, and the CIs' owners or managers when picked",
+    subject: "Downtime starts at {{downtime.start}}: {{ci.names}}",
+    body: "A scheduled downtime starts soon.\n\nDowntime: {{downtime.description}}\nType: {{downtime.type}}\nCIs: {{ci.names}}\nScheduled: {{downtime.start}} to {{downtime.end}}",
+    defaultEnabled: false,
+    pick: "ciPeople",
+    days: "Notify before the scheduled start",
+    unit: "hours",
+  },
+  {
+    module: "cmdb",
+    event: "ci.downtime.end.soon",
+    label: "CI downtime about to end",
+    audience: "People picked on the rule, and the CIs' owners or managers when picked",
+    subject: "Downtime ends at {{downtime.end}}: {{ci.names}}",
+    body: "A scheduled downtime is due to end soon.\n\nDowntime: {{downtime.description}}\nType: {{downtime.type}}\nCIs: {{ci.names}}\nScheduled: {{downtime.start}} to {{downtime.end}}",
+    defaultEnabled: false,
+    pick: "ciPeople",
+    days: "Notify before the scheduled end",
+    unit: "hours",
   },
   {
     module: "task",

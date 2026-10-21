@@ -96,7 +96,8 @@ export function Badge({ color, children, shape = "dot" }: { color?: string | nul
 }
 
 export function Table({ head, children, empty, flush }: { head: ReactNode[]; children: ReactNode; empty?: string; /** No card around it: the rows fill a page panel. */ flush?: boolean }) {
-  const rows = Array.isArray(children) ? children.filter(Boolean) : children ? [children] : [];
+  // Rows may come as several lists (one per kind of row): an empty list is no row.
+  const rows = Array.isArray(children) ? children.flat().filter(Boolean) : children ? [children] : [];
   const Wrap = flush ? "div" : Card;
   return (
     <Wrap className={flush ? "overflow-x-auto" : "overflow-x-auto"}>

@@ -254,6 +254,8 @@ model User {
   problemApprovals           ProblemApproval[]
   solutionComments           SolutionComment[]
   solutionTopicsOwned        SolutionTopic[]            @relation("SolutionTopicOwner")
+  cisManaged                 Ci[]                       @relation("CiManager")
+  ciDowntimesCreated         CiDowntime[]               @relation("CiDowntimeCreatedBy")
   problemApprovalLevelsAdded ProblemApprovalLevel[]     @relation("ProblemApprovalLevelAuthor")
   solutionsAuthored          Solution[]                 @relation("SolutionAuthor")
   solutionsApproved          Solution[]                 @relation("SolutionApprover")
@@ -1864,14 +1866,15 @@ model ChangeRisk {
 
 /// The kind of outage a change causes (full, partial, none...), a Setup lookup.
 model DowntimeType {
-  id          String   @id @default(cuid())
-  name        String   @unique
+  id          String       @id @default(cuid())
+  name        String       @unique
   description String?
-  isActive    Boolean  @default(true)
-  sortOrder   Int      @default(0)
+  isActive    Boolean      @default(true)
+  sortOrder   Int          @default(0)
   changes     Change[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  ciDowntimes CiDowntime[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 }
 
 model ChangeReason {
@@ -2643,6 +2646,10 @@ model Ci {
   asset        Asset?           @relation(fields: [assetId], references: [id], onDelete: SetNull)
   ownerId      String?
   owner        User?            @relation("CiOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// "Managed by" in the reference: told of the CI's downtimes like the owner.
+  managedById  String?
+  managedBy    User?            @relation("CiManager", fields: [managedById], references: [id], onDelete: SetNull)
+  downtimes    CiDowntimeCi[]
   siteId       String?
   site         Site?            @relation(fields: [siteId], references: [id], onDelete: SetNull)
   isDeleted    Boolean          @default(false)
@@ -2656,6 +2663,39 @@ model Ci {
 
   @@index([ciTypeId])
   @@index([isDeleted, name])
+}
+
+/// A planned outage of CIs (the CI's Downtimes tab). Downtimes planned on a change stay on
+/// the change; the CI tab lists both.
+model CiDowntime {
+  id             String         @id @default(cuid())
+  description    String
+  typeId         String?
+  type           DowntimeType?  @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  scheduledStart DateTime
+  scheduledEnd   DateTime
+  actualStart    DateTime?
+  actualEnd      DateTime?
+  /// The scheduled start / end each "coming up" notice was last sent for (a new time sends it again).
+  startNoticeFor DateTime?
+  endNoticeFor   DateTime?
+  createdById    String?
+  createdBy      User?          @relation("CiDowntimeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  cis            CiDowntimeCi[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([scheduledStart])
+}
+
+model CiDowntimeCi {
+  downtimeId String
+  downtime   CiDowntime @relation(fields: [downtimeId], references: [id], onDelete: Cascade)
+  ciId       String
+  ci         Ci         @relation(fields: [ciId], references: [id], onDelete: Cascade)
+
+  @@id([downtimeId, ciId])
+  @@index([ciId])
 }
 
 model CiRelationship {

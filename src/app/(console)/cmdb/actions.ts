@@ -11,6 +11,8 @@ import { linkCi, linkRequestAsset, type CiOwnerKind } from "@/lib/cmdb/links";
 import { oneReleaseWhere } from "@/lib/releases/scope";
 import { addRelationship, ciWhereFor, CmdbError, createCiForAsset, oneCiWhere, removeRelationship, retireCi, saveCi, type CmdbActor } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
+import { deleteDowntime, saveDowntime } from "@/lib/cmdb/downtimes";
+import { fromLocalInput } from "@/lib/local-time";
 import { stageRights } from "@/lib/stage-roles";
 import { formToObject, type FormState } from "@/lib/form";
 import { oneProblemWhere } from "@/lib/problems/scope";
@@ -38,7 +40,7 @@ export async function saveCiAction(id: string | null, _: FormState, formData: Fo
     ciId = (
       await saveCi(
         id,
-        { name: s("name") ?? "", ciTypeId: s("ciTypeId") ?? "", stateId: s("stateId"), description: s("description"), ownerId: s("ownerId"), siteId: s("siteId") },
+        { name: s("name") ?? "", ciTypeId: s("ciTypeId") ?? "", stateId: s("stateId"), description: s("description"), ownerId: s("ownerId"), managedById: s("managedById"), siteId: s("siteId") },
         actorOf(user),
         { custom: readRecordFieldInput(formData), customType: String(formData.get(TYPE_MARKER) ?? "") || null },
       )
@@ -75,6 +77,45 @@ export async function addRelationshipAction(ciId: string, _: FormState, formData
   }
   revalidatePath(`/cmdb/${ciId}`);
   return { ok: true, message: "Relationship added." };
+}
+
+/** A downtime planned on the CI's Downtimes tab (new when `downtimeId` is null). */
+export async function saveDowntimeAction(ciId: string, downtimeId: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await visibleCi(user, ciId, "edit"))) return { error: "You cannot change this CI." };
+  const s = (k: string) => (String(formData.get(k) ?? "").trim() === "" ? null : String(formData.get(k)).trim());
+  const when = (k: string) => (s(k) ? fromLocalInput(s(k)!) : null);
+  try {
+    await saveDowntime(
+      ciId,
+      downtimeId,
+      {
+        description: s("description") ?? "",
+        typeId: s("typeId"),
+        scheduledStart: when("scheduledStart") ?? (undefined as never),
+        scheduledEnd: when("scheduledEnd") ?? (undefined as never),
+        actualStart: when("actualStart"),
+        actualEnd: when("actualEnd"),
+      },
+      actorOf(user),
+    );
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/cmdb/${ciId}`);
+  return { ok: true, message: downtimeId ? "Downtime saved." : "Downtime added." };
+}
+
+export async function deleteDowntimeAction(ciId: string, downtimeId: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await visibleCi(user, ciId, "edit"))) return { error: "You cannot change this CI." };
+  try {
+    await deleteDowntime(ciId, downtimeId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/cmdb/${ciId}`);
+  return { ok: true, message: "Downtime deleted." };
 }
 
 export async function removeRelationshipAction(ciId: string, relId: string): Promise<FormState> {

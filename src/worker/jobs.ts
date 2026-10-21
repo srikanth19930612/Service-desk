@@ -16,6 +16,7 @@ import { deliverWebhooks } from "@/lib/automation/webhooks";
 import { sendTaskStartReminders } from "@/lib/tasks/reminders";
 import { sendApprovalReminders } from "@/lib/requests/service-extras";
 import { sendSolutionDateNotices } from "@/lib/solutions/notices";
+import { sendDowntimeNotices } from "@/lib/cmdb/downtimes";
 
 export type ScheduledJob = {
   name: string;
@@ -92,6 +93,11 @@ export const JOBS: ScheduledJob[] = [
     name: "assets.acknowledgement-reminders",
     cron: "55 * * * *",
     run: () => sendAcknowledgementReminders(),
+  },
+  {
+    name: "cmdb.downtime-notices",
+    cron: "*/15 * * * *",
+    run: () => sendDowntimeNotices(),
   },
   {
     name: "solutions.date-notices",

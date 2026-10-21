@@ -12,6 +12,7 @@ export function CiForm({
   sites,
   values,
   owner,
+  managedBy = null,
   submitLabel,
   cancelHref,
   additional,
@@ -23,6 +24,8 @@ export function CiForm({
   sites: Opt[];
   values: { name?: string; ciTypeId?: string; stateId?: string; description?: string | null; siteId?: string | null };
   owner: { id: string; name: string; email: string } | null;
+  /** "Managed by": told of the CI's downtimes like the owner. */
+  managedBy?: { id: string; name: string; email: string } | null;
   submitLabel: string;
   /** Where Cancel goes: the CMDB list for a new CI, the record for an existing one. */
   cancelHref: string;
@@ -51,6 +54,12 @@ export function CiForm({
           <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Owner</span>
           <div className="field-control min-w-0">
             <UserPicker name="ownerId" initial={owner} label="Owner" />
+          </div>
+        </div>
+        <div className="field">
+          <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Managed by</span>
+          <div className="field-control min-w-0">
+            <UserPicker name="managedById" initial={managedBy} label="Managed by" />
           </div>
         </div>
       </div>

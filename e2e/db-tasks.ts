@@ -57,6 +57,7 @@ async function cleanup() {
   await db.auditLog.deleteMany({ where: { entityId: { in: stage5 } } });
   await db.emailMessage.deleteMany({ where: { entityId: { in: stage5 } } });
   await db.ci.deleteMany({ where: { id: { in: cis.map((c) => c.id) } } });
+  await db.ciDowntime.deleteMany({ where: { description: { startsWith: "E2E " } } });
   await db.softwareLicense.deleteMany({ where: { id: { in: licenses.map((l) => l.id) } } });
   await db.asset.updateMany({ where: { id: { in: assets.map((a) => a.id) } }, data: { parentId: null } });
   await db.asset.deleteMany({ where: { id: { in: assets.map((a) => a.id) } } });

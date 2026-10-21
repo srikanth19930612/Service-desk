@@ -10,10 +10,13 @@ import { HistoryTab } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
 import { ciWhereFor, impactAnalysis, neighbourhood } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
-import { addRelationshipAction, removeRelationshipAction, retireCiAction } from "../actions";
+import { addRelationshipAction, deleteDowntimeAction, removeRelationshipAction, retireCiAction, saveDowntimeAction } from "../actions";
+import { toLocalInput } from "@/lib/local-time";
+import { formatDateTime } from "@/lib/time";
 
 const TABS = [
   ["relationships", "Relationships"],
+  ["downtimes", "Downtimes"],
   ["map", "Map"],
   ["impact", "Impact"],
   ["history", "History"],
@@ -25,6 +28,9 @@ const HISTORY_LABELS = {
   "ci.related": "Relationship added",
   "ci.unrelated": "Relationship removed",
   "ci.deleted": "Deleted",
+  "ci.downtime_added": "Downtime added",
+  "ci.downtime_updated": "Downtime changed",
+  "ci.downtime_deleted": "Downtime deleted",
   "problem.linked": "Linked to a problem",
   "problem.unlinked": "Unlinked from a problem",
   "change.linked": "Linked to a change",
@@ -41,7 +47,7 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
   const ci = scope
     ? await db.ci.findFirst({
         where: { AND: [scope, { id }] },
-        include: { ciType: true, state: true, owner: { select: { name: true } }, site: { select: { name: true } }, asset: { select: { id: true, tag: true, name: true } } },
+        include: { ciType: true, state: true, owner: { select: { name: true } }, managedBy: { select: { name: true } }, site: { select: { name: true } }, asset: { select: { id: true, tag: true, name: true } } },
       })
     : null;
   if (!ci || !scope) notFound();
@@ -86,6 +92,7 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
       meta={
         <>
             {ci.owner ? `Owner ${ci.owner.name}` : "No owner"}
+            {ci.managedBy ? ` · managed by ${ci.managedBy.name}` : ""}
             {ci.site ? ` · ${ci.site.name}` : ""}
             {ci.asset ? (
               <>
@@ -108,6 +115,8 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
         <MapTab ciId={id} depth={depth} user={user} />
       ) : tab === "impact" ? (
         <ImpactTab ciId={id} user={user} />
+      ) : tab === "downtimes" ? (
+        <DowntimesTab ciId={id} canEdit={canEdit} />
       ) : tab === "history" ? (
         <HistoryTab entity={{ type: "Ci", id }} labels={HISTORY_LABELS} />
       ) : (
@@ -118,6 +127,103 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
 }
 
 type ScopeUser = Parameters<typeof ciWhereFor>[0];
+
+const when = (d: Date | null) => (d ? formatDateTime(d) : "—");
+
+/** The CI's downtimes, and those planned on its changes (read here, kept on the change). */
+async function DowntimesTab({ ciId, canEdit }: { ciId: string; canEdit: boolean }) {
+  const [downtimes, changeLinks, types] = await Promise.all([
+    db.ciDowntime.findMany({ where: { cis: { some: { ciId } } }, orderBy: { scheduledStart: "desc" }, include: { type: { select: { name: true } } }, take: 200 }),
+    db.changeCi.findMany({
+      where: { ciId, change: { isDeleted: false, downtimeStart: { not: null } } },
+      include: { change: { select: { number: true, title: true, downtimeStart: true, downtimeEnd: true, downtimeType: { select: { name: true } } } } },
+    }),
+    db.downtimeType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+  ]);
+  const typeOpts = types.map((t) => ({ value: t.id, label: t.name }));
+  const fields = (idp: string, d?: (typeof downtimes)[number]) => (
+    <>
+      <Field label="Description" name="description" id={`${idp}description`}>
+        <Input id={`${idp}description`} name="description" defaultValue={d?.description ?? ""} />
+        <FieldError name="description" />
+      </Field>
+      <Field label="Downtime type" name="typeId" id={`${idp}type`}>
+        <Select id={`${idp}type`} name="typeId" options={typeOpts} placeholder="— None —" defaultValue={d?.typeId ?? ""} />
+      </Field>
+      <Field label="Scheduled start" name="scheduledStart" id={`${idp}start`}>
+        <Input id={`${idp}start`} name="scheduledStart" type="datetime-local" defaultValue={toLocalInput(d?.scheduledStart)} />
+        <FieldError name="scheduledStart" />
+      </Field>
+      <Field label="Scheduled end" name="scheduledEnd" id={`${idp}end`}>
+        <Input id={`${idp}end`} name="scheduledEnd" type="datetime-local" defaultValue={toLocalInput(d?.scheduledEnd)} />
+        <FieldError name="scheduledEnd" />
+      </Field>
+      <Field label="Actual start" name="actualStart" id={`${idp}astart`}>
+        <Input id={`${idp}astart`} name="actualStart" type="datetime-local" defaultValue={toLocalInput(d?.actualStart)} />
+      </Field>
+      <Field label="Actual end" name="actualEnd" id={`${idp}aend`}>
+        <Input id={`${idp}aend`} name="actualEnd" type="datetime-local" defaultValue={toLocalInput(d?.actualEnd)} />
+        <FieldError name="actualEnd" />
+      </Field>
+    </>
+  );
+  return (
+    <div className="space-y-4">
+      <Table head={["Description", "Type", "Scheduled", "Actual", "From", ""]} empty="No downtimes.">
+        {downtimes.map((d) => (
+          <tr key={d.id}>
+            <Td>{d.description}</Td>
+            <Td>{d.type?.name ?? "—"}</Td>
+            <Td>
+              {when(d.scheduledStart)} → {when(d.scheduledEnd)}
+            </Td>
+            <Td>
+              {when(d.actualStart)} → {when(d.actualEnd)}
+            </Td>
+            <Td>CMDB</Td>
+            <Td className="text-right">
+              {canEdit ? (
+                <div className="flex justify-end gap-2">
+                  <details className="text-left">
+                    <summary className="cursor-pointer text-sm text-indigo-700">Edit</summary>
+                    <ActionForm action={saveDowntimeAction.bind(null, ciId, d.id)} submitLabel="Save downtime" className="mt-2 grid w-[min(36rem,80vw)] gap-3 sm:grid-cols-2">
+                      {fields(`dt-${d.id}-`, d)}
+                    </ActionForm>
+                  </details>
+                  <ConfirmButton action={deleteDowntimeAction.bind(null, ciId, d.id)} label="Delete" variant="ghost" confirm="Delete this downtime?" />
+                </div>
+              ) : null}
+            </Td>
+          </tr>
+        ))}
+        {changeLinks.map((l) => (
+          <tr key={`change-${l.changeId}`}>
+            <Td>
+              <Link href={`/changes/${l.change.number}`} className="text-indigo-700 hover:underline">
+                {l.change.title}
+              </Link>
+            </Td>
+            <Td>{l.change.downtimeType?.name ?? "—"}</Td>
+            <Td>
+              {when(l.change.downtimeStart)} → {when(l.change.downtimeEnd)}
+            </Td>
+            <Td>—</Td>
+            <Td>Change</Td>
+            <Td />
+          </tr>
+        ))}
+      </Table>
+      {canEdit ? (
+        <Card className="p-4">
+          <h3 className="mb-2 text-sm font-semibold">Add downtime</h3>
+          <ActionForm action={saveDowntimeAction.bind(null, ciId, null)} submitLabel="Add downtime" className="grid max-w-3xl gap-3 sm:grid-cols-2">
+            {fields("dt-new-")}
+          </ActionForm>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
 
 async function RelationshipsTab({ ciId, canEdit, user, types }: { ciId: string; canEdit: boolean; user: ScopeUser; types: { value: string; label: string }[] }) {
   const scope = ciWhereFor(user, "view")!;

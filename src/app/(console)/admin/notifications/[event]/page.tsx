@@ -3,7 +3,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { APPROVAL_PARTIES, MODULE_PLACEHOLDERS, NOTIFICATION_EVENTS, PLACEHOLDERS, pickedFor } from "@/lib/requests/notification-events";
+import { APPROVAL_PARTIES, CI_PEOPLE, MODULE_PLACEHOLDERS, NOTIFICATION_EVENTS, PLACEHOLDERS, pickedFor } from "@/lib/requests/notification-events";
 import { resetTemplate, saveTemplate } from "../actions";
 
 export default async function NotificationEdit({ params }: PageProps<"/admin/notifications/[event]">) {
@@ -13,9 +13,12 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
   if (!def) notFound();
   const row = await db.notificationTemplate.findUnique({ where: { event } });
   const picked = pickedFor(def, row);
+  const technicianChoices = async () => (await db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 500 })).map((u) => ({ value: u.id, label: u.name }));
   const choices =
     def.pick === "technicians"
-      ? (await db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 500 })).map((u) => ({ value: u.id, label: u.name }))
+      ? await technicianChoices()
+      : def.pick === "ciPeople"
+        ? [...Object.entries(CI_PEOPLE).map(([value, label]) => ({ value, label })), ...(await technicianChoices())]
       : def.pick === "approvalParties"
         ? Object.entries(APPROVAL_PARTIES).map(([value, label]) => ({ value, label }))
         : def.pick === "changeRoles" || def.pick === "releaseRoles"
@@ -36,7 +39,7 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
           <Checkbox name="enabled" label="Send this notification" defaultChecked={row?.enabled ?? def?.defaultEnabled !== false} />
           {def.pick ? (
             <fieldset className="rounded border border-sd-border p-3">
-              <legend className="px-1 text-[0.8667rem] font-medium text-sd-text">{def.pick === "technicians" ? "Technicians to notify" : def.pick === "approvalParties" ? "People to notify" : def.pick === "releaseRoles" ? "Release roles to notify" : "Change roles to notify"}</legend>
+              <legend className="px-1 text-[0.8667rem] font-medium text-sd-text">{def.pick === "technicians" ? "Technicians to notify" : def.pick === "approvalParties" || def.pick === "ciPeople" ? "People to notify" : def.pick === "releaseRoles" ? "Release roles to notify" : "Change roles to notify"}</legend>
               {choices.length ? (
                 <div className="grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">
                   {choices.map((c) => (
@@ -50,7 +53,11 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
             </fieldset>
           ) : null}
           {def.days ? (
-            <Field label={`${def.days} (days)`} name="leadDays" hint={def.when ? "Empty or 0: on the date itself." : "Empty or 0: this notice is not sent."}>
+            <Field
+              label={`${def.days} (${def.unit ?? "days"})`}
+              name="leadDays"
+              hint={def.unit === "hours" ? "Empty or 0: one hour before." : def.when ? "Empty or 0: on the date itself." : "Empty or 0: this notice is not sent."}
+            >
               <div className="flex items-center gap-2">
                 <div className="w-28">
                   <Input name="leadDays" type="number" min={0} max={365} defaultValue={row?.leadDays ?? ""} />

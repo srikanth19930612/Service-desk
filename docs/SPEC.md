@@ -1420,6 +1420,22 @@ grid of View, Edit and Approve per stage.
 - Not built: loans to departments and consumables allocated to departments, or edited
   afterwards, and their rules.
 
+## Phase 52 — CI downtimes and the CMDB notification rules
+- CIs have downtimes, as in the reference: a Downtimes tab on each CI to add, edit (scheduled
+  and actual times, type, description) and delete them. It also lists the downtimes planned
+  on the CI's changes, which stay on the change ("From: Change").
+- CIs have a "Managed by" person beside the owner (CI form, page and history).
+- The CMDB tab of Setup > Notification rules gains the reference's three rules, switched off:
+  downtime scheduled for a CI (a new downtime, or one whose scheduled window moves), about to
+  start and about to end. Each goes to the people picked on the rule and, when picked, the
+  CI's "Owned by" and "Managed by". The "before" time is in hours, one when left empty; the
+  reference shows no lead time, so the box is ours. A worker job every 15 minutes sends each
+  notice once per scheduled time and marks it even while the rule is off.
+- Downtimes planned on a change keep their own rule on the change tab (Phase 46); the CMDB
+  rules cover CI downtimes. Owners and managers who are not technicians get no console link;
+  nobody hears of their own action.
+- Not built: one downtime covering several CIs entered at once.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

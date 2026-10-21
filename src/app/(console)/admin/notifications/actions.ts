@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { parseForm, zCheckbox, type FormState } from "@/lib/form";
 import { CHANGE_ROLES } from "@/lib/changes/stages";
 import { RELEASE_ROLES } from "@/lib/releases/stages";
-import { APPROVAL_PARTIES, NOTIFICATION_EVENTS } from "@/lib/requests/notification-events";
+import { APPROVAL_PARTIES, CI_PEOPLE, NOTIFICATION_EVENTS } from "@/lib/requests/notification-events";
 import { saveSetting } from "@/lib/settings";
 import { unknownCustomFieldError } from "@/lib/requests/criteria-fields";
 import { CriteriaSchema } from "@/lib/requests/criteria";
@@ -55,9 +55,14 @@ export async function saveTemplate(event: string, _: FormState, formData: FormDa
 }
 
 /** The technicians (active ones) or change roles (existing keys) ticked on the rule. */
-async function readPicked(pick: "technicians" | "changeRoles" | "releaseRoles" | "approvalParties", formData: FormData) {
+async function readPicked(pick: NonNullable<(typeof NOTIFICATION_EVENTS)[number]["pick"]>, formData: FormData) {
   const ids = [...new Set(formData.getAll("recipients").filter((v): v is string => typeof v === "string" && v.length > 0))].slice(0, 200);
   if (pick === "approvalParties") return ids.filter((k) => k in APPROVAL_PARTIES);
+  if (pick === "ciPeople") {
+    // "Owned by" / "Managed by", and technicians by name.
+    const techs = (await db.user.findMany({ where: { id: { in: ids }, isActive: true, userType: "TECHNICIAN" }, select: { id: true } })).map((u) => u.id);
+    return [...ids.filter((k) => k in CI_PEOPLE), ...techs];
+  }
   if (pick === "technicians") {
     return (await db.user.findMany({ where: { id: { in: ids }, isActive: true, userType: "TECHNICIAN" }, select: { id: true } })).map((u) => u.id);
   }

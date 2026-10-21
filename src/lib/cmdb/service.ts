@@ -51,6 +51,7 @@ export const CiSchema = z.object({
   stateId: z.string().min(1).nullish(),
   description: z.string().trim().max(10_000).nullish(),
   ownerId: z.string().min(1).nullish(),
+  managedById: z.string().min(1).nullish(),
   siteId: z.string().min(1).nullish(),
 });
 export type CiInput = z.input<typeof CiSchema>;
@@ -61,6 +62,7 @@ const TRACKED: Record<string, { label: string; ref?: string }> = {
   stateId: { label: "State", ref: "ciState" },
   description: { label: "Description" },
   ownerId: { label: "Owner", ref: "user" },
+  managedById: { label: "Managed by", ref: "user" },
   siteId: { label: "Site", ref: "site" },
 };
 

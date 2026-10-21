@@ -8,6 +8,7 @@ import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { duplicatePurchase } from "@/lib/copy-records";
 import { PurchaseLinkError, setPurchaseRequest } from "@/lib/purchases/notices";
 import { db } from "@/lib/db";
+import { addPurchaseNote, remindApprovers, sendPurchaseEmail, type ComposeKind } from "@/lib/purchases/mails";
 import { formToObject, type FormState } from "@/lib/form";
 import {
   cancelPurchase,
@@ -151,12 +152,12 @@ export async function receiveAction(id: string, _: FormState, formData: FormData
 
 export async function invoiceAction(id: string, _: FormState, formData: FormData) {
   const raw = formToObject(formData);
-  return step(id, { action: "edit" }, (u) => addInvoice(id, raw as never, u.id), "Invoice recorded.");
+  return step(id, { action: "edit" }, (u) => addInvoice(id, raw as never, { id: u.id, name: u.name }), "Invoice recorded.");
 }
 
 export async function paymentAction(id: string, _: FormState, formData: FormData) {
   const raw = formToObject(formData);
-  return step(id, { action: "edit" }, (u) => addPayment(id, raw as never, u.id), "Payment recorded.");
+  return step(id, { action: "edit" }, (u) => addPayment(id, raw as never, { id: u.id, name: u.name }), "Payment recorded.");
 }
 
 export async function removeBillingAction(id: string, kind: "invoice" | "payment", entryId: string) {
@@ -195,4 +196,21 @@ export async function duplicatePurchaseAction(id: string): Promise<FormState> {
   }
   revalidatePath("/purchases");
   redirect(`/purchases/${copyId}`);
+}
+
+/** Approval Reminder: the approvers of the step the order waits on. */
+export async function remindApproversAction(id: string) {
+  return step(id, { action: "edit", own: true }, (u) => remindApprovers(id, { id: u.id, name: u.name }), "Approvers reminded.");
+}
+
+export async function addPurchaseNoteAction(id: string, _: FormState, formData: FormData) {
+  return step(id, { action: "edit", own: true }, (u) => addPurchaseNote(id, String(formData.get("body") ?? ""), { id: u.id, name: u.name }), "Note added.");
+}
+
+/** Email the PO Owner / Vendor. The recipient comes from the order, never the form. */
+export async function sendPurchaseEmailAction(id: string, kind: ComposeKind, _: FormState, formData: FormData): Promise<FormState> {
+  if (kind !== "owner" && kind !== "vendor") return { error: "Choose whom to email." };
+  const result = await step(id, { action: "edit" }, (u) => sendPurchaseEmail(id, kind, { subject: String(formData.get("subject") ?? ""), body: String(formData.get("body") ?? "") }, { id: u.id, name: u.name }), "Email sent.");
+  if (!result?.ok) return result;
+  redirect(`/purchases/${id}?tab=conversations`);
 }

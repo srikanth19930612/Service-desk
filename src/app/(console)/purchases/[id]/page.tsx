@@ -5,14 +5,31 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
-import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, MetaSep, ModuleIcon, PropertiesPanel, PropRow, PropSection, RecordScreen } from "@/components/screens";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaField, MetaSep, ModuleIcon, PropertiesPanel, PropRow, PropSection, RecordScreen } from "@/components/screens";
 import { HistoryTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { canDecideStep, PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { cancelAction, closeAction, decideAction, duplicatePurchaseAction, invoiceAction, detachPurchaseRequestAction, orderedAction, paymentAction, purchaseRequestAction, receiveAction, removeBillingAction, submitAction } from "../actions";
+import { composeDraft, purchaseConversations, type ComposeKind } from "@/lib/purchases/mails";
+import {
+  addPurchaseNoteAction,
+  cancelAction,
+  closeAction,
+  decideAction,
+  duplicatePurchaseAction,
+  invoiceAction,
+  detachPurchaseRequestAction,
+  orderedAction,
+  paymentAction,
+  purchaseRequestAction,
+  receiveAction,
+  remindApproversAction,
+  removeBillingAction,
+  sendPurchaseEmailAction,
+  submitAction,
+} from "../actions";
 import { formatRef } from "@/lib/requests/ref";
 
 const HISTORY = {
@@ -31,19 +48,31 @@ const HISTORY = {
   "purchase.paid": "Payment recorded",
   "purchase.invoice_removed": "Invoice removed",
   "purchase.payment_removed": "Payment removed",
+  "purchase.closed": "Closed",
+  "purchase.approval_reminded": "Approvers reminded",
+  "purchase.note_added": "Note added",
+  "purchase.emailed_owner": "Emailed the owner",
+  "purchase.emailed_vendor": "Emailed the vendor",
 };
+const TABS = [
+  ["details", "Details"],
+  ["conversations", "Conversations"],
+  ["history", "History"],
+] as const;
 
-export default async function PurchasePage({ params }: PageProps<"/purchases/[id]">) {
+export default async function PurchasePage({ params, searchParams }: PageProps<"/purchases/[id]">) {
   const user = await requireUser();
   const { id } = await params;
+  const sp = await searchParams;
+  const tab = String(sp.tab ?? "details");
   const scope = purchaseWhereFor(user, "view");
   const po = scope
     ? await db.purchaseOrder.findFirst({
         where: { AND: [scope, { id }] },
         include: {
-          vendor: { select: { name: true } },
-          requestedBy: { select: { name: true } },
-          owner: { select: { name: true } },
+          vendor: { select: { name: true, email: true } },
+          requestedBy: { select: { name: true, isActive: true } },
+          owner: { select: { name: true, isActive: true } },
           request: { select: { number: true, kind: true, subject: true } },
           approvedBy: { select: { name: true } },
           costCenter: { select: { name: true } },
@@ -80,6 +109,12 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
   const canClose = canEditOrder && (po.status === "RECEIVED" || po.status === "PARTLY_RECEIVED");
   const canDuplicate = can(user, "purchases", "create");
   const canCancel = canChangeDraft && !["RECEIVED", "PARTLY_RECEIVED", "CANCELLED"].includes(po.status);
+  const base = `/purchases/${id}`;
+  // Notes and reminders: whoever raised it or may edit it. Mails from the page: editors only.
+  const canNote = canChangeDraft;
+  const canRemind = canChangeDraft && po.status === "PENDING_APPROVAL";
+  const canEmail = { owner: canEditOrder && Boolean((po.owner ?? po.requestedBy).isActive), vendor: canEditOrder && Boolean(po.vendor?.email) };
+  const composing = (sp.compose === "owner" || sp.compose === "vendor") && canEmail[sp.compose] ? (sp.compose as ComposeKind) : null;
   const percent = (label: string, value: unknown) => `${label}${Number(value) ? ` (${Number(value)}%)` : ""}`;
 
   return (
@@ -102,8 +137,12 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
         </>
       }
       menu={
-        canDuplicate || canCancel ? (
+        canDuplicate || canCancel || canNote || canEmail.owner || canEmail.vendor ? (
           <ActionsMenu>
+            {canRemind ? <ConfirmButton action={remindApproversAction.bind(null, id)} label="Send approval reminder" variant="menu" confirm="Remind the approvers of the step this order waits on?" /> : null}
+            {canNote ? <MenuItem href={`${base}?tab=conversations#add-note`}>Add Note</MenuItem> : null}
+            {canEmail.owner ? <MenuItem href={`${base}?tab=conversations&compose=owner`}>Email the PO Owner</MenuItem> : null}
+            {canEmail.vendor ? <MenuItem href={`${base}?tab=conversations&compose=vendor`}>Email the PO Vendor</MenuItem> : null}
             {canDuplicate ? <ConfirmButton action={duplicatePurchaseAction.bind(null, id)} label="Duplicate" variant="menu" confirm="Create a new draft order with the same details and lines?" /> : null}
             {canCancel ? <ConfirmButton action={cancelAction.bind(null, id)} label="Cancel order" variant="menu" confirm="Cancel this purchase order?" /> : null}
           </ActionsMenu>
@@ -112,6 +151,8 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
       icon={<ModuleIcon module="purchase" size="lg" />}
       reference={`${settings.purchasePrefix}${po.number}`}
       title={po.title}
+      tabs={TABS.map(([key, label]) => ({ key, label, href: `${base}?tab=${key}` }))}
+      current={tab}
       meta={
         <>
           <span>
@@ -184,6 +225,12 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
         </PropertiesPanel>
       }
     >
+      {tab === "conversations" ? (
+        <Conversations id={id} canNote={canNote} composing={composing} />
+      ) : tab === "history" ? (
+        <HistoryTab entity={{ type: "PurchaseOrder", id }} labels={HISTORY} />
+      ) : (
+        <div className="space-y-4">
       {po.decidedAt && po.decisionComment ? (
         <p className="text-sm">
           {po.status === "REJECTED" ? "Reason for rejecting" : "Comment from the approver"}: {po.decisionComment}
@@ -294,11 +341,67 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
       <BillingSection po={po} totals={{ total: totals.total, ...owed }} money={money} canEdit={canEditOrder} />
       {po.notes ? <p className="text-sm whitespace-pre-wrap text-slate-700">{po.notes}</p> : null}
       <RecordFieldValues module="PURCHASE" values={po.customFields} />
-      <section>
-        <h2 className="mb-2 font-semibold">History</h2>
-        <HistoryTab entity={{ type: "PurchaseOrder", id }} labels={HISTORY} />
-      </section>
+        </div>
+      )}
     </RecordScreen>
+  );
+}
+
+/** Mails sent about the order and its notes, with Add Note and the Email the PO Owner / Vendor form. */
+async function Conversations({ id, canNote, composing }: { id: string; canNote: boolean; composing: ComposeKind | null }) {
+  const [items, draft] = await Promise.all([purchaseConversations(id), composing ? composeDraft(id, composing) : null]);
+  return (
+    <div className="max-w-3xl space-y-4">
+      {composing && draft?.to ? (
+        <Card className="p-4">
+          <h2 className="mb-2 text-sm font-semibold">{composing === "owner" ? "Email the PO Owner" : "Email the PO Vendor"}</h2>
+          <ActionForm action={sendPurchaseEmailAction.bind(null, id, composing)} submitLabel="Send" className="space-y-3">
+            <div className="text-sm">
+              <span className="text-slate-500">To:</span> {draft.to.name} &lt;{draft.to.email}&gt;
+            </div>
+            <Field label="Subject" name="subject" id="compose-subject">
+              <Input name="subject" id="compose-subject" defaultValue={draft.subject} />
+              <FieldError name="subject" />
+            </Field>
+            <Field label="Message" name="body" id="compose-body">
+              <Textarea name="body" id="compose-body" rows={8} defaultValue={draft.body} />
+              <FieldError name="body" />
+            </Field>
+          </ActionForm>
+        </Card>
+      ) : null}
+      {canNote ? (
+        <Card className="p-4" id="add-note">
+          <h2 className="mb-2 text-sm font-semibold">Add Note</h2>
+          <ActionForm action={addPurchaseNoteAction.bind(null, id)} submitLabel="Add note" className="space-y-2">
+            <Field label="Note" name="body" id="purchase-note">
+              <Textarea name="body" id="purchase-note" rows={3} />
+              <FieldError name="body" />
+            </Field>
+          </ActionForm>
+        </Card>
+      ) : null}
+      {items.length ? (
+        <ul className="space-y-3">
+          {items.map((i) => (
+            <li key={`${i.kind}-${i.id}`} data-conversation={i.kind} className="rounded border border-sd-border bg-white p-3">
+              <div className="flex flex-wrap items-baseline gap-2 text-sm">
+                <Badge shape="square" color={i.kind === "note" ? "#f59e0b" : "#4f46e5"}>
+                  {i.kind === "note" ? "Note" : "Email"}
+                </Badge>
+                <span className="font-medium">{i.title}</span>
+                <span className="text-xs text-slate-500">
+                  {i.kind === "note" ? `by ${i.who}` : `to ${i.who}`} · {formatDateTime(i.at)}
+                </span>
+              </div>
+              <p className="mt-2 text-sm whitespace-pre-wrap text-slate-700">{i.body}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-slate-500">No conversations yet.</p>
+      )}
+    </div>
   );
 }
 

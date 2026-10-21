@@ -256,6 +256,7 @@ model User {
   solutionTopicsOwned        SolutionTopic[]            @relation("SolutionTopicOwner")
   taskComments               TaskComment[]
   contractNotes              ContractNote[]
+  purchaseNotes              PurchaseNote[]             @relation("PurchaseNoteAuthor")
   cisManaged                 Ci[]                       @relation("CiManager")
   ciDowntimesCreated         CiDowntime[]               @relation("CiDowntimeCreatedBy")
   problemApprovalLevelsAdded ProblemApprovalLevel[]     @relation("ProblemApprovalLevelAuthor")
@@ -3050,6 +3051,10 @@ model PurchaseOrder {
   requiredBy           DateTime?
   /// The required-by date the overdue notice was last sent for (a new date sends it again).
   overdueNotifiedFor   DateTime?
+  /// When Send reminder last mailed the approvers (one an hour at most).
+  approvalRemindedAt   DateTime?
+  /// Notes added from the Conversations tab (the notes field is the order's own text).
+  noteEntries          PurchaseNote[]
   /// The service request the order is for (the reference's "associated service request").
   requestId            String?
   request              Request?           @relation("PurchaseForRequest", fields: [requestId], references: [id], onDelete: SetNull)
@@ -4403,20 +4408,35 @@ model AnnouncementTemplate {
 // ---------------------------------------------------------------------------
 
 model PurchaseInvoice {
-  id          String            @id @default(cuid())
-  orderId     String
-  order       PurchaseOrder     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  id                 String            @id @default(cuid())
+  orderId            String
+  order              PurchaseOrder     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   /// The vendor's invoice number.
-  number      String
-  invoiceDate DateTime          @db.Date
-  dueDate     DateTime?         @db.Date
-  amount      Decimal           @db.Decimal(14, 2)
-  notes       String?
-  createdById String?
-  payments    PurchasePayment[]
-  createdAt   DateTime          @default(now())
+  number             String
+  invoiceDate        DateTime          @db.Date
+  dueDate            DateTime?         @db.Date
+  amount             Decimal           @db.Decimal(14, 2)
+  notes              String?
+  createdById        String?
+  payments           PurchasePayment[]
+  /// The due date the payment overdue notice was last sent for (a new date sends it again).
+  overdueNotifiedFor DateTime?         @db.Date
+  createdAt          DateTime          @default(now())
 
   @@index([orderId])
+}
+
+/// A note on a purchase order (the reference's PO notes), shown in its Conversations tab.
+model PurchaseNote {
+  id        String        @id @default(cuid())
+  orderId   String
+  order     PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?         @relation("PurchaseNoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  body      String
+  createdAt DateTime      @default(now())
+
+  @@index([orderId, createdAt])
 }
 
 model PurchasePayment {

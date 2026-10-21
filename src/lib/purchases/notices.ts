@@ -46,15 +46,60 @@ export async function notifyRequestTechnician(tx: Tx, po: Order, event: "purchas
 }
 
 /** The person who raised the order hears it was received or closed. */
+/** Returns the address told, or null. */
 export async function notifyPurchaseRequester(tx: Tx, po: Order, event: "purchase.received.requester" | "purchase.closed.requester", actor: Actor) {
-  if (po.requestedById === actor.id) return;
+  if (po.requestedById === actor.id) return null;
   const u = await tx.user.findUnique({ where: { id: po.requestedById }, select: { name: true, email: true, isActive: true } });
-  if (!u?.isActive) return;
-  await notifyEvent(tx, event, { "purchase.ref": await ref(tx, po.number), "purchase.title": po.title, "user.name": u.name, "actor.name": actor.name }, [u.email], {
+  if (!u?.isActive) return null;
+  const told = await notifyEvent(tx, event, { "purchase.ref": await ref(tx, po.number), "purchase.title": po.title, "user.name": u.name, "actor.name": actor.name }, [u.email], {
     entityType: "PurchaseOrder",
     entityId: po.id,
     link: link(po.id),
   });
+  return told ? u.email : null;
+}
+
+export type PartiesEvent =
+  | "purchase.approved.parties"
+  | "purchase.rejected.parties"
+  | "purchase.closed.parties"
+  | "purchase.canceled.parties"
+  | "purchase.ordered.parties"
+  | "purchase.invoice.parties"
+  | "purchase.payment.parties"
+  | "purchase.note.parties";
+
+/**
+ * The reference's "PO owner and approvers": the owner (who raised it, when it has no owner)
+ * and everyone on its approval steps (the named approvers, else whoever decided the step),
+ * active technicians only, never `except`.
+ */
+export async function ownerAndApprovers(tx: Tx, orderId: string, except: string | null) {
+  const po = await tx.purchaseOrder.findUnique({ where: { id: orderId }, select: { ownerId: true, requestedById: true, approvals: { select: { approverIds: true, decidedById: true } } } });
+  if (!po) return [];
+  const ids = new Set<string>([po.ownerId ?? po.requestedById]);
+  for (const a of po.approvals) {
+    for (const id of a.approverIds.length ? a.approverIds : [a.decidedById]) if (id) ids.add(id);
+  }
+  if (except) ids.delete(except);
+  const users = await tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true, userType: "TECHNICIAN" }, select: { email: true } });
+  return users.map((u) => u.email);
+}
+
+/**
+ * One of the "to PO owner and approvers" templates. `values` adds to the order's own;
+ * `told` are addresses another rule already mailed about the same thing.
+ */
+export async function notifyOrderParties(tx: Tx, orderId: string, event: PartiesEvent, actor: Actor, values: Record<string, string> = {}, told: (string | null)[] = []) {
+  const po = await tx.purchaseOrder.findUnique({ where: { id: orderId }, select: { id: true, number: true, title: true, vendor: { select: { name: true } } } });
+  if (!po) return;
+  await notifyEvent(
+    tx,
+    event,
+    { "purchase.ref": await ref(tx, po.number), "purchase.title": po.title, "purchase.vendor": po.vendor?.name ?? "no vendor", "actor.name": actor.name, ...values },
+    (await ownerAndApprovers(tx, orderId, actor.id)).filter((e) => !told.some((t) => t?.toLowerCase() === e.toLowerCase())),
+    { entityType: "PurchaseOrder", entityId: po.id, link: link(po.id) },
+  );
 }
 
 const STATUS_WORDS: Record<string, string> = { APPROVED: "approved but not ordered", ORDERED: "ordered and not received", PARTLY_RECEIVED: "only partly received" };

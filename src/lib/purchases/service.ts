@@ -11,7 +11,7 @@ import { createAsset } from "@/lib/assets/service";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
-import { notifyPurchaseRequester, notifyRequestTechnician } from "./notices";
+import { notifyOrderParties, notifyPurchaseRequester, notifyRequestTechnician } from "./notices";
 import { scopeFor } from "@/lib/permissions";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
@@ -158,7 +158,7 @@ async function move(tx: Tx, id: string, from: string[], data: Prisma.PurchaseOrd
 }
 
 /** People who may decide a step: its own approvers, or anyone allowed to approve purchases. */
-async function stepApprovers(tx: Tx, approverIds: string[], exclude: string) {
+export async function stepApprovers(tx: Tx, approverIds: string[], exclude: string) {
   const where = approverIds.length
     ? { id: { in: approverIds } }
     : { roles: { some: { role: { permissions: { some: { module: "purchases", action: "approve" } } } } } };
@@ -244,17 +244,20 @@ export async function decidePurchase(id: string, approve: boolean, comment: stri
     await move(tx, id, ["PENDING_APPROVAL"], { status: approve ? "APPROVED" : "REJECTED", approvedById: actor.id, decidedAt: new Date(), decisionComment: comment || null });
     if (approve) await audit(tx, id, actor, "purchase.approved");
     else await notifyRequestTechnician(tx, po, "purchase.request.rejected", actor, comment);
+    let told: string | null = null;
     if (po.requestedBy.isActive) {
       const ref = await purchaseRef(po.number);
       const url = `${appUrl()}/purchases/${id}`;
-      await notifyEvent(
+      const sent = await notifyEvent(
         tx,
         "purchase.decided.requester",
         { "purchase.ref": ref, "purchase.title": po.title, "purchase.decision": approve ? "approved" : "rejected", "purchase.comment": comment ? `Comment: ${comment}` : "", "actor.name": actor.name },
         [po.requestedBy.email],
         { entityType: "PurchaseOrder", entityId: id, link: { label: "Open the order", url } },
       );
+      if (sent) told = po.requestedBy.email;
     }
+    await notifyOrderParties(tx, id, approve ? "purchase.approved.parties" : "purchase.rejected.parties", actor, { "purchase.comment": comment ? `Comment: ${comment}` : "" }, [told]);
   });
 }
 
@@ -262,6 +265,7 @@ export async function markOrdered(id: string, actor: Actor) {
   await db.$transaction(async (tx) => {
     await move(tx, id, ["APPROVED"], { status: "ORDERED", orderedAt: new Date() });
     await audit(tx, id, actor, "purchase.ordered");
+    await notifyOrderParties(tx, id, "purchase.ordered.parties", actor);
   });
 }
 
@@ -282,7 +286,8 @@ export async function closePurchase(id: string, actor: Actor) {
     if (missing.length) throw new PurchaseError(`Add ${missing.join(", ")} before closing the order.`);
     await move(tx, id, ["RECEIVED", "PARTLY_RECEIVED"], { status: "CLOSED", closedAt: new Date() });
     await audit(tx, id, actor, "purchase.closed");
-    await notifyPurchaseRequester(tx, po, "purchase.closed.requester", actor);
+    const told = await notifyPurchaseRequester(tx, po, "purchase.closed.requester", actor);
+    await notifyOrderParties(tx, id, "purchase.closed.parties", actor, {}, [told]);
   });
 }
 
@@ -294,6 +299,7 @@ export async function cancelPurchase(id: string, actor: Actor) {
     await audit(tx, id, actor, "purchase.cancelled");
     const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id } });
     await notifyRequestTechnician(tx, po, "purchase.request.canceled", actor);
+    await notifyOrderParties(tx, id, "purchase.canceled.parties", actor);
   });
 }
 

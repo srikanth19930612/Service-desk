@@ -59,12 +59,12 @@ describe("purchase order totals, invoices and payments", () => {
     // 10 x 1000 x 1.05 = 10500; -10% = 9450; +50 -5 = 9495
     expect(orderTotal(full.lines, full)).toBe(9495);
 
-    await expect(addInvoice(po.id, { number: "INV-1", invoiceDate: "2026-10-18", amount: 9495 }, tech.id)).rejects.toThrow(/once the order is placed/);
+    await expect(addInvoice(po.id, { number: "INV-1", invoiceDate: "2026-10-18", amount: 9495 }, tech)).rejects.toThrow(/once the order is placed/);
     await db.purchaseOrder.update({ where: { id: po.id }, data: { status: "APPROVED" } });
     await markOrdered(po.id, tech);
-    const inv = await addInvoice(po.id, { number: "INV-1", invoiceDate: "2026-10-18", amount: 9495 }, tech.id);
-    await expect(addPayment(po.id, { paidAt: "2026-10-19", amount: 0 }, tech.id)).rejects.toThrow(/highlighted/);
-    await addPayment(po.id, { paidAt: "2026-10-19", amount: 5000, invoiceId: inv.id, method: "Bank transfer" }, tech.id);
+    const inv = await addInvoice(po.id, { number: "INV-1", invoiceDate: "2026-10-18", amount: 9495 }, tech);
+    await expect(addPayment(po.id, { paidAt: "2026-10-19", amount: 0 }, tech)).rejects.toThrow(/highlighted/);
+    await addPayment(po.id, { paidAt: "2026-10-19", amount: 5000, invoiceId: inv.id, method: "Bank transfer" }, tech);
     const paid = await db.purchasePayment.aggregate({ where: { orderId: po.id }, _sum: { amount: true } });
     expect(Number(paid._sum.amount)).toBe(5000);
   });

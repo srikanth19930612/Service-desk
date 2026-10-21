@@ -50,6 +50,7 @@ test("a purchase order is linked to the service request it is for, and shows on 
   await page.getByRole("button", { name: "Link", exact: true }).click();
   // The form gives way to the linked request.
   await expect(page.getByRole("link", { name: new RegExp(`-${number}$`) })).toBeVisible();
+  await page.goto(`${poUrl}?tab=history`);
   await expect(page.getByText("Service request linked")).toBeVisible();
 
   await page.goto(`/requests/${number}`);

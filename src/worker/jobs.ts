@@ -18,6 +18,7 @@ import { sendApprovalReminders } from "@/lib/requests/service-extras";
 import { sendSolutionDateNotices } from "@/lib/solutions/notices";
 import { sendDowntimeNotices } from "@/lib/cmdb/downtimes";
 import { sendOverdueNotices } from "@/lib/purchases/notices";
+import { sendPaymentOverdueNotices } from "@/lib/purchases/mails";
 import { sendTaskOverdueNotices } from "@/lib/tasks/notices";
 
 export type ScheduledJob = {
@@ -105,6 +106,12 @@ export const JOBS: ScheduledJob[] = [
     name: "purchases.overdue",
     cron: "35 3 * * *",
     run: () => sendOverdueNotices(),
+  },
+  {
+    // Invoices past their due date and not paid: their order's owner hears once per due date.
+    name: "purchases.payment-overdue",
+    cron: "40 3 * * *",
+    run: () => sendPaymentOverdueNotices(),
   },
   {
     name: "cmdb.downtime-notices",

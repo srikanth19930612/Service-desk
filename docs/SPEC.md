@@ -1524,6 +1524,26 @@ grid of View, Edit and Approve per stage.
   hand). The person acting is never mailed; outside addresses get no console link (the
   expiry reminder now follows the same rule).
 
+## Phase 58 — Purchase order mails, notes and Conversations
+- Purchase order page tabs: Details (what the page showed before), Conversations and
+  History.
+- "PO owner and approvers": the owner (who raised the order, when it has no owner) and
+  everyone on its approval steps (the named approvers, else whoever decided the step);
+  active technicians only, never the person acting. They hear, by templates on as the
+  reference ships them, when the order is approved, rejected (with the reason), placed
+  with the vendor, closed or canceled, and when an invoice or a payment is recorded.
+- Send approval reminder (Actions menu, for whoever raised the order or may edit it, while
+  it waits): the approvers of the step it waits on, at most once an hour.
+- Payment overdue (worker, daily): an invoice past its due date that is not paid (its own
+  payments do not cover it and the order's payments do not cover everything invoiced).
+  The owner hears once per due date; invoices already overdue when this shipped were
+  marked as told.
+- Add Note keeps a note on the order and tells the owner and approvers. Email the PO Owner
+  and Email the PO Vendor open a form filled from their templates; the address is the
+  order's own owner or its vendor's email and the form cannot change it.
+- Conversations: every mail sent about the order and its notes, newest first, for anyone
+  who may view the order.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

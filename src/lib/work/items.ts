@@ -2,7 +2,7 @@
 // (WorkNote, WorkTask, TimeEntry) with an owner column per record kind; history goes to the
 // AuditLog under the owner's entity type. Callers check access before calling these.
 import { labourCost, rateOf } from "@/lib/costs";
-import { notifyTaskSaved, shapeOfTask, type TaskKind } from "@/lib/tasks/notices";
+import { notifyTaskSaved, notifyTimeLogged, shapeOfProjectTask, shapeOfTask, taskAudit, type TaskKind } from "@/lib/tasks/notices";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -223,22 +223,34 @@ export const TimeEntrySchema = z.object({
   otherCharges: z.coerce.number().min(0).max(100_000_000).default(0),
 });
 
-export async function addLog(owner: Owner, input: z.input<typeof TimeEntrySchema>, actor: WorkActor) {
+/** Logs time on a record, or on one of its tasks (`taskId`: a project task for projects). */
+export async function addLog(owner: Owner, input: z.input<typeof TimeEntrySchema>, actor: WorkActor, options: { taskId?: string } = {}) {
   await assertWritable(owner);
   if (!actor.id) throw new WorkError("Only people can log time.");
   if ((await getSetting("requests")).blockWorklogOnClosed && (await ownerClosed(owner))) throw new WorkError("Time cannot be logged on a closed record.");
   const data = parse(TimeEntrySchema, input);
   return db.$transaction(async (tx) => {
+    // The task must belong to the record.
+    const projectTask = options.taskId && owner.kind === "project" ? await tx.projectTask.findFirst({ where: { id: options.taskId, projectId: owner.id } }) : null;
+    const workTask = options.taskId && owner.kind !== "project" ? await tx.workTask.findFirst({ where: { id: options.taskId, ...ownerWhere(owner) } }) : null;
+    if (options.taskId && !projectTask && !workTask) throw new WorkError("That task is not on this record.");
     const log = await tx.timeEntry.create({
       data: {
         ...ownerWhere(owner),
         ...data,
+        workTaskId: workTask?.id ?? null,
+        projectTaskId: projectTask?.id ?? null,
         otherCharges: data.otherCharges.toFixed(2),
         cost: labourCost(data.minutes, await rateOf(tx, actor.id!)).toFixed(2),
         technicianId: actor.id,
       } as Prisma.TimeEntryUncheckedCreateInput,
     });
     await recordWork(tx, owner, actor, "worklog.added", { minutes: log.minutes });
+    const task = projectTask ? shapeOfProjectTask(projectTask) : workTask ? shapeOfTask(workTask) : null;
+    if (task) {
+      await taskAudit(tx, (projectTask ?? workTask)!.id, actor.id, "task.time_added", `${log.minutes} min`);
+      await notifyTimeLogged(tx, owner.kind as TaskKind, owner.id, task, log.minutes, whoOf(actor));
+    }
     return log;
   });
 }

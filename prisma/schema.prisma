@@ -973,16 +973,16 @@ enum TaskStatus {
 }
 
 model RequestTask {
-  id                  String           @id @default(cuid())
+  id                  String            @id @default(cuid())
   requestId           String
-  request             Request          @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  request             Request           @relation(fields: [requestId], references: [id], onDelete: Cascade)
   title               String
   description         String?
   /// Additional field values (RecordField, module TASK).
-  customFields        Json             @default("{}")
+  customFields        Json              @default("{}")
   /// Phase 34 task fields, shared by every kind of task (see src/lib/tasks/fields.ts).
   priorityId          String?
-  priority            Priority?        @relation("RequestTaskPriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  priority            Priority?         @relation("RequestTaskPriority", fields: [priorityId], references: [id], onDelete: SetNull)
   scheduledStart      DateTime?
   scheduledEnd        DateTime?
   actualStart         DateTime?
@@ -990,27 +990,30 @@ model RequestTask {
   /// Estimated effort in minutes.
   estimatedMinutes    Int?
   percentComplete     Int?
-  additionalCost      Decimal?         @db.Decimal(12, 2)
+  additionalCost      Decimal?          @db.Decimal(12, 2)
   /// Remind the owner this many minutes before the scheduled start (null: never).
   notifyBeforeMinutes Int?
   /// The scheduled start the reminder was sent for; a new start re-arms it.
   startRemindedFor    DateTime?
   /// The deadline the overdue notice was last sent for (a new deadline sends it again).
   overdueNotifiedFor  DateTime?
-  status              TaskStatus       @default(OPEN)
+  status              TaskStatus        @default(OPEN)
   taskTypeId          String?
-  taskType            TaskType?        @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
+  taskType            TaskType?         @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
   ownerId             String?
-  owner               User?            @relation("TaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  owner               User?             @relation("TaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   groupId             String?
-  group               TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  group               TechnicianGroup?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
   dueAt               DateTime?
   completedAt         DateTime?
-  sortOrder           Int              @default(0)
+  sortOrder           Int               @default(0)
   createdById         String?
   comments            TaskComment[]
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+  waitsOn             RequestTaskLink[] @relation("RequestTaskWaitsOn")
+  dependents          RequestTaskLink[] @relation("RequestTaskDependents")
+  worklogs            Worklog[]
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   @@index([requestId])
   @@index([ownerId, status])
@@ -1021,6 +1024,9 @@ model Worklog {
   id            String       @id @default(cuid())
   requestId     String
   request       Request      @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  /// The task the time was spent on, if any (the time stays on the request when the task goes).
+  requestTaskId String?
+  requestTask   RequestTask? @relation(fields: [requestTaskId], references: [id], onDelete: SetNull)
   technicianId  String
   technician    User         @relation("WorklogTechnician", fields: [technicianId], references: [id], onDelete: Cascade)
   worklogTypeId String?
@@ -1672,6 +1678,9 @@ model WorkTask {
   sortOrder           Int              @default(0)
   createdById         String?
   comments            TaskComment[]
+  waitsOn             WorkTaskLink[]   @relation("WorkTaskWaitsOn")
+  dependents          WorkTaskLink[]   @relation("WorkTaskDependents")
+  timeEntries         TimeEntry[]
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
@@ -1683,26 +1692,31 @@ model WorkTask {
 
 /// Time spent on problems, changes and releases.
 model TimeEntry {
-  id           String       @id @default(cuid())
-  problemId    String?
-  problem      Problem?     @relation(fields: [problemId], references: [id], onDelete: Cascade)
-  changeId     String?
-  change       Change?      @relation(fields: [changeId], references: [id], onDelete: Cascade)
-  releaseId    String?
-  release      Release?     @relation(fields: [releaseId], references: [id], onDelete: Cascade)
-  projectId    String?
-  project      Project?     @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  technicianId String?
-  technician   User?        @relation("TimeEntryTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
-  typeId       String?
-  type         WorklogType? @relation(fields: [typeId], references: [id], onDelete: SetNull)
-  minutes      Int
+  id            String       @id @default(cuid())
+  problemId     String?
+  problem       Problem?     @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  changeId      String?
+  change        Change?      @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  releaseId     String?
+  release       Release?     @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  projectId     String?
+  project       Project?     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// The task the time was spent on, if any (the time stays on the record when the task goes).
+  workTaskId    String?
+  workTask      WorkTask?    @relation(fields: [workTaskId], references: [id], onDelete: SetNull)
+  projectTaskId String?
+  projectTask   ProjectTask? @relation(fields: [projectTaskId], references: [id], onDelete: SetNull)
+  technicianId  String?
+  technician    User?        @relation("TimeEntryTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  typeId        String?
+  type          WorklogType? @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  minutes       Int
   /// Labour cost (minutes x the technician's hourly cost when logged) and other charges.
-  cost         Decimal      @default(0) @db.Decimal(12, 2)
-  otherCharges Decimal      @default(0) @db.Decimal(12, 2)
-  description  String?
-  loggedAt     DateTime     @default(now())
-  createdAt    DateTime     @default(now())
+  cost          Decimal      @default(0) @db.Decimal(12, 2)
+  otherCharges  Decimal      @default(0) @db.Decimal(12, 2)
+  description   String?
+  loggedAt      DateTime     @default(now())
+  createdAt     DateTime     @default(now())
 
   @@index([problemId])
   @@index([changeId])
@@ -2732,6 +2746,42 @@ model TaskComment {
   @@index([parentId])
 }
 
+/// RequestTask `taskId` waits on `dependsOnId` (a preceding task of the same record).
+model RequestTaskLink {
+  taskId      String
+  task        RequestTask @relation("RequestTaskWaitsOn", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOnId String
+  dependsOn   RequestTask @relation("RequestTaskDependents", fields: [dependsOnId], references: [id], onDelete: Cascade)
+  createdAt   DateTime    @default(now())
+
+  @@id([taskId, dependsOnId])
+  @@index([dependsOnId])
+}
+
+/// WorkTask `taskId` waits on `dependsOnId` (a preceding task of the same record).
+model WorkTaskLink {
+  taskId      String
+  task        WorkTask @relation("WorkTaskWaitsOn", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOnId String
+  dependsOn   WorkTask @relation("WorkTaskDependents", fields: [dependsOnId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@id([taskId, dependsOnId])
+  @@index([dependsOnId])
+}
+
+/// ProjectTask `taskId` waits on `dependsOnId` (a preceding task of the same record).
+model ProjectTaskLink {
+  taskId      String
+  task        ProjectTask @relation("ProjectTaskWaitsOn", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOnId String
+  dependsOn   ProjectTask @relation("ProjectTaskDependents", fields: [dependsOnId], references: [id], onDelete: Cascade)
+  createdAt   DateTime    @default(now())
+
+  @@id([taskId, dependsOnId])
+  @@index([dependsOnId])
+}
+
 model CiRelationship {
   id        String           @id @default(cuid())
   fromId    String
@@ -3302,6 +3352,9 @@ model ProjectTask {
   /// The deadline the overdue notice was last sent for (a new deadline sends it again).
   overdueNotifiedFor  DateTime?
   comments            TaskComment[]
+  waitsOn             ProjectTaskLink[] @relation("ProjectTaskWaitsOn")
+  dependents          ProjectTaskLink[] @relation("ProjectTaskDependents")
+  timeEntries         TimeEntry[]
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
 

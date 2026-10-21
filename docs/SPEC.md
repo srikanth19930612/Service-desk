@@ -1489,6 +1489,22 @@ grid of View, Edit and Approve per stage.
 - A task's History lists what happened to it from Phase 55 on: added, updated, status
   changes, closed, comments.
 
+## Phase 56 — Preceding tasks, time on tasks, and actions on the task page
+- Task dependency tab: the tasks a task waits on (added from the other tasks of the same
+  record; a task cannot wait on itself, on another record's task, or in a loop) and the tasks
+  that wait on it. Waiting only informs: it never stops anyone starting or closing a task. Our
+  list replaces the reference's project-wide dependency diagram. Template plans and copied
+  projects do not copy the links.
+- Worklogs tab: time logged on the task (hours and minutes, worklog type, other charges,
+  description), with its time spent and charges. It goes through the record's own time code,
+  so it counts on the record too, and stays on the record when the task is deleted.
+- Close (completed, through the record's own task code and closure rules; project tasks reach
+  100%), Pick up (the task becomes the person's) and Delete (its comments and links go with
+  it; back to the record) on the task page, for whoever may change the record's tasks.
+- Three Task rules, off as the reference ships them: the owner when time is logged on their
+  task by someone else; the owner, and the group's technicians, when the last task it waits
+  on finishes (canceled counts as finished).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

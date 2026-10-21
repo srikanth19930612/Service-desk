@@ -150,7 +150,43 @@ export async function notifyTaskSaved(tx: Tx, kind: TaskKind, parentId: string, 
     if (ev.completed) await tell(tx, "task.parent.completed", parent.owners, after, parent, actor);
     // The last open task finished (canceled ones count as finished).
     if ((await parent.openTasks()) === 0) await tell(tx, "task.parent.allCompleted", parent.owners, after, parent, actor);
+    await notifyPrecedingDone(tx, kind, taskId, after, parent, actor);
   }
+}
+
+type Waiting = { title: string; ownerId: string | null; groupId: string | null; status: TaskStatus; waitsOn: { dependsOn: { status: TaskStatus } }[] };
+
+/**
+ * A task closed: each open task that waits on it, and now waits on nothing unfinished
+ * (canceled counts as finished), is ready. Its owner and its group's technicians hear.
+ * Dependencies only inform: they never stop anyone starting or closing a task.
+ */
+async function notifyPrecedingDone(tx: Tx, kind: TaskKind, taskId: string, closed: TaskShape, parent: Parent, actor: Who) {
+  const select = { task: { select: { title: true, ownerId: true, groupId: true, status: true, waitsOn: { select: { dependsOn: { select: { status: true } } } } } } } as const;
+  const rows: { task: Waiting }[] =
+    kind === "request"
+      ? await tx.requestTaskLink.findMany({ where: { dependsOnId: taskId }, select })
+      : kind === "project"
+        ? await tx.projectTaskLink.findMany({ where: { dependsOnId: taskId }, select })
+        : await tx.workTaskLink.findMany({ where: { dependsOnId: taskId }, select });
+  for (const { task } of rows) {
+    if (CLOSED.includes(task.status) || task.waitsOn.some((w) => !CLOSED.includes(w.dependsOn.status))) continue;
+    const shape: TaskShape = { title: task.title, ownerId: task.ownerId, groupId: task.groupId, createdById: null, status: task.status, start: null, deadline: null };
+    const extra = { "preceding.title": closed.title };
+    await tell(tx, "task.preceding.owner", [task.ownerId], shape, parent, actor, extra);
+    if (task.groupId) {
+      const g = await groupTechnicians(tx, task.groupId);
+      await tell(tx, "task.preceding.group", g.ids.filter((id) => id !== task.ownerId), shape, parent, actor, { ...extra, "group.name": g.name });
+    }
+  }
+}
+
+/** Time logged on a task: its owner hears, unless they logged it. */
+export async function notifyTimeLogged(tx: Tx, kind: TaskKind, parentId: string, task: TaskShape, minutes: number, actor: Who) {
+  if (!task.ownerId || task.ownerId === actor.id) return;
+  const parent = await parentOf(tx, kind, parentId, task.milestoneId);
+  const spent = minutes >= 60 ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}` : `${minutes} min`;
+  await tell(tx, "task.time.owner", [task.ownerId], task, parent, actor, { "time.spent": spent });
 }
 
 type Due = { id: string; kind: TaskKind; parentId: string; deadline: Date };

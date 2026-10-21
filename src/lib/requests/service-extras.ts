@@ -1,5 +1,5 @@
 import { notifyFollowerChange } from "./followers";
-import { notifyTaskSaved, shapeOfTask } from "@/lib/tasks/notices";
+import { notifyTaskSaved, notifyTimeLogged, shapeOfTask, taskAudit } from "@/lib/tasks/notices";
 import { NOTIFICATION_EVENTS, pickedFor } from "./notification-events";
 // Request sub-records: tasks, worklogs, approvals, links, followers, merge, trash.
 import { runTriggers } from "@/lib/automation/triggers";
@@ -112,7 +112,8 @@ export const WorklogSchema = z.object({
   otherCharges: z.coerce.number().min(0).max(100_000_000).default(0),
 });
 
-export async function addWorklog(requestId: string, input: z.input<typeof WorklogSchema>, actor: Actor) {
+/** Logs time on a request, or on one of its tasks (`requestTaskId`). */
+export async function addWorklog(requestId: string, input: z.input<typeof WorklogSchema>, actor: Actor, options: { requestTaskId?: string } = {}) {
   if (!actor.id) throw new RequestError("Only people can log time.");
   if ((await getSetting("requests")).blockWorklogOnClosed) {
     const r = await db.request.findUnique({ where: { id: requestId }, select: { status: { select: { systemKey: true } } } });
@@ -121,9 +122,12 @@ export async function addWorklog(requestId: string, input: z.input<typeof Worklo
   const data = WorklogSchema.parse(input);
   const startedAt = data.startedAt ?? new Date(Date.now() - data.minutes * 60_000);
   return db.$transaction(async (tx) => {
+    const task = options.requestTaskId ? await tx.requestTask.findFirst({ where: { id: options.requestTaskId, requestId } }) : null;
+    if (options.requestTaskId && !task) throw new RequestError("That task is not on this request.");
     const log = await tx.worklog.create({
       data: {
         requestId,
+        requestTaskId: task?.id ?? null,
         technicianId: actor.id!,
         description: data.description ?? null,
         worklogTypeId: data.worklogTypeId ?? null,
@@ -135,6 +139,10 @@ export async function addWorklog(requestId: string, input: z.input<typeof Worklo
       },
     });
     await recordHistory(tx, requestId, actor, "worklog.added", { minutes: data.minutes });
+    if (task) {
+      await taskAudit(tx, task.id, actor.id, "task.time_added", `${data.minutes} min`);
+      await notifyTimeLogged(tx, "request", requestId, shapeOfTask(task), data.minutes, actor);
+    }
     return log;
   });
 }

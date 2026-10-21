@@ -1,6 +1,7 @@
 // Software licences, seat allocations, installations and compliance.
 // Licence keys are secrets: never diffed into history, never exported, masked in lists.
 import * as z from "zod";
+import { notifyProhibited } from "./notices";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { applyRecordFields } from "@/lib/record-fields";
@@ -175,14 +176,20 @@ export async function releaseSeat(allocationId: string, actor: AssetActor) {
 
 export async function recordInstallation(assetId: string, softwareId: string, version: string | null, actor: AssetActor) {
   await db.$transaction(async (tx) => {
-    const sw = await tx.software.findUnique({ where: { id: softwareId }, select: { name: true } });
+    const sw = await tx.software.findUnique({ where: { id: softwareId }, select: { name: true, type: true } });
     if (!sw) throw new AssetError("Choose the software.");
+    const known = await tx.softwareInstallation.findUnique({ where: { softwareId_assetId: { softwareId, assetId } }, select: { id: true } });
     await tx.softwareInstallation.upsert({
       where: { softwareId_assetId: { softwareId, assetId } },
       update: { version: version?.slice(0, 60) || null },
       create: { softwareId, assetId, version: version?.slice(0, 60) || null, installedAt: new Date() },
     });
     await assetAudit(tx, assetId, actor, "asset.software_added", { detail: `${sw.name}${version ? ` ${version}` : ""}` });
+    // A new installation of prohibited software (not a version update of one already known).
+    if (!known && sw.type === "PROHIBITED") {
+      const asset = await tx.asset.findUniqueOrThrow({ where: { id: assetId }, select: { id: true, tag: true, name: true, userId: true } });
+      await notifyProhibited(tx, asset, [sw.name], actor.id);
+    }
   });
 }
 

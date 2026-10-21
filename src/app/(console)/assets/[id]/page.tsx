@@ -33,7 +33,7 @@ import { db } from "@/lib/db";
 import { purchaseWhereFor } from "@/lib/purchases/service";
 import { getSetting } from "@/lib/settings";
 import { daysAgo, formatDateTime } from "@/lib/time";
-import { assignAction, emailAssetUserAction, lendAction, restoreAssetAction, returnAction, returnLoanAction, setLoanableAction, trashAssetAction } from "../actions";
+import { assignAction, emailAssetUserAction, extendLoanAction, lendAction, restoreAssetAction, returnAction, returnLoanAction, setLoanableAction, trashAssetAction } from "../actions";
 import { assetAge } from "@/lib/assets/record-actions";
 import { AssetCmdbTab, AssetRequestsTab, AssetSoftwareTab } from "./extra-tabs";
 import { RecordFieldValues } from "@/components/record-field-inputs";
@@ -59,6 +59,7 @@ const HISTORY_LABELS: Record<string, string> = {
   "asset.user_emailed": "User emailed",
   "asset.copied": "Copied",
   "asset.loan_returned": "Loan returned",
+  "asset.loan_extended": "Loan extended",
   "asset.acknowledged": "Receipt confirmed by the user",
   "asset.disputed": "User says they did not receive it",
   "asset.trashed": "Moved to trash",
@@ -410,7 +411,20 @@ async function LoansTab({ assetId, canEdit, canLend, loanDays }: { assetId: stri
             <Td className={!l.returnedAt && l.dueAt < now ? "text-red-700" : ""}>{day(l.dueAt)}</Td>
             <Td>{l.returnedAt ? day(l.returnedAt) : "—"}</Td>
             <Td className="whitespace-pre-wrap">{l.notes ?? ""}</Td>
-            <Td className="text-right">{canEdit && !l.returnedAt ? <ConfirmButton action={returnLoanAction.bind(null, assetId, l.id)} label="Mark returned" variant="secondary" /> : null}</Td>
+            <Td className="text-right">
+              {canEdit && !l.returnedAt ? (
+                <div className="flex flex-wrap items-end justify-end gap-2">
+                  <ActionForm action={extendLoanAction.bind(null, assetId, l.id)} submitLabel="Extend loan" className="flex items-end gap-2">
+                    <label className="sr-only" htmlFor={`extend-${l.id}`}>
+                      New due date
+                    </label>
+                    <Input id={`extend-${l.id}`} name="dueAt" type="date" min={l.dueAt.toISOString().slice(0, 10)} defaultValue={new Date(l.dueAt.getTime() + loanDays * 86_400_000).toISOString().slice(0, 10)} />
+                    <FieldError name="dueAt" />
+                  </ActionForm>
+                  <ConfirmButton action={returnLoanAction.bind(null, assetId, l.id)} label="Mark returned" variant="secondary" />
+                </div>
+              ) : null}
+            </Td>
           </tr>
         ))}
       </Table>

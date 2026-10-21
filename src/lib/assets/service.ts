@@ -6,6 +6,8 @@ import { db } from "@/lib/db";
 import { applyRecordFields } from "@/lib/record-fields";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
+import { notifyBorrower } from "./follow-ups";
+import { AssetNoticeBatch, departmentHead, notifyAcknowledgement } from "./notices";
 import { diffFields } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
 import { checkAssetMove } from "./life-cycle";
@@ -192,9 +194,34 @@ async function checkUnique(tx: Tx, id: string | null, data: Partial<AssetData>) 
 export type WriteOptions = {
   /** Ask a newly assigned person to confirm receipt (and email them). Default true. */
   acknowledge?: boolean;
+  /** The caller asks for the confirmation afterwards (bulk assign), so no "assigned" mail. */
+  confirmLater?: boolean;
+  /** Gathers the asset rules' mails for the whole operation; sent at once when left out. */
+  notices?: AssetNoticeBatch;
   /** Additional-field values from the asset form (see record-fields). */
   custom?: Record<string, unknown>;
 };
+
+/**
+ * The asset rules a save sets off: the person it went to (when no confirmation is asked, which
+ * has its own mail), the person it was taken from, and the heads of the departments it left
+ * and joined.
+ */
+async function noteChanges(t: Tx, before: { userId: string | null; departmentId: string | null } | null, after: { id: string; tag: string; name: string; userId: string | null; departmentId: string | null }, actor: AssetActor, options: WriteOptions) {
+  const batch = options.notices ?? new AssetNoticeBatch(actor);
+  if ((before?.userId ?? null) !== after.userId) {
+    if (before?.userId) batch.add("asset.unassigned.user", before.userId, after);
+    const confirms = (await getSetting("assets", t)).askAcknowledgement && (options.acknowledge !== false || options.confirmLater);
+    if (after.userId && !confirms) batch.add("asset.assigned.notice", after.userId, after);
+  }
+  if ((before?.departmentId ?? null) !== after.departmentId) {
+    const left = await departmentHead(t, before?.departmentId);
+    if (left?.headId) batch.add("asset.department.removed", left.headId, after, left.name);
+    const joined = await departmentHead(t, after.departmentId);
+    if (joined?.headId) batch.add("asset.department.added", joined.headId, after, joined.name);
+  }
+  if (!options.notices) await batch.flush(t);
+}
 
 export async function createAsset(input: AssetInput, actor: AssetActor, tx?: Tx, options: WriteOptions = {}) {
   const data = parse(AssetSchema, input);
@@ -209,6 +236,7 @@ export async function createAsset(input: AssetInput, actor: AssetActor, tx?: Tx,
     });
     await audit(t, asset.id, actor, "asset.created");
     if (asset.userId && options.acknowledge !== false) await requestAcknowledgement(t, asset, asset.userId, actor);
+    await noteChanges(t, null, asset, actor, options);
     return asset;
   };
   return tx ? run(tx) : db.$transaction(run);
@@ -246,6 +274,7 @@ export async function updateAsset(id: string, patch: Partial<AssetInput>, actor:
       await t.assetAcknowledgement.deleteMany({ where: { assetId: id, status: "PENDING" } });
       if (after.userId && options.acknowledge !== false) await requestAcknowledgement(t, asset, after.userId, actor);
     }
+    await noteChanges(t, current, asset, actor, options);
     return asset;
   };
   return tx ? run(tx) : db.$transaction(run);
@@ -255,6 +284,8 @@ export const assignAsset = (id: string, userId: string, actor: AssetActor) => up
 export const returnAsset = (id: string, actor: AssetActor) => updateAsset(id, { userId: null }, actor);
 
 // Loans ------------------------------------------------------------------------
+// Lending and returning set the asset's user directly, not through updateAsset: the loan
+// rules tell the borrower, and the assigned / taken-back rules stay out of it.
 
 export async function lendAsset(id: string, userId: string, dueAt: Date, notes: string | null, actor: AssetActor) {
   if (!(dueAt > new Date())) throw new AssetError("The return date must be in the future.", { dueAt: ["Pick a future date."] });
@@ -269,18 +300,33 @@ export async function lendAsset(id: string, userId: string, dueAt: Date, notes: 
     await tx.asset.update({ where: { id }, data: { userId, stateId: inUse.id, assignedAt: new Date() } });
     const borrower = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } });
     await audit(tx, id, actor, "asset.lent", { detail: `To ${borrower.name}, due ${dueAt.toISOString().slice(0, 10)}` });
+    await notifyBorrower(tx, "asset.loan.user", asset, userId, dueAt, actor);
   });
 }
 
 export async function returnLoan(loanId: string, actor: AssetActor) {
   await db.$transaction(async (tx) => {
-    const loan = await tx.assetLoan.findUnique({ where: { id: loanId } });
+    const loan = await tx.assetLoan.findUnique({ where: { id: loanId }, include: { asset: { select: { id: true, tag: true, name: true } } } });
     if (!loan || loan.returnedAt) throw new AssetError("That loan is already closed.");
     await tx.assetLoan.update({ where: { id: loanId }, data: { returnedAt: new Date() } });
+    await notifyBorrower(tx, "asset.loan.returned.user", loan.asset, loan.userId, loan.dueAt, actor);
     const inStore = await stateByKey(tx, "in_store");
     await tx.asset.update({ where: { id: loan.assetId }, data: { userId: null, stateId: inStore.id, assignedAt: null } });
     await tx.assetAcknowledgement.deleteMany({ where: { assetId: loan.assetId, status: "PENDING" } });
     await audit(tx, loan.assetId, actor, "asset.loan_returned");
+  });
+}
+
+/** A later due date for an open loan; the due notices start over from it. */
+export async function extendLoan(loanId: string, dueAt: Date, actor: AssetActor) {
+  if (!(dueAt > new Date())) throw new AssetError("The new date must be in the future.", { dueAt: ["Pick a future date."] });
+  await db.$transaction(async (tx) => {
+    const loan = await tx.assetLoan.findUnique({ where: { id: loanId }, include: { asset: { select: { id: true, tag: true, name: true } } } });
+    if (!loan || loan.returnedAt) throw new AssetError("That loan is already closed.");
+    if (dueAt <= loan.dueAt) throw new AssetError("Pick a date after the current one.", { dueAt: ["Pick a date after the current one."] });
+    await tx.assetLoan.update({ where: { id: loanId }, data: { dueAt, remindedAt: null } });
+    await audit(tx, loan.assetId, actor, "asset.loan_extended", { detail: `Due ${dueAt.toISOString().slice(0, 10)}` });
+    await notifyBorrower(tx, "asset.loan.extended.user", loan.asset, loan.userId, dueAt, actor);
   });
 }
 
@@ -290,7 +336,7 @@ export async function returnLoan(loanId: string, actor: AssetActor) {
 export async function respondToAcknowledgement(ackId: string, userId: string, accept: boolean, comment: string | null) {
   if (!accept && !comment?.trim()) throw new AssetError("Tell us what is wrong.", { comment: ["Tell us what is wrong."] });
   await db.$transaction(async (tx) => {
-    const ack = await tx.assetAcknowledgement.findUnique({ where: { id: ackId }, include: { asset: true } });
+    const ack = await tx.assetAcknowledgement.findUnique({ where: { id: ackId }, include: { asset: true, user: { select: { name: true } } } });
     if (!ack || ack.userId !== userId || ack.asset.userId !== userId || ack.asset.isDeleted) throw new AssetError("Not found.");
     const n = await tx.assetAcknowledgement.updateMany({
       where: { id: ackId, status: "PENDING" },
@@ -298,6 +344,7 @@ export async function respondToAcknowledgement(ackId: string, userId: string, ac
     });
     if (n.count !== 1) throw new AssetError("You have already answered.");
     await audit(tx, ack.assetId, { id: userId, name: "", type: "user" }, accept ? "asset.acknowledged" : "asset.disputed", comment ? { detail: comment } : undefined);
+    await notifyAcknowledgement(tx, ack.asset, { id: userId, name: ack.user.name }, accept, comment);
   });
 }
 

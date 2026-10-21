@@ -6,7 +6,9 @@
 import * as z from "zod";
 import type { ConsumableMovementKind, Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
+import { pickedTechnicianEmails } from "@/lib/requests/notify";
 import { scopeFor } from "@/lib/permissions";
 import { recordHistory } from "@/lib/requests/history";
 import type { ScopedUser } from "@/lib/requests/scope";
@@ -146,6 +148,18 @@ export async function moveStock(consumableId: string, input: MovementInput, acto
     if (m.kind === "ISSUE" && m.requestId) {
       await recordHistory(tx, m.requestId, actor, "consumable.issued", { title: `${m.quantity} ${c.unit} of ${c.name}` });
     }
+    if (m.kind === "ISSUE" && m.userId !== actor.id) {
+      const u = await tx.user.findUnique({ where: { id: m.userId }, select: { name: true, email: true, isActive: true } });
+      if (u?.isActive) {
+        await notifyEvent(
+          tx,
+          "consumable.issued.user",
+          { "consumable.name": c.name, "consumable.quantity": String(m.quantity), "consumable.unit": c.unit, "user.name": u.name, "actor.name": actor.name },
+          [u.email],
+          { entityType: "Consumable", entityId: c.id },
+        );
+      }
+    }
     await settleAlert(tx, c);
     return { consumable: c, movement };
   });
@@ -195,7 +209,7 @@ async function moveBatches(tx: Tx, consumableId: string, m: Extract<z.output<typ
   return `Lot${used.length === 1 ? "" : "s"} ${used.join(", ")}`;
 }
 
-/** Asset administrators: the people told when stock runs low. */
+/** Asset administrators: told when stock runs low until the rule is saved with its own people. */
 async function stockKeepers(tx: Tx) {
   const users = await tx.user.findMany({
     where: { isActive: true, userType: "TECHNICIAN", roles: { some: { role: { permissions: { some: { module: "admin.assets" } } } } } },
@@ -216,15 +230,20 @@ async function settleAlert(tx: Tx, c: { id: string; name: string; unit: string; 
   }
   const claim = await tx.consumable.updateMany({ where: { id: c.id, lowStockAlertedAt: null }, data: { lowStockAlertedAt: new Date() } });
   if (claim.count !== 1) return;
-  const to = await stockKeepers(tx);
-  if (!to.length) return;
-  const url = `${appUrl()}/assets/consumables/${c.id}`;
-  const lines = [
-    `${c.name} is down to ${c.quantity} ${c.unit} (reorder level ${c.reorderLevel}).`,
-    c.reorderQuantity ? `The usual order is ${c.reorderQuantity} ${c.unit}.` : "Order more before it runs out.",
-  ];
-  await enqueueEmail(
-    { to, subject: `Low stock: ${c.name}`, text: `${lines.join("\n\n")}\n\n${url}`, html: renderEmailHtml("Low stock", lines, { label: "Open the consumable", url }), entityType: "Consumable", entityId: c.id },
+  // Setup > Notification rules > Asset: the technicians picked on the rule once it is saved.
+  const saved = await tx.notificationTemplate.findUnique({ where: { event: "consumable.low.picked" }, select: { recipients: true } });
+  const to = saved?.recipients ? await pickedTechnicianEmails(tx, "consumable.low.picked", null) : await stockKeepers(tx);
+  await notifyEvent(
     tx,
+    "consumable.low.picked",
+    {
+      "consumable.name": c.name,
+      "consumable.quantity": String(c.quantity),
+      "consumable.unit": c.unit,
+      "consumable.level": String(c.reorderLevel),
+      "consumable.reorder": c.reorderQuantity ? `The usual order is ${c.reorderQuantity} ${c.unit}.` : "Order more before it runs out.",
+    },
+    to,
+    { entityType: "Consumable", entityId: c.id, link: { label: "Open the consumable", url: `${appUrl()}/assets/consumables/${c.id}` } },
   );
 }

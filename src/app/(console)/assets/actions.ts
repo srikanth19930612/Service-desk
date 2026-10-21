@@ -8,7 +8,7 @@ import { BulkError, BulkSchema, bulkSummary, bulkUpdateAssets, type BulkInput } 
 import { addToGroup, GroupError } from "@/lib/assets/groups";
 import { applyImport, validateImport, type ImportRow } from "@/lib/assets/import";
 import { assetWhereFor, oneAssetWhere } from "@/lib/assets/scope";
-import { AssetError, createAsset, lendAsset, restoreAsset, returnLoan, trashAsset, updateAsset, type AssetActor, type AssetInput } from "@/lib/assets/service";
+import { AssetError, createAsset, extendLoan, lendAsset, restoreAsset, returnLoan, trashAsset, updateAsset, type AssetActor, type AssetInput } from "@/lib/assets/service";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { copyAsset } from "@/lib/copy-records";
 import { emailAssetUser, setAssetLoanable } from "@/lib/assets/record-actions";
@@ -98,6 +98,14 @@ export async function lendAction(id: string, _: FormState, formData: FormData): 
   if (!userId) return { fieldErrors: { borrowerId: ["Choose who borrows it."] } };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return { fieldErrors: { dueAt: ["Pick a return date."] } };
   return simple(id, "edit", (u) => lendAsset(id, userId, new Date(`${due}T23:59:00`), String(formData.get("notes") ?? "") || null, actorOf(u)), "Lent.");
+}
+
+export async function extendLoanAction(assetId: string, loanId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const due = String(formData.get("dueAt") ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return { fieldErrors: { dueAt: ["Pick a date."] } };
+  const loan = await db.assetLoan.findUnique({ where: { id: loanId }, select: { assetId: true } });
+  if (loan?.assetId !== assetId) return { error: "That loan does not belong to this asset." };
+  return simple(assetId, "edit", (u) => extendLoan(loanId, new Date(`${due}T23:59:00`), actorOf(u)), "Loan extended.");
 }
 
 export async function returnLoanAction(assetId: string, loanId: string): Promise<FormState> {

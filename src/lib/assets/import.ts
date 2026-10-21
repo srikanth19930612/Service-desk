@@ -1,4 +1,5 @@
 // CSV import of assets: validate every row first (nothing is written), then apply all rows in
+import { AssetNoticeBatch } from "./notices";
 // one transaction, matching existing assets by tag. Users are matched by email and never created.
 import { db } from "@/lib/db";
 import type { ScopedUser } from "@/lib/requests/scope";
@@ -148,13 +149,15 @@ export async function applyImport(rows: ImportRow[], actor: AssetActor, options:
   let updated = 0;
   await db.$transaction(
     async (tx) => {
+      // One mail per person and rule for the whole import.
+      const notices = new AssetNoticeBatch(actor);
       for (const r of rows) {
         try {
           if (r.existingId) {
-            await updateAsset(r.existingId, r.input, actor, tx, { acknowledge: Boolean(options.acknowledge) });
+            await updateAsset(r.existingId, r.input, actor, tx, { acknowledge: Boolean(options.acknowledge), notices });
             updated++;
           } else {
-            await createAsset(r.input, actor, tx, { acknowledge: Boolean(options.acknowledge) });
+            await createAsset(r.input, actor, tx, { acknowledge: Boolean(options.acknowledge), notices });
             created++;
           }
         } catch (err) {
@@ -162,6 +165,7 @@ export async function applyImport(rows: ImportRow[], actor: AssetActor, options:
           throw err;
         }
       }
+      await notices.flush(tx);
     },
     { timeout: 300_000, maxWait: 10_000 },
   );

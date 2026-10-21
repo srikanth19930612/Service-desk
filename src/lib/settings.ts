@@ -193,10 +193,7 @@ export const SETTINGS = {
     loanDays: z.number().int().min(1).max(365).default(14),
     /** Lend only assets marked as loanable (Actions > Mark as loanable). */
     loanOnlyLoanable: z.boolean().default(false),
-    /** Email a reminder this many days before a warranty or licence ends (0 = no reminders). */
-    expiryReminderDays: z.number().int().min(0).max(365).default(30),
-    /** Who gets the reminders; empty means everyone who administers assets. */
-    expiryNotifyUserIds: z.preprocess((v) => (v === undefined || Array.isArray(v) ? v : [v]), z.array(z.string()).max(50).default([])),
+    // Warranty and licence reminders are notification rules since Phase 51.
   }),
   operations: z.object({
     contractPrefix: z.string().max(10).default("CT-"),

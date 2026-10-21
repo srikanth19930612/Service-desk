@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Card, Checkbox, Field, Input, PageHeader, Textarea } from "@/components/ui";
+import { Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { APPROVAL_PARTIES, MODULE_PLACEHOLDERS, NOTIFICATION_EVENTS, PLACEHOLDERS, pickedFor } from "@/lib/requests/notification-events";
@@ -50,11 +50,37 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
             </fieldset>
           ) : null}
           {def.days ? (
-            <Field label={`${def.days} (days)`} name="leadDays" hint="Empty or 0: this notice is not sent.">
-              <div className="w-28">
-                <Input name="leadDays" type="number" min={0} max={365} defaultValue={row?.leadDays ?? ""} />
+            <Field label={`${def.days} (days)`} name="leadDays" hint={def.when ? "Empty or 0: on the date itself." : "Empty or 0: this notice is not sent."}>
+              <div className="flex items-center gap-2">
+                <div className="w-28">
+                  <Input name="leadDays" type="number" min={0} max={365} defaultValue={row?.leadDays ?? ""} />
+                </div>
+                {def.when ? (
+                  <div className="w-36">
+                    <label className="sr-only" htmlFor="leadAfter">
+                      Before or after the date
+                    </label>
+                    <Select
+                      id="leadAfter"
+                      name="leadAfter"
+                      options={[
+                        { value: "before", label: "before" },
+                        { value: "after", label: "after" },
+                      ]}
+                      defaultValue={row?.leadAfter ? "after" : "before"}
+                    />
+                  </div>
+                ) : null}
               </div>
               <FieldError name="leadDays" />
+            </Field>
+          ) : null}
+          {def.repeat ? (
+            <Field label={`${def.repeat} (days)`} name="repeatDays" hint={def.when ? "Empty: once only. Reminders stop when the assets are returned." : "Empty: every day."}>
+              <div className="w-36">
+                <Select name="repeatDays" options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ value: String(n), label: String(n) }))} placeholder="—" defaultValue={row?.repeatDays ? String(row.repeatDays) : ""} />
+              </div>
+              <FieldError name="repeatDays" />
             </Field>
           ) : null}
           <Field label="Subject" name="subject">

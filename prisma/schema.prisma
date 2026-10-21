@@ -1203,6 +1203,10 @@ model NotificationTemplate {
   recipients Json?
   /// "Notify N days before" on the rules that have it (solution review and expiry).
   leadDays   Int?
+  /// True: leadDays counts after the date instead of before it (asset loans).
+  leadAfter  Boolean  @default(false)
+  /// "Keep reminding every N days" on the rules that repeat.
+  repeatDays Int?
   updatedAt  DateTime @updatedAt
 }
 
@@ -2429,6 +2433,8 @@ model AssetLoan {
   returnedAt DateTime?
   notes      String?
   loanedById String?
+  /// When the last loan-due notice went out (cleared when the loan is extended).
+  remindedAt DateTime?
 
   @@index([assetId, returnedAt])
   @@index([dueAt, returnedAt])
@@ -2451,6 +2457,8 @@ model AssetAcknowledgement {
   comment     String?
   requestedAt DateTime  @default(now())
   respondedAt DateTime?
+  /// When the last "still waiting for your confirmation" reminder went out.
+  remindedAt  DateTime?
 
   @@index([userId, status])
   @@index([assetId])

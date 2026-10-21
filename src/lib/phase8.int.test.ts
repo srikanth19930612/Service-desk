@@ -235,41 +235,52 @@ describe("department requests in the portal", () => {
 describe("expiry reminders", () => {
   it("remind once per end date and again when the date moves", async () => {
     const { sendExpiryReminders } = await import("@/lib/assets/reminders");
-    const { getSetting, saveSetting } = await import("@/lib/settings");
     const product = await db.product.findFirstOrThrow();
     const inStore = await db.assetState.findUniqueOrThrow({ where: { systemKey: "in_store" } });
     const soon = (days: number) => new Date(Date.now() + days * 86_400_000);
     const asset = await db.asset.create({ data: { name: "INTP8 Laptop", tag: "INTP8-0001", productId: product.id, stateId: inStore.id, warrantyExpiry: soon(10) } });
     const software = await db.software.create({ data: { name: "INTP8 Diagram tool" } });
     const licence = await db.softwareLicense.create({ data: { softwareId: software.id, name: "INTP8 annual", expiresAt: soon(5) } });
-    const saved = await getSetting("assets");
+    // The warranty and licence rules (Setup > Notification rules > Asset), restored afterwards.
+    const EVENTS = ["asset.warranty.soon", "asset.license.soon"];
+    const saved = await db.notificationTemplate.findMany({ where: { event: { in: EVENTS } } });
+    const setRules = async (leadDays: number | null) => {
+      for (const event of EVENTS) {
+        const data = { enabled: true, subject: event, body: "{{asset.lines}}", recipients: [actor.id!], leadDays };
+        await db.notificationTemplate.upsert({ where: { event }, update: data, create: { event, ...data } });
+      }
+    };
     const mails = () => db.emailMessage.count({ where: { entityType: "AssetReminder", toAddresses: { has: `tech${MARK}` } } });
     try {
-      await saveSetting("assets", { ...saved, expiryReminderDays: 30, expiryNotifyUserIds: [actor.id!] });
+      await setRules(30);
       const before = await mails();
       await sendExpiryReminders();
-      expect(await mails()).toBe(before + 1);
-      const mail = await db.emailMessage.findFirstOrThrow({ where: { entityType: "AssetReminder", toAddresses: { has: `tech${MARK}` } }, orderBy: { createdAt: "desc" } });
-      expect(mail.textBody).toContain("INTP8-0001 INTP8 Laptop");
-      expect(mail.textBody).toContain("INTP8 Diagram tool, INTP8 annual");
+      // One mail per rule.
+      expect(await mails()).toBe(before + 2);
+      const warranty = await db.emailMessage.findFirstOrThrow({ where: { entityType: "AssetReminder", subject: "asset.warranty.soon", toAddresses: { has: `tech${MARK}` } }, orderBy: { createdAt: "desc" } });
+      expect(warranty.textBody).toContain("INTP8-0001 INTP8 Laptop");
+      const licenceMail = await db.emailMessage.findFirstOrThrow({ where: { entityType: "AssetReminder", subject: "asset.license.soon", toAddresses: { has: `tech${MARK}` } }, orderBy: { createdAt: "desc" } });
+      expect(licenceMail.textBody).toContain("INTP8 Diagram tool, INTP8 annual");
 
       // Same dates: nothing new to say.
       await sendExpiryReminders();
-      expect(await mails()).toBe(before + 1);
+      expect(await mails()).toBe(before + 2);
 
       // A new warranty date is reminded again; the licence is not.
       await db.asset.update({ where: { id: asset.id }, data: { warrantyExpiry: soon(20) } });
       await sendExpiryReminders();
-      expect(await mails()).toBe(before + 2);
+      expect(await mails()).toBe(before + 3);
       const second = await db.emailMessage.findFirstOrThrow({ where: { entityType: "AssetReminder", toAddresses: { has: `tech${MARK}` } }, orderBy: { createdAt: "desc" } });
       expect(second.textBody).toContain("INTP8-0001");
       expect(second.textBody).not.toContain("INTP8 annual");
 
-      // Off means off.
-      await saveSetting("assets", { ...saved, expiryReminderDays: 0 });
-      expect(await sendExpiryReminders()).toMatchObject({ skipped: "reminders are off" });
+      // No days: nothing is looked at.
+      await setRules(null);
+      await db.asset.update({ where: { id: asset.id }, data: { warrantyExpiry: soon(25) } });
+      expect(await sendExpiryReminders()).toEqual({ assets: 0, licences: 0 });
     } finally {
-      await saveSetting("assets", saved);
+      await db.notificationTemplate.deleteMany({ where: { event: { in: EVENTS } } });
+      for (const r of saved) await db.notificationTemplate.create({ data: { ...r, recipients: r.recipients ?? undefined } });
       await db.emailMessage.deleteMany({ where: { entityType: "AssetReminder", toAddresses: { has: `tech${MARK}` } } });
       await db.softwareLicense.delete({ where: { id: licence.id } });
       await db.software.delete({ where: { id: software.id } });

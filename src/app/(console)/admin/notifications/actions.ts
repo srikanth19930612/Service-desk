@@ -34,7 +34,20 @@ export async function saveTemplate(event: string, _: FormState, formData: FormDa
     leadDays = raw === "" ? null : Number(raw);
     if (leadDays !== null && (!Number.isInteger(leadDays) || leadDays < 0 || leadDays > 365)) return { fieldErrors: { leadDays: ["Enter a whole number of days from 0 to 365."] } };
   }
-  const data = { ...parsed.data, ...(recipients ? { recipients } : {}), ...(leadDays !== undefined ? { leadDays } : {}) };
+  // "Keep reminding every N days" (1 to 7), on the rules that repeat.
+  let repeatDays: number | null | undefined;
+  if (def.repeat) {
+    const raw = String(formData.get("repeatDays") ?? "").trim();
+    repeatDays = raw === "" ? null : Number(raw);
+    if (repeatDays !== null && (!Number.isInteger(repeatDays) || repeatDays < 1 || repeatDays > 7)) return { fieldErrors: { repeatDays: ["Choose 1 to 7 days."] } };
+  }
+  const data = {
+    ...parsed.data,
+    ...(recipients ? { recipients } : {}),
+    ...(leadDays !== undefined ? { leadDays } : {}),
+    ...(def.when ? { leadAfter: formData.get("leadAfter") === "after" } : {}),
+    ...(repeatDays !== undefined ? { repeatDays } : {}),
+  };
   await db.notificationTemplate.upsert({ where: { event }, update: data, create: { event, ...data } });
   await audit({ actorId: admin.id, action: "update", entityType: "NotificationTemplate", entityId: event, changes: parsed.data });
   revalidatePath("/admin/notifications");

@@ -1388,6 +1388,38 @@ grid of View, Edit and Approve per stage.
   field for it. Existing topics have no owner until one is set.
 - Not built: forwarding a solution by email (the reference's "Solution Forward" template).
 
+## Phase 51 — Asset notification rules
+- The Assets tab of Setup > Notification rules gains the reference's rules. The new ones are
+  switched off, as the reference ships them:
+  - prohibited software found on a machine (to the technicians picked on the rule, and to
+    the machine's user), for a new installation only;
+  - asset assigned (the plain notice, sent when no confirmation is asked; the existing
+    "please confirm" mail stays as it was), asset taken back, the confirmation still waiting
+    (every 1 to 7 days, from the worker), the person received it or did not (to picked
+    technicians, with what they said);
+  - asset added to or removed from a department (to its head);
+  - consumable given to someone;
+  - asset lent, returned and loan extended (to the borrower), and "loan due back": N days
+    before or after the due date, to the borrower and the picked technicians, repeated every
+    1 to 7 days until the asset is returned (or once). A loan can now be extended on the
+    asset's Loans tab; extending starts the notices over.
+- Two rules replace the single warranty-and-licence reminder and the Asset settings fields
+  that drove it: "Warranty ending soon" and "Licence ending soon", each with its own days and
+  technicians. A data migration gives existing installations the same days, people (an empty
+  list meant every asset administrator, so they are written in) and on/off state. A new
+  installation starts with both off and no days, as the reference ships them.
+- The low-stock mail for consumables is the rule "Stock below its reorder level" (on). Until
+  it is saved it still goes to the asset administrators; after that to the technicians picked
+  on it. The reference's rule is about asset quantities in store; ours watches consumables'
+  reorder levels, the stock we track.
+- The borrower gets their own "loan due back" mail (with a portal link unless they are a
+  technician); the picked technicians get one together.
+- Bulk updates and imports send one mail per person and rule, listing the assets. Lending and
+  returning do not set off the assigned / taken-back rules. Nobody hears of their own action;
+  requesters get portal links.
+- Not built: loans to departments and consumables allocated to departments, or edited
+  afterwards, and their rules.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

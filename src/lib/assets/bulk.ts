@@ -2,6 +2,7 @@
 // person's edit scope, and every change goes through updateAsset one asset at a time, so the
 // assignment rules (disposed assets, loans) and field history still apply.
 import * as z from "zod";
+import { AssetNoticeBatch } from "./notices";
 import { db } from "@/lib/db";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { assetWhereFor } from "./scope";
@@ -53,11 +54,13 @@ export async function bulkUpdateAssets(user: ScopedUser, rawIds: string[], input
 
   const allowed = await db.asset.findMany({ where: { AND: [scope, { id: { in: ids } }] }, select: { id: true, tag: true, name: true }, orderBy: { tag: "asc" } });
   const done: { id: string; tag: string; name: string }[] = [];
+  // One mail per person and rule for the whole batch.
+  const notices = new AssetNoticeBatch(actor);
   const failed: { tag: string; reason: string }[] = [];
   for (const a of allowed) {
     try {
       // One confirmation email for the whole batch instead of one per asset.
-      await updateAsset(a.id, patch, actor, undefined, { acknowledge: false });
+      await updateAsset(a.id, patch, actor, undefined, { acknowledge: false, confirmLater: input.op === "assign", notices });
       done.push(a);
     } catch (err) {
       if (!(err instanceof AssetError)) throw err;
@@ -65,6 +68,7 @@ export async function bulkUpdateAssets(user: ScopedUser, rawIds: string[], input
     }
   }
   if (input.op === "assign" && done.length) await requestAcknowledgements(done, input.userId, actor);
+  await notices.flush();
   return { done: done.length, failed, skipped: ids.length - allowed.length };
 }
 

@@ -109,11 +109,17 @@ export async function sendSolutionDateNotices(now = new Date()) {
   const rules = new Map<string, Awaited<ReturnType<typeof ruleOn>>>(await Promise.all(DATED.map(async (k) => [k.event, await ruleOn(db, k.event)] as const)));
   const lead = (event: string) => Math.max(0, rules.get(event)?.row?.leadDays ?? 0);
   const horizon = new Date(now.getTime() + Math.max(lead("solution.review.soon"), lead("solution.expiry.soon")) * DAY);
-  const rows = await db.solution.findMany({
-    where: { status: "APPROVED", isDeleted: false, OR: [{ reviewAt: { lte: horizon } }, { expiresAt: { lte: horizon } }] },
-    orderBy: { number: "asc" },
-    take: 2000,
-  });
+  // Only solutions with a notice not yet sent for their current dates, so the ones already
+  // dealt with never crowd out newer ones.
+  const open = await db.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Solution"
+    WHERE status = 'APPROVED' AND NOT "isDeleted" AND (
+      ("reviewAt" <= ${horizon} AND ("reviewAt" IS DISTINCT FROM "reviewSoonFor" OR "reviewAt" IS DISTINCT FROM "reviewDueFor"))
+      OR ("expiresAt" <= ${horizon} AND ("expiresAt" IS DISTINCT FROM "expirySoonFor" OR "expiresAt" IS DISTINCT FROM "expiredFor"))
+    )
+    ORDER BY number
+    LIMIT 2000`;
+  const rows = await db.solution.findMany({ where: { id: { in: open.map((r) => r.id) } }, orderBy: { number: "asc" } });
   const owners = new Map((await db.solutionTopic.findMany({ where: { ownerId: { not: null } }, select: { id: true, ownerId: true } })).map((t) => [t.id, t.ownerId]));
   let sent = 0;
   for (const s of rows) {

@@ -67,7 +67,7 @@ export async function saveTask(requestId: string, taskId: string | null, input: 
       ? await tx.requestTask.update({ where: { id: taskId, requestId }, data: { ...data, ...custom, completedAt } })
       : await tx.requestTask.create({ data: { ...data, ...custom, requestId, createdById: actor.id, completedAt: completedAt ?? null } });
     await recordHistory(tx, requestId, actor, taskId ? "task.updated" : "task.created", { taskId: task.id, title: task.title, status: task.status });
-    await notifyTaskSaved(tx, "request", requestId, before ? shapeOfTask(before) : null, shapeOfTask(task), actor);
+    await notifyTaskSaved(tx, "request", requestId, before ? shapeOfTask(before) : null, shapeOfTask(task), actor, task.id);
     await tx.request.update({ where: { id: requestId }, data: { lastActivityAt: new Date() } });
     // A new owner (other than the person saving) is told.
     if (task.ownerId && task.ownerId !== actor.id && task.ownerId !== before?.ownerId) {

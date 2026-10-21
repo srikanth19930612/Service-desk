@@ -1,3 +1,4 @@
+import Link from "next/link";
 // Notes, tasks, time spent and history tabs shared by problems, changes and releases.
 import { totalCost } from "@/lib/costs";
 import { moneyFormatter } from "@/lib/money";
@@ -106,7 +107,11 @@ export async function TasksTab({
         {tasks.map((t) => (
           <tr key={t.id}>
             <Td>
-              <div className="font-medium">{t.title}</div>
+              <div className="font-medium">
+                <Link href={`/tasks/work/${t.id}`} className="text-indigo-700 hover:underline">
+                  {t.title}
+                </Link>
+              </div>
               {t.stage && stageLabels && !stage ? <div className="text-xs text-slate-500">{stageLabels[t.stage] ?? t.stage}</div> : null}
               {t.description ? <div className="text-xs whitespace-pre-wrap text-slate-600">{t.description}</div> : null}
               <div className="text-xs text-slate-500">

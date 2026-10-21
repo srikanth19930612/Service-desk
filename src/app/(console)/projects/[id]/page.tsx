@@ -193,7 +193,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           {tasks.map((t) => (
             <details key={t.id} className="rounded-lg border border-slate-200 bg-white p-3">
               <summary className="flex cursor-pointer flex-wrap items-center gap-3 text-sm">
-                <span className="font-medium">{t.title}</span>
+                <Link href={`/tasks/project/${t.id}`} className="font-medium text-indigo-700 hover:underline">
+                  {t.title}
+                </Link>
                 <span className="text-xs text-slate-500">
                   {t.owner?.name ?? "No owner"} · {day(t.startDate)} → {day(t.dueDate)} · {t.percent}%{t.milestone ? ` · ${t.milestone.title}` : ""}
                 </span>
@@ -265,7 +267,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           <Table head={["Task", "Owner", "Starts", "Due", "Done"]} empty={access.limit ? "No tasks of yours yet." : "No tasks yet."}>
             {tasks.map((t) => (
               <tr key={t.id}>
-                <Td>{t.title}</Td>
+                <Td>
+                  <Link href={`/tasks/project/${t.id}`} className="text-indigo-700 hover:underline">
+                    {t.title}
+                  </Link>
+                </Td>
                 <Td>{t.owner?.name ?? "—"}</Td>
                 <Td>{day(t.startDate)}</Td>
                 <Td className={t.dueDate && t.dueDate < today && t.percent < 100 ? "text-red-700" : ""}>{day(t.dueDate)}</Td>

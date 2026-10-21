@@ -71,7 +71,7 @@ const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
 const STATUS: Record<TaskStatus, string> = { OPEN: "open", IN_PROGRESS: "in progress", ON_HOLD: "on hold", COMPLETED: "completed", CANCELED: "canceled" };
 
 /** The record a task belongs to: its label, page, owners and how many of its tasks are open. */
-async function parentOf(tx: Tx, kind: TaskKind, id: string, milestoneId?: string | null) {
+export async function parentOf(tx: Tx, kind: TaskKind, id: string, milestoneId?: string | null) {
   const open = { status: { in: ["OPEN", "IN_PROGRESS", "ON_HOLD"] as TaskStatus[] } };
   if (kind === "request") {
     const r = await tx.request.findUniqueOrThrow({ where: { id }, select: { number: true, kind: true, technicianId: true } });
@@ -116,9 +116,23 @@ async function groupTechnicians(tx: Tx, groupId: string) {
   return { name: g?.name ?? "", ids: g?.members.map((m) => m.userId) ?? [] };
 }
 
-/** The task rules for a task a person created or changed. Call after the write, in its transaction. */
-export async function notifyTaskSaved(tx: Tx, kind: TaskKind, parentId: string, before: TaskShape | null, after: TaskShape, actor: Who) {
+/** A line in the task's history (its audit trail, kept from Phase 55 on). */
+export const taskAudit = (tx: Tx, taskId: string, actorId: string | null, action: string, detail?: string) =>
+  tx.auditLog.create({ data: { actorId, actorType: actorId ? "user" : "system", action, entityType: "Task", entityId: taskId, changes: detail ? { detail } : undefined } });
+
+/**
+ * The task rules for a task a person created or changed, and a line in its history. Call after
+ * the write, in its transaction.
+ */
+export async function notifyTaskSaved(tx: Tx, kind: TaskKind, parentId: string, before: TaskShape | null, after: TaskShape, actor: Who, taskId: string) {
   const ev = taskEvents(before, after);
+  await taskAudit(
+    tx,
+    taskId,
+    actor.id,
+    !before ? "task.created" : ev.closed ? "task.closed" : before.status !== after.status ? "task.status" : "task.updated",
+    before && before.status !== after.status ? STATUS[after.status] : undefined,
+  );
   if (!ev.previousOwner && !ev.newGroup && !ev.rescheduled && !ev.closed) return;
   const parent = await parentOf(tx, kind, parentId, after.milestoneId);
   if (ev.previousOwner) await tell(tx, "task.reassigned.owner", [ev.previousOwner], after, parent, actor);

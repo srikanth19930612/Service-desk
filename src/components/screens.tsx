@@ -320,9 +320,10 @@ const MODULE_ICON: Record<string, { label: string; tile: string | null; Icon: Lu
   ci: { label: "Configuration item", tile: "bg-cyan-600", Icon: Boxes },
   asset: { label: "Asset", tile: null, Icon: Monitor },
   announcement: { label: "Announcement", tile: "bg-pink-600", Icon: Megaphone },
+  task: { label: "Task", tile: "bg-indigo-600", Icon: ListChecks },
 };
 
-export type ModuleKind = "incident" | "service" | "problem" | "change" | "release" | "project" | "solution" | "purchase" | "contract" | "ci" | "asset" | "announcement";
+export type ModuleKind = "incident" | "service" | "problem" | "change" | "release" | "project" | "solution" | "purchase" | "contract" | "ci" | "asset" | "announcement" | "task";
 
 /**
  * A module's icon: a coloured hexagon with a white glyph (18px in lists, 40px on a record),

@@ -254,6 +254,7 @@ model User {
   problemApprovals           ProblemApproval[]
   solutionComments           SolutionComment[]
   solutionTopicsOwned        SolutionTopic[]            @relation("SolutionTopicOwner")
+  taskComments               TaskComment[]
   cisManaged                 Ci[]                       @relation("CiManager")
   ciDowntimesCreated         CiDowntime[]               @relation("CiDowntimeCreatedBy")
   problemApprovalLevelsAdded ProblemApprovalLevel[]     @relation("ProblemApprovalLevelAuthor")
@@ -1007,6 +1008,7 @@ model RequestTask {
   completedAt         DateTime?
   sortOrder           Int              @default(0)
   createdById         String?
+  comments            TaskComment[]
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
@@ -1669,6 +1671,7 @@ model WorkTask {
   completedAt         DateTime?
   sortOrder           Int              @default(0)
   createdById         String?
+  comments            TaskComment[]
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
@@ -2703,6 +2706,32 @@ model CiDowntimeCi {
   @@index([ciId])
 }
 
+/// A comment on a task (the task page's Comments tab), or a reply to one (one level deep).
+/// Exactly one of the three task columns is set; comments go with their task.
+model TaskComment {
+  id            String        @id @default(cuid())
+  requestTaskId String?
+  requestTask   RequestTask?  @relation(fields: [requestTaskId], references: [id], onDelete: Cascade)
+  workTaskId    String?
+  workTask      WorkTask?     @relation(fields: [workTaskId], references: [id], onDelete: Cascade)
+  projectTaskId String?
+  projectTask   ProjectTask?  @relation(fields: [projectTaskId], references: [id], onDelete: Cascade)
+  authorId      String?
+  author        User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  parentId      String?
+  parent        TaskComment?  @relation("TaskCommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies       TaskComment[] @relation("TaskCommentReplies")
+  /// Plain text.
+  body          String
+  createdAt     DateTime      @default(now())
+  editedAt      DateTime?
+
+  @@index([requestTaskId])
+  @@index([workTaskId])
+  @@index([projectTaskId])
+  @@index([parentId])
+}
+
 model CiRelationship {
   id        String           @id @default(cuid())
   fromId    String
@@ -3272,6 +3301,7 @@ model ProjectTask {
   createdById         String?
   /// The deadline the overdue notice was last sent for (a new deadline sends it again).
   overdueNotifiedFor  DateTime?
+  comments            TaskComment[]
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
 

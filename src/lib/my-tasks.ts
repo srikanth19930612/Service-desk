@@ -28,6 +28,8 @@ export type TaskRow = {
   ref: string;
   parentTitle: string;
   href: string;
+  /** The task's own page (activities: the activity). */
+  taskHref: string;
 };
 
 export type TaskFilter = { who: "mine" | "all"; open: boolean };
@@ -50,7 +52,7 @@ export async function listTasks(user: CurrentUser, filter: TaskFilter, limit = 2
     reqScope
       ? db.requestTask
           .findMany({ where: { ...task, request: { AND: [reqScope, { isDeleted: false }] } }, orderBy: order, take, include: { owner, request: { select: { number: true, kind: true, subject: true } } } })
-          .then((rows) => rows.map((t) => ({ ...base(t), module: "Request", ref: formatRef(t.request, requests), parentTitle: t.request.subject, href: `/requests/${t.request.number}?tab=tasks` })))
+          .then((rows) => rows.map((t) => ({ ...base(t), module: "Request", ref: formatRef(t.request, requests), parentTitle: t.request.subject, href: `/requests/${t.request.number}?tab=tasks`, taskHref: `/tasks/request/${t.id}` })))
       : none(),
     work(prbScope, "problem", "Problem", itsm.problemPrefix, "/problems"),
     work(chgScope, "change", "Change", itsm.changePrefix, "/changes"),
@@ -64,13 +66,13 @@ export async function listTasks(user: CurrentUser, filter: TaskFilter, limit = 2
             include: { owner, project: { select: { id: true, number: true, title: true } } },
           })
           .then((rows) =>
-            rows.map((t) => ({ ...base({ ...t, dueAt: t.dueDate }), module: "Project", ref: `${ops.projectPrefix}${t.project.number}`, parentTitle: t.project.title, href: `/projects/${t.project.id}` })),
+            rows.map((t) => ({ ...base({ ...t, dueAt: t.dueDate }), module: "Project", ref: `${ops.projectPrefix}${t.project.number}`, parentTitle: t.project.title, href: `/projects/${t.project.id}`, taskHref: `/tasks/project/${t.id}` })),
           )
       : none(),
     actScope
       ? db.activity
           .findMany({ where: { AND: [actScope, task] }, orderBy: order, take, include: { owner } })
-          .then((rows) => rows.map((t) => ({ ...base(t), module: "Activity", ref: "Activity", parentTitle: "", href: `/activities/${t.id}` })))
+          .then((rows) => rows.map((t) => ({ ...base(t), module: "Activity", ref: "Activity", parentTitle: "", href: `/activities/${t.id}`, taskHref: `/activities/${t.id}` })))
       : none(),
   ];
 
@@ -86,7 +88,7 @@ export async function listTasks(user: CurrentUser, filter: TaskFilter, limit = 2
       .then((rows) =>
         rows.flatMap((t) => {
           const parent = t[rel];
-          return parent ? [{ ...base(t), module, ref: `${prefix}${parent.number}`, parentTitle: parent.title, href: `${path}/${parent.number}` }] : [];
+          return parent ? [{ ...base(t), module, ref: `${prefix}${parent.number}`, parentTitle: parent.title, href: `${path}/${parent.number}`, taskHref: `/tasks/work/${t.id}` }] : [];
         }),
       );
   }

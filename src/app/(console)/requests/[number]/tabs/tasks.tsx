@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CustomFieldValues } from "@/components/custom-field-inputs";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
@@ -52,7 +53,11 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
         {tasks.map((t) => (
           <tr key={t.id}>
             <Td>
-              <div className="font-medium">{t.title}</div>
+              <div className="font-medium">
+                <Link href={`/tasks/request/${t.id}`} className="text-indigo-700 hover:underline">
+                  {t.title}
+                </Link>
+              </div>
               {t.taskType ? <div className="text-xs text-slate-500">{t.taskType.name}</div> : null}
               {t.description ? <div className="text-xs whitespace-pre-wrap text-slate-600">{t.description}</div> : null}
               <TaskFacts task={t} />

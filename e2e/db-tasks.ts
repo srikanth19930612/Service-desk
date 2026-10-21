@@ -58,6 +58,11 @@ async function cleanup() {
   await db.emailMessage.deleteMany({ where: { entityId: { in: stage5 } } });
   await db.ci.deleteMany({ where: { id: { in: cis.map((c) => c.id) } } });
   await db.ciDowntime.deleteMany({ where: { description: { startsWith: "E2E " } } });
+  // Task history lines whose task is gone (tasks go with the records deleted above).
+  await db.$executeRaw`DELETE FROM "AuditLog" a WHERE a."entityType" = 'Task'
+    AND NOT EXISTS (SELECT 1 FROM "RequestTask" t WHERE t.id = a."entityId")
+    AND NOT EXISTS (SELECT 1 FROM "WorkTask" t WHERE t.id = a."entityId")
+    AND NOT EXISTS (SELECT 1 FROM "ProjectTask" t WHERE t.id = a."entityId")`;
   await db.softwareLicense.deleteMany({ where: { id: { in: licenses.map((l) => l.id) } } });
   await db.asset.updateMany({ where: { id: { in: assets.map((a) => a.id) } }, data: { parentId: null } });
   await db.asset.deleteMany({ where: { id: { in: assets.map((a) => a.id) } } });

@@ -61,13 +61,9 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
         {rows.map((t) => (
           <tr key={`${t.module}-${t.id}`}>
             <Td>
-              {t.module === "Activity" ? (
-                <Link href={t.href} className={rowTitleLink}>
-                  {t.title}
-                </Link>
-              ) : (
-                <span className="text-[0.9333rem] text-sd-title">{t.title}</span>
-              )}
+              <Link href={t.taskHref} className={rowTitleLink}>
+                {t.title}
+              </Link>
             </Td>
             <Td>
               {t.module === "Activity" ? (

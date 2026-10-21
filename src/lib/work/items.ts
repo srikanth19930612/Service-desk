@@ -114,7 +114,7 @@ export async function addTask(owner: Owner, input: z.input<typeof WorkTaskSchema
     });
     await recordWork(tx, owner, actor, "task.created", { title: task.title });
     await notifyTaskOwner(tx, owner, task, actor);
-    await notifyTaskSaved(tx, owner.kind as TaskKind, owner.id, null, shapeOfTask(task), whoOf(actor));
+    await notifyTaskSaved(tx, owner.kind as TaskKind, owner.id, null, shapeOfTask(task), whoOf(actor), task.id);
     return task;
   });
 }
@@ -165,7 +165,7 @@ export async function updateTask(owner: Owner, taskId: string, input: z.input<ty
     const task = await tx.workTask.update({ where: { id: found.id }, data: { ...data, ...(cf ? { customFields: cf.values } : {}) } as Prisma.WorkTaskUncheckedUpdateInput });
     await recordWork(tx, owner, actor, "task.updated", { title: task.title });
     if (task.ownerId !== found.ownerId) await notifyTaskOwner(tx, owner, task, actor);
-    await notifyTaskSaved(tx, owner.kind as TaskKind, owner.id, shapeOfTask(found), shapeOfTask(task), whoOf(actor));
+    await notifyTaskSaved(tx, owner.kind as TaskKind, owner.id, shapeOfTask(found), shapeOfTask(task), whoOf(actor), task.id);
     return task;
   });
 }
@@ -185,7 +185,7 @@ export async function setTaskStatus(owner: Owner, taskId: string, status: WorkTa
       data: { status, completedAt: status === "COMPLETED" ? new Date() : null },
     });
     await recordWork(tx, owner, actor, "task.updated", { title: task.title, status });
-    await notifyTaskSaved(tx, owner.kind as TaskKind, owner.id, shapeOfTask(found), shapeOfTask(task), whoOf(actor));
+    await notifyTaskSaved(tx, owner.kind as TaskKind, owner.id, shapeOfTask(found), shapeOfTask(task), whoOf(actor), task.id);
   });
 }
 

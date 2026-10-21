@@ -1474,6 +1474,21 @@ grid of View, Edit and Approve per stage.
 - Not built: task comments, time spent on a task, preceding tasks (dependencies) and their
   rules, and a reminder before the scheduled end.
 
+## Phase 55 — Task pages and task comments
+- Every task has a page of its own, as in the reference (/tasks/request|work|project/<id>):
+  Details (owner, group, priority, schedule, actual times, progress, description, the record
+  it belongs to), Comments and History. Task titles on Activities and on each record's Tasks
+  tab open it; the record stays one click away. Tasks are still edited on the record's Tasks
+  tab (Edit, Close, Pick up and the worklog timer on the task page come with Phase 56).
+- The page is open to technicians who may view the record the task belongs to (project
+  tasks: also the project role's view of tasks); requesters never see it.
+- Task comments, with one level of replies: anyone who sees the task comments; authors change
+  their own; people who may edit the record change any. Comments go with their task.
+- The five comment rules of the Task tab (off, as the reference ships them) tell the task's
+  owner of comments added, edited, deleted, replied to and replies edited, never of their own.
+- A task's History lists what happened to it from Phase 55 on: added, updated, status
+  changes, closed, comments.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -1703,6 +1703,36 @@ grid of View, Edit and Approve per stage.
   names the open children. Merging a parent whose children are open is refused too while
   the rule is on; with it off, the children keep pointing at the merged parent.
 
+## Phase 68 — Request settings: replies, reopening, notes, spot edit, worklog timer
+- One rule decides what a reply does (src/lib/requests/reopen.ts), used by the email intake,
+  every comment and the portal's "your reply reopens this" notice, so they always agree:
+  - On hold: a requester's reply moves it to the chosen status, from any on-hold status or
+    only the ones picked; technicians' email replies too when allowed. A request waiting for
+    its editor stays on hold.
+  - Completed, in the statuses picked (none: any but Canceled): reopen it; reopen it within
+    N days, otherwise raise a new request; keep it as conversation and tell the technician;
+    or raise a new request. The other completed statuses: reopen with their own status, or
+    keep the reply quietly on the request (no mail to the technician).
+  - Technicians' email replies reopen completed requests (as a requester's would) only when
+    allowed, and never raise a new request in their name: they stay as notes.
+  - A new request is raised by email only when email may raise one (switched on, not
+    blocked by the mail filter); otherwise the reply stays on the request, never lost. In
+    the portal "raise a new request" keeps the reply on the request.
+  - Change from before: with nothing picked, a reply to a canceled request no longer raises
+    a new request; it is kept quietly on it (the reference's default for the remaining
+    statuses). Pick "Reopen it" for the other statuses to reopen them instead.
+- First response: a technician's reply from an email client counts by its own switch; a
+  note visible to the requester by the existing one.
+- Notes: "Email the technician" on every note, ticked by default per Request settings; when
+  unticked the note-to-technician mail is not sent.
+- Spot edit can be switched off: the properties panel then only shows values (the action
+  refuses in-place changes too; Close and Cancel are unaffected).
+- A request can open on Details instead of Conversations.
+- Worklog timer: logs clock time, or only the site's operational hours (at least a minute);
+  task timers (Phase 64) keep counting clock time. "Start the timer when the technician
+  opens their request" starts it from the open page (not on a link prefetch), only for the
+  assigned technician on a request not completed, and never twice.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

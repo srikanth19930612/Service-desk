@@ -21,7 +21,7 @@ import { applyCustomValues, customSubject, diffCustomValues, parseValues, templa
 import { missingRequired, parseDefaults, parseFieldConfig, type FieldConfig } from "./form-fields";
 import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, toFormRule, type FormValues } from "./form-rules";
 import { formatRef } from "./ref";
-import { reopensOnReply } from "./reopen";
+import { replyOutcome, type ReplyOutcome } from "./reopen";
 import { evaluateRules, type RuleOutcome, type SettableField } from "./rules";
 import { computeDueDates, matchSla, pauseClock, resumeClock, type SlaState } from "./sla";
 import { maybeSendSurvey } from "./survey";
@@ -851,6 +851,12 @@ export type CommentInput = {
   emailMessageId?: string;
   /** Notes only: the people picked with @ in the note box (checked, see ./mentions). */
   mentionIds?: string[];
+  /** It came by email (the email intake says so): first response and reopening follow the email settings. */
+  byEmail?: boolean;
+  /** Notes: email the assigned technician (default yes; the note box can untick it). */
+  emailTechnician?: boolean;
+  /** What the reply does to the request, when the caller already decided (the email intake). */
+  outcome?: ReplyOutcome;
 };
 
 /**
@@ -890,7 +896,7 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
         },
       });
 
-      const isTechResponse = input.kind === "REPLY" || (input.kind === "NOTE" && isPublic && settings.firstResponseOnPublicNote);
+      const isTechResponse = input.kind === "REPLY" || (input.kind === "NOTE" && isPublic && (input.byEmail ? settings.firstResponseOnEmailReply : settings.firstResponseOnPublicNote));
       await tx.request.update({
         where: { id: requestId },
         data: {
@@ -905,24 +911,20 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
       });
       await recordHistory(tx, requestId, actor, `comment.${input.kind.toLowerCase()}`, { commentId: comment.id, isPublic });
 
-      // Requester messages can move the request back into play.
+      // Requester messages (and, when allowed, technicians' email replies) can move the request
+      // back into play: see ./reopen. A request waiting for its editor stays On Hold.
       let reopened = false;
-      if (input.kind === "REQUESTER_MESSAGE") {
-        let targetKey: string | null = null;
-        if (request.status.statusType === "COMPLETED") {
-          if (reopensOnReply(request, settings, now)) {
-            targetKey = settings.reopenStatus;
-            reopened = true;
-          }
-        } else if (request.status.stopTimer && settings.onHoldReplyStatus && !request.editorWaitingSince) {
-          // (A request waiting for its editor stays On Hold until the editor updates it.)
-          targetKey = settings.onHoldReplyStatus;
-        }
-        if (targetKey) {
-          const target = await statusByKey(tx, targetKey);
-          if (target.id !== request.statusId) {
-            await updateRequest(requestId, { statusId: target.id }, SYSTEM_ACTOR, { tx, reason: "Requester replied" });
-          }
+      const byTechnicianEmail = input.kind === "NOTE" && Boolean(input.byEmail);
+      const outcome: ReplyOutcome | null =
+        input.outcome ??
+        (input.kind === "REQUESTER_MESSAGE" || byTechnicianEmail
+          ? replyOutcome(request, settings, { by: input.kind === "REQUESTER_MESSAGE" ? "REQUESTER" : "TECHNICIAN", byEmail: Boolean(input.byEmail) }, now)
+          : null);
+      if (outcome?.action === "MOVE") {
+        const target = await statusByKey(tx, outcome.statusKey);
+        if (target.id !== request.statusId) {
+          await updateRequest(requestId, { statusId: target.id }, SYSTEM_ACTOR, { tx, reason: byTechnicianEmail ? "Technician replied by email" : "Requester replied" });
+          reopened = outcome.reopen;
         }
       }
 
@@ -936,9 +938,11 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
           cc: [...new Set([...(input.cc ?? []), ...full.emailsToNotify])],
         });
       } else if (input.kind === "REQUESTER_MESSAGE") {
-        const to = full.technician ? [full.technician.email] : full.groupId ? await groupAddresses(tx, full.groupId) : [];
+        // A reply kept quietly on a request in one of the "remaining" completed statuses tells nobody.
+        const quiet = outcome?.action === "KEEP" && !outcome.notify;
+        const to = quiet ? [] : full.technician ? [full.technician.email] : full.groupId ? await groupAddresses(tx, full.groupId) : [];
         await notifyRequest(tx, reopened ? "request.reopened_by_requester.technician" : "request.requester_message.technician", full, to, settings, extra);
-      } else if (full.technician && full.technicianId !== actor.id) {
+      } else if (full.technician && full.technicianId !== actor.id && input.emailTechnician !== false) {
         await notifyRequest(tx, "request.note.technician", full, untold([full.technician.email]), settings, extra);
       }
       if (input.kind === "NOTE" && isPublic) await notifyRequest(tx, "request.note.requester", full, [full.requester.email], settings, extra);

@@ -21,15 +21,37 @@ export const SETTINGS = {
     allowPriorityOverride: z.boolean().default(true),
     /** A public note from a technician counts as the first response. */
     firstResponseOnPublicNote: z.boolean().default(true),
+    /** A technician's reply from an email client counts as the first response. */
+    firstResponseOnEmailReply: z.boolean().default(true),
     /** Notes are visible to the requester by default. */
     notePublicByDefault: z.boolean().default(false),
+    /** New notes email the assigned technician by default (the box can be unticked per note). */
+    noteEmailTechnician: z.boolean().default(true),
+    /** Properties can be changed in place on the request page (otherwise only through Edit). */
+    spotEdit: z.boolean().default(true),
+    /** A request opens on its Conversations tab (otherwise on Details). */
+    openOnConversations: z.boolean().default(true),
     /** Requester reply to a request in an on-hold status moves it to this status (null = no change). */
     onHoldReplyStatus: statusKey.nullable().default("open"),
-    /** Requester reply within N days of completion reopens it; later replies raise a new request. */
+    /** ...when it is in one of these on-hold statuses (ids; empty = any on-hold status). */
+    onHoldReplyStatusIds: idList,
+    /** A technician's email reply moves an on-hold request too. */
+    onHoldTechnicianReply: z.boolean().default(false),
+    /**
+     * A reply to a completed request in one of `reopenFromStatusIds`: reopen it always, reopen
+     * it within `reopenWithinDays` (later replies raise a new request), keep it as a
+     * conversation (the technician is told), or raise a new request.
+     */
+    reopenMode: z.enum(["ALWAYS", "WITHIN_DAYS", "CONVERSATION", "NEW_REQUEST"]).default("WITHIN_DAYS"),
     reopenWithinDays: z.number().int().min(0).max(90).default(10),
     reopenStatus: statusKey.default("open"),
-    /** Completed statuses a reply may reopen from (ids; empty = any completed status but Canceled). */
+    /** Completed statuses the reopen mode covers (ids; empty = any completed status but Canceled). */
     reopenFromStatusIds: idList,
+    /** Replies to the other completed statuses: reopen, or keep them quietly on the request. */
+    reopenOtherMode: z.enum(["REOPEN", "CONVERSATION"]).default("CONVERSATION"),
+    reopenOtherStatus: statusKey.default("open"),
+    /** A technician's email reply to a completed request reopens it as a requester's would. */
+    technicianEmailReopen: z.boolean().default(false),
     /** Create requests from emails sent by addresses we do not know. */
     acceptUnknownSenders: z.boolean().default(true),
     /** Turn incoming email into new requests (replies are always threaded). */
@@ -48,6 +70,10 @@ export const SETTINGS = {
     statusReasonRequired: z.boolean().default(false),
     /** No time can be logged on closed requests, problems, changes or releases. */
     blockWorklogOnClosed: z.boolean().default(false),
+    /** The worklog timer counts clock time; off: only the site's operational hours. */
+    worklogIncludeNonOperational: z.boolean().default(true),
+    /** Opening a request as its technician starts their worklog timer. */
+    worklogAutoStart: z.boolean().default(false),
   }),
   closure: z.object({
     requireResolution: z.boolean().default(true),

@@ -5,7 +5,18 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 /** Reply vs note switch for the conversation composer; `initial` is the choice it opens with. */
-export function ComposerKind({ canReply, notePublicByDefault, initial = "REPLY" }: { canReply: boolean; notePublicByDefault: boolean; initial?: "REPLY" | "NOTE" }) {
+export function ComposerKind({
+  canReply,
+  notePublicByDefault,
+  noteEmailTechnician = true,
+  initial = "REPLY",
+}: {
+  canReply: boolean;
+  notePublicByDefault: boolean;
+  /** Whether "Email the technician" starts ticked (Request settings). */
+  noteEmailTechnician?: boolean;
+  initial?: "REPLY" | "NOTE";
+}) {
   const [kind, setKind] = useState(canReply ? initial : "NOTE");
   return (
     <div className="flex flex-wrap items-center gap-4 text-sm">
@@ -19,9 +30,16 @@ export function ComposerKind({ canReply, notePublicByDefault, initial = "REPLY" 
         <input type="radio" checked={kind === "NOTE"} onChange={() => setKind("NOTE")} /> Add a note
       </label>
       {kind === "NOTE" ? (
-        <label className="flex items-center gap-1.5">
-          <input type="checkbox" name="isPublic" defaultChecked={notePublicByDefault} /> Visible to requester
-        </label>
+        <>
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" name="isPublic" defaultChecked={notePublicByDefault} /> Visible to requester
+          </label>
+          {/* The marker tells the action the box was offered, so an unticked box means "no". */}
+          <input type="hidden" name="emailTechnicianOffered" value="1" />
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" name="emailTechnician" defaultChecked={noteEmailTechnician} /> Email the technician
+          </label>
+        </>
       ) : null}
     </div>
   );

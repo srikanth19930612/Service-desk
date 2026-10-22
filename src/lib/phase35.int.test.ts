@@ -342,7 +342,9 @@ describe("fixes from the Phase 35 review", () => {
     expect((await loadPurchaseOptions({ serviceIds: [svc.id] })).service.some((o) => o.value === svc.id)).toBe(true);
   });
 
-  it("an email reply to a canceled request raises a new one", async () => {
+  // Phase 68: as in the reference, a reply to a request in one of the "remaining" completed
+  // statuses (Canceled, with no list) is added to it quietly instead of raising a new one.
+  it("an email reply to a canceled request stays on it", async () => {
     const canceled = await db.status.findUniqueOrThrow({ where: { systemKey: "canceled" } });
     const requests = await getSetting("requests");
     await saveSetting("requests", { ...requests, reopenFromStatusIds: [], reopenWithinDays: 10, createFromEmail: true });
@@ -353,8 +355,9 @@ describe("fixes from the Phase 35 review", () => {
       data: { direction: "INBOUND", status: "RECEIVED", messageId: `<p35-${Date.now()}@client.example>`, fromAddress: `requester${MARK}`, toAddresses: ["servicedesk@example.com"], subject: `Re: [${ref}] ${P}cancel me`, textBody: "Still broken.", headers: {} },
     });
     await processInboundEmails();
-    expect(await db.requestComment.count({ where: { requestId: r.id, body: { contains: "Still broken" } } })).toBe(0);
-    expect(await db.request.count({ where: { requesterId: requester.id, subject: { contains: `${P}cancel me` }, NOT: { id: r.id } } })).toBe(1);
+    expect(await db.requestComment.count({ where: { requestId: r.id, body: { contains: "Still broken" } } })).toBe(1);
+    expect(await db.request.count({ where: { requesterId: requester.id, subject: { contains: `${P}cancel me` }, NOT: { id: r.id } } })).toBe(0);
+    expect((await db.request.findUniqueOrThrow({ where: { id: r.id }, include: { status: true } })).status.systemKey).toBe("canceled");
   });
 });
 

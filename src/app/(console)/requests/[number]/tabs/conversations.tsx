@@ -22,6 +22,7 @@ export async function ConversationsTab({
   request,
   canReply,
   notePublicByDefault,
+  noteEmailTechnician,
   timeZone,
   templates = [],
   compose = null,
@@ -31,6 +32,7 @@ export async function ConversationsTab({
   request: RequestDetail;
   canReply: boolean;
   notePublicByDefault: boolean;
+  noteEmailTechnician?: boolean;
   timeZone?: string;
   templates?: FilledTemplate[];
   /** ?compose=: the composer opens only when asked for, as a reply or a note. */
@@ -83,7 +85,7 @@ export async function ConversationsTab({
       {compose ? (
         <Card id="composer" className="p-4">
           <ActionForm action={postComment.bind(null, request.id)} submitLabel="Send" className="space-y-3">
-            <ComposerKind canReply={canReply} notePublicByDefault={notePublicByDefault} initial={compose === "note" ? "NOTE" : "REPLY"} />
+            <ComposerKind canReply={canReply} notePublicByDefault={notePublicByDefault} noteEmailTechnician={noteEmailTechnician} initial={compose === "note" ? "NOTE" : "REPLY"} />
             <TemplatePicker target="body" templates={templates} label="Insert reply template" />
             <Field label="Message" name="body">
               <MentionBody people={candidates} />

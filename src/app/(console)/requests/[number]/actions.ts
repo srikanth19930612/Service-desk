@@ -33,6 +33,7 @@ import {
   submitForApproval,
   toggleFollow,
   toggleTimer,
+  autoStartTimer,
   trashRequests,
 } from "@/lib/requests/service-extras";
 import { linkChildren, unlinkChild } from "@/lib/requests/links";
@@ -62,6 +63,8 @@ export async function quickUpdate(id: string, _: FormState, formData: FormData):
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };
   const raw = formToObject(formData);
+  // The properties panel's in-place editing can be switched off (Close and Cancel still use this).
+  if (raw.spotEdit && !(await getSetting("requests")).spotEdit) return { error: "Change the request with Edit." };
   const patch: Record<string, string | null> = {};
   for (const k of ["statusId", "priorityId", "groupId", "technicianId", "closureCodeId", "closureComments", "resolution"]) {
     if (k in raw) patch[k] = String(raw[k] ?? "") || null;
@@ -147,7 +150,14 @@ export async function postComment(id: string, _: FormState, formData: FormData):
     const stored = files.length ? await saveFiles(files) : [];
     await addComment(
       id,
-      { kind, body: String(formData.get("body") ?? ""), isPublic: formData.get("isPublic") === "on", cc, mentionIds: kind === "NOTE" ? formData.getAll("mentionIds").map(String) : [] },
+      {
+        kind,
+        body: String(formData.get("body") ?? ""),
+        isPublic: formData.get("isPublic") === "on",
+        cc,
+        mentionIds: kind === "NOTE" ? formData.getAll("mentionIds").map(String) : [],
+        ...(formData.get("emailTechnicianOffered") ? { emailTechnician: formData.get("emailTechnician") === "on" } : {}),
+      },
       actorOf(user),
       stored,
     );
@@ -295,6 +305,13 @@ export async function timer(id: string): Promise<FormState> {
   if (!request) return { error: "You cannot edit this request." };
   await toggleTimer(id, actorOf(user));
   refresh(request.number);
+}
+
+/** Opening the request as its technician starts their timer (Request settings). */
+export async function autoStartTimerAction(id: string): Promise<boolean> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return false;
+  return autoStartTimer(id, actorOf(user));
 }
 
 export async function removeWorklog(id: string, worklogId: string): Promise<FormState> {

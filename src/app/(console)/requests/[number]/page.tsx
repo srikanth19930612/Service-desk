@@ -21,7 +21,8 @@ import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { filledTemplates } from "@/lib/requests/response-templates";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
-import { acceptCancelFlagAction, changeEditorAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
+import { acceptCancelFlagAction, autoStartTimerAction, changeEditorAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
+import { AutoStartTimer } from "./auto-start-timer";
 import { ApprovalsTab } from "./tabs/approvals";
 import { parseItems } from "@/lib/requests/checklists";
 import { MoreActions } from "./more-actions";
@@ -61,7 +62,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const user = await requireUser();
   const number = recordNumber((await params).number) ?? 0;
   const sp = await searchParams;
-  const tab = String(sp.tab ?? "conversations");
+  const askedTab = typeof sp.tab === "string" ? sp.tab : null;
   const solutionQuery = typeof sp.sq === "string" ? sp.sq : "";
   // ?compose= opens the reply or note composer on the conversation; ?hide= filters it.
   const compose = sp.compose === "reply" || sp.compose === "note" ? sp.compose : null;
@@ -127,6 +128,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const prefixes = { release: itsm.releasePrefix, contract: ops.contractPrefix, purchase: ops.purchasePrefix };
   const associations = { releases: releaseLinks, contracts: contractLinks, purchases: purchaseLinks };
   const ref = formatRef(request, settings);
+  // A request opens on Conversations, or on Details when Request settings say so.
+  const tab = askedTab ?? (settings.openOnConversations || compose ? "conversations" : "details");
   const tz = request.site?.timeZone;
   // Rights on this record, not just the permission: a request shared with someone is read-only for them.
   const allowed = async (action: string, includeArchived = false) => {
@@ -384,18 +387,23 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
       tabs={tabs}
       current={tab}
       aside={
-        <SidePanel
-          request={request}
-          options={options}
-          canEdit={canEdit}
-          settings={settings}
-          previous={previous}
-          summary={summary}
-          prefixes={prefixes}
-          associations={associations}
-          technicianOnline={Boolean(request.technicianId && online.has(request.technicianId))}
-          askAcknowledgement={closureRules.request.confirmAcknowledgement}
-        />
+        <>
+          {settings.worklogAutoStart && canEdit && request.technicianId === user.id && request.status.statusType !== "COMPLETED" ? (
+            <AutoStartTimer start={autoStartTimerAction.bind(null, request.id)} />
+          ) : null}
+          <SidePanel
+            request={request}
+            options={options}
+            canEdit={canEdit}
+            settings={settings}
+            previous={previous}
+            summary={summary}
+            prefixes={prefixes}
+            associations={associations}
+            technicianOnline={Boolean(request.technicianId && online.has(request.technicianId))}
+            askAcknowledgement={closureRules.request.confirmAcknowledgement}
+          />
+        </>
       }
     >
       {tab === "details" ? (
@@ -436,6 +444,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           request={request}
           canReply={canEdit}
           notePublicByDefault={settings.notePublicByDefault}
+          noteEmailTechnician={settings.noteEmailTechnician}
           timeZone={tz}
           templates={canEdit ? await filledTemplates(request.id, "REPLY", user) : []}
           compose={compose}

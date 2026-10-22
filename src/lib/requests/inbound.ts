@@ -13,6 +13,7 @@ import { loadUserContext } from "@/lib/auth/user-context";
 import { allowedOnCreate, applyCommandsToRequest, noteSkipped, resolveCommands, type Skipped } from "./email-command-apply";
 import { parseEmailCommands } from "./email-commands";
 import { addComment, createRequest, type Actor } from "./service";
+import { replyOutcome } from "./reopen";
 
 const OWN_ADDRESSES = () =>
   [defaultFrom().match(/<([^>]+)>/)?.[1] ?? defaultFrom(), process.env.IMAP_USER ?? ""]
@@ -179,18 +180,14 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
       from === existing.requester.email.toLowerCase() ||
       existing.emailsToNotify.map((e) => e.toLowerCase()).includes(from) ||
       sender?.userType === "TECHNICIAN";
-    const completedAt = existing.closedAt ?? existing.resolvedAt;
-    const completed = existing.status.statusType === "COMPLETED";
-    const pastReopenWindow = Boolean(completed && completedAt && (Date.now() - completedAt.getTime()) / 86_400_000 > settings.reopenWithinDays);
-    // A requester's reply cannot reopen a request in a status not listed (technicians' replies
-    // are notes and never reopen). Such a reply raises a new request when email may raise one;
-    // otherwise it is still kept on the request, which it does not reopen.
-    const statusBlocked =
-      completed &&
-      sender?.userType !== "TECHNICIAN" &&
-      (settings.reopenFromStatusIds.length > 0 ? !settings.reopenFromStatusIds.includes(existing.statusId) : existing.status.systemKey === "canceled");
-    const tooOld = pastReopenWindow || (statusBlocked && settings.createFromEmail && !matchFilter(await activeFilterRules(), { from, subject: msg.subject }));
-    if (allowed && !tooOld) {
+    // What the reply does follows the request settings (see ./reopen). A new request is raised
+    // only when email may raise one here; otherwise the reply stays on this request, never lost.
+    const technician = sender?.userType === "TECHNICIAN";
+    let outcome = replyOutcome(existing, settings, { by: technician ? "TECHNICIAN" : "REQUESTER", byEmail: true });
+    if (outcome.action === "NEW_REQUEST" && !(settings.createFromEmail && !matchFilter(await activeFilterRules(), { from, subject: msg.subject }))) {
+      outcome = { action: "KEEP", notify: true };
+    }
+    if (allowed && outcome.action !== "NEW_REQUEST") {
       const actor: Actor = sender ? { id: sender.id, name: sender.name, type: "user" } : { id: null, name: from, type: "user" };
       const stripped = stripQuotedReply(bodyText);
       // An email that only carried commands adds no empty note.
@@ -198,9 +195,9 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
         const body = stripped || "(empty message)";
         await addComment(
           existing.id,
-          sender?.userType === "TECHNICIAN"
-            ? { kind: "NOTE", body, isPublic: true, emailMessageId: msg.messageId ?? undefined }
-            : { kind: "REQUESTER_MESSAGE", body, authorEmail: from, emailMessageId: msg.messageId ?? undefined },
+          technician
+            ? { kind: "NOTE", body, isPublic: true, emailMessageId: msg.messageId ?? undefined, byEmail: true, outcome }
+            : { kind: "REQUESTER_MESSAGE", body, authorEmail: from, emailMessageId: msg.messageId ?? undefined, byEmail: true, outcome },
           actor,
           files,
         );

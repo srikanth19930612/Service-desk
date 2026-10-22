@@ -16,12 +16,14 @@ const STATUS_OPTIONS = [
 
 export default async function RequestSettingsPage() {
   await requireAdmin("admin.helpdesk");
-  const [requests, closure, approvals, completedStatuses, templates] = await Promise.all([
+  const [requests, closure, approvals, completedStatuses, templates, onHoldStatuses] = await Promise.all([
     getSetting("requests"),
     getSetting("closure"),
     getSetting("approvals"),
     db.status.findMany({ where: { statusType: "COMPLETED", isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     db.requestTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    // On-hold statuses: those that stop the timer and do not complete the request.
+    db.status.findMany({ where: { stopTimer: true, statusType: { not: "COMPLETED" }, isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
   ]);
 
   return (
@@ -42,29 +44,75 @@ export default async function RequestSettingsPage() {
             </Field>
           </div>
           <Checkbox name="allowPriorityOverride" label="Let people choose a priority different from the priority matrix" defaultChecked={requests.allowPriorityOverride} />
-          <Checkbox name="firstResponseOnPublicNote" label="A public note from a technician counts as the first response" defaultChecked={requests.firstResponseOnPublicNote} />
-          <Checkbox name="notePublicByDefault" label="New notes are visible to the requester by default" defaultChecked={requests.notePublicByDefault} />
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="When the requester replies to an on-hold request, set status to" name="onHoldReplyStatus">
-              <Select name="onHoldReplyStatus" options={STATUS_OPTIONS} placeholder="— Leave unchanged —" defaultValue={requests.onHoldReplyStatus ?? ""} />
-            </Field>
-            <Field label="Reopen completed requests replied to within (days)" name="reopenWithinDays" hint="Later replies raise a new request.">
-              <Input name="reopenWithinDays" type="number" min={0} max={90} defaultValue={requests.reopenWithinDays} />
-              <FieldError name="reopenWithinDays" />
-            </Field>
-            <Field label="Reopen with status" name="reopenStatus">
-              <Select name="reopenStatus" options={STATUS_OPTIONS.slice(0, 3)} defaultValue={requests.reopenStatus} />
-            </Field>
-          </div>
+          <Checkbox name="openOnConversations" label="Show the Conversations tab when opening a request (otherwise Details)" defaultChecked={requests.openOnConversations} />
           <fieldset className="rounded-md border border-slate-200 p-3">
-            <legend className="px-1 text-sm font-medium text-slate-700">Replies reopen requests in these statuses</legend>
-            <p className="mb-2 text-xs text-slate-500">None ticked: any completed status except Canceled. Replies to other completed requests raise a new request.</p>
-            <div className="flex flex-wrap gap-x-5 gap-y-1">
-              {completedStatuses.map((st) => (
-                <Checkbox key={st.id} name="reopenFromStatusIds" value={st.id} label={st.name} defaultChecked={requests.reopenFromStatusIds.includes(st.id)} />
-              ))}
-            </div>
+            <legend className="px-1 text-sm font-medium text-slate-700">Set the first response time of a request</legend>
+            <Checkbox name="firstResponseOnPublicNote" label="When a technician adds a note visible to the requester" defaultChecked={requests.firstResponseOnPublicNote} />
+            <Checkbox name="firstResponseOnEmailReply" label="When a technician replies from an email client" defaultChecked={requests.firstResponseOnEmailReply} />
           </fieldset>
+          <fieldset className="rounded-md border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-slate-700">New notes start with</legend>
+            <Checkbox name="notePublicByDefault" label="Show note to requester" defaultChecked={requests.notePublicByDefault} />
+            <Checkbox name="noteEmailTechnician" label="Email the technician of the note" defaultChecked={requests.noteEmailTechnician} />
+          </fieldset>
+          <Checkbox name="spotEdit" label="Change properties in place on the request page (otherwise only through Edit)" defaultChecked={requests.spotEdit} />
+
+          <div className="mt-6 space-y-3 border-t border-sd-border pt-4">
+            <h3 className="text-sm font-semibold">Request reopen settings</h3>
+            <fieldset className="space-y-2 rounded-md border border-slate-200 p-3">
+              <legend className="px-1 text-sm font-medium text-slate-700">Replies to on-hold requests</legend>
+              <Field label="When the requester replies to an on-hold request, set status to" name="onHoldReplyStatus">
+                <Select name="onHoldReplyStatus" options={STATUS_OPTIONS} placeholder="— Leave unchanged —" defaultValue={requests.onHoldReplyStatus ?? ""} className="max-w-xs" />
+              </Field>
+              <p className="text-xs text-slate-500">From these on-hold statuses (none ticked: any of them):</p>
+              <div className="flex flex-wrap gap-x-5 gap-y-1">
+                {onHoldStatuses.map((st) => (
+                  <Checkbox key={st.id} name="onHoldReplyStatusIds" value={st.id} label={st.name} defaultChecked={requests.onHoldReplyStatusIds.includes(st.id)} />
+                ))}
+              </div>
+              <Checkbox name="onHoldTechnicianReply" label="Technicians' email replies move the request too" defaultChecked={requests.onHoldTechnicianReply} />
+            </fieldset>
+            <fieldset className="space-y-2 rounded-md border border-slate-200 p-3">
+              <legend className="px-1 text-sm font-medium text-slate-700">Replies to completed requests</legend>
+              <p className="text-xs text-slate-500">When the requester replies to a request in one of these statuses (none ticked: any completed status except Canceled):</p>
+              <div className="flex flex-wrap gap-x-5 gap-y-1">
+                {completedStatuses.map((st) => (
+                  <Checkbox key={st.id} name="reopenFromStatusIds" value={st.id} label={st.name} defaultChecked={requests.reopenFromStatusIds.includes(st.id)} />
+                ))}
+              </div>
+              <div role="radiogroup" aria-label="What a reply to a completed request does" className="space-y-1.5 text-[0.8667rem] text-slate-700">
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="reopenMode" value="ALWAYS" defaultChecked={requests.reopenMode === "ALWAYS"} /> Reopen it
+                </label>
+                <label className="flex flex-wrap items-center gap-2">
+                  <input type="radio" name="reopenMode" value="WITHIN_DAYS" defaultChecked={requests.reopenMode === "WITHIN_DAYS"} /> Reopen it if replied within
+                  <Input name="reopenWithinDays" type="number" min={0} max={90} defaultValue={requests.reopenWithinDays} aria-label="Reopen within (days)" className="w-20" />
+                  days after it was completed; otherwise raise a new request
+                </label>
+                <FieldError name="reopenWithinDays" />
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="reopenMode" value="CONVERSATION" defaultChecked={requests.reopenMode === "CONVERSATION"} /> Add it to the conversation and tell the technician
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="reopenMode" value="NEW_REQUEST" defaultChecked={requests.reopenMode === "NEW_REQUEST"} /> Raise a new request (by email; a portal reply stays on the request)
+                </label>
+              </div>
+              <Field label="Reopen with status" name="reopenStatus">
+                <Select name="reopenStatus" options={STATUS_OPTIONS.slice(0, 3)} defaultValue={requests.reopenStatus} className="max-w-xs" />
+              </Field>
+              <p className="pt-1 text-xs font-medium text-slate-700">For the other completed statuses</p>
+              <div role="radiogroup" aria-label="What a reply to the other completed statuses does" className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[0.8667rem] text-slate-700">
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="reopenOtherMode" value="REOPEN" defaultChecked={requests.reopenOtherMode === "REOPEN"} /> Reopen it with status
+                </label>
+                <Select name="reopenOtherStatus" aria-label="Reopen the other completed statuses with" options={STATUS_OPTIONS.slice(0, 3)} defaultValue={requests.reopenOtherStatus} className="max-w-[10rem]" />
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="reopenOtherMode" value="CONVERSATION" defaultChecked={requests.reopenOtherMode === "CONVERSATION"} /> Add it to the conversation
+                </label>
+              </div>
+              <Checkbox name="technicianEmailReopen" label="Technicians' email replies reopen requests too" defaultChecked={requests.technicianEmailReopen} />
+            </fieldset>
+          </div>
           <Checkbox name="createFromEmail" label="Create new requests from incoming email" defaultChecked={requests.createFromEmail} />
           <Checkbox name="acceptUnknownSenders" label="Accept email from unknown senders (a requester account is created without sign-in)" defaultChecked={requests.acceptUnknownSenders} />
           <div className="rounded-md border border-slate-200 p-3">
@@ -99,6 +147,8 @@ export default async function RequestSettingsPage() {
             </Field>
             <Checkbox name="statusReasonRequired" label="The reason is mandatory" defaultChecked={requests.statusReasonRequired} />
             <Checkbox name="blockWorklogOnClosed" label="Prevent adding worklogs to closed requests, problems, changes, releases and projects" defaultChecked={requests.blockWorklogOnClosed} />
+            <Checkbox name="worklogIncludeNonOperational" label="Count non-operational hours in the time a worklog timer logs" defaultChecked={requests.worklogIncludeNonOperational} />
+            <Checkbox name="worklogAutoStart" label="Start the worklog timer when the technician opens their request" defaultChecked={requests.worklogAutoStart} />
           </div>
         </ActionForm>
       </Card>

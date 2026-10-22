@@ -21,6 +21,8 @@ import { formatRef } from "./ref";
 import { RequestError, SYSTEM_ACTOR, updateRequest, type Actor } from "./service";
 import { autoCompleteRequest } from "./auto-complete";
 import { appTimeZone } from "@/lib/time";
+import { businessMinutesBetween } from "./business-hours";
+import { loadCalendar } from "./calendar";
 
 type Tx = Prisma.TransactionClient;
 
@@ -155,7 +157,7 @@ export async function toggleTimer(requestId: string, actor: Actor) {
     const running = await tx.worklog.findFirst({ where: { requestId, technicianId: actor.id!, endedAt: null } });
     const now = new Date();
     if (running) {
-      const minutes = Math.max(1, Math.round((now.getTime() - running.startedAt.getTime()) / 60_000));
+      const minutes = await timerMinutes(tx, requestId, running.startedAt, now);
       await tx.worklog.update({ where: { id: running.id }, data: { endedAt: now, minutes, cost: labourCost(minutes, await rateOf(tx, actor.id!)).toFixed(2) } });
       await recordHistory(tx, requestId, actor, "worklog.timer_stopped", { minutes });
       return { running: false, minutes };
@@ -163,6 +165,34 @@ export async function toggleTimer(requestId: string, actor: Actor) {
     await tx.worklog.create({ data: { requestId, technicianId: actor.id!, startedAt: now } });
     await recordHistory(tx, requestId, actor, "worklog.timer_started");
     return { running: true, minutes: 0 };
+  });
+}
+
+/**
+ * The time a stopped timer logs: clock time, or only the operational hours of the request's
+ * site when Request settings leave non-operational hours out. At least a minute either way.
+ */
+async function timerMinutes(tx: Prisma.TransactionClient, requestId: string, from: Date, to: Date) {
+  if ((await getSetting("requests", tx)).worklogIncludeNonOperational) return Math.max(1, Math.round((to.getTime() - from.getTime()) / 60_000));
+  const r = await tx.request.findUnique({ where: { id: requestId }, select: { siteId: true } });
+  return Math.max(1, businessMinutesBetween(from, to, await loadCalendar(r?.siteId ?? null, tx)));
+}
+
+/**
+ * "Auto-start the worklog timer when the owner views the request": starts the technician's
+ * timer when it is their request, it is not completed and no timer of theirs runs on it. Start
+ * only (never stops one), with the request locked, so a second call does nothing.
+ */
+export async function autoStartTimer(requestId: string, actor: Actor) {
+  if (!actor.id || !(await getSetting("requests")).worklogAutoStart) return false;
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Request" WHERE id = ${requestId} FOR UPDATE`;
+    const r = await tx.request.findUnique({ where: { id: requestId }, select: { technicianId: true, isDeleted: true, archivedAt: true, status: { select: { statusType: true } } } });
+    if (!r || r.isDeleted || r.archivedAt || r.technicianId !== actor.id || r.status.statusType === "COMPLETED") return false;
+    if (await tx.worklog.count({ where: { requestId, technicianId: actor.id!, endedAt: null } })) return false;
+    await tx.worklog.create({ data: { requestId, technicianId: actor.id!, startedAt: new Date() } });
+    await recordHistory(tx, requestId, actor, "worklog.timer_started", { reason: "Started on opening the request" });
+    return true;
   });
 }
 

@@ -102,7 +102,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   // Once they have asked to cancel, the request waits for the technician's answer.
   const canCancel = mine && !completed && portal.allowCancel && !request.cancelRequestedAt;
   // The same rule the reply follows, so the page can say whether a reply reopens the request.
-  const reopenable = mine && request.status.systemKey !== "canceled" && reopensOnReply(request, settings);
+  const reopenable = mine && reopensOnReply(request, settings);
   const showApprovalsTab = mine && portal.showApprovals && request.approvalStages.length > 0;
   // The request editor fills in details once, while the request waits for them.
   const editorWaiting = Boolean(request.editorWaitingSince) && !completed;
@@ -363,7 +363,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
       ) : (
         <>
           <h2 className="text-[1.0667rem] font-semibold text-sd-title">Conversations</h2>
-          {mine && request.status.systemKey !== "canceled" ? (
+          {mine && (request.status.systemKey !== "canceled" || reopenable) ? (
             <Card id="composer" className="p-4">
               <ActionForm action={portalReply.bind(null, request.id)} submitLabel="Send message" className="space-y-3">
                 <Field

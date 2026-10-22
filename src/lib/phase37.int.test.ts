@@ -77,10 +77,11 @@ describe("a requester's reply that reopens a request", () => {
   const settings = { reopenWithinDays: 10, reopenFromStatusIds: [] as string[] };
   const resolved = (over: Partial<Parameters<typeof reopensOnReply>[0]> = {}): Parameters<typeof reopensOnReply>[0] => ({
     statusId: "resolved-id",
-    status: { statusType: "COMPLETED", systemKey: "resolved" },
+    status: { statusType: "COMPLETED", systemKey: "resolved", stopTimer: true },
     closedAt: null,
     resolvedAt: ago(3),
     updatedAt: ago(1),
+    editorWaitingSince: null,
     ...over,
   });
 
@@ -98,20 +99,20 @@ describe("a requester's reply that reopens a request", () => {
   });
 
   it("leaves canceled requests alone unless the list names Canceled", () => {
-    const canceled = resolved({ statusId: "canceled-id", status: { statusType: "COMPLETED", systemKey: "canceled" }, closedAt: ago(1) });
+    const canceled = resolved({ statusId: "canceled-id", status: { statusType: "COMPLETED", systemKey: "canceled", stopTimer: true }, closedAt: ago(1) });
     expect(reopensOnReply(canceled, settings, now)).toBe(false);
     expect(reopensOnReply(canceled, { ...settings, reopenFromStatusIds: ["canceled-id"] }, now)).toBe(true);
   });
 
   it("reopens only from the statuses listed, when there is a list", () => {
-    const closed = resolved({ statusId: "closed-id", status: { statusType: "COMPLETED", systemKey: "closed" }, closedAt: ago(1) });
+    const closed = resolved({ statusId: "closed-id", status: { statusType: "COMPLETED", systemKey: "closed", stopTimer: true }, closedAt: ago(1) });
     const onlyResolved = { ...settings, reopenFromStatusIds: ["resolved-id"] };
     expect(reopensOnReply(closed, onlyResolved, now)).toBe(false);
     expect(reopensOnReply(resolved(), onlyResolved, now)).toBe(true);
   });
 
   it("never applies to a request still in progress", () => {
-    expect(reopensOnReply(resolved({ status: { statusType: "IN_PROGRESS", systemKey: "open" } }), settings, now)).toBe(false);
+    expect(reopensOnReply(resolved({ status: { statusType: "IN_PROGRESS", systemKey: "open", stopTimer: false } }), settings, now)).toBe(false);
   });
 
   it("agrees with what a requester's message does to the request", async () => {

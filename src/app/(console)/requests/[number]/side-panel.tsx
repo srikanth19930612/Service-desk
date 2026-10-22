@@ -251,8 +251,10 @@ export function SidePanel({
             <CopyButton text={ref} label="Copy request ID" />
           </div>
         </PropRow>
-        {canEdit ? (
+        {/* With spot edit off (Request settings) the panel only shows values; Edit changes them. */}
+        {canEdit && settings.spotEdit ? (
           <ActionForm action={quickUpdate.bind(null, request.id)} hideSubmit className="space-y-0">
+            <input type="hidden" name="spotEdit" value="1" />
             {/* The selects read as values; Update (and the reason) appear once one is changed. */}
             <RevealOnChange>
               <PropRow label="Status">

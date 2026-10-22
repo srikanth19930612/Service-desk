@@ -13,6 +13,7 @@ import type { RequestDetail } from "../detail-data";
 import { ComposerKind, ConversationFilter } from "./composer-kind";
 import { MentionBody } from "./mention-body";
 import { MENTION, mentionCandidates } from "@/lib/requests/mentions";
+import { FileDrop } from "@/components/file-drop";
 
 type CommentKind = "REPLY" | "REQUESTER_MESSAGE" | "NOTE";
 
@@ -92,7 +93,7 @@ export async function ConversationsTab({
               <FieldError name="body" />
             </Field>
             <Field label="Attachments" name="files">
-              <input id="files" name="files" type="file" multiple className="mt-1 block text-sm" />
+              <FileDrop id="files" />
               <FieldError name="files" />
             </Field>
             {canReply ? (

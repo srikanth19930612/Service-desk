@@ -16,6 +16,7 @@ import { formRulesForPage } from "@/lib/requests/form-rules-page";
 import { parseDefaults, parseFieldConfig } from "@/lib/requests/form-fields";
 import { getSetting } from "@/lib/settings";
 import { submitPortalRequest } from "../../actions";
+import { FileDrop } from "@/components/file-drop";
 
 export default async function PortalNewRequest({ params, searchParams }: PageProps<"/portal/new/[templateId]">) {
   const money = await moneyFormatter();
@@ -130,7 +131,7 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
         <FormRulesRunner rules={formRules.rules} base={formRules.base} />
         <QuestionFields questions={parseQuestions(template.questions)} />
         <Field label="Attachments" name="files" hint="Screenshots or documents. Up to 10 files, 10 MB each.">
-          <input id="files" name="files" type="file" multiple className="mt-1 block text-sm" />
+          <FileDrop id="files" />
           <FieldError name="files" />
         </Field>
         <FormMessages />

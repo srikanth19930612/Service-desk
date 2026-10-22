@@ -37,6 +37,7 @@ import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { recordNumber } from "@/lib/record-number";
 import { portalAnswerInfo, portalEditorUpdate, portalCloseOrCancel, portalEdit, portalReminder, portalReply } from "../../actions";
+import { FileDrop } from "@/components/file-drop";
 
 /** An approver's decision, in the requester's words. */
 const DECISION: Record<"PENDING" | "APPROVED" | "REJECTED", { label: string; color: string }> = {
@@ -380,7 +381,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                   <FieldError name="body" />
                 </Field>
                 <Field label="Attachments" name="files">
-                  <input id="files" name="files" type="file" multiple className="mt-1 block text-sm" />
+                  <FileDrop id="files" />
                   <FieldError name="files" />
                 </Field>
                 {recipients.length ? (

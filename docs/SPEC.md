@@ -1855,6 +1855,17 @@ grid of View, Edit and Approve per stage.
   unnoticed.
 - Rows per page: 10, 25, 50, 75 or 100, the reference's choices.
 
+## Phase 78 — Drag-and-drop attachments, hide empty fields, row reply
+- Every attachment field (new and edited requests, replies and notes, the portal's new
+  request and reply, solutions and their forwarding, maintenance) is a "Drag and drop files
+  here" box with the file picker inside. Dropped files join the picked ones; the list under
+  the box names each with its size and can take one out. Limits stay as before.
+- The request's Details tab has a "Hide empty fields" switch: rows with no value drop out.
+  The choice is kept in a cookie, so the next request opens the same way.
+- The reply icon on a request list row opens the reply composer, as the reference's does.
+- Audit rows found already built: assets on the create form, the overdue figure on the side
+  panel, problem reminders and approvals.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

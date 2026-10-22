@@ -7,6 +7,7 @@ import { UserPicker } from "@/components/user-picker";
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import type { FieldConfig } from "@/lib/requests/form-fields";
 import type { RequestOptions } from "@/lib/requests/options";
+import { FileDrop } from "@/components/file-drop";
 
 type Values = Record<string, string | string[] | null | undefined>;
 
@@ -191,7 +192,7 @@ export function RequestFields({
         )}
         {showAttachments ? (
           <Field label="Attachments" name="files" hint="Up to 10 files, 10 MB each, 25 MB in total.">
-            <input id="files" name="files" type="file" multiple className="mt-1 block text-sm" />
+            <FileDrop id="files" />
             <FieldError name="files" />
           </Field>
         ) : null}

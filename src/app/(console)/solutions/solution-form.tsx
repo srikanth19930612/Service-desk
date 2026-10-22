@@ -2,6 +2,7 @@ import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components
 import { FormFooter } from "@/components/screens";
 import { Button, ButtonLink, Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
 import type { TopicNode } from "@/lib/solutions/topics";
+import { FileDrop } from "@/components/file-drop";
 
 type Values = {
   title?: string;
@@ -126,7 +127,7 @@ export function SolutionForm({
       ) : null}
       {showFiles ? (
         <Field label="Attachments" name="files">
-          <input id="files" name="files" type="file" multiple className="mt-1 block text-sm" />
+          <FileDrop id="files" />
           <FieldError name="files" />
         </Field>
       ) : null}

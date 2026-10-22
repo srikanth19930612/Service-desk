@@ -75,7 +75,7 @@ Middle: ours. Right: status.
 | Pagination, page size, "show total count" | Pagination with 10, 25, 50, 75 or 100 rows and the total (Phase 77) | ✅ |
 | Export | CSV export | ✅ |
 | Toolbar: New, Edit, Pick up, Close, Merge, Link, Assign, Delete on selected | Bulk actions: set field, pick up, assign, change status, close, merge, link, trash | ✅ |
-| Row quick actions (edit, reply, note, quick view) | Note and quick view on the row; edit and reply open the request (Phase 33) | 🟡 |
+| Row quick actions (edit, reply, note, quick view) | Edit, reply, note and quick view on the row; reply and note open their composer (Phases 33, 78) | ✅ |
 | Default columns: ID, subject, requester, technician, group, status, due by, created | Same | ✅ |
 
 ### Create and edit
@@ -83,9 +83,9 @@ Middle: ours. Right: status.
 | --- | --- | --- |
 | Template selector (incident templates, service catalog) | Template chips; catalog in the portal | ✅ |
 | Request type, status, mode, level, impact, impact details, urgency, priority (matrix), requester with details card, site, group, technician (by group), category > sub category > item, subject, description, emails to notify, attachments, resolution | All present | ✅ |
-| Assets (multi) on the form | Assets linked from the request page | 🟡 not on the create form |
+| Assets (multi) on the form | Assets on the create and edit forms, and linked from the request page | ✅ |
 | Rich-text description | Plain text | ⛔ (editor: separate decision) |
-| Drag-and-drop attachments | File picker | 🟡 |
+| Drag-and-drop attachments | "Drag and drop files here" box with the file picker inside, a list of chosen files that can take one out, on every attachment field (Phase 78) | ✅ |
 | Template-driven layout: field order, mandatory, defaults, requester-visible | Template field config: hidden, required, defaults, portal visibility | ✅ |
 | Form designer (drag fields into sections) | Field list with options | 🟡 no drag-and-drop designer |
 | Additional (custom) fields on requests | Yes (text, number, date, select, user…) | ✅ |
@@ -105,12 +105,12 @@ Middle: ours. Right: status.
 | Notify: SMS technician | — | ⛔ (SMS) |
 | Custom menu items (admin-defined actions) | Yes (Phase 29) | ✅ |
 | Conversations tab with type filter | Yes | ✅ |
-| Details tab, "hide empty fields" | Details tab | 🟡 no hide-empty toggle |
+| Details tab, "hide empty fields" | Details tab with a "Hide empty fields" switch, remembered between visits (Phase 78) | ✅ |
 | Resolution with attachments, "add to knowledge base" | Resolution; create solution from resolution | ✅ |
 | Approvals, Tasks (dependencies, progress, pick up, assign), History (old → new values) | Yes | ✅ |
 | Worklogs / time spent, timer | Yes, with costs | ✅ |
 | Checklists, time in status | Yes | ✅ |
-| Side panel: status, life cycle, priority, technician, group and site, counters, due by with delay, timer | Properties panel, SLA panel, life-cycle transitions | 🟡 no "delayed by" figure on the panel (shown as overdue) |
+| Side panel: status, life cycle, priority, technician, group and site, counters, due by with delay, timer | Properties panel, SLA panel, life-cycle transitions | ✅ (the panel's due by shows how long it is overdue) |
 | Workflow (visual) on a request | Life cycles only | ⛔ (visual designer) |
 | Associations: linked requests, problem, changes caused / initiating, project | Yes | ✅ |
 | Associations: releases, invoked contracts | Associations card, by number, listed back on the release and contract (Phase 33) | ✅ |
@@ -144,7 +144,7 @@ Middle: ours. Right: status.
 | Problem fields: reported by, impact, urgency, priority, site, group, technician, status, category tree, due by, closed date, services affected, title, description, attachments, known error | Yes | ✅ |
 | Problem: assets involved | Yes (Phase 32) | ✅ |
 | Problem: CIs involved | Yes | ✅ |
-| Problem tabs: analysis, solution, incidents, changes, tasks, worklogs, notes, history, reminders, approvals | Analysis, solution, incidents, changes, tasks, time, notes, history | 🟡 no reminders / approvals on problems |
+| Problem tabs: analysis, solution, incidents, changes, tasks, worklogs, notes, history, reminders, approvals | Analysis, solution, incidents, changes, tasks, time, notes, history, reminders, approvals | ✅ |
 | Problem life cycle / workflow | Problem life cycles with transition buttons; no visual workflow (Phase 34) | ✅ |
 | Changes: list, views, stages with statuses, status comments, stage tasks and approvals, CAB voting | Yes | ✅ |
 | Change fields: requester, type, retrospective, impact, urgency, priority, risk, site, group, owner, manager, stage, status, category tree, scheduled start/end, services affected, reason, title, description, attachments, plans, downtime, closure code | Yes | ✅ |

@@ -804,10 +804,10 @@ export function DetailSection({ title, children }: { title?: string; children: R
   );
 }
 
-/** One label/value row of a DetailSection; an empty value shows as a dash. */
+/** One label/value row of a DetailSection; an empty value shows as a dash (and is marked for "Hide empty fields"). */
 export function DetailRow({ label, children }: { label: ReactNode; children?: ReactNode }) {
   return (
-    <div className="grid min-h-[1.5333rem] grid-cols-[9rem_minmax(0,1fr)] text-[0.8667rem]">
+    <div data-empty={isBlank(children) ? "" : undefined} className="grid min-h-[1.5333rem] grid-cols-[9rem_minmax(0,1fr)] text-[0.8667rem]">
       <span className="pr-3 text-sd-label">{label}</span>
       <div className="min-w-0 text-sd-text">{isBlank(children) ? "—" : children}</div>
     </div>

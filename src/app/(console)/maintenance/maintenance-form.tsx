@@ -2,6 +2,7 @@ import { DateTime } from "luxon";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
+import { FileDrop } from "@/components/file-drop";
 
 type Opt = { value: string; label: string };
 const MAINTENANCE_FIELD_LABELS = [
@@ -136,7 +137,7 @@ export function MaintenanceForm({
                 ))}
               </ul>
             ) : null}
-            <input id="files" name="files" type="file" multiple aria-label="Add attachments" className="block text-sm" />
+            <FileDrop id="files" ariaLabel="Add attachments" />
             <FieldError name="files" />
           </fieldset>
         </fieldset>

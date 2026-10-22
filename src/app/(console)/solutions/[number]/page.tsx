@@ -18,6 +18,7 @@ import { decide, decideRevisionAction, forwardSolutionAction, restore, restoreVe
 import { forwardDraft } from "@/lib/solutions/forward";
 import { DiffView, MetaChanges } from "@/components/diff-view";
 import { recordNumber } from "@/lib/record-number";
+import { FileDrop } from "@/components/file-drop";
 
 type Snap = { title: string; keywords: string[]; topicId: string | null; isPublic: boolean };
 
@@ -193,7 +194,7 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
               <FieldError name="body" />
             </Field>
             <Field label="Attachments" name="files" id="fwd-files">
-              <input id="fwd-files" name="files" type="file" multiple className="block text-sm" />
+              <FileDrop id="fwd-files" />
               <FieldError name="files" />
             </Field>
           </ActionForm>

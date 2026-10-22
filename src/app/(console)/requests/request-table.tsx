@@ -338,7 +338,7 @@ export function RequestTable({
                       <Link href={`/requests/${r.number}/edit`} aria-label={`Edit ${r.ref}`} title="Edit" className={rowIconLink}>
                         <Pencil className="h-4 w-4" aria-hidden />
                       </Link>
-                      <Link href={`/requests/${r.number}`} aria-label={`Conversations of ${r.ref}`} title="Reply" className={rowIconLink}>
+                      <Link href={`/requests/${r.number}?compose=reply#composer`} aria-label={`Reply to ${r.ref}`} title="Reply" className={rowIconLink}>
                         <Mail className="h-4 w-4" aria-hidden />
                       </Link>
                       <Link href={`/requests/${r.number}?compose=note#composer`} aria-label={`Add a note to ${r.ref}`} title="Add note" className={rowIconLink}>

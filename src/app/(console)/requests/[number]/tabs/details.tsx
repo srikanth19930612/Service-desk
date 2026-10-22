@@ -17,6 +17,9 @@ import { parseQuestions } from "@/lib/requests/catalog";
 import type { RequestDetail } from "../detail-data";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
 import { getSetting } from "@/lib/settings";
+import { cookies } from "next/headers";
+import { HideEmptyFields } from "@/components/hide-empty-fields";
+import { HIDE_EMPTY_COOKIE } from "@/lib/hide-empty";
 
 /** A row that takes both columns of a DetailSection (long text). */
 function WideRow({ label, children }: { label: string; children: ReactNode }) {
@@ -70,9 +73,11 @@ export async function DetailsTab({
   // A service request's resources (its template's questions) can be changed while it is open.
   const questions = request.kind === "SERVICE_REQUEST" ? parseQuestions(request.template?.questions) : [];
   const canChangeResources = canEdit && questions.length > 0 && request.status.statusType !== "COMPLETED" && !request.archivedAt;
+  const hideEmpty = (await cookies()).get(HIDE_EMPTY_COOKIE)?.value === "1";
 
   return (
     <div className="space-y-6">
+      <HideEmptyFields initial={hideEmpty}>
       <div className="space-y-4">
         <DetailSection title="Requester">
           <DetailRow label="Name">
@@ -160,6 +165,7 @@ export async function DetailsTab({
           </details>
         ) : null}
       </div>
+      </HideEmptyFields>
 
       <Card className="p-4">
         <h2 className="mb-3 font-semibold">Resolution</h2>

@@ -1,4 +1,4 @@
-// A milestone's own page, as in the reference: Details, Tasks, Comments and History, with
+// A milestone's own page, as in the reference: Details, Tasks, Time sheet, Comments and History, with
 // Edit, Close or Reopen, and Delete.
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,7 +6,7 @@ import { ConfirmButton } from "@/components/action-form";
 import { ProjectComments } from "@/components/project-comments";
 import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { Badge, Table, Td } from "@/components/ui";
-import { HistoryTab } from "@/components/work-tabs";
+import { HistoryTab, TimeSheetSummary } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { projectAccess, projectProgress, projectRef, seesMilestone, seesTask } from "@/lib/projects/service";
@@ -17,6 +17,7 @@ import { deleteMilestoneAction } from "../../../milestone-actions";
 const TABS = [
   ["details", "Details"],
   ["tasks", "Tasks"],
+  ["timesheet", "Time sheet"],
   ["comments", "Comments"],
   ["history", "History"],
 ] as const;
@@ -43,6 +44,8 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
   // A role that sees only its own milestones does not reach anyone else's.
   if (!m || !access || !seesMilestone(access, user.id, m)) notFound();
   const tasks = m.tasks.filter((t) => seesTask(access, user.id, { ...t, milestone: { ownerId: m.ownerId } }));
+  // Its place in the project's milestone order, as the project page numbers it (older data may have gaps).
+  const position = (await db.projectMilestone.findMany({ where: { projectId: id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true } })).findIndex((x) => x.id === m.id) + 1;
   const done = tasks.filter((t) => t.percent >= 100).length;
   const today = daysAgo(0);
   const base = `/projects/${id}/milestones/${m.id}`;
@@ -106,7 +109,7 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
               </Badge>
             ) : null}
           </PropRow>
-          <PropRow label="Milestone order">{m.sortOrder + 1}</PropRow>
+          <PropRow label="Milestone order">{position}</PropRow>
           <PropRow label="Owner">{m.owner?.name}</PropRow>
           <PropRow label="Due date">{day(m.dueDate)}</PropRow>
           <PropRow label="Tasks">
@@ -127,6 +130,9 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
             </tr>
           ))}
         </Table>
+      ) : tab === "timesheet" ? (
+        // Time logged on the milestone's tasks this person may see.
+        <TimeSheetSummary where={{ projectTaskId: { in: tasks.map((t) => t.id) } }} />
       ) : tab === "comments" ? (
         <ProjectComments projectId={id} milestoneId={m.id} readerId={user.id} access={access} />
       ) : tab === "history" ? (

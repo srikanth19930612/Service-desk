@@ -1777,6 +1777,19 @@ grid of View, Edit and Approve per stage.
   ended, else the planned one).
 - Not built: the reference's "Downtime Summary" and the period filter on the tab.
 
+## Phase 72 — Milestone order and time sheets
+- Milestones run in the project's milestone order (shown as "Milestone order" on the
+  milestone, and as numbers on the project page). People who may change milestones move one
+  up or down there (the reference's Organize); the order is renumbered as it moves and
+  closes up when one is deleted, and a new milestone goes last. Two moves at once cannot leave
+  two milestones on one place. Change from before: the project page lists milestones in this
+  order, no longer by due date.
+- A milestone has a Time sheet tab, as in the reference: per member, the time logged on the
+  milestone's tasks (those the person may see), their own charges, other charges and the
+  total, with a total row. The project's time tab opens with the same summary for the
+  project's own time and its tasks', above the list of entries.
+- Not built: the time sheet's "Export as PDF".
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

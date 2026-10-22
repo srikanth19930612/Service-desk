@@ -113,7 +113,9 @@ async function write(tx: Tx, projectId: string, milestoneId: string | null, data
   const done = status.statusType === "COMPLETED";
   let m;
   if (!current) {
-    const n = await tx.projectMilestone.count({ where: { projectId } });
+    // Last in the milestone order (after the highest place: deletions leave gaps).
+    const last = await tx.projectMilestone.aggregate({ where: { projectId }, _max: { sortOrder: true } });
+    const n = (last._max.sortOrder ?? -1) + 1;
     m = await tx.projectMilestone.create({ data: { ...fields, title: fields.title ?? "", projectId, done, sortOrder: n } });
     await audit(tx, "Project", projectId, actor, "project.milestone_added", { detail: m.title });
     await audit(tx, "ProjectMilestone", m.id, actor, "milestone.created");
@@ -200,11 +202,35 @@ export async function toggleMilestone(projectId: string, milestoneId: string, ac
 }
 
 /** Deletes a milestone with its comments; its tasks stay on the project without a milestone. */
+/**
+ * "Organize": moves a milestone one place up or down in its project's milestone order. The
+ * milestones are numbered 0..n first in their current order (deleted ones leave gaps), then
+ * the two neighbours swap. False when it cannot move.
+ */
+export async function moveMilestone(projectId: string, milestoneId: string, direction: "up" | "down", actor: Actor) {
+  return db.$transaction(async (tx) => {
+    // Locked, so two moves at once cannot leave two milestones on one place.
+    await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${projectId} FOR UPDATE`;
+    const list = await tx.projectMilestone.findMany({ where: { projectId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, title: true } });
+    const at = list.findIndex((m) => m.id === milestoneId);
+    const to = direction === "up" ? at - 1 : at + 1;
+    if (at < 0 || to < 0 || to >= list.length) return false;
+    [list[at], list[to]] = [list[to], list[at]];
+    for (const [i, m] of list.entries()) await tx.projectMilestone.update({ where: { id: m.id }, data: { sortOrder: i } });
+    await audit(tx, "ProjectMilestone", milestoneId, actor, "milestone.moved", { detail: `Milestone order ${to + 1}` });
+    return true;
+  });
+}
+
 export async function deleteMilestone(projectId: string, milestoneId: string, actor: Actor) {
   await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${projectId} FOR UPDATE`;
     const m = await tx.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, select: { id: true, title: true } });
     if (!m) throw new ProjectError("That milestone no longer exists.");
     await tx.projectMilestone.delete({ where: { id: m.id } });
+    // The rest close up, so the milestone order shows the same number everywhere.
+    const rest = await tx.projectMilestone.findMany({ where: { projectId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, sortOrder: true } });
+    for (const [i, r] of rest.entries()) if (r.sortOrder !== i) await tx.projectMilestone.update({ where: { id: r.id }, data: { sortOrder: i } });
     await audit(tx, "Project", projectId, actor, "project.milestone_deleted", { detail: m.title });
   });
 }

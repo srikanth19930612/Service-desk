@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Prisma } from "@/generated/prisma/client";
 // Notes, tasks, time spent and history tabs shared by problems, changes and releases.
 import { totalCost } from "@/lib/costs";
 import { moneyFormatter } from "@/lib/money";
@@ -199,6 +200,50 @@ export async function TasksTab({
         </Card>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The reference's Time Sheet: each member's time spent and charges (their own cost, other
+ * charges, total), with a TOTAL row. `where` picks the time entries counted.
+ */
+export async function TimeSheetSummary({ where, label = "Time sheet" }: { where: Prisma.TimeEntryWhereInput; label?: string }) {
+  const logs = await db.timeEntry.findMany({ where, select: { minutes: true, cost: true, otherCharges: true, technicianId: true, technician: { select: { name: true } } } });
+  const money = await moneyFormatter();
+  const rows = new Map<string, { name: string; minutes: number; cost: number; other: number }>();
+  for (const l of logs) {
+    const key = l.technicianId ?? "";
+    const r = rows.get(key) ?? { name: l.technician?.name ?? "Someone", minutes: 0, cost: 0, other: 0 };
+    r.minutes += l.minutes;
+    r.cost += Number(l.cost);
+    r.other += Number(l.otherCharges);
+    rows.set(key, r);
+  }
+  const list = [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const sum = list.reduce((t, r) => ({ minutes: t.minutes + r.minutes, cost: t.cost + r.cost, other: t.other + r.other }), { minutes: 0, cost: 0, other: 0 });
+  return (
+    <section aria-label={label}>
+      <Table head={["Member", "Time spent", "Technician charges", "Other charges", "Total"]} empty="No time logged.">
+        {list.map((r) => (
+          <tr key={r.name}>
+            <Td>{r.name}</Td>
+            <Td className="tabular-nums">{formatDuration(r.minutes)}</Td>
+            <Td className="tabular-nums">{money(r.cost)}</Td>
+            <Td className="tabular-nums">{money(r.other)}</Td>
+            <Td className="tabular-nums">{money(r.cost + r.other)}</Td>
+          </tr>
+        ))}
+        {list.length ? (
+          <tr className="font-semibold">
+            <Td>Total</Td>
+            <Td className="tabular-nums">{formatDuration(sum.minutes)}</Td>
+            <Td className="tabular-nums">{money(sum.cost)}</Td>
+            <Td className="tabular-nums">{money(sum.other)}</Td>
+            <Td className="tabular-nums">{money(sum.cost + sum.other)}</Td>
+          </tr>
+        ) : null}
+      </Table>
+    </section>
   );
 }
 

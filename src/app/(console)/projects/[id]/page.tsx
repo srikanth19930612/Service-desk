@@ -15,14 +15,14 @@ import { Gantt } from "@/components/gantt";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaChip, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { UserPicker } from "@/components/user-picker";
-import { HistoryTab, NotesTab, TimeTab } from "@/components/work-tabs";
+import { HistoryTab, NotesTab, TimeSheetSummary, TimeTab } from "@/components/work-tabs";
 import { ProjectComments } from "@/components/project-comments";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { defaultMemberRoleId, projectAccess, projectProgress, projectRoleOptions, seesMilestone, seesTask } from "@/lib/projects/service";
 import { getSetting } from "@/lib/settings";
 import { daysAgo } from "@/lib/time";
-import { deleteTaskAction, memberAction, milestoneAction, milestoneOwnerAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
+import { deleteTaskAction, memberAction, milestoneAction, milestoneOwnerAction, moveMilestoneAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
 import { ProjectTaskFields } from "@/components/project-task-fields";
 
 const TABS = [
@@ -71,7 +71,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           requester: { select: { name: true } },
           department: { select: { name: true } },
           site: { select: { name: true } },
-          milestones: { orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }], include: { owner: { select: { name: true } } } },
+          // In the project's milestone order (Organize moves them).
+          milestones: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], include: { owner: { select: { name: true } } } },
           tasks: {
             orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }],
             include: { owner: { select: { name: true } }, milestone: { select: { title: true, ownerId: true } } },
@@ -252,7 +253,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       ) : tab === "notes" ? (
         <NotesTab owner={owner} userId={user.id} canEdit={canWork} />
       ) : tab === "time" ? (
-        <TimeTab owner={owner} userId={user.id} canEdit={canWork} types={worklogTypes.map((t) => ({ value: t.id, label: t.name }))} />
+        <div className="space-y-6">
+          {/* The reference's Time Sheet: per member, the project's own time and its tasks' (both carry the project). */}
+          <TimeSheetSummary where={{ projectId: id }} />
+          <TimeTab owner={owner} userId={user.id} canEdit={canWork} types={worklogTypes.map((t) => ({ value: t.id, label: t.name }))} />
+        </div>
       ) : tab === "associations" ? (
         <ProjectAssociations projectId={p.id} canEdit={canEdit} />
       ) : tab === "comments" ? (
@@ -282,8 +287,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           <section className="space-y-2">
             <h2 className="font-semibold">Milestones</h2>
             <ul className="space-y-1 text-sm">
-              {milestones.map((m) => (
+              {milestones.map((m, i) => (
                 <li key={m.id} className="flex flex-wrap items-center gap-2">
+                  <span className="w-6 text-right text-xs tabular-nums text-slate-400" title="Milestone order">
+                    {i + 1}
+                  </span>
                   <Link href={`/projects/${id}/milestones/${m.id}`} className={m.done ? "text-slate-400 line-through hover:underline" : "text-indigo-700 hover:underline"}>
                     {m.title}
                   </Link>
@@ -291,6 +299,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                     {day(m.dueDate)} · {m.owner?.name ?? "No owner"}
                   </span>
                   {access.milestones.edit ? <ConfirmButton action={toggleMilestoneAction.bind(null, id, m.id)} label={m.done ? "Reopen" : "Mark reached"} variant="ghost" /> : null}
+                  {access.milestones.edit && !access.limit && milestones.length > 1 ? (
+                    <span className="flex gap-1">
+                      {i > 0 ? <ConfirmButton action={moveMilestoneAction.bind(null, id, m.id, "up")} label="↑" variant="ghost" ariaLabel={`Move ${m.title} up`} className="h-6! px-1.5!" /> : null}
+                      {i < milestones.length - 1 ? <ConfirmButton action={moveMilestoneAction.bind(null, id, m.id, "down")} label="↓" variant="ghost" ariaLabel={`Move ${m.title} down`} className="h-6! px-1.5!" /> : null}
+                    </span>
+                  ) : null}
                   {access.milestones.edit && !access.limit ? (
                     <ActionForm action={milestoneOwnerAction.bind(null, id, m.id)} submitLabel="Set owner" className="flex items-end gap-2">
                       <label className="sr-only" htmlFor={`ms-owner-${m.id}`}>

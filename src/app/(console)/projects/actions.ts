@@ -8,7 +8,7 @@ import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { copyProject, saveProjectAsTemplate } from "@/lib/copy-records";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
-import { addMilestone, setMilestoneOwner, toggleMilestone } from "@/lib/projects/milestones";
+import { addMilestone, moveMilestone, setMilestoneOwner, toggleMilestone } from "@/lib/projects/milestones";
 import {
   defaultMemberRoleId,
   deleteTask,
@@ -134,6 +134,18 @@ export async function toggleMilestoneAction(id: string, milestoneId: string) {
       return a.milestones.edit && Boolean(m) && seesMilestone(a, u.id, m!);
     },
     (u) => toggleMilestone(id, milestoneId, actorOf(u)),
+  );
+}
+
+/** "Organize": one place up or down in the project's milestone order. */
+export async function moveMilestoneAction(id: string, milestoneId: string, direction: "up" | "down") {
+  return step(
+    id,
+    async (a, u) => {
+      const m = await milestoneOf(id, milestoneId);
+      return a.milestones.edit && !a.limit && Boolean(m) && seesMilestone(a, u.id, m!);
+    },
+    (u) => moveMilestone(id, milestoneId, direction, actorOf(u)),
   );
 }
 

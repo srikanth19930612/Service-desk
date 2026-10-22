@@ -155,7 +155,7 @@ function duration(d: { scheduledStart: Date; scheduledEnd: Date; actualStart: Da
 /** The CI's downtimes (each may cover several CIs), and those planned on its changes (read here, kept on the change). */
 async function DowntimesTab({ ciId, canEdit, user, view }: { ciId: string; canEdit: boolean; user: ScopeUser; view: string }) {
   const editable = ciWhereFor(user, "edit");
-  const [all, changeLinks, types, ciChoices] = await Promise.all([
+  const [all, changeLinks, types, ciChoices, self] = await Promise.all([
     db.ciDowntime.findMany({
       where: { cis: { some: { ciId } } },
       orderBy: { scheduledStart: "desc" },
@@ -169,6 +169,7 @@ async function DowntimesTab({ ciId, canEdit, user, view }: { ciId: string; canEd
     db.downtimeType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     // CIs a downtime may cover: those the person may change (this one first in the list).
     editable && canEdit ? db.ci.findMany({ where: editable, orderBy: { name: "asc" }, take: 500, select: { id: true, name: true } }) : [],
+    db.ci.findUnique({ where: { id: ciId }, select: { id: true, name: true } }),
   ]);
   const counts = { all: all.length, scheduled: 0, active: 0, completed: 0 } as Record<string, number>;
   for (const d of all) counts[downtimeState(d)]++;
@@ -178,7 +179,9 @@ async function DowntimesTab({ ciId, canEdit, user, view }: { ciId: string; canEd
   const fields = (idp: string, d?: (typeof all)[number]) => {
     const involved = d ? d.cis.map((l) => l.ci) : [];
     // Keep CIs already on the downtime selectable even when out of the person's reach.
-    const choices = [...ciChoices, ...involved.filter((c) => !ciChoices.some((x) => x.id === c.id))];
+    // This CI is always there (it may fall outside the first 500 in a large CMDB).
+    const choices = [...ciChoices];
+    for (const c of [...(self ? [self] : []), ...involved]) if (!choices.some((x) => x.id === c.id)) choices.push(c);
     const picked = d ? involved.map((c) => c.id) : [ciId];
     return (
     <>

@@ -153,7 +153,7 @@ export async function sendUnpickedNotices(now = new Date()) {
     JOIN "TechnicianGroup" g ON g.id = r."groupId"
     JOIN "Status" s ON s.id = r."statusId"
     WHERE g."notifyUnpicked" AND g."isActive" AND r."technicianId" IS NULL
-      AND s."statusType" <> 'COMPLETED' AND NOT r."isDeleted" AND r."archivedAt" IS NULL
+      AND s."statusType" <> 'COMPLETED' AND NOT r."isDeleted" AND r."archivedAt" IS NULL AND r."editorWaitingSince" IS NULL
       AND COALESCE(r."groupSince", r."createdAt") <= ${utc}::timestamp - g."unpickedAfterMinutes" * INTERVAL '1 minute'
       AND r."unpickedNotifiedFor" IS DISTINCT FROM r."groupId"
     ORDER BY r."createdAt"

@@ -17,6 +17,7 @@ const TemplateSchema = z.object({
   isDefault: z.boolean(),
   showToRequester: z.boolean(),
   isActive: z.boolean(),
+  editorField: z.enum(["off", "optional", "required"]),
 });
 
 export async function saveTemplate(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
@@ -29,6 +30,7 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
     isDefault: raw.isDefault === "on",
     showToRequester: raw.showToRequester === "on",
     isActive: raw.isActive === "on",
+    editorField: ["optional", "required"].includes(String(raw.editorField)) ? raw.editorField : "off",
   });
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors as Record<string, string[]> };
 

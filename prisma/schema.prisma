@@ -258,6 +258,7 @@ model User {
   contractNotes              ContractNote[]
   cancelFlags                Request[]                  @relation("RequestCancelFlag")
   approvalInfoAsks           Approval[]                 @relation("ApprovalInfoAsker")
+  editingRequests            Request[]                  @relation("RequestEditor")
   purchaseNotes              PurchaseNote[]             @relation("PurchaseNoteAuthor")
   cisManaged                 Ci[]                       @relation("CiManager")
   ciDowntimesCreated         CiDowntime[]               @relation("CiDowntimeCreatedBy")
@@ -766,6 +767,9 @@ model RequestTemplate {
   kind                 RequestKind           @default(INCIDENT)
   isDefault            Boolean               @default(false)
   showToRequester      Boolean               @default(true)
+  /// The request editor field (the reference's Editor in the form designer): "off", or
+  /// "optional" / "required" for the requester to name someone who fills in more details.
+  editorField          String                @default("off")
   isActive             Boolean               @default(true)
   /// Default field values: { subject, description, statusId, priorityId, categoryId, ... }
   defaults             Json                  @default("{}")
@@ -911,6 +915,12 @@ model Request {
   cancelRequestedById String?
   cancelRequestedBy   User?     @relation("RequestCancelFlag", fields: [cancelRequestedById], references: [id], onDelete: SetNull)
   cancelRequestReason String?
+  /// The request editor: someone (not a technician) the requester named to fill in more
+  /// details. While editorWaitingSince is set the request waits On Hold for their update.
+  editorId            String?
+  editor              User?     @relation("RequestEditor", fields: [editorId], references: [id], onDelete: SetNull)
+  editorWaitingSince  DateTime?
+  editorUpdatedAt     DateTime?
   isDeleted           Boolean   @default(false)
   deletedAt           DateTime?
   mergedIntoId        String?

@@ -36,7 +36,7 @@ import { reopensOnReply } from "@/lib/requests/reopen";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { recordNumber } from "@/lib/record-number";
-import { portalAnswerInfo, portalCloseOrCancel, portalEdit, portalReminder, portalReply } from "../../actions";
+import { portalAnswerInfo, portalEditorUpdate, portalCloseOrCancel, portalEdit, portalReminder, portalReply } from "../../actions";
 
 /** An approver's decision, in the requester's words. */
 const DECISION: Record<"PENDING" | "APPROVED" | "REJECTED", { label: string; color: string }> = {
@@ -73,6 +73,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
     include: {
       status: true,
       requester: { select: { name: true } },
+      editor: { select: { name: true } },
       technician: { select: { name: true } },
       template: { select: { name: true } },
       attachments: { where: { commentId: null } },
@@ -103,6 +104,9 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   // The same rule the reply follows, so the page can say whether a reply reopens the request.
   const reopenable = mine && request.status.systemKey !== "canceled" && reopensOnReply(request, settings);
   const showApprovalsTab = mine && portal.showApprovals && request.approvalStages.length > 0;
+  // The request editor fills in details once, while the request waits for them.
+  const editorWaiting = Boolean(request.editorWaitingSince) && !completed;
+  const iAmEditor = editorWaiting && request.editorId === user.id;
   const tab = sp.tab === "approvals" && showApprovalsTab ? "approvals" : "conversations";
   const confirmFix = mine && request.status.systemKey === "resolved" && portal.allowClose;
   const showResolution = !confirmFix && completed && Boolean(request.resolution);
@@ -234,8 +238,24 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         </>
       }
       band={
-        created || !mine || confirmFix || showResolution || questions.length ? (
+        created || !mine || confirmFix || showResolution || questions.length || editorWaiting ? (
           <div className="space-y-2">
+            {iAmEditor ? (
+              <div data-editor-update className="space-y-2 rounded bg-amber-50 px-4 py-3 text-[0.8667rem] text-amber-900">
+                <p className="font-semibold">{request.requester.name} named you to fill in the details of this request. It waits for your update.</p>
+                <ActionForm action={portalEditorUpdate.bind(null, request.id)} submitLabel="Update request" className="space-y-2">
+                  <Field label="Subject" name="subject" id="editor-subject">
+                    <Input id="editor-subject" name="subject" defaultValue={request.subject} maxLength={250} />
+                    <FieldError name="subject" />
+                  </Field>
+                  <Field label="Details" name="description" id="editor-description">
+                    <Textarea id="editor-description" name="description" rows={5} defaultValue={request.description ?? ""} />
+                  </Field>
+                </ActionForm>
+              </div>
+            ) : editorWaiting ? (
+              <p className="rounded bg-amber-50 px-3 py-2 text-[0.8667rem] text-amber-800">Waiting for {request.editor?.name ?? "the editor"} to fill in the details.</p>
+            ) : null}
             {questions.map((q) => (
               <div key={q.id} data-need-info className="space-y-2 rounded bg-amber-50 px-4 py-3 text-[0.8667rem] text-amber-900">
                 <p>
@@ -255,7 +275,11 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                 Thanks, your request {ref} has been received. We have emailed you a confirmation.
               </p>
             ) : null}
-            {!mine ? <p className="text-[0.8rem] text-sd-muted">You can read this request because it was raised in your department.</p> : null}
+            {!mine && request.editorId === user.id ? (
+              iAmEditor ? null : <p className="text-[0.8rem] text-sd-muted">You can read this request because you were named to fill in its details.</p>
+            ) : !mine ? (
+              <p className="text-[0.8rem] text-sd-muted">You can read this request because it was raised in your department.</p>
+            ) : null}
             {confirmFix ? (
               // The StatusBand's shape in green: the requester confirms the fix here.
               <div className="flex min-h-[4rem] rounded bg-green-50">

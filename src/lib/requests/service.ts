@@ -272,6 +272,37 @@ export async function groupNoticeAddresses(tx: Tx | typeof db, groupId: string, 
   return g.members.filter((m) => m.user.isActive && ids.includes(m.userId)).map((m) => m.user.email);
 }
 
+/**
+ * Starts the approvals a request's template asks for, as raising it does, for a request
+ * whose approvals waited (for its editor's update). Nothing when the template has none or
+ * the request already has approval stages.
+ */
+export async function startTemplateApprovals(tx: Tx, requestId: string) {
+  const r = await tx.request.findUniqueOrThrow({
+    where: { id: requestId },
+    select: { siteId: true, departmentId: true, groupId: true, template: true, requester: { select: { id: true, reportingToId: true, departmentId: true } }, _count: { select: { approvalStages: true } } },
+  });
+  if (!r.template || r._count.approvalStages) return;
+  const plan = await planApprovals(tx, r.template, r.requester, { siteId: r.siteId, departmentId: r.departmentId, groupId: r.groupId });
+  if (!plan.configured) return;
+  const settings = await getSetting("requests", tx);
+  await tx.request.update({ where: { id: requestId }, data: { approvalStatus: "PENDING" } });
+  if (plan.missing) {
+    await tx.requestComment.create({
+      data: { requestId, kind: "NOTE", isPublic: false, body: "This request needs approval, but no approver could be found (for example, the requester has no manager on record). Add approvers on the Approvals tab." },
+    });
+    await recordHistory(tx, requestId, SYSTEM_ACTOR, "approval.missing_approver");
+    return;
+  }
+  await createApprovalStages(tx, requestId, plan.stages);
+  await recordHistory(tx, requestId, SYSTEM_ACTOR, "approval.submitted", { stages: plan.stages.length });
+  const pending = (await getSetting("approvals", tx)).pendingStatus;
+  if (pending) await updateRequest(requestId, { statusId: (await statusByKey(tx, pending)).id }, SYSTEM_ACTOR, { tx, freeMove: true, reason: "Waiting for approval", quietStatus: true });
+  const full = await loadNotifiable(tx, requestId);
+  const approvers = await tx.user.findMany({ where: { id: { in: plan.stages[0] } }, select: { email: true } });
+  await notifyRequest(tx, "approval.requested.approver", full, approvers.map((a) => a.email), settings, { "actor.name": "Service Desk" });
+}
+
 async function loadNotifiable(tx: Tx, id: string) {
   return tx.request.findUniqueOrThrow({ where: { id }, include: NOTIFY_INCLUDE });
 }
@@ -289,6 +320,8 @@ export async function createRequest(
     answers?: { id: string; label: string; value: string }[];
     /** Overrides the audience derived from the actor and source (see audienceOf). */
     audience?: Audience;
+    /** The request editor the requester named, when the template has the Editor field. */
+    editorId?: string | null;
   } = {},
 ) {
   const parsed = RequestFieldsSchema.safeParse(input);
@@ -332,16 +365,27 @@ export async function createRequest(
       f.siteId ??= requester.siteId;
       f.departmentId ??= requester.departmentId;
 
+      // The request editor (the template's Editor field): someone who is not a technician and
+      // not the requester. The request then waits On Hold for their update, and template
+      // approvals start only once they have given it.
+      const editorField = template?.editorField ?? "off";
+      if (editorField === "required" && audience === "portal" && !options.editorId) throw new RequestError("Name the person who fills in the details.", { editorId: ["Name the person who fills in the details."] });
+      const editor = options.editorId && editorField !== "off" ? await tx.user.findUnique({ where: { id: options.editorId }, select: { id: true, name: true, email: true, isActive: true, userType: true } }) : null;
+      if (options.editorId && editorField !== "off" && (!editor?.isActive || editor.userType === "TECHNICIAN" || editor.id === requester.id)) {
+        throw new RequestError("Choose someone else to fill in the details.", { editorId: ["Choose someone else to fill in the details."] });
+      }
+
       // Template approvals are planned up front so the request starts in the waiting status.
       const plan = await planApprovals(tx, template, requester, {
         siteId: (f.siteId as string | null) ?? null,
         departmentId: (f.departmentId as string | null) ?? null,
         groupId: (f.groupId as string | null) ?? null,
       });
-      if (plan.configured) {
+      if (plan.configured && !editor) {
         const approvalSettings = await getSetting("approvals", tx);
         if (approvalSettings.pendingStatus) f.statusId = (await statusByKey(tx, approvalSettings.pendingStatus)).id;
       }
+      if (editor) f.statusId = (await statusByKey(tx, "on_hold")).id;
       if (!f.statusId) f.statusId = (await statusByKey(tx, "open")).id;
       if (!f.modeId && options.source) {
         const key = options.source === "console" ? "web" : options.source;
@@ -416,7 +460,9 @@ export async function createRequest(
           ...(slaState ?? {}),
           resolvedAt: status.statusType === "COMPLETED" ? now : null,
           answers: options.answers?.length ? options.answers : undefined,
-          approvalStatus: plan.configured ? "PENDING" : undefined,
+          approvalStatus: plan.configured && !editor ? "PENDING" : undefined,
+          editorId: editor?.id ?? null,
+          editorWaitingSince: editor ? now : null,
           attachments: options.files?.length
             ? { create: options.files.map((file) => ({ ...file, uploadedById: actor.id })) }
             : undefined,
@@ -432,7 +478,9 @@ export async function createRequest(
 
       // Template tasks and approvals, in the same transaction as the request.
       await createTemplateTasks(tx, created.id, "create");
-      if (plan.configured && !plan.missing) {
+      if (editor) {
+        await recordHistory(tx, created.id, SYSTEM_ACTOR, "request.editor_waiting", { reason: `Waiting for ${editor.name}` });
+      } else if (plan.configured && !plan.missing) {
         await createApprovalStages(tx, created.id, plan.stages);
         await recordHistory(tx, created.id, SYSTEM_ACTOR, "approval.submitted", { stages: plan.stages.length });
       } else if (plan.missing) {
@@ -448,7 +496,11 @@ export async function createRequest(
       }
 
       const full = await loadNotifiable(tx, created.id);
-      if (plan.configured && !plan.missing) {
+      if (editor) {
+        const who = { "actor.name": actor.name, "editor.name": editor.name };
+        await notifyRequest(tx, "request.editor.waiting.editor", full, [editor.email], settings, who);
+        await notifyRequest(tx, "request.editor.waiting.requester", full, [full.requester.email], settings, who);
+      } else if (plan.configured && !plan.missing) {
         const approvers = await tx.user.findMany({ where: { id: { in: plan.stages[0] } }, select: { email: true } });
         await notifyRequest(tx, "approval.requested.approver", full, approvers.map((a) => a.email), settings, { "actor.name": "Service Desk" });
       } else if (plan.missing) {
@@ -500,6 +552,8 @@ export async function updateRequest(
     acknowledged?: boolean;
     /** An edit made by automation: triggers do not fire again for it. */
     noTriggers?: boolean;
+    /** No "Status changed" mail to the requester: the caller's own mails say what happened. */
+    quietStatus?: boolean;
   } = {},
 ) {
   const run = async (tx: Tx) => {
@@ -658,6 +712,8 @@ export async function updateRequest(
       technicianId: (next.technicianId as string) ?? null,
       groupId: (next.groupId as string) ?? null,
       ...((next.groupId ?? null) !== before.groupId ? { groupSince: next.groupId ? now : null } : {}),
+      // Leaving On Hold any other way ends the wait for the editor: nobody waits for them now.
+      ...(before.editorWaitingSince && newStatus.id !== before.statusId ? { editorWaitingSince: null } : {}),
       // A completed request has nothing left to cancel: any cancel flag goes.
       ...(newStatus.statusType === "COMPLETED" ? { cancelRequestedAt: null, cancelRequestedById: null, cancelRequestReason: null } : {}),
       siteId: (next.siteId as string) ?? null,
@@ -701,6 +757,9 @@ export async function updateRequest(
       ),
     );
     await tx.request.update({ where: { id }, data });
+    // The wait for the editor ended some other way: the template's approvals start now, as
+    // they would after the editor's update (never on a completed request).
+    if (before.editorWaitingSince && newStatus.id !== before.statusId && newStatus.statusType !== "COMPLETED") await startTemplateApprovals(tx, id);
     await recordHistory(tx, id, actor, "request.updated", {
       changes: fieldChanges,
       ...(options.reason ? { reason: options.reason } : {}),
@@ -733,7 +792,7 @@ export async function updateRequest(
             : newStatus.systemKey === "canceled"
               ? "request.cancelled.requester"
               : "request.status.requester";
-      await notifyRequest(tx, event, full, [full.requester.email], settings, extra);
+      if (!(options.quietStatus && event === "request.status.requester")) await notifyRequest(tx, event, full, [full.requester.email], settings, extra);
       if (completing && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed")) await maybeSendSurvey(tx, id, settings);
     }
     if (newStatus.id !== before.statusId && newStatus.systemKey === "closed") {
@@ -843,7 +902,8 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
             targetKey = settings.reopenStatus;
             reopened = true;
           }
-        } else if (request.status.stopTimer && settings.onHoldReplyStatus) {
+        } else if (request.status.stopTimer && settings.onHoldReplyStatus && !request.editorWaitingSince) {
+          // (A request waiting for its editor stays On Hold until the editor updates it.)
           targetKey = settings.onHoldReplyStatus;
         }
         if (targetKey) {

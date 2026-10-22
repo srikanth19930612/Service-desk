@@ -21,7 +21,7 @@ import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { filledTemplates } from "@/lib/requests/response-templates";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
-import { acceptCancelFlagAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
+import { acceptCancelFlagAction, changeEditorAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
 import { ApprovalsTab } from "./tabs/approvals";
 import { parseItems } from "@/lib/requests/checklists";
 import { MoreActions } from "./more-actions";
@@ -142,6 +142,12 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const closedId = allOptions.status.find((s) => s.systemKey === "closed")?.value ?? "";
   const canceledId = allOptions.status.find((s) => s.systemKey === "canceled")?.value ?? "";
   const completable = request.status.statusType !== "COMPLETED" && Boolean(closedId) && Boolean(canceledId);
+  // Waiting for the request editor: technicians may hand the update to someone else.
+  const editorWaiting = Boolean(request.editorWaitingSince) && request.status.statusType !== "COMPLETED";
+  const editorChoices =
+    editorWaiting && canEdit
+      ? await db.user.findMany({ where: { isActive: true, userType: { not: "TECHNICIAN" }, id: { notIn: [request.requesterId, ...(request.editorId ? [request.editorId] : [])] } }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 500 })
+      : [];
   // Admin-defined entries of the Actions menu (Admin > Custom menu).
   const menuItems = canEdit ? await db.customMenuItem.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], select: { id: true, label: true } }) : [];
   // The side panel's counters, as the reference shows them (done/total).
@@ -314,8 +320,28 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
         </>
       }
       band={
-        (request.cancelRequestedAt && request.status.statusType !== "COMPLETED") || request.archivedAt || request.mergedInto ? (
+        (request.cancelRequestedAt && request.status.statusType !== "COMPLETED") || editorWaiting || request.archivedAt || request.mergedInto ? (
           <div className="space-y-1 rounded bg-amber-50 px-3 py-2 text-[0.8667rem] text-amber-800">
+            {editorWaiting ? (
+              <div className="flex flex-wrap items-center gap-2" data-band="editor">
+                <span>
+                  <span className="font-medium">Waiting for the editor:</span> {request.editor?.name ?? "nobody"} is to fill in the details (since {formatDateTime(request.editorWaitingSince!, tz)}).
+                </span>
+                {canEdit ? (
+                  <details className="relative">
+                    <summary className={cx(groupItem, "rounded border border-sd-input")}>Change editor</summary>
+                    <div className={groupPopover}>
+                      <ActionForm action={changeEditorAction.bind(null, request.id)} submitLabel="Change editor" className="space-y-2">
+                        <Field label="New editor" name="editorId" id="new-editor">
+                          <Select id="new-editor" name="editorId" options={editorChoices.map((u) => ({ value: u.id, label: u.name }))} placeholder="— Choose —" />
+                          <FieldError name="editorId" />
+                        </Field>
+                      </ActionForm>
+                    </div>
+                  </details>
+                ) : null}
+              </div>
+            ) : null}
             {request.cancelRequestedAt && request.status.statusType !== "COMPLETED" ? (
               <div className="flex flex-wrap items-center gap-2" data-band="cancel-flag">
                 <span>

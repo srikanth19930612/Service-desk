@@ -9,7 +9,7 @@ import { SolutionSuggestions } from "@/components/solution-suggestions";
 import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { loadPortalProfile, peopleInScope, visibleTemplates } from "@/lib/portal";
+import { editorCandidatesWhere, loadPortalProfile, peopleInScope, visibleTemplates } from "@/lib/portal";
 import { parseApprovalConfig, parseQuestions } from "@/lib/requests/catalog";
 import { formFieldsFor, templateOverrides } from "@/lib/requests/custom-fields";
 import { formRulesForPage } from "@/lib/requests/form-rules-page";
@@ -41,6 +41,9 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
   ]);
   const onBehalfScope = portal.allowOnBehalf ? peopleInScope(profile, portal.onBehalfScope) : null;
   const colleagues = onBehalfScope ? await db.user.findMany({ where: onBehalfScope, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 500 }) : [];
+  // The template's Editor field: someone who fills in more details before the request goes ahead.
+  const editorScope = template.editorField !== "off" ? editorCandidatesWhere(profile, portal.recipientScope) : null;
+  const editors = editorScope ? await db.user.findMany({ where: editorScope, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 500 }) : [];
   const defaults = parseDefaults(template.defaults);
   const config = parseFieldConfig(template.fieldConfig);
   const formRules = await formRulesForPage(template.kind, template.id, config, customDefs);
@@ -77,6 +80,16 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
               <FieldError name="onBehalfOf" />
             </Field>
           </>
+        ) : null}
+        {template.editorField !== "off" ? (
+          <Field
+            label={template.editorField === "required" ? "Editor *" : "Editor"}
+            name="editorId"
+            hint="Someone who fills in more details before the request goes ahead. It waits for their update."
+          >
+            <Select name="editorId" options={editors.map((e) => ({ value: e.id, label: e.name }))} placeholder="— Nobody —" defaultValue="" />
+            <FieldError name="editorId" />
+          </Field>
         ) : null}
         {asset ? (
           <p className="text-[0.8667rem] text-sd-text sm:pl-[12.75rem]">

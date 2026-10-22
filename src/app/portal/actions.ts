@@ -5,10 +5,11 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { raiseCancelFlag } from "@/lib/requests/cancel-flags";
 import { answerInfo } from "@/lib/requests/need-info";
+import { editorUpdate } from "@/lib/requests/editors";
 import { linkRequestAsset } from "@/lib/cmdb/links";
 import { db } from "@/lib/db";
 import { formToObject, parseForm, type FormState } from "@/lib/form";
-import { loadPortalProfile, mayEditOwn, peopleInScope, portalRequestWhere, requesterMaySeeSolution, visibleTemplates } from "@/lib/portal";
+import { editorCandidatesWhere, loadPortalProfile, mayEditOwn, peopleInScope, portalRequestWhere, requesterMaySeeSolution, visibleTemplates } from "@/lib/portal";
 import { addReminder, ReminderError, ReminderSchema } from "@/lib/reminders";
 import { readAnswers, parseQuestions } from "@/lib/requests/catalog";
 import { readCustomInput } from "@/lib/requests/custom-fields";
@@ -39,6 +40,13 @@ export async function submitPortalRequest(templateId: string, _: FormState, form
     requesterId = onBehalf;
   }
 
+  // The editor, when the template has the field: someone the requester may involve.
+  const editorId = String(formData.get("editorId") ?? "");
+  if (editorId) {
+    const scope = template.editorField !== "off" ? editorCandidatesWhere(profile, portal.recipientScope) : null;
+    if (!scope || !(await db.user.count({ where: { AND: [scope, { id: editorId }] } }))) return { fieldErrors: { editorId: ["Choose someone else to fill in the details."] } };
+  }
+
   const subject = String(formData.get("subject") ?? "").trim();
   const { answers, errors } = readAnswers(parseQuestions(template.questions), formData);
   if (!subject) errors.subject = ["Enter a subject."];
@@ -62,7 +70,7 @@ export async function submitPortalRequest(templateId: string, _: FormState, form
         customFields: readCustomInput(formToObject(formData)),
       },
       actor,
-      { source: "portal", files: stored, answers },
+      { source: "portal", files: stored, answers, editorId: editorId || null },
     );
     // Raised from one of the requester's own assets: checked again here, then linked.
     const fromAssetId = String(formData.get("fromAssetId") ?? "");
@@ -223,4 +231,18 @@ export async function portalAnswerInfo(id: string, approvalId: string, _: FormSt
   }
   revalidatePath(`/portal/requests/${request.number}`);
   return { ok: true, message: "Thanks, the approver has your answer." };
+}
+
+/** The request editor's one update, from the request page while it waits for them. */
+export async function portalEditorUpdate(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const request = await db.request.findFirst({ where: { id, editorId: user.id, isDeleted: false }, select: { number: true } });
+  if (!request) return { error: "Request not found." };
+  try {
+    await editorUpdate(id, { subject: String(formData.get("subject") ?? ""), description: String(formData.get("description") ?? "").trim() || null }, { id: user.id, name: user.name, type: "user" });
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/portal/requests/${request.number}`);
+  return { ok: true, message: "Thanks, the request goes ahead with your details." };
 }

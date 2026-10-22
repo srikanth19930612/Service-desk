@@ -5,6 +5,7 @@ export const REQUEST_DETAIL_INCLUDE = {
   technician: { select: { id: true, name: true } },
   createdBy: { select: { name: true } },
   cancelRequestedBy: { select: { name: true } },
+  editor: { select: { name: true } },
   group: { select: { id: true, name: true } },
   status: true,
   priority: true,

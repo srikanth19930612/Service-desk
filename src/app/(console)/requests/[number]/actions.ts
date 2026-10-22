@@ -1,5 +1,6 @@
 "use server";
 
+import { changeEditor } from "@/lib/requests/editors";
 import { askForInfo } from "@/lib/requests/need-info";
 import { acceptCancelFlag, rejectCancelFlag } from "@/lib/requests/cancel-flags";
 import { getSetting } from "@/lib/settings";
@@ -462,4 +463,19 @@ export async function rejectCancelFlagAction(id: string, _: FormState, formData:
   }
   refresh(request.number);
   return { ok: true, message: "The request stays open." };
+}
+
+/** Hand the editor's update to someone else while the request waits for it. */
+export async function changeEditorAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const editorId = String(formData.get("editorId") ?? "");
+  if (!editorId) return { fieldErrors: { editorId: ["Choose the new editor."] } };
+  try {
+    await changeEditor(id, editorId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Editor changed." };
 }

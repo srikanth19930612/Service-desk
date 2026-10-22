@@ -108,7 +108,8 @@ export async function portalVisibleWhere(userId: string): Promise<Prisma.Request
     db.user.findUnique({ where: { id: userId }, select: { departmentId: true, seesReporteeRequests: true, directReports: { select: { id: true } } } }),
   ]);
   // Requests shared with the person are readable too (acting on them stays with the requester).
-  const readable: Prisma.RequestWhereInput[] = [{ requesterId: userId }, { createdById: userId }, { shares: { some: { userId } } }];
+  // So is a request the person was named to fill in details for (its editor).
+  const readable: Prisma.RequestWhereInput[] = [{ requesterId: userId }, { createdById: userId }, { shares: { some: { userId } } }, { editorId: userId }];
   // A manager allowed to see their direct reports' requests reads those as well.
   if (user?.seesReporteeRequests && user.directReports.length) readable.push({ requesterId: { in: user.directReports.map((r) => r.id) } });
   if (portal.showDepartmentRequests && user?.departmentId) readable.push({ departmentId: user.departmentId });
@@ -144,6 +145,12 @@ export function peopleInScope(profile: { id: string; departmentId: string | null
     NOT: { id: profile.id },
     ...(scope === "department" ? { departmentId: profile.departmentId } : scope === "site" ? { siteId: profile.siteId } : {}),
   };
+}
+
+/** People a requester may name as a request's editor: those they may involve, not technicians. */
+export function editorCandidatesWhere(profile: { id: string; departmentId: string | null; siteId: string | null }, scope: "department" | "site" | "all"): Prisma.UserWhereInput | null {
+  const people = peopleInScope(profile, scope);
+  return people ? { AND: [people, { userType: { not: "TECHNICIAN" } }] } : null;
 }
 
 /** Whether requesters may edit the subject and description of this kind of request. Pure. */

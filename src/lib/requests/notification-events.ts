@@ -30,6 +30,7 @@ export const PLACEHOLDERS: Record<string, string> = {
   "group.waiting": "How long the request has waited unpicked",
   "approval.question": "The approver's question (Need more info)",
   "approval.answer": "The requester's answer",
+  "editor.name": "The request's editor",
 };
 
 export const NOTIFICATION_MODULES = {
@@ -600,6 +601,45 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "The technicians @mentioned in the note",
     subject: "[{{request.ref}}] You were mentioned: {{request.subject}}",
     body: "{{actor.name}} mentioned you in a note on {{request.ref}} \"{{request.subject}}\":\n\n{{comment.body}}\n\nRequest: {{request.description}}\n\n{{request.link}}",
+  },
+  {
+    event: "request.editor.waiting.editor",
+    label: "Waiting for the editor's update (to the editor)",
+    audience: "The request's editor",
+    subject: "[{{request.ref}}] Awaiting your updates: {{request.subject}}",
+    body: "Hello {{editor.name}},\n\n{{request.ref}} \"{{request.subject}}\", raised by {{requester.name}}, waits for you to fill in more details before it goes ahead.\n\nOpen it and update it there (replying to this email only adds a message to the request):\n{{request.portalLink}}",
+  },
+  {
+    event: "request.editor.waiting.requester",
+    label: "Waiting for the editor's update (to the requester)",
+    audience: "Requester",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Awaiting further updates from {{editor.name}}: {{request.subject}}",
+    body: "Hello {{requester.name}},\n\nYour request {{request.ref}} \"{{request.subject}}\" is waiting for {{editor.name}} to fill in more details.\n\n{{request.portalLink}}",
+  },
+  {
+    event: "request.editor.updated.requester",
+    label: "Updated by the editor (to the requester)",
+    audience: "Requester",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Updated by {{editor.name}}: {{request.subject}}",
+    body: "Hello {{requester.name}},\n\n{{editor.name}} has filled in the details of your request {{request.ref}} \"{{request.subject}}\".\n\n{{request.portalLink}}",
+  },
+  {
+    event: "request.editor.updated.technician",
+    label: "Updated by the editor (to the technician)",
+    audience: "The request's technician",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Updated by the editor: {{request.subject}}",
+    body: "{{editor.name}} has filled in the details of {{request.ref}} \"{{request.subject}}\"; it no longer waits for them.\n\n{{request.link}}",
+  },
+  {
+    event: "request.editor.removed.editor",
+    label: "No longer the editor (to the old editor)",
+    audience: "The editor who was replaced",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Your updates are no longer needed: {{request.subject}}",
+    body: "Hello {{editor.name}},\n\nYou no longer need to fill in details for {{request.ref}} \"{{request.subject}}\": {{actor.name}} gave it to someone else.",
   },
   // ---- other modules (sent through src/lib/notify-event.ts)
   {

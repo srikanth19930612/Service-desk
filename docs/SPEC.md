@@ -1588,6 +1588,28 @@ grid of View, Edit and Approve per stage.
   show their mentions marked in the console and as plain @Name in the portal and print.
   Notes cannot be edited, so mentions are only made when a note is added.
 
+## Phase 61 — Request editors
+- A request template can carry an Editor field (off, optional or required). On the portal
+  form the requester then names someone who fills in more details before the request goes
+  ahead: a person they may involve (the portal's "people to keep informed" scope), not a
+  technician and not themselves. A required editor is enforced in the portal only.
+- The request starts On Hold (the SLA clock stops) and waits for the editor; the editor is
+  told (on) and the requester may be (off). Template approvals wait too, and start when the
+  wait ends, however it ends short of completing the request (the editor's update, or a
+  technician moving the request on). No "Status changed" mails go out for these moves.
+- The editor reads the request in the portal (replying, closing and cancelling stay with
+  the requester), finds it under "Waiting for my update", and updates it once: the subject
+  and details. It then opens (or goes for approval), and the requester and technician may
+  be told (both off).
+- Technicians may hand the update to someone else while it waits: the old editor (off) and
+  the new one are told, and the old one can no longer read it.
+- The wait ends when the request leaves On Hold any other way (a technician resumes,
+  closes or cancels it). A requester's message does not resume it, and the unpicked notice
+  skips it meanwhile.
+- The flow follows ManageEngine's MSP admin guide for the editor; Cloud's own labels may
+  differ. Not built: the editor filling in additional fields, and a "Waiting update" count
+  on the portal home (the view shows only while something waits).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

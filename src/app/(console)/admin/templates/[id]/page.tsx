@@ -59,6 +59,17 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
           <Field label="Default subject" name="default_subject">
             <Input name="default_subject" defaultValue={defaults.subject} />
           </Field>
+          <Field label="Editor field" name="editorField" hint="Requesters name someone (not a technician) who fills in more details; the request waits On Hold for their update.">
+            <Select
+              name="editorField"
+              options={[
+                { value: "off", label: "Not on the form" },
+                { value: "optional", label: "On the form, optional" },
+                { value: "required", label: "On the form, required" },
+              ]}
+              defaultValue={template?.editorField ?? "off"}
+            />
+          </Field>
           <Field label="Life cycle" name="lifeCycleId" hint="Limits which status changes its requests may make. None: any change.">
             <Select
               name="lifeCycleId"

@@ -175,7 +175,7 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
               <PropRow label={percent("Discount", po.discountPercent)}>{money(-totals.discount)}</PropRow>
               <PropRow label="Total (net)">{money(totals.net)}</PropRow>
               <PropRow label="Shipping cost">{money(totals.shipping)}</PropRow>
-              <PropRow label={percent("Sales tax", po.salesTaxPercent)}>{money(totals.salesTax)}</PropRow>
+              <PropRow label={percent(po.taxShipping ? "Sales tax (incl. shipping)" : "Sales tax", po.salesTaxPercent)}>{money(totals.salesTax)}</PropRow>
               <PropRow label={percent("Additional tax", po.additionalTaxPercent)}>{money(totals.additionalTax)}</PropRow>
               <PropRow label="Cost adjustment">{money(totals.adjustment)}</PropRow>
               <PropRow label="Total cost">{money(totals.total)}</PropRow>

@@ -1,5 +1,5 @@
 import { ActionForm, FieldError } from "@/components/action-form";
-import { Card, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
+import { Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { db } from "@/lib/db";
 import { CURRENCIES } from "@/lib/money";
 import { requireAdmin } from "@/lib/auth/session";
@@ -11,6 +11,12 @@ export default async function OperationsSettingsPage() {
   const s = await getSetting("operations");
   const costCenters = await db.costCenter.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   const requestTemplates = await db.requestTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+  // Default approvers: technicians allowed to approve purchases, and anyone already picked.
+  const approvers = await db.user.findMany({
+    where: { OR: [{ isActive: true, userType: "TECHNICIAN", roles: { some: { role: { permissions: { some: { module: "purchases", action: "approve" } } } } } }, { id: { in: s.poDefaultApproverIds } }] },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true },
+  });
   return (
     <div className="space-y-6">
       <PageHeader title="Contract, purchase and project settings" description="Prefixes shown before each number, and the currency for amounts." />
@@ -64,6 +70,20 @@ export default async function OperationsSettingsPage() {
             <Field label="Terms and conditions" name="poTerms">
               <Textarea name="poTerms" rows={4} defaultValue={s.poTerms ?? ""} />
             </Field>
+          </div>
+          <div className="mt-4 space-y-2">
+            <Checkbox name="poTaxShipping" label="Tax shipping (sales tax on the shipping cost too, for orders created from now on)" defaultChecked={s.poTaxShipping} />
+            <fieldset className="rounded-md border border-slate-200 p-3">
+              <legend className="px-1 text-sm font-medium text-slate-700">Approver(s)</legend>
+              <p className="mb-2 text-xs text-slate-500">Asked first on every order, as their own step before the approval levels. The requester is never asked.</p>
+              <div className="flex flex-wrap gap-x-5 gap-y-1">
+                {approvers.map((u) => (
+                  <Checkbox key={u.id} name="poDefaultApproverIds" value={u.id} label={u.name} defaultChecked={s.poDefaultApproverIds.includes(u.id)} />
+                ))}
+              </div>
+            </fieldset>
+            <Checkbox name="poOwnerApprover" label="PO owner as approver (the order's owner joins that first step)" defaultChecked={s.poOwnerApprover} />
+            <Checkbox name="poApproverLimit" label="Enable PO approver limit (each technician's approval limit, set under Users)" defaultChecked={s.poApproverLimit} />
           </div>
         </ActionForm>
       </Card>

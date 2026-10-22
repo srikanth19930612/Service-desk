@@ -12,6 +12,14 @@ describe("purchase order totals", () => {
     expect(orderTotals([]).total).toBe(0);
   });
 
+  it("taxes the shipping with the sales tax when the order says so, never the additional tax", () => {
+    const amounts = { salesTaxPercent: 10, additionalTaxPercent: 2, shippingCost: 50 };
+    const plain = orderTotals([{ quantity: 1, unitPrice: 200 }], amounts);
+    const taxed = orderTotals([{ quantity: 1, unitPrice: 200 }], { ...amounts, taxShipping: true });
+    expect(plain).toMatchObject({ salesTax: 20, additionalTax: 4, total: 274 });
+    expect(taxed).toMatchObject({ salesTax: 25, additionalTax: 4, total: 279 });
+  });
+
   it("works out what is still owed", () => {
     expect(paymentState(100, [{ amount: 60 }, { amount: "40" }], [{ amount: 30 }])).toEqual({ invoiced: 100, paid: 30, owed: 70 });
     expect(paymentState(100, [], [{ amount: 120 }]).owed).toBe(0);

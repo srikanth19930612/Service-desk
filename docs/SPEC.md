@@ -1733,6 +1733,26 @@ grid of View, Edit and Approve per stage.
   opens their request" starts it from the open page (not on a link prefetch), only for the
   assigned technician on a request not completed, and never twice.
 
+## Phase 69 — Purchase default values: tax on shipping, approvers, approval limits
+- Tax shipping: sales tax is worked on the shipping cost too. As in the reference it is a
+  default, not a box on the order; it is fixed on each order when it is created, so changing
+  it later leaves existing orders' totals alone (the order shows "Sales tax (incl.
+  shipping)"). Additional tax stays on the net amount (the reference ties the option to
+  the sales tax). A duplicated order is a new order, so it takes the current default.
+- Approver(s): the technicians picked are asked first on every order, as their own step
+  "Default approvers" before the approval levels. "PO owner as approver" adds the order's
+  owner to that step. The requester is never asked; a step left with nobody is skipped (an
+  empty step would be open to anyone allowed to approve purchases).
+- Enable PO approver limit: each technician has an approval limit (Users: Unlimited, or up
+  to an amount), the order total up to which they may approve. With limits on, only
+  approvers within their limit may approve a step (the approve buttons, the decision, the
+  approval and reminder mails all follow it; rejecting is not limited), and an order whose
+  step nobody may approve at its total is refused when submitted, with the step named.
+  Limits are amounts in the default currency; orders in another currency are not limited.
+  An order cannot be edited while it waits for approval, so its total stays as approved.
+- The reference's "Purchase Order Approver" box on a technician is our "approve" permission
+  for purchases (Roles).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

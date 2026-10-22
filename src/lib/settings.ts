@@ -237,6 +237,14 @@ export const SETTINGS = {
     poTerms: z.string().max(5000).nullable().default(null),
     poSigningAuthority: z.string().max(200).nullable().default(null),
     poRemarks: z.string().max(5000).nullable().default(null),
+    /** Sales tax is worked on the shipping cost too (fixed on each order when it is created). */
+    poTaxShipping: z.boolean().default(false),
+    /** People asked first on every order, as their own approval step (the reference's Approver(s)). */
+    poDefaultApproverIds: idList,
+    /** The order's owner joins that first step (never the requester). */
+    poOwnerApprover: z.boolean().default(false),
+    /** Approvers may approve orders only up to their own approval limit (Users > a technician). */
+    poApproverLimit: z.boolean().default(false),
     /** Request template for the request raised before a contract ends (null = a plain service request). */
     contractRequestTemplateId: z.string().max(100).nullable().default(null),
   }),

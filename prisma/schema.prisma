@@ -136,6 +136,9 @@ enum UserType {
 }
 
 model User {
+  /// Purchase orders: the total up to which this approver may approve an order, when the
+  /// approver limit is on (Purchase default values). Null: no limit.
+  poApprovalLimit            Decimal?                   @db.Decimal(12, 2)
   /// Appearance: "system" (follow the device), "light" or "dark"; and the accent colour.
   /// Null: the organisation default (Admin > Appearance).
   uiTheme                    String?
@@ -3139,6 +3142,9 @@ model PurchaseOrder {
   /// Totals: discount and taxes in percent, the rest as amounts.
   discountPercent      Decimal                 @default(0) @db.Decimal(5, 2)
   shippingCost         Decimal                 @default(0) @db.Decimal(12, 2)
+  /// Sales tax is worked on the shipping cost too; set from Purchase default values when the
+  /// order is created, so a later change there leaves existing orders' totals alone.
+  taxShipping          Boolean                 @default(false)
   salesTaxPercent      Decimal                 @default(0) @db.Decimal(5, 2)
   additionalTaxPercent Decimal                 @default(0) @db.Decimal(5, 2)
   costAdjustment       Decimal                 @default(0) @db.Decimal(12, 2)

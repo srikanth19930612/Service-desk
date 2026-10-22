@@ -13,7 +13,7 @@ import { notifyEvent } from "@/lib/notify-event";
 import { NOTIFICATION_EVENTS, renderTemplate } from "@/lib/requests/notification-events";
 import { getSetting } from "@/lib/settings";
 import { notifyOrderParties } from "./notices";
-import { PurchaseError, purchaseRef, stepApprovers } from "./service";
+import { orderTotal, PurchaseError, purchaseRef, stepApprovers } from "./service";
 
 type Actor = { id: string; name: string };
 const link = (id: string) => ({ label: "Open the order", url: `${appUrl()}/purchases/${id}` });
@@ -38,7 +38,8 @@ export async function remindApprovers(id: string, actor: Actor, now = new Date()
   const step = await db.purchaseApproval.findFirst({ where: { orderId: id, status: "PENDING" }, orderBy: { sortOrder: "asc" } });
   if (!step) throw new PurchaseError("The order is not waiting for approval.");
   const me = (await db.user.findUnique({ where: { id: actor.id }, select: { email: true } }))?.email.toLowerCase();
-  const approvers = (await stepApprovers(db, step.approverIds, po.requestedById)).map((a) => a.email).filter((e) => e.toLowerCase() !== me);
+  const lines = await db.purchaseLine.findMany({ where: { orderId: id }, select: { quantity: true, unitPrice: true, taxRate: true } });
+  const approvers = (await stepApprovers(db, step.approverIds, po.requestedById, { total: orderTotal(lines, po), currency: po.currency })).map((a) => a.email).filter((e) => e.toLowerCase() !== me);
   if (!approvers.length) throw new PurchaseError("Nobody else can approve this step.");
   await db.$transaction(async (tx) => {
     // Claimed, so two clicks within the hour send one reminder.

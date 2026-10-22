@@ -131,6 +131,22 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           </Field>
         ) : null}
         {userType === "TECHNICIAN" ? (
+          <fieldset className="space-y-1.5 rounded-md border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-slate-700">Purchase order approval limit</legend>
+            <p className="text-xs text-slate-500">The order total up to which they may approve, when the approver limit is on (Purchase default values).</p>
+            <div className="flex flex-wrap items-center gap-4 text-[0.8667rem] text-slate-700">
+              <label className="flex items-center gap-1.5">
+                <input type="radio" name="poApprovalLimitKind" value="UNLIMITED" defaultChecked={user?.poApprovalLimit == null} /> Unlimited
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input type="radio" name="poApprovalLimitKind" value="LIMITED" defaultChecked={user?.poApprovalLimit != null} /> Up to
+              </label>
+              <Input name="poApprovalLimit" inputMode="decimal" aria-label="Approval limit amount" defaultValue={user?.poApprovalLimit != null ? String(user.poApprovalLimit) : ""} className="w-40" />
+            </div>
+            <FieldError name="poApprovalLimit" />
+          </fieldset>
+        ) : null}
+        {userType === "TECHNICIAN" ? (
           <Field label="SMS mail ID" name="smsEmail" hint="The address the carrier turns into a text message.">
             <Input name="smsEmail" type="email" defaultValue={user?.smsEmail ?? ""} className="w-80" />
             <FieldError name="smsEmail" />

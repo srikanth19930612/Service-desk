@@ -49,6 +49,20 @@ const UserSchema = z.object({
       }
       return n.toFixed(2);
     }),
+  /** Purchase orders: "LIMITED" with the amount, otherwise unlimited (the reference's Approval Limit). */
+  poApprovalLimitKind: z.enum(["UNLIMITED", "LIMITED"]).optional(),
+  poApprovalLimit: z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      if (!v || !v.trim()) return null;
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 9_999_999_999) {
+        ctx.addIssue({ code: "custom", message: "Enter an amount (0 or more)." });
+        return z.NEVER;
+      }
+      return n.toFixed(2);
+    }),
 });
 
 class UserFieldError extends Error {
@@ -61,7 +75,10 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
   const admin = await requireAdmin("admin.users");
   const parsed = parseForm(UserSchema, formData);
   if (!parsed.ok) return parsed.state;
-  const { roleIds, groupIds, sendInvite, ...data } = parsed.data;
+  const { roleIds, groupIds, sendInvite, poApprovalLimitKind, poApprovalLimit, ...rest } = parsed.data;
+  if (poApprovalLimitKind === "LIMITED" && poApprovalLimit === null) return { fieldErrors: { poApprovalLimit: ["Enter the order total they may approve up to."] } };
+  // Only technicians approve orders; for others the limit is cleared.
+  const data = { ...rest, poApprovalLimit: rest.userType === "TECHNICIAN" && poApprovalLimitKind === "LIMITED" ? poApprovalLimit : null };
   if (id && data.reportingToId === id) return { fieldErrors: { reportingToId: ["A user cannot report to themselves."] } };
   if (id === admin.id && (!data.isActive || !data.loginEnabled)) {
     return { error: "You cannot deactivate your own account." };

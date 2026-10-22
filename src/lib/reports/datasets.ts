@@ -478,7 +478,7 @@ const purchases: Dataset = {
     {
       key: "total",
       label: "Total cost",
-      select: { lines: { select: { quantity: true, unitPrice: true, taxRate: true } }, discountPercent: true, shippingCost: true, salesTaxPercent: true, additionalTaxPercent: true, costAdjustment: true },
+      select: { lines: { select: { quantity: true, unitPrice: true, taxRate: true } }, discountPercent: true, shippingCost: true, salesTaxPercent: true, taxShipping: true, additionalTaxPercent: true, costAdjustment: true },
       read: (r) => orderTotals((r.lines as LineAmounts[]) ?? [], r as OrderAmounts).total,
       agg: "sum",
       format: fmtMoney,

@@ -132,7 +132,9 @@ export async function savePurchase(id: string | null, input: PurchaseInput, acto
       const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('po_number_seq')`;
       const cf = await applyRecordFields(tx, "PURCHASE", options.custom, {});
       if (cf?.errors) throw new PurchaseError("Check the highlighted fields.", cf.errors);
-      const po = await tx.purchaseOrder.create({ data: { ...data, customFields: cf?.values ?? {}, number: Number(nextval), requestedById: actor.id, lines: { create: lineData } } });
+      // Whether shipping is taxed is fixed now, so a later change of the default leaves this total alone.
+      const taxShipping = (await getSetting("operations", tx)).poTaxShipping;
+      const po = await tx.purchaseOrder.create({ data: { ...data, taxShipping, customFields: cf?.values ?? {}, number: Number(nextval), requestedById: actor.id, lines: { create: lineData } } });
       await audit(tx, po.id, actor, "purchase.created");
       return po;
     }
@@ -157,16 +159,29 @@ async function move(tx: Tx, id: string, from: string[], data: Prisma.PurchaseOrd
   if (n.count !== 1) throw new PurchaseError("This order has changed. Reload and try again.");
 }
 
-/** People who may decide a step: its own approvers, or anyone allowed to approve purchases. */
-export async function stepApprovers(tx: Tx, approverIds: string[], exclude: string) {
-  const where = approverIds.length
+type OrderAmount = { total: number; currency: string | null };
+
+/**
+ * With the approver limit on (Purchase default values), only approvers whose limit reaches the
+ * order's total (or who have none) may approve it. Limits are amounts in the default currency,
+ * so orders in another currency are not limited.
+ */
+async function withinLimit(tx: Tx | typeof db, order: OrderAmount): Promise<Prisma.UserWhereInput> {
+  const ops = await getSetting("operations", tx);
+  if (!ops.poApproverLimit || (order.currency && order.currency !== ops.currency)) return {};
+  return { OR: [{ poApprovalLimit: null }, { poApprovalLimit: { gte: order.total } }] };
+}
+
+/** People who may decide a step: its own approvers, or anyone allowed to approve purchases, within their limit. */
+export async function stepApprovers(tx: Tx | typeof db, approverIds: string[], exclude: string, order: OrderAmount) {
+  const where: Prisma.UserWhereInput = approverIds.length
     ? { id: { in: approverIds } }
     : { roles: { some: { role: { permissions: { some: { module: "purchases", action: "approve" } } } } } };
-  return tx.user.findMany({ where: { ...where, isActive: true, userType: "TECHNICIAN", id: { not: exclude } }, select: { email: true } });
+  return tx.user.findMany({ where: { AND: [where, await withinLimit(tx, order)], isActive: true, userType: "TECHNICIAN", id: { not: exclude } }, select: { email: true } });
 }
 
 async function askStep(tx: Tx, po: { id: string; number: number; title: string; requestedById: string; currency: string | null }, step: { levelName: string; approverIds: string[] }, total: number, actor: Actor) {
-  const approvers = await stepApprovers(tx, step.approverIds, po.requestedById);
+  const approvers = await stepApprovers(tx, step.approverIds, po.requestedById, { total, currency: po.currency });
   if (!approvers.length) return;
   const ref = await purchaseRef(po.number);
   const url = `${appUrl()}/purchases/${po.id}`;
@@ -180,13 +195,20 @@ async function askStep(tx: Tx, po: { id: string; number: number; title: string; 
 }
 
 /**
- * The approval chain for an order of this total: every active level whose minimum it reaches,
- * lowest first. Without levels, one step that anyone allowed to approve purchases can take.
+ * The approval chain for an order of this total: first the default approvers (and the owner,
+ * when "PO owner as approver" is on) as one step, then every active level whose minimum it
+ * reaches, lowest first. Without either, one step that anyone allowed to approve purchases can
+ * take. The requester is never asked; a first step left with nobody is skipped (an empty list
+ * would open it to everyone).
  */
-export async function approvalChain(tx: Tx | typeof db, total: number) {
+export async function approvalChain(tx: Tx | typeof db, total: number, po: { requestedById: string; ownerId: string | null }) {
+  const ops = await getSetting("operations", tx);
+  const named = [...new Set([...ops.poDefaultApproverIds, ...(ops.poOwnerApprover && po.ownerId ? [po.ownerId] : [])])].filter((id) => id !== po.requestedById);
+  const first = named.length ? await tx.user.findMany({ where: { id: { in: named }, isActive: true, userType: "TECHNICIAN" }, select: { id: true } }) : [];
+  const pre = first.length ? [{ levelName: "Default approvers", approverIds: first.map((u) => u.id) }] : [];
   const levels = await tx.purchaseApprovalLevel.findMany({ where: { isActive: true }, orderBy: [{ minTotal: "asc" }, { sortOrder: "asc" }] });
-  const applicable = levels.filter((l) => Number(l.minTotal) <= total);
-  return applicable.length ? applicable.map((l) => ({ levelName: l.name, approverIds: l.approverIds })) : [{ levelName: "Approval", approverIds: [] as string[] }];
+  const applicable = levels.filter((l) => Number(l.minTotal) <= total).map((l) => ({ levelName: l.name, approverIds: l.approverIds }));
+  return [...pre, ...applicable].length ? [...pre, ...applicable] : [{ levelName: "Approval", approverIds: [] as string[] }];
 }
 
 export async function submitPurchase(id: string, actor: Actor) {
@@ -196,7 +218,15 @@ export async function submitPurchase(id: string, actor: Actor) {
     if (!po.lines.length) throw new PurchaseError("Add at least one line first.");
     await move(tx, id, ["DRAFT"], { status: "PENDING_APPROVAL" });
     const total = orderTotal(po.lines, po);
-    const chain = await approvalChain(tx, total);
+    const chain = await approvalChain(tx, total, po);
+    // With approver limits, every step needs someone who may approve this total.
+    if ((await getSetting("operations", tx)).poApproverLimit) {
+      for (const c of chain) {
+        if (!(await stepApprovers(tx, c.approverIds, po.requestedById, { total, currency: po.currency })).length) {
+          throw new PurchaseError(`Nobody who may approve "${c.levelName}" has an approval limit that covers this order's total.`);
+        }
+      }
+    }
     // A resubmitted order starts its chain again.
     await tx.purchaseApproval.deleteMany({ where: { orderId: id } });
     await tx.purchaseApproval.createMany({ data: chain.map((c, i) => ({ orderId: id, levelName: c.levelName, approverIds: c.approverIds, sortOrder: i })) });
@@ -207,10 +237,16 @@ export async function submitPurchase(id: string, actor: Actor) {
 
 /** May this person decide the order's current step? (They also need purchases.approve.) */
 export async function canDecideStep(orderId: string, userId: string) {
-  const po = await db.purchaseOrder.findUnique({ where: { id: orderId }, select: { status: true, requestedById: true } });
+  const po = await db.purchaseOrder.findUnique({ where: { id: orderId }, include: { lines: true } });
   if (!po || po.status !== "PENDING_APPROVAL" || po.requestedById === userId) return false;
   const step = await db.purchaseApproval.findFirst({ where: { orderId, status: "PENDING" }, orderBy: { sortOrder: "asc" } });
-  return Boolean(step && (!step.approverIds.length || step.approverIds.includes(userId)));
+  if (!step || (step.approverIds.length && !step.approverIds.includes(userId))) return false;
+  return mayApproveAmount(db, userId, { total: orderTotal(po.lines, po), currency: po.currency });
+}
+
+/** Within the person's approval limit (always, when limits are off). */
+async function mayApproveAmount(tx: Tx | typeof db, userId: string, order: OrderAmount) {
+  return (await tx.user.count({ where: { AND: [{ id: userId }, await withinLimit(tx, order)] } })) === 1;
 }
 
 /**
@@ -231,6 +267,9 @@ export async function decidePurchase(id: string, approve: boolean, comment: stri
       step = await tx.purchaseApproval.create({ data: { orderId: id, levelName: "Approval", sortOrder: 0 } });
     }
     if (step.approverIds.length && !step.approverIds.includes(actor.id)) throw new PurchaseError(`Only the approvers for "${step.levelName}" can decide this step.`);
+    if (approve && !(await mayApproveAmount(tx, actor.id, { total: orderTotal(po.lines, po), currency: po.currency }))) {
+      throw new PurchaseError("This order's total is above your approval limit.");
+    }
     // Guarded, so two approvers deciding at once cannot both win.
     const claimed = await tx.purchaseApproval.updateMany({ where: { id: step.id, status: "PENDING" }, data: { status: approve ? "APPROVED" : "REJECTED", decidedById: actor.id, decidedAt: new Date(), comment: comment || null } });
     if (claimed.count !== 1) throw new PurchaseError("This order has changed. Reload and try again.");

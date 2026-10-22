@@ -27,6 +27,8 @@ export const SETTINGS = {
     notePublicByDefault: z.boolean().default(false),
     /** New notes email the assigned technician by default (the box can be unticked per note). */
     noteEmailTechnician: z.boolean().default(true),
+    /** "Quick incident" for technicians: a short incident form in the New menu (Alt+Q). */
+    quickIncident: z.boolean().default(false),
     /** Technicians appear in the requester list of the request form (the reference's default). */
     technicianRequesters: z.boolean().default(true),
     /**

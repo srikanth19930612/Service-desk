@@ -338,7 +338,7 @@ Middle: ours. Right: status.
 ### General settings
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
-| Advanced portal settings (quick incident, SLA selection, first response, note defaults, status-change reason, reopen rules, ID prefixes, worklog, availability) | Request settings: first response, note defaults, status-change reason, reopen rules, ID prefixes, worklog (Phase 68); technicians in the requester list and SLA selection for service requests (Phase 75); no quick incident or technician availability mode | 🟡 |
+| Advanced portal settings (quick incident, SLA selection, first response, note defaults, status-change reason, reopen rules, ID prefixes, worklog, availability) | Request settings: first response, note defaults, status-change reason, reopen rules, ID prefixes, worklog (Phase 68); technicians in the requester list and SLA selection for service requests (Phase 75); quick incident (Phase 76); no technician availability mode | 🟡 |
 | Requester portal settings | Portal settings | ✅ |
 | Requester portal customisation | — | ⛔ |
 | Theme settings | Appearance | ✅ |

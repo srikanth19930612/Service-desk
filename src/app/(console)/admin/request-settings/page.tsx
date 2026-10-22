@@ -44,6 +44,7 @@ export default async function RequestSettingsPage() {
             </Field>
           </div>
           <Checkbox name="allowPriorityOverride" label="Let people choose a priority different from the priority matrix" defaultChecked={requests.allowPriorityOverride} />
+          <Checkbox name="quickIncident" label="Enable 'Quick incident' for technicians (a short incident form in the New menu, Alt+Q)" defaultChecked={requests.quickIncident} />
           <Checkbox name="technicianRequesters" label="Include technicians in the list of requesters when creating or editing requests" defaultChecked={requests.technicianRequesters} />
           <fieldset className="space-y-1.5 rounded-md border border-slate-200 p-3">
             <legend className="px-1 text-sm font-medium text-slate-700">While creating a service request</legend>

@@ -23,14 +23,20 @@ import { getSetting } from "@/lib/settings";
 export async function ConsoleShell({ user, children }: { user: CurrentUser; children: ReactNode }) {
   const isAdmin = user.grants.some((g) => g.module.startsWith("admin."));
   const now = new Date();
-  const [unread, recent, online, navSetting, appearance, me] = await Promise.all([
+  const [unread, recent, online, navSetting, appearance, me, requestSettings] = await Promise.all([
     unreadCount(user.id),
     recentFor(user),
     db.user.count({ where: { userType: "TECHNICIAN", isActive: true, sessions: { some: { lastSeenAt: { gt: new Date(now.getTime() - ONLINE_WINDOW_MS) }, expiresAt: { gt: now } } } } }),
     getSetting("navigation"),
     getSetting("appearance"),
     db.user.findUnique({ where: { id: user.id }, select: { navTabs: true } }),
+    getSetting("requests"),
   ]);
+  // Quick incident (Request settings): technicians who may create requests.
+  const quickIncident =
+    requestSettings.quickIncident && can(user, "requests", "create")
+      ? { sites: (await db.site.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } })).map((s) => ({ value: s.id, label: s.name })) }
+      : null;
   const allowed = NAV_TABS.filter((n) => !n.module || (Array.isArray(n.module) ? n.module.some((m) => can(user, m, "view")) : can(user, n.module as string, "view")));
   const layout = (appearance.allowPersonal ? parseNavLayout(me?.navTabs) : null) ?? parseNavLayout(navSetting);
   const tabs = arrangeTabs(allowed, layout);
@@ -44,7 +50,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
             SVNT Service Desk
           </Link>
           <div className="ml-auto flex items-center gap-1.5">
-            <HeaderTools createItems={quickCreateItems(user)} />
+            <HeaderTools createItems={quickCreateItems(user)} quickIncident={quickIncident} />
             <RecentMenu items={recent} />
             <Link
               href="/team"

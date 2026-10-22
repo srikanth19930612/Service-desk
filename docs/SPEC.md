@@ -1835,6 +1835,15 @@ grid of View, Edit and Approve per stage.
 - Checked: our change and release pages have no in-place editing, so the reference's
   "disable spot edit when a form rule is set" holds already (every change goes through Edit).
 
+## Phase 76 — Quick incident
+- Request settings: "Enable 'Quick incident' for technicians" (off by default, as in the
+  reference). When on, technicians who may create requests have "Quick incident (Alt+Q)" at
+  the top of the New menu, and Alt+Q opens it anywhere in the console.
+- The dialog asks for the requester (the requester list follows the technicians switch),
+  site, subject and description, and raises an incident with the default incident template,
+  through the same checks, rules, SLA and notices as the full form; the new incident opens.
+- "Add more details »" carries what was typed to the full New incident form.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

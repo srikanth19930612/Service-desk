@@ -41,6 +41,9 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
     templates[0] ??
     null;
   const defaults = parseDefaults(template?.defaults);
+  // From Quick incident's "Add more details": what was typed there fills the full form.
+  const carried = Object.fromEntries((["subject", "description", "siteId"] as const).flatMap((k) => (typeof sp[k] === "string" && sp[k] ? [[k, String(sp[k]).slice(0, k === "description" ? 50_000 : 250)]] : [])));
+  const carriedRequester = typeof sp.requesterId === "string" ? await db.user.findFirst({ where: { id: sp.requesterId, isActive: true }, select: { id: true, name: true, email: true } }) : null;
   const kind = template?.kind ?? "INCIDENT";
   const config = parseFieldConfig(template?.fieldConfig);
   const formRules = await formRulesForPage(kind, template?.id ?? null, config, customDefs);
@@ -60,9 +63,9 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
         <RequestFields
           key={template?.id ?? "none"}
           options={options}
-          values={{ ...defaults, ...(asset && !defaults.subject ? { subject: `Issue with ${asset.name} (${asset.tag})` } : {}), statusId: defaults.statusId ?? options.status.find((s) => s.systemKey === "open")?.value }}
+          values={{ ...defaults, ...(asset && !defaults.subject ? { subject: `Issue with ${asset.name} (${asset.tag})` } : {}), ...carried, statusId: defaults.statusId ?? options.status.find((s) => s.systemKey === "open")?.value }}
           config={config}
-          requester={asset?.user ?? null}
+          requester={asset?.user ?? carriedRequester ?? null}
           showAttachments
           assets={assetChoices.map((a) => ({ value: a.id, label: `${a.tag} · ${a.name}` }))}
           slaOptions={kind === "SERVICE_REQUEST" ? await serviceSlaOptions() : undefined}

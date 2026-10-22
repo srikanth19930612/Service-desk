@@ -61,7 +61,8 @@ the phase that builds the row.
 | Approval reminders every day for N operational days at a set time | — | ✅ (Phase 34) |
 | Data archive by status set and created / closed date, with exclusions | Statuses, days from closing or raising, excluded templates | ✅ (Phase 35) |
 | Technicians in the requester list; SLA choice for service requests (condition based, selected by the user, or both, with condition based winning on conflict) | Both (Phase 75): the switch on the requester picker and the request forms, and an SLA field on service requests | ✅ (Phase 75) |
-| Quick incident for technicians, Zia options, Zoho Directory sync | — | ⛔ / later |
+| Quick incident for technicians | The setting, the New menu entry and Alt+Q, the short form (requester, site, subject, description) and "Add more details" to the full form (Phase 76) | ✅ (Phase 76) |
+| Zia options, Zoho Directory sync | — | ⛔ |
 
 ### Notification rules (Automation > Notification Rules)
 | Reference | Ours | Status |

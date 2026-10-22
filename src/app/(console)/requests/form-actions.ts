@@ -83,6 +83,33 @@ export async function createRequestAction(templateId: string | null, kind: "INCI
   redirect(`/requests/${number}`);
 }
 
+/**
+ * Quick incident: requester, site, subject and description, raised with the default incident
+ * template like the full form, then the new incident opens.
+ */
+export async function quickIncidentAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (user.userType !== "TECHNICIAN" || !user.grants.some((g) => g.module === "requests" && g.action === "create")) return { error: "You cannot create requests." };
+  if (!(await getSetting("requests")).quickIncident) return { error: "Quick incident is switched off." };
+  const s = (k: string) => String(formData.get(k) ?? "").trim();
+  if (!s("requesterId")) return { fieldErrors: { requesterId: ["Choose a requester."] } };
+  const notRequester = await requesterError(s("requesterId"));
+  if (notRequester) return notRequester;
+  const template = await db.requestTemplate.findFirst({ where: { isActive: true, kind: "INCIDENT" }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true } });
+  let number: number;
+  try {
+    const created = await createRequest(
+      { kind: "INCIDENT", templateId: template?.id ?? null, requesterId: s("requesterId"), siteId: s("siteId") || null, subject: s("subject"), description: s("description") || null },
+      { id: user.id, name: user.name, type: "user" },
+      { source: "console" },
+    );
+    number = created.number;
+  } catch (err) {
+    return errorState(err);
+  }
+  redirect(`/requests/${number}`);
+}
+
 export async function updateRequestAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const where = oneRequestWhere(user, "edit", id);

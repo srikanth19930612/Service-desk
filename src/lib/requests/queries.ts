@@ -5,6 +5,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { requestWhereFor, type ScopedUser } from "./scope";
 import { pageNumber, recordNumber } from "@/lib/record-number";
+import { CriteriaSchema, type Criteria } from "./criteria";
+import { criteriaWhere } from "./criteria-where";
 
 export const VIEWS = {
   open: "Open requests",
@@ -42,8 +44,26 @@ export const SORTS = {
 } as const satisfies Record<string, { label: string; orderBy: Prisma.RequestOrderByWithRelationInput }>;
 export type SortKey = keyof typeof SORTS;
 
+/** The reference's "Requests updated during" choices; "" is all time (the default here). */
+export const RANGES = {
+  today: "Today",
+  yesterday: "Yesterday",
+  last7: "Last 7 days",
+  last30: "Last 30 days",
+  last_month: "Last month",
+  this_month: "This month",
+  custom: "Custom range",
+} as const;
+export type RangeKey = keyof typeof RANGES;
+
 export type ListParams = {
   view: ViewKey;
+  /** Updated during: a preset, or custom with `from` / `to` (yyyy-mm-dd, both days included). */
+  range: RangeKey | "";
+  from: string;
+  to: string;
+  /** The advanced filter's conditions (match all or any), or null. */
+  adv: Criteria | null;
   q: string;
   statusId: string;
   priorityId: string;
@@ -56,7 +76,7 @@ export type ListParams = {
   serviceCategoryId: string;
   sort: SortKey;
   page: number;
-  /** Rows per page: 25, 50 or 100. */
+  /** Rows per page: 10, 25, 50, 75 or 100 (the reference's choices). */
   size: number;
   /** List rows, a board with a column per status, cards, a split list with a preview, or by template. */
   layout: "list" | "board" | "templates" | "card" | "split";
@@ -70,8 +90,13 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
   const s = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   const view = (s("view") in VIEWS ? s("view") : "open") as ViewKey;
   const sort = (s("sort") in SORTS ? s("sort") : "newest") as SortKey;
+  const day = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) && DateTime.fromISO(v).isValid ? v : "");
   return {
     view,
+    range: (s("range") in RANGES ? s("range") : "") as RangeKey | "",
+    from: day(s("from")),
+    to: day(s("to")),
+    adv: parseAdvanced(s("adv")),
     q: s("q").trim(),
     statusId: s("status"),
     priorityId: s("priority"),
@@ -82,10 +107,49 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     serviceCategoryId: s("service"),
     sort,
     page: pageNumber(s("page")),
-    size: [25, 50, 100].includes(Number(s("size"))) ? Number(s("size")) : 25,
+    size: [10, 25, 50, 75, 100].includes(Number(s("size"))) ? Number(s("size")) : 25,
     layout: LAYOUTS.find((l) => l === s("layout")) ?? "list",
     open: Number(s("open")) > 0 ? Number(s("open")) : null,
   };
+}
+
+/** The advanced filter from its query parameter (JSON), or null when absent, empty or invalid. */
+function parseAdvanced(raw: string): Criteria | null {
+  if (!raw) return null;
+  try {
+    const r = CriteriaSchema.safeParse(JSON.parse(raw));
+    return r.success && r.data.conditions.length ? r.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The span a time range covers, in the app's time zone: [from, to). Null: no limit. */
+export function rangeSpan(p: Pick<ListParams, "range" | "from" | "to">, now = new Date()): { gte?: Date; lt?: Date } | null {
+  const today = DateTime.fromJSDate(now, { zone: ZONE }).startOf("day");
+  const span = (a: DateTime, b: DateTime) => ({ gte: a.toJSDate(), lt: b.toJSDate() });
+  switch (p.range) {
+    case "today":
+      return span(today, today.plus({ days: 1 }));
+    case "yesterday":
+      return span(today.minus({ days: 1 }), today);
+    case "last7":
+      return span(today.minus({ days: 6 }), today.plus({ days: 1 }));
+    case "last30":
+      return span(today.minus({ days: 29 }), today.plus({ days: 1 }));
+    case "this_month":
+      return span(today.startOf("month"), today.startOf("month").plus({ months: 1 }));
+    case "last_month":
+      return span(today.startOf("month").minus({ months: 1 }), today.startOf("month"));
+    case "custom": {
+      const out: { gte?: Date; lt?: Date } = {};
+      if (p.from) out.gte = DateTime.fromISO(p.from, { zone: ZONE }).startOf("day").toJSDate();
+      if (p.to) out.lt = DateTime.fromISO(p.to, { zone: ZONE }).startOf("day").plus({ days: 1 }).toJSDate();
+      return out.gte || out.lt ? out : null;
+    }
+    default:
+      return null;
+  }
 }
 
 /** Requests the person changed (anything but creating them), newest first; for "Updated by me". */
@@ -170,6 +234,10 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   if (p.kind === "INCIDENT" || p.kind === "SERVICE_REQUEST") filters.push({ kind: p.kind });
   if (p.templateId) filters.push({ templateId: p.templateId === "none" ? null : p.templateId });
   if (p.serviceCategoryId) filters.push({ template: { serviceCategoryId: p.serviceCategoryId } });
+  // "Updated during": the request's last activity falls in the span.
+  const span = rangeSpan(p, now);
+  if (span) filters.push({ lastActivityAt: span });
+  if (p.adv) filters.push(criteriaWhere(p.adv));
   return { AND: [base, ...filters] };
 }
 

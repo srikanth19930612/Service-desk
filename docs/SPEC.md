@@ -1844,6 +1844,17 @@ grid of View, Edit and Approve per stage.
   through the same checks, rules, SLA and notices as the full form; the new incident opens.
 - "Add more details »" carries what was typed to the full New incident form.
 
+## Phase 77 — Request list: advanced filter, updated during, page sizes
+- Advanced filter (the reference's custom view conditions): conditions on any request field
+  or additional field with the shared condition editor (is, is not, contains, starts with,
+  is empty...), matching all or any of them. They travel in the address (so "Save this
+  view" keeps them, and the CSV export follows them); a broken or empty filter is ignored.
+- "Updated during", as in the reference: today, yesterday, last 7 days, last 30 days, last
+  month, this month or a custom range of days, on the request's last activity, in the app's
+  time zone. All time stays the default here, so no open request drops out of the list
+  unnoticed.
+- Rows per page: 10, 25, 50, 75 or 100, the reference's choices.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

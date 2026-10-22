@@ -67,12 +67,12 @@ Middle: ours. Right: status.
 | Type filter: incidents / service requests / both | Kind filter | ✅ |
 | Trash and archive | Trash view; archived requests (archive after N days) | ✅ |
 | Saved custom views ("New custom view") | Saved views with columns and filters | ✅ |
-| Time-range filter (last 30 days …) | Date filters on reports; list has created-date sort | 🟡 |
-| Advanced filter builder (AND/OR on any column) | Filters: status, priority, group, technician, service category, kind, text | 🟡 no AND/OR builder |
+| Time-range filter (last 30 days …) | "Updated during" on the request list: today, yesterday, last 7 / 30 days, last month, this month, custom range (Phase 77); all time by default | ✅ |
+| Advanced filter builder (AND/OR on any column) | Advanced filter on the request list: conditions on any request field and additional field, all or any (Phase 77), saved with "Save this view" | ✅ |
 | Column chooser; search in columns | Column chooser; one search box | 🟡 |
 | List / template / kanban views | List, Board (kanban), By template | ✅ |
 | Split and card display modes | Card grid and split view with a preview pane (Phase 33) | ✅ |
-| Pagination, page size, "show total count" | Pagination | 🟡 fixed page size |
+| Pagination, page size, "show total count" | Pagination with 10, 25, 50, 75 or 100 rows and the total (Phase 77) | ✅ |
 | Export | CSV export | ✅ |
 | Toolbar: New, Edit, Pick up, Close, Merge, Link, Assign, Delete on selected | Bulk actions: set field, pick up, assign, change status, close, merge, link, trash | ✅ |
 | Row quick actions (edit, reply, note, quick view) | Note and quick view on the row; edit and reply open the request (Phase 33) | 🟡 |

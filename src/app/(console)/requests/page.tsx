@@ -10,7 +10,9 @@ import { db } from "@/lib/db";
 import { onlineUserIds } from "@/lib/presence";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { LIST_COLUMNS, listQuery, parseColumns } from "@/lib/requests/list-columns";
-import { buildListWhere, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, SORTS, updatedByMeIds, VIEWS } from "@/lib/requests/queries";
+import { buildListWhere, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, SORTS, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
+import { CriteriaEditor } from "@/components/criteria-editor";
+import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { listSavedViews, viewHref } from "@/lib/saved-views";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
@@ -132,6 +134,25 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           </Link>
         </form>
       </FilterPanel>
+      {/* The reference's custom view conditions: any request field, all or any of them. */}
+      <details data-menu="advanced" className="relative" open={Boolean(sp.advopen)}>
+        <summary className={cx("cursor-pointer list-none rounded px-2 py-1 text-[0.8667rem] hover:bg-slate-100", p.adv ? "font-semibold text-indigo-700" : "text-slate-600")}>
+          Advanced filter{p.adv ? ` (${p.adv.conditions.length})` : ""}
+        </summary>
+        <form className="absolute left-0 z-30 mt-1 w-[min(44rem,92vw)] space-y-3 rounded-md border border-sd-border bg-white p-3 shadow-lg">
+          {hiddenFor(currentQuery, ["adv"])}
+          <CriteriaEditor name="adv" initial={p.adv ?? { match: "all", conditions: [] }} options={options} customFields={await criteriaCustomFields()} />
+          <div className="flex items-center gap-3">
+            <button className={listToolButton}>Apply</button>
+            {p.adv ? (
+              <Link href={`/requests${qs({ adv: null, page: 1 })}`} className="text-[0.8667rem] text-sd-muted hover:underline">
+                Clear conditions
+              </Link>
+            ) : null}
+            <span className="text-xs text-slate-500">Save the result with &quot;Save this view&quot; in the view list.</span>
+          </div>
+        </form>
+      </details>
       {p.templateId ? (
         <Link href={`/requests${qs({ templateId: "", page: 1 })}`} className="inline-flex h-6 items-center rounded-full border border-indigo-300 bg-indigo-50 px-3 text-[0.8rem] text-indigo-800 hover:bg-indigo-100" aria-label="Clear the template filter">
           Template: {p.templateId === "none" ? "No template" : (options.template.find((t) => t.value === p.templateId)?.label ?? "Removed template")} ×
@@ -169,6 +190,40 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         </ActionForm>
       </details>
     </>
+  );
+
+  // The reference's "Requests updated during" picker: presets, or a custom range of days.
+  const rangeLabel = p.range ? (p.range === "custom" ? `${p.from || "…"} – ${p.to || "…"}` : RANGES[p.range]) : "All time";
+  const timeRange = (
+    <details data-menu="range" className="relative">
+      <summary title="Requests updated during" aria-label={`Updated: ${rangeLabel}`} className={cx("flex h-[2rem] cursor-pointer list-none items-center rounded border border-sd-input bg-white px-2.5 text-[0.8667rem]", p.range ? "text-indigo-700" : "text-slate-600")}>
+        {rangeLabel}
+      </summary>
+      <div className="absolute right-0 z-30 mt-1 w-60 rounded-md border border-sd-border bg-white py-1 shadow-lg">
+        <Link href={`/requests${qs({ range: "", from: "", to: "", page: 1 })}`} aria-current={!p.range ? "true" : undefined} className={cx(menuItem, !p.range && "font-semibold")}>
+          All time
+        </Link>
+        {(Object.keys(RANGES) as RangeKey[])
+          .filter((k) => k !== "custom")
+          .map((k) => (
+            <Link key={k} href={`/requests${qs({ range: k, from: "", to: "", page: 1 })}`} aria-current={p.range === k ? "true" : undefined} className={cx(menuItem, p.range === k && "font-semibold")}>
+              {RANGES[k]}
+            </Link>
+          ))}
+        <form className="space-y-2 border-t border-sd-border px-3 py-2 text-[0.8667rem]">
+          {hiddenFor(currentQuery, ["range", "from", "to"])}
+          <input type="hidden" name="range" value="custom" />
+          <div className="font-medium text-slate-700">Custom range</div>
+          <label className="flex items-center justify-between gap-2">
+            From <input type="date" name="from" defaultValue={p.from} className={control} />
+          </label>
+          <label className="flex items-center justify-between gap-2">
+            To <input type="date" name="to" defaultValue={p.to} className={control} />
+          </label>
+          <button className={listToolButton}>Apply</button>
+        </form>
+      </div>
+    </details>
   );
 
   // The toolbar pieces the server builds (they take functions or need the query string).
@@ -215,7 +270,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           <List className="h-4 w-4" aria-hidden />
         </summary>
         <div className="absolute right-0 z-30 mt-1 w-28 rounded border border-sd-border bg-white py-1 shadow-lg">
-          {[25, 50, 100].map((size) => (
+          {[10, 25, 50, 75, 100].map((size) => (
             <Link key={size} href={`/requests${qs({ size, page: 1 })}`} aria-current={size === p.size ? "true" : undefined} className={cx(menuItem, size === p.size && "font-semibold")}>
               {size}
             </Link>
@@ -242,6 +297,8 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       filter={filters}
       right={
         trash ? null : (
+          <>
+          {timeRange}
           <nav aria-label="Layout" className="inline-flex h-[2rem] overflow-hidden rounded border border-sd-input bg-white">
             <Link href={`/requests${qs({ layout: "list", page: 1 })}`} aria-current={p.layout === "list" ? "page" : undefined} title="List view" className={layoutLink(p.layout === "list", false)}>
               <List className="h-4 w-4" aria-hidden />
@@ -264,6 +321,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
               <span className="sr-only">By template</span>
             </Link>
           </nav>
+          </>
         )
       }
       toolbar={

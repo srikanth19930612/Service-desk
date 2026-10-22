@@ -8,7 +8,7 @@ import { parseForm, type FormState } from "@/lib/form";
 import { ProjectError } from "@/lib/projects/service";
 import { RequestError } from "@/lib/requests/service";
 import { addTaskComment, deleteTaskComment, editTaskComment, TaskCommentError, TaskCommentSchema, taskUrl, type TaskPageKind } from "@/lib/tasks/context";
-import { addTaskLink, closeTask, deleteTaskFromPage, logTaskTime, pickUpTask, removeTaskLink, TaskActionError } from "@/lib/tasks/operations";
+import { addTaskLink, closeTask, deleteTaskFromPage, logTaskTime, pickUpTask, removeTaskLink, TaskActionError, startTaskTimer, stopTaskTimer } from "@/lib/tasks/operations";
 import { WorkError } from "@/lib/work/items";
 
 const failed = (err: unknown): FormState => {
@@ -110,4 +110,16 @@ export async function logTaskTimeAction(kind: TaskPageKind, id: string, _: FormS
   if (!Number.isFinite(minutes) || minutes < 1) return { fieldErrors: { minutes: ["Enter the time spent."] } };
   const text = (k: string) => String(formData.get(k) ?? "").trim() || null;
   return run(kind, id, () => logTaskTime(user, kind, id, { minutes, description: text("description"), typeId: text("typeId"), otherCharges: text("otherCharges") ?? 0 }), "Time logged.");
+}
+
+/** Start timer on the task page. */
+export async function startTimerAction(kind: TaskPageKind, id: string): Promise<FormState> {
+  const user = await requireUser();
+  return run(kind, id, () => startTaskTimer(user, kind, id), "Timer started.");
+}
+
+/** Stop timer: the time goes on the task's worklogs. */
+export async function stopTimerAction(kind: TaskPageKind, id: string): Promise<FormState> {
+  const user = await requireUser();
+  return run(kind, id, () => stopTaskTimer(user, kind, id), "Timer stopped; the time is logged.");
 }

@@ -95,6 +95,7 @@ export async function saveTask(requestId: string, taskId: string | null, input: 
 
 export async function deleteTask(requestId: string, taskId: string, actor: Actor) {
   await db.$transaction(async (tx) => {
+    await tx.taskTimer.deleteMany({ where: { taskId } });
     const task = await tx.requestTask.delete({ where: { id: taskId, requestId } });
     await recordHistory(tx, requestId, actor, "task.deleted", { title: task.title });
   });

@@ -85,7 +85,7 @@ export default async function WorkTemplateEdit({ params }: PageProps<"/admin/wor
           <Field label="Order" name="sortOrder">
             <Input name="sortOrder" type="number" min={0} defaultValue={row?.sortOrder ?? 0} />
           </Field>
-          <TaskFieldInputs values={row ?? {}} priorities={priorities.map((p) => ({ value: p.id, label: p.name }))} showSchedule={false} showPercent={false} />
+          <TaskFieldInputs noEndReminder values={row ?? {}} priorities={priorities.map((p) => ({ value: p.id, label: p.name }))} showSchedule={false} showPercent={false} />
         </div>
         <fieldset className="space-y-1">
           <legend className="text-sm font-medium text-slate-700">Offered in</legend>

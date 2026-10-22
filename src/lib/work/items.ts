@@ -193,6 +193,7 @@ export async function deleteTask(owner: Owner, taskId: string, actor: WorkActor)
   await db.$transaction(async (tx) => {
     const found = await tx.workTask.findFirst({ where: { id: taskId, ...ownerWhere(owner) } });
     if (!found) throw new WorkError("That task no longer exists.");
+    await tx.taskTimer.deleteMany({ where: { taskId: found.id } });
     await tx.workTask.delete({ where: { id: found.id } });
     await recordWork(tx, owner, actor, "task.deleted", { title: found.title });
   });

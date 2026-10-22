@@ -14,6 +14,7 @@ import { autoCloseResolved, checkSlaBreaches, sendUnpickedNotices } from "@/lib/
 import { tickTimers } from "@/lib/automation/timers";
 import { deliverWebhooks } from "@/lib/automation/webhooks";
 import { sendTaskStartReminders } from "@/lib/tasks/reminders";
+import { sendTaskEndReminders } from "@/lib/tasks/end-reminders";
 import { sendApprovalReminders } from "@/lib/requests/service-extras";
 import { sendSolutionDateNotices } from "@/lib/solutions/notices";
 import { sendDowntimeNotices } from "@/lib/cmdb/downtimes";
@@ -148,6 +149,12 @@ export const JOBS: ScheduledJob[] = [
     name: "tasks.start-reminders",
     cron: "*/5 * * * *",
     run: () => sendTaskStartReminders(),
+  },
+  {
+    // The reference's Notify Before Schedule End.
+    name: "tasks.end-reminders",
+    cron: "*/5 * * * *",
+    run: () => sendTaskEndReminders(),
   },
   {
     name: "automation.timers",

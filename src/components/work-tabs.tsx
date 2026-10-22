@@ -8,7 +8,7 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { Badge, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { parseValues } from "@/lib/requests/custom-fields";
-import { addLogAction, addNoteAction, addTaskAction, deleteLogAction, deleteNoteAction, deleteTaskAction, taskStatusAction, updateTaskAction } from "@/app/(console)/work-actions";
+import { addLogAction, addNoteAction, addTaskAction, deleteLogAction, deleteNoteAction, deleteTaskAction, moveTaskAction, taskStatusAction, updateTaskAction } from "@/app/(console)/work-actions";
 import { TaskFieldInputs } from "@/components/task-field-inputs";
 import { toLocalInput } from "@/lib/local-time";
 import { formatEffort } from "@/lib/tasks/fields";
@@ -150,6 +150,8 @@ export async function TasksTab({
                     <ConfirmButton action={taskStatusAction.bind(null, owner.kind, owner.id, t.id, "CANCELED")} label="Cancel" variant="ghost" />
                   ) : null}
                   <ConfirmButton action={deleteTaskAction.bind(null, owner.kind, owner.id, t.id)} label="Delete" variant="ghost" confirm="Delete this task?" />
+                  <ConfirmButton action={moveTaskAction.bind(null, owner.kind, owner.id, t.id, "up")} label="↑" ariaLabel={`Move ${t.title} up`} variant="ghost" />
+                  <ConfirmButton action={moveTaskAction.bind(null, owner.kind, owner.id, t.id, "down")} label="↓" ariaLabel={`Move ${t.title} down`} variant="ghost" />
                 </div>
               ) : null}
               {canEdit ? (

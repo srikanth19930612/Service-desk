@@ -8,13 +8,13 @@ import { CommentThread } from "@/components/comment-thread";
 import { ActionGroup, ActionsMenu, BackButton, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { db } from "@/lib/db";
-import { taskLinks, taskRights, taskTime } from "@/lib/tasks/operations";
+import { runningTimer, taskLinks, taskRights, taskTime } from "@/lib/tasks/operations";
 import { formatDuration } from "@/lib/time";
 import { HistoryTab } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
 import { isTaskPageKind, taskCommentsFor, taskContext, taskUrl } from "@/lib/tasks/context";
 import { formatDateTime } from "@/lib/time";
-import { addTaskCommentAction, addTaskLinkAction, closeTaskAction, deleteTaskCommentAction, deleteTaskPageAction, editTaskCommentAction, logTaskTimeAction, pickUpTaskAction, removeTaskLinkAction } from "../../actions";
+import { addTaskCommentAction, addTaskLinkAction, closeTaskAction, deleteTaskCommentAction, startTimerAction, stopTimerAction, deleteTaskPageAction, editTaskCommentAction, logTaskTimeAction, pickUpTaskAction, removeTaskLinkAction } from "../../actions";
 
 const TABS = [
   ["details", "Details"],
@@ -48,6 +48,7 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
   const t = ctx.row;
   const base = taskUrl(kind, id);
   const rights = await taskRights(user, ctx);
+  const timer = rights.canEdit ? await runningTimer(kind, id, user.id) : null;
   const closed = t.status === "COMPLETED" || t.status === "CANCELED";
   const start = "scheduledStart" in t ? t.scheduledStart : t.startDate;
   const end = "scheduledEnd" in t ? t.scheduledEnd : null;
@@ -70,10 +71,16 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
       actions={
         <>
           <BackButton href={ctx.parent.url.replace(/^https?:\/\/[^/]+/, "")} label={`the ${MODULE[ctx.parentKind]}`} />
-          {rights.canEdit && (!closed || t.ownerId !== user.id) ? (
+          {rights.canEdit && (!closed || t.ownerId !== user.id || timer) ? (
             <ActionGroup>
               {!closed ? <ConfirmButton action={closeTaskAction.bind(null, kind, id)} label="Close" variant="group" confirm="Mark this task completed?" /> : null}
               {t.ownerId !== user.id ? <ConfirmButton action={pickUpTaskAction.bind(null, kind, id)} label="Pick up" variant="group" /> : null}
+              {/* A timer per person: stopping it logs the time on the task's worklogs. */}
+              {timer ? (
+                <ConfirmButton action={stopTimerAction.bind(null, kind, id)} label="Stop timer" variant="group" />
+              ) : !closed ? (
+                <ConfirmButton action={startTimerAction.bind(null, kind, id)} label="Start timer" variant="group" />
+              ) : null}
             </ActionGroup>
           ) : null}
         </>
@@ -88,6 +95,7 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
       icon={<ModuleIcon module="task" size="lg" />}
       reference={`${ctx.parent.label.replace(/^\w/, (c) => c.toUpperCase())} » Task`}
       title={t.title}
+      badges={timer ? <span className="rounded bg-emerald-50 px-2 py-0.5 text-[0.8rem] text-emerald-800">Your timer started {formatDateTime(timer.startedAt)}</span> : null}
       meta={
         <MetaField label="Belongs to">
           <Link href={ctx.parent.url.replace(/^https?:\/\/[^/]+/, "")} className="text-indigo-700 hover:underline">

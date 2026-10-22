@@ -1642,6 +1642,20 @@ grid of View, Edit and Approve per stage.
 - Contract Usage: the requests that invoked the contract, newest first.
 - The side panel adds days to expire, the vendor's details and the association counts.
 
+## Phase 64 — Task end reminders, task order, task timers
+- Notify before the scheduled end (the reference's Notify Before Schedule End): the same
+  choices as before the start, on request, problem, change, release and project tasks and
+  activities. The owner hears once per end (rule "Task ending soon", on); a new end re-arms
+  it; closed tasks and tasks with no owner are skipped, and the task is marked even when the
+  rule is off. A project task ends on its due date, which has no time: a short choice such as
+  an hour before is sent the evening before.
+- Task order: move up / move down on a request's, problem's, change's or release's Tasks
+  tab, for whoever may change its tasks (a change's or release's task moves within its
+  stage). Project tasks keep their date order.
+- A timer per task: Start timer / Stop timer on the task page, one per person per task, for
+  whoever may log time on it. Stopping logs the time (a minute at least) on the task like
+  the Worklogs form, through the record's own time code; deleting the task drops its timers.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

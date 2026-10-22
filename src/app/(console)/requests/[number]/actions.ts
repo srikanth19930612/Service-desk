@@ -1,5 +1,6 @@
 "use server";
 
+import { moveTask } from "@/lib/tasks/order";
 import { updateResources } from "@/lib/requests/resources";
 import { changeEditor } from "@/lib/requests/editors";
 import { askForInfo } from "@/lib/requests/need-info";
@@ -493,4 +494,12 @@ export async function updateResourcesAction(id: string, _: FormState, formData: 
   }
   refresh(request.number);
   return { ok: true, message: !result.changed ? "Nothing changed." : result.restarted ? "Resources saved. Approval starts again." : "Resources saved." };
+}
+
+/** Moves a task up or down on the request's Tasks tab. */
+export async function moveRequestTaskAction(id: string, taskId: string, direction: "up" | "down"): Promise<FormState> {
+  const { request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot change this request's tasks." };
+  await moveTask("request", id, taskId, direction);
+  refresh(request.number);
 }

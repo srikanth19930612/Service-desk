@@ -127,6 +127,7 @@ export async function copyProject(id: string, actor: ProjectActor, options: { ti
             groupId: t.groupId,
             additionalCost: t.additionalCost,
             notifyBeforeMinutes: t.notifyBeforeMinutes,
+            notifyBeforeEndMinutes: t.notifyBeforeEndMinutes,
             sortOrder: t.sortOrder,
           })),
         });

@@ -18,6 +18,7 @@ export type TaskFieldValues = {
   percentComplete?: number | null;
   additionalCost?: { toString(): string } | number | string | null;
   notifyBeforeMinutes?: number | null;
+  notifyBeforeEndMinutes?: number | null;
 };
 
 export function TaskFieldInputs({
@@ -29,6 +30,7 @@ export function TaskFieldInputs({
   showPercent = true,
   showSchedule = true,
   showEffort = true,
+  noEndReminder = false,
 }: {
   values?: TaskFieldValues;
   priorities: Opt[];
@@ -42,6 +44,8 @@ export function TaskFieldInputs({
   showSchedule?: boolean;
   /** Project tasks keep their own estimate in hours. */
   showEffort?: boolean;
+  /** Task templates have no end reminder. */
+  noEndReminder?: boolean;
 }) {
   const id = (k: string) => `${idPrefix}${k}`;
   const effort = values.estimatedMinutes ?? 0;
@@ -207,6 +211,26 @@ export function TaskFieldInputs({
           }
         />
       </Field>
+      {noEndReminder ? null : (
+        <Field
+          label="Notify before scheduled end"
+          name="notifyBeforeEndMinutes"
+          id={id("notifyBeforeEndMinutes")}
+        >
+          <Select
+            id={id("notifyBeforeEndMinutes")}
+            name="notifyBeforeEndMinutes"
+            options={NOTIFY_BEFORE.map((o) => ({
+              value: String(o.value),
+              label: o.label,
+            }))}
+            placeholder="Never"
+            defaultValue={
+              values.notifyBeforeEndMinutes ? String(values.notifyBeforeEndMinutes) : ""
+            }
+          />
+        </Field>
+      )}
     </>
   );
 }

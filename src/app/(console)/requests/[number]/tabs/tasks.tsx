@@ -11,7 +11,7 @@ import { formatDateTime } from "@/lib/time";
 import { TaskFieldInputs } from "@/components/task-field-inputs";
 import { toLocalInput } from "@/lib/local-time";
 import { formatEffort } from "@/lib/tasks/fields";
-import { removeTask, setTaskStatus, taskAction } from "../actions";
+import { removeTask, setTaskStatus, taskAction, moveRequestTaskAction } from "../actions";
 import { taskFromTemplateAction } from "../tool-actions";
 
 const STATUS: Record<string, { label: string; color: string }> = {
@@ -83,6 +83,8 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
                     <ConfirmButton action={setTaskStatus.bind(null, requestId, t.id, "CANCELED")} label="Cancel" variant="ghost" />
                   )}
                   <ConfirmButton action={removeTask.bind(null, requestId, t.id)} label="Delete" variant="ghost" confirm="Delete this task?" />
+                  <ConfirmButton action={moveRequestTaskAction.bind(null, requestId, t.id, "up")} label="↑" ariaLabel={`Move ${t.title} up`} variant="ghost" />
+                  <ConfirmButton action={moveRequestTaskAction.bind(null, requestId, t.id, "down")} label="↓" ariaLabel={`Move ${t.title} down`} variant="ghost" />
                 </div>
               ) : null}
               {canEdit ? (

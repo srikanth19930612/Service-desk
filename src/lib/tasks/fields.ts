@@ -73,6 +73,15 @@ export const TaskFieldsSchema = z
         .refine((n) => NOTIFY_BEFORE.some((o) => o.value === n), { error: "Choose how early to notify." })
         .nullish(),
     ),
+    /** The reference's "Notify Before Schedule End": the same choices, before the scheduled end. */
+    notifyBeforeEndMinutes: z.preprocess(
+      (v) => (v === "" || v === "0" ? null : v),
+      z.coerce
+        .number()
+        .int()
+        .refine((n) => NOTIFY_BEFORE.some((o) => o.value === n), { error: "Choose how early to notify." })
+        .nullish(),
+    ),
   })
   .partial();
 export type TaskFields = z.output<typeof TaskFieldsSchema>;
@@ -93,7 +102,7 @@ export function taskDateErrors(t: Partial<Record<"scheduledStart" | "scheduledEn
  */
 export function readTaskFields(formData: FormData, timeZone?: string): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const key of ["priorityId", "taskTypeId", "groupId", "percentComplete", "additionalCost", "notifyBeforeMinutes"]) {
+  for (const key of ["priorityId", "taskTypeId", "groupId", "percentComplete", "additionalCost", "notifyBeforeMinutes", "notifyBeforeEndMinutes"]) {
     // An empty choice means "none" (null), never an empty id.
     if (formData.has(key)) out[key] = String(formData.get(key) ?? "").trim() || null;
   }

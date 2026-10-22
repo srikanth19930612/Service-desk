@@ -111,7 +111,8 @@ test("licences and tasks show the additional fields defined for them", async ({ 
   await page.getByLabel("Title").fill("E2E p33 order toner");
   await page.getByLabel("E2E p33 effort").fill("2h");
   await page.getByRole("button", { name: "Add task" }).click();
-  await expect(page.getByRole("cell", { name: /E2E p33 order toner/ })).toContainText("2h");
+  // The first cell is the task's own (the move buttons' names carry the title too).
+  await expect(page.getByRole("cell", { name: /E2E p33 order toner/ }).first()).toContainText("2h");
 });
 
 test("the split layout previews a request beside the list", async ({ page }) => {

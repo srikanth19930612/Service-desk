@@ -2,6 +2,7 @@
 
 // Notes, tasks and time entries on problems (and, later, changes and releases).
 // Each action re-checks that the user may edit the owning record.
+import { moveTask } from "@/lib/tasks/order";
 import { revalidatePath } from "next/cache";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
 import { formToObject, type FormState } from "@/lib/form";
@@ -121,4 +122,11 @@ export async function addLogAction(kind: OwnerKind, id: string, _: FormState, fo
 
 export async function deleteLogAction(kind: OwnerKind, id: string, logId: string) {
   return run(kind, id, (o, u) => deleteLog(o, logId, actorOf(u)));
+}
+
+/** Moves a task up or down on the record's Tasks tab. */
+export async function moveTaskAction(kind: OwnerKind, id: string, taskId: string, direction: "up" | "down") {
+  // Project tasks keep their date order (see src/lib/tasks/order.ts).
+  if (kind === "project") return { error: "Project tasks run in date order." };
+  return run(kind, id, () => moveTask(kind, id, taskId, direction));
 }

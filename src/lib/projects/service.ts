@@ -176,7 +176,7 @@ export const TaskSchema = z
     percent: z.coerce.number().int().min(0).max(100).default(0),
     estimatedHours: z.coerce.number().int().min(0).max(100_000).nullish(),
     // The task fields every kind of task shares (start / due / percent / estimate above stand in for the rest).
-    ...TaskFieldsSchema.pick({ priorityId: true, taskTypeId: true, groupId: true, actualStart: true, actualEnd: true, additionalCost: true, notifyBeforeMinutes: true }).shape,
+    ...TaskFieldsSchema.pick({ priorityId: true, taskTypeId: true, groupId: true, actualStart: true, actualEnd: true, additionalCost: true, notifyBeforeMinutes: true, notifyBeforeEndMinutes: true }).shape,
   })
   .refine((t) => !t.startDate || !t.dueDate || t.dueDate >= t.startDate, { path: ["dueDate"], error: "Due before it starts." })
   .refine((t) => !t.actualStart || !t.actualEnd || t.actualEnd >= t.actualStart, { path: ["actualEnd"], error: "The actual end is before the start." });
@@ -458,6 +458,7 @@ export async function deleteTask(projectId: string, taskId: string, actor: Actor
   await db.$transaction(async (tx) => {
     const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
     if (!t) throw new ProjectError("That task no longer exists.");
+    await tx.taskTimer.deleteMany({ where: { taskId } });
     await tx.projectTask.delete({ where: { id: taskId } });
     await audit(tx, projectId, actor, "project.task_deleted", { detail: t.title });
   });

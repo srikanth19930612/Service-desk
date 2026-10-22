@@ -259,6 +259,7 @@ model User {
   cancelFlags                Request[]                  @relation("RequestCancelFlag")
   approvalInfoAsks           Approval[]                 @relation("ApprovalInfoAsker")
   editingRequests            Request[]                  @relation("RequestEditor")
+  taskTimers                 TaskTimer[]                @relation("TaskTimerUser")
   purchaseNotes              PurchaseNote[]             @relation("PurchaseNoteAuthor")
   cisManaged                 Ci[]                       @relation("CiManager")
   ciDowntimesCreated         CiDowntime[]               @relation("CiDowntimeCreatedBy")
@@ -1009,47 +1010,51 @@ enum TaskStatus {
 }
 
 model RequestTask {
-  id                  String            @id @default(cuid())
-  requestId           String
-  request             Request           @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  title               String
-  description         String?
+  id                     String            @id @default(cuid())
+  requestId              String
+  request                Request           @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  title                  String
+  description            String?
   /// Additional field values (RecordField, module TASK).
-  customFields        Json              @default("{}")
+  customFields           Json              @default("{}")
   /// Phase 34 task fields, shared by every kind of task (see src/lib/tasks/fields.ts).
-  priorityId          String?
-  priority            Priority?         @relation("RequestTaskPriority", fields: [priorityId], references: [id], onDelete: SetNull)
-  scheduledStart      DateTime?
-  scheduledEnd        DateTime?
-  actualStart         DateTime?
-  actualEnd           DateTime?
+  priorityId             String?
+  priority               Priority?         @relation("RequestTaskPriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  scheduledStart         DateTime?
+  scheduledEnd           DateTime?
+  actualStart            DateTime?
+  actualEnd              DateTime?
   /// Estimated effort in minutes.
-  estimatedMinutes    Int?
-  percentComplete     Int?
-  additionalCost      Decimal?          @db.Decimal(12, 2)
+  estimatedMinutes       Int?
+  percentComplete        Int?
+  additionalCost         Decimal?          @db.Decimal(12, 2)
   /// Remind the owner this many minutes before the scheduled start (null: never).
-  notifyBeforeMinutes Int?
+  notifyBeforeMinutes    Int?
   /// The scheduled start the reminder was sent for; a new start re-arms it.
-  startRemindedFor    DateTime?
+  startRemindedFor       DateTime?
+  /// Remind the owner this many minutes before the scheduled end (null: never).
+  notifyBeforeEndMinutes Int?
+  /// The scheduled end the end reminder was sent for; a new end re-arms it.
+  endRemindedFor         DateTime?
   /// The deadline the overdue notice was last sent for (a new deadline sends it again).
-  overdueNotifiedFor  DateTime?
-  status              TaskStatus        @default(OPEN)
-  taskTypeId          String?
-  taskType            TaskType?         @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
-  ownerId             String?
-  owner               User?             @relation("TaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  groupId             String?
-  group               TechnicianGroup?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  dueAt               DateTime?
-  completedAt         DateTime?
-  sortOrder           Int               @default(0)
-  createdById         String?
-  comments            TaskComment[]
-  waitsOn             RequestTaskLink[] @relation("RequestTaskWaitsOn")
-  dependents          RequestTaskLink[] @relation("RequestTaskDependents")
-  worklogs            Worklog[]
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
+  overdueNotifiedFor     DateTime?
+  status                 TaskStatus        @default(OPEN)
+  taskTypeId             String?
+  taskType               TaskType?         @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
+  ownerId                String?
+  owner                  User?             @relation("TaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  groupId                String?
+  group                  TechnicianGroup?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  dueAt                  DateTime?
+  completedAt            DateTime?
+  sortOrder              Int               @default(0)
+  createdById            String?
+  comments               TaskComment[]
+  waitsOn                RequestTaskLink[] @relation("RequestTaskWaitsOn")
+  dependents             RequestTaskLink[] @relation("RequestTaskDependents")
+  worklogs               Worklog[]
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
 
   @@index([requestId])
   @@index([ownerId, status])
@@ -1682,52 +1687,56 @@ model WorkNote {
 
 /// Tasks on problems, changes and releases. `stage` scopes a task to a change / release stage.
 model WorkTask {
-  id                  String           @id @default(cuid())
-  problemId           String?
-  problem             Problem?         @relation(fields: [problemId], references: [id], onDelete: Cascade)
-  changeId            String?
-  change              Change?          @relation(fields: [changeId], references: [id], onDelete: Cascade)
-  releaseId           String?
-  release             Release?         @relation(fields: [releaseId], references: [id], onDelete: Cascade)
-  stage               String?
-  title               String
-  description         String?
+  id                     String           @id @default(cuid())
+  problemId              String?
+  problem                Problem?         @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  changeId               String?
+  change                 Change?          @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  releaseId              String?
+  release                Release?         @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  stage                  String?
+  title                  String
+  description            String?
   /// Additional field values (RecordField, module TASK).
-  customFields        Json             @default("{}")
+  customFields           Json             @default("{}")
   /// Phase 34 task fields, shared by every kind of task (see src/lib/tasks/fields.ts).
-  priorityId          String?
-  priority            Priority?        @relation("WorkTaskPriority", fields: [priorityId], references: [id], onDelete: SetNull)
-  scheduledStart      DateTime?
-  scheduledEnd        DateTime?
-  actualStart         DateTime?
-  actualEnd           DateTime?
+  priorityId             String?
+  priority               Priority?        @relation("WorkTaskPriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  scheduledStart         DateTime?
+  scheduledEnd           DateTime?
+  actualStart            DateTime?
+  actualEnd              DateTime?
   /// Estimated effort in minutes.
-  estimatedMinutes    Int?
-  percentComplete     Int?
-  additionalCost      Decimal?         @db.Decimal(12, 2)
+  estimatedMinutes       Int?
+  percentComplete        Int?
+  additionalCost         Decimal?         @db.Decimal(12, 2)
   /// Remind the owner this many minutes before the scheduled start (null: never).
-  notifyBeforeMinutes Int?
+  notifyBeforeMinutes    Int?
   /// The scheduled start the reminder was sent for; a new start re-arms it.
-  startRemindedFor    DateTime?
+  startRemindedFor       DateTime?
+  /// Remind the owner this many minutes before the scheduled end (null: never).
+  notifyBeforeEndMinutes Int?
+  /// The scheduled end the end reminder was sent for; a new end re-arms it.
+  endRemindedFor         DateTime?
   /// The deadline the overdue notice was last sent for (a new deadline sends it again).
-  overdueNotifiedFor  DateTime?
-  taskTypeId          String?
-  taskType            TaskType?        @relation("WorkTaskType", fields: [taskTypeId], references: [id], onDelete: SetNull)
-  groupId             String?
-  group               TechnicianGroup? @relation("WorkTaskGroup", fields: [groupId], references: [id], onDelete: SetNull)
-  status              TaskStatus       @default(OPEN)
-  ownerId             String?
-  owner               User?            @relation("WorkTaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  dueAt               DateTime?
-  completedAt         DateTime?
-  sortOrder           Int              @default(0)
-  createdById         String?
-  comments            TaskComment[]
-  waitsOn             WorkTaskLink[]   @relation("WorkTaskWaitsOn")
-  dependents          WorkTaskLink[]   @relation("WorkTaskDependents")
-  timeEntries         TimeEntry[]
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+  overdueNotifiedFor     DateTime?
+  taskTypeId             String?
+  taskType               TaskType?        @relation("WorkTaskType", fields: [taskTypeId], references: [id], onDelete: SetNull)
+  groupId                String?
+  group                  TechnicianGroup? @relation("WorkTaskGroup", fields: [groupId], references: [id], onDelete: SetNull)
+  status                 TaskStatus       @default(OPEN)
+  ownerId                String?
+  owner                  User?            @relation("WorkTaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  dueAt                  DateTime?
+  completedAt            DateTime?
+  sortOrder              Int              @default(0)
+  createdById            String?
+  comments               TaskComment[]
+  waitsOn                WorkTaskLink[]   @relation("WorkTaskWaitsOn")
+  dependents             WorkTaskLink[]   @relation("WorkTaskDependents")
+  timeEntries            TimeEntry[]
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
 
   @@index([problemId])
   @@index([changeId])
@@ -3398,45 +3407,49 @@ model ProjectComment {
 }
 
 model ProjectTask {
-  id                  String            @id @default(cuid())
-  projectId           String
-  project             Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  milestoneId         String?
-  milestone           ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
-  title               String
-  description         String?
-  ownerId             String?
-  owner               User?             @relation("ProjectTaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  startDate           DateTime?
-  dueDate             DateTime?
-  percent             Int               @default(0)
-  status              TaskStatus        @default(OPEN)
-  estimatedHours      Int?
+  id                     String            @id @default(cuid())
+  projectId              String
+  project                Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestoneId            String?
+  milestone              ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  title                  String
+  description            String?
+  ownerId                String?
+  owner                  User?             @relation("ProjectTaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  startDate              DateTime?
+  dueDate                DateTime?
+  percent                Int               @default(0)
+  status                 TaskStatus        @default(OPEN)
+  estimatedHours         Int?
   /// Phase 34 task fields (start / due / percent / estimate above stand for the scheduled ones).
-  priorityId          String?
-  priority            Priority?         @relation("ProjectTaskPriority", fields: [priorityId], references: [id], onDelete: SetNull)
-  actualStart         DateTime?
-  actualEnd           DateTime?
-  additionalCost      Decimal?          @db.Decimal(12, 2)
-  notifyBeforeMinutes Int?
-  startRemindedFor    DateTime?
-  taskTypeId          String?
-  taskType            TaskType?         @relation("ProjectTaskType", fields: [taskTypeId], references: [id], onDelete: SetNull)
-  groupId             String?
-  group               TechnicianGroup?  @relation("ProjectTaskGroup", fields: [groupId], references: [id], onDelete: SetNull)
+  priorityId             String?
+  priority               Priority?         @relation("ProjectTaskPriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  actualStart            DateTime?
+  actualEnd              DateTime?
+  additionalCost         Decimal?          @db.Decimal(12, 2)
+  notifyBeforeMinutes    Int?
+  startRemindedFor       DateTime?
+  /// Remind the owner this many minutes before the scheduled end (null: never).
+  notifyBeforeEndMinutes Int?
+  /// The scheduled end the end reminder was sent for; a new end re-arms it.
+  endRemindedFor         DateTime?
+  taskTypeId             String?
+  taskType               TaskType?         @relation("ProjectTaskType", fields: [taskTypeId], references: [id], onDelete: SetNull)
+  groupId                String?
+  group                  TechnicianGroup?  @relation("ProjectTaskGroup", fields: [groupId], references: [id], onDelete: SetNull)
   /// Additional field values (RecordField, module TASK).
-  customFields        Json              @default("{}")
-  sortOrder           Int               @default(0)
+  customFields           Json              @default("{}")
+  sortOrder              Int               @default(0)
   /// Who added it (told when it closes); empty for tasks from templates and copies.
-  createdById         String?
+  createdById            String?
   /// The deadline the overdue notice was last sent for (a new deadline sends it again).
-  overdueNotifiedFor  DateTime?
-  comments            TaskComment[]
-  waitsOn             ProjectTaskLink[] @relation("ProjectTaskWaitsOn")
-  dependents          ProjectTaskLink[] @relation("ProjectTaskDependents")
-  timeEntries         TimeEntry[]
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
+  overdueNotifiedFor     DateTime?
+  comments               TaskComment[]
+  waitsOn                ProjectTaskLink[] @relation("ProjectTaskWaitsOn")
+  dependents             ProjectTaskLink[] @relation("ProjectTaskDependents")
+  timeEntries            TimeEntry[]
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
 
   @@index([projectId])
   @@index([ownerId, status])
@@ -3819,37 +3832,41 @@ model ProblemTemplate {
 
 /// A standalone piece of work for the team, not tied to a request, problem, change or release.
 model Activity {
-  id                  String           @id @default(cuid())
-  title               String
-  description         String?
+  id                     String           @id @default(cuid())
+  title                  String
+  description            String?
   /// Phase 34 task fields, shared by every kind of task (see src/lib/tasks/fields.ts).
-  priorityId          String?
-  priority            Priority?        @relation("ActivityPriority", fields: [priorityId], references: [id], onDelete: SetNull)
-  scheduledStart      DateTime?
-  scheduledEnd        DateTime?
-  actualStart         DateTime?
-  actualEnd           DateTime?
+  priorityId             String?
+  priority               Priority?        @relation("ActivityPriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  scheduledStart         DateTime?
+  scheduledEnd           DateTime?
+  actualStart            DateTime?
+  actualEnd              DateTime?
   /// Estimated effort in minutes.
-  estimatedMinutes    Int?
-  percentComplete     Int?
-  additionalCost      Decimal?         @db.Decimal(12, 2)
+  estimatedMinutes       Int?
+  percentComplete        Int?
+  additionalCost         Decimal?         @db.Decimal(12, 2)
   /// Remind the owner this many minutes before the scheduled start (null: never).
-  notifyBeforeMinutes Int?
+  notifyBeforeMinutes    Int?
   /// The scheduled start the reminder was sent for; a new start re-arms it.
-  startRemindedFor    DateTime?
-  taskTypeId          String?
-  taskType            TaskType?        @relation("ActivityType", fields: [taskTypeId], references: [id], onDelete: SetNull)
-  status              TaskStatus       @default(OPEN)
-  ownerId             String?
-  owner               User?            @relation("ActivityOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  groupId             String?
-  group               TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  dueAt               DateTime?
-  completedAt         DateTime?
-  createdById         String?
-  createdBy           User?            @relation("ActivityCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+  startRemindedFor       DateTime?
+  /// Remind the owner this many minutes before the scheduled end (null: never).
+  notifyBeforeEndMinutes Int?
+  /// The scheduled end the end reminder was sent for; a new end re-arms it.
+  endRemindedFor         DateTime?
+  taskTypeId             String?
+  taskType               TaskType?        @relation("ActivityType", fields: [taskTypeId], references: [id], onDelete: SetNull)
+  status                 TaskStatus       @default(OPEN)
+  ownerId                String?
+  owner                  User?            @relation("ActivityOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  groupId                String?
+  group                  TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  dueAt                  DateTime?
+  completedAt            DateTime?
+  createdById            String?
+  createdBy              User?            @relation("ActivityCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
 
   @@index([ownerId, status])
   @@index([status, dueAt])
@@ -4801,4 +4818,18 @@ model ReleaseProblemLink {
 
   @@id([releaseId, problemId])
   @@index([problemId])
+}
+
+/// A running timer on a task's own page (one per person per task). Stopping it logs the time
+/// on the task through its record's own time code; the row then goes.
+model TaskTimer {
+  id        String   @id @default(cuid())
+  /// The task page kind: request, problem, change, release or project.
+  kind      String
+  taskId    String
+  userId    String
+  user      User     @relation("TaskTimerUser", fields: [userId], references: [id], onDelete: Cascade)
+  startedAt DateTime @default(now())
+
+  @@unique([kind, taskId, userId])
 }

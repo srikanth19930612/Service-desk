@@ -42,7 +42,7 @@ async function editable(user: CurrentUser, kind: TaskPageKind, id: string, need:
   return ctx;
 }
 
-type ProjectRow = { title: string; description: string | null; milestoneId: string | null; ownerId: string | null; startDate: Date | null; dueDate: Date | null; percent: number; estimatedHours: number | null; priorityId: string | null; taskTypeId: string | null; groupId: string | null; actualStart: Date | null; actualEnd: Date | null; additionalCost: unknown; notifyBeforeMinutes: number | null };
+type ProjectRow = { title: string; description: string | null; milestoneId: string | null; ownerId: string | null; startDate: Date | null; dueDate: Date | null; percent: number; estimatedHours: number | null; priorityId: string | null; taskTypeId: string | null; groupId: string | null; actualStart: Date | null; actualEnd: Date | null; additionalCost: unknown; notifyBeforeMinutes: number | null; notifyBeforeEndMinutes: number | null };
 
 /** The project task form's full input from the row, with a change: the form resets what it leaves out. */
 const projectInput = (t: ProjectRow, change: { ownerId?: string; percent?: number }) => ({
@@ -61,6 +61,7 @@ const projectInput = (t: ProjectRow, change: { ownerId?: string; percent?: numbe
   actualEnd: t.actualEnd,
   additionalCost: t.additionalCost === null || t.additionalCost === undefined ? null : String(t.additionalCost),
   notifyBeforeMinutes: t.notifyBeforeMinutes,
+  notifyBeforeEndMinutes: t.notifyBeforeEndMinutes,
   ...change,
 });
 
@@ -185,4 +186,36 @@ export async function taskTime(kind: TaskPageKind, id: string) {
       ? (await db.worklog.findMany({ where: { requestTaskId: id }, orderBy: { startedAt: "desc" }, include: { technician: { select: { name: true } } } })).map((w) => ({ id: w.id, minutes: w.minutes, cost: Number(w.cost), other: Number(w.otherCharges), description: w.description, who: w.technician.name, at: w.startedAt }))
       : (await db.timeEntry.findMany({ where: kind === "project" ? { projectTaskId: id } : { workTaskId: id }, orderBy: { createdAt: "desc" }, include: { technician: { select: { name: true } } } })).map((t) => ({ id: t.id, minutes: t.minutes, cost: Number(t.cost ?? 0), other: Number(t.otherCharges ?? 0), description: t.description, who: t.technician?.name ?? "—", at: t.createdAt }));
   return { rows, minutes: rows.reduce((n, r) => n + r.minutes, 0), labour: rows.reduce((n, r) => n + r.cost, 0), other: rows.reduce((n, r) => n + r.other, 0) };
+}
+
+/** The person's running timer on the task, if any. */
+export function runningTimer(kind: TaskPageKind, id: string, userId: string) {
+  return db.taskTimer.findUnique({ where: { kind_taskId_userId: { kind, taskId: id, userId } } });
+}
+
+/** Start timer: one running timer per person per task, for whoever may log time on it. */
+export async function startTaskTimer(user: CurrentUser, kind: TaskPageKind, id: string, now = new Date()) {
+  await editable(user, kind, id);
+  const created = await db.taskTimer.createMany({ data: [{ kind, taskId: id, userId: user.id, startedAt: now }], skipDuplicates: true });
+  if (!created.count) throw new TaskActionError("Your timer is already running on this task.");
+}
+
+/**
+ * Stop timer: the time since it started (a minute at least) is logged on the task like the
+ * Worklogs form does. The timer is taken first, so a double click logs once; if logging
+ * fails it is put back.
+ */
+export async function stopTaskTimer(user: CurrentUser, kind: TaskPageKind, id: string, now = new Date()) {
+  const timer = await runningTimer(kind, id, user.id);
+  if (!timer) throw new TaskActionError("No timer of yours is running on this task.");
+  const taken = await db.taskTimer.deleteMany({ where: { id: timer.id } });
+  if (taken.count !== 1) throw new TaskActionError("No timer of yours is running on this task.");
+  const minutes = Math.max(1, Math.round((now.getTime() - timer.startedAt.getTime()) / 60_000));
+  try {
+    await logTaskTime(user, kind, id, { minutes, description: "Timer", typeId: null, otherCharges: 0 });
+  } catch (err) {
+    await db.taskTimer.create({ data: { kind, taskId: id, userId: user.id, startedAt: timer.startedAt } });
+    throw err;
+  }
+  return minutes;
 }

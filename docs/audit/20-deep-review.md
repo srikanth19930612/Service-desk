@@ -53,13 +53,15 @@ the phase that builds the row.
 | Prompt for a reason when the status changes (to on hold / to any status; mandatory) | — | ✅ (Phase 34) |
 | Worklog: no worklogs on closed requests, problems, changes and releases | — | ✅ (Phase 34) |
 | Technicians may reopen a request when a reply comes by email; reopen rules per completed status | Reopen within N days, from the completed statuses ticked (Phase 35); the reference's four modes (reopen, reopen within N days else a new request, keep as conversation and tell the technician, raise a new request), the remaining completed statuses (reopen or keep quietly), picked on-hold statuses, and technicians' email replies moving on-hold and completed requests when allowed (Phase 68) | ✅ (Phase 68) |
-| Change and release settings: disable spot edit on the details page when a form rule is set for the template; technician availability set by the technician, by the system, or both | — | 🟡 later |
+| Change and release settings: disable spot edit on the details page when a form rule is set for the template | Our change and release pages have no spot edit: every change goes through the Edit form, where form rules run (checked in Phase 75) | ✅ |
+| Technician availability set by the technician, by the system, or both | — (leave is entered as unavailability; not seen on the reference with the option on) | 🟡 later |
 | Request settings: first response when a technician adds a note / replies from an email client; note defaults (show to requester, email the technician); disable spot edit on the request page; open on the Conversations tab; worklog timer with or without non-operational hours; auto-start the timer when the owner opens the request | All of them (Phase 68), with an "Email the technician" box on each note | ✅ (Phase 68) |
 | Change settings: block operations on a closed change | — | ✅ (Phase 34) |
 | Approvals: notify the other pending approvers when one acts; auto-approve when the approver is the requester or the technician; auto-approve when the same approver approved an earlier level; restart approval of a service request after it is updated | All of them; the restart (Phase 62) follows a change to the service request's resources (its questions' answers), which technicians can now edit | ✅ (Phase 62) |
 | Approval reminders every day for N operational days at a set time | — | ✅ (Phase 34) |
 | Data archive by status set and created / closed date, with exclusions | Statuses, days from closing or raising, excluded templates | ✅ (Phase 35) |
-| Quick incident for technicians, technicians in the requester list, SLA choice for service requests, Zia options, Zoho Directory sync | — | ⛔ / later |
+| Technicians in the requester list; SLA choice for service requests (condition based, selected by the user, or both, with condition based winning on conflict) | Both (Phase 75): the switch on the requester picker and the request forms, and an SLA field on service requests | ✅ (Phase 75) |
+| Quick incident for technicians, Zia options, Zoho Directory sync | — | ⛔ / later |
 
 ### Notification rules (Automation > Notification Rules)
 | Reference | Ours | Status |

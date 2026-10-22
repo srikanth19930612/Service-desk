@@ -25,6 +25,7 @@ export function RequestFields({
   requester,
   showAttachments,
   assets,
+  slaOptions,
 }: {
   options: RequestOptions;
   values: Values;
@@ -33,6 +34,8 @@ export function RequestFields({
   showAttachments: boolean;
   /** Assets to link to a new request (the new form only; a request's assets are linked on its page). */
   assets?: { value: string; label: string }[];
+  /** Service requests, when Request settings let people pick the SLA: the SLAs to pick from. */
+  slaOptions?: { value: string; label: string }[];
 }) {
   const v = (k: string) => (typeof values[k] === "string" ? (values[k] as string) : "");
   const [categoryId, setCategoryId] = useState(v("categoryId"));
@@ -97,6 +100,7 @@ export function RequestFields({
           )}
           {select("urgencyId", "Urgency", options.urgency)}
           {select("priorityId", "Priority", options.priority)}
+          {slaOptions ? select("slaId", "SLA", slaOptions) : null}
         </div>
       </div>
 
@@ -107,7 +111,7 @@ export function RequestFields({
             <div className="field">
               <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Requester *</span>
               <div className="field-control min-w-0">
-                <UserPicker name="requesterId" initial={requester} label="Requester" />
+                <UserPicker name="requesterId" initial={requester} label="Requester" requesters />
                 <FieldError name="requesterId" />
               </div>
             </div>

@@ -5,7 +5,18 @@ import { useEffect, useId, useRef, useState } from "react";
 type Found = { id: string; name: string; email: string; department: string | null };
 
 /** Searchable user picker; posts the chosen id in a hidden input named `name`. */
-export function UserPicker({ name, initial, label }: { name: string; initial?: { id: string; name: string; email: string } | null; label: string }) {
+export function UserPicker({
+  name,
+  initial,
+  label,
+  requesters = false,
+}: {
+  name: string;
+  initial?: { id: string; name: string; email: string } | null;
+  label: string;
+  /** A request's requester: technicians are left out when Request settings say so. */
+  requesters?: boolean;
+}) {
   const [chosen, setChosen] = useState(initial ?? null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Found[]>([]);
@@ -17,13 +28,13 @@ export function UserPicker({ name, initial, label }: { name: string; initial?: {
     if (timer.current) clearTimeout(timer.current);
     if (query.trim().length < 2) return;
     timer.current = setTimeout(async () => {
-      const res = await fetch(`/api/users/search?q=${encodeURIComponent(query)}`);
+      const res = await fetch(`/api/users/search?q=${encodeURIComponent(query)}${requesters ? "&for=requester" : ""}`);
       if (res.ok) {
         setResults(await res.json());
         setOpen(true);
       }
     }, 250);
-  }, [query]);
+  }, [query, requesters]);
 
   return (
     <div className="relative mt-1">

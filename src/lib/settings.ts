@@ -27,6 +27,14 @@ export const SETTINGS = {
     notePublicByDefault: z.boolean().default(false),
     /** New notes email the assigned technician by default (the box can be unticked per note). */
     noteEmailTechnician: z.boolean().default(true),
+    /** Technicians appear in the requester list of the request form (the reference's default). */
+    technicianRequesters: z.boolean().default(true),
+    /**
+     * Service requests' SLA: matched by conditions (as before), the one the person picks on the
+     * form, or both (the pick, else the conditions); with both, a condition match can win.
+     */
+    srSlaMode: z.enum(["CONDITION", "USER", "BOTH"]).default("CONDITION"),
+    srSlaConditionWins: z.boolean().default(false),
     /** Properties can be changed in place on the request page (otherwise only through Edit). */
     spotEdit: z.boolean().default(true),
     /** A request opens on its Conversations tab (otherwise on Details). */

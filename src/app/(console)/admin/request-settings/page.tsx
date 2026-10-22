@@ -44,6 +44,22 @@ export default async function RequestSettingsPage() {
             </Field>
           </div>
           <Checkbox name="allowPriorityOverride" label="Let people choose a priority different from the priority matrix" defaultChecked={requests.allowPriorityOverride} />
+          <Checkbox name="technicianRequesters" label="Include technicians in the list of requesters when creating or editing requests" defaultChecked={requests.technicianRequesters} />
+          <fieldset className="space-y-1.5 rounded-md border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-slate-700">While creating a service request</legend>
+            <div role="radiogroup" aria-label="Service request SLA" className="space-y-1.5 text-[0.8667rem] text-slate-700">
+              <label className="flex items-center gap-2">
+                <input type="radio" name="srSlaMode" value="CONDITION" defaultChecked={requests.srSlaMode === "CONDITION"} /> Use condition based SLAs
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="radio" name="srSlaMode" value="USER" defaultChecked={requests.srSlaMode === "USER"} /> Use the SLA selected by the user
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="radio" name="srSlaMode" value="BOTH" defaultChecked={requests.srSlaMode === "BOTH"} /> Use both the user&apos;s SLA and condition based SLAs
+              </label>
+            </div>
+            <Checkbox name="srSlaConditionWins" label="When both apply and differ, the condition based SLA wins over the user's" defaultChecked={requests.srSlaConditionWins} />
+          </fieldset>
           <Checkbox name="openOnConversations" label="Show the Conversations tab when opening a request (otherwise Details)" defaultChecked={requests.openOnConversations} />
           <fieldset className="rounded-md border border-slate-200 p-3">
             <legend className="px-1 text-sm font-medium text-slate-700">Set the first response time of a request</legend>

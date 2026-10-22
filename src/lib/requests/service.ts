@@ -23,7 +23,7 @@ import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, to
 import { formatRef } from "./ref";
 import { replyOutcome, type ReplyOutcome } from "./reopen";
 import { evaluateRules, type RuleOutcome, type SettableField } from "./rules";
-import { computeDueDates, matchSla, pauseClock, resumeClock, type SlaState } from "./sla";
+import { computeDueDates, matchSla, pauseClock, pickableSla, resumeClock, serviceSla, type SlaState } from "./sla";
 import { maybeSendSurvey } from "./survey";
 import { createApprovalStages, createTemplateTasks, planApprovals } from "./template-plan";
 import { runTriggers } from "@/lib/automation/triggers";
@@ -71,6 +71,8 @@ export const RequestFieldsSchema = z.object({
   resolution: z.string().max(50_000).nullish(),
   closureCodeId: optId,
   closureComments: z.string().max(5000).nullish(),
+  /** Service requests: the SLA picked on the form (used when Request settings let people pick). */
+  slaId: optId,
   /** Raw custom field input keyed by CustomField.key; validated by applyCustomValues. */
   customFields: z.record(z.string(), z.unknown()).optional(),
 });
@@ -451,7 +453,12 @@ export async function createRequest(
 
       // SLA.
       const status = await tx.status.findUniqueOrThrow({ where: { id: String(f.statusId) } });
-      const sla = await matchSla(tx, data.kind, (f.siteId as string) ?? null, criteriaSubject(f, requester.email, custom.values));
+      // Service requests may take the SLA picked on the form (Request settings).
+      const srMode = data.kind === "SERVICE_REQUEST" ? settings.srSlaMode : "CONDITION";
+      const pickedSla = srMode === "CONDITION" ? null : await pickableSla(tx, data.slaId, (f.siteId as string) ?? null);
+      if (data.slaId && srMode !== "CONDITION" && !pickedSla) throw new RequestError("Check the highlighted fields.", { slaId: ["Choose an active service request SLA."] });
+      const matched = srMode === "USER" ? null : await matchSla(tx, data.kind, (f.siteId as string) ?? null, criteriaSubject(f, requester.email, custom.values));
+      const { sla, chosen: slaChosen } = serviceSla(srMode, settings.srSlaConditionWins, pickedSla, matched);
       const cal = await loadCalendar((f.siteId as string) ?? null, tx);
       let slaState: SlaState | null = sla
         ? { ...computeDueDates(now, sla, cal), firstRespondedAt: null, slaPausedAt: null, slaRemainingMinutes: null, slaResponseRemainingMinutes: null }
@@ -489,6 +496,7 @@ export async function createRequest(
           resolution: data.resolution ?? null,
           customFields: custom.values,
           slaId: sla?.id ?? null,
+          slaChosen,
           ...(slaState ?? {}),
           resolvedAt: status.statusType === "COMPLETED" ? now : null,
           answers: options.answers?.length ? options.answers : undefined,
@@ -726,14 +734,22 @@ export async function updateRequest(
     };
     // Additional fields can decide which SLA applies too, so a change to them re-matches it.
     const customChanged = JSON.stringify(beforeCustom) !== JSON.stringify(afterCustom);
-    if (customChanged || SLA_FIELDS.some((k) => k in changes || k in rules.set)) {
-      const matched = await matchSla(tx, next.kind as "INCIDENT", (next.siteId as string) ?? null, criteriaSubject(next, before.requester.email, afterCustom));
+    // A service request's picked SLA stays unless the person picks another (Request settings).
+    const srMode = next.kind === "SERVICE_REQUEST" ? settings.srSlaMode : "CONDITION";
+    const pickChanged = srMode !== "CONDITION" && "slaId" in changes && (changes.slaId ?? null) !== (before.slaChosen ? before.slaId : null);
+    if (pickChanged || customChanged || SLA_FIELDS.some((k) => k in changes || k in rules.set)) {
+      const pickId = srMode === "CONDITION" ? null : "slaId" in changes ? ((changes.slaId as string | null) ?? null) : before.slaChosen ? before.slaId : null;
+      const picked = await pickableSla(tx, pickId, (next.siteId as string) ?? null);
+      if (pickChanged && pickId && !picked) throw new RequestError("Check the highlighted fields.", { slaId: ["Choose an active service request SLA."] });
+      const conditioned = srMode === "USER" ? null : await matchSla(tx, next.kind as "INCIDENT", (next.siteId as string) ?? null, criteriaSubject(next, before.requester.email, afterCustom));
+      const { sla: matched, chosen } = serviceSla(srMode, settings.srSlaConditionWins, picked, conditioned);
+      if (chosen !== before.slaChosen) slaPatch = { slaChosen: chosen };
       if ((matched?.id ?? null) !== before.slaId) {
         sla = matched;
         const due = matched ? computeDueDates(before.createdAt, matched, cal) : { responseDueAt: null, resolutionDueAt: null };
         state = { ...state, ...due, slaPausedAt: null, slaRemainingMinutes: null, slaResponseRemainingMinutes: null };
         if (before.slaPausedAt) state = { ...state, ...pauseClock(state, now, matched, cal) };
-        slaPatch = { slaId: matched?.id ?? null, resolutionEscalationLevel: 0, responseEscalated: false };
+        slaPatch = { ...slaPatch, slaId: matched?.id ?? null, resolutionEscalationLevel: 0, responseEscalated: false };
       }
     }
     if (newStatus.stopTimer && !state.slaPausedAt) state = { ...state, ...pauseClock(state, now, sla, cal) };

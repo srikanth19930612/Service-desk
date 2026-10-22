@@ -886,6 +886,8 @@ model Request {
 
   // SLA state (see src/lib/requests/sla.ts)
   slaId                       String?
+  /// Service requests: the SLA was picked by the person (Request settings), not matched by conditions.
+  slaChosen                   Boolean   @default(false)
   sla                         Sla?      @relation(fields: [slaId], references: [id], onDelete: SetNull)
   responseDueAt               DateTime?
   resolutionDueAt             DateTime?

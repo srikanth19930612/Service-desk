@@ -66,6 +66,24 @@ export function resumeClock(state: SlaState, now: Date, sla: SlaTargets | null, 
   return patch;
 }
 
+/**
+ * A service request's SLA under Request settings: CONDITION uses the match; USER the pick (or
+ * none); BOTH the pick, else the match, and the match when `conditionWins` and both exist.
+ * `chosen` says the SLA in force is the person's pick. Pure.
+ */
+export function serviceSla<T extends { id: string }>(mode: "CONDITION" | "USER" | "BOTH", conditionWins: boolean, picked: T | null, matched: T | null) {
+  if (mode === "CONDITION") return { sla: matched, chosen: false };
+  if (mode === "USER") return { sla: picked, chosen: Boolean(picked) };
+  if (picked && !(matched && conditionWins)) return { sla: picked, chosen: true };
+  return { sla: matched, chosen: false };
+}
+
+/** An active service request SLA the person may pick (any site's, or the request's site's). */
+export async function pickableSla(tx: Tx, id: string | null | undefined, siteId: string | null) {
+  if (!id) return null;
+  return tx.sla.findFirst({ where: { id, isActive: true, kind: "SERVICE_REQUEST", OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] } });
+}
+
 /** First active SLA whose criteria match, by sortOrder. */
 export async function matchSla(
   tx: Tx,

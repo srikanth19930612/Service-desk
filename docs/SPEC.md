@@ -1820,6 +1820,21 @@ grid of View, Edit and Approve per stage.
   request is going to the trash). Deleting several requests at once keeps the ones a rule
   refuses and says which and why; the request page shows the rule's message.
 
+## Phase 75 — Service request SLA picked on the form; technicians as requesters
+- Request settings, as in the reference, "While creating a service request": use condition
+  based SLAs (as before, the default), use the SLA selected by the user, or use both; with
+  both, a switch makes the condition based SLA win when the two differ.
+- With the user's choice on, new and edited service requests have an SLA field (the active
+  service request SLAs of the request's site and of every site). The picked SLA stays while
+  other fields change; clearing it hands the request back to the conditions (with both) or
+  leaves it without an SLA (user only). An incident SLA cannot be picked; incidents always
+  follow the conditions.
+- "Include technicians in the list of requesters" (on by default, as in the reference): when
+  off, the requester picker of the request forms lists requesters only, and the forms refuse
+  a technician as a new requester (one already on a request stays).
+- Checked: our change and release pages have no in-place editing, so the reference's
+  "disable spot edit when a form rule is set" holds already (every change goes through Edit).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

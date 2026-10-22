@@ -1,5 +1,6 @@
 // Option lists for request forms and the criteria / rule editors.
 import { db } from "@/lib/db";
+import { getSetting } from "@/lib/settings";
 
 export type Option = { value: string; label: string };
 export type RequestOptions = Awaited<ReturnType<typeof loadRequestOptions>>;
@@ -54,4 +55,18 @@ export async function loadRequestOptions() {
     taskType: named(taskTypes),
     worklogType: named(worklogTypes),
   };
+}
+
+/**
+ * Service request SLAs a person may pick on the form, when Request settings let them (none:
+ * the field is not shown). The request's site's and those for every site.
+ */
+export async function serviceSlaOptions(siteId: string | null = null) {
+  if ((await getSetting("requests")).srSlaMode === "CONDITION") return undefined;
+  const slas = await db.sla.findMany({
+    where: { isActive: true, kind: "SERVICE_REQUEST", OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true },
+  });
+  return slas.map((s) => ({ value: s.id, label: s.name }));
 }

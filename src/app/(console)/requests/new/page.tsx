@@ -17,6 +17,7 @@ import { parseDefaults, parseFieldConfig } from "@/lib/requests/form-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { createRequestAction } from "../form-actions";
 import { RequestFields } from "../request-fields";
+import { serviceSlaOptions } from "@/lib/requests/options";
 
 export default async function NewRequestPage({ searchParams }: PageProps<"/requests/new">) {
   const user = await requireUser();
@@ -64,6 +65,7 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
           requester={asset?.user ?? null}
           showAttachments
           assets={assetChoices.map((a) => ({ value: a.id, label: `${a.tag} · ${a.name}` }))}
+          slaOptions={kind === "SERVICE_REQUEST" ? await serviceSlaOptions() : undefined}
         />
         {asset ? (
           <p className="text-sm text-slate-600">

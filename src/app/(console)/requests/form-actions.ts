@@ -13,10 +13,11 @@ import { oneRequestWhere } from "@/lib/requests/scope";
 import { createRequest, RequestError, updateRequest, type Actor, type RequestFields } from "@/lib/requests/service";
 import { parseQuestions, readAnswers } from "@/lib/requests/catalog";
 import { saveFiles, validateFiles } from "@/lib/storage";
+import { getSetting } from "@/lib/settings";
 
 const ID_FIELDS = [
   "requesterId", "technicianId", "groupId", "siteId", "statusId", "priorityId", "impactId", "urgencyId",
-  "levelId", "modeId", "requestTypeId", "categoryId", "subCategoryId", "itemId",
+  "levelId", "modeId", "requestTypeId", "categoryId", "subCategoryId", "itemId", "slaId",
 ] as const;
 
 /** Turns form values into service fields: empty strings become null, emails become a list. */
@@ -33,6 +34,13 @@ function toFields(raw: Record<string, FormDataEntryValue | FormDataEntryValue[]>
   return { fields: { ...out, emailsToNotify: emails }, badEmails: bad };
 }
 
+/** With technicians left out of the requester list (Request settings), a technician is refused there too. */
+async function requesterError(requesterId: unknown, before: string | null = null): Promise<FormState | null> {
+  if (typeof requesterId !== "string" || !requesterId || requesterId === before || (await getSetting("requests")).technicianRequesters) return null;
+  const u = await db.user.findUnique({ where: { id: requesterId }, select: { userType: true } });
+  return u?.userType === "TECHNICIAN" ? { fieldErrors: { requesterId: ["Choose a requester who is not a technician."] } } : null;
+}
+
 function errorState(err: unknown): FormState {
   if (err instanceof RequestError) return { error: err.message, fieldErrors: err.fieldErrors };
   throw err;
@@ -43,6 +51,8 @@ export async function createRequestAction(templateId: string | null, kind: "INCI
   if (!user.grants.some((g) => g.module === "requests" && g.action === "create")) return { error: "You cannot create requests." };
   const { fields, badEmails } = toFields(formToObject(formData));
   if (badEmails.length) return { fieldErrors: { emailsToNotify: [`Not a valid address: ${badEmails.join(", ")}`] } };
+  const notRequester = await requesterError((fields as Record<string, unknown>).requesterId);
+  if (notRequester) return notRequester;
 
   const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   const fileError = validateFiles(files);
@@ -81,6 +91,9 @@ export async function updateRequestAction(id: string, _: FormState, formData: Fo
   if (badEmails.length) return { fieldErrors: { emailsToNotify: [`Not a valid address: ${badEmails.join(", ")}`] } };
   // Only fields present in the form are changed.
   const patch: Record<string, unknown> = Object.fromEntries(Object.entries(fields).filter(([k]) => formData.has(k)));
+  // An unchanged requester stays even if they have since become a technician.
+  const notRequester = await requesterError(patch.requesterId, (await db.request.findUnique({ where: { id }, select: { requesterId: true } }))?.requesterId ?? null);
+  if (notRequester) return notRequester;
   // Disabled child selects are not posted: clearing a parent clears its children.
   if (formData.has("categoryId") && !patch.categoryId) Object.assign(patch, { subCategoryId: null, itemId: null });
   if (formData.has("categoryId") && !formData.has("subCategoryId")) Object.assign(patch, { subCategoryId: null, itemId: null });

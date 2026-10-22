@@ -18,6 +18,7 @@ import { updateRequestAction } from "../../form-actions";
 import { RequestFields } from "../../request-fields";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
 import { recordNumber } from "@/lib/record-number";
+import { serviceSlaOptions } from "@/lib/requests/options";
 
 export default async function EditRequestPage({ params }: PageProps<"/requests/[number]/edit">) {
   const user = await requireUser();
@@ -45,7 +46,14 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
   return (
     <FormScreen title={`Edit ${ref}`} subtitle={request.subject} back={back}>
       <ActionForm action={updateRequestAction.bind(null, request.id)} className="sd-form space-y-6" hideSubmit hideMessages>
-        <RequestFields options={options} values={values} config={config} requester={request.requester} showAttachments={false} />
+        <RequestFields
+          options={options}
+          values={{ ...values, slaId: request.slaChosen ? request.slaId : null }}
+          config={config}
+          requester={request.requester}
+          showAttachments={false}
+          slaOptions={request.kind === "SERVICE_REQUEST" ? await serviceSlaOptions(request.siteId) : undefined}
+        />
         <CustomFieldInputs fields={formFieldsFor(customDefs, "console", templateOverrides(config))} values={parseValues(request.customFields)} />
         <FormRulesRunner rules={formRules.rules} base={formRules.base} />
         <AcknowledgeBox show={(await getSetting("closureRules")).request.confirmAcknowledgement} id="edit-ack" />

@@ -57,19 +57,21 @@ model Site {
 }
 
 model Department {
-  id          String    @id @default(cuid())
-  assets      Asset[]
-  name        String
-  description String?
-  siteId      String?
-  site        Site?     @relation(fields: [siteId], references: [id], onDelete: SetNull)
-  headId      String?
-  head        User?     @relation("DepartmentHead", fields: [headId], references: [id], onDelete: SetNull)
-  users       User[]    @relation("DepartmentMembers")
-  requests    Request[]
-  projects    Project[]
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id               String               @id @default(cuid())
+  assets           Asset[]
+  name             String
+  description      String?
+  siteId           String?
+  site             Site?                @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  headId           String?
+  head             User?                @relation("DepartmentHead", fields: [headId], references: [id], onDelete: SetNull)
+  loans            AssetLoan[]          @relation("AssetLoanDepartment")
+  consumableIssues ConsumableMovement[] @relation("ConsumableIssuedToDepartment")
+  users            User[]               @relation("DepartmentMembers")
+  requests         Request[]
+  projects         Project[]
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
 
   @@unique([name, siteId])
 }
@@ -2502,18 +2504,21 @@ model Asset {
 }
 
 model AssetLoan {
-  id         String    @id @default(cuid())
-  assetId    String
-  asset      Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
-  userId     String
-  user       User      @relation("AssetLoanUser", fields: [userId], references: [id], onDelete: Cascade)
-  loanedAt   DateTime  @default(now())
-  dueAt      DateTime
-  returnedAt DateTime?
-  notes      String?
-  loanedById String?
+  id           String      @id @default(cuid())
+  assetId      String
+  asset        Asset       @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  /// The borrower: a person, or a department (exactly one of the two; see the migration's CHECK).
+  userId       String?
+  user         User?       @relation("AssetLoanUser", fields: [userId], references: [id], onDelete: Cascade)
+  departmentId String?
+  department   Department? @relation("AssetLoanDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  loanedAt     DateTime    @default(now())
+  dueAt        DateTime
+  returnedAt   DateTime?
+  notes        String?
+  loanedById   String?
   /// When the last loan-due notice went out (cleared when the loan is extended).
-  remindedAt DateTime?
+  remindedAt   DateTime?
 
   @@index([assetId, returnedAt])
   @@index([dueAt, returnedAt])
@@ -3935,9 +3940,16 @@ model ConsumableMovement {
   kind         ConsumableMovementKind
   quantity     Int
   balance      Int
-  /// Who received it (issues).
+  /// Who received it (issues): a person or a department.
   userId       String?
   user         User?                  @relation("ConsumableIssuedTo", fields: [userId], references: [id], onDelete: SetNull)
+  departmentId String?
+  department   Department?            @relation("ConsumableIssuedToDepartment", fields: [departmentId], references: [id], onDelete: SetNull)
+  /// A change to an earlier issue's quantity (the reference's allocation change): this
+  /// movement corrects that issue, and the amount allocated is the issue plus its corrections.
+  correctsId   String?
+  corrects     ConsumableMovement?    @relation("ConsumableCorrection", fields: [correctsId], references: [id], onDelete: Cascade)
+  corrections  ConsumableMovement[]   @relation("ConsumableCorrection")
   requestId    String?
   request      Request?               @relation(fields: [requestId], references: [id], onDelete: SetNull)
   note         String?

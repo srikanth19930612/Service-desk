@@ -48,14 +48,15 @@ export async function sendLoanDueNotices(now = new Date()) {
   const repeat = rule.row?.repeatDays ?? null;
   const picked = await db.user.findMany({ where: { id: { in: pickedFor(rule.def, rule.row) }, isActive: true, userType: "TECHNICIAN" }, select: { email: true } });
   const loans = await db.assetLoan.findMany({
-    // Loans whose first notice is due by now.
-    where: { returnedAt: null, dueAt: { lte: new Date(now.getTime() - offset) }, asset: { isDeleted: false } },
+    // Loans to people whose first notice is due by now (departments have their own rule).
+    where: { returnedAt: null, userId: { not: null }, dueAt: { lte: new Date(now.getTime() - offset) }, asset: { isDeleted: false } },
     include: { asset: { select: { id: true, tag: true, name: true } }, user: { select: { name: true, email: true, isActive: true, userType: true } } },
     orderBy: { dueAt: "asc" },
     take: 1000,
   });
   let sent = 0;
   for (const l of loans) {
+    if (!l.user) continue;
     if (l.remindedAt && (!repeat || now.getTime() - l.remindedAt.getTime() < repeat * DAY)) continue;
     // Claim it first, so two workers never send the same notice.
     const claim = await db.assetLoan.updateMany({ where: { id: l.id, remindedAt: l.remindedAt }, data: { remindedAt: now } });
@@ -68,8 +69,57 @@ export async function sendLoanDueNotices(now = new Date()) {
       const link = l.user.userType === "TECHNICIAN" ? consoleLink : { label: "Your assets", url: `${appUrl()}/portal/assets` };
       await notifyEvent(db, "asset.loan.due", values, [l.user.email], { entityType: "Asset", entityId: l.asset.id, link });
     }
-    const techs = picked.map((p) => p.email).filter((e) => e !== l.user.email);
+    const techs = picked.map((p) => p.email).filter((e) => e !== l.user?.email);
     await notifyEvent(db, "asset.loan.due", values, techs, { entityType: "Asset", entityId: l.asset.id, link: consoleLink });
+    sent++;
+  }
+  return { sent };
+}
+
+/** A department's head hears that its loan was made or returned. */
+export async function notifyDepartmentHead(tx: Tx, event: "asset.loan.department" | "asset.loan.returned.department", asset: Asset, departmentId: string, dueAt: Date, actor: { id: string | null; name: string }) {
+  const dept = await tx.department.findUnique({ where: { id: departmentId }, select: { name: true, head: { select: { id: true, name: true, email: true, isActive: true, userType: true } } } });
+  if (!dept?.head?.isActive || dept.head.id === actor.id) return;
+  const head = dept.head;
+  await notifyEvent(
+    tx,
+    event,
+    { "asset.list": `${asset.tag} ${asset.name}`, "loan.due": day(dueAt), "department.name": dept.name, "user.name": head.name, "actor.name": actor.name },
+    [head.email],
+    // A department's loans are in nobody's portal: only a technician gets a link.
+    { entityType: "Asset", entityId: asset.id, ...(head.userType === "TECHNICIAN" ? { link: { label: "Open", url: `${appUrl()}/assets/${asset.id}` } } : {}) },
+  );
+}
+
+/**
+ * "Department loan due back": as for people (lead before or after the due date, then every
+ * `repeatDays`), to the department's head and the technicians picked on its own rule.
+ */
+export async function sendDepartmentLoanDueNotices(now = new Date()) {
+  const rule = await ruleOn("asset.loan.due.department");
+  if (!rule) return { sent: 0 };
+  const offset = (rule.row?.leadDays ?? 0) * DAY * (rule.row?.leadAfter ? 1 : -1);
+  const repeat = rule.row?.repeatDays ?? null;
+  const picked = await db.user.findMany({ where: { id: { in: pickedFor(rule.def, rule.row) }, isActive: true, userType: "TECHNICIAN" }, select: { email: true } });
+  const loans = await db.assetLoan.findMany({
+    where: { returnedAt: null, departmentId: { not: null }, dueAt: { lte: new Date(now.getTime() - offset) }, asset: { isDeleted: false } },
+    include: { asset: { select: { id: true, tag: true, name: true } }, department: { select: { name: true, head: { select: { name: true, email: true, isActive: true, userType: true } } } } },
+    orderBy: { dueAt: "asc" },
+    take: 1000,
+  });
+  let sent = 0;
+  for (const l of loans) {
+    if (!l.department) continue;
+    if (l.remindedAt && (!repeat || now.getTime() - l.remindedAt.getTime() < repeat * DAY)) continue;
+    const claim = await db.assetLoan.updateMany({ where: { id: l.id, remindedAt: l.remindedAt }, data: { remindedAt: now } });
+    if (claim.count !== 1) continue;
+    const head = l.department.head?.isActive ? l.department.head : null;
+    const values = { "asset.list": `${l.asset.tag} ${l.asset.name}`, "loan.due": day(l.dueAt), "department.name": l.department.name, "user.name": head?.name ?? l.department.name };
+    const consoleLink = { label: "Open the asset", url: `${appUrl()}/assets/${l.asset.id}` };
+    // Technicians share the console link; a requester head gets the mail without one.
+    const techs = [...new Set([...(head?.userType === "TECHNICIAN" ? [head.email] : []), ...picked.map((p) => p.email)])];
+    if (head && head.userType !== "TECHNICIAN") await notifyEvent(db, "asset.loan.due.department", values, [head.email], { entityType: "Asset", entityId: l.asset.id });
+    await notifyEvent(db, "asset.loan.due.department", values, techs, { entityType: "Asset", entityId: l.asset.id, link: consoleLink });
     sent++;
   }
   return { sent };

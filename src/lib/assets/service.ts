@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { applyRecordFields } from "@/lib/record-fields";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
-import { notifyBorrower } from "./follow-ups";
+import { notifyBorrower, notifyDepartmentHead } from "./follow-ups";
 import { AssetNoticeBatch, departmentHead, notifyAcknowledgement } from "./notices";
 import { diffFields } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
@@ -258,7 +258,8 @@ export async function updateAsset(id: string, patch: Partial<AssetInput>, actor:
     }
     const after = { userId: "userId" in data ? (data.userId ?? null) : current.userId, stateId: data.stateId ?? current.stateId };
     const stateId = await resolveState(t, current, after);
-    if (after.userId !== current.userId) {
+    // While on loan (to a person or a department) neither the user nor the state moves.
+    if (after.userId !== current.userId || stateId !== current.stateId) {
       const openLoan = await t.assetLoan.findFirst({ where: { assetId: id, returnedAt: null } });
       if (openLoan) throw new AssetError("This asset is on loan. Return the loan first.");
     }
@@ -287,20 +288,28 @@ export const returnAsset = (id: string, actor: AssetActor) => updateAsset(id, { 
 // Lending and returning set the asset's user directly, not through updateAsset: the loan
 // rules tell the borrower, and the assigned / taken-back rules stay out of it.
 
-export async function lendAsset(id: string, userId: string, dueAt: Date, notes: string | null, actor: AssetActor) {
+/** Lends an asset to a person (`userId`) or, with `departmentId` instead, to a department. */
+export async function lendAsset(id: string, userId: string | null, dueAt: Date, notes: string | null, actor: AssetActor, departmentId: string | null = null) {
   if (!(dueAt > new Date())) throw new AssetError("The return date must be in the future.", { dueAt: ["Pick a future date."] });
+  if (Boolean(userId) === Boolean(departmentId)) throw new AssetError("Lend it to a person or to a department.", { borrower: ["Choose a person or a department."] });
   await db.$transaction(async (tx) => {
     const asset = await tx.asset.findUnique({ where: { id }, include: { state: true } });
     if (!asset || asset.isDeleted) throw new AssetError("That asset no longer exists.");
     if (asset.userId) throw new AssetError("Only unassigned assets can be lent. Return it first.");
+    if (await tx.assetLoan.count({ where: { assetId: id, returnedAt: null } })) throw new AssetError("This asset is already on loan.");
     if (asset.state.systemKey !== "in_store") throw new AssetError("Only assets in store can be lent.");
     if (!asset.isLoanable && (await getSetting("assets", tx)).loanOnlyLoanable) throw new AssetError("Mark this asset as loanable before lending it.");
-    await tx.assetLoan.create({ data: { assetId: id, userId, dueAt, notes: notes?.slice(0, 2000) || null, loanedById: actor.id } });
+    await tx.assetLoan.create({ data: { assetId: id, userId, departmentId, dueAt, notes: notes?.slice(0, 2000) || null, loanedById: actor.id } });
     const inUse = await stateByKey(tx, "in_use");
-    await tx.asset.update({ where: { id }, data: { userId, stateId: inUse.id, assignedAt: new Date() } });
-    const borrower = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } });
+    // A department loan leaves the asset's user and department as they are: only the loan
+    // says who has it (so the "added to the department" rule stays out of it).
+    await tx.asset.update({ where: { id }, data: { ...(userId ? { userId } : {}), stateId: inUse.id, assignedAt: new Date() } });
+    const borrower = userId
+      ? await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } })
+      : await tx.department.findUniqueOrThrow({ where: { id: departmentId! }, select: { name: true } });
     await audit(tx, id, actor, "asset.lent", { detail: `To ${borrower.name}, due ${dueAt.toISOString().slice(0, 10)}` });
-    await notifyBorrower(tx, "asset.loan.user", asset, userId, dueAt, actor);
+    if (userId) await notifyBorrower(tx, "asset.loan.user", asset, userId, dueAt, actor);
+    else await notifyDepartmentHead(tx, "asset.loan.department", asset, departmentId!, dueAt, actor);
   });
 }
 
@@ -309,7 +318,8 @@ export async function returnLoan(loanId: string, actor: AssetActor) {
     const loan = await tx.assetLoan.findUnique({ where: { id: loanId }, include: { asset: { select: { id: true, tag: true, name: true } } } });
     if (!loan || loan.returnedAt) throw new AssetError("That loan is already closed.");
     await tx.assetLoan.update({ where: { id: loanId }, data: { returnedAt: new Date() } });
-    await notifyBorrower(tx, "asset.loan.returned.user", loan.asset, loan.userId, loan.dueAt, actor);
+    if (loan.userId) await notifyBorrower(tx, "asset.loan.returned.user", loan.asset, loan.userId, loan.dueAt, actor);
+    else if (loan.departmentId) await notifyDepartmentHead(tx, "asset.loan.returned.department", loan.asset, loan.departmentId, loan.dueAt, actor);
     const inStore = await stateByKey(tx, "in_store");
     await tx.asset.update({ where: { id: loan.assetId }, data: { userId: null, stateId: inStore.id, assignedAt: null } });
     await tx.assetAcknowledgement.deleteMany({ where: { assetId: loan.assetId, status: "PENDING" } });
@@ -326,7 +336,8 @@ export async function extendLoan(loanId: string, dueAt: Date, actor: AssetActor)
     if (dueAt <= loan.dueAt) throw new AssetError("Pick a date after the current one.", { dueAt: ["Pick a date after the current one."] });
     await tx.assetLoan.update({ where: { id: loanId }, data: { dueAt, remindedAt: null } });
     await audit(tx, loan.assetId, actor, "asset.loan_extended", { detail: `Due ${dueAt.toISOString().slice(0, 10)}` });
-    await notifyBorrower(tx, "asset.loan.extended.user", loan.asset, loan.userId, dueAt, actor);
+    // The reference tells people of an extension; departments have no such rule.
+    if (loan.userId) await notifyBorrower(tx, "asset.loan.extended.user", loan.asset, loan.userId, dueAt, actor);
   });
 }
 

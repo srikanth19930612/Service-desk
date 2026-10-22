@@ -103,7 +103,9 @@ export const MovementSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("ISSUE"),
     quantity: count("Quantity").min(1, { error: "At least 1." }).max(MAX_QUANTITY),
-    userId: z.string().min(1, { error: "Choose who receives it." }),
+    /** A person or a department receives it, never both. */
+    userId: optId,
+    departmentId: optId,
     requestId: z.string().min(1).nullish(),
     /** The lot to issue from; without one, the earliest-expiring lots go first. */
     lot: z.string().trim().max(80).nullish(),
@@ -120,8 +122,13 @@ export type MovementInput = z.input<typeof MovementSchema>;
 export async function moveStock(consumableId: string, input: MovementInput, actor: ConsumableActor) {
   const m = parse(MovementSchema, input);
   if (m.kind === "ISSUE") {
-    const u = await db.user.findUnique({ where: { id: m.userId }, select: { isActive: true } });
-    if (!u?.isActive) throw new ConsumableError("Choose an active person.", { userId: ["Choose an active person."] });
+    if (Boolean(m.userId) === Boolean(m.departmentId)) throw new ConsumableError("Give it to a person or to a department.", { userId: ["Choose a person or a department."] });
+    if (m.userId) {
+      const u = await db.user.findUnique({ where: { id: m.userId }, select: { isActive: true } });
+      if (!u?.isActive) throw new ConsumableError("Choose an active person.", { userId: ["Choose an active person."] });
+    } else if (!(await db.department.count({ where: { id: m.departmentId! } }))) {
+      throw new ConsumableError("That department no longer exists.", { departmentId: ["Choose a department."] });
+    }
   }
   return db.$transaction(async (tx) => {
     const [locked] = await tx.$queryRaw<{ quantity: number; trackBatches: boolean }[]>`SELECT quantity, "trackBatches" FROM "Consumable" WHERE id = ${consumableId} FOR UPDATE`;
@@ -139,7 +146,8 @@ export async function moveStock(consumableId: string, input: MovementInput, acto
         kind: m.kind as ConsumableMovementKind,
         quantity: change,
         balance: c.quantity,
-        userId: m.kind === "ISSUE" ? m.userId : null,
+        userId: m.kind === "ISSUE" ? (m.userId ?? null) : null,
+        departmentId: m.kind === "ISSUE" ? (m.departmentId ?? null) : null,
         requestId: m.kind === "ISSUE" ? (m.requestId ?? null) : null,
         note: [lots, m.note].filter(Boolean).join(" · ") || null,
         actorId: actor.id,
@@ -148,18 +156,82 @@ export async function moveStock(consumableId: string, input: MovementInput, acto
     if (m.kind === "ISSUE" && m.requestId) {
       await recordHistory(tx, m.requestId, actor, "consumable.issued", { title: `${m.quantity} ${c.unit} of ${c.name}` });
     }
-    if (m.kind === "ISSUE" && m.userId !== actor.id) {
-      const u = await tx.user.findUnique({ where: { id: m.userId }, select: { name: true, email: true, isActive: true } });
-      if (u?.isActive) {
-        await notifyEvent(
-          tx,
-          "consumable.issued.user",
-          { "consumable.name": c.name, "consumable.quantity": String(m.quantity), "consumable.unit": c.unit, "user.name": u.name, "actor.name": actor.name },
-          [u.email],
-          { entityType: "Consumable", entityId: c.id },
-        );
-      }
+    if (m.kind === "ISSUE") {
+      await notifyReceiver(tx, m.userId ? "consumable.issued.user" : "consumable.issued.department", { userId: m.userId ?? null, departmentId: m.departmentId ?? null }, c, { "consumable.quantity": String(m.quantity) }, actor);
     }
+    await settleAlert(tx, c);
+    return { consumable: c, movement };
+  });
+}
+
+/** The person given it, or the department's head, hears of an issue or a change to it. */
+async function notifyReceiver(
+  tx: Tx,
+  event: "consumable.issued.user" | "consumable.issued.department" | "consumable.changed.user" | "consumable.changed.department",
+  to: { userId: string | null; departmentId: string | null },
+  c: { id: string; name: string; unit: string },
+  values: Record<string, string>,
+  actor: ConsumableActor,
+) {
+  const dept = to.departmentId ? await tx.department.findUnique({ where: { id: to.departmentId }, select: { name: true, headId: true } }) : null;
+  const personId = to.userId ?? dept?.headId;
+  if (!personId || personId === actor.id) return;
+  const u = await tx.user.findUnique({ where: { id: personId }, select: { name: true, email: true, isActive: true } });
+  if (!u?.isActive) return;
+  await notifyEvent(
+    tx,
+    event,
+    { "consumable.name": c.name, "consumable.unit": c.unit, "user.name": u.name, "actor.name": actor.name, ...(dept ? { "department.name": dept.name } : {}), ...values },
+    [u.email],
+    { entityType: "Consumable", entityId: c.id },
+  );
+}
+
+/**
+ * The amount an issue gave: the issue and every change to it since (each movement holds the
+ * stock change, so an issue is negative).
+ */
+export function allocated(issue: { quantity: number; corrections: { quantity: number }[] }) {
+  return -(issue.quantity + issue.corrections.reduce((n, c) => n + c.quantity, 0));
+}
+
+/**
+ * Changes how much an issue gave (the reference's "allocation changed"). History is kept: a new
+ * movement records the difference against the issue, and stock moves by it. Not for consumables
+ * that track batches, whose lots would not follow.
+ */
+export async function changeAllocation(issueId: string, quantity: number, note: string | null, actor: ConsumableActor) {
+  if (!Number.isInteger(quantity) || quantity < 0 || quantity > MAX_QUANTITY) throw new ConsumableError("Enter a whole number, 0 or more.", { quantity: ["Enter a whole number, 0 or more."] });
+  return db.$transaction(async (tx) => {
+    const head = await tx.consumableMovement.findUnique({ where: { id: issueId }, select: { consumableId: true } });
+    if (!head) throw new ConsumableError("That issue no longer exists.");
+    const [locked] = await tx.$queryRaw<{ quantity: number; trackBatches: boolean }[]>`SELECT quantity, "trackBatches" FROM "Consumable" WHERE id = ${head.consumableId} FOR UPDATE`;
+    if (!locked) throw new ConsumableError("That consumable no longer exists.");
+    if (locked.trackBatches) throw new ConsumableError("Consumables kept by batch cannot have an issue changed. Receive the stock back or recount instead.");
+    const issue = await tx.consumableMovement.findUniqueOrThrow({ where: { id: issueId }, include: { corrections: { select: { quantity: true } } } });
+    if (issue.kind !== "ISSUE" || issue.correctsId) throw new ConsumableError("Only an issue can be changed.");
+    const before = allocated(issue);
+    if (quantity === before) throw new ConsumableError("The amount is unchanged.", { quantity: ["The amount is unchanged."] });
+    const change = before - quantity;
+    if (locked.quantity + change < 0) throw new ConsumableError(`Only ${locked.quantity} in stock.`, { quantity: [`Only ${locked.quantity} in stock.`] });
+    const c = await tx.consumable.update({ where: { id: issue.consumableId }, data: { quantity: locked.quantity + change } });
+    const movement = await tx.consumableMovement.create({
+      data: {
+        consumableId: c.id,
+        kind: "ISSUE",
+        quantity: change,
+        balance: c.quantity,
+        userId: issue.userId,
+        departmentId: issue.departmentId,
+        requestId: issue.requestId,
+        correctsId: issue.id,
+        note: note?.trim().slice(0, 500) || null,
+        actorId: actor.id,
+      },
+    });
+    await audit(tx, c.id, actor, "consumable.allocation_changed", { from: before, to: quantity });
+    if (issue.requestId) await recordHistory(tx, issue.requestId, actor, "consumable.allocation_changed", { title: `${c.name}: ${before} changed to ${quantity} ${c.unit}` });
+    await notifyReceiver(tx, issue.userId ? "consumable.changed.user" : "consumable.changed.department", { userId: issue.userId, departmentId: issue.departmentId }, c, { "consumable.quantity": String(quantity), "consumable.previous": String(before) }, actor);
     await settleAlert(tx, c);
     return { consumable: c, movement };
   });

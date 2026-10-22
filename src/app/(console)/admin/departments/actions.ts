@@ -33,6 +33,9 @@ export async function saveDepartment(id: string | null, _: FormState, formData: 
 
 export async function deleteDepartment(id: string): Promise<FormState> {
   const user = await requireAdmin("admin.organization");
+  // Loans keep their borrower: a department that has borrowed assets stays for that history.
+  const loans = await db.assetLoan.count({ where: { departmentId: id } });
+  if (loans) return { error: `Assets have been lent to this department (${loans} loan${loans === 1 ? "" : "s"}), so it is kept for their history.` };
   try {
     await db.department.delete({ where: { id } });
   } catch (err) {

@@ -93,11 +93,14 @@ export async function returnAction(id: string): Promise<FormState> {
 }
 
 export async function lendAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
-  const userId = String(formData.get("borrowerId") ?? "");
+  // A person or a department borrows it, never both.
+  const userId = String(formData.get("borrowerId") ?? "") || null;
+  const departmentId = String(formData.get("departmentId") ?? "") || null;
   const due = String(formData.get("dueAt") ?? "");
-  if (!userId) return { fieldErrors: { borrowerId: ["Choose who borrows it."] } };
+  if (!userId && !departmentId) return { fieldErrors: { borrowerId: ["Choose who borrows it, or a department."] } };
+  if (userId && departmentId) return { fieldErrors: { departmentId: ["Choose a person or a department, not both."] } };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return { fieldErrors: { dueAt: ["Pick a return date."] } };
-  return simple(id, "edit", (u) => lendAsset(id, userId, new Date(`${due}T23:59:00`), String(formData.get("notes") ?? "") || null, actorOf(u)), "Lent.");
+  return simple(id, "edit", (u) => lendAsset(id, userId, new Date(`${due}T23:59:00`), String(formData.get("notes") ?? "") || null, actorOf(u), departmentId), "Lent.");
 }
 
 export async function extendLoanAction(assetId: string, loanId: string, _: FormState, formData: FormData): Promise<FormState> {

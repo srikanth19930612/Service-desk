@@ -593,7 +593,7 @@ const loanState = (r: Row) => (r.returnedAt ? "Returned" : r.dueAt instanceof Da
 const loans: Dataset = {
   key: "loans",
   label: "Asset loans",
-  description: "Assets lent to people: on loan, overdue and returned.",
+  description: "Assets lent to people and departments: on loan, overdue and returned.",
   module: "assets",
   delegate: () => db.assetLoan as unknown as Delegate,
   scope: (u) => {
@@ -607,7 +607,8 @@ const loans: Dataset = {
   ],
   groups: [
     { key: "state", label: "State", select: { returnedAt: true, dueAt: true }, read: loanState },
-    { key: "user", label: "Borrower", column: "userId", labels: names("user") },
+    { key: "user", label: "Borrower", column: "userId", labels: names("user"), empty: "Lent to a department" },
+    { key: "department", label: "Department", column: "departmentId", labels: names("department"), empty: "Lent to a person" },
     { key: "productType", label: "Product type", select: { asset: { select: { product: { select: { productType: { select: { name: true } } } } } } }, read: (r) => name(get(r, "asset.product.productType")) },
   ],
   measures: [
@@ -615,7 +616,7 @@ const loans: Dataset = {
   ],
   columns: [
     { key: "asset", label: "Asset", select: { asset: { select: { name: true, tag: true } } }, read: (r) => `${get(r, "asset.tag")} ${get(r, "asset.name")}` },
-    { key: "user", label: "Borrower", select: { user: { select: { name: true } } }, read: (r) => name(r.user) },
+    { key: "user", label: "Borrower", select: { user: { select: { name: true } }, department: { select: { name: true } } }, read: (r) => name(r.user ?? r.department) },
     { key: "loanedAt", label: "Lent", select: { loanedAt: true }, read: (r) => r.loanedAt as Date },
     { key: "dueAt", label: "Due back", select: { dueAt: true }, read: (r) => r.dueAt as Date },
     { key: "returnedAt", label: "Returned", select: { returnedAt: true }, read: (r) => r.returnedAt as Date | null },

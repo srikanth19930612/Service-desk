@@ -3,7 +3,7 @@ import { trackView } from "@/lib/recent";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, Card, Field, Input, Table, Td, Textarea } from "@/components/ui";
+import { Badge, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
 import {
   ActionGroup,
   ActionsMenu,
@@ -398,7 +398,10 @@ async function ComponentsTab({ assetId, scopeUser }: { assetId: string; scopeUse
 }
 
 async function LoansTab({ assetId, canEdit, canLend, loanDays }: { assetId: string; canEdit: boolean; canLend: boolean; loanDays: number }) {
-  const loans = await db.assetLoan.findMany({ where: { assetId }, orderBy: { loanedAt: "desc" }, include: { user: { select: { name: true } } } });
+  const [loans, departments] = await Promise.all([
+    db.assetLoan.findMany({ where: { assetId }, orderBy: { loanedAt: "desc" }, include: { user: { select: { name: true } }, department: { select: { name: true } } } }),
+    canEdit && canLend ? db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
+  ]);
   const due = daysAgo(-loanDays).toISOString().slice(0, 10);
   const now = new Date();
   return (
@@ -406,7 +409,7 @@ async function LoansTab({ assetId, canEdit, canLend, loanDays }: { assetId: stri
       <Table head={["Borrower", "Lent", "Due back", "Returned", "Notes", ""]} empty="Never lent.">
         {loans.map((l) => (
           <tr key={l.id}>
-            <Td>{l.user.name}</Td>
+            <Td>{l.user?.name ?? `${l.department?.name} (department)`}</Td>
             <Td>{day(l.loanedAt)}</Td>
             <Td className={!l.returnedAt && l.dueAt < now ? "text-red-700" : ""}>{day(l.dueAt)}</Td>
             <Td>{l.returnedAt ? day(l.returnedAt) : "—"}</Td>
@@ -431,12 +434,16 @@ async function LoansTab({ assetId, canEdit, canLend, loanDays }: { assetId: stri
       {canEdit && canLend ? (
         <Card className="p-4">
           <h3 className="mb-3 text-sm font-semibold">Lend this asset</h3>
-          <ActionForm action={lendAction.bind(null, assetId)} submitLabel="Lend" className="grid gap-3 sm:grid-cols-3">
+          <ActionForm action={lendAction.bind(null, assetId)} submitLabel="Lend" className="grid gap-3 sm:grid-cols-4">
             <div>
               <span className="block text-sm font-medium text-slate-700">Borrower</span>
               <UserPicker name="borrowerId" label="Borrower" />
               <FieldError name="borrowerId" />
             </div>
+            <Field label="Or a department" name="departmentId">
+              <Select name="departmentId" options={departments.map((d) => ({ value: d.id, label: d.name }))} placeholder="None" />
+              <FieldError name="departmentId" />
+            </Field>
             <Field label="Due back" name="dueAt">
               <Input name="dueAt" type="date" defaultValue={due} />
               <FieldError name="dueAt" />

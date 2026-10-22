@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, FieldError } from "@/components/action-form";
-import { Card, Field, Input, PageHeader, Table, Td } from "@/components/ui";
+import { Card, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import { loadAssetOptions } from "@/lib/assets/options";
 import { requireUser } from "@/lib/auth/session";
-import { consumableWhereFor, listBatches } from "@/lib/consumables";
+import { allocated, consumableWhereFor, listBatches } from "@/lib/consumables";
 import { db } from "@/lib/db";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { moveStockAction, saveConsumableAction } from "../actions";
+import { changeAllocationAction, moveStockAction, saveConsumableAction } from "../actions";
 import { ConsumableForm } from "../consumable-form";
 
 const KIND: Record<string, string> = { RECEIVE: "Received", ISSUE: "Issued", ADJUST: "Recounted" };
@@ -45,16 +45,23 @@ export default async function ConsumablePage({ params }: PageProps<"/assets/cons
   const c = view ? await db.consumable.findFirst({ where: { AND: [view, { id }] }, include: { site: { select: { name: true } }, vendor: { select: { name: true } } } }) : null;
   if (!c) notFound();
   const edit = consumableWhereFor(user, "edit");
-  const [canEdit, movements, options, settings] = await Promise.all([
+  const [canEdit, movements, options, settings, departments] = await Promise.all([
     edit ? db.consumable.count({ where: { AND: [edit, { id }] } }).then(Boolean) : false,
     db.consumableMovement.findMany({
       where: { consumableId: id },
       orderBy: { createdAt: "desc" },
       take: 100,
-      include: { user: { select: { name: true } }, actor: { select: { name: true } }, request: { select: { number: true, kind: true } } },
+      include: {
+        user: { select: { name: true } },
+        department: { select: { name: true } },
+        actor: { select: { name: true } },
+        request: { select: { number: true, kind: true } },
+        corrections: { select: { quantity: true } },
+      },
     }),
     loadAssetOptions(),
     getSetting("requests"),
+    db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   const low = c.reorderLevel > 0 && c.quantity <= c.reorderLevel;
   return (
@@ -93,7 +100,7 @@ export default async function ConsumablePage({ params }: PageProps<"/assets/cons
             </ActionForm>
           </Card>
           <Card className="p-4">
-            <h2 className="mb-2 font-semibold">Issue to someone</h2>
+            <h2 className="mb-2 font-semibold">Issue to someone or a department</h2>
             <ActionForm action={moveStockAction.bind(null, c.id, "ISSUE")} submitLabel="Issue" className="space-y-3">
               <Field label="Quantity issued" name="quantity" id="issue-quantity">
                 <Input id="issue-quantity" name="quantity" type="number" min={1} defaultValue={1} />
@@ -110,6 +117,10 @@ export default async function ConsumablePage({ params }: PageProps<"/assets/cons
                 <UserPicker name="userId" label="Issued to" />
                 <FieldError name="userId" />
               </div>
+              <Field label="Or a department" name="departmentId" id="issue-department">
+                <Select id="issue-department" name="departmentId" options={departments.map((d) => ({ value: d.id, label: d.name }))} placeholder="None" />
+                <FieldError name="departmentId" />
+              </Field>
               <Field label="For request (optional)" name="requestNumber" id="issue-request">
                 <Input id="issue-request" name="requestNumber" inputMode="numeric" placeholder="Request number" />
                 <FieldError name="requestNumber" />
@@ -139,18 +150,18 @@ export default async function ConsumablePage({ params }: PageProps<"/assets/cons
 
       <div>
         <h2 className="mb-2 font-semibold">Stock history</h2>
-        <Table head={["When", "What", "Change", "After", "To / for", "By", "Note"]} empty="No stock movements yet.">
+        <Table head={["When", "What", "Change", "After", "To / for", "By", "Note", ""]} empty="No stock movements yet.">
           {movements.map((m) => (
             <tr key={m.id}>
               <Td className="whitespace-nowrap">{formatDateTime(m.createdAt)}</Td>
-              <Td>{KIND[m.kind]}</Td>
+              <Td>{m.correctsId ? "Allocation changed" : KIND[m.kind]}</Td>
               <Td className={`tabular-nums ${m.quantity < 0 ? "text-red-700" : "text-green-700"}`}>{m.quantity > 0 ? `+${m.quantity}` : m.quantity}</Td>
               <Td className="tabular-nums">{m.balance}</Td>
               <Td>
-                {m.user?.name ?? ""}
+                {m.user?.name ?? (m.department ? `${m.department.name} (department)` : "")}
                 {m.request ? (
                   <>
-                    {m.user ? " · " : ""}
+                    {m.user || m.department ? " · " : ""}
                     <Link href={`/requests/${m.request.number}`} className="text-indigo-700 hover:underline">
                       {formatRef(m.request, settings)}
                     </Link>
@@ -159,6 +170,22 @@ export default async function ConsumablePage({ params }: PageProps<"/assets/cons
               </Td>
               <Td>{m.actor?.name ?? "—"}</Td>
               <Td className="text-slate-500">{m.note ?? ""}</Td>
+              <Td className="text-right">
+                {canEdit && m.kind === "ISSUE" && !m.correctsId && !c.trackBatches ? (
+                  <details>
+                    <summary className="cursor-pointer text-sm text-indigo-700">Change</summary>
+                    <ActionForm action={changeAllocationAction.bind(null, c.id, m.id)} submitLabel="Save allocation" className="mt-2 space-y-2 text-left">
+                      <Field label="Amount given" name="quantity" id={`alloc-${m.id}`}>
+                        <Input id={`alloc-${m.id}`} name="quantity" type="number" min={0} defaultValue={allocated(m)} />
+                        <FieldError name="quantity" />
+                      </Field>
+                      <Field label="Note (optional)" name="note" id={`alloc-note-${m.id}`}>
+                        <Input id={`alloc-note-${m.id}`} name="note" maxLength={500} />
+                      </Field>
+                    </ActionForm>
+                  </details>
+                ) : null}
+              </Td>
             </tr>
           ))}
         </Table>

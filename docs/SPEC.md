@@ -1664,6 +1664,24 @@ grid of View, Edit and Approve per stage.
   drift apart.
 - A problem's, change's or release's task end reminder links to its task page.
 
+## Phase 66 — Department loans and consumable allocations
+- An asset can be lent to a department instead of a person (exactly one of the two, checked
+  in the database too). The asset goes in use, but its user and department stay as they
+  were: the loan says who has it, so the "added to a department" rule does not fire as well.
+  It cannot be assigned or trashed while on loan, and a department that has borrowed assets
+  cannot be deleted (it is kept for the loan history).
+- New rules (off until turned on): asset lent to a department and returned (to its head),
+  and "department loan due back" (to its head and the technicians picked on the rule, with
+  its own days before or after and its own repeat). The people rule no longer looks at
+  department loans. Extending a department's loan tells nobody, as in the reference.
+- A department's loans show in nobody's portal; the loans report names the department as
+  the borrower and can be grouped by department.
+- A consumable can be issued to a department (its head told). An issue's amount can be
+  changed afterwards: a new "Allocation changed" movement records the difference against
+  the issue and stock moves by it (never below 0 in stock or given); the person, or the
+  department's head, is told the amounts before and after. Not for consumables kept by
+  batch, whose lots would not follow.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

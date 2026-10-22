@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
-import { ConsumableError, consumableWhereFor, createConsumable, moveStock, updateConsumable, type ConsumableActor, type ConsumableInput, type MovementInput } from "@/lib/consumables";
+import { changeAllocation, ConsumableError, consumableWhereFor, createConsumable, moveStock, updateConsumable, type ConsumableActor, type ConsumableInput, type MovementInput } from "@/lib/consumables";
 import { db } from "@/lib/db";
 import type { FormState } from "@/lib/form";
 import { requestWhereFor } from "@/lib/requests/scope";
@@ -68,7 +68,7 @@ export async function moveStockAction(id: string, kind: MovementInput["kind"], _
     quantity: s("quantity") as never,
     note: s("note") || null,
     ...(kind === "RECEIVE" ? { lot: s("lot") || null, expiresAt: (s("expiresAt") || null) as never } : {}),
-    ...(kind === "ISSUE" ? { userId: s("userId"), requestId, lot: s("lot") || null } : {}),
+    ...(kind === "ISSUE" ? { userId: s("userId") || null, departmentId: s("departmentId") || null, requestId, lot: s("lot") || null } : {}),
   } as MovementInput;
   try {
     const { consumable } = await moveStock(id, input, actorOf(user));
@@ -76,6 +76,24 @@ export async function moveStockAction(id: string, kind: MovementInput["kind"], _
     revalidatePath("/assets/consumables");
     const verb = kind === "RECEIVE" ? "Received" : kind === "ISSUE" ? "Issued" : "Recounted";
     return { ok: true, message: `${verb}. ${consumable.quantity} ${consumable.unit} in stock.` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Changes how much an earlier issue gave; stock moves by the difference. */
+export async function changeAllocationAction(id: string, issueId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await editable(user, id))) return { error: "You cannot change this consumable." };
+  const issue = await db.consumableMovement.findUnique({ where: { id: issueId }, select: { consumableId: true } });
+  if (issue?.consumableId !== id) return { error: "That issue does not belong to this consumable." };
+  const raw = String(formData.get("quantity") ?? "").trim();
+  if (!/^\d+$/.test(raw)) return { fieldErrors: { quantity: ["Enter a whole number, 0 or more."] } };
+  try {
+    const { consumable } = await changeAllocation(issueId, Number(raw), String(formData.get("note") ?? "") || null, actorOf(user));
+    revalidatePath(`/assets/consumables/${id}`);
+    revalidatePath("/assets/consumables");
+    return { ok: true, message: `Allocation changed. ${consumable.quantity} ${consumable.unit} in stock.` };
   } catch (err) {
     return fail(err);
   }

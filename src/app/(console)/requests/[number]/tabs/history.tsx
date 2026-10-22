@@ -54,6 +54,7 @@ const ACTION_LABELS: Record<string, string> = {
   "checklist.undone": "Checklist item reopened",
   "checklist.removed": "Checklist removed",
   "consumable.issued": "Consumable issued",
+  "consumable.allocation_changed": "Consumable allocation changed",
   "request.shared": "Shared",
   "request.archived": "Archived",
   "follower.added": "Follower added",

@@ -3,7 +3,7 @@ import { purgeNotifications } from "@/lib/notifications";
 import { db } from "@/lib/db";
 import { pollMailbox } from "@/lib/mail/inbound";
 import { processInboundEmails } from "@/lib/requests/inbound";
-import { sendAcknowledgementReminders, sendLoanDueNotices } from "@/lib/assets/follow-ups";
+import { sendAcknowledgementReminders, sendLoanDueNotices, sendDepartmentLoanDueNotices } from "@/lib/assets/follow-ups";
 import { sendExpiryReminders } from "@/lib/assets/reminders";
 import { autoRenewContracts, raiseContractRequests, sendContractReminders } from "@/lib/contracts/service";
 import { runDueMaintenance } from "@/lib/maintenance/service";
@@ -98,6 +98,12 @@ export const JOBS: ScheduledJob[] = [
     name: "assets.loan-due",
     cron: "50 * * * *",
     run: () => sendLoanDueNotices(),
+  },
+  {
+    // Loans to departments: their head and the technicians picked on the department rule.
+    name: "assets.department-loan-due",
+    cron: "10 * * * *",
+    run: () => sendDepartmentLoanDueNotices(),
   },
   {
     name: "assets.acknowledgement-reminders",

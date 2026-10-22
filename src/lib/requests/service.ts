@@ -651,6 +651,15 @@ export async function updateRequest(
       if (closure.requireTasksClosed && before.tasks.some((t) => t.status !== "COMPLETED" && t.status !== "CANCELED")) {
         errors.statusId = ["Complete or cancel the open tasks first."];
       }
+      // Closure rules: a parent completes after its child requests (for automation too, like tasks).
+      if ((await getSetting("closureRules", tx)).request.childrenClosed) {
+        const open = await tx.request.findMany({
+          where: { parentLink: { is: { toId: id } }, isDeleted: false, status: { statusType: { not: "COMPLETED" } } },
+          select: { number: true, kind: true },
+          orderBy: { number: "asc" },
+        });
+        if (open.length) errors.statusId = [...(errors.statusId ?? []), `Close the linked child requests first: ${open.map((r) => formatRef(r, settings)).join(", ")}.`];
+      }
       // The wider closure rules hold back people, not automation; requesters closing their own
       // request in the portal are not asked to confirm their own acknowledgement.
       if (actor.type !== "system") {

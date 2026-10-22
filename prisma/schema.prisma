@@ -935,8 +935,8 @@ model Request {
   tasks          RequestTask[]
   worklogs       Worklog[]
   followers      RequestFollower[]
-  linksFrom      RequestLink[]     @relation("LinkFrom")
-  linksTo        RequestLink[]     @relation("LinkTo")
+  parentLink     RequestLink?      @relation("LinkFrom")
+  childLinks     RequestLink[]     @relation("LinkTo")
   approvalStages ApprovalStage[]
 
   createdAt DateTime @default(now())
@@ -1096,11 +1096,15 @@ model RequestFollower {
   @@id([requestId, userId])
 }
 
+/// Parent and child requests (the reference's "Linked Requests"): `from` is the child, `to` its
+/// parent. One level: a request has at most one parent, and a parent is never a child (kept
+/// by the code, which locks the requests involved). A CHECK refuses a request as its own parent.
 model RequestLink {
-  fromId    String
+  fromId    String   @unique
   from      Request  @relation("LinkFrom", fields: [fromId], references: [id], onDelete: Cascade)
   toId      String
   to        Request  @relation("LinkTo", fields: [toId], references: [id], onDelete: Cascade)
+  /// The comment given when linking.
   comment   String?
   createdAt DateTime @default(now())
 

@@ -6,6 +6,7 @@ import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { parseValues } from "./custom-fields";
 import { recordHistory } from "./history";
+import { linkChildren } from "./links";
 import { formatRef } from "./ref";
 import { addComment, createRequest, RequestError, updateRequest, type Actor } from "./service";
 
@@ -45,7 +46,11 @@ export async function duplicateRequest(id: string, actor: Actor) {
     { source: "console", audience: "system" },
   );
   await db.$transaction(async (tx) => {
-    await tx.requestLink.create({ data: { fromId: copy.id, toId: r.id, comment: "Duplicated from this request" } });
+    // The copy becomes a child of the original (of its parent, when the original is a child);
+    // when that parent is in the trash the copy stays unlinked.
+    await linkChildren(r.id, [copy.id], "Duplicated from this request", actor, { tx }).catch((err) => {
+      if (!(err instanceof RequestError)) throw err;
+    });
     await recordHistory(tx, r.id, actor, "request.duplicated", { to: formatRef(copy, settings) });
     await recordHistory(tx, copy.id, actor, "request.duplicated_from", { from: formatRef(r, settings) });
   });

@@ -21,7 +21,7 @@ the phase that builds the row.
 | Reference | Ours | Status |
 | --- | --- | --- |
 | Request: mandatory fields for closing, from every standard field (mode, level, group, technician, category, sub category, item, priority, description, resolution, worklog, urgency, impact, request type, attachments) and every additional field | Resolution, closure code, category | ✅ (Phase 34) |
-| Request: associated tasks closed, child requests closed, checklists 100 % | Tasks closed, checklists 100 % (Phase 34); we have no parent/child requests | 🟡 |
+| Request: associated tasks closed, child requests closed, checklists 100 % | Tasks closed, checklists 100 % (Phase 34); child requests closed, with parent and child requests (Phase 67) | ✅ (Phase 67) |
 | Request: prompt the technician to confirm the requester acknowledged the fix, with "mandate closure code" and "mandate closure comments" | — | ✅ (Phase 34) |
 | Request: closing process manual or automated; move the request to Closed or Resolved when every task / every checklist is done | Auto-close resolved after N days | ✅ (Phase 34) |
 | Problem: mandatory fields for closing (resolution, category tree, services affected, impact, urgency, priority, assets, CIs, root cause, workaround, symptoms, impact details, technician, group, description, reported by, worklog); tasks closed; at least one change, changes closed; at least one request; every approval level approved; closure confirmation with mandatory code / comments | Root cause and resolution, closure code | ✅ (Phase 34) |

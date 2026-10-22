@@ -241,6 +241,8 @@ export const SETTINGS = {
         /** Fields to fill before resolving or closing: standard keys or `cf.<key>` for additional fields. */
         requiredFields: z.array(z.string().max(60)).max(80).default([]),
         checklistsDone: z.boolean().default(false),
+        /** A parent request completes only once every child request is completed. */
+        childrenClosed: z.boolean().default(false),
         /** Ask the technician to confirm the requester accepted the fix before resolving. */
         confirmAcknowledgement: z.boolean().default(false),
         requireClosureComments: z.boolean().default(false),

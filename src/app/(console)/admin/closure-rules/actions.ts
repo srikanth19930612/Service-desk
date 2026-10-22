@@ -22,6 +22,7 @@ export async function saveClosureRules(module: ClosureModule, _: FormState, form
     rules.request = {
       requiredFields: picked(formData, "requiredFields", (k) => known.has(k) || /^cf\.[a-z][a-z0-9_]{0,39}$/.test(k)),
       checklistsDone: on(formData, "checklistsDone"),
+      childrenClosed: on(formData, "childrenClosed"),
       confirmAcknowledgement: on(formData, "confirmAcknowledgement"),
       requireClosureComments: on(formData, "requireClosureComments"),
       autoComplete: (["NONE", "RESOLVED", "CLOSED"] as const).find((v) => v === formData.get("autoComplete")) ?? "NONE",

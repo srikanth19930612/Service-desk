@@ -8,7 +8,8 @@ import type { FormState } from "@/lib/form";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { RequestError, updateRequest, type Actor } from "@/lib/requests/service";
-import { linkRequests, mergeRequests, restoreRequests, trashRequests } from "@/lib/requests/service-extras";
+import { mergeRequests, restoreRequests, trashRequests } from "@/lib/requests/service-extras";
+import { linkChildren } from "@/lib/requests/links";
 
 /** Fields "Edit" can set on many requests at once. */
 const BULK_FIELDS = ["priorityId", "categoryId", "siteId", "requestTypeId", "levelId", "modeId", "impactId", "urgencyId"] as const;
@@ -57,17 +58,22 @@ export async function bulkAction(_: FormState, formData: FormData): Promise<Form
 
   if (op === "merge" || op === "link") {
     if (allowed.length < 2) return { error: `Select at least two requests to ${op}.` };
-    // The oldest selected request (lowest number) is the one the others join.
+    // The oldest selected request (lowest number) is the one the others join; for links, its
+    // parent when it is a child (and a selected parent brings its own children along).
     const [first, ...others] = [...allowed].sort((a, b) => a.number - b.number);
     try {
-      if (op === "merge") await mergeRequests(first.id, others.map((o) => o.id), actor);
-      else for (const o of others) await linkRequests(o.id, first.number, comments?.trim() || null, actor);
+      if (op === "merge") {
+        await mergeRequests(first.id, others.map((o) => o.id), actor);
+        revalidatePath("/requests");
+        return { ok: true, message: `${others.length} request(s) merged into #${first.number}.` };
+      }
+      const { parent, linked } = await linkChildren(first.id, others.map((o) => o.id), comments?.trim() || null, actor);
+      revalidatePath("/requests");
+      return { ok: true, message: `${linked} request(s) linked to #${parent.number}.` };
     } catch (err) {
       if (err instanceof RequestError) return { error: err.message };
       throw err;
     }
-    revalidatePath("/requests");
-    return { ok: true, message: op === "merge" ? `${others.length} request(s) merged into #${first.number}.` : `${others.length} request(s) linked to #${first.number}.` };
   }
   if (op === "trash") {
     await trashRequests(allowed.map((r) => r.id), actor);

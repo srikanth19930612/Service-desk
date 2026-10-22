@@ -28,15 +28,15 @@ import {
   decideApproval,
   deleteTask,
   deleteWorklog,
-  linkRequests,
   mergeRequests,
   saveTask,
   submitForApproval,
   toggleFollow,
   toggleTimer,
   trashRequests,
-  unlinkRequests,
 } from "@/lib/requests/service-extras";
+import { linkChildren, unlinkChild } from "@/lib/requests/links";
+import { requestWhereFor } from "@/lib/requests/scope";
 import { linkSolutionToRequest, sharedWith, solutionRef } from "@/lib/solutions/service";
 import { saveFiles, validateFiles } from "@/lib/storage";
 import { digitsRecordNumber, trailingRecordNumber } from "@/lib/record-number";
@@ -346,28 +346,34 @@ export async function decide(id: string, approvalId: string, _: FormState, formD
 export async function link(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };
-  const target = digitsRecordNumber(String(formData.get("number") ?? ""));
-  if (!target) return { fieldErrors: { number: ["Enter a request number."] } };
-  // The target must be a request this user can see.
-  const targetRow = await db.request.findUnique({ where: { number: target }, select: { id: true } });
-  const allowed = targetRow ? oneRequestWhere(user, "view", targetRow.id) : null;
-  if (!targetRow || !allowed || !(await db.request.findFirst({ where: allowed, select: { id: true } }))) {
-    return { fieldErrors: { number: ["No request with that number that you can see."] } };
-  }
+  const parts = String(formData.get("number") ?? "").split(/[,\s]+/).filter(Boolean);
+  const numbers = parts.map((p) => digitsRecordNumber(p));
+  if (!numbers.length) return { fieldErrors: { number: ["Enter a request number."] } };
+  if (numbers.some((n) => !n)) return { fieldErrors: { number: ["Enter request numbers, comma separated."] } };
+  // The children move under this request: they must be requests this user may edit.
+  const scope = requestWhereFor(user, "edit");
+  const rows = scope ? await db.request.findMany({ where: { AND: [scope, { number: { in: numbers as number[] } }] }, select: { id: true, number: true } }) : [];
+  const missing = (numbers as number[]).filter((n) => !rows.some((r) => r.number === n));
+  if (missing.length) return { fieldErrors: { number: [`No request you can edit with the number ${missing.join(", ")}.`] } };
   try {
-    await linkRequests(id, target, String(formData.get("comment") ?? "") || null, actorOf(user));
+    const { linked } = await linkChildren(id, rows.map((r) => r.id), String(formData.get("comment") ?? "") || null, actorOf(user), { strict: true });
+    for (const r of rows) refresh(r.number);
+    refresh(request.number);
+    return { ok: true, message: linked === 1 ? "1 request linked." : `${linked} requests linked.` };
   } catch (err) {
     return fail(err);
   }
-  refresh(request.number);
-  return { ok: true, message: "Linked." };
 }
 
 export async function unlink(id: string, otherId: string): Promise<FormState> {
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };
-  await unlinkRequests(id, otherId, actorOf(user));
-  refresh(request.number);
+  // Either this request's parent (Detach) or one of its children.
+  const link = await db.requestLink.findFirst({ where: { OR: [{ fromId: id, toId: otherId }, { fromId: otherId, toId: id }] }, include: { from: { select: { number: true } }, to: { select: { number: true } } } });
+  if (!link) return { error: "Those requests are not linked." };
+  await unlinkChild(link.fromId, actorOf(user));
+  refresh(link.from.number);
+  refresh(link.to.number);
 }
 
 /** Associates a release, typed as "RL-12" or "12", that this person can see. */

@@ -26,8 +26,9 @@ export const REQUEST_DETAIL_INCLUDE = {
   mergedRequests: { select: { number: true, kind: true, subject: true } },
   followers: { select: { userId: true, user: { select: { name: true } } } },
   attachments: { where: { commentId: null }, orderBy: { createdAt: "asc" as const } },
-  linksFrom: { include: { to: { select: { id: true, number: true, kind: true, subject: true, status: { select: { name: true } } } } } },
-  linksTo: { include: { from: { select: { id: true, number: true, kind: true, subject: true, status: { select: { name: true } } } } } },
+  // Parent and child requests: this request's parent, or its children (one level).
+  parentLink: { include: { to: { select: { id: true, number: true, kind: true, subject: true, status: { select: { name: true } } } } } },
+  childLinks: { orderBy: { createdAt: "asc" as const }, include: { from: { select: { id: true, number: true, kind: true, subject: true, status: { select: { name: true } } } } } },
 } satisfies Prisma.RequestInclude;
 
 export type RequestDetail = Prisma.RequestGetPayload<{ include: typeof REQUEST_DETAIL_INCLUDE }>;

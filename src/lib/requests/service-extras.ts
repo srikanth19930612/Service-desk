@@ -393,29 +393,8 @@ export async function sendApprovalReminders(now = new Date()) {
 }
 
 // ---------------------------------------------------------------------------
-// Links, followers, merge, trash
+// Followers, merge, trash (links: ./links)
 // ---------------------------------------------------------------------------
-
-export async function linkRequests(fromId: string, toNumber: number, comment: string | null, actor: Actor) {
-  return db.$transaction(async (tx) => {
-    const target = await tx.request.findUnique({ where: { number: toNumber } });
-    if (!target || target.isDeleted) throw new RequestError("No request with that number.", { number: ["No request with that number."] });
-    if (target.id === fromId) throw new RequestError("A request cannot be linked to itself.", { number: ["Pick a different request."] });
-    await tx.requestLink.upsert({
-      where: { fromId_toId: { fromId, toId: target.id } },
-      update: { comment },
-      create: { fromId, toId: target.id, comment },
-    });
-    await recordHistory(tx, fromId, actor, "request.linked", { to: target.number });
-  });
-}
-
-export async function unlinkRequests(fromId: string, toId: string, actor: Actor) {
-  await db.$transaction(async (tx) => {
-    await tx.requestLink.deleteMany({ where: { OR: [{ fromId, toId }, { fromId: toId, toId: fromId }] } });
-    await recordHistory(tx, fromId, actor, "request.unlinked", { toId });
-  });
-}
 
 export async function toggleFollow(requestId: string, userId: string) {
   return db.$transaction(async (tx) => {

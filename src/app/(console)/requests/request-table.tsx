@@ -51,7 +51,7 @@ const EDIT_FIELDS = {
 /** "Status" is offered first in the Edit panel; it runs the bulk status change instead of a field edit. */
 type EditField = keyof typeof EDIT_FIELDS | "statusId";
 
-type Panel = "edit_field" | "assign" | "close" | null;
+type Panel = "edit_field" | "assign" | "close" | "link" | null;
 
 const formId = "request-bulk-actions";
 const control = "h-[2rem] rounded border border-sd-input bg-white px-2 text-[0.8667rem]";
@@ -172,7 +172,7 @@ export function RequestTable({
             <button type="submit" form={formId} name="op" value="merge" className={listToolButton} disabled={pending} onClick={guard(2, "Merge the selected requests into the oldest one?")}>
               Merge
             </button>
-            <button type="submit" form={formId} name="op" value="link" className={listToolButton} disabled={pending} onClick={guard(2)}>
+            <button type="button" onClick={() => open("link")} className={listToolButton} aria-expanded={panel === "link"}>
               Link
             </button>
             <button type="button" onClick={() => open("assign")} className={listToolButton} aria-expanded={panel === "assign"}>
@@ -266,7 +266,13 @@ export function RequestTable({
                 ) : null}
               </>
             ) : null}
-            <Button type="submit" disabled={pending} onClick={guard(1)}>
+            {panel === "link" ? (
+              <>
+                <span className="text-[0.8rem] text-slate-700">The oldest request stays the parent; the others are linked to it.</span>
+                <input name="comments" aria-label="Link comments" placeholder="Comments (optional)" maxLength={1000} className={`${control} min-w-64`} />
+              </>
+            ) : null}
+            <Button type="submit" disabled={pending} onClick={guard(panel === "link" ? 2 : 1)}>
               {pending ? "Working…" : "Apply to selected"}
             </Button>
             <button type="button" onClick={() => setPanel(null)} className="text-sd-muted hover:underline">

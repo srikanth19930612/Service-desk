@@ -84,6 +84,7 @@ export default async function ClosureRulesPage({ searchParams }: PageProps<"/adm
               <section className="space-y-2">
                 <h2 className={section}>Other rules</h2>
                 <Tick name="checklistsDone" label="All associated checklists must be completed" checked={rules.request.checklistsDone} />
+                <Tick name="childrenClosed" label="All child requests must be closed" checked={rules.request.childrenClosed} />
                 <Tick name="confirmAcknowledgement" label="Ask the technician to confirm the requester accepted the fix before resolving or closing" checked={rules.request.confirmAcknowledgement} />
                 <Tick name="requireClosureComments" label="Mandate closure comments when closing" checked={rules.request.requireClosureComments} />
               </section>

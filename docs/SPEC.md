@@ -1682,6 +1682,27 @@ grid of View, Edit and Approve per stage.
   department's head, is told the amounts before and after. Not for consumables kept by
   batch, whose lots would not follow.
 
+## Phase 67 — Parent and child requests
+- Linked requests are now the reference's parent and children, one level: a parent shows
+  how many requests are linked and lists them (with the link comment and a remove button
+  each); a child shows "Linked to" its parent with Detach only, and cannot take children.
+- Attach on a request takes several numbers and a comment; they become its children. The
+  requests list's Link (two or more selected) keeps the oldest as the parent, or that
+  request's parent when it is a child, with a comment.
+- As in the reference, a request that is linked again moves: a child of another parent
+  moves to the new one, and a parent that becomes a child brings its children along (so
+  one level always holds). The requests involved are locked first so two links at once
+  cannot build a second level, and the database refuses a second parent or a request as
+  its own parent. Only requests the person may edit can be picked; children that come
+  along with a picked parent move with it.
+- History on the child and the parent ("#27 linked to #28 · comment", and detaching); children
+  that come along with a moved parent get an entry too.
+- Duplicate makes the copy a child of the original (of its parent, when it is a child).
+- Closure rule "All child requests must be closed" (off by default): a parent cannot be
+  resolved or closed while a child is open, by anyone or any automation, and the message
+  names the open children. Merging a parent whose children are open is refused too while
+  the rule is on; with it off, the children keep pointing at the merged parent.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

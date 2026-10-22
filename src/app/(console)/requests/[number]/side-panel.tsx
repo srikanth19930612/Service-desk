@@ -98,10 +98,8 @@ export function SidePanel({
   const technicians = request.groupId
     ? options.technician.filter((t) => t.groups.includes(request.groupId!) || t.value === request.technicianId)
     : options.technician;
-  const links = [
-    ...request.linksFrom.map((l) => ({ ...l.to, comment: l.comment })),
-    ...request.linksTo.map((l) => ({ ...l.from, comment: l.comment })),
-  ];
+  const parent = request.parentLink?.to ?? null;
+  const children = request.childLinks.map((l) => ({ ...l.from, comment: l.comment }));
   const statusFlag = <Flag className="h-3.5 w-3.5 shrink-0" color={request.status.color ?? "#dc2626"} fill={request.status.color ?? "#dc2626"} aria-hidden />;
   const site = request.site?.name;
 
@@ -110,34 +108,53 @@ export function SidePanel({
       <AssocRow
         label="Linked requests"
         actions={
-          canEdit ? (
-            <AssocPopover name="link" label="a linked request">
-              <ActionForm action={link.bind(null, request.id)} submitLabel="Link" className="space-y-2">
-                <Field label="Request number" name="number" id="assoc-number">
-                  <Input id="assoc-number" name="number" placeholder="e.g. 42" />
+          // A child has one parent and no children of its own: it can only be detached.
+          canEdit && !parent ? (
+            <AssocPopover name="link" label="linked requests">
+              <ActionForm action={link.bind(null, request.id)} submitLabel="Link requests" className="space-y-2">
+                <Field label="Request numbers" name="number" id="assoc-number" hint="Comma separated; they become this request's children.">
+                  <Input id="assoc-number" name="number" placeholder="e.g. 42, 43" />
                   <FieldError name="number" />
+                </Field>
+                <Field label="Comment (optional)" name="comment" id="assoc-comment">
+                  <Input id="assoc-comment" name="comment" maxLength={1000} />
                 </Field>
               </ActionForm>
             </AssocPopover>
           ) : null
         }
       >
-        {links.length === 0 ? (
+        {parent ? (
+          <p className="flex items-start justify-between gap-2">
+            <span>
+              Linked to{" "}
+              <Link href={`/requests/${parent.number}`} className="text-indigo-700 hover:underline">
+                {formatRef(parent, settings)}
+              </Link>{" "}
+              {parent.subject} <span className="text-xs text-slate-400">({parent.status.name})</span>
+            </span>
+            {canEdit ? <ConfirmButton action={unlink.bind(null, request.id, parent.id)} label="Detach" variant="ghost" ariaLabel={`Detach from ${formatRef(parent, settings)}`} className="h-6! px-1.5!" /> : null}
+          </p>
+        ) : children.length === 0 ? (
           <p className="text-sd-muted">None.</p>
         ) : (
-          <ul className="space-y-1" aria-label="Linked requests">
-            {links.map((l) => (
-              <li key={l.id} className="flex items-start justify-between gap-2">
-                <span>
-                  <Link href={`/requests/${l.number}`} className="text-indigo-700 hover:underline">
-                    {formatRef(l, settings)}
-                  </Link>{" "}
-                  {l.subject} <span className="text-xs text-slate-400">({l.status.name})</span>
-                </span>
-                {canEdit ? <ConfirmButton action={unlink.bind(null, request.id, l.id)} label="✕" variant="ghost" ariaLabel={`Unlink request ${formatRef(l, settings)}`} className="h-6! px-1.5!" /> : null}
-              </li>
-            ))}
-          </ul>
+          <>
+            <p className="text-xs text-sd-muted">{children.length === 1 ? "1 request linked" : `${children.length} requests linked`}</p>
+            <ul className="space-y-1" aria-label="Linked requests">
+              {children.map((l) => (
+                <li key={l.id} className="flex items-start justify-between gap-2">
+                  <span>
+                    <Link href={`/requests/${l.number}`} className="text-indigo-700 hover:underline">
+                      {formatRef(l, settings)}
+                    </Link>{" "}
+                    {l.subject} <span className="text-xs text-slate-400">({l.status.name})</span>
+                    {l.comment ? <span className="block text-xs text-slate-500">{l.comment}</span> : null}
+                  </span>
+                  {canEdit ? <ConfirmButton action={unlink.bind(null, request.id, l.id)} label="✕" variant="ghost" ariaLabel={`Detach request ${formatRef(l, settings)}`} className="h-6! px-1.5!" /> : null}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </AssocRow>
       {associations.releases ? (

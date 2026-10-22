@@ -7,6 +7,9 @@ import { assetWhereFor } from "@/lib/assets/scope";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { ContractError, contractWhereFor, linkAsset, renewContract, saveContract, trashContract, type Actor } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
+import { linkPurchaseOrder, setParent } from "@/lib/contracts/relations";
+import { purchaseWhereFor } from "@/lib/purchases/service";
+import { trailingRecordNumber } from "@/lib/record-number";
 import { addContractNote, cancelContract, sendContractEmail, type ComposeKind } from "@/lib/contracts/mails";
 import { formToObject, type FormState } from "@/lib/form";
 
@@ -136,4 +139,62 @@ export async function sendContractEmailAction(id: string, kind: ComposeKind, _: 
   }
   revalidatePath(`/contracts/${id}`);
   redirect(`/contracts/${id}?tab=conversations`);
+}
+
+/** Select Parent Contract (an empty choice removes the parent). */
+export async function setParentAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "edit"))) return { error: "You cannot change this contract." };
+  const parentId = String(formData.get("parentId") ?? "") || null;
+  if (parentId && !(await guard(user, parentId, "view"))) return { fieldErrors: { parentId: ["Choose another contract."] } };
+  try {
+    await setParent(id, parentId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/contracts/${id}`);
+  return { ok: true, message: parentId ? "Parent contract set." : "Parent contract removed." };
+}
+
+/** Associate Child Contract: the chosen contract becomes part of this one. */
+export async function addChildAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const childId = String(formData.get("childId") ?? "");
+  if (!(await guard(user, id, "edit")) || !childId || !(await guard(user, childId, "edit"))) return { fieldErrors: { childId: ["Choose a contract you may change."] } };
+  try {
+    await setParent(childId, id, actorOf(user));
+  } catch (err) {
+    if (err instanceof ContractError) return { error: err.message, fieldErrors: { childId: [err.message] } };
+    throw err;
+  }
+  revalidatePath(`/contracts/${id}`);
+  return { ok: true, message: "Child contract added." };
+}
+
+/** Takes a child contract out of this one. */
+export async function removeChildAction(id: string, childId: string): Promise<FormState> {
+  const user = await requireUser();
+  const child = await db.contract.findFirst({ where: { id: childId, parentId: id }, select: { id: true } });
+  if (!child || !(await guard(user, id, "edit")) || !(await guard(user, childId, "edit"))) return { error: "You cannot change these contracts." };
+  await setParent(childId, null, actorOf(user));
+  revalidatePath(`/contracts/${id}`);
+  return { ok: true, message: "Child contract removed." };
+}
+
+/** Associates (or dissociates) a purchase order the person can see, by its number. */
+export async function contractPurchaseAction(id: string, link: boolean, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "edit"))) return { error: "You cannot change this contract." };
+  const scope = purchaseWhereFor(user, "view");
+  const poId = String(formData.get("purchaseOrderId") ?? "");
+  const number = trailingRecordNumber(formData.get("purchaseOrder"));
+  const po = scope && (poId || number) ? await db.purchaseOrder.findFirst({ where: { AND: [scope, poId ? { id: poId } : { number: number! }] }, select: { id: true } }) : null;
+  if (!po) return { fieldErrors: { purchaseOrder: ["No purchase order with that number that you can see."] } };
+  try {
+    await linkPurchaseOrder(id, po.id, link, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/contracts/${id}`);
+  return { ok: true, message: link ? "Purchase order associated." : "Purchase order dissociated." };
 }

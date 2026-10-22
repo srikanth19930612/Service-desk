@@ -122,17 +122,32 @@ async function audit(tx: Prisma.TransactionClient | typeof db, id: string, actor
   await tx.auditLog.create({ data: { actorId: actor.id, actorType: actor.type, action, entityType: "Contract", entityId: id, changes: (changes ?? undefined) as Prisma.InputJsonValue | undefined } });
 }
 
+/** Whole days until the contract ends (negative once it has), or null when it never ends. Pure. */
+export function daysToExpire(endDate: Date | null, now = new Date()) {
+  return endDate ? Math.ceil((endDate.getTime() - now.getTime()) / 86_400_000) : null;
+}
+
 export async function contractRef(number: number) {
   return `${(await getSetting("operations")).contractPrefix}${number}`;
 }
 
+/**
+ * Refuses a parent that would make the contract part of itself: the parent must exist, and
+ * neither it nor anything above it may be the contract (checked all the way up).
+ */
+export async function checkParent(id: string | null, parentId: string) {
+  let at: string | null = parentId;
+  for (let hops = 0; at; hops++) {
+    if (at === id || hops > 50) throw new ContractError("A contract cannot be part of itself.", { parentId: ["Choose another contract."] });
+    const up: { parentId: string | null; isDeleted: boolean } | null = await db.contract.findUnique({ where: { id: at }, select: { parentId: true, isDeleted: true } });
+    if (!up || (at === parentId && up.isDeleted)) throw new ContractError("Choose another contract.", { parentId: ["Choose another contract."] });
+    at = up.parentId;
+  }
+}
+
 export async function saveContract(id: string | null, input: ContractInput, actor: Actor, options: { custom?: Record<string, unknown>; siteIds?: string[] } = {}) {
   const data = parse(input);
-  if (data.parentId) {
-    // A parent must exist and must not be this contract or one of its own children.
-    const parent = await db.contract.findFirst({ where: { id: data.parentId, isDeleted: false }, select: { id: true, parentId: true } });
-    if (!parent || parent.id === id || (id && parent.parentId === id)) throw new ContractError("Check the highlighted fields.", { parentId: ["Choose another contract."] });
-  }
+  if (data.parentId) await checkParent(id, data.parentId);
   const siteIds = options.siteIds ? (await db.site.findMany({ where: { id: { in: options.siteIds } }, select: { id: true } })).map((s) => s.id) : null;
   return db.$transaction(async (tx) => {
     if (!id) {

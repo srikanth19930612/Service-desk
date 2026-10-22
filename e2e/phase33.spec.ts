@@ -49,8 +49,8 @@ test("a request is associated with a release and a contract, and both list it ba
   // The other records list the request.
   await page.goto(`/releases/${releaseNumber}?tab=requests`);
   await expect(page.getByRole("cell", { name: "E2E p33 payroll outage" })).toBeVisible();
-  await page.goto(contractUrl);
-  await expect(page.getByRole("heading", { name: "Requests that invoked this contract" })).toBeVisible();
+  await page.goto(`${contractUrl}?tab=usage`);
+  await expect(page.getByRole("heading", { name: "Contract usage" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "E2E p33 payroll outage" })).toBeVisible();
 
   // Unlinking removes the release from the request and from the release's list.

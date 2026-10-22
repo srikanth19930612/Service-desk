@@ -1626,6 +1626,22 @@ grid of View, Edit and Approve per stage.
   later (after the editor's update).
 - Request list views: "Cancel flag raised" and "Waiting for the editor".
 
+## Phase 63 — Contract tabs
+- The contract page has the reference's tabs: Details, Associations, Renewals, Contract
+  Relationship, Conversations, Contract Usage and History.
+- Associations: Assets, Software Licenses and Purchase Orders. Assets and purchase orders
+  are associated (by tag or number, among those the person may see) and dissociated there;
+  a purchase order shows the contracts it is associated with.
+- Renewals: the whole chain the contract belongs to (from any contract in it), with each
+  renewal's term, cost, when it was renewed and by whom ("Automatically" for automatic
+  renewals), and Renew Contract.
+- Contract Relationship: the parent and the child contracts; Select Parent Contract and
+  Associate Child Contract (also in the Actions menu), and taking a child out. A contract
+  cannot become part of itself at any depth, from these tabs or the edit form; both
+  contracts' histories note a child added or removed.
+- Contract Usage: the requests that invoked the contract, newest first.
+- The side panel adds days to expire, the vendor's details and the association counts.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

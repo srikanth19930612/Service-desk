@@ -72,7 +72,7 @@ describe("contracts", () => {
     expect(await db.contractSite.count({ where: { contractId: parent.id } })).toBe(1);
     const child = await saveContract(null, { name: `${P}Laptop care`, startDate: new Date("2026-01-01"), endDate: new Date(Date.now() + 5 * 86_400_000), parentId: parent.id }, tech);
     expect(child.parentId).toBe(parent.id);
-    await expect(saveContract(parent.id, { name: `${P}Master agreement`, startDate: new Date("2026-01-01"), endDate: null, parentId: child.id }, tech)).rejects.toThrow(/highlighted/);
+    await expect(saveContract(parent.id, { name: `${P}Master agreement`, startDate: new Date("2026-01-01"), endDate: null, parentId: child.id }, tech)).rejects.toThrow(/part of itself/);
     // The indefinite one never gets a reminder; the child does.
     await sendContractReminders();
     expect((await db.contract.findUniqueOrThrow({ where: { id: parent.id } })).remindedForEnd).toBeNull();

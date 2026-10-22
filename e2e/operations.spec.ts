@@ -47,6 +47,8 @@ test("contracts show when they end, and technicians can read but not change them
   await expect(admin.getByRole("heading", { level: 1, name: "E2E Copier lease" })).toBeVisible();
   await expect(admin.getByText("Ending soon")).toBeVisible();
   const url = admin.url();
+  // Renew Contract is on the Renewals tab.
+  await admin.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Renewals" }).click();
   await admin.getByLabel("New end date").fill(inDays(400));
   await admin.getByRole("button", { name: "Renew" }).click();
   await expect(admin.getByText(/Renewal of/).first()).toBeVisible();

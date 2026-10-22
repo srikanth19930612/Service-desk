@@ -74,6 +74,7 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
           requestedBy: { select: { name: true, isActive: true } },
           owner: { select: { name: true, isActive: true } },
           request: { select: { number: true, kind: true, subject: true } },
+          contracts: { include: { contract: { select: { id: true, number: true, name: true, isDeleted: true } } } },
           approvedBy: { select: { name: true } },
           costCenter: { select: { name: true } },
           glCode: { select: { name: true } },
@@ -209,6 +210,21 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
                 <FieldError name="request" />
               </ActionForm>
             ) : null}
+          </PropRow>
+          <PropRow label="Contracts">
+            {po.contracts.filter((l) => !l.contract.isDeleted).length
+              ? po.contracts
+                  .filter((l) => !l.contract.isDeleted)
+                  .map((l) => (
+                    <div key={l.contractId}>
+                      <Link href={`/contracts/${l.contract.id}`} className="text-indigo-700 hover:underline">
+                        {settings.contractPrefix}
+                        {l.contract.number}
+                      </Link>{" "}
+                      <span className="font-normal">{l.contract.name}</span>
+                    </div>
+                  ))
+              : null}
           </PropRow>
           <PropRow label="Cost centre">{po.costCenter?.name}</PropRow>
           <PropRow label="GL code">{po.glCode?.name}</PropRow>

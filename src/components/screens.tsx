@@ -431,9 +431,9 @@ export function TaskRing({ done, total, percent }: { done: number; total: number
 export type RecordTab = { key: string; label: string; href: string; badge?: string };
 
 /** A record's tabs: 14px links, the current one blue with a 2px underline (and marked as the current page). */
-export function RecordTabs({ tabs, current }: { tabs: RecordTab[]; current?: string }) {
+export function RecordTabs({ tabs, current, label = "Sections" }: { tabs: RecordTab[]; current?: string; label?: string }) {
   return (
-    <nav aria-label="Sections" className="flex flex-wrap gap-x-2 border-b border-sd-border">
+    <nav aria-label={label} className="flex flex-wrap gap-x-2 border-b border-sd-border">
       {tabs.map((t) => (
         <Link
           key={t.key}

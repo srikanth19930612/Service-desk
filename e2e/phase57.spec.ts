@@ -36,7 +36,8 @@ test("email the vendor, add a note and cancel a contract, then find it all in Co
   await expect(page.getByText("Canceled on")).toBeVisible();
   await page.getByRole("link", { name: "Details" }).click();
   await expect(page.getByText("E2E The vendor stopped the service.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Renew" })).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Renewals" }).click();
+  await expect(page.getByRole("heading", { name: "Renew Contract" })).toHaveCount(0);
   await page.locator("summary", { hasText: "Actions" }).click();
   await expect(page.locator('[data-item="cancel"]')).toHaveCount(0);
 

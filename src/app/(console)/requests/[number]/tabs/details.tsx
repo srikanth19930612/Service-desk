@@ -11,7 +11,9 @@ import type { FilledTemplate } from "@/lib/requests/response-templates";
 import { db } from "@/lib/db";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { searchSolutions, solutionRef, type SolutionViewer } from "@/lib/solutions/service";
-import { applySolution, resolveRequest } from "../actions";
+import { applySolution, resolveRequest, updateResourcesAction } from "../actions";
+import { QuestionFields } from "@/components/question-fields";
+import { parseQuestions } from "@/lib/requests/catalog";
 import type { RequestDetail } from "../detail-data";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
 import { getSetting } from "@/lib/settings";
@@ -65,6 +67,9 @@ export async function DetailsTab({
   const values = parseValues(request.customFields);
   const customFields = customDefs.map((d) => ({ d, text: formatCustomValue(d, values[d.key]) })).filter((x) => x.text);
   const answers = Array.isArray(request.answers) ? (request.answers as { id: string; label: string; value: string }[]) : [];
+  // A service request's resources (its template's questions) can be changed while it is open.
+  const questions = request.kind === "SERVICE_REQUEST" ? parseQuestions(request.template?.questions) : [];
+  const canChangeResources = canEdit && questions.length > 0 && request.status.statusType !== "COMPLETED" && !request.archivedAt;
 
   return (
     <div className="space-y-6">
@@ -145,6 +150,14 @@ export async function DetailsTab({
               </DetailRow>
             ))}
           </DetailSection>
+        ) : null}
+        {canChangeResources ? (
+          <details data-item="resources" className="rounded border border-sd-border bg-white p-3">
+            <summary className="cursor-pointer text-sm font-medium text-indigo-700">Edit resources</summary>
+            <ActionForm action={updateResourcesAction.bind(null, request.id)} submitLabel="Save resources" className="mt-3 space-y-3">
+              <QuestionFields questions={questions} values={Object.fromEntries(answers.map((a) => [a.id, a.value]))} />
+            </ActionForm>
+          </details>
         ) : null}
       </div>
 

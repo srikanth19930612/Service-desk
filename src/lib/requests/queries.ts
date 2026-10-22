@@ -16,6 +16,8 @@ export const VIEWS = {
   pending_approval: "Pending approval",
   created_today: "Created today",
   awaiting: "Awaiting update",
+  cancel_flag: "Cancel flag raised",
+  waiting_editor: "Waiting for the editor",
   following: "Following",
   shared: "Shared with me",
   approved_by_me: "Approved by me",
@@ -131,6 +133,9 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     created_today: { createdAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } },
     // The requester wrote and no technician has replied since.
     awaiting: { ...inProgress, awaitingSince: { not: null } },
+    // The requester asked to cancel (Phase 59), or the request waits for its editor (Phase 61).
+    cancel_flag: { ...inProgress, cancelRequestedAt: { not: null } },
+    waiting_editor: { ...inProgress, editorWaitingSince: { not: null } },
     following: { followers: { some: { userId: user.id } } },
     shared: { shares: { some: { userId: user.id } } },
     approved_by_me: { approvalStages: { some: { approvals: { some: { approverId: user.id, status: "APPROVED" } } } } },

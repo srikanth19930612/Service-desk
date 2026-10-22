@@ -311,6 +311,14 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     body: "{{request.ref}} is at escalation level {{escalation.level}}.\n\nDue by: {{request.dueBy}}\nTechnician: {{technician.name}}\nGroup: {{group.name}}\nPriority: {{request.priority}}\n\n{{request.link}}",
   },
   {
+    event: "approval.missing",
+    label: "Approvers missing from organisation roles",
+    audience: "The request's technician (else its group) and the technicians picked on this rule",
+    pick: "technicians",
+    subject: "[{{request.ref}}] Approver needed: {{request.subject}}",
+    body: "{{request.ref}} needs approval, but its template's approval workflow found nobody to ask for {{requester.name}} (for example, an organisation role with no one in it). Add approvers on the Approvals tab:\n\n{{request.link}}",
+  },
+  {
     event: "approval.requested.approver",
     label: "Approval requested",
     audience: "Approver",

@@ -78,6 +78,8 @@ export const SETTINGS = {
     autoApproveTechnician: z.boolean().default(false),
     /** Approve automatically when the same person approved an earlier stage of this request. */
     autoApproveEarlier: z.boolean().default(false),
+    /** Ask a service request's template approvers again after its resources (answers) change. */
+    restartOnResourceUpdate: z.boolean().default(false),
     /** Remind pending approvers once a day for this many days (0: no reminders), at this hour. */
     reminderDays: z.number().int().min(0).max(9).default(0),
     reminderHour: z.number().int().min(0).max(23).default(9),

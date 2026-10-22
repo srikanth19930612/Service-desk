@@ -1610,6 +1610,22 @@ grid of View, Edit and Approve per stage.
   differ. Not built: the editor filling in additional fields, and a "Waiting update" count
   on the portal home (the view shows only while something waits).
 
+## Phase 62 — Service request resources, restarting approval, request list views
+- Resources: technicians who may edit a service request change the answers to its
+  template's questions (Details tab, Edit resources) while it is open, checked as the
+  portal checks them; History lists the answers that changed.
+- Approval Settings: "Restart the approval of a service request after its resources are
+  updated" (off, as in the reference). With it on, changed answers on a request that went
+  for its template's approvals replace those approval stages (decided or not; the earlier
+  decisions stay in History, not on the Approvals tab) and ask the template's approvers
+  again. Approvals asked by hand are left alone, and tasks the template adds on approval are
+  not added twice when the request is approved again.
+- "Approvers missing from organisation roles" is now a listed rule with a technician
+  picker: the request's technician (else its group) and the technicians picked hear when a
+  template's approval workflow finds nobody to ask, at raising or when approvals start
+  later (after the editor's update).
+- Request list views: "Cancel flag raised" and "Waiting for the editor".
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -1,5 +1,6 @@
 "use server";
 
+import { updateResources } from "@/lib/requests/resources";
 import { changeEditor } from "@/lib/requests/editors";
 import { askForInfo } from "@/lib/requests/need-info";
 import { acceptCancelFlag, rejectCancelFlag } from "@/lib/requests/cancel-flags";
@@ -478,4 +479,18 @@ export async function changeEditorAction(id: string, _: FormState, formData: For
   }
   refresh(request.number);
   return { ok: true, message: "Editor changed." };
+}
+
+/** Change a service request's resources (the answers to its template's questions). */
+export async function updateResourcesAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  let result: { changed: number; restarted: boolean };
+  try {
+    result = await updateResources(id, formData, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: !result.changed ? "Nothing changed." : result.restarted ? "Resources saved. Approval starts again." : "Resources saved." };
 }

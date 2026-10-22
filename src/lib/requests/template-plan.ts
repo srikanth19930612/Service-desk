@@ -54,8 +54,10 @@ export async function createApprovalStages(tx: Tx, requestId: string, stages: st
 
 /** Adds the template tasks for a trigger. */
 export async function createTemplateTasks(tx: Tx, requestId: string, trigger: "create" | "approval") {
-  const request = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: { template: true } });
-  const tasks = parseTaskTemplates(request.template?.taskTemplates).filter((t) => t.trigger === trigger);
+  const request = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: { template: true, tasks: { select: { title: true } } } });
+  // Approved again (after its approval restarted): the tasks it already has are not added twice.
+  const have = new Set(trigger === "approval" ? request.tasks.map((t) => t.title) : []);
+  const tasks = parseTaskTemplates(request.template?.taskTemplates).filter((t) => t.trigger === trigger && !have.has(t.title));
   for (const [i, t] of tasks.entries()) {
     await tx.requestTask.create({
       data: {

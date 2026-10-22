@@ -152,6 +152,7 @@ export default async function RequestSettingsPage() {
           <Checkbox name="autoApproveRequester" label="Approve automatically when the approver is the requester" defaultChecked={approvals.autoApproveRequester} />
           <Checkbox name="autoApproveTechnician" label="Approve automatically when the approver is the assigned technician" defaultChecked={approvals.autoApproveTechnician} />
           <Checkbox name="autoApproveEarlier" label="Approve automatically when the same approver approved an earlier stage" defaultChecked={approvals.autoApproveEarlier} />
+          <Checkbox name="restartOnResourceUpdate" label="Restart the approval of a service request after its resources are updated" defaultChecked={approvals.restartOnResourceUpdate} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Remind pending approvers daily for (days, 0 = never)" name="reminderDays">
               <Input name="reminderDays" type="number" min={0} max={9} defaultValue={approvals.reminderDays} className="w-28" />

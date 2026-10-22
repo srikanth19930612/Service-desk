@@ -292,6 +292,7 @@ export async function startTemplateApprovals(tx: Tx, requestId: string) {
       data: { requestId, kind: "NOTE", isPublic: false, body: "This request needs approval, but no approver could be found (for example, the requester has no manager on record). Add approvers on the Approvals tab." },
     });
     await recordHistory(tx, requestId, SYSTEM_ACTOR, "approval.missing_approver");
+    await notifyMissingApprovers(tx, await loadNotifiable(tx, requestId), settings);
     return;
   }
   await createApprovalStages(tx, requestId, plan.stages);
@@ -301,6 +302,12 @@ export async function startTemplateApprovals(tx: Tx, requestId: string) {
   const full = await loadNotifiable(tx, requestId);
   const approvers = await tx.user.findMany({ where: { id: { in: plan.stages[0] } }, select: { email: true } });
   await notifyRequest(tx, "approval.requested.approver", full, approvers.map((a) => a.email), settings, { "actor.name": "Service Desk" });
+}
+
+/** The template's approval workflow found nobody to ask: the request's people and those picked hear. */
+async function notifyMissingApprovers(tx: Tx, full: NotifiableRequest, settings: SettingValue<"requests">) {
+  const own = full.technician ? [full.technician.email] : full.groupId ? await groupAddresses(tx, full.groupId) : [];
+  await notifyRequest(tx, "approval.missing", full, [...own, ...(await pickedTechnicianEmails(tx, "approval.missing", null))], settings);
 }
 
 async function loadNotifiable(tx: Tx, id: string) {
@@ -504,11 +511,7 @@ export async function createRequest(
         const approvers = await tx.user.findMany({ where: { id: { in: plan.stages[0] } }, select: { email: true } });
         await notifyRequest(tx, "approval.requested.approver", full, approvers.map((a) => a.email), settings, { "actor.name": "Service Desk" });
       } else if (plan.missing) {
-        const to = full.technician ? [full.technician.email] : full.groupId ? await groupAddresses(tx, full.groupId) : [];
-        await notifyRequest(tx, "approval.missing", full, to, settings, {}, {
-          overrideSubject: "[{{request.ref}}] Approver needed: {{request.subject}}",
-          overrideBody: "{{request.ref}} needs approval, but no approver could be found for {{requester.name}}. Add approvers on the Approvals tab:\n\n{{request.link}}",
-        });
+        await notifyMissingApprovers(tx, full, settings);
       }
       await notifyRequest(tx, "request.created.requester", full, [full.requester.email], settings, { "actor.name": actor.name });
       if (full.emailsToNotify.length) await notifyRequest(tx, "request.created.cc", full, full.emailsToNotify, settings, { "actor.name": actor.name });

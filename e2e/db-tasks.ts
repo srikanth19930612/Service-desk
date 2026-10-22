@@ -132,6 +132,17 @@ async function cleanup() {
 
 async function setup() {
   await cleanup();
+  // A service with questions, for changing a request's resources.
+  await db.requestTemplate.create({
+    data: {
+      name: "E2E P62 Laptop request",
+      kind: "SERVICE_REQUEST",
+      questions: [
+        { id: "model", label: "Laptop model", type: "SELECT", required: true, options: ["Small", "Large"] },
+        { id: "notes", label: "Anything else", type: "TEXT", required: false },
+      ],
+    },
+  });
   // A vendor with an address, for Email the Vendor on a contract.
   await db.vendor.create({ data: { name: "E2E Contract vendor", contactName: "E2E Vendor contact", email: "vendor-desk@e2e.test" } });
   const [adminRole, requesterRole, techRole] = await Promise.all([

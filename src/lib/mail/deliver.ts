@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
 import nodemailer, { type Transporter } from "nodemailer";
 import { db } from "@/lib/db";
+import { storagePath, storedFiles } from "@/lib/storage";
 
 const MAX_ATTEMPTS = 5;
 let transporter: Transporter | null | undefined;
@@ -26,13 +28,12 @@ export function getTransport(): Transporter | null {
  * Sends queued outbound emails. Without SMTP configured, messages are logged and marked
  * sent so development works offline. Failed sends back off exponentially.
  */
-export async function deliverQueuedEmails(batchSize = 25) {
+export async function deliverQueuedEmails(batchSize = 25, transport: Pick<Transporter, "sendMail"> | null = getTransport()) {
   const due = await db.emailMessage.findMany({
     where: { direction: "OUTBOUND", status: "QUEUED", sendAfter: { lte: new Date() } },
     orderBy: { createdAt: "asc" },
     take: batchSize,
   });
-  const transport = getTransport();
   let sent = 0;
 
   for (const msg of due) {
@@ -44,11 +45,18 @@ export async function deliverQueuedEmails(batchSize = 25) {
     if (claimed.count === 0) continue;
 
     try {
+      // Files are streamed from storage; one gone since the mail was queued is left out and noted.
+      const files = storedFiles(msg.attachments);
+      const present = files.filter((f) => existsSync(storagePath(f.storageKey)));
+      const missing = files.filter((f) => !present.includes(f)).map((f) => f.fileName);
+      const note = missing.length ? `Sent without missing files: ${missing.join(", ")}` : null;
       if (transport) {
         const info = await transport.sendMail({
           from: msg.fromAddress,
           to: msg.toAddresses,
           cc: msg.ccAddresses.length ? msg.ccAddresses : undefined,
+          bcc: msg.bccAddresses.length ? msg.bccAddresses : undefined,
+          attachments: present.length ? present.map((f) => ({ filename: f.fileName, path: storagePath(f.storageKey), contentType: f.mimeType })) : undefined,
           subject: msg.subject,
           text: msg.textBody ?? undefined,
           html: msg.htmlBody ?? undefined,
@@ -60,11 +68,11 @@ export async function deliverQueuedEmails(batchSize = 25) {
         });
         await db.emailMessage.update({
           where: { id: msg.id },
-          data: { status: "SENT", sentAt: new Date(), messageId: msg.messageId ?? info.messageId ?? null, lastError: null },
+          data: { status: "SENT", sentAt: new Date(), messageId: msg.messageId ?? info.messageId ?? null, lastError: note },
         });
       } else {
-        console.log(`[mail:dev] to=${msg.toAddresses.join(",")} subject="${msg.subject}"`);
-        await db.emailMessage.update({ where: { id: msg.id }, data: { status: "SENT", sentAt: new Date() } });
+        console.log(`[mail:dev] to=${msg.toAddresses.join(",")} subject="${msg.subject}"${present.length ? ` files=${present.length}` : ""}`);
+        await db.emailMessage.update({ where: { id: msg.id }, data: { status: "SENT", sentAt: new Date(), lastError: note } });
       }
       sent++;
     } catch (err) {

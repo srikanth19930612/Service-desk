@@ -2,12 +2,17 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { noticesForEmail } from "@/lib/notifications";
+import { MAX_MAIL_ATTACHMENT_BYTES, type StoredFile } from "@/lib/storage";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
 export type OutgoingEmail = {
   to: string[];
   cc?: string[];
+  /** Blind copies: sent, never listed with the mail in the app. */
+  bcc?: string[];
+  /** Files already in storage; those over the mail limit are named in the text instead. */
+  attachments?: StoredFile[];
   subject: string;
   text: string;
   html?: string;
@@ -67,6 +72,17 @@ export function requestIdFromReferences(...headers: (string | null | undefined)[
 export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
   const to = [...new Set(email.to.map((a) => a.trim().toLowerCase()).filter(Boolean))];
   if (to.length === 0) return null;
+  // Files go along while they fit the mail limit; the rest are named so nobody misses them.
+  const attachments: StoredFile[] = [];
+  const left: string[] = [];
+  let bytes = 0;
+  for (const f of email.attachments ?? []) {
+    if (bytes + f.size <= MAX_MAIL_ATTACHMENT_BYTES) {
+      attachments.push(f);
+      bytes += f.size;
+    } else left.push(f.fileName);
+  }
+  const note = left.length ? `\n\nNot attached (too large for email): ${left.join(", ")}.` : "";
   // The same news in the app's bell, committed with the email.
   await noticesForEmail(tx, { to, subject: email.subject, text: email.text, entityType: email.entityType, entityId: email.entityId }, appUrl());
   return tx.emailMessage.create({
@@ -76,8 +92,10 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
       fromAddress: defaultFrom(),
       toAddresses: to,
       ccAddresses: email.cc ?? [],
+      bccAddresses: [...new Set((email.bcc ?? []).map((a) => a.trim().toLowerCase()).filter(Boolean))],
+      attachments: attachments as unknown as Prisma.InputJsonValue,
       subject: email.subject.slice(0, 500),
-      textBody: email.text,
+      textBody: email.text + note,
       htmlBody: email.html ?? null,
       entityType: email.entityType ?? null,
       entityId: email.entityId ?? null,

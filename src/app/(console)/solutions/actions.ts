@@ -16,6 +16,7 @@ import {
   decideSolution,
   restoreSolution,
   restoreVersion,
+  sharedWith,
   withdrawRevision,
   SolutionError,
   trashSolution,
@@ -23,7 +24,8 @@ import {
   type Actor,
   type SolutionInput,
 } from "@/lib/solutions/service";
-import { saveFiles, validateFiles } from "@/lib/storage";
+import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
+import { ForwardError, forwardSolution } from "@/lib/solutions/forward";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -136,6 +138,33 @@ export async function restoreVersionAction(solutionId: string, version: number):
   }
   revalidatePath("/solutions", "layout");
   redirect(`/solutions/${current.number}?restored=${result.pendingRevision ? "pending" : "published"}`);
+}
+
+/** Forward: email the solution to people (To, Cc, Bcc) with files; technicians who may see it. */
+export async function forwardSolutionAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (user.userType !== "TECHNICIAN" || !can(user, "solutions", "view")) return { error: "You cannot forward solutions." };
+  const s = await db.solution.findUnique({ where: { id }, select: { number: true, sharedGroupIds: true, authorId: true, status: true, isDeleted: true } });
+  if (!s || !sharedWith(s, { id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") })) return { error: "You cannot forward this solution." };
+  const list = (k: string) =>
+    String(formData.get(k) ?? "")
+      .split(/[,;\s]+/)
+      .map((e) => e.trim())
+      .filter(Boolean);
+  const uploads = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  const fileError = validateFiles(uploads);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
+  const stored = uploads.length ? await saveFiles(uploads) : [];
+  try {
+    await forwardSolution(id, { to: list("to"), cc: list("cc"), bcc: list("bcc"), subject: String(formData.get("subject") ?? ""), body: String(formData.get("body") ?? "") }, stored, { id: user.id, name: user.name });
+  } catch (err) {
+    // The files stay only with a mail that was queued; otherwise they go again.
+    if (stored.length) await removeFiles(stored);
+    if (err instanceof ForwardError) return { error: err.message, fieldErrors: err.fieldErrors };
+    throw err;
+  }
+  revalidatePath(`/solutions/${s.number}`);
+  return { ok: true, message: "Solution forwarded." };
 }
 
 export async function trash(id: string): Promise<FormState> {

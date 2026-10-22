@@ -13,7 +13,8 @@ import { parseDefaults } from "@/lib/requests/form-fields";
 import { recordHistory } from "@/lib/requests/history";
 import { createRequest, SYSTEM_ACTOR } from "@/lib/requests/service";
 import { linkRequestAsset } from "@/lib/cmdb/links";
-import { MAX_FILES, MAX_TOTAL_BYTES, readStoredFile, removeFiles, saveBuffer, type StoredFile } from "@/lib/storage";
+import { MAX_FILES, MAX_TOTAL_BYTES, readStoredFile, removeFiles, saveBuffer, storedFiles, type StoredFile } from "@/lib/storage";
+export { storedFiles } from "@/lib/storage";
 
 export class MaintenanceError extends Error {
   constructor(
@@ -199,11 +200,6 @@ export async function saveSchedule(id: string | null, input: MaintenanceInput, a
   const gone = storedFiles(before?.attachments).filter((f) => !attachments.some((a) => a.storageKey === f.storageKey));
   if (gone.length) await removeFiles(gone);
   return saved;
-}
-
-/** A schedule's stored attachments (a JSON list), read defensively. */
-export function storedFiles(value: unknown): StoredFile[] {
-  return Array.isArray(value) ? (value as StoredFile[]).filter((f) => f && typeof f.storageKey === "string" && typeof f.fileName === "string") : [];
 }
 
 /** Deletes a schedule and its own files; the requests it raised keep theirs. */

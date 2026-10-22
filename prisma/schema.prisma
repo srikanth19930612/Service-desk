@@ -492,30 +492,34 @@ enum EmailStatus {
 }
 
 model EmailMessage {
-  id          String         @id @default(cuid())
-  direction   EmailDirection
-  status      EmailStatus
-  messageId   String?        @unique
-  inReplyTo   String?
-  references  String?
-  fromAddress String
-  toAddresses String[]
-  ccAddresses String[]       @default([])
-  subject     String
-  textBody    String?
-  htmlBody    String?
+  id           String         @id @default(cuid())
+  direction    EmailDirection
+  status       EmailStatus
+  messageId    String?        @unique
+  inReplyTo    String?
+  references   String?
+  fromAddress  String
+  toAddresses  String[]
+  ccAddresses  String[]       @default([])
+  /// Outbound only: blind copies (never shown with the mail in the app).
+  bccAddresses String[]       @default([])
+  subject      String
+  textBody     String?
+  htmlBody     String?
   /// Entity this email belongs to, e.g. ("Request", id).
-  entityType  String?
-  entityId    String?
-  attempts    Int            @default(0)
-  lastError   String?
-  sendAfter   DateTime       @default(now())
-  sentAt      DateTime?
+  entityType   String?
+  entityId     String?
+  attempts     Int            @default(0)
+  lastError    String?
+  sendAfter    DateTime       @default(now())
+  sentAt       DateTime?
   /// Inbound only: headers used for loop detection (auto-submitted, precedence...).
-  headers     Json?
+  headers      Json?
   /// Inbound only: why the message was ignored, when it was.
-  note        String?
-  createdAt   DateTime       @default(now())
+  note         String?
+  /// Outbound only: files sent with it (StoredFile[] pointing at files already in storage).
+  attachments  Json           @default("[]")
+  createdAt    DateTime       @default(now())
 
   @@index([direction, status, sendAfter])
   @@index([entityType, entityId])

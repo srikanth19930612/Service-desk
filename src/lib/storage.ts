@@ -59,11 +59,27 @@ export async function removeFiles(files: StoredFile[]) {
   await Promise.all(files.map((f) => rm(path.join(storageRoot(), f.storageKey), { force: true })));
 }
 
-export async function readStoredFile(storageKey: string) {
+/** The file's place on disk, refusing keys that would leave the storage folder. */
+export function storagePath(storageKey: string) {
   const full = path.resolve(storageRoot(), storageKey);
   if (!full.startsWith(storageRoot() + path.sep)) throw new Error("Invalid storage key");
-  return readFile(full);
+  return full;
 }
+
+export async function readStoredFile(storageKey: string) {
+  return readFile(storagePath(storageKey));
+}
+
+/** A JSON list of stored files (a schedule's, a mail's), read defensively. */
+export function storedFiles(value: unknown): StoredFile[] {
+  return Array.isArray(value) ? (value as StoredFile[]).filter((f) => f && typeof f.storageKey === "string" && typeof f.fileName === "string") : [];
+}
+
+/**
+ * Files one outgoing mail carries at most. Sent as base64 they grow by about a third, so this
+ * keeps a mail under the 25 MB many mail servers accept.
+ */
+export const MAX_MAIL_ATTACHMENT_BYTES = 18 * 1024 * 1024;
 
 export async function saveBuffer(fileName: string, mimeType: string, data: Buffer): Promise<StoredFile> {
   const [stored] = await saveFiles([new File([new Uint8Array(data)], fileName, { type: mimeType })]);

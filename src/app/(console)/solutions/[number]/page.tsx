@@ -2,7 +2,7 @@ import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, Card, Field, Select, Textarea } from "@/components/ui";
+import { Badge, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen, RecordTabs } from "@/components/screens";
 import { SolutionComments } from "@/components/solution-comments";
 import { HistoryTab } from "@/components/work-tabs";
@@ -14,7 +14,8 @@ import { STATUS_BADGE } from "@/lib/solutions/labels";
 import { canEditSolution, latestSentBack, recordView, solutionRef, sharedWith } from "@/lib/solutions/service";
 import { loadTopicTree } from "@/lib/solutions/topics";
 import { formatDateTime } from "@/lib/time";
-import { decide, decideRevisionAction, restore, restoreVersionAction, trash, withdrawRevisionAction } from "../actions";
+import { decide, decideRevisionAction, forwardSolutionAction, restore, restoreVersionAction, trash, withdrawRevisionAction } from "../actions";
+import { forwardDraft } from "@/lib/solutions/forward";
 import { DiffView, MetaChanges } from "@/components/diff-view";
 import { recordNumber } from "@/lib/record-number";
 
@@ -37,6 +38,7 @@ const HISTORY_LABELS: Record<string, string> = {
   "solution.revision.rejected": "Changes sent back",
   "solution.revision.withdrawn": "Changes withdrawn",
   "solution.trashed": "Moved to trash",
+  "solution.forwarded": "Forwarded",
   "solution.restored": "Restored from trash",
 };
 
@@ -94,22 +96,31 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
   const canDelete = can(user, "solutions", "delete");
   const restoreHere = canDelete && solution.isDeleted;
   const tab = SOLUTION_TABS.some(([k]) => k === sp.tab) ? String(sp.tab) : "comments";
+  // Forward (the reference's): technicians, on a solution not in the trash.
+  const canForward = user.userType === "TECHNICIAN" && !solution.isDeleted;
+  const forward = canForward && sp.compose === "forward" ? await forwardDraft(solution.id, user.name) : null;
 
   return (
     <RecordScreen
       actions={
         <>
           <BackButton href="/solutions" label="solutions" />
-          {canEdit || restoreHere ? (
-            <ActionGroup>
-              {canEdit ? (
-                <Link href={`/solutions/${number}/edit`} className={groupItem}>
-                  Edit
-                </Link>
-              ) : null}
-              {restoreHere ? <ConfirmButton action={restore.bind(null, solution.id)} label="Restore" variant="group" /> : null}
-            </ActionGroup>
-          ) : null}
+          <ActionGroup>
+            {canEdit ? (
+              <Link href={`/solutions/${number}/edit`} className={groupItem}>
+                Edit
+              </Link>
+            ) : null}
+            {restoreHere ? <ConfirmButton action={restore.bind(null, solution.id)} label="Restore" variant="group" /> : null}
+            {canForward ? (
+              <Link href={`/solutions/${number}?compose=forward#forward`} className={groupItem}>
+                Forward
+              </Link>
+            ) : null}
+            <Link href={`/print/solutions/${number}`} target="_blank" className={groupItem}>
+              Print
+            </Link>
+          </ActionGroup>
         </>
       }
       menu={
@@ -154,6 +165,40 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
         </PropertiesPanel>
       }
     >
+
+      {forward ? (
+        <Card className="p-4" id="forward">
+          <h2 className="mb-2 text-sm font-semibold">Forward</h2>
+          <ActionForm action={forwardSolutionAction.bind(null, solution.id)} submitLabel="Send" className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="To" name="to" id="fwd-to" hint="Separate addresses with commas.">
+                <Input name="to" id="fwd-to" />
+                <FieldError name="to" />
+              </Field>
+              <Field label="Cc" name="cc" id="fwd-cc">
+                <Input name="cc" id="fwd-cc" />
+                <FieldError name="cc" />
+              </Field>
+              <Field label="Bcc" name="bcc" id="fwd-bcc">
+                <Input name="bcc" id="fwd-bcc" />
+                <FieldError name="bcc" />
+              </Field>
+            </div>
+            <Field label="Subject" name="subject" id="fwd-subject">
+              <Input name="subject" id="fwd-subject" defaultValue={forward.subject} />
+              <FieldError name="subject" />
+            </Field>
+            <Field label="Message" name="body" id="fwd-body">
+              <Textarea name="body" id="fwd-body" rows={8} defaultValue={forward.body} />
+              <FieldError name="body" />
+            </Field>
+            <Field label="Attachments" name="files" id="fwd-files">
+              <input id="fwd-files" name="files" type="file" multiple className="block text-sm" />
+              <FieldError name="files" />
+            </Field>
+          </ActionForm>
+        </Card>
+      ) : null}
 
       {solution.status === "REJECTED" && solution.reviewComment ? (
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">Sent back: {solution.reviewComment}</p>

@@ -1790,6 +1790,22 @@ grid of View, Edit and Approve per stage.
   project's own time and its tasks', above the list of entries.
 - Not built: the time sheet's "Export as PDF".
 
+## Phase 73 — Forward and print a solution; mail with attachments and Bcc
+- Outgoing mail can carry files and blind copies. Files are the ones already in storage
+  (not copied) and are streamed when the mail is sent; one removed before sending is left
+  out and noted on the mail. A mail carries at most 18 MB of files (about 25 MB once
+  encoded); files beyond that are named in the text instead. Bcc is sent but never shown
+  with the mail in the app or in a record's history. A mail with neither goes out as before.
+- Request replies now send their files to the requester (and the reply's copies); notes and
+  other mails are unchanged.
+- Solutions have Forward, as in the reference: To, Cc, Bcc (20 people in all), subject and
+  message filled from the "Forward solution" template (Notification rules > Solutions, like
+  Email the Owner), and attachments. The link is the portal page for published public
+  solutions, else the console page. Technicians who may see the solution can forward it;
+  the history says to whom (not the blind copies). Files uploaded for a forward are kept
+  with the mail that was sent; when sending fails they are removed again.
+- Solutions have Print: a page for paper with the same access as the solution page.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

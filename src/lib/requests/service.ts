@@ -934,8 +934,10 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
       const told = new Set(await notifyRequest(tx, "request.mention.user", full, mentioned.map((m) => m.email), settings, extra));
       const untold = (to: string[]) => to.filter((e) => !told.has(e.toLowerCase()));
       if (input.kind === "REPLY") {
+        // The files sent with the reply go with the requester's mail (and its copies).
         await notifyRequest(tx, "request.reply.requester", full, [full.requester.email], settings, extra, {
           cc: [...new Set([...(input.cc ?? []), ...full.emailsToNotify])],
+          attachments: files,
         });
       } else if (input.kind === "REQUESTER_MESSAGE") {
         // A reply kept quietly on a request in one of the "remaining" completed statuses tells nobody.

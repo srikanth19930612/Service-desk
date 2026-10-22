@@ -7,6 +7,7 @@ import { NOTIFICATION_EVENTS, pickedFor, renderTemplate } from "./notification-e
 import { formatRef } from "./ref";
 import { evaluateCriteria, type CriteriaSubject } from "./criteria";
 import { getSetting } from "@/lib/settings";
+import type { StoredFile } from "@/lib/storage";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -59,7 +60,7 @@ export async function notifyRequest(
   to: (string | null | undefined)[],
   prefixes: { incidentPrefix: string; servicePrefix: string },
   extra: Record<string, string | null | undefined> = {},
-  options: { cc?: string[]; overrideSubject?: string; overrideBody?: string; autoReply?: boolean } = {},
+  options: { cc?: string[]; overrideSubject?: string; overrideBody?: string; autoReply?: boolean; attachments?: StoredFile[] } = {},
 ): Promise<string[]> {
   const recipients = [...new Set(to.filter((x): x is string => Boolean(x)).map((x) => x.toLowerCase()))];
   if (recipients.length === 0) return [];
@@ -85,6 +86,7 @@ export async function notifyRequest(
     {
       to: recipients,
       cc: options.cc,
+      attachments: options.attachments,
       subject,
       text,
       html: renderEmailHtml(subject, text.split(/\n{2,}/)),

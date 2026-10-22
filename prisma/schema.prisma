@@ -3238,6 +3238,13 @@ model MaintenanceSchedule {
   requestFields  Json             @default("{}")
   /// Extra addresses told about each request raised.
   emailsToNotify String[]         @default([])
+  /// Requests: assets linked to each request raised (checked when the schedule is saved).
+  assetIds       String[]         @default([])
+  impactDetails  String?
+  /// Requests: the resolution each request starts with.
+  resolution     String?
+  /// Requests: files copied onto each request raised (StoredFile[]; the schedule keeps its own copies).
+  attachments    Json             @default("[]")
   nextRunAt      DateTime?
   lastRunAt      DateTime?
   runCount       Int              @default(0)

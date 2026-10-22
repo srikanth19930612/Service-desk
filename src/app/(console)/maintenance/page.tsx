@@ -50,7 +50,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
       {adding ? (
         <Card className="m-4 p-5 md:m-6">
           <h2 className="mb-4 font-semibold">New schedule</h2>
-          <MaintenanceForm action={saveMaintenanceAction.bind(null, null)} options={await loadMaintenanceOptions()} values={{}} requester={{ id: user.id, name: user.name, email: user.email }} submitLabel="Add schedule" />
+          <MaintenanceForm action={saveMaintenanceAction.bind(null, null)} options={await loadMaintenanceOptions(user)} values={{}} requester={{ id: user.id, name: user.name, email: user.email }} submitLabel="Add schedule" />
         </Card>
       ) : null}
       <Table flush head={["Name", "Raises", "Next run", "Last run", "Runs", "Status"]} empty="No schedules yet.">

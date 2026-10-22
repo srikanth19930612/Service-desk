@@ -1,8 +1,11 @@
 // Option lists for the maintenance schedule form.
 import { appTimeZone } from "@/lib/time";
+import { assetWhereFor } from "@/lib/assets/scope";
 import { db } from "@/lib/db";
+import type { ScopedUser } from "@/lib/requests/scope";
 
-export async function loadMaintenanceOptions() {
+/** `keepAssetIds`: assets already on the schedule stay listed even when out of the person's view. */
+export async function loadMaintenanceOptions(user: ScopedUser, keepAssetIds: string[] = []) {
   const named = { orderBy: { name: "asc" as const }, select: { id: true, name: true } };
   const [site, category, subCategory, item, impact, urgency, level, mode, requestType] = await Promise.all([
     db.site.findMany({ where: { isActive: true }, ...named }),
@@ -23,6 +26,15 @@ export async function loadMaintenanceOptions() {
     db.changeType.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
     db.site.findMany({ select: { timeZone: true } }),
   ]);
+  // A request starts in one of its open, in-progress or on-hold statuses.
+  const statuses = await db.status.findMany({ where: { isActive: true, statusType: { not: "COMPLETED" } }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } });
+  const assetScope = assetWhereFor(user, "view");
+  const assets = await db.asset.findMany({
+    where: { isDeleted: false, OR: [...(assetScope ? [assetScope] : []), { id: { in: keepAssetIds } }] },
+    orderBy: { tag: "asc" },
+    take: 500,
+    select: { id: true, tag: true, name: true },
+  });
   const opt = (r: { id: string; name: string }[]) => r.map((x) => ({ value: x.id, label: x.name }));
   return {
     template: opt(template),
@@ -31,6 +43,7 @@ export async function loadMaintenanceOptions() {
     priority: opt(priority),
     changeType: opt(changeType),
     zones: [...new Set([...sites.map((s) => s.timeZone), appTimeZone(), "UTC"])],
-    requestFields: { siteId: opt(site), categoryId: opt(category), subCategoryId: opt(subCategory), itemId: opt(item), impactId: opt(impact), urgencyId: opt(urgency), levelId: opt(level), modeId: opt(mode), requestTypeId: opt(requestType) } as Record<string, { value: string; label: string }[]>,
+    assets: assets.map((a) => ({ value: a.id, label: `${a.tag} ${a.name}` })),
+    requestFields: { statusId: opt(statuses), siteId: opt(site), categoryId: opt(category), subCategoryId: opt(subCategory), itemId: opt(item), impactId: opt(impact), urgencyId: opt(urgency), levelId: opt(level), modeId: opt(mode), requestTypeId: opt(requestType) } as Record<string, { value: string; label: string }[]>,
   };
 }

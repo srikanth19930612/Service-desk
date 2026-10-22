@@ -40,7 +40,7 @@ export default async function MaintenanceSchedulePage({ params }: PageProps<"/ma
       />
       {canEdit ? (
         <Card className="p-5">
-          <MaintenanceForm action={saveMaintenanceAction.bind(null, id)} options={await loadMaintenanceOptions()} values={m} requester={m.requester} submitLabel="Save schedule" />
+          <MaintenanceForm action={saveMaintenanceAction.bind(null, id)} options={await loadMaintenanceOptions(user, m.assetIds)} values={m} requester={m.requester} submitLabel="Save schedule" />
         </Card>
       ) : null}
       <section>

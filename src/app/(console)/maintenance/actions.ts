@@ -7,7 +7,9 @@ import { DateTime } from "luxon";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
-import { generateNow, MAINTENANCE_REQUEST_FIELDS, MaintenanceError, saveSchedule, type MaintenanceInput } from "@/lib/maintenance/service";
+import { deleteSchedule, generateNow, MAINTENANCE_REQUEST_FIELDS, MaintenanceError, saveSchedule, type MaintenanceInput } from "@/lib/maintenance/service";
+import { assetWhereFor } from "@/lib/assets/scope";
+import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
 
 export async function saveMaintenanceAction(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
@@ -21,6 +23,17 @@ export async function saveMaintenanceAction(id: string | null, _: FormState, for
     const d = DateTime.fromISO(v, { zone });
     return d.isValid ? (endOfDay ? d.endOf("day") : d).toJSDate() : null;
   };
+  // Assets: those the person may see, plus any the schedule already had.
+  const pickedAssets = [...new Set(formData.getAll("assetIds").map(String).filter(Boolean))];
+  const had = id ? ((await db.maintenanceSchedule.findUnique({ where: { id }, select: { assetIds: true } }))?.assetIds ?? []) : [];
+  const assetScope = assetWhereFor(user, "view");
+  const visible = pickedAssets.length && assetScope ? (await db.asset.findMany({ where: { AND: [assetScope, { id: { in: pickedAssets } }] }, select: { id: true } })).map((a) => a.id) : [];
+  const assetIds = pickedAssets.filter((a) => visible.includes(a) || had.includes(a));
+  if (assetIds.length !== pickedAssets.length) return { fieldErrors: { assetIds: ["Pick assets you can see."] } };
+  const uploads = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  const fileError = validateFiles(uploads);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
+  const stored = uploads.length ? await saveFiles(uploads) : [];
   let saved;
   try {
     saved = await saveSchedule(
@@ -48,10 +61,16 @@ export async function saveMaintenanceAction(id: string | null, _: FormState, for
           .split(/[,;\s]+/)
           .map((e) => e.trim())
           .filter(Boolean),
+        assetIds,
+        impactDetails: s("impactDetails"),
+        resolution: s("resolution"),
       },
       user.id,
+      { files: stored, removeKeys: formData.getAll("removeFiles").map(String) },
     );
   } catch (err) {
+    // The new files were stored before the save; they go again when it fails.
+    if (stored.length) await removeFiles(stored);
     if (err instanceof MaintenanceError) return { error: err.message, fieldErrors: err.fieldErrors };
     throw err;
   }
@@ -62,7 +81,7 @@ export async function saveMaintenanceAction(id: string | null, _: FormState, for
 export async function deleteMaintenanceAction(id: string): Promise<FormState> {
   const user = await requireUser();
   if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
-  await db.maintenanceSchedule.delete({ where: { id } });
+  await deleteSchedule(id);
   await db.auditLog.create({ data: { actorId: user.id, action: "maintenance.deleted", entityType: "MaintenanceSchedule", entityId: id } });
   revalidatePath("/maintenance");
   redirect("/maintenance");

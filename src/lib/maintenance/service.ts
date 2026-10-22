@@ -12,6 +12,8 @@ import { db } from "@/lib/db";
 import { parseDefaults } from "@/lib/requests/form-fields";
 import { recordHistory } from "@/lib/requests/history";
 import { createRequest, SYSTEM_ACTOR } from "@/lib/requests/service";
+import { linkRequestAsset } from "@/lib/cmdb/links";
+import { MAX_FILES, MAX_TOTAL_BYTES, readStoredFile, removeFiles, saveBuffer, type StoredFile } from "@/lib/storage";
 
 export class MaintenanceError extends Error {
   constructor(
@@ -42,9 +44,14 @@ export const MaintenanceSchema = z
     timeZone: z.string().min(1),
     isActive: z.boolean().default(true),
     /** More request fields (site, category, impact...), as ids. Requests only. */
-    requestFields: z.partialRecord(z.enum(["siteId", "categoryId", "subCategoryId", "itemId", "impactId", "urgencyId", "levelId", "modeId", "requestTypeId"]), z.string().min(1)).default({}),
+    requestFields: z.partialRecord(z.enum(["siteId", "categoryId", "subCategoryId", "itemId", "impactId", "urgencyId", "levelId", "modeId", "requestTypeId", "statusId"]), z.string().min(1)).default({}),
     /** Extra addresses told about each request raised. */
     emailsToNotify: z.array(z.email({ error: "Enter valid email addresses." })).max(20).default([]),
+    /** Requests: assets linked to each request raised. */
+    assetIds: z.array(z.string().min(1)).max(20, { error: "At most 20 assets." }).default([]),
+    impactDetails: z.string().trim().max(2000).nullish(),
+    /** Requests: the resolution each request starts with. */
+    resolution: z.string().trim().max(50_000).nullish(),
   })
   .refine((m) => !m.until || m.until >= m.startsAt, { path: ["until"], error: "The end is before the first run." });
 export type MaintenanceInput = z.input<typeof MaintenanceSchema>;
@@ -60,6 +67,7 @@ export const MAINTENANCE_REQUEST_FIELDS = [
   ["levelId", "Level", "level"],
   ["modeId", "Mode", "mode"],
   ["requestTypeId", "Request type", "requestType"],
+  ["statusId", "Status", "status"],
 ] as const;
 
 /**
@@ -120,15 +128,41 @@ async function audit(tx: Prisma.TransactionClient | typeof db, id: string, actor
   await tx.auditLog.create({ data: { actorId, actorType: actorId ? "user" : "system", action, entityType: "MaintenanceSchedule", entityId: id, changes: detail ? { detail } : undefined } });
 }
 
-export async function saveSchedule(id: string | null, input: MaintenanceInput, actorId: string) {
+/**
+ * Saves a schedule. `files` are new attachments (already stored) and `removeKeys` the stored
+ * ones to drop; both apply to requests only, and the schedule's files are copied onto each
+ * request it raises, so every request owns its own copy.
+ */
+export async function saveSchedule(id: string | null, input: MaintenanceInput, actorId: string, options: { files?: StoredFile[]; removeKeys?: string[] } = {}) {
   const r = MaintenanceSchema.safeParse(input);
   if (!r.success) throw new MaintenanceError("Check the highlighted fields.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
   const data = r.data;
   if (data.kind !== "CHANGE" && data.changeTypeId) data.changeTypeId = null;
   if (data.kind === "TASK" && !data.technicianId && !data.groupId) throw new MaintenanceError("A task needs a technician or a group to own it.", { technicianId: ["Choose a technician or a group."] });
+  const before = id ? await db.maintenanceSchedule.findUnique({ where: { id }, select: { attachments: true } }) : null;
+  const kept = storedFiles(before?.attachments).filter((f) => !options.removeKeys?.includes(f.storageKey));
+  let attachments = [...kept, ...(options.files ?? [])];
   if (data.kind !== "REQUEST") {
     data.requestFields = {};
     data.emailsToNotify = [];
+    data.assetIds = [];
+    data.impactDetails = null;
+    data.resolution = null;
+    attachments = [];
+  }
+  if (attachments.length > MAX_FILES) throw new MaintenanceError(`At most ${MAX_FILES} attachments.`, { files: [`At most ${MAX_FILES} attachments.`] });
+  // Every request raised gets a copy, so the schedule keeps to the limit of one upload.
+  if (attachments.reduce((n, f) => n + f.size, 0) > MAX_TOTAL_BYTES) {
+    throw new MaintenanceError(`Attachments may total ${Math.round(MAX_TOTAL_BYTES / 1024 / 1024)} MB at most.`, { files: [`Attachments may total ${Math.round(MAX_TOTAL_BYTES / 1024 / 1024)} MB at most.`] });
+  }
+  // A request starts in a status of its own life; completed ones would skip the work.
+  if (data.requestFields.statusId) {
+    const status = await db.status.findUnique({ where: { id: data.requestFields.statusId }, select: { statusType: true, isActive: true } });
+    if (!status?.isActive || status.statusType === "COMPLETED") throw new MaintenanceError("Choose a status that is not a completed one.", { rf_statusId: ["Choose an open, in-progress or on-hold status."] });
+  }
+  if (data.assetIds.length) {
+    const live = await db.asset.count({ where: { id: { in: data.assetIds }, isDeleted: false } });
+    if (live !== new Set(data.assetIds).size) throw new MaintenanceError("Choose assets that still exist.", { assetIds: ["Choose assets that still exist."] });
   }
   for (const [key, label, table] of MAINTENANCE_REQUEST_FIELDS) {
     const value = data.requestFields[key];
@@ -158,10 +192,39 @@ export async function saveSchedule(id: string | null, input: MaintenanceInput, a
   if (!requester?.isActive) throw new MaintenanceError("The requester must be an active person.", { requesterId: ["Choose an active person."] });
   // The first run counts if it is still ahead.
   const nextRunAt = data.startsAt > new Date() ? data.startsAt : nextRunAfter({ ...data, until: data.until ?? null }, new Date());
-  const row = { ...data, weekdays: data.recurrence === "WEEKLY" ? data.weekdays : [], nextRunAt };
+  const row = { ...data, assetIds: [...new Set(data.assetIds)], attachments: attachments as unknown as Prisma.InputJsonValue, weekdays: data.recurrence === "WEEKLY" ? data.weekdays : [], nextRunAt };
   const saved = id ? await db.maintenanceSchedule.update({ where: { id }, data: row }) : await db.maintenanceSchedule.create({ data: { ...row, createdById: actorId } });
   await audit(db, saved.id, actorId, id ? "maintenance.updated" : "maintenance.created");
+  // Files no longer on the schedule go from storage (the requests raised keep their own copies).
+  const gone = storedFiles(before?.attachments).filter((f) => !attachments.some((a) => a.storageKey === f.storageKey));
+  if (gone.length) await removeFiles(gone);
   return saved;
+}
+
+/** A schedule's stored attachments (a JSON list), read defensively. */
+export function storedFiles(value: unknown): StoredFile[] {
+  return Array.isArray(value) ? (value as StoredFile[]).filter((f) => f && typeof f.storageKey === "string" && typeof f.fileName === "string") : [];
+}
+
+/** Deletes a schedule and its own files; the requests it raised keep theirs. */
+export async function deleteSchedule(id: string) {
+  const s = await db.maintenanceSchedule.delete({ where: { id } });
+  await removeFiles(storedFiles(s.attachments));
+}
+
+/** Copies the schedule's files for one request, so deleting a request's file never touches another. */
+async function copyFiles(files: StoredFile[]) {
+  const copies: StoredFile[] = [];
+  for (const f of files) {
+    try {
+      copies.push(await saveBuffer(f.fileName, f.mimeType, await readStoredFile(f.storageKey)));
+    } catch {
+      // A file gone from storage (cleaned up, a restore without files): say which, keep nothing.
+      await removeFiles(copies);
+      throw new MaintenanceError(`The file ${f.fileName} is missing from this schedule. Remove it and save the schedule again.`);
+    }
+  }
+  return copies;
 }
 
 /** Raises the record for one run. Goes through the normal services so SLAs, rules and auto-assign apply. */
@@ -197,12 +260,18 @@ async function raise(s: Prisma.MaintenanceScheduleGetPayload<{ include: { templa
       priorityId: s.priorityId,
       ...((s.requestFields ?? {}) as Record<string, string>),
       emailsToNotify: s.emailsToNotify,
+      impactDetails: s.impactDetails,
+      resolution: s.resolution,
     },
     SYSTEM_ACTOR,
-    { source: "console" },
+    // createRequest removes the copies again if the request cannot be raised.
+    { source: "console", files: await copyFiles(storedFiles(s.attachments)) },
   );
   // Marks the request as raised by maintenance (the "From maintenance" view reads this).
   await recordHistory(db, request.id, SYSTEM_ACTOR, "maintenance.raised", { title: s.name });
+  // Assets trashed since the schedule was saved are left out.
+  const assets = s.assetIds.length ? await db.asset.findMany({ where: { id: { in: s.assetIds }, isDeleted: false }, select: { id: true } }) : [];
+  for (const a of assets) await linkRequestAsset(request.id, a.id, SYSTEM_ACTOR, true);
   return `request #${request.number}`;
 }
 

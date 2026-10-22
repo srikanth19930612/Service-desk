@@ -1753,6 +1753,17 @@ grid of View, Edit and Approve per stage.
 - The reference's "Purchase Order Approver" box on a technician is our "approve" permission
   for purchases (Roles).
 
+## Phase 70 — Request maintenance: status, impact details, assets, attachments, resolution
+- A request maintenance schedule now takes the rest of the reference's request form: the
+  status each request starts in (open, in-progress or on-hold ones; a completed status is
+  refused, it would skip the work), impact details, assets (linked to every request raised;
+  only assets the person may see can be picked, and assets trashed later are left out), a
+  resolution each request starts with, and attachments.
+- The schedule keeps its own copies of its files and copies them onto every request it
+  raises, so deleting a request's file never touches another request or the schedule.
+  Removing a file from the schedule, deleting the schedule, or switching it to a change or
+  task schedule removes the schedule's own copies; requests already raised keep theirs.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

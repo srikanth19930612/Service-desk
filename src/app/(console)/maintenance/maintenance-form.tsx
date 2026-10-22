@@ -5,6 +5,7 @@ import { UserPicker } from "@/components/user-picker";
 
 type Opt = { value: string; label: string };
 const MAINTENANCE_FIELD_LABELS = [
+  ["statusId", "Status"],
   ["siteId", "Site"],
   ["categoryId", "Category"],
   ["subCategoryId", "Sub category"],
@@ -25,7 +26,7 @@ export function MaintenanceForm({
   submitLabel,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
-  options: { template: Opt[]; group: Opt[]; technician: Opt[]; priority: Opt[]; changeType: Opt[]; zones: string[]; requestFields?: Record<string, Opt[]> };
+  options: { template: Opt[]; group: Opt[]; technician: Opt[]; priority: Opt[]; changeType: Opt[]; zones: string[]; assets?: Opt[]; requestFields?: Record<string, Opt[]> };
   values: Record<string, unknown>;
   requester: { id: string; name: string; email: string } | null;
   submitLabel: string;
@@ -35,6 +36,8 @@ export function MaintenanceForm({
   const local = (d: unknown, fmt: string) => (d instanceof Date ? DateTime.fromJSDate(d, { zone }).toFormat(fmt) : "");
   const weekdays = (values.weekdays as number[] | undefined) ?? [];
   const rf = (values.requestFields as Record<string, string> | undefined) ?? {};
+  const assetIds = (values.assetIds as string[] | undefined) ?? [];
+  const files = Array.isArray(values.attachments) ? (values.attachments as { storageKey: string; fileName: string; size: number }[]) : [];
   const sel = (name: string, label: string, opts: Opt[], hint?: string) => (
     <Field label={label} name={name} hint={hint}>
       <Select name={name} options={opts} placeholder="— None —" defaultValue={v(name)} />
@@ -94,6 +97,48 @@ export function MaintenanceForm({
               <FieldError name="emailsToNotify" />
             </Field>
           </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Impact details" name="impactDetails">
+              <Textarea name="impactDetails" rows={2} defaultValue={v("impactDetails")} />
+              <FieldError name="impactDetails" />
+            </Field>
+            <Field label="Assets" name="assetIds" hint="Linked to each request raised. Hold Ctrl (Cmd on a Mac) to pick several.">
+              <select
+                id="assetIds"
+                name="assetIds"
+                multiple
+                defaultValue={assetIds}
+                size={Math.min(5, Math.max(3, options.assets?.length ?? 0))}
+                className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
+              >
+                {(options.assets ?? []).map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+              <FieldError name="assetIds" />
+            </Field>
+          </div>
+          <Field label="Resolution" name="resolution" hint="Each request raised starts with it.">
+            <Textarea name="resolution" rows={2} defaultValue={v("resolution")} />
+            <FieldError name="resolution" />
+          </Field>
+          <fieldset className="space-y-1.5">
+            <legend className="text-sm font-medium text-slate-700">Attachments</legend>
+            <p className="text-xs text-slate-500">Copied onto each request raised.</p>
+            {files.length ? (
+              <ul className="space-y-1 text-[0.8667rem]" aria-label="Schedule attachments">
+                {files.map((f) => (
+                  <li key={f.storageKey}>
+                    <Checkbox name="removeFiles" value={f.storageKey} label={`Remove ${f.fileName} (${Math.max(1, Math.round(f.size / 1024))} KB)`} />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <input id="files" name="files" type="file" multiple aria-label="Add attachments" className="block text-sm" />
+            <FieldError name="files" />
+          </fieldset>
         </fieldset>
       ) : null}
       <fieldset className="space-y-3">

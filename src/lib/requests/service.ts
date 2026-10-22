@@ -27,6 +27,7 @@ import { computeDueDates, matchSla, pauseClock, resumeClock, type SlaState } fro
 import { maybeSendSurvey } from "./survey";
 import { createApprovalStages, createTemplateTasks, planApprovals } from "./template-plan";
 import { runTriggers } from "@/lib/automation/triggers";
+import { runCustomActions } from "@/lib/automation/run";
 import { requestCloseErrors } from "@/lib/closure-rules";
 
 type Tx = Prisma.TransactionClient;
@@ -177,9 +178,9 @@ async function matrixPriority(tx: Tx, impactId?: string | null, urgencyId?: stri
   return cell?.priorityId ?? null;
 }
 
-async function runRules(
+export async function runRules(
   tx: Tx,
-  event: "create" | "update",
+  event: "create" | "update" | "delete",
   kind: "INCIDENT" | "SERVICE_REQUEST",
   siteId: string | null,
   subject: CriteriaSubject,
@@ -189,12 +190,12 @@ async function runRules(
   const rules = await tx.businessRule.findMany({
     where: {
       isActive: true,
-      ...(event === "create" ? { onCreate: true } : { onUpdate: true }),
+      ...(event === "create" ? { onCreate: true } : event === "update" ? { onUpdate: true } : { onDelete: true }),
       AND: [{ OR: [{ kind: null }, { kind }] }, { OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] }],
     },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
-  if (rules.length === 0) return { set: {}, notifications: [], applied: [] };
+  if (rules.length === 0) return { set: {}, notifications: [], applied: [], custom: [] };
   const needsCalendar = rules.some((r) => r.executeDuring !== "ANY");
   const cal = needsCalendar ? await loadCalendar(siteId, tx) : null;
   const inHours = cal ? isWithinBusinessHours(now, cal) : true;
@@ -227,7 +228,12 @@ export async function resolveTargets(tx: Tx, request: NotifiableRequest, targets
   return addresses;
 }
 
-async function sendRuleNotifications(
+/** Custom actions asked for by business rules, run after the change is committed (as triggers are). */
+export async function runRuleActions(list: RuleOutcome["custom"], requestId: string, actor: Actor) {
+  for (const c of list) await runCustomActions(c.actionIds, requestId, actor, `Business rule "${c.rule}"`);
+}
+
+export async function sendRuleNotifications(
   tx: Tx,
   outcome: RuleOutcome,
   request: NotifiableRequest,
@@ -237,6 +243,21 @@ async function sendRuleNotifications(
     const addresses = await resolveTargets(tx, request, n.to);
     await notifyRequest(tx, "business_rule", request, addresses, prefixes, {}, { overrideSubject: n.subject, overrideBody: n.body });
   }
+}
+
+/**
+ * Business rules that run when a request is deleted: their emails go now; an abort (from a
+ * person, not the system) is returned so the request stays; custom actions are returned to
+ * run once the request is in the trash. Field changes do not apply to a request being deleted.
+ */
+export async function deleteRules(tx: Tx, id: string, actor: Actor, now = new Date()) {
+  const r = await tx.request.findUnique({ where: { id }, include: { requester: { select: { email: true } } } });
+  const subject = r ? await subjectForRequest(tx, id) : null;
+  if (!r || !subject) return { applied: [] as string[], custom: [] as RuleOutcome["custom"], abort: undefined };
+  const outcome = await runRules(tx, "delete", r.kind, r.siteId, subject, r as unknown as Snapshot, now);
+  const abort = outcome.abort && actor.type === "user" ? outcome.abort : undefined;
+  if (!abort && outcome.notifications.length) await sendRuleNotifications(tx, outcome, await loadNotifiable(tx, id), await getSetting("requests", tx));
+  return { applied: outcome.applied, custom: abort ? [] : outcome.custom, abort };
 }
 
 /** What triggers and timers evaluate their conditions against: the request as it is now. */
@@ -336,6 +357,7 @@ export async function createRequest(
   const data = parsed.data;
   const audience = audienceOf(actor, options.source, options.audience);
 
+  let ruleActions: RuleOutcome["custom"] = [];
   try {
     const saved = await db.$transaction(async (tx) => {
       const now = new Date();
@@ -413,7 +435,10 @@ export async function createRequest(
 
       // Business rules, then auto-assign.
       const rules = await runRules(tx, "create", data.kind, (f.siteId as string) ?? null, criteriaSubject(f, requester.email, custom.values), f, now);
+      // A rule may refuse the request (people's actions only; system jobs are never stopped).
+      if (rules.abort && actor.type === "user") throw new RequestError(rules.abort.message);
       Object.assign(f, rules.set);
+      ruleActions = rules.custom;
       const auto = await pickTechnician(
         tx,
         assignSettings,
@@ -527,6 +552,7 @@ export async function createRequest(
       await sendRuleNotifications(tx, rules, full, settings);
       return full;
     });
+    await runRuleActions(ruleActions, saved.id, actor);
     await runTriggers("create", saved.id, actor);
     return saved;
   } catch (err) {
@@ -559,6 +585,7 @@ export async function updateRequest(
     quietStatus?: boolean;
   } = {},
 ) {
+  let ruleActions: RuleOutcome["custom"] = [];
   const run = async (tx: Tx) => {
     const now = new Date();
     const settings = await getSetting("requests", tx);
@@ -614,7 +641,9 @@ export async function updateRequest(
 
     // Business rules on edit.
     const rules = await runRules(tx, "update", next.kind as "INCIDENT", (next.siteId as string) ?? null, criteriaSubject(next, before.requester.email, afterCustom), next, now);
+    if (rules.abort && actor.type === "user") throw new RequestError(rules.abort.message);
     Object.assign(next, rules.set);
+    ruleActions = rules.custom;
 
     // Auto-assign when the group changes and nobody is assigned.
     if (next.groupId !== before.groupId && !next.technicianId) {
@@ -834,7 +863,10 @@ export async function updateRequest(
   // for edits that own their transaction (forms, the portal, email, bulk actions).
   if (options.tx) return run(options.tx);
   const updated = await db.$transaction(run);
-  if (!options.noTriggers) await runTriggers("update", id, actor);
+  if (!options.noTriggers) {
+    await runRuleActions(ruleActions, id, actor);
+    await runTriggers("update", id, actor);
+  }
   return updated;
 }
 

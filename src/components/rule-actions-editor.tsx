@@ -56,6 +56,28 @@ export function RuleActionsEditor({ name, initial, options }: { name: string; in
                 ))}
               </select>
             </>
+          ) : a.type === "custom" ? (
+            <label className="grid w-full max-w-2xl gap-1">
+              <span className="text-slate-600">Run custom actions (after the change is saved; hold Ctrl or Cmd to pick several)</span>
+              <select
+                multiple
+                value={a.actionIds}
+                aria-label="Custom actions to run"
+                onChange={(e) => update(i, { type: "custom", actionIds: [...e.target.selectedOptions].map((o) => o.value) })}
+                className="min-h-20 rounded border border-slate-300 px-2 py-1"
+              >
+                {(options.customAction ?? []).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : a.type === "abort" ? (
+            <label className="grid w-full max-w-2xl gap-1">
+              <span className="text-slate-600">Abort: refuse the create, edit or delete with this message (later rules do not run)</span>
+              <input value={a.message} aria-label="Abort message" onChange={(e) => update(i, { type: "abort", message: e.target.value })} className="rounded border border-slate-300 px-2 py-1" />
+            </label>
           ) : (
             <div className="grid w-full max-w-2xl gap-2">
               <label>
@@ -95,6 +117,16 @@ export function RuleActionsEditor({ name, initial, options }: { name: string; in
           className="rounded-md border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50"
         >
           + Send an email
+        </button>
+        <button type="button" onClick={() => setActions((xs) => [...xs, { type: "custom", actionIds: [] }])} className="rounded-md border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50">
+          + Run custom actions
+        </button>
+        <button
+          type="button"
+          onClick={() => setActions((xs) => [...xs, { type: "abort", message: "This request cannot be changed this way." }])}
+          className="rounded-md border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50"
+        >
+          + Abort
         </button>
       </div>
     </div>

@@ -76,7 +76,13 @@ export async function bulkAction(_: FormState, formData: FormData): Promise<Form
     }
   }
   if (op === "trash") {
-    await trashRequests(allowed.map((r) => r.id), actor);
+    const { trashed, refused } = await trashRequests(allowed.map((r) => r.id), actor);
+    if (refused.length) {
+      revalidatePath("/requests");
+      // Business rules kept these; say which and why.
+      const why = refused.map((r) => `#${r.number}: ${r.message}`).join(" ");
+      return { error: `${trashed.length} deleted; ${refused.length} kept by business rules. ${why}` };
+    }
   } else if (op === "restore") {
     await restoreRequests(allowed.map((r) => r.id), actor);
   } else {

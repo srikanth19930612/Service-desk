@@ -15,7 +15,11 @@ export default async function RuleEdit({ params }: PageProps<"/admin/business-ru
   await requireAdmin("admin.automation");
   const { id } = await params;
   const isNew = id === "new";
-  const [rule, options] = await Promise.all([isNew ? null : db.businessRule.findUnique({ where: { id } }), loadRequestOptions()]);
+  const [rule, options, customActions] = await Promise.all([
+    isNew ? null : db.businessRule.findUnique({ where: { id } }),
+    loadRequestOptions(),
+    db.customAction.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
   if (!isNew && !rule) notFound();
   const actions = RuleActionsSchema.safeParse(rule?.actions ?? []);
 
@@ -57,6 +61,7 @@ export default async function RuleEdit({ params }: PageProps<"/admin/business-ru
         <div className="flex flex-wrap gap-6">
           <Checkbox name="onCreate" label="Run when a request is created" defaultChecked={rule?.onCreate ?? true} />
           <Checkbox name="onUpdate" label="Run when a request is edited" defaultChecked={rule?.onUpdate} />
+          <Checkbox name="onDelete" label="Run when a request is deleted (emails, custom actions and abort only)" defaultChecked={rule?.onDelete} />
         </div>
         <FieldError name="onCreate" />
         <Field label="Run" name="executeDuring">
@@ -79,7 +84,7 @@ export default async function RuleEdit({ params }: PageProps<"/admin/business-ru
         </div>
         <div>
           <h2 className="mb-2 font-medium">Do this</h2>
-          <RuleActionsEditor name="actions" initial={actions.success ? actions.data : []} options={options} />
+          <RuleActionsEditor name="actions" initial={actions.success ? actions.data : []} options={{ ...options, customAction: customActions.map((c) => ({ value: c.id, label: c.name })) }} />
           <FieldError name="actions" />
         </div>
         <div className="space-y-2">

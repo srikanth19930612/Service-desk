@@ -18,7 +18,7 @@ import { recordHistory } from "./history";
 import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
 import { createTemplateTasks } from "./template-plan";
 import { formatRef } from "./ref";
-import { RequestError, SYSTEM_ACTOR, updateRequest, type Actor } from "./service";
+import { deleteRules, RequestError, runRuleActions, SYSTEM_ACTOR, updateRequest, type Actor } from "./service";
 import { autoCompleteRequest } from "./auto-complete";
 import { appTimeZone } from "@/lib/time";
 import { businessMinutesBetween } from "./business-hours";
@@ -459,12 +459,31 @@ export async function mergeRequests(parentId: string, childIds: string[], actor:
   });
 }
 
+/**
+ * Moves requests to the trash. Business rules that run on delete may refuse one (abort): it
+ * stays where it is, and the reason comes back with its number.
+ */
 export async function trashRequests(ids: string[], actor: Actor) {
+  const refused: { id: string; number: number; message: string }[] = [];
+  const done: { id: string; custom: Awaited<ReturnType<typeof deleteRules>>["custom"] }[] = [];
   await db.$transaction(async (tx) => {
-    await tx.request.updateMany({ where: { id: { in: ids } }, data: { isDeleted: true, deletedAt: new Date() } });
-    for (const id of ids) await recordHistory(tx, id, actor, "request.trashed");
+    for (const id of ids) {
+      const rules = await deleteRules(tx, id, actor);
+      if (rules.abort) {
+        const r = await tx.request.findUnique({ where: { id }, select: { number: true } });
+        refused.push({ id, number: r?.number ?? 0, message: rules.abort.message });
+        continue;
+      }
+      await tx.request.update({ where: { id }, data: { isDeleted: true, deletedAt: new Date() } });
+      await recordHistory(tx, id, actor, "request.trashed", rules.applied.length ? { rulesApplied: rules.applied } : undefined);
+      done.push({ id, custom: rules.custom });
+    }
   });
-  for (const id of ids) await runTriggers("delete", id, actor);
+  for (const d of done) {
+    await runRuleActions(d.custom, d.id, actor);
+    await runTriggers("delete", d.id, actor);
+  }
+  return { trashed: done.map((d) => d.id), refused };
 }
 
 export async function restoreRequests(ids: string[], actor: Actor) {

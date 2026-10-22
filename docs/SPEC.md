@@ -1806,6 +1806,20 @@ grid of View, Edit and Approve per stage.
   with the mail that was sent; when sending fails they are removed again.
 - Solutions have Print: a page for paper with the same access as the solution page.
 
+## Phase 74 — Business rules on delete, abort and custom actions
+- A business rule can run when a request is created, edited and now also deleted (moved to
+  the trash), as in the reference.
+- New actions, as in the reference: "Abort" refuses the create, edit or delete with the
+  rule's own message (later rules do not run; nothing of that rule happens), and "Run custom
+  actions" runs the picked custom actions once the change is saved, as triggers do.
+- An abort stops what people do (the forms, the portal, email, bulk actions); changes made
+  by the system (schedules, automatic closing, SLA work) are never stopped by a rule. A
+  request raised by email that a rule refuses is not created; the mail is marked failed with
+  the rule's message.
+- On delete, a rule's emails, custom actions and abort apply; field changes do not (the
+  request is going to the trash). Deleting several requests at once keeps the ones a rule
+  refuses and says which and why; the request page shows the rule's message.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

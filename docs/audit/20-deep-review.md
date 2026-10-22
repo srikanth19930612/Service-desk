@@ -91,7 +91,7 @@ the phase that builds the row.
 ### Other settings read in the second pass
 | Reference | Ours | Status |
 | --- | --- | --- |
-| Business rules also run when a request is deleted, and can abort processing | Created / edited; stop after a match. Triggers run when a request is trashed; aborting the operation is not built | 🟡 |
+| Business rules also run when a request is deleted, and can abort processing | Created / edited / deleted, with the reference's "Abort process execution" and "Execute custom actions" (Phase 74) | ✅ (Phase 74) |
 | Unavailability types are "leave" or "non-leave" (meeting, away) | "Counts as leave" flag | ✅ (Phase 35) |
 | Solution settings: ID prefix and start, approvers may approve their own, only approved solutions in suggestions, hide suggestions on the request form, requesters may not comment, hide Solutions from requesters, versioning on / off | All of them on Setup > Solution configuration, with solution comments (Phase 45) | ✅ (Phase 45) |
 | Announcements: banner, priority, module they belong to, access level, comments, views, followers | Banner, priority and views (Phase 35); made from a record and linked back to it (Phases 41, 42); access levels Private / Public / Shared with groups, comments with replies, followers (Phase 43) | ✅ (Phase 43) |

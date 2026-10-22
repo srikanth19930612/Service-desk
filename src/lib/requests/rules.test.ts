@@ -49,4 +49,18 @@ describe("evaluateRules", () => {
     expect(out.applied).toEqual(["Notify"]);
     expect(out.notifications).toHaveLength(1);
   });
+
+  it("stops at an abort, with its message, and runs no later rule", () => {
+    const stop = rule({ name: "Stop", cascade: true, actions: [{ type: "set", field: "priorityId", value: "p1" }, { type: "abort", message: "Not by email." }] });
+    const later = rule({ name: "Later" });
+    const out = evaluateRules([stop, later], { subject: "printer" }, {});
+    expect(out.abort).toEqual({ rule: "Stop", message: "Not by email." });
+    expect(out.set).toEqual({});
+    expect(out.applied).toEqual(["Stop"]);
+  });
+
+  it("collects custom actions with the rule that asked for them", () => {
+    const out = evaluateRules([rule({ actions: [{ type: "custom", actionIds: ["a1", "a2"] }] })], { subject: "printer" }, {});
+    expect(out.custom).toEqual([{ rule: "Printers to hardware", actionIds: ["a1", "a2"] }]);
+  });
 });

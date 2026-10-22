@@ -125,7 +125,8 @@ export function SidePanel({
         }
       >
         {parent ? (
-          <p className="flex items-start justify-between gap-2">
+          // A div, not a p: the Detach button is a form, which a paragraph may not hold.
+          <div className="flex items-start justify-between gap-2">
             <span>
               Linked to{" "}
               <Link href={`/requests/${parent.number}`} className="text-indigo-700 hover:underline">
@@ -134,7 +135,7 @@ export function SidePanel({
               {parent.subject} <span className="text-xs text-slate-400">({parent.status.name})</span>
             </span>
             {canEdit ? <ConfirmButton action={unlink.bind(null, request.id, parent.id)} label="Detach" variant="ghost" ariaLabel={`Detach from ${formatRef(parent, settings)}`} className="h-6! px-1.5!" /> : null}
-          </p>
+          </div>
         ) : children.length === 0 ? (
           <p className="text-sd-muted">None.</p>
         ) : (

@@ -19,6 +19,7 @@ const RuleSchema = z
     siteId: z.string().nullable(),
     onCreate: z.boolean(),
     onUpdate: z.boolean(),
+    onDelete: z.boolean(),
     executeDuring: z.enum(["ANY", "WITHIN_HOURS", "OUTSIDE_HOURS"]),
     cascade: z.boolean(),
     overrideExisting: z.boolean(),
@@ -27,7 +28,8 @@ const RuleSchema = z
     criteria: CriteriaSchema,
     actions: RuleActionsSchema.min(1, { error: "Add at least one action." }),
   })
-  .refine((r) => r.onCreate || r.onUpdate, { path: ["onCreate"], error: "Run the rule on create, on edit, or both." });
+  .refine((r) => r.onCreate || r.onUpdate || r.onDelete, { path: ["onCreate"], error: "Run the rule on create, on edit, on delete, or several." })
+  .refine((r) => !r.actions.some((a) => a.type === "custom" && !a.actionIds.length), { path: ["actions"], error: "Pick the custom actions to run." });
 
 function parseJson(v: unknown) {
   try {
@@ -47,6 +49,7 @@ export async function saveRule(id: string | null, _: FormState, formData: FormDa
     siteId: String(raw.siteId ?? "") || null,
     onCreate: raw.onCreate === "on",
     onUpdate: raw.onUpdate === "on",
+    onDelete: raw.onDelete === "on",
     executeDuring: raw.executeDuring ?? "ANY",
     cascade: raw.cascade === "on",
     overrideExisting: raw.overrideExisting === "on",
@@ -58,7 +61,7 @@ export async function saveRule(id: string | null, _: FormState, formData: FormDa
   if (!parsed.success) {
     const fe = z.flattenError(parsed.error).fieldErrors as Record<string, string[]>;
     if (fe.criteria) fe.criteria = ["Every condition needs a value."];
-    if (fe.actions && !fe.actions[0]?.startsWith("Add")) fe.actions = ["Every action needs a value, a recipient, a subject and a message."];
+    if (fe.actions && !fe.actions[0]?.startsWith("Add") && !fe.actions[0]?.startsWith("Pick")) fe.actions = ["Every action needs its value, recipients, subject, message or custom actions."];
     return { fieldErrors: fe };
   }
   const unknownBr = await unknownCustomFieldError(parsed.data.criteria);

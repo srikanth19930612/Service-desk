@@ -178,7 +178,9 @@ export async function follow(id: string): Promise<FormState> {
 export async function trash(id: string): Promise<FormState> {
   const { user, request } = await guard(id, "delete");
   if (!request) return { error: "You cannot delete this request." };
-  await trashRequests([id], actorOf(user));
+  const { refused } = await trashRequests([id], actorOf(user));
+  // A business rule may keep it (abort), with its own message.
+  if (refused.length) return { error: refused[0].message };
   revalidatePath("/requests");
   redirect("/requests");
 }

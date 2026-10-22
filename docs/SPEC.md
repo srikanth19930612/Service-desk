@@ -1764,6 +1764,19 @@ grid of View, Edit and Approve per stage.
   Removing a file from the schedule, deleting the schedule, or switching it to a change or
   task schedule removes the schedule's own copies; requests already raised keep theirs.
 
+## Phase 71 — One downtime for several CIs
+- The downtime form has "CIs involved", as in the reference: it starts with the CI whose tab
+  it is on, and one downtime then covers every CI picked. Only CIs the person may change can
+  be picked (CIs already on the downtime stay). Each CI's Downtimes tab shows it, with the
+  other CIs linked.
+- Editing from any of its CIs changes it for all; CIs added or taken off get a history entry
+  each, and the people of CIs newly covered hear of it as of a new downtime. Deleting it
+  takes it off every CI (the confirmation says so).
+- The tab has the reference's views by state: all, scheduled (not started), active (started,
+  not ended) and completed (ended), with counts, and a Duration column (the actual time once
+  ended, else the planned one).
+- Not built: the reference's "Downtime Summary" and the period filter on the tab.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

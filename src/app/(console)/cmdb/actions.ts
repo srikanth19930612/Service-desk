@@ -85,6 +85,13 @@ export async function saveDowntimeAction(ciId: string, downtimeId: string | null
   if (!(await visibleCi(user, ciId, "edit"))) return { error: "You cannot change this CI." };
   const s = (k: string) => (String(formData.get(k) ?? "").trim() === "" ? null : String(formData.get(k)).trim());
   const when = (k: string) => (s(k) ? fromLocalInput(s(k)!) : null);
+  // CIs involved: ones the person may change, plus any the downtime already covers.
+  const ciIds = [...new Set(formData.getAll("ciIds").map(String).filter(Boolean))];
+  if (!ciIds.length) return { fieldErrors: { ciIds: ["Pick at least one CI."] } };
+  const had = downtimeId ? (await db.ciDowntimeCi.findMany({ where: { downtimeId }, select: { ciId: true } })).map((l) => l.ciId) : [];
+  const editable = ciWhereFor(user, "edit");
+  const allowed = editable ? (await db.ci.findMany({ where: { AND: [editable, { id: { in: ciIds } }] }, select: { id: true } })).map((c) => c.id) : [];
+  if (ciIds.some((id) => !allowed.includes(id) && !had.includes(id))) return { fieldErrors: { ciIds: ["Pick CIs you can change."] } };
   try {
     await saveDowntime(
       ciId,
@@ -96,13 +103,14 @@ export async function saveDowntimeAction(ciId: string, downtimeId: string | null
         scheduledEnd: when("scheduledEnd") ?? (undefined as never),
         actualStart: when("actualStart"),
         actualEnd: when("actualEnd"),
+        ciIds,
       },
       actorOf(user),
     );
   } catch (err) {
     return fail(err);
   }
-  revalidatePath(`/cmdb/${ciId}`);
+  for (const id of new Set([ciId, ...ciIds, ...had])) revalidatePath(`/cmdb/${id}`);
   return { ok: true, message: downtimeId ? "Downtime saved." : "Downtime added." };
 }
 

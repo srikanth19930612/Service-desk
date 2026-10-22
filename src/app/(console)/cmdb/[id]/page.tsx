@@ -31,6 +31,7 @@ const HISTORY_LABELS = {
   "ci.downtime_added": "Downtime added",
   "ci.downtime_updated": "Downtime changed",
   "ci.downtime_deleted": "Downtime deleted",
+  "ci.downtime_removed": "Taken off a downtime",
   "problem.linked": "Linked to a problem",
   "problem.unlinked": "Unlinked from a problem",
   "change.linked": "Linked to a change",
@@ -116,7 +117,7 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
       ) : tab === "impact" ? (
         <ImpactTab ciId={id} user={user} />
       ) : tab === "downtimes" ? (
-        <DowntimesTab ciId={id} canEdit={canEdit} />
+        <DowntimesTab ciId={id} canEdit={canEdit} user={user} view={typeof sp.dt === "string" ? sp.dt : "all"} />
       ) : tab === "history" ? (
         <HistoryTab entity={{ type: "Ci", id }} labels={HISTORY_LABELS} />
       ) : (
@@ -130,18 +131,56 @@ type ScopeUser = Parameters<typeof ciWhereFor>[0];
 
 const when = (d: Date | null) => (d ? formatDateTime(d) : "—");
 
-/** The CI's downtimes, and those planned on its changes (read here, kept on the change). */
-async function DowntimesTab({ ciId, canEdit }: { ciId: string; canEdit: boolean }) {
-  const [downtimes, changeLinks, types] = await Promise.all([
-    db.ciDowntime.findMany({ where: { cis: { some: { ciId } } }, orderBy: { scheduledStart: "desc" }, include: { type: { select: { name: true } } }, take: 200 }),
+const DOWNTIME_VIEWS = [
+  ["all", "All downtimes"],
+  ["scheduled", "Scheduled"],
+  ["active", "Active"],
+  ["completed", "Completed"],
+] as const;
+
+/** Scheduled: not started; active: started, not ended; completed: ended (the reference's counts). */
+function downtimeState(d: { actualStart: Date | null; actualEnd: Date | null }) {
+  return d.actualEnd ? "completed" : d.actualStart ? "active" : "scheduled";
+}
+
+/** How long it took (actual, once ended) or is planned to take, as "2 h 30 min". */
+function duration(d: { scheduledStart: Date; scheduledEnd: Date; actualStart: Date | null; actualEnd: Date | null }) {
+  const [from, to] = d.actualStart && d.actualEnd ? [d.actualStart, d.actualEnd] : [d.scheduledStart, d.scheduledEnd];
+  const min = Math.max(0, Math.round((to.getTime() - from.getTime()) / 60_000));
+  const days = Math.floor(min / 1440);
+  const hours = Math.floor((min % 1440) / 60);
+  return [days && `${days} d`, hours && `${hours} h`, (min % 60 || !(days || hours)) && `${min % 60} min`].filter(Boolean).join(" ");
+}
+
+/** The CI's downtimes (each may cover several CIs), and those planned on its changes (read here, kept on the change). */
+async function DowntimesTab({ ciId, canEdit, user, view }: { ciId: string; canEdit: boolean; user: ScopeUser; view: string }) {
+  const editable = ciWhereFor(user, "edit");
+  const [all, changeLinks, types, ciChoices] = await Promise.all([
+    db.ciDowntime.findMany({
+      where: { cis: { some: { ciId } } },
+      orderBy: { scheduledStart: "desc" },
+      include: { type: { select: { name: true } }, cis: { include: { ci: { select: { id: true, name: true, isDeleted: true } } } } },
+      take: 200,
+    }),
     db.changeCi.findMany({
       where: { ciId, change: { isDeleted: false, downtimeStart: { not: null } } },
       include: { change: { select: { number: true, title: true, downtimeStart: true, downtimeEnd: true, downtimeType: { select: { name: true } } } } },
     }),
     db.downtimeType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    // CIs a downtime may cover: those the person may change (this one first in the list).
+    editable && canEdit ? db.ci.findMany({ where: editable, orderBy: { name: "asc" }, take: 500, select: { id: true, name: true } }) : [],
   ]);
+  const counts = { all: all.length, scheduled: 0, active: 0, completed: 0 } as Record<string, number>;
+  for (const d of all) counts[downtimeState(d)]++;
+  const current = DOWNTIME_VIEWS.some(([k]) => k === view) ? view : "all";
+  const downtimes = current === "all" ? all : all.filter((d) => downtimeState(d) === current);
   const typeOpts = types.map((t) => ({ value: t.id, label: t.name }));
-  const fields = (idp: string, d?: (typeof downtimes)[number]) => (
+  const fields = (idp: string, d?: (typeof all)[number]) => {
+    const involved = d ? d.cis.map((l) => l.ci) : [];
+    // Keep CIs already on the downtime selectable even when out of the person's reach.
+    const choices = [...ciChoices, ...involved.filter((c) => !ciChoices.some((x) => x.id === c.id))];
+    const picked = d ? involved.map((c) => c.id) : [ciId];
+    return (
     <>
       <Field label="Description" name="description" id={`${idp}description`}>
         <Input id={`${idp}description`} name="description" defaultValue={d?.description ?? ""} />
@@ -165,11 +204,43 @@ async function DowntimesTab({ ciId, canEdit }: { ciId: string; canEdit: boolean 
         <Input id={`${idp}aend`} name="actualEnd" type="datetime-local" defaultValue={toLocalInput(d?.actualEnd)} />
         <FieldError name="actualEnd" />
       </Field>
+      <div className="sm:col-span-2">
+      <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint="One downtime for all of them. Hold Ctrl (Cmd on a Mac) to pick several.">
+        <select
+          id={`${idp}cis`}
+          name="ciIds"
+          multiple
+          defaultValue={picked}
+          size={Math.min(6, Math.max(3, choices.length))}
+          className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
+        >
+          {choices.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <FieldError name="ciIds" />
+      </Field>
+      </div>
     </>
-  );
+    );
+  };
   return (
     <div className="space-y-4">
-      <Table head={["Description", "Type", "Scheduled", "Actual", "From", ""]} empty="No downtimes.">
+      <nav aria-label="Downtime views" className="flex flex-wrap gap-2 text-sm">
+        {DOWNTIME_VIEWS.map(([key, label]) => (
+          <Link
+            key={key}
+            href={`/cmdb/${ciId}?tab=downtimes${key === "all" ? "" : `&dt=${key}`}`}
+            aria-current={key === current ? "page" : undefined}
+            className={`rounded-md px-2.5 py-1 ${key === current ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
+          >
+            {label} ({counts[key]})
+          </Link>
+        ))}
+      </nav>
+      <Table head={["Description", "Type", "Scheduled", "Actual", "Duration", "CIs involved", "From", ""]} empty="No downtimes.">
         {downtimes.map((d) => (
           <tr key={d.id}>
             <Td>{d.description}</Td>
@@ -179,6 +250,23 @@ async function DowntimesTab({ ciId, canEdit }: { ciId: string; canEdit: boolean 
             </Td>
             <Td>
               {when(d.actualStart)} → {when(d.actualEnd)}
+            </Td>
+            <Td className="whitespace-nowrap">{duration(d)}</Td>
+            <Td>
+              {d.cis
+                .filter((l) => !l.ci.isDeleted)
+                .map((l, i) => (
+                  <span key={l.ci.id}>
+                    {i ? ", " : ""}
+                    {l.ci.id === ciId ? (
+                      l.ci.name
+                    ) : (
+                      <Link href={`/cmdb/${l.ci.id}?tab=downtimes`} className="text-indigo-700 hover:underline">
+                        {l.ci.name}
+                      </Link>
+                    )}
+                  </span>
+                ))}
             </Td>
             <Td>CMDB</Td>
             <Td className="text-right">
@@ -190,7 +278,12 @@ async function DowntimesTab({ ciId, canEdit }: { ciId: string; canEdit: boolean 
                       {fields(`dt-${d.id}-`, d)}
                     </ActionForm>
                   </details>
-                  <ConfirmButton action={deleteDowntimeAction.bind(null, ciId, d.id)} label="Delete" variant="ghost" confirm="Delete this downtime?" />
+                  <ConfirmButton
+                    action={deleteDowntimeAction.bind(null, ciId, d.id)}
+                    label="Delete"
+                    variant="ghost"
+                    confirm={d.cis.length > 1 ? "Delete this downtime? It goes from every CI involved." : "Delete this downtime?"}
+                  />
                 </div>
               ) : null}
             </Td>
@@ -207,6 +300,8 @@ async function DowntimesTab({ ciId, canEdit }: { ciId: string; canEdit: boolean 
             <Td>
               {when(l.change.downtimeStart)} → {when(l.change.downtimeEnd)}
             </Td>
+            <Td>—</Td>
+            <Td className="whitespace-nowrap">{l.change.downtimeStart && l.change.downtimeEnd ? duration({ scheduledStart: l.change.downtimeStart, scheduledEnd: l.change.downtimeEnd, actualStart: null, actualEnd: null }) : "—"}</Td>
             <Td>—</Td>
             <Td>Change</Td>
             <Td />

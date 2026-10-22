@@ -26,6 +26,9 @@ export const DowntimeSchema = z
     scheduledEnd: z.coerce.date({ error: "Enter the scheduled end." }),
     actualStart: z.coerce.date().nullish(),
     actualEnd: z.coerce.date().nullish(),
+    /** The CIs involved (the reference's "CIs Involved"); one downtime for all of them. Left
+     * out: this CI for a new downtime, the CIs it already covers for an edit. */
+    ciIds: z.array(z.string().min(1)).min(1, { error: "Pick at least one CI." }).max(50, { error: "At most 50 CIs." }).optional(),
   })
   .refine((d) => d.scheduledEnd > d.scheduledStart, { path: ["scheduledEnd"], error: "The end is before the start." })
   .refine((d) => !d.actualStart || !d.actualEnd || d.actualEnd >= d.actualStart, { path: ["actualEnd"], error: "The actual end is before the start." });
@@ -75,12 +78,20 @@ async function tell(tx: Tx, event: string, d: Full, actor: { id: string | null; 
   return sent;
 }
 
-/** Plans a downtime for a CI (new when `downtimeId` is null). A new or moved window is "scheduled". */
+/**
+ * Plans a downtime from a CI's tab (new when `downtimeId` is null) for the CIs involved, which
+ * the caller has checked the person may change. A new or moved window, or one that now covers
+ * more CIs, is "scheduled" again. History goes on every CI added or removed.
+ */
 export async function saveDowntime(ciId: string, downtimeId: string | null, input: DowntimeInput, actor: CmdbActor) {
-  const data = parse(input);
+  const { ciIds: wanted, ...data } = parse(input);
   return db.$transaction(async (tx) => {
+    const ciIds = [...new Set(wanted ?? (downtimeId ? (await tx.ciDowntimeCi.findMany({ where: { downtimeId }, select: { ciId: true } })).map((l) => l.ciId) : [ciId]))];
     const ci = await tx.ci.findUnique({ where: { id: ciId }, select: { id: true, isDeleted: true } });
     if (!ci || ci.isDeleted) throw new CmdbError("That CI no longer exists.");
+    if ((await tx.ci.count({ where: { id: { in: ciIds }, isDeleted: false } })) !== ciIds.length) {
+      throw new CmdbError("Check the highlighted fields.", { ciIds: ["Pick CIs that still exist."] });
+    }
     if (data.typeId && !(await tx.downtimeType.findFirst({ where: { id: data.typeId, isActive: true }, select: { id: true } }))) {
       throw new CmdbError("Check the highlighted fields.", { typeId: ["Choose an active downtime type."] });
     }
@@ -90,11 +101,20 @@ export async function saveDowntime(ciId: string, downtimeId: string | null, inpu
       const current = await tx.ciDowntime.findFirst({ where: { id: downtimeId, cis: { some: { ciId } } } });
       if (!current) throw new CmdbError("That downtime no longer exists.");
       moved = current.scheduledStart.getTime() !== data.scheduledStart.getTime() || current.scheduledEnd.getTime() !== data.scheduledEnd.getTime();
+      const had = (await tx.ciDowntimeCi.findMany({ where: { downtimeId }, select: { ciId: true } })).map((l) => l.ciId);
+      const added = ciIds.filter((id) => !had.includes(id));
+      const removed = had.filter((id) => !ciIds.includes(id));
+      if (removed.length) await tx.ciDowntimeCi.deleteMany({ where: { downtimeId, ciId: { in: removed } } });
+      if (added.length) await tx.ciDowntimeCi.createMany({ data: added.map((id) => ({ downtimeId, ciId: id })) });
       d = await tx.ciDowntime.update({ where: { id: downtimeId }, data: { ...data, typeId: data.typeId ?? null }, include: FULL });
-      await audit(tx, ciId, actor, "ci.downtime_updated", data.description);
+      for (const id of ciIds.filter((x) => !added.includes(x))) await audit(tx, id, actor, "ci.downtime_updated", data.description);
+      for (const id of added) await audit(tx, id, actor, "ci.downtime_added", data.description);
+      for (const id of removed) await audit(tx, id, actor, "ci.downtime_removed", data.description);
+      // CIs newly covered: their people hear of the downtime as if it were new.
+      if (added.length) moved = true;
     } else {
-      d = await tx.ciDowntime.create({ data: { ...data, typeId: data.typeId ?? null, createdById: actor.id, cis: { create: { ciId } } }, include: FULL });
-      await audit(tx, ciId, actor, "ci.downtime_added", data.description);
+      d = await tx.ciDowntime.create({ data: { ...data, typeId: data.typeId ?? null, createdById: actor.id, cis: { create: ciIds.map((id) => ({ ciId: id })) } }, include: FULL });
+      for (const id of ciIds) await audit(tx, id, actor, "ci.downtime_added", data.description);
     }
     if (moved && !d.actualEnd) await tell(tx, "ci.downtime.scheduled", d, actor);
     return d;
@@ -105,8 +125,10 @@ export async function deleteDowntime(ciId: string, downtimeId: string, actor: Cm
   await db.$transaction(async (tx) => {
     const d = await tx.ciDowntime.findFirst({ where: { id: downtimeId, cis: { some: { ciId } } } });
     if (!d) throw new CmdbError("That downtime no longer exists.");
+    // One downtime for all its CIs: it goes from each of them.
+    const links = await tx.ciDowntimeCi.findMany({ where: { downtimeId: d.id }, select: { ciId: true } });
     await tx.ciDowntime.delete({ where: { id: d.id } });
-    await audit(tx, ciId, actor, "ci.downtime_deleted", d.description);
+    for (const l of links) await audit(tx, l.ciId, actor, "ci.downtime_deleted", d.description);
   });
 }
 

@@ -1656,6 +1656,14 @@ grid of View, Edit and Approve per stage.
   whoever may log time on it. Stopping logs the time (a minute at least) on the task like
   the Worklogs form, through the record's own time code; deleting the task drops its timers.
 
+## Phase 65 — Editing a task on its own page
+- Edit on the task page opens the task's own form, the one its record's Tasks tab uses
+  (request tasks, problem / change / release tasks, project tasks), saved by the same
+  action: the same rights, checks and history apply, and both pages show the change. The
+  three forms now live in shared components, so the Tasks tabs and the task page cannot
+  drift apart.
+- A problem's, change's or release's task end reminder links to its task page.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

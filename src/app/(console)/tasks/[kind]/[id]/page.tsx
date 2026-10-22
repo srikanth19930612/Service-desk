@@ -5,12 +5,21 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CommentThread } from "@/components/comment-thread";
-import { ActionGroup, ActionsMenu, BackButton, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { db } from "@/lib/db";
+import { ProjectTaskFields } from "@/components/project-task-fields";
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { TaskBaseFields } from "@/components/request-task-fields";
+import { TaskFieldInputs } from "@/components/task-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
+import { loadRequestOptions } from "@/lib/requests/options";
+import { taskAction as projectTaskAction } from "../../../projects/actions";
+import { taskAction as requestTaskAction } from "../../../requests/[number]/actions";
+import { updateTaskAction as workTaskAction } from "../../../work-actions";
 import { runningTimer, taskLinks, taskRights, taskTime } from "@/lib/tasks/operations";
 import { formatDuration } from "@/lib/time";
-import { HistoryTab } from "@/components/work-tabs";
+import { HistoryTab, WorkTaskFields } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
 import { isTaskPageKind, taskCommentsFor, taskContext, taskUrl } from "@/lib/tasks/context";
 import { formatDateTime } from "@/lib/time";
@@ -41,7 +50,8 @@ const when = (d: Date | null | undefined) => (d ? formatDateTime(d) : null);
 export default async function TaskPage({ params, searchParams }: PageProps<"/tasks/[kind]/[id]">) {
   const user = await requireUser();
   const { kind, id } = await params;
-  const tab = String((await searchParams).tab ?? "details");
+  const sp = await searchParams;
+  const tab = String(sp.tab ?? "details");
   if (!isTaskPageKind(kind)) notFound();
   const ctx = await taskContext(user, kind, id);
   if (!ctx) notFound();
@@ -71,8 +81,12 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
       actions={
         <>
           <BackButton href={ctx.parent.url.replace(/^https?:\/\/[^/]+/, "")} label={`the ${MODULE[ctx.parentKind]}`} />
-          {rights.canEdit && (!closed || t.ownerId !== user.id || timer) ? (
+          {/* Edit is always there for whoever may change the task; the other buttons when they apply. */}
+          {rights.canEdit ? (
             <ActionGroup>
+              <Link href={`${base}?edit=1`} className={groupItem}>
+                Edit
+              </Link>
               {!closed ? <ConfirmButton action={closeTaskAction.bind(null, kind, id)} label="Close" variant="group" confirm="Mark this task completed?" /> : null}
               {t.ownerId !== user.id ? <ConfirmButton action={pickUpTaskAction.bind(null, kind, id)} label="Pick up" variant="group" /> : null}
               {/* A timer per person: stopping it logs the time on the task's worklogs. */}
@@ -126,6 +140,12 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
         <HistoryTab entity={{ type: "Task", id }} labels={HISTORY} />
       ) : (
         <div className="space-y-4">
+          {sp.edit === "1" && rights.canEdit ? (
+            <Card className="p-4" data-task-editor>
+              <h2 className="mb-3 text-sm font-semibold">Edit task</h2>
+              <TaskEditor kind={kind} ctx={ctx} />
+            </Card>
+          ) : null}
           <dl className="grid max-w-3xl gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
             {details.map(([label, value]) => (
               <div key={label} className="flex gap-3">
@@ -139,7 +159,7 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
             <p className="mt-1 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{t.description ?? "No description."}</p>
           </section>
           <p className="text-sm text-slate-600">
-            Change the task on the{" "}
+            The task is also listed on the{" "}
             <Link href={ctx.parent.url.replace(/^https?:\/\/[^/]+/, "")} className="text-indigo-700 hover:underline">
               Tasks tab of the {MODULE[ctx.parentKind]}
             </Link>
@@ -264,5 +284,59 @@ async function Worklogs({ kind, id, canEdit }: { kind: "request" | "work" | "pro
         </Card>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The task's own form, the one its record's Tasks tab uses, saved by the same action (so the
+ * same rights and checks apply). Shown on the Details tab after Edit.
+ */
+async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project"; ctx: NonNullable<Awaited<ReturnType<typeof taskContext>>> }) {
+  const t = ctx.row as never;
+  const sorted = { orderBy: [{ sortOrder: "asc" as const }, { name: "asc" as const }] };
+  const opt = (rows: { id: string; name: string }[]) => rows.map((r) => ({ value: r.id, label: r.name }));
+  const [priorities, taskTypes, groups, defs] = await Promise.all([
+    db.priority.findMany({ where: { isActive: true }, ...sorted }),
+    db.taskType.findMany({ where: { isActive: true }, ...sorted }),
+    db.technicianGroup.findMany({ orderBy: { name: "asc" } }),
+    recordFieldDefs("TASK"),
+  ]);
+  const values = ctx.row as { customFields?: unknown };
+  if (kind === "request") {
+    const options = await loadRequestOptions();
+    return (
+      <ActionForm action={requestTaskAction.bind(null, ctx.parentId, ctx.id)} submitLabel="Save task" className="grid max-w-3xl gap-3 sm:grid-cols-2">
+        <TaskBaseFields options={options} idPrefix="edit-" values={t} />
+        <TaskFieldInputs idPrefix="edit-" values={t} priorities={options.priority} groups={options.group} />
+        {defs.length ? (
+          <div className="sm:col-span-2">
+            <RecordFieldInputs defs={defs} values={values.customFields} idPrefix="edit-" />
+          </div>
+        ) : null}
+      </ActionForm>
+    );
+  }
+  if (kind === "work") {
+    const technicians = await db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+    return (
+      <ActionForm action={workTaskAction.bind(null, ctx.parentKind as "problem" | "change" | "release", ctx.parentId, ctx.id)} submitLabel="Save task" className="grid max-w-3xl gap-3 sm:grid-cols-2">
+        <WorkTaskFields task={t} idPrefix="edit-" technicians={opt(technicians)} priorities={opt(priorities)} taskTypes={opt(taskTypes)} groups={opt(groups)} defs={defs} />
+      </ActionForm>
+    );
+  }
+  const [members, milestones] = await Promise.all([
+    db.projectMember.findMany({ where: { projectId: ctx.parentId }, include: { user: { select: { id: true, name: true } } } }),
+    db.projectMilestone.findMany({ where: { projectId: ctx.parentId }, orderBy: { sortOrder: "asc" }, select: { id: true, title: true } }),
+  ]);
+  return (
+    <ProjectTaskFields
+      action={projectTaskAction.bind(null, ctx.parentId, ctx.id)}
+      idp="edit-"
+      values={t}
+      members={members.map((m) => ({ value: m.user.id, label: m.user.name }))}
+      milestones={milestones.map((m) => ({ value: m.id, label: m.title }))}
+      taskOpts={{ priorities: opt(priorities), taskTypes: opt(taskTypes), groups: opt(groups) }}
+      submitLabel="Save task"
+    />
   );
 }

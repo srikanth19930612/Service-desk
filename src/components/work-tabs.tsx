@@ -9,7 +9,7 @@ import { Badge, Card, Field, Input, Select, Table, Td, Textarea } from "@/compon
 import { recordFieldDefs } from "@/lib/record-fields";
 import { parseValues } from "@/lib/requests/custom-fields";
 import { addLogAction, addNoteAction, addTaskAction, deleteLogAction, deleteNoteAction, deleteTaskAction, moveTaskAction, taskStatusAction, updateTaskAction } from "@/app/(console)/work-actions";
-import { TaskFieldInputs } from "@/components/task-field-inputs";
+import { TaskFieldInputs, type TaskFieldValues } from "@/components/task-field-inputs";
 import { toLocalInput } from "@/lib/local-time";
 import { formatEffort } from "@/lib/tasks/fields";
 import { db } from "@/lib/db";
@@ -158,25 +158,7 @@ export async function TasksTab({
                 <details className="mt-1 text-left">
                   <summary className="cursor-pointer text-right text-xs text-indigo-700">Edit details</summary>
                   <ActionForm action={updateTaskAction.bind(null, owner.kind, owner.id, t.id)} submitLabel="Save task" className="mt-2 grid w-[36rem] max-w-full gap-3 whitespace-normal sm:grid-cols-2">
-                    <Field label="Title" name="title" id={`${idp}t-${t.id}-title`}>
-                      <Input name="title" id={`${idp}t-${t.id}-title`} defaultValue={t.title} />
-                      <FieldError name="title" />
-                    </Field>
-                    <Field label="Owner" name="ownerId" id={`${idp}t-${t.id}-ownerId`}>
-                      <Select name="ownerId" id={`${idp}t-${t.id}-ownerId`} options={technicians} placeholder="— Nobody —" defaultValue={t.ownerId ?? ""} />
-                    </Field>
-                    <Field label="Due" name="dueAt" id={`${idp}t-${t.id}-dueAt`}>
-                      <Input name="dueAt" id={`${idp}t-${t.id}-dueAt`} type="datetime-local" defaultValue={t.dueAt ? toLocalInput(t.dueAt) : ""} />
-                    </Field>
-                    <Field label="Details" name="description" id={`${idp}t-${t.id}-description`}>
-                      <Textarea name="description" id={`${idp}t-${t.id}-description`} rows={2} defaultValue={t.description ?? ""} />
-                    </Field>
-                    <TaskFieldInputs idPrefix={`${idp}t-${t.id}-`} values={t} priorities={priorities} taskTypes={taskTypes} groups={groups} />
-                    {defs.length ? (
-                      <div className="sm:col-span-2">
-                        <RecordFieldInputs defs={defs} values={t.customFields} idPrefix={`${idp}t-${t.id}-`} />
-                      </div>
-                    ) : null}
+                    <WorkTaskFields task={t} idPrefix={`${idp}t-${t.id}-`} technicians={technicians} priorities={priorities} taskTypes={taskTypes} groups={groups} defs={defs} />
                   </ActionForm>
                 </details>
               ) : null}
@@ -346,5 +328,50 @@ export async function HistoryTab({ owner, entity, labels = {} }: { owner?: Owner
         );
       })}
     </ol>
+  );
+}
+
+type WorkTaskValues = TaskFieldValues & { id: string; title: string; ownerId: string | null; dueAt: Date | null; description: string | null; customFields: unknown };
+
+/** A problem's, change's or release's task form fields: on its Tasks tab and on the task's own page. */
+export function WorkTaskFields({
+  task: t,
+  idPrefix,
+  technicians,
+  priorities,
+  taskTypes,
+  groups,
+  defs,
+}: {
+  task: WorkTaskValues;
+  idPrefix: string;
+  technicians: Opt[];
+  priorities: Opt[];
+  taskTypes: Opt[];
+  groups: Opt[];
+  defs: Awaited<ReturnType<typeof recordFieldDefs>>;
+}) {
+  return (
+    <>
+                    <Field label="Title" name="title" id={`${idPrefix}title`}>
+                      <Input name="title" id={`${idPrefix}title`} defaultValue={t.title} />
+                      <FieldError name="title" />
+                    </Field>
+                    <Field label="Owner" name="ownerId" id={`${idPrefix}ownerId`}>
+                      <Select name="ownerId" id={`${idPrefix}ownerId`} options={technicians} placeholder="— Nobody —" defaultValue={t.ownerId ?? ""} />
+                    </Field>
+                    <Field label="Due" name="dueAt" id={`${idPrefix}dueAt`}>
+                      <Input name="dueAt" id={`${idPrefix}dueAt`} type="datetime-local" defaultValue={t.dueAt ? toLocalInput(t.dueAt) : ""} />
+                    </Field>
+                    <Field label="Details" name="description" id={`${idPrefix}description`}>
+                      <Textarea name="description" id={`${idPrefix}description`} rows={2} defaultValue={t.description ?? ""} />
+                    </Field>
+                    <TaskFieldInputs idPrefix={idPrefix} values={t} priorities={priorities} taskTypes={taskTypes} groups={groups} />
+                    {defs.length ? (
+                      <div className="sm:col-span-2">
+                        <RecordFieldInputs defs={defs} values={t.customFields} idPrefix={idPrefix} />
+                      </div>
+                    ) : null}
+    </>
   );
 }

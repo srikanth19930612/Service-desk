@@ -4824,7 +4824,7 @@ model ReleaseProblemLink {
 /// on the task through its record's own time code; the row then goes.
 model TaskTimer {
   id        String   @id @default(cuid())
-  /// The task page kind: request, problem, change, release or project.
+  /// The task page kind: request, work (a problem's, change's or release's task) or project.
   kind      String
   taskId    String
   userId    String

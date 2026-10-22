@@ -36,6 +36,8 @@ async function run(kind: OwnerKind, id: string, fn: (owner: Owner, user: Current
     throw err;
   }
   revalidatePath(path);
+  // Task pages show the same tasks.
+  revalidatePath("/tasks/[kind]/[id]", "page");
   return { ok: true, message };
 }
 

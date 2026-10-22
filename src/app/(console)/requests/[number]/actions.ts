@@ -245,6 +245,8 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
     return fail(err);
   }
   refresh(request.number);
+  // The task's own page shows the same task.
+  revalidatePath("/tasks/[kind]/[id]", "page");
   return { ok: true, message: "Task saved." };
 }
 

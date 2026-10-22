@@ -4,12 +4,12 @@ import { CustomFieldValues } from "@/components/custom-field-inputs";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { parseValues } from "@/lib/requests/custom-fields";
-import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
+import { Badge, Card, Field, Select, Table, Td } from "@/components/ui";
 import { db } from "@/lib/db";
 import type { RequestOptions } from "@/lib/requests/options";
 import { formatDateTime } from "@/lib/time";
 import { TaskFieldInputs } from "@/components/task-field-inputs";
-import { toLocalInput } from "@/lib/local-time";
+import { TaskBaseFields } from "@/components/request-task-fields";
 import { formatEffort } from "@/lib/tasks/fields";
 import { removeTask, setTaskStatus, taskAction, moveRequestTaskAction } from "../actions";
 import { taskFromTemplateAction } from "../tool-actions";
@@ -125,39 +125,6 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
         </Card>
       ) : null}
     </div>
-  );
-}
-
-type TaskRow = {
-  title: string;
-  description: string | null;
-  ownerId: string | null;
-  taskTypeId: string | null;
-  dueAt: Date | null;
-};
-
-/** Title, owner, type, due date and description: the fields every task form starts with. */
-function TaskBaseFields({ options, idPrefix = "", values }: { options: RequestOptions; idPrefix?: string; values?: TaskRow }) {
-  const id = (k: string) => `${idPrefix}${k}`;
-  return (
-    <>
-      <Field label="Title" name="title" id={id("title")}>
-        <Input id={id("title")} name="title" defaultValue={values?.title ?? ""} />
-        <FieldError name="title" />
-      </Field>
-      <Field label="Owner" name="ownerId" id={id("ownerId")}>
-        <Select id={id("ownerId")} name="ownerId" options={options.technician} placeholder="— None —" defaultValue={values?.ownerId ?? ""} />
-      </Field>
-      <Field label="Type" name="taskTypeId" id={id("taskTypeId")}>
-        <Select id={id("taskTypeId")} name="taskTypeId" options={options.taskType} placeholder="— None —" defaultValue={values?.taskTypeId ?? ""} />
-      </Field>
-      <Field label="Due" name="dueAt" id={id("dueAt")}>
-        <Input id={id("dueAt")} name="dueAt" type="datetime-local" defaultValue={values?.dueAt ? toLocalInput(values.dueAt) : ""} />
-      </Field>
-      <Field label="Description" name="description" id={id("description")}>
-        <Input id={id("description")} name="description" defaultValue={values?.description ?? ""} />
-      </Field>
-    </>
   );
 }
 

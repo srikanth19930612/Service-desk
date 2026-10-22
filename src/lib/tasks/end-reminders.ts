@@ -55,7 +55,7 @@ async function dueTasks(now: Date): Promise<Due[]> {
     out.push({
       title: t.title, end, minutes: t.notifyBeforeEndMinutes!, owner: t.owner,
       parent: `${kind} ${number}`,
-      url: `${appUrl()}/tasks/${kind}/${t.id}`,
+      url: `${appUrl()}/tasks/work/${t.id}`,
       entity: { entityType: entityType as string, entityId: entityId as string },
       mark: () => db.workTask.update({ where: { id: t.id }, data: { endRemindedFor: end } }),
     });

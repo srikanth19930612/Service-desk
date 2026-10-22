@@ -93,6 +93,8 @@ async function step(id: string, allowed: (a: ProjectAccess, u: CurrentUser) => b
   }
   // The layout too: the milestone pages under the project.
   revalidatePath(`/projects/${id}`, "layout");
+  // Task pages show the same tasks.
+  revalidatePath("/tasks/[kind]/[id]", "page");
   return { ok: true, message };
 }
 

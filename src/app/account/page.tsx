@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth/session";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { formatDateTime } from "@/lib/time";
+import { leaveDayDefaults } from "@/lib/leave";
 import { ACCENTS, FONT_SIZES, THEMES } from "@/lib/appearance";
 import { NavTabsForm } from "@/components/nav-tabs-form";
 import { parseNavLayout } from "@/lib/nav-tabs";
@@ -12,8 +13,10 @@ import { db } from "@/lib/db";
 import { addDelegationAction, addMyLeave, endDelegationAction, removeMyLeave, saveAppearance, saveMyTabs } from "./actions";
 import { ChangePasswordForm } from "./change-password-form";
 
-export default async function AccountPage() {
+export default async function AccountPage({ searchParams }: PageProps<"/account">) {
   const user = await requireUser();
+  // ?leave=yyyy-mm-dd: the availability chart's "Mark unavailability" on your own row.
+  const leaveDay = leaveDayDefaults((await searchParams).leave);
   const now = new Date();
   const isTechnician = user.userType === "TECHNICIAN";
   const [look, given, received, leave, types, org, navSetting, portalSettings, me] = await Promise.all([
@@ -145,7 +148,7 @@ export default async function AccountPage() {
 
         {isTechnician ? (
           <>
-            <h2 className="mt-8 mb-2 text-lg font-semibold">My leave</h2>
+            <h2 id="my-leave" className="mt-8 mb-2 text-lg font-semibold">My leave</h2>
             <p className="mb-3 text-sm text-slate-600">Auto-assign skips you while you are away, and the scheduler shows it.</p>
             {leave.length ? (
               <Table head={["Type", "From", "Until", "Reason", ""]}>
@@ -171,11 +174,11 @@ export default async function AccountPage() {
                 <Input id="leave-reason" name="reason" maxLength={200} />
               </Field>
               <Field label="Away from" name="startsAt" id="leave-from">
-                <Input id="leave-from" name="startsAt" type="datetime-local" />
+                <Input id="leave-from" name="startsAt" type="datetime-local" defaultValue={leaveDay?.startsAt} />
                 <FieldError name="startsAt" />
               </Field>
               <Field label="Back on" name="endsAt" id="leave-until">
-                <Input id="leave-until" name="endsAt" type="datetime-local" />
+                <Input id="leave-until" name="endsAt" type="datetime-local" defaultValue={leaveDay?.endsAt} />
                 <FieldError name="endsAt" />
               </Field>
             </ActionForm>

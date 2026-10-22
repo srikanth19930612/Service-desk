@@ -1866,6 +1866,23 @@ grid of View, Edit and Approve per stage.
 - Audit rows found already built: assets on the create form, the overdue figure on the side
   panel, problem reminders and approvals.
 
+## Phase 79 — Tech Availability Chart
+- Home > Tech Availability Chart opens on a month, as in the reference: a row per technician
+  (a dot shows who is online), a column per day, previous / this / next month, and site,
+  group and technician filters. The week view stays behind a Month / Week switch.
+- Each day shows the open requests due for that technician (as the reference counts them),
+  shades weekends (non-working days of the technician's site's operational hours, Saturday
+  and Sunday when none apply) and holidays of the site's holiday group, and marks
+  unavailability with a bar: red for leave (a type marked leave, or no type), amber for
+  other unavailability, or the type's own colour. Leave wins when a day has both. Reasons
+  and type names stay visible only to the technician and to leave managers.
+- A day opens "Mark unavailability" (the leave form, filled for that technician and the
+  whole day: the admin leave page for leave managers, My account for your own row) and
+  "View details" (the request list filtered to that technician and due day; the list keeps
+  the new due-day filter as a removable chip, in saved views and the CSV export).
+- Fixed: the admin leave form listed unavailability types under Technician and technicians
+  under Type.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

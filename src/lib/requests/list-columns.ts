@@ -37,6 +37,7 @@ export function listQuery(p: ListParams, patch: Partial<ListParams> = {}, cols: 
   if (m.range === "custom" && m.from) out.set("from", m.from);
   if (m.range === "custom" && m.to) out.set("to", m.to);
   if (m.adv?.conditions.length) out.set("adv", JSON.stringify(m.adv));
+  if (m.due) out.set("due", m.due);
   if (m.q) out.set("q", m.q);
   if (m.statusId) out.set("status", m.statusId);
   if (m.priorityId) out.set("priority", m.priorityId);

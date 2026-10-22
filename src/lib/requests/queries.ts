@@ -64,6 +64,8 @@ export type ListParams = {
   to: string;
   /** The advanced filter's conditions (match all or any), or null. */
   adv: Criteria | null;
+  /** Due by on this day (yyyy-mm-dd, the app's time zone): the availability chart's day links. */
+  due: string;
   q: string;
   statusId: string;
   priorityId: string;
@@ -97,6 +99,7 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     from: day(s("from")),
     to: day(s("to")),
     adv: parseAdvanced(s("adv")),
+    due: day(s("due")),
     q: s("q").trim(),
     statusId: s("status"),
     priorityId: s("priority"),
@@ -238,6 +241,10 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   const span = rangeSpan(p, now);
   if (span) filters.push({ lastActivityAt: span });
   if (p.adv) filters.push(criteriaWhere(p.adv));
+  if (p.due) {
+    const d = DateTime.fromISO(p.due, { zone: ZONE }).startOf("day");
+    filters.push({ resolutionDueAt: { gte: d.toJSDate(), lt: d.plus({ days: 1 }).toJSDate() } });
+  }
   return { AND: [base, ...filters] };
 }
 

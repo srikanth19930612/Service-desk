@@ -36,6 +36,18 @@ export const LeaveFields = z
   .refine((v) => v.endsAt.getTime() - v.startsAt.getTime() <= 366 * 86_400_000, { path: ["endsAt"], error: "A year at most." });
 export type LeaveInput = z.infer<typeof LeaveFields>;
 
+/**
+ * Form defaults for a whole day of leave from the availability chart's "Mark unavailability"
+ * (?date=yyyy-mm-dd): midnight to midnight, in the datetime-local inputs' format.
+ */
+export function leaveDayDefaults(date: unknown): { startsAt: string; endsAt: string } | null {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const d = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== date) return null;
+  const next = new Date(d.getTime() + 86_400_000).toISOString().slice(0, 10);
+  return { startsAt: `${date}T00:00`, endsAt: `${next}T00:00` };
+}
+
 export class LeaveError extends Error {
   constructor(
     message: string,

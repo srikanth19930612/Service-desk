@@ -1,3 +1,4 @@
+import { DateTime } from "luxon";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -156,6 +157,11 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       {p.templateId ? (
         <Link href={`/requests${qs({ templateId: "", page: 1 })}`} className="inline-flex h-6 items-center rounded-full border border-indigo-300 bg-indigo-50 px-3 text-[0.8rem] text-indigo-800 hover:bg-indigo-100" aria-label="Clear the template filter">
           Template: {p.templateId === "none" ? "No template" : (options.template.find((t) => t.value === p.templateId)?.label ?? "Removed template")} ×
+        </Link>
+      ) : null}
+      {p.due ? (
+        <Link href={`/requests${qs({ due: "", page: 1 })}`} className="inline-flex h-6 items-center rounded-full border border-indigo-300 bg-indigo-50 px-3 text-[0.8rem] text-indigo-800 hover:bg-indigo-100" aria-label="Clear the due day filter">
+          Due on {DateTime.fromISO(p.due).toFormat("d LLL yyyy")} ×
         </Link>
       ) : null}
     </>

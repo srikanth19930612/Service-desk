@@ -43,7 +43,7 @@ Middle: ours. Right: status.
 | Helpdesk dashboard filtered by site and group; customisable widget grid; add widgets | Dashboard with site/group filter; "Customise" (layout, widgets) | ✅ |
 | Widgets: requests by technician, by mode, last week, SLA violations by technician, approaching SLA, violated, unassigned, by priority, received / completed last 20 days | Requests by technician, by priority, due soon, overdue, reminders, plus the report-backed widgets | 🟡 fewer standard widgets (no "by mode", "approaching SLA" tiles; the reports exist) |
 | Scheduler (calendar) | /scheduler | ✅ |
-| Technician availability chart | Team page (online, leave) and scheduler | 🟡 no chart view |
+| Technician availability chart | Tech Availability Chart: a month per technician with site, group and technician filters, weekends and holidays of each site, leave and non-leave bars, online state, open requests due per day; a day opens "Mark unavailability" and "View details" (Phase 79); the week view stays | ✅ |
 | Tasks (my / all) | /tasks | ✅ |
 | Reminders | /reminders | ✅ |
 | Manage groups | Admin → Technician groups | ✅ |

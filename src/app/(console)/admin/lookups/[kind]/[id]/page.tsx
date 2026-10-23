@@ -4,6 +4,8 @@ import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/componen
 import { requireAdmin } from "@/lib/auth/session";
 import { LOOKUPS } from "@/lib/lookups";
 import { deleteLookup, saveLookup } from "../actions";
+import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { recordFieldDefs } from "@/lib/record-fields";
 
 /** Flags that start ticked on a new row (a new value is active, a new absence type is leave). */
 const NEW_ROW_CHECKED = new Set(["isActive", "isLeave"]);
@@ -77,6 +79,7 @@ export default async function LookupEdit({ params }: PageProps<"/admin/lookups/[
             </Field>
           );
         })}
+        {config.recordModule ? <RecordFieldInputs defs={await recordFieldDefs(config.recordModule)} values={row?.customFields} /> : null}
       </ActionForm>
     </div>
   );

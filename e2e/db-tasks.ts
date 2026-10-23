@@ -113,6 +113,7 @@ async function cleanup() {
   await db.purchaseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.contractTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.vendor.deleteMany({ where: { name: "E2E Contract vendor" } });
+  await db.vendor.deleteMany({ where: { name: { startsWith: "E2E P84 " } } });
   await db.reportFolder.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.assetAudit.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.purchaseApprovalLevel.deleteMany({ where: { name: { startsWith: "E2E " } } });

@@ -40,7 +40,17 @@ export async function maybeSendSurvey(tx: Tx, requestId: string, prefixes: Setti
   });
 }
 
-export type SurveyAnswer = { questionId: string; text: string; type: string; value: string };
+/**
+ * One answer. A rating's value is its satisfaction level (1 = worst); `label` is that level's
+ * name and `scale` how many levels there were when it was given (5 for older answers).
+ */
+export type SurveyAnswer = { questionId: string; text: string; type: string; value: string; label?: string; scale?: number };
+
+/** A level on a scale of `scale` levels, as a score from 1 to 5. */
+export function levelScore(level: number, scale: number) {
+  if (!Number.isInteger(level) || scale < 2 || level < 1 || level > scale) return NaN;
+  return 1 + ((level - 1) * 4) / (scale - 1);
+}
 
 /** Loads an open survey by its link token, or a reason it cannot be answered. */
 export async function findSurvey(token: string) {
@@ -54,10 +64,13 @@ export async function findSurvey(token: string) {
   return { survey: row } as const;
 }
 
-/** Average of 1-5 rating answers and yes/no answers (yes = 5, no = 1). */
+/**
+ * Average of the rating answers, each scaled from its satisfaction levels to 1-5 (so scores
+ * stay comparable when the levels change), and yes/no answers (yes = 5, no = 1).
+ */
 export function scoreAnswers(answers: SurveyAnswer[]) {
   const values = answers
-    .map((a) => (a.type === "RATING" ? Number(a.value) : a.type === "YES_NO" ? (a.value === "yes" ? 5 : a.value === "no" ? 1 : NaN) : NaN))
+    .map((a) => (a.type === "RATING" ? levelScore(Number(a.value), a.scale ?? 5) : a.type === "YES_NO" ? (a.value === "yes" ? 5 : a.value === "no" ? 1 : NaN) : NaN))
     .filter((n) => Number.isFinite(n) && n >= 1 && n <= 5);
   return values.length ? Math.round((values.reduce((s, n) => s + n, 0) / values.length) * 100) / 100 : null;
 }

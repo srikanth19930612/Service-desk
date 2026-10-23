@@ -4,6 +4,7 @@ import * as z from "zod";
 import { CATEGORY_ICONS } from "@/lib/category-icons";
 import { db } from "@/lib/db";
 import { zCheckbox, zOptionalText, zText } from "@/lib/form";
+import type { RecordFieldModule } from "@/generated/prisma/client";
 
 export type LookupField =
   | { name: string; label: string; type: "text" | "textarea" | "color"; required?: boolean; hint?: string }
@@ -41,6 +42,8 @@ export type LookupConfig = {
   orderBy: unknown;
   /** Extra checks before saving (id is null for a new row): field name -> message. */
   validate?: (data: Record<string, unknown>, id?: string | null) => Promise<Record<string, string> | null>;
+  /** The list's rows carry additional fields (Setup > Additional fields) of this module, in `customFields`. */
+  recordModule?: RecordFieldModule;
 };
 
 const nameDesc: LookupField[] = [
@@ -246,7 +249,7 @@ LOOKUPS["survey-questions"] = {
       label: "Answer type",
       type: "select",
       options: [
-        { value: "RATING", label: "Rating 1 to 5" },
+        { value: "RATING", label: "Rating (satisfaction levels)" },
         { value: "YES_NO", label: "Yes / No" },
         { value: "TEXT", label: "Free text" },
       ],
@@ -317,6 +320,7 @@ LOOKUPS.vendors = assetList(
   ],
   ["name", "contactName", "email", "isActive"],
 );
+LOOKUPS.vendors.recordModule = "VENDOR";
 LOOKUPS["asset-states"] = {
   ...assetList("Asset states", "state", "Life-cycle states. Built-in states can be renamed but not deleted.", db.assetState, [color]),
   fields: [...nameDesc, color, sortOrder, { name: "isActive", label: "Active", type: "checkbox" }],

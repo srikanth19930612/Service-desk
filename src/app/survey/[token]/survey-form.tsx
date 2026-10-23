@@ -4,15 +4,8 @@ import { useActionState } from "react";
 import { Button, FormError } from "@/components/ui";
 import { submitSurvey } from "./actions";
 
-const RATINGS = [
-  ["1", "Very poor"],
-  ["2", "Poor"],
-  ["3", "OK"],
-  ["4", "Good"],
-  ["5", "Excellent"],
-] as const;
-
-export function SurveyForm({ token, thanks, questions }: { token: string; thanks: string; questions: { id: string; text: string; type: string }[] }) {
+/** `levels`: the satisfaction levels a rating offers, worst first. */
+export function SurveyForm({ token, thanks, questions, levels }: { token: string; thanks: string; questions: { id: string; text: string; type: string }[]; levels: string[] }) {
   const [state, action, pending] = useActionState(submitSurvey.bind(null, token), undefined);
   if (state?.ok) {
     return (
@@ -28,10 +21,10 @@ export function SurveyForm({ token, thanks, questions }: { token: string; thanks
           <legend className="text-sm font-medium text-slate-800">{q.text}</legend>
           {q.type === "RATING" ? (
             <div className="mt-2 flex flex-wrap gap-2">
-              {RATINGS.map(([value, label]) => (
-                <label key={value} className="flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-sm has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50">
-                  <input type="radio" name={`q_${q.id}`} value={value} className="sr-only" />
-                  {value} · {label}
+              {levels.map((label, i) => (
+                <label key={label} className="flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-sm has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50">
+                  <input type="radio" name={`q_${q.id}`} value={String(i + 1)} className="sr-only" />
+                  {label}
                 </label>
               ))}
             </div>

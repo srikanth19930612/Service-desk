@@ -55,7 +55,8 @@ export default async function SurveyResultsPage() {
             <Td className="text-xs text-slate-600">
               {((r.answers ?? []) as SurveyAnswer[]).map((a) => (
                 <div key={a.questionId}>
-                  {a.text}: <span className="font-medium">{a.value}</span>
+                  {a.text}: <span className="font-medium">{a.label ?? a.value}</span>
+                  {a.type === "RATING" && a.scale ? <span className="text-slate-400"> ({a.value} of {a.scale})</span> : null}
                 </div>
               ))}
             </Td>

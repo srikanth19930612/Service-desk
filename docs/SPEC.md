@@ -1940,6 +1940,18 @@ grid of View, Edit and Approve per stage.
   order the rights were added, so no seat counts twice. The compliance table shows how many
   installations were covered that way.
 
+## Phase 84 — Satisfaction levels, vendor additional fields
+- Setup > Satisfaction levels, as in the reference: the answers a survey rating question
+  offers, from bad at the top to good at the bottom (2 to 10 named levels; very poor, poor,
+  OK, good, excellent by default). Levels can be added at the good end, renamed, moved up or
+  down and deleted. The survey shows them as the rating's choices.
+- An answer keeps the level's name and how many levels there were, so changing the levels
+  later leaves earlier answers as they were. Each rating is scored on 1 to 5 whatever the
+  number of levels (the lowest level 1, the highest 5), so averages stay comparable; the
+  results page shows the level's name and its place ("3 of 5").
+- Additional fields for vendors (Setup > Additional fields > Vendors): shown and checked on
+  the vendor form like other records' fields. Any Setup list can carry them the same way.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -2397,6 +2397,8 @@ model Vendor {
   email          String?
   phone          String?
   website        String?
+  /// Additional field values (RecordField, module VENDOR).
+  customFields   Json              @default("{}")
   isActive       Boolean           @default(true)
   sortOrder      Int               @default(0)
   assets         Asset[]
@@ -4093,6 +4095,7 @@ enum RecordFieldModule {
   USER
   TASK
   LICENSE
+  VENDOR
 }
 
 /// An additional field on problems, changes, releases or assets (request fields are CustomField).

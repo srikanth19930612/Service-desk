@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { dbErrorToState, parseForm, type FormState } from "@/lib/form";
+import { db } from "@/lib/db";
 import { LOOKUPS, lookupSchema, PROTECTED_LOOKUPS } from "@/lib/lookups";
+import { applyRecordFields, readRecordFieldInput } from "@/lib/record-fields";
 
 function configFor(kind: string) {
   const config = LOOKUPS[kind];
@@ -20,17 +22,25 @@ export async function saveLookup(kind: string, id: string | null, _: FormState, 
   if (!parsed.ok) return parsed.state;
   const invalid = config.validate ? await config.validate(parsed.data as Record<string, unknown>, id) : null;
   if (invalid) return { fieldErrors: Object.fromEntries(Object.entries(invalid).map(([k, v]) => [k, [v]])) };
+  // Additional fields, for lists that have them (vendors).
+  let data = parsed.data as Record<string, unknown>;
+  if (config.recordModule) {
+    const stored = id ? ((await config.delegate().findUnique({ where: { id } })) as { customFields?: unknown } | null)?.customFields : {};
+    const cf = await applyRecordFields(db, config.recordModule, readRecordFieldInput(formData), stored ?? {});
+    if (cf?.errors) return { error: "Check the highlighted fields.", fieldErrors: cf.errors };
+    if (cf) data = { ...data, customFields: cf.values };
+  }
 
   try {
     const row = id
-      ? await config.delegate().update({ where: { id }, data: parsed.data })
-      : await config.delegate().create({ data: parsed.data });
+      ? await config.delegate().update({ where: { id }, data })
+      : await config.delegate().create({ data });
     await audit({
       actorId: user.id,
       action: id ? "update" : "create",
       entityType: `lookup.${kind}`,
       entityId: row.id,
-      changes: parsed.data as never,
+      changes: data as never,
     });
   } catch (err) {
     return dbErrorToState(err);

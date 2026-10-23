@@ -212,6 +212,13 @@ export const SETTINGS = {
     intro: z.string().max(1000).default("Please tell us how we did with your request. It takes under a minute."),
     thanks: z.string().max(1000).default("Thank you for your feedback."),
   }),
+  /**
+   * The answers a rating question offers, worst first (the reference's satisfaction levels).
+   * Kept apart from the survey settings form so saving that form leaves them alone.
+   */
+  surveyLevels: z.object({
+    levels: z.array(z.string().trim().min(1).max(60)).min(2).max(10).default(["Very poor", "Poor", "OK", "Good", "Excellent"]),
+  }),
   itsm: z.object({
     problemPrefix: z.string().max(10).default("PB-"),
     changePrefix: z.string().max(10).default("CH-"),

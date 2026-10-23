@@ -271,7 +271,7 @@ Middle: ours. Right: status.
 | Purchase: default values, cost center, GL code | Settings, cost centres, GL codes | ✅ |
 | Contract: configuration, contract type | Yes | ✅ |
 | Additional fields: request, user, technician, problem, change, project, solution, purchase, contract, agreement | Yes | ✅ |
-| Additional fields: task, release, licence, vendor | Task, release and licence (Phase 33); not vendor | 🟡 |
+| Additional fields: task, release, licence, vendor | Task, release and licence (Phase 33); vendor (Phase 84) | ✅ |
 | Checklists and checklist items | Checklists built from a shared item library (text, numeric or radio input), items by reference, Import from CSV (Phase 81) | ✅ |
 | Announcement types | Yes | ✅ |
 | Maintenance configuration (ID prefixes) | Prefixes in settings | ✅ |
@@ -320,7 +320,7 @@ Middle: ours. Right: status.
 | --- | --- | --- |
 | Survey settings (when sent, texts) | Yes | ✅ |
 | Questions | Yes | ✅ |
-| Satisfaction levels | Fixed 1–5 scale | 🟡 |
+| Satisfaction levels | Setup > Satisfaction levels: 2 to 10 named levels, worst first, add, rename, move, delete; scores stay on 1–5 (Phase 84) | ✅ |
 | Translations, preview | — | ❌ |
 | Results | Yes | ✅ |
 

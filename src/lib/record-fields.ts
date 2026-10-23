@@ -26,6 +26,7 @@ export const RECORD_MODULES: { module: RecordFieldModule; label: string; singula
   { module: "USER", label: "Users (requesters and technicians)", singular: "user" },
   { module: "TASK", label: "Tasks (on requests, problems, changes and releases)", singular: "task" },
   { module: "LICENSE", label: "Software licences", singular: "licence" },
+  { module: "VENDOR", label: "Vendors", singular: "vendor" },
 ];
 
 /** The submitted CI type the fields were shown for (CI forms only). */

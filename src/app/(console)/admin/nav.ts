@@ -135,6 +135,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/solution-settings", label: "Solution configuration" },
       { href: "/admin/lookups/solution-templates", label: "Solution templates" },
       { href: "/admin/lookups/survey-questions", label: "Survey questions" },
+      { href: "/admin/survey-levels", label: "Satisfaction levels" },
       { href: "/admin/survey-results", label: "Survey results" },
     ],
   },

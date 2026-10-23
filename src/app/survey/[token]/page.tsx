@@ -8,7 +8,7 @@ import { SurveyForm } from "./survey-form";
 export default async function SurveyPage({ params }: PageProps<"/survey/[token]">) {
   const { token } = await params;
   const found = await findSurvey(token);
-  const [survey, requests] = await Promise.all([getSetting("survey"), getSetting("requests")]);
+  const [survey, requests, { levels }] = await Promise.all([getSetting("survey"), getSetting("requests"), getSetting("surveyLevels")]);
 
   return (
     <main className="flex min-h-screen items-start justify-center px-4 py-12">
@@ -25,6 +25,7 @@ export default async function SurveyPage({ params }: PageProps<"/survey/[token]"
             <SurveyForm
               token={token}
               thanks={survey.thanks}
+              levels={levels}
               questions={(await db.surveyQuestion.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] })).map(
                 (q) => ({ id: q.id, text: q.text, type: q.type }),
               )}

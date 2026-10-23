@@ -63,6 +63,21 @@ export default async function RequestSettingsPage() {
           </fieldset>
           <Checkbox name="openOnConversations" label="Show the Conversations tab when opening a request (otherwise Details)" defaultChecked={requests.openOnConversations} />
           <fieldset className="rounded-md border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-slate-700">Configure technician availability</legend>
+            <div role="radiogroup" aria-label="Technician availability" className="space-y-1.5 text-[0.8667rem] text-slate-700">
+              <label className="flex items-center gap-2">
+                <input type="radio" name="availabilityMode" value="TECHNICIAN" defaultChecked={requests.availabilityMode === "TECHNICIAN"} /> Set by technician (their own mark in the account menu)
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="radio" name="availabilityMode" value="SYSTEM" defaultChecked={requests.availabilityMode === "SYSTEM"} /> Set by system (from leave)
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="radio" name="availabilityMode" value="BOTH" defaultChecked={requests.availabilityMode === "BOTH"} /> Set by system, but technician can modify
+              </label>
+            </div>
+            <p className="mt-1.5 text-xs text-slate-500">Auto-assign skips unavailable technicians when it considers availability.</p>
+          </fieldset>
+          <fieldset className="rounded-md border border-slate-200 p-3">
             <legend className="px-1 text-sm font-medium text-slate-700">Set the first response time of a request</legend>
             <Checkbox name="firstResponseOnPublicNote" label="When a technician adds a note visible to the requester" defaultChecked={requests.firstResponseOnPublicNote} />
             <Checkbox name="firstResponseOnEmailReply" label="When a technician replies from an email client" defaultChecked={requests.firstResponseOnEmailReply} />

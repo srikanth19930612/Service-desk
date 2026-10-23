@@ -11,7 +11,7 @@ import { db } from "@/lib/db";
 import { onlineUserIds } from "@/lib/presence";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { LIST_COLUMNS, listQuery, parseColumns } from "@/lib/requests/list-columns";
-import { buildListWhere, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, SORTS, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
+import { buildListWhere, COLUMN_SEARCH, columnSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, SORTS, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
 import { CriteriaEditor } from "@/components/criteria-editor";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { listSavedViews, viewHref } from "@/lib/saved-views";
@@ -393,6 +393,12 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           newButton={newButton}
           paging={paging}
           tools={tools}
+          columnSearch={{
+            params: Object.fromEntries(COLUMN_SEARCH.map((k) => [k, columnSearchParam(k)])),
+            values: p.cs as Record<string, string>,
+            hidden: hiddenFor(currentQuery, COLUMN_SEARCH.map(columnSearchParam)),
+            clearHref: `/requests${qs({ cs: {}, page: 1 })}`,
+          }}
           sort={{
             current: p.sort,
             number: `/requests${qs({ sort: "number", page: 1 })}`,

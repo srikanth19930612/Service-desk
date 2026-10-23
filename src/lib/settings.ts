@@ -32,6 +32,12 @@ export const SETTINGS = {
     /** Technicians appear in the requester list of the request form (the reference's default). */
     technicianRequesters: z.boolean().default(true),
     /**
+     * Who decides whether a technician is available (auto-assign skips unavailable ones): the
+     * technician's own mark, the system from leave, or the system with the technician's mark
+     * taking over when set.
+     */
+    availabilityMode: z.enum(["TECHNICIAN", "SYSTEM", "BOTH"]).default("SYSTEM"),
+    /**
      * Service requests' SLA: matched by conditions (as before), the one the person picks on the
      * form, or both (the pick, else the conditions); with both, a condition match can win.
      */

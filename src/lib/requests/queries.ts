@@ -56,8 +56,19 @@ export const RANGES = {
 } as const;
 export type RangeKey = keyof typeof RANGES;
 
+/**
+ * Columns the list can search one by one (the reference's search row under the column heads):
+ * each value matches as "contains", ignoring case. Dates are not searched this way.
+ */
+export const COLUMN_SEARCH = ["id", "subject", "requester", "technician", "group", "status", "priority", "category", "site"] as const;
+export type ColumnSearchKey = (typeof COLUMN_SEARCH)[number];
+/** The query parameter for a column's search box. */
+export const columnSearchParam = (key: ColumnSearchKey) => `cs_${key}`;
+
 export type ListParams = {
   view: ViewKey;
+  /** Search in columns: a value per column, all of them must match. */
+  cs: Partial<Record<ColumnSearchKey, string>>;
   /** Updated during: a preset, or custom with `from` / `to` (yyyy-mm-dd, both days included). */
   range: RangeKey | "";
   from: string;
@@ -93,8 +104,14 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
   const view = (s("view") in VIEWS ? s("view") : "open") as ViewKey;
   const sort = (s("sort") in SORTS ? s("sort") : "newest") as SortKey;
   const day = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) && DateTime.fromISO(v).isValid ? v : "");
+  const cs: ListParams["cs"] = {};
+  for (const key of COLUMN_SEARCH) {
+    const v = s(columnSearchParam(key)).trim().slice(0, 100);
+    if (v) cs[key] = v;
+  }
   return {
     view,
+    cs,
     range: (s("range") in RANGES ? s("range") : "") as RangeKey | "",
     from: day(s("from")),
     to: day(s("to")),
@@ -114,6 +131,34 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     layout: LAYOUTS.find((l) => l === s("layout")) ?? "list",
     open: Number(s("open")) > 0 ? Number(s("open")) : null,
   };
+}
+
+/** One condition per filled column search box. */
+export function columnSearchWhere(cs: ListParams["cs"]): Prisma.RequestWhereInput[] {
+  const has = (v: string) => ({ contains: v, mode: "insensitive" as const });
+  const out: Prisma.RequestWhereInput[] = [];
+  for (const key of COLUMN_SEARCH) {
+    const v = cs[key];
+    if (!v) continue;
+    switch (key) {
+      case "id": {
+        // The number, with or without its prefix ("INC-12", "#12", "12").
+        const digits = v.match(/\d+/)?.[0];
+        const n = digits && digits.length <= 9 ? Number(digits) : NaN;
+        out.push(Number.isFinite(n) ? { number: n } : { id: { in: [] } });
+        break;
+      }
+      case "subject":
+        out.push({ subject: has(v) });
+        break;
+      case "requester":
+        out.push({ requester: { OR: [{ name: has(v) }, { email: has(v) }] } });
+        break;
+      default:
+        out.push({ [key]: { name: has(v) } });
+    }
+  }
+  return out;
 }
 
 /** The advanced filter from its query parameter (JSON), or null when absent, empty or invalid. */
@@ -241,6 +286,7 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   const span = rangeSpan(p, now);
   if (span) filters.push({ lastActivityAt: span });
   if (p.adv) filters.push(criteriaWhere(p.adv));
+  filters.push(...columnSearchWhere(p.cs));
   if (p.due) {
     const d = DateTime.fromISO(p.due, { zone: ZONE }).startOf("day");
     filters.push({ resolutionDueAt: { gte: d.toJSDate(), lt: d.plus({ days: 1 }).toJSDate() } });

@@ -7,6 +7,7 @@ import { HeaderTools, NotificationBell, SetupGear } from "@/components/header-to
 import { MenuCloser } from "@/components/menu-closer";
 import { RecentMenu } from "@/components/recent-menu";
 import { UserMenu } from "@/components/user-menu";
+import { availabilityFor } from "@/lib/availability";
 import { can, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { arrangeTabs, NAV_TABS, parseNavLayout } from "@/lib/nav-tabs";
@@ -37,6 +38,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
     requestSettings.quickIncident && can(user, "requests", "create")
       ? { sites: (await db.site.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } })).map((s) => ({ value: s.id, label: s.name })) }
       : null;
+  const availability = user.userType === "TECHNICIAN" ? await availabilityFor(user.id, now) : null;
   const allowed = NAV_TABS.filter((n) => !n.module || (Array.isArray(n.module) ? n.module.some((m) => can(user, m, "view")) : can(user, n.module as string, "view")));
   const layout = (appearance.allowPersonal ? parseNavLayout(me?.navTabs) : null) ?? parseNavLayout(navSetting);
   const tabs = arrangeTabs(allowed, layout);
@@ -63,7 +65,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
             </Link>
             <NotificationBell href="/notifications" unread={unread} />
             {isAdmin ? <SetupGear /> : null}
-            <UserMenu name={user.name} email={user.email} />
+            <UserMenu name={user.name} email={user.email} availability={availability} />
           </div>
         </header>
         <AnnouncementBanner audience="console" viewer={user} />

@@ -1883,6 +1883,20 @@ grid of View, Edit and Approve per stage.
 - Fixed: the admin leave form listed unavailability types under Technician and technicians
   under Type.
 
+## Phase 80 — Search in columns, technician availability
+- Search in columns, as in the reference: the search icon in the request list's head opens
+  a row of boxes under ID, subject and the searchable columns shown (requester, technician,
+  group, status, priority, category, site). Each box matches as "contains", ignoring case
+  (requester by name or email; ID by number, with or without its prefix), and all filled
+  boxes must match. Go applies them; Clear drops them. They travel in the address, so saved
+  views and the CSV export keep them. Dates are not searched this way.
+- Request settings > Configure technician availability (the reference's three choices):
+  set by technician (their own mark), set by system (leave, as before and the default), or
+  set by system with the technician able to override it. Technicians see their availability
+  in the account menu with "Mark me unavailable / available" and "Clear my mark" when their
+  mark counts. Auto-assign, when it considers availability, follows the same rule, and the
+  Team page lists technicians who marked themselves unavailable. Changes are in the audit log.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

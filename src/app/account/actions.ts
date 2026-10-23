@@ -15,6 +15,7 @@ import type { FormState } from "@/lib/form";
 import { addDelegation, DelegationError, endDelegation } from "@/lib/delegation";
 import { addLeaveFor, LeaveError, LeaveFields, removeLeave } from "@/lib/leave";
 import { fromLocalInput } from "@/lib/local-time";
+import { AvailabilityError, setMyAvailability } from "@/lib/availability";
 
 export type ChangePasswordState =
   | { ok?: boolean; error?: string; fieldErrors?: Record<string, string[]> }
@@ -108,6 +109,17 @@ export async function addMyLeave(_: FormState, formData: FormData): Promise<Form
   }
   revalidatePath("/account");
   return { ok: true, message: "Added. Auto-assign will skip you during that time." };
+}
+
+/** The account menu's "Mark me available / unavailable" and "Follow my leave". */
+export async function setAvailabilityAction(choice: "available" | "unavailable" | "system"): Promise<void> {
+  const me = await requireUser();
+  try {
+    await setMyAvailability(me.id, choice);
+  } catch (err) {
+    if (!(err instanceof AvailabilityError)) throw err;
+  }
+  revalidatePath("/", "layout");
 }
 
 export async function removeMyLeave(id: string): Promise<FormState> {

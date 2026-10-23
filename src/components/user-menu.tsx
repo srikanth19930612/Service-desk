@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { setAvailabilityAction } from "@/app/account/actions";
 import { logout } from "@/app/login/actions";
+import type { Availability } from "@/lib/availability";
 
 const initials = (name: string) =>
   name
@@ -9,8 +11,14 @@ const initials = (name: string) =>
     .map((w) => w[0]!.toUpperCase())
     .join("");
 
-/** The avatar at the right of the top bar: opens the account menu with sign-out. Extra `links` sit above My account. */
-export function UserMenu({ name, email, links = [] }: { name: string; email: string; links?: { href: string; label: string }[] }) {
+const menuButton = "block w-full rounded px-2 py-1.5 text-left text-[0.8667rem] text-slate-700 hover:bg-slate-50";
+
+/**
+ * The avatar at the right of the top bar: opens the account menu with sign-out. Extra `links`
+ * sit above My account. Technicians also see their availability and, when the request settings
+ * let them, can change it.
+ */
+export function UserMenu({ name, email, links = [], availability }: { name: string; email: string; links?: { href: string; label: string }[]; availability?: Availability | null }) {
   return (
     <details data-menu="account" className="relative">
       <summary
@@ -29,6 +37,33 @@ export function UserMenu({ name, email, links = [] }: { name: string; email: str
             <div className="truncate text-xs text-sd-muted">{email}</div>
           </div>
         </div>
+        {availability ? (
+          <div data-availability={availability.available ? "available" : "unavailable"} className="mb-2 border-b border-sd-border pb-2">
+            <div className="flex items-center gap-2 px-2 py-1 text-[0.8667rem] text-sd-text">
+              <span aria-hidden className={`h-2 w-2 rounded-full ${availability.available ? "bg-emerald-500" : "bg-red-500"}`} />
+              {availability.available ? "Available" : "Unavailable"}
+              <span className="text-xs text-sd-muted">
+                {availability.by === "mark" ? "(set by you)" : availability.by === "leave" ? "(on leave)" : ""}
+              </span>
+            </div>
+            {availability.canChange ? (
+              <>
+                <form action={setAvailabilityAction.bind(null, availability.available ? "unavailable" : "available")}>
+                  <button type="submit" className={menuButton}>
+                    {availability.available ? "Mark me unavailable" : "Mark me available"}
+                  </button>
+                </form>
+                {availability.marked !== null ? (
+                  <form action={setAvailabilityAction.bind(null, "system")}>
+                    <button type="submit" className={menuButton}>
+                      Clear my mark
+                    </button>
+                  </form>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        ) : null}
         {links.map((l) => (
           <Link key={l.href} href={l.href} className="block rounded px-2 py-1.5 text-[0.8667rem] text-slate-700 hover:bg-slate-50">
             {l.label}

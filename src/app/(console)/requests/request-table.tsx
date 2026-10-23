@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ChevronDown, Eye, Flag, Mail, Pause, Pencil, Shield, StickyNote } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Eye, Flag, Mail, Pause, Pencil, Search, Shield, StickyNote } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState, type MouseEvent, type ReactNode } from "react";
 import { ListToolbar, ModuleIcon } from "@/components/screens";
@@ -87,6 +87,7 @@ export function RequestTable({
   paging,
   tools,
   sort,
+  columnSearch,
 }: {
   rows: RequestRow[];
   options: Record<"status" | "group" | "technician" | "priority" | "category" | "site" | "requestType" | "level" | "mode" | "impact" | "urgency" | "closureCode", Option[]>;
@@ -106,8 +107,27 @@ export function RequestTable({
   tools?: ReactNode;
   /** The current sort and where each sortable head leads. */
   sort: { current: SortKey; number: string; due: string; created: string };
+  /**
+   * Search in columns: the query parameter of each searchable column ("id" and "subject"
+   * included), the values in use, hidden fields carrying the rest of the list's query, and
+   * the address without any column search.
+   */
+  columnSearch?: { params: Record<string, string>; values: Record<string, string>; hidden: ReactNode; clearHref: string };
 }) {
   const show = new Set(columns.map((c) => c.key));
+  const searchingNow = Boolean(columnSearch && Object.keys(columnSearch.values).length);
+  const [searching, setSearching] = useState(searchingNow);
+  const searchBox = (key: string, label: string) =>
+    columnSearch?.params[key] ? (
+      <input
+        form="column-search"
+        name={columnSearch.params[key]}
+        defaultValue={columnSearch.values[key] ?? ""}
+        aria-label={`Search ${label}`}
+        maxLength={100}
+        className="h-7 w-full min-w-16 rounded border border-sd-input bg-white px-1.5 text-[0.8667rem] font-normal text-sd-text"
+      />
+    ) : null;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [panel, setPanel] = useState<Panel>(null);
   const [field, setField] = useState<EditField>("priorityId");
@@ -296,13 +316,32 @@ export function RequestTable({
       </form>
 
       <div className="overflow-x-auto">
+        {columnSearch ? (
+          <form id="column-search" action="/requests" className="hidden">
+            {columnSearch.hidden}
+          </form>
+        ) : null}
         <table className="min-w-full text-[0.8667rem] text-sd-text">
           <thead className="border-y border-sd-border bg-sd-canvas text-left text-[0.8rem] font-semibold text-sd-muted">
             <tr>
               <th className={cx(th, "w-9")}>
                 <input type="checkbox" aria-label="Select all" checked={all} onChange={() => select(all ? new Set() : new Set(rows.map((r) => r.id)))} />
               </th>
-              <th className={cx(th, "w-[8.25rem]")} aria-label="Quick actions" />
+              <th className={cx(th, "w-[8.25rem]")}>
+                <span className="sr-only">Quick actions</span>
+                {columnSearch ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearching(!searching)}
+                    aria-pressed={searching}
+                    aria-label="Search in columns"
+                    title="Search in columns"
+                    className={cx("-my-1 rounded p-1 hover:bg-slate-200", searching || searchingNow ? "text-indigo-700" : "text-sd-muted")}
+                  >
+                    <Search className="h-4 w-4" aria-hidden />
+                  </button>
+                ) : null}
+              </th>
               <th className={th}>
                 <SortHead label="ID" href={sort.number} arrow={sort.current === "number" ? "down" : null} />
               </th>
@@ -319,6 +358,30 @@ export function RequestTable({
                 </th>
               ))}
             </tr>
+            {columnSearch && searching ? (
+              <tr data-column-search>
+                <th className={th} />
+                <th className={th}>
+                  <div className="flex items-center gap-2">
+                    <button form="column-search" className="h-7 rounded bg-indigo-600 px-3 text-[0.8rem] font-medium text-white hover:bg-indigo-700">
+                      Go
+                    </button>
+                    {searchingNow ? (
+                      <Link href={columnSearch.clearHref} className="text-[0.8rem] font-normal text-sd-muted hover:underline">
+                        Clear
+                      </Link>
+                    ) : null}
+                  </div>
+                </th>
+                <th className={th}>{searchBox("id", "ID")}</th>
+                <th className={th}>{searchBox("subject", "Subject")}</th>
+                {columns.map((c) => (
+                  <th key={c.key} className={th}>
+                    {searchBox(c.key, c.label)}
+                  </th>
+                ))}
+              </tr>
+            ) : null}
           </thead>
           <tbody className="divide-y divide-sd-border">
             {rows.length === 0 ? (

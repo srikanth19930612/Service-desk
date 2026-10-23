@@ -136,6 +136,9 @@ enum UserType {
 }
 
 model User {
+  /// Availability the technician set themself ("Mark me available / unavailable"); whether it
+  /// counts depends on the request settings' availability mode. Null: not set.
+  markedAvailable            Boolean?
   /// Purchase orders: the total up to which this approver may approve an order, when the
   /// approver limit is on (Purchase default values). Null: no limit.
   poApprovalLimit            Decimal?                   @db.Decimal(12, 2)

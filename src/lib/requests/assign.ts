@@ -1,7 +1,8 @@
 // Technician auto-assign within the request's group.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import type { SettingValue } from "@/lib/settings";
+import { availableWhere } from "@/lib/availability";
+import { getSetting, type SettingValue } from "@/lib/settings";
 import { evaluateCriteria, type CriteriaSubject } from "./criteria";
 
 type Tx = Prisma.TransactionClient | typeof db;
@@ -45,9 +46,7 @@ export async function pickTechnician(
       user: {
         isActive: true,
         userType: "TECHNICIAN",
-        ...(settings.considerAvailability
-          ? { unavailability: { none: { startsAt: { lte: now }, endsAt: { gt: now } } } }
-          : {}),
+        ...(settings.considerAvailability ? availableWhere((await getSetting("requests", tx)).availabilityMode, now) : {}),
       },
     },
     select: { userId: true },

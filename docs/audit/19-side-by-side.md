@@ -69,7 +69,7 @@ Middle: ours. Right: status.
 | Saved custom views ("New custom view") | Saved views with columns and filters | ✅ |
 | Time-range filter (last 30 days …) | "Updated during" on the request list: today, yesterday, last 7 / 30 days, last month, this month, custom range (Phase 77); all time by default | ✅ |
 | Advanced filter builder (AND/OR on any column) | Advanced filter on the request list: conditions on any request field and additional field, all or any (Phase 77), saved with "Save this view" | ✅ |
-| Column chooser; search in columns | Column chooser; one search box | 🟡 |
+| Column chooser; search in columns | Column chooser; one search box; a search row under the column heads (ID, subject, requester, technician, group, status, priority, category, site), each "contains" (Phase 80) | ✅ |
 | List / template / kanban views | List, Board (kanban), By template | ✅ |
 | Split and card display modes | Card grid and split view with a preview pane (Phase 33) | ✅ |
 | Pagination, page size, "show total count" | Pagination with 10, 25, 50, 75 or 100 rows and the total (Phase 77) | ✅ |
@@ -338,7 +338,7 @@ Middle: ours. Right: status.
 ### General settings
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
-| Advanced portal settings (quick incident, SLA selection, first response, note defaults, status-change reason, reopen rules, ID prefixes, worklog, availability) | Request settings: first response, note defaults, status-change reason, reopen rules, ID prefixes, worklog (Phase 68); technicians in the requester list and SLA selection for service requests (Phase 75); quick incident (Phase 76); no technician availability mode | 🟡 |
+| Advanced portal settings (quick incident, SLA selection, first response, note defaults, status-change reason, reopen rules, ID prefixes, worklog, availability) | Request settings: first response, note defaults, status-change reason, reopen rules, ID prefixes, worklog (Phase 68); technicians in the requester list and SLA selection for service requests (Phase 75); quick incident (Phase 76); technician availability set by technician, system or both (Phase 80) | ✅ |
 | Requester portal settings | Portal settings | ✅ |
 | Requester portal customisation | — | ⛔ |
 | Theme settings | Appearance | ✅ |

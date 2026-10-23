@@ -3,6 +3,7 @@ import { Card, Field, PageHeader, Select, Table, Td, Textarea } from "@/componen
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { onlineTechnicians, recentBroadcasts } from "@/lib/presence";
+import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { broadcastAction } from "./actions";
 
@@ -11,7 +12,8 @@ export default async function TeamPage() {
   const isAdmin = user.grants.some((g) => g.module.startsWith("admin."));
   const mayBroadcast = isAdmin || can(user, "requests", "assign");
   const now = new Date();
-  const [online, groups, received, leave] = await Promise.all([
+  const { availabilityMode } = await getSetting("requests");
+  const [online, groups, received, leave, marked] = await Promise.all([
     onlineTechnicians(now),
     mayBroadcast ? db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
     recentBroadcasts(user.id),
@@ -20,6 +22,10 @@ export default async function TeamPage() {
       orderBy: { endsAt: "asc" },
       include: { user: { select: { name: true } }, type: { select: { name: true } } },
     }),
+    // Technicians who marked themselves unavailable, when their own mark counts.
+    availabilityMode === "SYSTEM"
+      ? []
+      : db.user.findMany({ where: { userType: "TECHNICIAN", isActive: true, markedAvailable: false }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   const openCounts = online.length
     ? await db.request.groupBy({
@@ -53,8 +59,11 @@ export default async function TeamPage() {
 
       <section>
         <h2 className="mb-2 font-semibold">Away now</h2>
-        {leave.length === 0 ? <p className="text-sm text-slate-500">Nobody is on leave.</p> : null}
+        {leave.length === 0 && marked.length === 0 ? <p className="text-sm text-slate-500">Nobody is on leave.</p> : null}
         <ul className="space-y-1 text-sm">
+          {marked.map((m) => (
+            <li key={m.id}>{m.name} · marked unavailable</li>
+          ))}
           {leave.map((e) => (
             <li key={e.id}>
               {e.user.name}

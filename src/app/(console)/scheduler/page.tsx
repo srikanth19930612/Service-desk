@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { monthStart, myWeek, seesReasons, teamAvailability, weekStart, type TeamRow } from "@/lib/scheduler";
 import { appTimeZone } from "@/lib/time";
+import { firstWeekday } from "@/lib/instance";
 
 const TABS = [
   ["me", "My week"],
@@ -21,7 +22,8 @@ export default async function SchedulerPage({
   const tab = sp.tab === "team" ? "team" : "me";
   // The team tab opens on the month chart, as the reference's Tech Availability Chart does.
   const monthly = tab === "team" && sp.mode !== "week";
-  const start = weekStart(sp.week, zone);
+  const first = await firstWeekday();
+  const start = weekStart(sp.week, zone, first);
   const month = monthStart(sp.month, zone);
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   const filters = { group: str("group"), site: str("site"), technician: str("technician") };
@@ -95,7 +97,7 @@ export default async function SchedulerPage({
               <Link href={href({ week: start.minus({ weeks: 1 }).toISODate()! })} className={listToolButton}>
                 ← Previous week
               </Link>
-              <Link href={href({ week: weekStart(null, zone).toISODate()! })} className={listToolButton}>
+              <Link href={href({ week: weekStart(null, zone, first).toISODate()! })} className={listToolButton}>
                 This week
               </Link>
               <Link href={href({ week: start.plus({ weeks: 1 }).toISODate()! })} className={listToolButton}>

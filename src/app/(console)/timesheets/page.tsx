@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { weekDays, weekStart } from "@/lib/scheduler";
 import { appTimeZone, formatDuration } from "@/lib/time";
 import { canSeeOthers, timesheet } from "@/lib/timesheets";
+import { firstWeekday } from "@/lib/instance";
 
 const hours = (m: number) => (m ? formatDuration(m) : "");
 
@@ -12,7 +13,8 @@ export default async function TimesheetsPage({ searchParams }: PageProps<"/times
   const user = await requireUser();
   const sp = await searchParams;
   const zone = appTimeZone();
-  const start = weekStart(sp.week, zone);
+  const first = await firstWeekday();
+  const start = weekStart(sp.week, zone, first);
   const others = canSeeOthers(user);
   const techId = others && typeof sp.tech === "string" && sp.tech ? sp.tech : user.id;
   const [sheet, techs, who] = await Promise.all([
@@ -57,7 +59,7 @@ export default async function TimesheetsPage({ searchParams }: PageProps<"/times
           <Link href={`/timesheets${qs({ week: start.minus({ weeks: 1 }).toISODate()! })}`} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50">
             ← Previous week
           </Link>
-          <Link href={`/timesheets${qs({ week: weekStart(null, zone).toISODate()! })}`} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50">
+          <Link href={`/timesheets${qs({ week: weekStart(null, zone, first).toISODate()! })}`} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50">
             This week
           </Link>
           <Link href={`/timesheets${qs({ week: start.plus({ weeks: 1 }).toISODate()! })}`} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50">

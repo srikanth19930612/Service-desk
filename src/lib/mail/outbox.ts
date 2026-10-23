@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { noticesForEmail } from "@/lib/notifications";
 import { MAX_MAIL_ATTACHMENT_BYTES, type StoredFile } from "@/lib/storage";
+import { nameSpan } from "@/lib/instance";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -120,5 +121,5 @@ export function renderEmailHtml(title: string, paragraphs: string[], action?: { 
   return `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#0f172a;background:#f8fafc;padding:24px">
 <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:24px">
 <h2 style="margin:0 0 16px;font-size:18px">${escapeHtml(title)}</h2>${body}${button}
-<p style="margin:24px 0 0;color:#64748b;font-size:12px">SVNT Service Desk</p></div></body></html>`;
+<p style="margin:24px 0 0;color:#64748b;font-size:12px">${nameSpan()}</p></div></body></html>`;
 }

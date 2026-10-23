@@ -17,11 +17,14 @@ import { appTimeZone } from "@/lib/time";
 export const MAX_TECHNICIANS = 100;
 const OPEN = { status: { statusType: "IN_PROGRESS" as const } };
 
-/** The Monday starting the week that contains the given day (yyyy-MM-dd), or this week. */
-export function weekStart(param: unknown, zone = appTimeZone()): DateTime {
+/**
+ * The first day of the week that contains the given day (yyyy-MM-dd), or this week. Weeks start
+ * on `first` (luxon weekday: 1 = Monday, 6 = Saturday, 7 = Sunday; Instance settings).
+ */
+export function weekStart(param: unknown, zone = appTimeZone(), first = 1): DateTime {
   const asked = typeof param === "string" && /^\d{4}-\d{2}-\d{2}$/.test(param) ? DateTime.fromISO(param, { zone }) : null;
   const day = asked?.isValid ? asked : DateTime.now().setZone(zone);
-  return day.startOf("day").minus({ days: day.weekday - 1 });
+  return day.startOf("day").minus({ days: (day.weekday - first + 7) % 7 });
 }
 
 export const weekDays = (start: DateTime) => Array.from({ length: 7 }, (_, i) => start.plus({ days: i }));

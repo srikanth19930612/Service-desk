@@ -3,6 +3,7 @@ import { csvLine } from "@/lib/csv-out";
 import { weekDays, weekStart } from "@/lib/scheduler";
 import { appTimeZone } from "@/lib/time";
 import { canSeeOthers, timesheet, TimesheetError } from "@/lib/timesheets";
+import { firstWeekday } from "@/lib/instance";
 
 /** The timesheet as CSV: one row per record, minutes per day. Same access as the page. */
 export async function GET(request: Request) {
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
   if (!user) return new Response("Unauthorized", { status: 401 });
   if (user.userType !== "TECHNICIAN") return new Response("Forbidden", { status: 403 });
   const sp = new URL(request.url).searchParams;
-  const start = weekStart(sp.get("week"), appTimeZone());
+  const start = weekStart(sp.get("week"), appTimeZone(), await firstWeekday());
   const techId = canSeeOthers(user) && sp.get("tech") ? sp.get("tech")! : user.id;
   let sheet;
   try {

@@ -16,6 +16,8 @@ import { ONLINE_WINDOW_MS } from "@/lib/presence";
 import { quickCreateItems } from "@/lib/quick-create";
 import { recentFor } from "@/lib/recent";
 import { getSetting } from "@/lib/settings";
+import { instanceSettings, logoUrl } from "@/lib/instance";
+import Image from "next/image";
 
 /**
  * The technician console shell: a dark module rail on the left and a white top bar, as in
@@ -39,6 +41,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
       ? { sites: (await db.site.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } })).map((s) => ({ value: s.id, label: s.name })) }
       : null;
   const availability = user.userType === "TECHNICIAN" ? await availabilityFor(user.id, now) : null;
+  const instance = await instanceSettings();
   const allowed = NAV_TABS.filter((n) => !n.module || (Array.isArray(n.module) ? n.module.some((m) => can(user, m, "view")) : can(user, n.module as string, "view")));
   const layout = (appearance.allowPersonal ? parseNavLayout(me?.navTabs) : null) ?? parseNavLayout(navSetting);
   const tabs = arrangeTabs(allowed, layout);
@@ -48,8 +51,9 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
       <AppRail main={tabs.main.map((t) => ({ href: t.href, label: t.label }))} more={tabs.more.map((t) => ({ href: t.href, label: t.label }))} />
       <div className="flex min-h-screen flex-col pt-14 md:pl-[72px] md:pt-0">
         <header className="sticky top-14 z-30 flex h-12 items-center gap-2 border-b border-sd-border bg-white px-3 md:top-0 md:px-4">
-          <Link href="/" className="mr-2 truncate text-base font-medium text-sd-title">
-            SVNT Service Desk
+          <Link href="/" className="mr-2 flex min-w-0 items-center gap-2 truncate text-base font-medium text-sd-title">
+            {instance.logo ? <Image src={logoUrl(instance.logo)} alt="" width={128} height={28} unoptimized className="h-7 w-auto max-w-[8rem] object-contain" /> : null}
+            <span className="truncate">{instance.name}</span>
           </Link>
           <div className="ml-auto flex items-center gap-1.5">
             <HeaderTools createItems={quickCreateItems(user)} quickIncident={quickIncident} />

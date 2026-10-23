@@ -1952,6 +1952,20 @@ grid of View, Edit and Approve per stage.
 - Additional fields for vendors (Setup > Additional fields > Vendors): shown and checked on
   the vendor form like other records' fields. Any Setup list can carry them the same way.
 
+## Phase 85 — Instance settings
+- Setup > Instance settings, as in the reference: the desk's name (shown in the top bar, on
+  the sign-in page, in page titles and at the foot of the mails sent), a description, a logo
+  and the start day of the week (Monday, Saturday or Sunday). The time zone (from the server
+  configuration) and the currency are shown there too.
+- The logo is a PNG, JPEG, GIF or WebP image of 512 KB at most, checked by its bytes (SVG
+  and anything else is refused, whatever the file claims). It shows in the top bar and on
+  the sign-in page, served publicly with its checked type; a new logo replaces the old file,
+  and it can be removed.
+- Mails mark the name in their footer, and the outbox puts in the current name when it
+  sends, so a renamed desk signs every mail with its new name.
+- Weeks in the scheduler, timesheets (and their CSV export) and the maintenance calendar
+  start on the chosen day.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

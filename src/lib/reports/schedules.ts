@@ -9,6 +9,7 @@ import { ReportConfigSchema } from "./config";
 import { DATASETS } from "./datasets";
 import { runReport, type ReportResult } from "./run";
 import { nextRunAfter, type ScheduleTiming } from "./schedule-time";
+import { nameSpan } from "@/lib/instance";
 
 export class ScheduleError extends Error {}
 
@@ -61,7 +62,7 @@ function emailHtml(title: string, note: string, table: string[][], url: string) 
 <h2 style="margin:0 0 8px;font-size:18px">${esc(title)}</h2><p style="margin:0 0 16px;color:#64748b;font-size:13px">${esc(note)}</p>
 <table style="border-collapse:collapse;width:100%"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>
 <p style="margin:20px 0"><a href="${esc(url)}" style="background:#4f46e5;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block">Open the full report</a></p>
-<p style="margin:16px 0 0;color:#64748b;font-size:12px">SVNT Service Desk · sign-in required · you receive this because the report owner scheduled it for you.</p></div></body></html>`;
+<p style="margin:16px 0 0;color:#64748b;font-size:12px">${nameSpan()} · sign-in required · you receive this because the report owner scheduled it for you.</p></div></body></html>`;
 }
 
 /**

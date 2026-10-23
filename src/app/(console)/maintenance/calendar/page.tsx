@@ -6,8 +6,11 @@ import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { runsBetween } from "@/lib/maintenance/service";
 import { appTimeZone } from "@/lib/time";
+import { firstWeekday } from "@/lib/instance";
 
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** The day names from `first` (luxon weekday) on. */
+const weekFrom = (first: number) => [...WEEK.slice(first - 1), ...WEEK.slice(0, first - 1)];
 const MAX_PER_DAY = 6;
 
 type Run = { id: string; name: string; kind: "REQUEST" | "CHANGE" | "TASK"; at: DateTime };
@@ -19,8 +22,11 @@ export default async function MaintenanceCalendar({ searchParams }: PageProps<"/
   const sp = await searchParams;
   const asked = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? DateTime.fromFormat(sp.month, "yyyy-MM", { zone }) : null;
   const month = (asked?.isValid ? asked : DateTime.now().setZone(zone)).startOf("month");
-  const gridStart = month.startOf("week");
-  const gridEnd = month.endOf("month").endOf("week").plus({ milliseconds: 1 });
+  // The grid runs whole weeks, starting on the instance's first day of the week.
+  const first = await firstWeekday();
+  const gridStart = month.minus({ days: (month.weekday - first + 7) % 7 });
+  const last = month.endOf("month").startOf("day");
+  const gridEnd = last.plus({ days: 7 - ((last.weekday - first + 7) % 7) });
 
   const schedules = await db.maintenanceSchedule.findMany({ where: { isActive: true }, orderBy: { name: "asc" } });
   const runs: Run[] = schedules.flatMap((s) =>
@@ -64,7 +70,7 @@ export default async function MaintenanceCalendar({ searchParams }: PageProps<"/
 
       <div className="hidden overflow-hidden rounded-lg border border-slate-200 bg-white md:block">
         <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
-          {WEEK.map((w) => (
+          {weekFrom(first).map((w) => (
             <div key={w} className="px-2 py-1.5">
               {w}
             </div>

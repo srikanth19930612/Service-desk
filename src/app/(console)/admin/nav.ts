@@ -11,6 +11,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
     title: "Organization",
     module: "admin.organization",
     links: [
+      { href: "/admin/instance", label: "Instance settings" },
       { href: "/admin/lookups/regions", label: "Regions" },
       { href: "/admin/sites", label: "Sites" },
       { href: "/admin/departments", label: "Departments" },

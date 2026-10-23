@@ -212,6 +212,14 @@ export const SETTINGS = {
     intro: z.string().max(1000).default("Please tell us how we did with your request. It takes under a minute."),
     thanks: z.string().max(1000).default("Thank you for your feedback."),
   }),
+  /** Instance settings (Setup > Instance settings); saved by their own page, logo included. */
+  instance: z.object({
+    name: z.string().trim().min(1).max(80).default("SVNT Service Desk"),
+    description: z.string().max(500).default(""),
+    startOfWeek: z.enum(["MONDAY", "SATURDAY", "SUNDAY"]).default("MONDAY"),
+    /** The uploaded logo (a checked image type), or none. */
+    logo: z.object({ storageKey: z.string(), mimeType: z.string() }).nullable().default(null),
+  }),
   /**
    * The answers a rating question offers, worst first (the reference's satisfaction levels).
    * Kept apart from the survey settings form so saving that form leaves them alone.

@@ -6,6 +6,7 @@ import { getSetting } from "@/lib/settings";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import "./globals.css";
+import { instanceSettings } from "@/lib/instance";
 
 // The reference's own face (Zoho Puvi) is not free; Roboto is its fallback.
 const roboto = Roboto({
@@ -19,10 +20,10 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "SVNT Service Desk",
-  description: "IT service management for SVNT",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const instance = await instanceSettings();
+  return { title: instance.name, description: instance.description || "IT service management" };
+}
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Render every page per request: the Content Security Policy nonce (src/proxy.ts) is only

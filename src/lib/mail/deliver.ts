@@ -2,6 +2,8 @@ import { existsSync } from "node:fs";
 import nodemailer, { type Transporter } from "nodemailer";
 import { db } from "@/lib/db";
 import { storagePath, storedFiles } from "@/lib/storage";
+import { withInstanceName } from "@/lib/instance";
+import { getSetting } from "@/lib/settings";
 
 const MAX_ATTEMPTS = 5;
 let transporter: Transporter | null | undefined;
@@ -35,6 +37,7 @@ export async function deliverQueuedEmails(batchSize = 25, transport: Pick<Transp
     take: batchSize,
   });
   let sent = 0;
+  const name = due.length ? (await getSetting("instance")).name : "";
 
   for (const msg of due) {
     // Claim the row so parallel workers never send it twice.
@@ -59,7 +62,7 @@ export async function deliverQueuedEmails(batchSize = 25, transport: Pick<Transp
           attachments: present.length ? present.map((f) => ({ filename: f.fileName, path: storagePath(f.storageKey), contentType: f.mimeType })) : undefined,
           subject: msg.subject,
           text: msg.textBody ?? undefined,
-          html: msg.htmlBody ?? undefined,
+          html: msg.htmlBody ? withInstanceName(msg.htmlBody, name) : undefined,
           messageId: msg.messageId ?? undefined,
           inReplyTo: msg.inReplyTo ?? undefined,
           references: msg.references ?? undefined,

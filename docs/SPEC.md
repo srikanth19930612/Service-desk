@@ -1966,6 +1966,15 @@ grid of View, Edit and Approve per stage.
 - Weeks in the scheduler, timesheets (and their CSV export) and the maintenance calendar
   start on the chosen day.
 
+## Phase 86 — Audit log filters and export
+- Setup > Audit log, as in the reference: a free-text filter over operations, record types
+  and people (a record id matches whole; "system" finds automatic entries), the record type,
+  and a time range (all, today, yesterday, last 7 or 30 days, this or last month, or a
+  custom range of days, in the app's time zone). Newest or oldest first; entries are grouped
+  under the day they happened on.
+- Export CSV downloads the filtered entries (up to 50,000; times in UTC, with who, their
+  email, the operation, the record and the recorded details). Same access as the page.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

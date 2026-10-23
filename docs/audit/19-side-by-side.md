@@ -212,7 +212,7 @@ Middle: ours. Right: status.
 | --- | --- | --- |
 | Library by module (requests, problems, changes, releases, assets, contracts, purchases, projects, survey, solutions, archived) | About 110 reports in folders over the same datasets | ✅ |
 | Custom reports: tabular, matrix, summary, charts | Tabular, matrix, summary, time series, charts | ✅ |
-| Audit-history reports | History tab per record | 🟡 |
+| Audit-history reports | History tab per record; Setup > Audit log filtered by operation, record or person, record type and time range (presets or custom), newest or oldest first, grouped by day, CSV export (Phase 86) | ✅ |
 | Drill-down, scheduled emails, sharing, folders, CSV | Yes | ✅ |
 | Query (SQL-like) reports | — | ⛔ |
 | Dashboards from reports | Dashboard widgets | ✅ |

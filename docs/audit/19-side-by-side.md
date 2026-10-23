@@ -272,7 +272,7 @@ Middle: ours. Right: status.
 | Contract: configuration, contract type | Yes | ✅ |
 | Additional fields: request, user, technician, problem, change, project, solution, purchase, contract, agreement | Yes | ✅ |
 | Additional fields: task, release, licence, vendor | Task, release and licence (Phase 33); not vendor | 🟡 |
-| Checklists and checklist items | Checklists (items inline) | 🟡 no shared item library |
+| Checklists and checklist items | Checklists built from a shared item library (text, numeric or radio input), items by reference, Import from CSV (Phase 81) | ✅ |
 | Announcement types | Yes | ✅ |
 | Maintenance configuration (ID prefixes) | Prefixes in settings | ✅ |
 | Subform types | — | ⛔ |

@@ -3684,18 +3684,53 @@ model Notification {
 
 /// A reusable checklist, e.g. "New starter laptop".
 model ChecklistTemplate {
-  id          String             @id @default(cuid())
-  name        String             @unique
+  id          String                  @id @default(cuid())
+  name        String                  @unique
   description String?
-  items       String[]           @default([])
-  isActive    Boolean            @default(true)
-  sortOrder   Int                @default(0)
+  /// Its items, from the item library, in order.
+  entries     ChecklistTemplateItem[]
+  isActive    Boolean                 @default(true)
+  sortOrder   Int                     @default(0)
   checklists  RequestChecklist[]
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
 }
 
-/// A checklist on one request. Items: [{ text, done, doneBy?, doneAt? }].
+/// What a checklist item asks for when it is ticked, besides the tick.
+enum ChecklistInputType {
+  NONE
+  TEXT
+  NUMBER
+  RADIO
+}
+
+/// The checklist item library (Setup > Checklists & Items). Checklists use items by reference,
+/// so editing an item changes every checklist that has it; deleting one takes it out of them.
+model ChecklistItemDef {
+  id        String                  @id @default(cuid())
+  name      String                  @unique
+  inputType ChecklistInputType      @default(NONE)
+  /// The choices of a RADIO item, in order.
+  options   String[]                @default([])
+  uses      ChecklistTemplateItem[]
+  createdAt DateTime                @default(now())
+  updatedAt DateTime                @updatedAt
+}
+
+/// One item of a checklist template.
+model ChecklistTemplateItem {
+  templateId String
+  template   ChecklistTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  itemId     String
+  item       ChecklistItemDef  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  sortOrder  Int               @default(0)
+
+  @@id([templateId, itemId])
+  @@index([itemId])
+}
+
+/// A checklist on one request. Items (copied when it is added, so library edits leave it
+/// alone): [{ text, done, doneBy?, doneAt?, input?, options?, value? }].
 model RequestChecklist {
   id         String             @id @default(cuid())
   requestId  String

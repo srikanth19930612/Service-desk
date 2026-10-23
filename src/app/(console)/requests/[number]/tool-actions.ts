@@ -107,6 +107,19 @@ export async function checklistItemAction(id: string, checklistId: string, index
   revalidatePath(`/requests/${request.number}`);
 }
 
+/** Ticks an item that asks for input, with the value given in the form. */
+export async function checklistItemValueAction(id: string, checklistId: string, index: number, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  try {
+    await setChecklistItem(id, checklistId, index, true, actorOf(user), String(formData.get("value") ?? ""));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/requests/${request.number}`);
+  return { ok: true };
+}
+
 export async function removeChecklistAction(id: string, checklistId: string): Promise<FormState> {
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };

@@ -3,7 +3,7 @@ import { Card, Field, Select } from "@/components/ui";
 import { db } from "@/lib/db";
 import { parseItems } from "@/lib/requests/checklists";
 import { formatDateTime } from "@/lib/time";
-import { addChecklistAction, checklistItemAction, removeChecklistAction } from "../tool-actions";
+import { addChecklistAction, checklistItemAction, checklistItemValueAction, removeChecklistAction } from "../tool-actions";
 
 export async function ChecklistsTab({ requestId, canEdit, timeZone }: { requestId: string; canEdit: boolean; timeZone?: string }) {
   const [checklists, templates] = await Promise.all([
@@ -25,19 +25,49 @@ export async function ChecklistsTab({ requestId, canEdit, timeZone }: { requestI
               {canEdit ? <ConfirmButton action={removeChecklistAction.bind(null, requestId, c.id)} label="Remove" variant="ghost" confirm="Remove this checklist?" /> : null}
             </div>
             <ul className="space-y-1">
-              {items.map((item, index) => (
-                <li key={index} className="flex flex-wrap items-center gap-2 text-sm">
+              {items.map((item, index) =>
+                canEdit && item.input && !item.done ? (
+                  // An item asking for input is ticked together with its value.
+                  <li key={index} data-checklist-item={item.text} className="text-sm">
+                    <ActionForm action={checklistItemValueAction.bind(null, requestId, c.id, index)} submitLabel="Done" className="flex flex-wrap items-center gap-2">
+                      <span>{item.text}</span>
+                      {item.input === "RADIO" ? (
+                        <span role="radiogroup" aria-label={item.text} className="flex flex-wrap gap-3">
+                          {(item.options ?? []).map((o) => (
+                            <label key={o} className="flex items-center gap-1">
+                              <input type="radio" name="value" value={o} defaultChecked={item.value === o} /> {o}
+                            </label>
+                          ))}
+                        </span>
+                      ) : (
+                        <input
+                          name="value"
+                          type={item.input === "NUMBER" ? "number" : "text"}
+                          step="any"
+                          maxLength={500}
+                          defaultValue={item.value ?? ""}
+                          aria-label={item.text}
+                          className="h-7 w-48 rounded border border-sd-input px-2 text-sm"
+                        />
+                      )}
+                      <FieldError name="value" />
+                    </ActionForm>
+                  </li>
+                ) : (
+                <li key={index} data-checklist-item={item.text} className="flex flex-wrap items-center gap-2 text-sm">
                   {canEdit ? (
                     <ConfirmButton action={checklistItemAction.bind(null, requestId, c.id, index, !item.done)} label={item.done ? "Undo" : "Done"} variant={item.done ? "ghost" : "secondary"} />
                   ) : null}
                   <span className={item.done ? "text-slate-500 line-through" : ""}>{item.text}</span>
+                  {item.input && item.value ? <span className="rounded bg-slate-100 px-1.5 text-xs text-slate-700">{item.value}</span> : null}
                   {item.done && item.doneAt ? (
                     <span className="text-xs text-slate-400">
                       {item.doneBy} · {formatDateTime(new Date(item.doneAt), timeZone)}
                     </span>
                   ) : null}
                 </li>
-              ))}
+                ),
+              )}
             </ul>
           </Card>
         );

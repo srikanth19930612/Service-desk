@@ -93,6 +93,7 @@ async function cleanup() {
   await db.mailFilterRule.deleteMany({ where: { note: { startsWith: "E2E " } } });
   await db.notification.deleteMany({ where: { entityType: "Broadcast", body: { startsWith: "E2E " } } });
   await db.checklistTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.checklistItemDef.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.taskTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.problemTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.releaseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });

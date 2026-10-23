@@ -5,6 +5,7 @@ import { createRequest, SYSTEM_ACTOR } from "@/lib/requests/service";
 import { decideApproval, submitForApproval } from "@/lib/requests/service-extras";
 import { tickTimers } from "./timers";
 import { deliverWebhooks } from "./webhooks";
+import { resolveItemNames, setTemplateItems } from "@/lib/checklist-items";
 
 const MARK = "@p29.int.test";
 const P = "INTP29 ";
@@ -22,6 +23,7 @@ async function cleanup() {
   await db.customAction.deleteMany({ where: { name: { startsWith: P } } });
   await db.taskTemplate.deleteMany({ where: { name: { startsWith: P } } });
   await db.checklistTemplate.deleteMany({ where: { name: { startsWith: P } } });
+  await db.checklistItemDef.deleteMany({ where: { name: { startsWith: P } } });
   await db.notificationTemplate.deleteMany({ where: { event: "problem.assigned.technician", subject: { startsWith: P } } });
   await db.user.deleteMany({ where: { id: { in: ids } } });
 }
@@ -35,7 +37,8 @@ beforeAll(async () => {
   me = await db.user.create({ data: { email: `me${MARK}`, name: "P29 Me" } });
   high = (await db.priority.findFirstOrThrow({ where: { name: "High" } })).id;
   const task = await db.taskTemplate.create({ data: { name: `${P}task`, title: "Call the requester", dueInHours: 4 } });
-  const checklist = await db.checklistTemplate.create({ data: { name: `${P}checklist`, items: ["Ask", "Check"] } });
+  const checklist = await db.checklistTemplate.create({ data: { name: `${P}checklist` } });
+  await setTemplateItems(checklist.id, await resolveItemNames([`${P}Ask`, `${P}Check`]));
   const notify = await db.customAction.create({ data: { name: `${P}notify`, kind: "NOTIFICATION", config: { to: ["requester"], subject: `${P}hello {{request.ref}}`, body: "We are on it: {{request.subject}}" } } });
   notifyId = notify.id;
   const acts = await Promise.all([

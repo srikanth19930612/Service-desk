@@ -1897,6 +1897,22 @@ grid of View, Edit and Approve per stage.
   mark counts. Auto-assign, when it considers availability, follows the same rule, and the
   Team page lists technicians who marked themselves unavailable. Changes are in the audit log.
 
+## Phase 81 — Checklist item library
+- Setup > Checklist items (also linked from Checklists and task templates): the items
+  checklists are built from, each with an additional input, as in the reference: none, a
+  text field, a numeric field or radio buttons (2 to 20 options). Items can be added one by
+  one or imported from a CSV file (item name, input, options separated by "|"; names
+  already in the library are skipped and bad rows reported).
+- Checklists use library items by reference, up to 25 each. In the editor each line names
+  an item (a new name adds one to the library, without input) and "Add existing items"
+  picks more. Renaming an item or changing its choices shows in every checklist that has
+  it; deleting it takes it out of them. The existing checklists' lines moved into the
+  library with the migration.
+- On a request the checklist is a copy taken when it is added, so later library edits leave
+  it alone. An item with an input asks for its value before it can be done (a number for a
+  numeric field, one of the options for radio buttons); the value shows beside the item and
+  in the history, and stays if the item is undone.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -10,6 +10,7 @@ import { addComment, createRequest, type Actor } from "@/lib/requests/service";
 import { addReminder, deleteReminder, ReminderSchema, sendDueReminders } from "@/lib/reminders";
 import { deleteView, listSavedViews, saveView, viewHref } from "@/lib/saved-views";
 import { getSetting } from "@/lib/settings";
+import { resolveItemNames, setTemplateItems } from "@/lib/checklist-items";
 
 const MARK = "@p10.int.test";
 let requesterId: string;
@@ -32,6 +33,7 @@ async function cleanup() {
   await db.auditLog.deleteMany({ where: { entityId: { in: schedules.map((m) => m.id) } } });
   await db.maintenanceSchedule.deleteMany({ where: { id: { in: schedules.map((m) => m.id) } } });
   await db.checklistTemplate.deleteMany({ where: { name: { startsWith: "INTP10 " } } });
+  await db.checklistItemDef.deleteMany({ where: { name: { startsWith: "INTP10 " } } });
   await db.taskTemplate.deleteMany({ where: { name: { startsWith: "INTP10 " } } });
   await db.problemTemplate.deleteMany({ where: { name: { startsWith: "INTP10 " } } });
   await db.user.deleteMany({ where: { id: { in: ids } } });
@@ -92,7 +94,8 @@ describe("request tools", () => {
 describe("checklists and task templates", () => {
   it("copies a checklist template, ticks items with who and when, and records history", async () => {
     const r = await createRequest({ kind: "INCIDENT", subject: "P10 onboarding", requesterId }, actor, { source: "console" });
-    const t = await db.checklistTemplate.create({ data: { name: "INTP10 Laptop setup", items: ["Image disk", "Install VPN"] } });
+    const t = await db.checklistTemplate.create({ data: { name: "INTP10 Laptop setup" } });
+    await setTemplateItems(t.id, await resolveItemNames(["INTP10 Image disk", "INTP10 Install VPN"]));
     const c = await addChecklistFromTemplate(r.id, t.id, actor);
     await setChecklistItem(r.id, c.id, 1, true, actor);
     await setChecklistItem(r.id, c.id, 1, true, actor); // no-op the second time
@@ -106,7 +109,8 @@ describe("checklists and task templates", () => {
     await expect(setChecklistItem(r.id, c.id, 5, true, actor)).rejects.toThrow(/no longer exists/);
 
     // Editing the template later does not change checklists already on requests.
-    await db.checklistTemplate.update({ where: { id: t.id }, data: { items: ["Changed"], isActive: false } });
+    await setTemplateItems(t.id, await resolveItemNames(["INTP10 Changed"]));
+    await db.checklistTemplate.update({ where: { id: t.id }, data: { isActive: false } });
     expect(parseItems((await db.requestChecklist.findUniqueOrThrow({ where: { id: c.id } })).items)).toHaveLength(2);
     await expect(addChecklistFromTemplate(r.id, t.id, actor)).rejects.toThrow(/no longer available/);
 

@@ -19,7 +19,7 @@ test("checklists and task templates are set up by an admin and used on a request
   await asAdmin(page);
   await page.goto("/admin/work-templates/checklist-new");
   await page.getByLabel("Name", { exact: true }).fill("E2E New starter");
-  await page.getByLabel("Items").fill("Create account\nOrder laptop\n\n");
+  await page.getByLabel("Items").fill("E2E Create account\nE2E Order laptop\n\n");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("link", { name: "E2E New starter" })).toBeVisible();
 

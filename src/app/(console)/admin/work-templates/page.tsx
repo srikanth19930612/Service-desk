@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 export default async function WorkTemplatesAdmin() {
   await requireAdmin("admin.templates");
   const [checklists, tasks] = await Promise.all([
-    db.checklistTemplate.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    db.checklistTemplate.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { _count: { select: { entries: true } } } }),
     db.taskTemplate.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { group: { select: { name: true } } } }),
   ]);
   return (
@@ -18,6 +18,9 @@ export default async function WorkTemplatesAdmin() {
           actions={
             <div className="flex gap-2">
               <ButtonLink href="/admin/work-templates/checklist-new">New checklist</ButtonLink>
+              <ButtonLink href="/admin/checklist-items" variant="secondary">
+                Checklist items
+              </ButtonLink>
               <ButtonLink href="/admin/work-templates/task-new" variant="secondary">
                 New task template
               </ButtonLink>
@@ -33,7 +36,7 @@ export default async function WorkTemplatesAdmin() {
                   {c.name}
                 </Link>
               </Td>
-              <Td className="tabular-nums">{c.items.length}</Td>
+              <Td className="tabular-nums">{c._count.entries}</Td>
               <Td>{c.isActive ? null : <Badge color="#94a3b8">Inactive</Badge>}</Td>
             </tr>
           ))}

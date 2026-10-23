@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { deleteChecklistTemplate, deleteTaskTemplate, saveChecklistTemplate, saveTaskTemplate } from "../actions";
 import { TaskFieldInputs } from "@/components/task-field-inputs";
 import { TASK_TEMPLATE_MODULE_LABEL, TASK_TEMPLATE_MODULES } from "@/lib/tasks/fields";
+import { INPUT_LABELS, MAX_CHECKLIST_ITEMS } from "@/lib/checklist-items";
 
 /** One page for both kinds: ids are "checklist-<id>" / "task-<id>", or "checklist-new" / "task-new". */
 export default async function WorkTemplateEdit({ params }: PageProps<"/admin/work-templates/[id]">) {
@@ -18,8 +19,13 @@ export default async function WorkTemplateEdit({ params }: PageProps<"/admin/wor
   const back = { href: "/admin/work-templates", label: "Checklists and task templates" };
 
   if (kind === "checklist") {
-    const row = isNew ? null : await db.checklistTemplate.findUnique({ where: { id } });
+    const [row, library] = await Promise.all([
+      isNew ? null : db.checklistTemplate.findUnique({ where: { id }, include: { entries: { orderBy: { sortOrder: "asc" }, include: { item: true } } } }),
+      db.checklistItemDef.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, inputType: true } }),
+    ]);
     if (!isNew && !row) notFound();
+    const inUse = new Set(row?.entries.map((e) => e.itemId) ?? []);
+    const others = library.filter((i) => !inUse.has(i.id));
     return (
       <div>
         <PageHeader back={back}
@@ -34,10 +40,36 @@ export default async function WorkTemplateEdit({ params }: PageProps<"/admin/wor
           <Field label="Description" name="description">
             <Input name="description" defaultValue={row?.description ?? ""} maxLength={500} />
           </Field>
-          <Field label="Items" name="items" hint="One per line, up to 100.">
-            <Textarea name="items" rows={10} defaultValue={row?.items.join("\n") ?? ""} />
+          <Field label="Items" name="items" hint={`One per line, up to ${MAX_CHECKLIST_ITEMS}. A line names an item of the library; a new name adds one there.`}>
+            <Textarea name="items" rows={10} defaultValue={row?.entries.map((e) => e.item.name).join("\n") ?? ""} />
             <FieldError name="items" />
           </Field>
+          {row?.entries.some((e) => e.item.inputType !== "NONE") ? (
+            <ul aria-label="Inputs asked for" className="mb-3 space-y-0.5 text-xs text-slate-600">
+              {row.entries
+                .filter((e) => e.item.inputType !== "NONE")
+                .map((e) => (
+                  <li key={e.itemId}>
+                    {e.item.name}: {INPUT_LABELS[e.item.inputType].toLowerCase()}
+                    {e.item.options.length ? ` (${e.item.options.join(", ")})` : ""}
+                  </li>
+                ))}
+            </ul>
+          ) : null}
+          {others.length ? (
+            <details className="mb-3 rounded border border-slate-200 p-3">
+              <summary className="cursor-pointer text-sm font-medium text-indigo-700">Add existing items</summary>
+              <div className="mt-2 grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">
+                {others.map((i) => (
+                  <label key={i.id} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="addItem" value={i.id} />
+                    {i.name}
+                    {i.inputType !== "NONE" ? <span className="text-xs text-slate-500">({INPUT_LABELS[i.inputType].toLowerCase()})</span> : null}
+                  </label>
+                ))}
+              </div>
+            </details>
+          ) : null}
           <div className="flex items-end gap-6">
             <Field label="Order" name="sortOrder">
               <Input name="sortOrder" type="number" min={0} defaultValue={row?.sortOrder ?? 0} className="w-28" />

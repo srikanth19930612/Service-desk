@@ -7,6 +7,7 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, parseForm, zCheckbox, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
+import { ChecklistItemError, resolveItemNames, setTemplateItems } from "@/lib/checklist-items";
 import { itemsFromText } from "@/lib/requests/checklists";
 import { readTaskFields, TASK_TEMPLATE_MODULES, TaskFieldsSchema } from "@/lib/tasks/fields";
 
@@ -22,11 +23,18 @@ export async function saveChecklistTemplate(id: string | null, _: FormState, for
   const admin = await requireAdmin("admin.templates");
   const parsed = parseForm(ChecklistSchema, formData);
   if (!parsed.ok) return parsed.state;
-  if (parsed.data.items.length === 0) return { fieldErrors: { items: ["Add at least one item."] } };
+  const { items, ...fields } = parsed.data;
+  // The lines name library items (new names become items); "Add existing items" appends more.
+  const picked = formData.getAll("addItem").map(String).filter(Boolean);
+  const pickedNames = picked.length ? (await db.checklistItemDef.findMany({ where: { id: { in: picked } }, select: { name: true } })).map((i) => i.name) : [];
+  if (items.length + pickedNames.length === 0) return { fieldErrors: { items: ["Add at least one item."] } };
   try {
-    const row = id ? await db.checklistTemplate.update({ where: { id }, data: parsed.data }) : await db.checklistTemplate.create({ data: parsed.data });
-    await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "ChecklistTemplate", entityId: row.id, changes: { name: parsed.data.name } });
+    const itemIds = await resolveItemNames([...items, ...pickedNames]);
+    const row = id ? await db.checklistTemplate.update({ where: { id }, data: fields }) : await db.checklistTemplate.create({ data: fields });
+    await setTemplateItems(row.id, itemIds);
+    await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "ChecklistTemplate", entityId: row.id, changes: { name: fields.name, items: itemIds.length } });
   } catch (err) {
+    if (err instanceof ChecklistItemError) return { error: err.message, fieldErrors: err.fieldErrors };
     return dbErrorToState(err);
   }
   revalidatePath("/admin/work-templates");

@@ -80,7 +80,7 @@ export async function HistoryTab({ requestId, timeZone }: { requestId: string; t
   return (
     <ol className="space-y-3">
       {entries.map((e) => {
-        const data = (e.changes ?? {}) as { changes?: FieldChange[]; reason?: string; rulesApplied?: string[]; source?: string; sla?: string; minutes?: number; level?: number; kind?: string; title?: string; name?: string; item?: string; from?: string; to?: string; onBehalfOf?: string };
+        const data = (e.changes ?? {}) as { changes?: FieldChange[]; reason?: string; rulesApplied?: string[]; source?: string; sla?: string; minutes?: number; level?: number; kind?: string; title?: string; name?: string; item?: string; value?: string; from?: string; to?: string; onBehalfOf?: string };
         return (
           <li key={e.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
             <div className="flex flex-wrap gap-2 text-xs text-slate-500">
@@ -116,6 +116,7 @@ export async function HistoryTab({ requestId, timeZone }: { requestId: string; t
               <div className="mt-1 text-xs text-slate-500">
                 {data.name}
                 {data.item ? `: ${data.item}` : ""}
+                {data.value ? ` (${data.value})` : ""}
               </div>
             ) : null}
             {e.action === "request.converted" || e.action.startsWith("request.duplicated") ? (

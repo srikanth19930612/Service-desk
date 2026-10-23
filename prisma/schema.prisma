@@ -24,6 +24,7 @@ model Region {
 }
 
 model Site {
+  licenses           SoftwareLicense[]
   id                 String            @id @default(cuid())
   consumables        Consumable[]
   audits             AssetAudit[]
@@ -57,6 +58,7 @@ model Site {
 }
 
 model Department {
+  licenses         SoftwareLicense[]
   id               String               @id @default(cuid())
   assets           Asset[]
   name             String
@@ -2591,19 +2593,20 @@ model SoftwareCategory {
 }
 
 model Software {
-  id             String                 @id @default(cuid())
-  name           String                 @unique
-  manufacturerId String?
-  manufacturer   Manufacturer?          @relation(fields: [manufacturerId], references: [id], onDelete: SetNull)
-  type           SoftwareType           @default(LICENSED)
-  categoryId     String?
-  category       SoftwareCategory?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  description    String?
-  isActive       Boolean                @default(true)
-  licenses       SoftwareLicense[]
-  installations  SoftwareInstallation[]
-  createdAt      DateTime               @default(now())
-  updatedAt      DateTime               @updatedAt
+  downgradeRights LicenseDowngrade[]     @relation("LicenseDowngradeSoftware")
+  id              String                 @id @default(cuid())
+  name            String                 @unique
+  manufacturerId  String?
+  manufacturer    Manufacturer?          @relation(fields: [manufacturerId], references: [id], onDelete: SetNull)
+  type            SoftwareType           @default(LICENSED)
+  categoryId      String?
+  category        SoftwareCategory?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  description     String?
+  isActive        Boolean                @default(true)
+  licenses        SoftwareLicense[]
+  installations   SoftwareInstallation[]
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
 }
 
 enum LicenseType {
@@ -2613,7 +2616,27 @@ enum LicenseType {
   SUBSCRIPTION
 }
 
+/// How often a licence is renewed (the reference's renewal types).
+enum LicenseRenewal {
+  MONTHLY
+  QUARTERLY
+  BIANNUAL
+  ANNUAL
+  CUSTOM
+}
+
 model SoftwareLicense {
+  /// An organisation licence covers the whole organisation, so it is not tied to a site.
+  isOrganization    Boolean              @default(false)
+  /// The site the licence is allocated to.
+  siteId            String?
+  site              Site?                @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  /// The department it was purchased for.
+  departmentId      String?
+  department        Department?          @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  renewalType       LicenseRenewal?
+  /// Downgrade rights: other software this licence may also cover, each with its own key.
+  downgrades        LicenseDowngrade[]
   id                String               @id @default(cuid())
   softwareId        String
   software          Software             @relation(fields: [softwareId], references: [id], onDelete: Cascade)
@@ -2647,6 +2670,21 @@ model SoftwareLicense {
 }
 
 /// One seat of a licence, given to an asset or a person (exactly one; CHECK in SQL).
+/// A downgrade right: installations of `software` may use the licence too. The key is a
+/// secret, like the licence's own.
+model LicenseDowngrade {
+  id         String          @id @default(cuid())
+  licenseId  String
+  license    SoftwareLicense @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+  softwareId String
+  software   Software        @relation("LicenseDowngradeSoftware", fields: [softwareId], references: [id], onDelete: Cascade)
+  licenseKey String?
+  createdAt  DateTime        @default(now())
+
+  @@unique([licenseId, softwareId])
+  @@index([softwareId])
+}
+
 model LicenseAllocation {
   id        String          @id @default(cuid())
   licenseId String

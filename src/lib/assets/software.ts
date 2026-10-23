@@ -38,8 +38,16 @@ export const LicenseSchema = z.object({
   /** The contract the licence is bought under. */
   contractId: z.string().min(1).nullish(),
   notes: z.string().trim().max(5000).nullish(),
+  /** An organisation licence covers the whole organisation (and has no site). */
+  isOrganization: z.boolean().default(false),
+  siteId: z.string().min(1).nullish(),
+  /** The department it was purchased for. */
+  departmentId: z.string().min(1).nullish(),
+  renewalType: z.enum(["MONTHLY", "QUARTERLY", "BIANNUAL", "ANNUAL", "CUSTOM"]).nullish(),
 });
 export type LicenseInput = z.input<typeof LicenseSchema>;
+
+export const RENEWAL_LABELS = { MONTHLY: "Monthly", QUARTERLY: "Quarterly", BIANNUAL: "Biannual", ANNUAL: "Annual", CUSTOM: "Custom" } as const;
 
 const TRACKED: Record<string, { label: string; ref?: string }> = {
   softwareId: { label: "Software", ref: "software" },
@@ -53,6 +61,10 @@ const TRACKED: Record<string, { label: string; ref?: string }> = {
   vendorId: { label: "Vendor", ref: "vendor" },
   contractId: { label: "Contract", ref: "contract" },
   notes: { label: "Notes" },
+  isOrganization: { label: "Organisation licence" },
+  siteId: { label: "Allocated to site", ref: "site" },
+  departmentId: { label: "Purchased for", ref: "department" },
+  renewalType: { label: "Renewal type" },
 };
 
 function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
@@ -89,6 +101,8 @@ export const maskKey = (key: string | null) => (key ? `••••${key.slice(-
 
 export async function saveLicense(id: string | null, input: LicenseInput, actor: AssetActor, options: { custom?: Record<string, unknown> } = {}) {
   const data = parse(LicenseSchema, input);
+  // An organisation licence is not tied to a site.
+  if (data.isOrganization) data.siteId = null;
   if (data.purchaseDate && data.expiresAt && data.expiresAt < data.purchaseDate) {
     throw new AssetError("The expiry date is before the purchase date.", { expiresAt: ["Before the purchase date."] });
   }
@@ -143,6 +157,36 @@ export async function deleteLicense(id: string, actor: AssetActor) {
     if (!lic) throw new AssetError("That licence no longer exists.");
     await tx.softwareLicense.delete({ where: { id } });
     await licenseAudit(tx, id, actor, "license.deleted", { detail: lic.name });
+  });
+}
+
+/**
+ * Adds a downgrade right: installations of another software title may use this licence. The
+ * key, like the licence's own, never goes into history.
+ */
+export async function addDowngrade(licenseId: string, softwareId: string, licenseKey: string | null, actor: AssetActor) {
+  const [lic, software] = await Promise.all([
+    db.softwareLicense.findUnique({ where: { id: licenseId }, select: { softwareId: true } }),
+    db.software.findUnique({ where: { id: softwareId }, select: { name: true, isActive: true } }),
+  ]);
+  if (!lic) throw new AssetError("That licence no longer exists.");
+  if (!software?.isActive) throw new AssetError("Choose the software.", { softwareId: ["Choose the software."] });
+  if (lic.softwareId === softwareId) throw new AssetError("That is the licence's own software.", { softwareId: ["The licence already covers it."] });
+  const key = licenseKey?.trim().slice(0, 2000) || null;
+  await db.$transaction(async (tx) => {
+    const exists = await tx.licenseDowngrade.findUnique({ where: { licenseId_softwareId: { licenseId, softwareId } }, select: { id: true } });
+    if (exists) throw new AssetError("That software is already listed.", { softwareId: ["Already listed."] });
+    await tx.licenseDowngrade.create({ data: { licenseId, softwareId, licenseKey: key } });
+    await licenseAudit(tx, licenseId, actor, "license.downgrade_added", { detail: software.name });
+  });
+}
+
+export async function removeDowngrade(downgradeId: string, actor: AssetActor) {
+  await db.$transaction(async (tx) => {
+    const d = await tx.licenseDowngrade.findUnique({ where: { id: downgradeId }, include: { software: { select: { name: true } } } });
+    if (!d) return;
+    await tx.licenseDowngrade.delete({ where: { id: downgradeId } });
+    await licenseAudit(tx, d.licenseId, actor, "license.downgrade_removed", { detail: d.software.name });
   });
 }
 
@@ -210,10 +254,17 @@ export type ComplianceRow = {
   seats: number | null;
   allocated: number;
   installed: number;
+  /** Installations covered by other software's licences through downgrade rights. */
+  covered: number;
   status: "OK" | "UNDER_LICENSED" | "SPARE" | "PROHIBITED_INSTALLED" | "NO_LICENCE";
 };
 
-/** Seats bought (unexpired licences only) against seats given and installations found. */
+/**
+ * Seats bought (unexpired licences only) against seats given and installations found. A
+ * title's installations use its own licences first; seats those leave free can cover other
+ * titles the licence has downgrade rights to, in the order the rights were added, so no seat
+ * counts twice.
+ */
 export async function complianceReport(now = new Date()): Promise<ComplianceRow[]> {
   const software = await db.software.findMany({
     where: { isActive: true },
@@ -223,18 +274,53 @@ export async function complianceReport(now = new Date()): Promise<ComplianceRow[
       _count: { select: { installations: { where: { asset: { isDeleted: false } } } } },
     },
   });
+  const isLive = (l: { expiresAt: Date | null }) => !l.expiresAt || l.expiresAt >= now;
+  const downgrades = await db.licenseDowngrade.findMany({
+    where: { license: { OR: [{ expiresAt: null }, { expiresAt: { gte: now } }] } },
+    orderBy: { createdAt: "asc" },
+    select: { licenseId: true, softwareId: true },
+  });
+
+  // Seats each licence has left after its own title's installations (Infinity: unlimited).
+  const left = new Map<string, number>();
+  const uncovered = new Map<string, number>();
+  for (const s of software) {
+    let need = s._count.installations;
+    const live = s.licenses.filter(isLive).sort((a, b) => (a.seats === null ? 1 : 0) - (b.seats === null ? 1 : 0));
+    for (const l of live) {
+      const cap = l.seats === null ? Infinity : l.seats;
+      const take = Math.min(need, cap);
+      need -= take;
+      left.set(l.id, cap - take);
+    }
+    uncovered.set(s.id, need);
+  }
+  const licensed = new Set(software.filter((s) => s.type === "LICENSED").map((s) => s.id));
+  const covered = new Map<string, number>();
+  for (const d of downgrades) {
+    const need = licensed.has(d.softwareId) ? (uncovered.get(d.softwareId) ?? 0) : 0;
+    const cap = left.get(d.licenseId) ?? 0;
+    const take = Math.min(need, cap);
+    if (!take) continue;
+    uncovered.set(d.softwareId, need - take);
+    left.set(d.licenseId, cap - take);
+    covered.set(d.softwareId, (covered.get(d.softwareId) ?? 0) + take);
+  }
+
   return software.map((s) => {
-    const live = s.licenses.filter((l) => !l.expiresAt || l.expiresAt >= now);
+    const live = s.licenses.filter(isLive);
     const seats = live.some((l) => l.seats === null) ? null : live.reduce((n, l) => n + (l.seats ?? 0), 0);
     const allocated = live.reduce((n, l) => n + l._count.allocations, 0);
     const installed = s._count.installations;
+    const byDowngrade = covered.get(s.id) ?? 0;
+    const own = installed - byDowngrade;
     let status: ComplianceRow["status"] = "OK";
     if (s.type === "PROHIBITED") status = installed ? "PROHIBITED_INSTALLED" : "OK";
     else if (s.type === "LICENSED") {
-      if (!live.length) status = installed ? "NO_LICENCE" : "OK";
-      else if (seats !== null && installed > seats) status = "UNDER_LICENSED";
-      else if (seats !== null && seats > installed && seats > allocated) status = "SPARE";
+      if (!live.length) status = own ? "NO_LICENCE" : "OK";
+      else if (seats !== null && own > seats) status = "UNDER_LICENSED";
+      else if (seats !== null && seats > own && seats > allocated) status = "SPARE";
     }
-    return { id: s.id, name: s.name, type: s.type, seats, allocated, installed, status };
+    return { id: s.id, name: s.name, type: s.type, seats, allocated, installed, covered: byDowngrade, status };
   });
 }

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { assetWhereFor, oneAssetWhere } from "@/lib/assets/scope";
 import { AssetError, type AssetActor } from "@/lib/assets/service";
-import { allocateSeat, deleteLicense, recordInstallation, releaseSeat, removeInstallation, saveLicense, type LicenseInput } from "@/lib/assets/software";
+import { addDowngrade, allocateSeat, deleteLicense, recordInstallation, releaseSeat, removeDowngrade, removeInstallation, saveLicense, type LicenseInput } from "@/lib/assets/software";
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -46,6 +46,10 @@ export async function saveLicenseAction(id: string | null, _: FormState, formDat
           vendorId: s("vendorId"),
           contractId: s("contractId"),
           notes: s("notes"),
+          isOrganization: s("isOrganization") === "yes",
+          siteId: s("siteId"),
+          departmentId: s("departmentId"),
+          renewalType: s("renewalType"),
         } as LicenseInput,
         actorOf(user),
         { custom: readRecordFieldInput(formData) },
@@ -56,6 +60,31 @@ export async function saveLicenseAction(id: string | null, _: FormState, formDat
   }
   revalidatePath("/assets/software");
   redirect(`/assets/software/licenses/${licenseId}`);
+}
+
+/** Downgrade rights: other software the licence may cover. Only asset admins set their keys. */
+export async function addDowngradeAction(licenseId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await needEdit();
+  if (!user) return { error: "You cannot manage licences." };
+  const key = can(user, "admin.assets", "manage") ? String(formData.get("licenseKey") ?? "") : null;
+  try {
+    await addDowngrade(licenseId, String(formData.get("softwareId") ?? ""), key, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/assets/software/licenses/${licenseId}`);
+  revalidatePath("/assets/software");
+  return { ok: true, message: "Downgrade right added." };
+}
+
+export async function removeDowngradeAction(licenseId: string, downgradeId: string): Promise<FormState> {
+  const user = await needEdit();
+  if (!user) return { error: "You cannot manage licences." };
+  const d = await db.licenseDowngrade.findUnique({ where: { id: downgradeId }, select: { licenseId: true } });
+  if (d?.licenseId !== licenseId) return { error: "That right is not on this licence." };
+  await removeDowngrade(downgradeId, actorOf(user));
+  revalidatePath(`/assets/software/licenses/${licenseId}`);
+  revalidatePath("/assets/software");
 }
 
 export async function deleteLicenseAction(id: string): Promise<FormState> {

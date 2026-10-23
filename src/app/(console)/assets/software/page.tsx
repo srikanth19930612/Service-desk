@@ -52,7 +52,10 @@ export default async function SoftwarePage() {
               <Td>{r.name}</Td>
               <Td className="tabular-nums">{r.type !== "LICENSED" ? "—" : r.seats === null ? "Unlimited" : r.seats}</Td>
               <Td className="tabular-nums">{r.allocated}</Td>
-              <Td className="tabular-nums">{r.installed}</Td>
+              <Td className="tabular-nums">
+                {r.installed}
+                {r.covered ? <span className="text-xs text-slate-500"> ({r.covered} by downgrade rights)</span> : null}
+              </Td>
               <Td>
                 <Badge color={STATUS[r.status].color}>{STATUS[r.status].label}</Badge>
               </Td>

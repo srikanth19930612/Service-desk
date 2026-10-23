@@ -1927,6 +1927,19 @@ grid of View, Edit and Approve per stage.
   converted at its rate before the limit applies; one in an unlisted currency is not limited
   (as before).
 
+## Phase 83 — Licence details and downgrade rights
+- A software licence also records, as in the reference: whether it is an organisation
+  licence (it then has no site), the site it is allocated to, the department it was
+  purchased for, and its renewal type (monthly, quarterly, biannual, annual, custom). The
+  changes show in the licence's history.
+- Downgrade rights: on the licence page, other software titles the licence may also cover,
+  each once and each with its own key. Keys are secrets like the licence's own: only asset
+  admins set and see them, and they never reach the history.
+- Compliance counts them: a title's installations use its own unexpired licences first; the
+  seats left over cover installations of titles the licence has downgrade rights to, in the
+  order the rights were added, so no seat counts twice. The compliance table shows how many
+  installations were covered that way.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

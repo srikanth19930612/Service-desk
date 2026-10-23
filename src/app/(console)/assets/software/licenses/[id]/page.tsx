@@ -2,20 +2,22 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { RecordFieldValues } from "@/components/record-field-inputs";
-import { ButtonLink, Card, Field, Input, PageHeader, Table, Td } from "@/components/ui";
+import { ButtonLink, Card, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import { HistoryTab } from "@/components/work-tabs";
-import { maskKey } from "@/lib/assets/software";
+import { maskKey, RENEWAL_LABELS } from "@/lib/assets/software";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/time";
-import { allocateAction, deleteLicenseAction, releaseAction } from "../../actions";
+import { addDowngradeAction, allocateAction, deleteLicenseAction, releaseAction, removeDowngradeAction } from "../../actions";
 
 const HISTORY_LABELS = {
   "license.created": "Licence added",
   "license.updated": "Updated",
   "license.seat_allocated": "Seat given",
   "license.seat_released": "Seat released",
+  "license.downgrade_added": "Downgrade right added",
+  "license.downgrade_removed": "Downgrade right removed",
 };
 
 export default async function LicensePage({ params, searchParams }: PageProps<"/assets/software/licenses/[id]">) {
@@ -29,11 +31,22 @@ export default async function LicensePage({ params, searchParams }: PageProps<"/
       licenseTypeRow: { select: { name: true } },
       software: true,
       vendor: { select: { name: true } },
+      site: { select: { name: true } },
+      department: { select: { name: true } },
+      downgrades: { include: { software: { select: { name: true } } }, orderBy: { createdAt: "asc" } },
       allocations: { include: { asset: { select: { id: true, tag: true, name: true, isDeleted: true } }, user: { select: { name: true, email: true } } }, orderBy: { createdAt: "asc" } },
     },
   });
   if (!license) notFound();
   const canEdit = can(user, "assets", "edit");
+  const keyAdmin = can(user, "admin.assets", "manage");
+  const otherSoftware = canEdit
+    ? await db.software.findMany({
+        where: { isActive: true, id: { notIn: [license.softwareId, ...license.downgrades.map((d) => d.softwareId)] } },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true },
+      })
+    : [];
   const used = license.allocations.length;
   const day = (d: Date | null) => (d ? formatDateTime(d).split(",")[0] : "—");
 
@@ -84,7 +97,49 @@ export default async function LicensePage({ params, searchParams }: PageProps<"/
             "—"
           )}
         </div>
+        <div>
+          <div className="text-xs text-slate-500">Organisation licence</div>
+          {license.isOrganization ? "Yes" : "No"}
+        </div>
+        <div>
+          <div className="text-xs text-slate-500">Allocated to site</div>
+          {license.site?.name ?? "—"}
+        </div>
+        <div>
+          <div className="text-xs text-slate-500">Purchased for</div>
+          {license.department?.name ?? "—"}
+        </div>
+        <div>
+          <div className="text-xs text-slate-500">Renewal type</div>
+          {license.renewalType ? RENEWAL_LABELS[license.renewalType] : "—"}
+        </div>
         {license.notes ? <p className="whitespace-pre-wrap text-slate-600 sm:col-span-4">{license.notes}</p> : null}
+      </Card>
+      <Card className="p-4">
+        <h2 className="mb-1 font-semibold">Downgrade rights</h2>
+        <p className="mb-3 text-sm text-slate-600">Installations of these titles may use this licence&apos;s seats too, each with its own key.</p>
+        <Table head={["Software", "Licence key", ""]} empty="No downgrade rights.">
+          {license.downgrades.map((d) => (
+            <tr key={d.id} data-downgrade={d.software.name}>
+              <Td>{d.software.name}</Td>
+              <Td className="font-mono text-xs">{d.licenseKey ? (keyAdmin ? d.licenseKey : maskKey(d.licenseKey)) : "—"}</Td>
+              <Td className="text-right">{canEdit ? <ConfirmButton action={removeDowngradeAction.bind(null, id, d.id)} label="Remove" variant="ghost" /> : null}</Td>
+            </tr>
+          ))}
+        </Table>
+        {canEdit && otherSoftware.length ? (
+          <ActionForm action={addDowngradeAction.bind(null, id)} submitLabel="Add" className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Field label="Software" name="softwareId" id="downgrade-software">
+              <Select id="downgrade-software" name="softwareId" options={otherSoftware.map((x) => ({ value: x.id, label: x.name }))} placeholder="— Select —" />
+              <FieldError name="softwareId" />
+            </Field>
+            {keyAdmin ? (
+              <Field label="Licence key" name="licenseKey" id="downgrade-key">
+                <Input id="downgrade-key" name="licenseKey" autoComplete="off" maxLength={2000} />
+              </Field>
+            ) : null}
+          </ActionForm>
+        ) : null}
       </Card>
       <RecordFieldValues module="LICENSE" values={license.customFields} />
 

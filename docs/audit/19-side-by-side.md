@@ -198,7 +198,7 @@ Middle: ours. Right: status.
 | Discovery, scanning, agents, SCCM | — | ⛔ |
 | Asset "new" dialog by product type with type-specific fields | One form; custom fields per record | 🟡 |
 | Software: titles, installations, licences, allocations, compliance | Yes | ✅ |
-| Licence keys (several per licence), licence types, software types and categories, manufacturers | One key; types as a field | 🟡 |
+| Licence keys (several per licence), licence types, software types and categories, manufacturers | The licence key plus a key per downgrade right; licence types, software types and categories, manufacturers (Phases 33, 83) | ✅ |
 | Consumables: quantity, cost, vendor, site, movements, reorder level | Yes | ✅ |
 | Consumables: batches, barcode, location | Yes (Phase 32) | ✅ |
 | CMDB: CI types, relationship types, relationship map, impact analysis, CIs tied to assets, links from problems and changes | Yes | ✅ |

@@ -1,6 +1,7 @@
 import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
 import { FormFooter } from "@/components/screens";
 import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
+import { RENEWAL_LABELS } from "@/lib/assets/software";
 
 type Opt = { value: string; label: string };
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
@@ -12,6 +13,8 @@ export function LicenseForm({
   vendors,
   contracts = [],
   licenseTypes = [],
+  sites = [],
+  departments = [],
   values,
   hasKey,
   canSeeKey,
@@ -28,6 +31,9 @@ export function LicenseForm({
   contracts?: Opt[];
   /** Licence types from Setup (name and manufacturer). */
   licenseTypes?: Opt[];
+  /** Sites a licence can be allocated to, and departments it can be purchased for. */
+  sites?: Opt[];
+  departments?: Opt[];
   values: Record<string, unknown>;
   hasKey: boolean;
   /** Only asset admins see and set licence keys. */
@@ -90,6 +96,28 @@ export function LicenseForm({
         <Field label="Cost" name="cost">
           <Input name="cost" inputMode="decimal" defaultValue={v("cost")} />
           <FieldError name="cost" />
+        </Field>
+        <fieldset>
+          <legend className="mb-1 text-sm font-medium text-slate-700">Organisation licence</legend>
+          <div role="radiogroup" aria-label="Organisation licence" className="flex gap-5 text-[0.8667rem] text-slate-700">
+            <label className="flex items-center gap-2">
+              <input type="radio" name="isOrganization" value="yes" defaultChecked={values.isOrganization === true} /> Yes
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="isOrganization" value="no" defaultChecked={values.isOrganization !== true} /> No
+            </label>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">An organisation licence covers the whole organisation, so it has no site.</p>
+        </fieldset>
+        <Field label="Allocated to site" name="siteId">
+          <Select name="siteId" options={sites} placeholder="— None —" defaultValue={v("siteId")} />
+        </Field>
+        <Field label="Purchased for" name="departmentId">
+          <Select name="departmentId" options={departments} placeholder="— None —" defaultValue={v("departmentId")} />
+        </Field>
+        <Field label="Renewal type" name="renewalType">
+          <Select name="renewalType" options={Object.entries(RENEWAL_LABELS).map(([value, label]) => ({ value, label }))} placeholder="— None —" defaultValue={v("renewalType")} />
+          <FieldError name="renewalType" />
         </Field>
       </div>
       <Field label="Notes" name="notes">

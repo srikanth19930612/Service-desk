@@ -35,7 +35,7 @@ export default async function OperationsSettingsPage() {
               <Input name="projectPrefix" defaultValue={s.projectPrefix} />
               <FieldError name="projectPrefix" />
             </Field>
-            <Field label="Currency" name="currency" hint="Used for purchase costs, order totals and contract values.">
+            <Field label="Currency" name="currency" hint="The base currency of purchase costs, order totals and contract values; other currencies and their rates are under Currencies.">
               <Select name="currency" defaultValue={s.currency} options={Object.entries(CURRENCIES).map(([value, label]) => ({ value, label: `${value} · ${label}` }))} />
               <FieldError name="currency" />
             </Field>

@@ -174,7 +174,7 @@ Middle: ours. Right: status.
 | Contracts: types, vendor, owner, term (definite / indefinite), parent, sites, support details, assets, renewal with history, expiry reminders to users | Yes | ✅ |
 | Contract: emails to notify, create request before expiry, auto-renewal, licences | Yes (Phase 32) | ✅ |
 | Contract, purchase order, project templates | Yes | ✅ |
-| Currency and exchange rates | One organisation currency | 🟡 |
+| Currency and exchange rates | Base currency plus listed currencies with exchange rates; purchase orders pick one, show the base total, and approval limits convert (Phase 82) | ✅ |
 
 ## 6. Solutions
 | ManageEngine | Ours | Status |
@@ -230,7 +230,7 @@ Middle: ours. Right: status.
 | Holiday groups | Holiday groups | ✅ |
 | Unavailability types | Unavailability types | ✅ |
 | Departments (with head) | Departments | ✅ |
-| Currency, exchange rates | One currency in Contract, purchase and project settings | 🟡 |
+| Currency, exchange rates | Setup > Currencies: name, symbol, code, exchange rate, base currency starred (Phase 82) | ✅ |
 | Organization roles (user-level, with scope) | Organization roles | ✅ |
 
 ### Users and permissions

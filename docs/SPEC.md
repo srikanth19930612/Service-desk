@@ -1913,6 +1913,20 @@ grid of View, Edit and Approve per stage.
   numeric field, one of the options for radio buttons); the value shows beside the item and
   in the history, and stays if the item is undone.
 
+## Phase 82 — Currencies and exchange rates
+- Setup > Currencies, as in the reference: the base currency (from Contract, purchase and
+  project settings, starred, rate 1) and the other currencies purchase orders may use, each
+  with its name, symbol and exchange rate (how many units of it one unit of the base
+  currency buys). Currencies come from the ISO list; the symbol defaults to the usual one.
+  Rates are changed in place ("configure exchange rate"); a currency can be removed.
+- A purchase order picks its currency from that list (empty: the base currency). Saving an
+  order in an unlisted currency is refused, except that an order keeps a code that has since
+  been removed. An order in another currency also shows its total in the base currency at
+  today's rate.
+- Approval limits are amounts in the base currency: an order in a listed currency is
+  converted at its rate before the limit applies; one in an unlisted currency is not limited
+  (as before).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

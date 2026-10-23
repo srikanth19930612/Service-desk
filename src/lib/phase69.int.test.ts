@@ -102,8 +102,10 @@ describe("approval limits", () => {
     expect(await canDecideStep(off.id, b.id)).toBe(true);
 
     await set({ poDefaultApproverIds: [b.id], poOwnerApprover: false, poApproverLimit: true });
-    const other = ops.currency === "USD" ? "EUR" : "USD";
-    const foreign = await order("Foreign", 400, { currency: other });
+    // An order in a currency that is not listed (any more) has no rate, so it is not limited.
+    // XTS is ISO's code reserved for tests, so no desk lists it.
+    const foreign = await order("Foreign", 400);
+    await db.purchaseOrder.update({ where: { id: foreign.id }, data: { currency: "XTS" } });
     await submitPurchase(foreign.id, requester);
     expect(await canDecideStep(foreign.id, b.id)).toBe(true);
   });

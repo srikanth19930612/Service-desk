@@ -31,6 +31,8 @@ import {
   submitAction,
 } from "../actions";
 import { formatRef } from "@/lib/requests/ref";
+import { toBase } from "@/lib/currencies";
+import { formatMoney } from "@/lib/money";
 
 const HISTORY = {
   "purchase.created": "Order raised",
@@ -91,6 +93,8 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
   const totals = orderTotals(po.lines, po);
   const owed = paymentState(totals.total, po.invoices, po.payments);
   const [settings, requestSettings] = await Promise.all([getSetting("operations"), getSetting("requests")]);
+  // An order in another currency also shows its total in the base one, at today's rate.
+  const inBase = po.currency && po.currency !== settings.currency ? await toBase(totals.total, po.currency) : null;
   const editScope = purchaseWhereFor(user, "edit");
   const canEditOrder = editScope ? (await db.purchaseOrder.count({ where: { AND: [editScope, { id }] } })) > 0 : false;
   const mine = po.requestedById === user.id;
@@ -179,6 +183,7 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
               <PropRow label={percent("Additional tax", po.additionalTaxPercent)}>{money(totals.additionalTax)}</PropRow>
               <PropRow label="Cost adjustment">{money(totals.adjustment)}</PropRow>
               <PropRow label="Total cost">{money(totals.total)}</PropRow>
+              {inBase !== null ? <PropRow label={`In ${settings.currency}`}>{formatMoney(inBase, settings.currency)}</PropRow> : null}
             </PropSection>
           }
         >

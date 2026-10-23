@@ -9,6 +9,7 @@ import { createChange } from "@/lib/changes/service";
 import { ConsumableError, createConsumable, listBatches, moveStock } from "@/lib/consumables";
 import { autoRenewContracts, raiseContractRequests, saveContract, sendContractReminders } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
+import { getSetting } from "@/lib/settings";
 import { LOOKUPS } from "@/lib/lookups";
 import { portalVisibleWhere } from "@/lib/portal";
 import { createProblem, updateProblem } from "@/lib/problems/service";
@@ -157,6 +158,9 @@ describe("projects, purchase orders and contracts", () => {
   it("purchase orders take an owner, a currency and a cost center and GL code per line", async () => {
     const cc = await db.costCenter.create({ data: { name: `${P}IT` } });
     const gl = await db.glCode.create({ data: { name: `${P}6100` } });
+    // Orders pick the base currency or a listed one (Phase 82): list EUR for this order.
+    const listed = (await getSetting("operations")).currency === "EUR" || (await db.currency.count({ where: { code: "EUR" } })) > 0;
+    if (!listed) await db.currency.create({ data: { code: "EUR", name: "Euro", symbol: "€", exchangeRate: 0.011 } });
     const po = await savePurchase(
       null,
       { title: `${P}Monitors`, ownerId: owner.id, currency: "eur", lines: [{ description: "Monitor", quantity: 2, unitPrice: 100, costCenterId: cc.id, glCodeId: gl.id }] },
@@ -167,6 +171,7 @@ describe("projects, purchase orders and contracts", () => {
     const line = await db.purchaseLine.findFirstOrThrow({ where: { orderId: po.id } });
     expect([line.costCenterId, line.glCodeId]).toEqual([cc.id, gl.id]);
     await expect(savePurchase(null, { title: `${P}Bad currency`, currency: "EURO", lines: [] }, tech)).rejects.toBeInstanceOf(PurchaseError);
+    if (!listed) await db.currency.deleteMany({ where: { code: "EUR" } });
   });
 
   it("contracts remind outside addresses, raise a request before the end and renew themselves", async () => {

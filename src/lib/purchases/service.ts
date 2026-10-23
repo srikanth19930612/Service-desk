@@ -15,6 +15,7 @@ import { notifyOrderParties, notifyPurchaseRequester, notifyRequestTechnician } 
 import { scopeFor } from "@/lib/permissions";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
+import { isUsableCurrency, toBase } from "@/lib/currencies";
 
 type Tx = Prisma.TransactionClient;
 export type Actor = { id: string; name: string; type: "user" };
@@ -127,6 +128,10 @@ export const orderTotal = (lines: LineAmounts[], order: OrderAmounts = {}) => or
 export async function savePurchase(id: string | null, input: PurchaseInput, actor: Actor, options: { custom?: Record<string, unknown> } = {}) {
   const { lines, ...data } = parse(input);
   return db.$transaction(async (tx) => {
+    if (data.currency && !(await isUsableCurrency(data.currency, tx))) {
+      const own = id ? (await tx.purchaseOrder.findUnique({ where: { id }, select: { currency: true } }))?.currency : null;
+      if (own !== data.currency) throw new PurchaseError("Choose a listed currency.", { currency: ["Add this currency under Setup > Currencies first."] });
+    }
     const lineData = lines.map((l, i) => ({ ...l, unitPrice: new Prisma.Decimal(l.unitPrice.toFixed(2)), taxRate: new Prisma.Decimal(l.taxRate.toFixed(2)), sortOrder: i }));
     if (!id) {
       const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('po_number_seq')`;
@@ -163,13 +168,16 @@ type OrderAmount = { total: number; currency: string | null };
 
 /**
  * With the approver limit on (Purchase default values), only approvers whose limit reaches the
- * order's total (or who have none) may approve it. Limits are amounts in the default currency,
- * so orders in another currency are not limited.
+ * order's total (or who have none) may approve it. Limits are amounts in the base currency: an
+ * order in a listed currency converts at its exchange rate; one in an unlisted currency is not
+ * limited.
  */
 async function withinLimit(tx: Tx | typeof db, order: OrderAmount): Promise<Prisma.UserWhereInput> {
   const ops = await getSetting("operations", tx);
-  if (!ops.poApproverLimit || (order.currency && order.currency !== ops.currency)) return {};
-  return { OR: [{ poApprovalLimit: null }, { poApprovalLimit: { gte: order.total } }] };
+  if (!ops.poApproverLimit) return {};
+  const total = await toBase(order.total, order.currency, tx);
+  if (total === null) return {};
+  return { OR: [{ poApprovalLimit: null }, { poApprovalLimit: { gte: total } }] };
 }
 
 /** People who may decide a step: its own approvers, or anyone allowed to approve purchases, within their limit. */

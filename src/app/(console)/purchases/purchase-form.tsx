@@ -23,7 +23,7 @@ export function PurchaseForm({
   /** Additional fields (RecordFieldInputs), shown at the end of the form. */
   additional?: React.ReactNode;
   action: Parameters<typeof ActionForm>[0]["action"];
-  options: { vendor: Opt[]; costCenter: Opt[]; glCode: Opt[]; site: Opt[]; product: Opt[]; technician: Opt[]; service?: Opt[] };
+  options: { vendor: Opt[]; costCenter: Opt[]; glCode: Opt[]; site: Opt[]; product: Opt[]; technician: Opt[]; service?: Opt[]; currency?: Opt[]; baseCurrency?: string };
   values: Record<string, unknown>;
   lines: Line[];
   submitLabel: string;
@@ -45,8 +45,8 @@ export function PurchaseForm({
         <Field label="Owner" name="ownerId" hint="Who sees the order through.">
           <Select name="ownerId" options={options.technician} placeholder="— None —" defaultValue={v("ownerId")} />
         </Field>
-        <Field label="Currency" name="currency" hint="Three-letter code; empty uses the organisation's.">
-          <Input name="currency" maxLength={3} defaultValue={v("currency")} className="w-24 uppercase" />
+        <Field label="Currency" name="currency" hint="Other currencies are listed under Setup > Currencies.">
+          <Select name="currency" options={options.currency ?? []} placeholder={`${options.baseCurrency ?? "Base"} (base currency)`} defaultValue={v("currency")} />
           <FieldError name="currency" />
         </Field>
         <Field label="Deliver to site" name="siteId">

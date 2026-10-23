@@ -16,6 +16,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/departments", label: "Departments" },
       { href: "/admin/operational-hours", label: "Operational hours" },
       { href: "/admin/holidays", label: "Holiday groups" },
+      { href: "/admin/currencies", label: "Currencies" },
       { href: "/admin/org-roles", label: "Organization roles" },
       { href: "/admin/appearance", label: "Appearance and navigation" },
     ],

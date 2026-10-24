@@ -6,12 +6,14 @@ import { LOOKUPS } from "@/lib/lookups";
 import { deleteLookup, saveLookup } from "../actions";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
+import { AssociatedVendors, VendorPriceList } from "./vendor-items";
 
 /** Flags that start ticked on a new row (a new value is active, a new absence type is leave). */
 const NEW_ROW_CHECKED = new Set(["isActive", "isLeave"]);
 
-export default async function LookupEdit({ params }: PageProps<"/admin/lookups/[kind]/[id]">) {
+export default async function LookupEdit({ params, searchParams }: PageProps<"/admin/lookups/[kind]/[id]">) {
   const { kind, id } = await params;
+  const sp = await searchParams;
   const config = LOOKUPS[kind];
   if (!config) notFound();
   await requireAdmin(config.area);
@@ -81,6 +83,11 @@ export default async function LookupEdit({ params }: PageProps<"/admin/lookups/[
         })}
         {config.recordModule ? <RecordFieldInputs defs={await recordFieldDefs(config.recordModule)} values={row?.customFields} /> : null}
       </ActionForm>
+      {/* Vendors' prices: on a product or service, and listed on the vendor. */}
+      {!isNew && (kind === "products" || kind === "services") ? (
+        <AssociatedVendors item={kind === "products" ? { productId: id } : { serviceId: id }} edit={typeof sp.vendorItem === "string" ? sp.vendorItem : undefined} base={`/admin/lookups/${kind}/${id}`} />
+      ) : null}
+      {!isNew && kind === "vendors" ? <VendorPriceList vendorId={id} /> : null}
     </div>
   );
 }

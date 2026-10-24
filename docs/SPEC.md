@@ -2045,6 +2045,20 @@ grid of View, Edit and Approve per stage.
 - The standard layout follows the reference's Helpdesk dashboard order, with the counters
   after it; layouts people saved are kept.
 
+## Phase 92 — Vendor prices for products and services
+- "Associated vendors" on a product and on a service, as in the reference: each vendor's
+  price and tax rate, the warranty (products) or service period (services) in years and
+  months, a maintenance vendor (products) and comments; one price per vendor and item. The
+  vendor's page lists the products and services it sells, at their prices.
+- A purchase order line whose price is left empty takes the order vendor's price for the
+  item, with that vendor's tax rate unless a tax rate was entered, else the item's cost, as
+  the reference fills a line it adds. An entered price is kept, with the tax entered, so
+  saving an order again never changes its lines.
+- Prices and costs are in the base currency; an order in another listed currency gets them
+  converted with its exchange rate (before, the item cost was copied unconverted).
+- Our addition: goods received from the vendor get a warranty end date that many months
+  after receipt.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

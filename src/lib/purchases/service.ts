@@ -2,6 +2,7 @@
 // Approvers need purchases.approve and can never approve their own order. Receiving creates
 // in-store assets for lines with a product, once, inside the same transaction.
 // Purchase orders have no group; SITE uses the order's site; GROUP is treated like OWN.
+import { DateTime } from "luxon";
 import { orderTotals, type LineAmounts, type OrderAmounts } from "./totals";
 import { formatMoney } from "@/lib/money";
 import { applyRecordFields } from "@/lib/record-fields";
@@ -372,6 +373,9 @@ export async function receiveGoods(id: string, quantities: Record<string, number
         if (line.receivedQty + qty > line.quantity) throw new PurchaseError(`Only ${line.quantity - line.receivedQty} more of "${line.description}" are expected.`);
         await tx.purchaseLine.update({ where: { id: line.id }, data: { receivedQty: { increment: qty } } });
         if (line.productId) {
+          // The vendor's warranty for the product (its price list) dates each asset's warranty.
+          const terms = po.vendorId ? await tx.vendorItem.findFirst({ where: { vendorId: po.vendorId, productId: line.productId }, select: { periodMonths: true } }) : null;
+          const warrantyExpiry = terms?.periodMonths ? DateTime.now().plus({ months: terms.periodMonths }).toJSDate() : null;
           for (let i = 0; i < qty; i++) {
             const asset = await createAsset(
               {
@@ -381,6 +385,7 @@ export async function receiveGoods(id: string, quantities: Record<string, number
                 siteId: po.siteId,
                 purchaseDate: new Date(),
                 purchaseCost: Number(line.unitPrice),
+                warrantyExpiry,
                 stateId: inStore?.id ?? null,
                 notes: `Received on ${await purchaseRef(po.number)}`,
               },

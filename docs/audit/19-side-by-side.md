@@ -203,8 +203,8 @@ Middle: ours. Right: status.
 | Consumables: batches, barcode, location | Yes (Phase 32) | ✅ |
 | CMDB: CI types, relationship types, relationship map, impact analysis, CIs tied to assets, links from problems and changes | Yes | ✅ |
 | CI states as a lookup; sync rules | CI states with Active / End of life (Phase 38); no sync | 🟡 / ⛔ sync rules |
-| Asset auto-assign | — | ❌ |
-| Services and service types (asset lookups) | — | ❌ |
+| Asset auto-assign | — | ⛔ assigns users from the last login seen by consecutive discovery scans, which are left out |
+| Services and service types (asset lookups) | Service types and services (Phase 35), with associated vendors' prices and service periods (Phase 92) | ✅ |
 | Fine-grained access (asset, CMDB) | Roles and sites | ⛔ |
 
 ## 8. Reports
@@ -265,7 +265,7 @@ Middle: ours. Right: status.
 | Release management: closure codes, stages and statuses, roles | Closure codes, stages and statuses, roles with the stage grid (Phase 39) | ✅ |
 | Solution management: configuration | Portal and survey settings | ✅ |
 | Asset management: product type, product, vendor, asset state, acknowledgement, configurations | Yes | ✅ |
-| Asset management: service type, service, software type, software category, licence types, manufacturers | Software type and category, manufacturers (Phase 33); licence types fixed; no services | 🟡 |
+| Asset management: service type, service, software type, software category, licence types, manufacturers | Software type and category, manufacturers (Phase 33); licence types and services (Phase 35); vendors' prices on products and services (Phase 92) | ✅ |
 | CMDB: CI types, relationship types, configurations | Yes | ✅ |
 | CMDB: CI states, sync rules | CI states (Phase 38); no sync rules | 🟡 / ⛔ sync rules |
 | Purchase: default values, cost center, GL code | Settings, cost centres, GL codes | ✅ |
@@ -305,7 +305,7 @@ Middle: ours. Right: status.
 | Closure rules: purchase order, task | Yes, plus wider request, problem, change and release rules (Phase 34) | ✅ |
 | Delegation | Yes | ✅ |
 | Technician auto-assign (round robin / load, availability, exclusions) | Yes | ✅ |
-| Asset auto-assign | — | ❌ |
+| Asset auto-assign | — | ⛔ needs discovery scans (left out) |
 | Workflows: change, release (stage-based) | Yes | ✅ |
 | Workflows: incident, service request, problem, asset; visual designer | — | ⛔ |
 | Conflict detection: freeze and maintenance windows | Yes | ✅ |

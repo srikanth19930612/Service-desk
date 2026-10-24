@@ -10,6 +10,7 @@ import { PurchaseLinkError, setPurchaseRequest } from "@/lib/purchases/notices";
 import { db } from "@/lib/db";
 import { addPurchaseNote, remindApprovers, sendPurchaseEmail, type ComposeKind } from "@/lib/purchases/mails";
 import { formToObject, type FormState } from "@/lib/form";
+import { lineDefaults } from "@/lib/purchases/vendor-items";
 import {
   cancelPurchase,
   closePurchase,
@@ -54,20 +55,22 @@ export async function savePurchaseAction(id: string | null, _: FormState, formDa
     const serviceId = item?.startsWith("service:") ? item.slice("service:".length) : null;
     const productId = serviceId ? null : item;
     if (!description && !item) continue;
-    // A picked product or service fills the description, part number, price and GL code left empty.
+    // A picked product or service fills the description, part number and GL code left empty; the
+    // price left empty is the order vendor's price for it, else its cost (see lineDefaults).
     const picked = serviceId
-      ? await db.service.findUnique({ where: { id: serviceId }, select: { name: true, partNumber: true, cost: true, glCodeId: true } })
+      ? await db.service.findUnique({ where: { id: serviceId }, select: { name: true, partNumber: true, glCodeId: true } })
       : productId
-        ? await db.product.findUnique({ where: { id: productId }, select: { name: true, partNumber: true, cost: true } })
+        ? await db.product.findUnique({ where: { id: productId }, select: { name: true, partNumber: true } })
         : null;
+    const priced = await lineDefaults({ vendorId: s("vendorId"), currency: s("currency"), productId, serviceId, price: s(`line_price_${i}`), taxRate: s(`line_tax_${i}`) });
     lines.push({
       productId,
       serviceId,
       description: description ?? picked?.name ?? "",
       quantity: s(`line_qty_${i}`) ?? 1,
-      unitPrice: s(`line_price_${i}`) ?? (picked?.cost ? Number(picked.cost) : 0),
+      unitPrice: priced.unitPrice,
       partNumber: s(`line_part_${i}`) ?? picked?.partNumber ?? null,
-      taxRate: s(`line_tax_${i}`) ?? 0,
+      taxRate: priced.taxRate,
       costCenterId: s(`line_cc_${i}`),
       glCodeId: s(`line_gl_${i}`) ?? (picked && "glCodeId" in picked ? (picked.glCodeId as string | null) : null),
     });

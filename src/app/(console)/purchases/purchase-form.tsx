@@ -68,7 +68,9 @@ export function PurchaseForm({
       </div>
       <fieldset>
         <legend className={heading}>Lines</legend>
-        <p className="mb-2 text-xs text-slate-500">Choose a product to turn received items into assets. Empty rows are ignored.</p>
+        <p className="mb-2 text-xs text-slate-500">
+          Choose a product to turn received items into assets. Leave the price empty to use the vendor&apos;s price (and its tax rate), else the item&apos;s cost. Empty rows are ignored.
+        </p>
         <div className="overflow-x-auto rounded border border-sd-border bg-white">
           <table className="min-w-full text-[0.8667rem]">
             <thead className="border-b border-sd-border bg-sd-canvas text-left text-xs font-semibold text-sd-muted">

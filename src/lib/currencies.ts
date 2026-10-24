@@ -84,3 +84,15 @@ export async function toBase(amount: number, currency: string | null, tx: Tx = d
   if (!row) return null;
   return Math.round((amount / Number(row.exchangeRate)) * 100) / 100;
 }
+
+/**
+ * An amount in the base currency, in another: as it is for the base currency (or none),
+ * times the rate for a listed one, rounded to cents. Null when the currency is not listed.
+ */
+export async function fromBase(amount: number, currency: string | null, tx: Tx = db): Promise<number | null> {
+  const base = (await getSetting("operations", tx)).currency;
+  if (!currency || currency === base) return amount;
+  const row = await tx.currency.findUnique({ where: { code: currency }, select: { exchangeRate: true } });
+  if (!row) return null;
+  return Math.round(amount * Number(row.exchangeRate) * 100) / 100;
+}

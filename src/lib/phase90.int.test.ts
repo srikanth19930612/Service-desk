@@ -50,7 +50,8 @@ describe("mail addresses", () => {
   it("adds an address once, offers it for Reply-To, and keeps the Reply-To address until another is chosen", async () => {
     await addMailAddress(ALIAS.toUpperCase(), adminId);
     const now = await getSetting("mail");
-    expect(mailAddresses(now)).toEqual([supportAddress(), ALIAS]);
+    // Added after any addresses the instance already has.
+    expect(mailAddresses(now)).toEqual([...new Set([supportAddress(), ...mail.addresses, ALIAS])]);
     await expect(addMailAddress(ALIAS, adminId)).rejects.toThrow(MailServerError);
     await expect(addMailAddress("not an address", adminId)).rejects.toThrow("Enter an email address.");
     expect(await ownAddresses()).toContain(ALIAS);

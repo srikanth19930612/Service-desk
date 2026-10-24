@@ -2032,6 +2032,19 @@ grid of View, Edit and Approve per stage.
 - Not done: routing incoming mail by the address it was sent to, and servers or passwords set
   from the UI (they stay in the server configuration).
 
+## Phase 91 — Dashboard trend and SLA widgets
+- "Requests last week", as in the reference: a line for each of requests received, requests
+  whose resolution target fell that day and was missed, and requests resolved or closed, per
+  day; its menu switches to this week (from the instance's first weekday), this month or last
+  month, keeping the site and group filter.
+- "Requests approaching SLA violation": open requests on the clock, not yet overdue, due
+  within 60, 60–120 and 120–180 minutes.
+- "SLA violated requests" and "Unassigned and open requests": each against all open
+  requests, linking to the matching lists.
+- "Requests received" now covers the last 20 days, as in the reference.
+- The standard layout follows the reference's Helpdesk dashboard order, with the counters
+  after it; layouts people saved are kept.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

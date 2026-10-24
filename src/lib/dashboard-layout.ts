@@ -12,7 +12,11 @@ export const WIDGETS = [
   { key: "overdue", label: "Overdue", description: "Requests past their target.", size: "half" },
   { key: "reminders", label: "My reminders", description: "Your next reminders, with links to tasks, the scheduler and your timesheet.", size: "half" },
   { key: "by-mode", label: "Open requests by mode", description: "How open requests came in (email, portal, phone…).", size: "half" },
-  { key: "received", label: "Requests received in the last 7 days", description: "New requests per day.", size: "half" },
+  { key: "received", label: "Requests received in the last 20 days", description: "New requests per day.", size: "half" },
+  { key: "trend", label: "Requests last week", description: "Requests received, completed and overdue per day; switch to this week, this month or last month.", size: "half" },
+  { key: "approaching-sla", label: "Requests approaching SLA violation", description: "Open requests due within 60, 60–120 and 120–180 minutes.", size: "half" },
+  { key: "sla-violated", label: "SLA violated requests", description: "Open requests past their resolution target, against all open requests.", size: "half" },
+  { key: "unassigned-open", label: "Unassigned and open requests", description: "Open requests with no technician, against all open requests.", size: "half" },
   { key: "unassigned", label: "Unassigned requests", description: "The oldest open requests with no technician.", size: "half" },
   { key: "my-tasks", label: "My open tasks", description: "Tasks and activities you own, soonest due first.", size: "half" },
   { key: "itsm", label: "Problems and changes", description: "Open and unassigned problems, changes waiting for CAB and starting this week.", size: "half" },
@@ -24,15 +28,19 @@ export type WidgetKey = (typeof WIDGETS)[number]["key"];
 
 const KEYS = new Set<string>(WIDGETS.map((w) => w.key));
 
-/** The reference's four charts first, then the counters and the overdue and due-soon lists. */
+/** The reference's Helpdesk dashboard in its order, then the counters. */
 export const DEFAULT_LAYOUT: LayoutItem[] = [
   { key: "by-technician", size: "half" },
   { key: "by-mode", size: "half" },
-  { key: "received", size: "half" },
+  { key: "trend", size: "half" },
   { key: "sla-by-technician", size: "half" },
+  { key: "approaching-sla", size: "half" },
+  { key: "sla-violated", size: "half" },
+  { key: "unassigned-open", size: "half" },
+  { key: "by-priority", size: "half" },
+  { key: "received", size: "half" },
+  { key: "completed", size: "half" },
   { key: "tiles", size: "full" },
-  { key: "overdue", size: "half" },
-  { key: "due-soon", size: "half" },
 ];
 
 /** A stored layout, keeping known widgets once each; anything unusable gives the standard one. */

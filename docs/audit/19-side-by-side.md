@@ -41,7 +41,7 @@ Middle: ours. Right: status.
 | AI assistant (Ask Zia) | — | ⛔ |
 | Home: My summary counters (requests overdue / due today / pending / awaiting update; problems; changes) | Dashboard counters (my open, overdue, due today, unassigned, on hold, approvals, awaiting update) | ✅ |
 | Helpdesk dashboard filtered by site and group; customisable widget grid; add widgets | Dashboard with site/group filter; "Customise" (layout, widgets) | ✅ |
-| Widgets: requests by technician, by mode, last week, SLA violations by technician, approaching SLA, violated, unassigned, by priority, received / completed last 20 days | Requests by technician, by priority, due soon, overdue, reminders, plus the report-backed widgets | 🟡 fewer standard widgets (no "by mode", "approaching SLA" tiles; the reports exist) |
+| Widgets: requests by technician, by mode, last week, SLA violations by technician, approaching SLA, violated, unassigned, by priority, received / completed last 20 days | Requests by technician, by mode, last week (this week, this month, last month), SLA violations by technician, approaching SLA (60/120/180 minutes), SLA violated, unassigned and open, by priority, received and completed in the last 20 days, in the reference's order (Phase 91); plus due soon, overdue, reminders, tasks, problems and changes, online technicians | ✅ |
 | Scheduler (calendar) | /scheduler | ✅ |
 | Technician availability chart | Tech Availability Chart: a month per technician with site, group and technician filters, weekends and holidays of each site, leave and non-leave bars, online state, open requests due per day; a day opens "Mark unavailability" and "View details" (Phase 79); the week view stays | ✅ |
 | Tasks (my / all) | /tasks | ✅ |

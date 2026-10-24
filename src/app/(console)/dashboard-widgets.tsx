@@ -6,8 +6,10 @@ import { ReminderList } from "@/components/reminders";
 import { Card, cx, menuItem } from "@/components/ui";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
+import { approachingSla, requestTrend, TREND_PERIODS, trendDays, type TrendPeriod } from "@/lib/dashboard-data";
 import type { WidgetKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
+import { firstWeekday } from "@/lib/instance";
 import { pendingApprovalCount } from "@/lib/my-approvals";
 import { listTasks } from "@/lib/my-tasks";
 import { problemWhereFor } from "@/lib/problems/scope";
@@ -18,15 +20,27 @@ import { appTimeZone, formatDateTime } from "@/lib/time";
 
 type Settings = { incidentPrefix: string; servicePrefix: string };
 /** What every widget needs: the viewer, their request scope and the shared filters. */
-export type WidgetCtx = { user: CurrentUser; settings: Settings; scope: Prisma.RequestWhereInput; open: Prisma.RequestWhereInput; overdue: Prisma.RequestWhereInput; now: Date };
+export type WidgetCtx = {
+  user: CurrentUser;
+  settings: Settings;
+  scope: Prisma.RequestWhereInput;
+  open: Prisma.RequestWhereInput;
+  overdue: Prisma.RequestWhereInput;
+  now: Date;
+  /** The period the trend widget shows, and the dashboard's own filters to keep in its links. */
+  trend: TrendPeriod;
+  filters: Record<string, string>;
+};
 
-export function dashboardCtx(user: CurrentUser, scope: Prisma.RequestWhereInput, settings: Settings): WidgetCtx {
+export function dashboardCtx(user: CurrentUser, scope: Prisma.RequestWhereInput, settings: Settings, opts: { trend?: TrendPeriod; filters?: Record<string, string> } = {}): WidgetCtx {
   const now = new Date();
   return {
     user,
     settings,
     scope,
     now,
+    trend: opts.trend ?? "last-week",
+    filters: opts.filters ?? {},
     open: { AND: [scope, { status: { statusType: "IN_PROGRESS" as const } }] },
     overdue: { OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] },
   };
@@ -63,20 +77,30 @@ export function Widget({ k, ctx }: { k: WidgetKey; ctx: WidgetCtx }) {
       return <SlaByTechnician ctx={ctx} />;
     case "completed":
       return <Completed ctx={ctx} />;
+    case "trend":
+      return <Trend ctx={ctx} />;
+    case "approaching-sla":
+      return <ApproachingSla ctx={ctx} />;
+    case "sla-violated":
+      return <SlaViolated ctx={ctx} />;
+    case "unassigned-open":
+      return <UnassignedOpen ctx={ctx} />;
   }
 }
 
-function Frame({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+function Frame({ title, action, menu, children }: { title: string; action?: React.ReactNode; menu?: React.ReactNode; children: React.ReactNode }) {
   return (
     <Card className="flex h-full flex-col rounded-[10px]">
       <div className="flex min-h-12 items-center gap-1 px-4">
         <h2 className="text-[1rem] font-medium text-sd-title">{title}</h2>
-        {/* The widget's menu sits after the heading, so the heading's name stays the title alone. */}
-        <details className="relative">
+        {/* The widget's menu sits after the heading, so the heading's name stays the title alone.
+            Keyed by the title, so choosing a period (which changes the title) closes it. */}
+        <details key={title} className="relative">
           <summary aria-label={`${title} menu`} title="Widget menu" className="flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded text-slate-500 hover:bg-slate-100">
             <ChevronDown className="h-4 w-4" aria-hidden />
           </summary>
-          <div className="absolute left-0 top-full z-30 mt-1 w-44 rounded border border-sd-border bg-white py-1 shadow-lg">
+          <div className="absolute left-0 top-full z-30 mt-1 w-48 rounded border border-sd-border bg-white py-1 shadow-lg">
+            {menu}
             <Link href="/dashboard/customise" className={menuItem}>
               Customise
             </Link>
@@ -186,7 +210,10 @@ async function ByTechnician({ ctx }: { ctx: WidgetCtx }) {
 const VIZ_LIGHT = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
 const VIZ_DARK = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"];
 const vizVars = (hexes: string[]) => hexes.map((h, i) => `--viz-${i + 1}:${h}`).join(";");
-const VIZ_CSS = `.viz-cat{${vizVars(VIZ_LIGHT)}}:root[data-theme=dark] .viz-cat{${vizVars(VIZ_DARK)}}@media (prefers-color-scheme:dark){:root[data-theme=system] .viz-cat{${vizVars(VIZ_DARK)}}}`;
+/** The card's own colour, for the ring that keeps overlapping marks apart. */
+const RING_LIGHT = "--viz-ring:#fff";
+const RING_DARK = "--viz-ring:oklch(20.8% 0.042 265.755)";
+const VIZ_CSS = `.viz-cat{${vizVars(VIZ_LIGHT)};${RING_LIGHT}}:root[data-theme=dark] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}@media (prefers-color-scheme:dark){:root[data-theme=system] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}}`;
 
 /** A donut with its legend underneath; each legend entry can link to the matching list. */
 function Donut({ rows: all, label, href }: { rows: { key: string; label: string; value: number }[]; label: string; href?: (key: string) => string }) {
@@ -352,16 +379,16 @@ async function ByMode({ ctx }: { ctx: WidgetCtx }) {
 async function Received({ ctx }: { ctx: WidgetCtx }) {
   const zone = appTimeZone();
   const today = DateTime.fromJSDate(ctx.now, { zone }).startOf("day");
-  const from = today.minus({ days: 6 });
+  const from = today.minus({ days: 19 });
   const rows = await db.request.findMany({ where: { AND: [ctx.scope, { createdAt: { gte: from.toJSDate() } }] }, select: { createdAt: true }, take: 20_000 });
-  const days = Array.from({ length: 7 }, (_, i) => from.plus({ days: i }));
+  const days = Array.from({ length: 20 }, (_, i) => from.plus({ days: i }));
   const bars = days.map((d) => {
     const value = rows.filter((r) => DateTime.fromJSDate(r.createdAt, { zone }).hasSame(d, "day")).length;
-    return { key: d.toISODate()!, label: d.toFormat("ccc"), value, title: `${d.toFormat("cccc d LLL")}: ${value} received` };
+    return { key: d.toISODate()!, label: d.toFormat("d LLL"), value, title: `${d.toFormat("cccc d LLL")}: ${value} received` };
   });
   return (
-    <Frame title="Requests received in the last 7 days">
-      {rows.length ? <Columns label="Requests received per day" rows={bars} tone="indigo" /> : <p className="text-[0.8667rem] text-sd-muted">No requests in the last 7 days.</p>}
+    <Frame title={`Requests received in the last 20 days (${rows.length})`}>
+      {rows.length ? <Columns label="Requests received per day" rows={bars} tone="indigo" /> : <p className="text-[0.8667rem] text-sd-muted">No requests in the last 20 days.</p>}
     </Frame>
   );
 }
@@ -419,6 +446,150 @@ async function Completed({ ctx }: { ctx: WidgetCtx }) {
   return (
     <Frame title={`Requests completed in the last 20 days (${rows.length})`}>
       <Bars label="Requests completed per day" rows={bars} />
+    </Frame>
+  );
+}
+
+/**
+ * Lines over days, one per series, with a dot on every day and the day's values on hover. The
+ * colours follow the categorical order; the legend names each series with its total.
+ */
+function Lines({ label, days, series }: { label: string; days: DateTime[]; series: { key: string; label: string; values: number[] }[] }) {
+  const W = 520;
+  const H = 210;
+  const left = 30;
+  const top = 14;
+  const bottom = 28;
+  const plotW = W - left - 14;
+  const plotH = H - top - bottom;
+  const base = top + plotH;
+  const max = Math.max(1, ...series.flatMap((s) => s.values));
+  const ticks = [...new Set([0, Math.round(max / 2), max])];
+  const step = days.length > 1 ? plotW / (days.length - 1) : 0;
+  const x = (i: number) => left + (days.length > 1 ? i * step : plotW / 2);
+  const y = (v: number) => base - (v / max) * plotH;
+  const every = Math.ceil(days.length / 8);
+  const dayLabel = (d: DateTime) => (days.length <= 7 ? d.toFormat("ccc") : d.toFormat("d LLL"));
+  const slot = days.length > 1 ? step : plotW;
+  return (
+    <div className="viz-cat">
+      <style>{VIZ_CSS}</style>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={label}>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={left} x2={W - 8} y1={y(t)} y2={y(t)} className="stroke-sd-border" strokeWidth={1} />
+            <text x={left - 6} y={y(t) + 4} textAnchor="end" className="fill-sd-muted text-[0.6667rem] tabular-nums">
+              {t}
+            </text>
+          </g>
+        ))}
+        {series.map((s, si) => (
+          <g key={s.key}>
+            <polyline points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke={`var(--viz-${si + 1})`} strokeWidth={2} strokeLinejoin="round" />
+            {s.values.map((v, i) => (
+              // A ring in the card colour keeps overlapping dots apart.
+              <circle key={i} cx={x(i)} cy={y(v)} r={4} fill={`var(--viz-${si + 1})`} stroke="var(--viz-ring)" strokeWidth={2} />
+            ))}
+          </g>
+        ))}
+        {days.map((d, i) => (
+          <g key={d.toISODate()}>
+            {/* A full-height target per day: hovering anywhere over the day shows all its values. */}
+            <rect x={x(i) - slot / 2} y={top} width={slot} height={plotH} fill="transparent">
+              <title>{`${d.toFormat("cccc d LLL")}: ${series.map((s) => `${s.label} ${s.values[i]}`).join(", ")}`}</title>
+            </rect>
+            {i % every === 0 ? (
+              <text x={x(i)} y={H - 9} textAnchor="middle" className="fill-sd-muted text-[0.7333rem]">
+                {dayLabel(d)}
+              </text>
+            ) : null}
+          </g>
+        ))}
+      </svg>
+      <ul className="mt-1 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[0.8rem] text-sd-text">
+        {series.map((s, si) => (
+          <li key={s.key} className="flex items-center gap-1.5">
+            <span className="inline-block h-0.5 w-4 rounded" style={{ backgroundColor: `var(--viz-${si + 1})` }} aria-hidden />
+            {s.label}
+            <span className="tabular-nums text-sd-muted">({s.values.reduce((a, v) => a + v, 0)})</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const dashboardHref = (ctx: WidgetCtx, extra: Record<string, string>) => {
+  const q = new URLSearchParams({ ...ctx.filters, ...extra }).toString();
+  return q ? `/?${q}` : "/";
+};
+
+async function Trend({ ctx }: { ctx: WidgetCtx }) {
+  const days = trendDays(ctx.trend, ctx.now, appTimeZone(), await firstWeekday());
+  const series = await requestTrend(ctx.scope, days, ctx.now);
+  const title = TREND_PERIODS[ctx.trend];
+  return (
+    <Frame
+      title={title}
+      menu={(Object.keys(TREND_PERIODS) as TrendPeriod[]).map((p) => (
+        <Link
+          key={p}
+          href={dashboardHref(ctx, p === "last-week" ? {} : { trend: p })}
+          aria-current={p === ctx.trend ? "true" : undefined}
+          className={cx(menuItem, p === ctx.trend && "font-medium text-indigo-700")}
+        >
+          {TREND_PERIODS[p]}
+        </Link>
+      ))}
+    >
+      <Lines label={`${title}: received, overdue and completed per day`} days={days} series={series} />
+    </Frame>
+  );
+}
+
+async function ApproachingSla({ ctx }: { ctx: WidgetCtx }) {
+  const bands = await approachingSla(ctx.open, ctx.now);
+  const rows = bands.map((b) => ({
+    key: String(b.minutes),
+    label: `${b.minutes} min`,
+    value: b.value,
+    title: `${b.value} open request${b.value === 1 ? "" : "s"} due in ${b.from}–${b.minutes} minutes`,
+  }));
+  return (
+    <Frame title="Requests approaching SLA violation">
+      <Columns label="Open requests due within 60, 60 to 120 and 120 to 180 minutes" rows={rows} tone="indigo" />
+    </Frame>
+  );
+}
+
+async function SlaViolated({ ctx }: { ctx: WidgetCtx }) {
+  const [violated, open] = await Promise.all([db.request.count({ where: { AND: [ctx.open, ctx.overdue] } }), db.request.count({ where: ctx.open })]);
+  return (
+    <Frame title="SLA violated requests">
+      <Bars
+        label="Open requests past their resolution target, and all open requests"
+        rows={[
+          { key: "overdue", label: "SLA violated", value: violated },
+          { key: "open", label: "Open", value: open },
+        ]}
+        href={(k) => `/requests?view=${k}`}
+      />
+    </Frame>
+  );
+}
+
+async function UnassignedOpen({ ctx }: { ctx: WidgetCtx }) {
+  const [unassigned, open] = await Promise.all([db.request.count({ where: { AND: [ctx.open, { technicianId: null }] } }), db.request.count({ where: ctx.open })]);
+  return (
+    <Frame title="Unassigned and open requests">
+      <Bars
+        label="Open requests with no technician, and all open requests"
+        rows={[
+          { key: "unassigned", label: "Unassigned", value: unassigned },
+          { key: "open", label: "Open", value: open },
+        ]}
+        href={(k) => `/requests?view=${k}`}
+      />
     </Frame>
   );
 }

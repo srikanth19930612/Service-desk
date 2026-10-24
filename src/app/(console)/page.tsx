@@ -5,6 +5,7 @@ import { HomeTabs } from "@/components/home-tabs";
 import { AutoSubmitSelect } from "@/components/screens-client";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
+import { trendPeriod } from "@/lib/dashboard-data";
 import { parseLayout } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 import { requestWhereFor } from "@/lib/requests/scope";
@@ -29,7 +30,10 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const layout = parseLayout(row?.dashboardLayout);
   // Widgets show requests in the person's scope, narrowed to one site and/or group if chosen.
   const scope = { AND: [base, ...(siteId ? [{ siteId }] : []), ...(groupId ? [{ groupId: groupId === "none" ? null : groupId }] : [])] };
-  const ctx = dashboardCtx(user, scope, settings);
+  const ctx = dashboardCtx(user, scope, settings, {
+    trend: trendPeriod(sp.trend),
+    filters: { ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) },
+  });
   // One segment of the joined Site / Group filter: an icon inside a borderless select, with a
   // caret drawn after it. The outline gives way to an indigo border for keyboard focus.
   const filterSelect =

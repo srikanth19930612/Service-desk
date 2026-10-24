@@ -31,7 +31,16 @@ export default async function ReportsPage() {
       <PageHeader
         title="Reports"
         description="Ready-made reports and your own. Every report only counts what you are allowed to see."
-        actions={can(user, "reports", "create") ? <ButtonLink href="/reports/new">New report</ButtonLink> : null}
+        actions={
+          <>
+            {can(user, "admin.data", "manage") ? (
+              <ButtonLink href="/reports/settings" variant="secondary">
+                Report settings
+              </ButtonLink>
+            ) : null}
+            {can(user, "reports", "create") ? <ButtonLink href="/reports/new">New report</ButtonLink> : null}
+          </>
+        }
       />
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">

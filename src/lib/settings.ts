@@ -225,6 +225,23 @@ export const SETTINGS = {
     logo: z.object({ storageKey: z.string(), mimeType: z.string() }).nullable().default(null),
   }),
   /**
+   * How report results look (the reference's Report settings): column widths in pixels,
+   * links, the text for empty values and the date formats (reference symbols; checked when
+   * saved, see reports/format.ts). Saved apart from every other settings form.
+   */
+  reports: z.object({
+    smallText: z.number().int().min(20).max(1000).default(130),
+    largeText: z.number().int().min(20).max(1000).default(190),
+    date: z.number().int().min(20).max(1000).default(100),
+    number: z.number().int().min(20).max(1000).default(80),
+    disableLinks: z.boolean().default(false),
+    emptyValue: z.string().trim().max(40).default("Not Assigned"),
+    cellWidth: z.number().int().min(20).max(500).default(90),
+    cellHeight: z.number().int().min(10).max(200).default(30),
+    dateFormat: z.string().trim().min(1).max(60).default("MM-dd-yyyy HH:mm"),
+    groupDateFormat: z.string().trim().min(1).max(60).default("MM-dd-yyyy"),
+  }),
+  /**
    * Mail server settings that live in the app (the server itself is in the server
    * configuration): the name replies are sent with, the Reply-To address, and the desk's
    * other support addresses.

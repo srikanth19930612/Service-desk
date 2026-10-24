@@ -7,7 +7,9 @@ import { scopeFor } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/time";
 import { ReportConfigSchema } from "./config";
 import { DATASETS } from "./datasets";
-import { runReport, type ReportResult } from "./run";
+import { cellText, type ReportLook } from "./format";
+import { EMPTY, runReport, type ReportResult } from "./run";
+import { getSetting } from "@/lib/settings";
 import { nextRunAfter, type ScheduleTiming } from "./schedule-time";
 import { nameSpan } from "@/lib/instance";
 
@@ -40,11 +42,10 @@ export async function createSchedule(reportId: string, timing: ScheduleTiming, r
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const cell = (v: string | number | Date | null) => (v === null ? "" : v instanceof Date ? formatDateTime(v) : String(v));
-
-/** First rows of a result as [header, ...rows]. */
-export function summaryTable(r: ReportResult, max = 25): string[][] {
-  if (r.kind === "summary") return [[r.groupLabel, r.measureLabel], ...r.rows.slice(0, max).map((x) => [x.label, x.display])];
+/** First rows of a result as [header, ...rows], dates and empty values as the Report settings say. */
+export function summaryTable(r: ReportResult, look: ReportLook, max = 25): string[][] {
+  const cell = (v: string | number | Date | null) => cellText(v, look);
+  if (r.kind === "summary") return [[r.groupLabel, r.measureLabel], ...r.rows.slice(0, max).map((x) => [x.key === EMPTY && look.emptyValue ? look.emptyValue : x.label, x.display])];
   if (r.kind === "matrix") {
     const cols = r.colKeys.slice(0, 6);
     return [[r.rowLabel, ...cols.map((c) => c.label)], ...r.rowKeys.slice(0, max).map((row) => [row.label, ...cols.map((c) => String(r.cells[`${row.key}|${c.key}`] ?? 0))])];
@@ -87,7 +88,7 @@ export async function runDueSchedules(now = new Date(), batch = 20) {
       if (!user || user.userType !== "TECHNICIAN" || !scopeFor(user.grants, "reports", "view")) continue;
       const outcome = await runReport(config.data, user);
       if (!outcome.ok) continue;
-      const table = summaryTable(outcome.result);
+      const table = summaryTable(outcome.result, { ...(await getSetting("reports")), zone: outcome.zone });
       const note = `${outcome.dataset.label} · ${outcome.periodLabel} · as of ${formatDateTime(now)}`;
       await enqueueEmail({
         to: [user.email],

@@ -2059,6 +2059,22 @@ grid of View, Edit and Approve per stage.
 - Our addition: goods received from the vendor get a warranty end date that many months
   after receipt.
 
+## Phase 93 — Report settings
+- Reports > Report settings (admins with Data setup), as in the reference, with its defaults:
+  - tabular column sizes: small text, large text (subjects, titles, descriptions), date and
+    number columns, in pixels;
+  - disable links in reports (record links, drill-down from summaries and matrices);
+  - the text for empty values ("Not Assigned"), also used for records without the grouped
+    value; left empty, groups keep their own word (such as Unassigned);
+  - matrix cell width and height;
+  - the date format and the group date format (days and weeks of reports over time), in the
+    reference's symbols (d M y h H m s E a z, words in single quotes). Other letters are
+    refused when saving.
+- Scheduled report emails use the same dates and empty values. CSV exports stay as they were
+  (ISO dates, empty cells), for spreadsheets.
+- Left out: font size, title on every page and one group per page, which only shape a printed
+  or PDF report; there is no print layout here.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

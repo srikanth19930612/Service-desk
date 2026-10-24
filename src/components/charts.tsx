@@ -95,6 +95,7 @@ export function MatrixTable({
   cols,
   cells,
   cellHref,
+  cellSize,
 }: {
   rowLabel: string;
   rows: { key: string; label: string }[];
@@ -102,7 +103,10 @@ export function MatrixTable({
   cells: Record<string, number>;
   /** Link for a non-empty cell (drill-down to its records). */
   cellHref?: (rowKey: string, colKey: string) => string;
+  /** Each value cell's least width and height in pixels (Report settings). */
+  cellSize?: { width: number; height: number };
 }) {
+  const size = cellSize ? { minWidth: cellSize.width, height: cellSize.height } : undefined;
   const max = Math.max(...Object.values(cells), 1);
   const total = (r: string) => cols.reduce((s, c) => s + (cells[`${r}|${c.key}`] ?? 0), 0);
   return (
@@ -112,7 +116,7 @@ export function MatrixTable({
           <tr>
             <th className="px-3 py-2">{rowLabel}</th>
             {cols.map((c) => (
-              <th key={c.key} className="px-3 py-2 text-right">
+              <th key={c.key} className="px-3 py-2 text-right" style={size ? { minWidth: size.minWidth } : undefined}>
                 {c.label}
               </th>
             ))}
@@ -126,7 +130,7 @@ export function MatrixTable({
               {cols.map((c) => {
                 const v = cells[`${r.key}|${c.key}`] ?? 0;
                 return (
-                  <td key={c.key} className="px-3 py-2 text-right tabular-nums" style={v ? { backgroundColor: `rgba(79, 70, 229, ${0.08 + (v / max) * 0.32})` } : undefined}>
+                  <td key={c.key} className="px-3 py-2 text-right tabular-nums" style={{ ...size, ...(v ? { backgroundColor: `rgba(79, 70, 229, ${0.08 + (v / max) * 0.32})` } : {}) }}>
                     {v && cellHref ? (
                       <a href={cellHref(r.key, c.key)} className="text-indigo-800 hover:underline" aria-label={`${v}: ${r.label}, ${c.label}`}>
                         {v}

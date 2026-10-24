@@ -217,7 +217,7 @@ Middle: ours. Right: status.
 | Query (SQL-like) reports | — | ⛔ |
 | Dashboards from reports | Dashboard widgets | ✅ |
 | Analytics Plus integration | — | ⛔ |
-| Report settings (defaults) | — | ❌ |
+| Report settings (defaults) | Reports > Report settings: tabular column sizes, disable links, empty value text, matrix cell size, date and group date formats (Phase 93) | 🟡 no font size, title on every page or one group per page (print layout only) |
 
 ## 9. Setup, node by node
 ### Instance configurations

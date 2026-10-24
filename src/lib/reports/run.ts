@@ -25,7 +25,7 @@ export type ReportResult =
       partial: boolean;
     }
   | { kind: "timeseries"; dateLabel: string; interval: string; buckets: { key: string; label: string; value: number }[]; partial: boolean }
-  | { kind: "tabular"; headers: string[]; rows: { cells: (string | number | Date | null)[]; href: string }[]; partial: boolean; total: number };
+  | { kind: "tabular"; headers: string[]; long: boolean[]; rows: { cells: (string | number | Date | null)[]; href: string }[]; partial: boolean; total: number };
 
 export type RunOutcome = { ok: true; dataset: Dataset; result: ReportResult; zone: string; periodLabel: string } | { ok: false; error: string };
 
@@ -106,7 +106,7 @@ export async function runReport(config: ReportConfig, user: CurrentUser): Promis
       total = matched.length;
       partial = fetched.length > ROW_CAP || matched.length > TABLE_CAP;
     }
-    return done({ kind: "tabular", headers: cols.map((c) => c.label), rows: rows.map((r) => ({ cells: cols.map((c) => c.read(r, ctx)), href: ds.href(r) })), partial, total });
+    return done({ kind: "tabular", headers: cols.map((c) => c.label), long: cols.map((c) => Boolean(c.long)), rows: rows.map((r) => ({ cells: cols.map((c) => c.read(r, ctx)), href: ds.href(r) })), partial, total });
   }
 
   // Time series: count rows per bucket of the date field.
@@ -125,6 +125,7 @@ export async function runReport(config: ReportConfig, user: CurrentUser): Promis
     return done({
       kind: "tabular",
       headers: columns.map((c) => c!.label),
+      long: columns.map((c) => Boolean(c!.long)),
       rows: rows.map((r) => ({ cells: columns.map((c) => c!.read(r, ctx)), href: ds.href(r) })),
       partial: total > TABLE_CAP,
       total,

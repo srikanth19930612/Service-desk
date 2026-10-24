@@ -1,5 +1,7 @@
 // Phase 87: Export Data — modules as CSV (zipped when several) or XLSX (a sheet per module), a
 // created-date range, the exporter's own access, and the ZIP and XLSX writers underneath.
+import { DateTime } from "luxon";
+import { appTimeZone } from "@/lib/time";
 import { existsSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CurrentUser } from "@/lib/auth/user-context";
@@ -100,7 +102,8 @@ describe("writers", () => {
 
 describe("export jobs", () => {
   it("export one module as CSV, within a created-date range, quoted properly", async () => {
-    const today = new Date().toISOString().slice(0, 10);
+    // Today where the desk is: exports read dates in its time zone (not UTC).
+    const today = DateTime.now().setZone(appTimeZone()).toISODate()!;
     const job = await runExport(admin, { modules: ["requests"], from: today, to: today, format: "CSV" });
     expect(job).toMatchObject({ status: "DONE", modules: ["requests"] });
     expect(job.fileName).toMatch(/^requests-.*\.csv$/);

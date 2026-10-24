@@ -1,14 +1,17 @@
 import Link from "next/link";
+import { DateTime } from "luxon";
 import { BarChart, ColumnChart, MatrixTable } from "@/components/charts";
 import { DownloadLink, Table, Td } from "@/components/ui";
 import { encodeConfig, type ReportConfig } from "@/lib/reports/config";
-import { TABLE_CAP, ROW_CAP, type RunOutcome } from "@/lib/reports/run";
-import { formatDateTime } from "@/lib/time";
+import { cellText, columnKind, formatReportDate, type ReportLook } from "@/lib/reports/format";
+import { EMPTY, TABLE_CAP, ROW_CAP, type RunOutcome } from "@/lib/reports/run";
+import { getSetting } from "@/lib/settings";
 
-const show = (v: string | number | Date | null) => (v === null ? "—" : v instanceof Date ? formatDateTime(v) : typeof v === "number" ? v.toLocaleString("en-IN") : v);
-
-/** Renders a report result: chart, the same numbers as a table, and an export link. */
-export function ReportView({ outcome, config }: { outcome: RunOutcome; config: ReportConfig }) {
+/**
+ * Renders a report result: chart, the same numbers as a table, and an export link. How it looks
+ * (column widths, links, empty values, date formats) follows the Report settings.
+ */
+export async function ReportView({ outcome, config }: { outcome: RunOutcome; config: ReportConfig }) {
   if (!outcome.ok) {
     return (
       <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -16,7 +19,17 @@ export function ReportView({ outcome, config }: { outcome: RunOutcome; config: R
       </p>
     );
   }
+  const settings = await getSetting("reports");
   const { result, dataset, zone, periodLabel } = outcome;
+  const look: ReportLook = { ...settings, zone };
+  const links = !settings.disableLinks;
+  // An empty group value reads as the Report settings say (its key stays, for the drill-down).
+  const named = <T extends { key: string; label: string }>(r: T) => (r.key === EMPTY && settings.emptyValue ? { ...r, label: settings.emptyValue } : r);
+  // Day and week buckets show their date in the grouping format.
+  const bucket = (b: { key: string; label: string }) =>
+    result.kind === "timeseries" && result.interval !== "month"
+      ? `${result.interval === "week" ? "Week of " : ""}${formatReportDate(DateTime.fromISO(b.key, { zone }).toJSDate(), settings.groupDateFormat, zone)}`
+      : b.label;
   // Drill-down: the same report narrowed to one group value, shown as its records.
   const drillHref = (pairs: { group: string; key: string }[]) => `/reports/drill?c=${encodeConfig({ ...config, drill: pairs })}`;
   return (
@@ -43,15 +56,15 @@ export function ReportView({ outcome, config }: { outcome: RunOutcome; config: R
         <>
           {result.rows.length ? (
             <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white p-3">
-              <BarChart items={result.rows} valueLabel={result.measureLabel} />
+              <BarChart items={result.rows.map(named)} valueLabel={result.measureLabel} />
               {result.rows.length > 20 ? <p className="mt-1 text-xs text-slate-500">The chart shows the top 20; the table has every row.</p> : null}
             </div>
           ) : null}
           <Table head={[result.groupLabel, result.measureLabel]} empty="Nothing matches.">
-            {result.rows.map((r) => (
+            {result.rows.map(named).map((r) => (
               <tr key={r.key}>
                 <Td>
-                  {config.groupBy ? (
+                  {config.groupBy && links ? (
                     <Link href={drillHref([{ group: config.groupBy, key: r.key }])} className="text-indigo-700 hover:underline">
                       {r.label}
                     </Link>
@@ -68,11 +81,12 @@ export function ReportView({ outcome, config }: { outcome: RunOutcome; config: R
         result.rowKeys.length ? (
           <MatrixTable
             rowLabel={`${result.rowLabel} \\ ${result.colLabel}`}
-            rows={result.rowKeys}
-            cols={result.colKeys}
+            rows={result.rowKeys.map(named)}
+            cols={result.colKeys.map(named)}
             cells={result.cells}
+            cellSize={{ width: settings.cellWidth, height: settings.cellHeight }}
             cellHref={
-              config.groupBy && config.groupBy2
+              links && config.groupBy && config.groupBy2
                 ? (rk, ck) =>
                     drillHref([
                       { group: config.groupBy!, key: rk },
@@ -87,29 +101,37 @@ export function ReportView({ outcome, config }: { outcome: RunOutcome; config: R
       ) : result.kind === "timeseries" ? (
         <>
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white p-3">
-            <ColumnChart buckets={result.buckets} valueLabel={`Records by ${result.dateLabel.toLowerCase()} date`} />
+            <ColumnChart buckets={result.buckets.map((b) => ({ ...b, label: bucket(b) }))} valueLabel={`Records by ${result.dateLabel.toLowerCase()} date`} />
           </div>
           <Table head={["Period", "Records"]} empty="Nothing matches.">
             {result.buckets.map((b) => (
               <tr key={b.key}>
-                <Td>{b.label}</Td>
+                <Td>{bucket(b)}</Td>
                 <Td className="tabular-nums">{b.value}</Td>
               </tr>
             ))}
           </Table>
         </>
       ) : (
-        <Table head={result.headers} empty="Nothing matches.">
+        <Table
+          head={result.headers.map((h, j) => (
+            // Each column at least as wide as its kind's width in the Report settings.
+            <span key={h} className="inline-block" style={{ minWidth: settings[columnKind(result.long[j], result.rows.map((r) => r.cells[j]))] }}>
+              {h}
+            </span>
+          ))}
+          empty="Nothing matches."
+        >
           {result.rows.map((r, i) => (
             <tr key={i}>
               {r.cells.map((c, j) => (
                 <Td key={j}>
-                  {j === 0 ? (
+                  {j === 0 && links ? (
                     <Link href={r.href} className="text-indigo-700 hover:underline">
-                      {show(c)}
+                      {cellText(c, look)}
                     </Link>
                   ) : (
-                    show(c)
+                    cellText(c, look)
                   )}
                 </Td>
               ))}

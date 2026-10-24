@@ -48,7 +48,8 @@ export type GroupDef = {
   boolean?: boolean;
 };
 export type MeasureDef = { key: string; label: string; select: object; read: (row: Row) => number | null; agg: "avg" | "sum"; format: (n: number) => string };
-export type ColumnDef = { key: string; label: string; select: object; read: (row: Row, ctx: RunContext) => Cell };
+/** `long`: a long-text column, given the wider "large text" width in report tables. */
+export type ColumnDef = { key: string; label: string; long?: boolean; select: object; read: (row: Row, ctx: RunContext) => Cell };
 export type FilterDef = { key: string; label: string; options: Opt[] | (() => Promise<Opt[]>); where: (values: string[]) => object };
 
 export type Dataset = {
@@ -155,7 +156,7 @@ const requests: Dataset = {
   ],
   columns: [
     { key: "ref", label: "Request", select: { number: true, kind: true }, read: (r, c) => formatRef(r as { number: number; kind: "INCIDENT" | "SERVICE_REQUEST" }, c.requests) },
-    { key: "subject", label: "Subject", select: { subject: true }, read: (r) => r.subject as string },
+    { key: "subject", label: "Subject", long: true, select: { subject: true }, read: (r) => r.subject as string },
     { key: "requester", label: "Requester", select: { requester: { select: { name: true } } }, read: (r) => name(r.requester) },
     { key: "technician", label: "Technician", select: { technician: { select: { name: true } } }, read: (r) => name(r.technician) },
     { key: "group", label: "Group", select: { group: { select: { name: true } } }, read: (r) => name(r.group) },
@@ -216,7 +217,7 @@ const problems: Dataset = {
   ],
   columns: [
     { key: "ref", label: "Problem", select: { number: true }, read: (r, c) => `${c.itsm.problemPrefix}${r.number}` },
-    { key: "title", label: "Title", select: { title: true }, read: (r) => r.title as string },
+    { key: "title", label: "Title", long: true, select: { title: true }, read: (r) => r.title as string },
     { key: "status", label: "Status", select: { status: true }, read: (r) => PROBLEM_STATUS_LABEL[r.status as keyof typeof PROBLEM_STATUS_LABEL]?.label ?? null },
     { key: "priority", label: "Priority", select: { priority: { select: { name: true } } }, read: (r) => name(r.priority) },
     { key: "technician", label: "Technician", select: { technician: { select: { name: true } } }, read: (r) => name(r.technician) },
@@ -259,7 +260,7 @@ const changes: Dataset = {
   measures: [],
   columns: [
     { key: "ref", label: "Change", select: { number: true }, read: (r, c) => `${c.itsm.changePrefix}${r.number}` },
-    { key: "title", label: "Title", select: { title: true }, read: (r) => r.title as string },
+    { key: "title", label: "Title", long: true, select: { title: true }, read: (r) => r.title as string },
     { key: "changeType", label: "Type", select: { changeType: { select: { name: true } } }, read: (r) => name(r.changeType) },
     { key: "stage", label: "Stage", select: { stage: true }, read: (r) => CHANGE_STAGE_LABEL[r.stage as string] ?? null },
     { key: "status", label: "Status", select: { status: { select: { name: true } } }, read: (r) => name(r.status) },
@@ -295,7 +296,7 @@ const releases: Dataset = {
   measures: [],
   columns: [
     { key: "ref", label: "Release", select: { number: true }, read: (r, c) => `${c.itsm.releasePrefix}${r.number}` },
-    { key: "title", label: "Title", select: { title: true }, read: (r) => r.title as string },
+    { key: "title", label: "Title", long: true, select: { title: true }, read: (r) => r.title as string },
     { key: "stage", label: "Stage", select: { stage: true }, read: (r) => RELEASE_STAGE_LABEL[r.stage as string] ?? null },
     { key: "status", label: "Status", select: { status: { select: { name: true } } }, read: (r) => name(r.status) },
     { key: "createdAt", label: "Created", select: { createdAt: true }, read: (r) => r.createdAt as Date },
@@ -412,7 +413,7 @@ const solutions: Dataset = {
   ],
   columns: [
     { key: "number", label: "Number", select: { number: true }, read: (r, c) => `${c.solutionPrefix}${r.number}` },
-    { key: "title", label: "Title", select: { title: true }, read: (r) => r.title as string },
+    { key: "title", label: "Title", long: true, select: { title: true }, read: (r) => r.title as string },
     { key: "status", label: "Status", select: { status: true }, read: (r) => r.status as string },
     { key: "views", label: "Views", select: { views: true }, read: (r) => Number(r.views ?? 0) },
     { key: "helpful", label: "Helpful votes", select: { helpfulCount: true }, read: (r) => Number(r.helpfulCount ?? 0) },
@@ -486,7 +487,7 @@ const purchases: Dataset = {
   ],
   columns: [
     { key: "ref", label: "Order", select: { number: true }, read: (r) => `#${r.number}` },
-    { key: "title", label: "Title", select: { title: true }, read: (r) => r.title as string },
+    { key: "title", label: "Title", long: true, select: { title: true }, read: (r) => r.title as string },
     { key: "status", label: "Status", select: { status: true }, read: (r) => PURCHASE_STATUS_LABEL[r.status as keyof typeof PURCHASE_STATUS_LABEL]?.label ?? null },
     { key: "vendor", label: "Vendor", select: { vendor: { select: { name: true } } }, read: (r) => name(r.vendor) },
     { key: "createdAt", label: "Raised", select: { createdAt: true }, read: (r) => r.createdAt as Date },
@@ -522,12 +523,12 @@ const worklogs: Dataset = {
   ],
   columns: [
     { key: "request", label: "Request", select: { request: { select: { number: true, kind: true } } }, read: (r, c) => formatRef(r.request as { number: number; kind: "INCIDENT" | "SERVICE_REQUEST" }, c.requests) },
-    { key: "subject", label: "Subject", select: { request: { select: { subject: true } } }, read: (r) => get(r, "request.subject") as string },
+    { key: "subject", label: "Subject", long: true, select: { request: { select: { subject: true } } }, read: (r) => get(r, "request.subject") as string },
     { key: "technician", label: "Technician", select: { technician: { select: { name: true } } }, read: (r) => name(r.technician) },
     { key: "type", label: "Type", select: { worklogType: { select: { name: true } } }, read: (r) => name(r.worklogType) },
     { key: "startedAt", label: "Worked on", select: { startedAt: true }, read: (r) => r.startedAt as Date },
     { key: "hours", label: "Hours", select: { minutes: true }, read: (r) => Math.round(((r.minutes as number) / 60) * 100) / 100 },
-    { key: "description", label: "Description", select: { description: true }, read: (r) => (r.description as string | null) ?? null },
+    { key: "description", label: "Description", long: true, select: { description: true }, read: (r) => (r.description as string | null) ?? null },
   ],
   defaultColumns: ["request", "subject", "technician", "type", "startedAt", "hours"],
   filters: [

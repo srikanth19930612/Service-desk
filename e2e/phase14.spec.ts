@@ -40,18 +40,18 @@ test("a technician customises their dashboard and goes back to the standard one"
   await signIn(page, E2E_EDITOR_EMAIL, process.env.E2E_EDITOR_PASSWORD!);
   await page.goto("/");
   await page.getByRole("link", { name: "Customise" }).click();
-  await page.getByRole("checkbox", { name: /^Overdue/ }).uncheck();
+  await page.getByRole("checkbox", { name: /^Requests approaching SLA violation/ }).uncheck();
   await page.getByRole("checkbox", { name: /^Open requests by mode/ }).check();
   await page.getByLabel("Order of Open requests by mode").fill("1");
   await page.getByLabel("Width of Open requests by mode").selectOption("full");
   await page.getByRole("button", { name: "Save dashboard" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Open requests by mode" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Overdue", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Requests approaching SLA violation", exact: true })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Customise" }).click();
   await page.getByRole("button", { name: "Back to the standard layout" }).click();
-  await expect(page.getByRole("heading", { name: "Overdue", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Requests approaching SLA violation", exact: true })).toBeVisible();
 });
 
 test("problems and changes have boards, and requests a by-template view", async ({ page }) => {

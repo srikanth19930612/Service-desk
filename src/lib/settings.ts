@@ -225,6 +225,19 @@ export const SETTINGS = {
     logo: z.object({ storageKey: z.string(), mimeType: z.string() }).nullable().default(null),
   }),
   /**
+   * Mail server settings that live in the app (the server itself is in the server
+   * configuration): the name replies are sent with, the Reply-To address, and the desk's
+   * other support addresses.
+   */
+  mail: z.object({
+    /** The sender name on outgoing mail; empty keeps the name in SMTP_FROM. */
+    replyBackName: z.string().trim().max(80).regex(/^[^\r\n"<>]*$/, "No quotes, angle brackets or line breaks.").default(""),
+    /** Replies go to this address (one of the mail addresses); none means the sender address. */
+    replyTo: z.email().nullable().default(null),
+    /** More addresses that deliver to the support mailbox (forwarded or aliased to it). */
+    addresses: z.array(z.email()).max(20).default([]),
+  }),
+  /**
    * The answers a rating question offers, worst first (the reference's satisfaction levels).
    * Kept apart from the survey settings form so saving that form leaves them alone.
    */

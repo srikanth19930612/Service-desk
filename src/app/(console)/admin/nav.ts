@@ -34,6 +34,14 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
     ],
   },
   {
+    title: "Mail settings",
+    module: "admin.helpdesk",
+    links: [
+      { href: "/admin/mail-server", label: "Mail server settings" },
+      { href: "/admin/mail-addresses", label: "Mail addresses" },
+    ],
+  },
+  {
     title: "Helpdesk",
     module: "admin.helpdesk",
     links: [

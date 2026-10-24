@@ -2013,6 +2013,25 @@ grid of View, Edit and Approve per stage.
   templates already excluded.
 - Settings forms now take conditions from the criteria editor (sent as JSON).
 
+## Phase 90 — Mail server settings and mail addresses
+- Setup > Mail settings > Mail server settings, as in the reference: the support address and
+  the outgoing (SMTP) and incoming (IMAP) servers as the server configuration sets them
+  (host, port, sign-in name; never a password), with "Test connection", which signs in to
+  both and reports back without sending or reading mail.
+- "Reply back name" (the sender name on the desk's mail; empty keeps the name in SMTP_FROM)
+  and "Reply-To address" (one of the mail addresses), applied when mail is sent, so mail
+  already queued follows the latest choice. The sending address itself stays the configured
+  one, so sender checks (SPF) keep passing.
+- Incoming settings: "Accept emails from unknown users" and "Disable new request creation
+  through email", the same options as on Request settings (saving one page changes only
+  these two of them).
+- Mail addresses: the support address, addresses added in Setup (aliases or forwards that
+  reach the support mailbox; at most 20) and the technician groups' addresses. Mail from an
+  added address is never turned into a request and is never copied on one; the Reply-To
+  address cannot be removed while it is chosen.
+- Not done: routing incoming mail by the address it was sent to, and servers or passwords set
+  from the UI (they stay in the server configuration).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

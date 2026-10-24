@@ -5,6 +5,7 @@ import { storagePath, storedFiles } from "@/lib/storage";
 import { logSystem } from "@/lib/system-log";
 import { withInstanceName } from "@/lib/instance";
 import { getSetting } from "@/lib/settings";
+import { senderHeaders } from "./outbox";
 
 const MAX_ATTEMPTS = 5;
 let transporter: Transporter | null | undefined;
@@ -39,6 +40,8 @@ export async function deliverQueuedEmails(batchSize = 25, transport: Pick<Transp
   });
   let sent = 0;
   const name = due.length ? (await getSetting("instance")).name : "";
+  // Setup > Mail server settings: the name replies go out with, and where they are answered.
+  const mail = due.length ? await getSetting("mail") : null;
 
   for (const msg of due) {
     // Claim the row so parallel workers never send it twice.
@@ -56,7 +59,7 @@ export async function deliverQueuedEmails(batchSize = 25, transport: Pick<Transp
       const note = missing.length ? `Sent without missing files: ${missing.join(", ")}` : null;
       if (transport) {
         const info = await transport.sendMail({
-          from: msg.fromAddress,
+          ...(mail ? senderHeaders(msg.fromAddress, mail) : { from: msg.fromAddress }),
           to: msg.toAddresses,
           cc: msg.ccAddresses.length ? msg.ccAddresses : undefined,
           bcc: msg.bccAddresses.length ? msg.bccAddresses : undefined,

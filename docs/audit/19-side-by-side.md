@@ -247,8 +247,8 @@ Middle: ours. Right: status.
 ### Mail settings
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
-| Mail server settings (IMAP/POP, SMTP, OAuth) in the UI | SMTP / IMAP from the server configuration, `npm run mail:check` | 🟡 no admin screen |
-| Mail addresses (support address per group) | Group email addresses | 🟡 no inbound routing per address |
+| Mail server settings (IMAP/POP, SMTP, OAuth) in the UI | Setup > Mail server settings: the servers shown from the server configuration (credentials stay there), test connection, reply back name, Reply-To address, accept unknown senders, disable request creation by email (Phase 90) | ✅ servers and passwords set in the server configuration, not the UI |
+| Mail addresses (support address per group) | Setup > Mail addresses: support address, added addresses (never turned into requests), group addresses (Phase 90) | 🟡 no inbound routing per address |
 | Mail box: inbox, sent, trash, filtered, spam | Mailbox (received, sent, filtered) | ✅ |
 | Mail filter (spam rules) | Mail filter | ✅ |
 | Email command | Email commands | ✅ |

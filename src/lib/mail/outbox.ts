@@ -37,6 +37,19 @@ export function defaultFrom() {
   return process.env.SMTP_FROM || "Service Desk <servicedesk@localhost>";
 }
 
+/** The address part of a "Name <address>" header (or the header itself). */
+export function addressOf(header: string) {
+  return (header.match(/<([^>]+)>/)?.[1] ?? header).trim().toLowerCase();
+}
+
+/** The From and Reply-To of one outgoing mail: the reply-back name on the configured address. */
+export function senderHeaders(fromAddress: string, mail: { replyBackName: string; replyTo: string | null }) {
+  return {
+    from: mail.replyBackName ? { name: mail.replyBackName, address: addressOf(fromAddress) } : fromAddress,
+    ...(mail.replyTo ? { replyTo: mail.replyTo } : {}),
+  };
+}
+
 /** Domain used in generated Message-IDs. */
 export function mailDomain() {
   const from = defaultFrom().match(/@([^>\s]+)/)?.[1];

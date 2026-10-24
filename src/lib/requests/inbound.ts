@@ -2,7 +2,7 @@
 import { activeFilterRules, FILTER_KIND_LABEL, matchFilter } from "@/lib/mail/filter";
 import type { EmailMessage } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { appUrl, defaultFrom, requestIdFromReferences } from "@/lib/mail/outbox";
+import { appUrl, requestIdFromReferences } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
 import { getSetting } from "@/lib/settings";
@@ -15,11 +15,7 @@ import { parseEmailCommands } from "./email-commands";
 import { addComment, createRequest, type Actor } from "./service";
 import { replyOutcome } from "./reopen";
 import { linkRequestAsset } from "@/lib/cmdb/links";
-
-const OWN_ADDRESSES = () =>
-  [defaultFrom().match(/<([^>]+)>/)?.[1] ?? defaultFrom(), process.env.IMAP_USER ?? ""]
-    .map((a) => a.trim().toLowerCase())
-    .filter((a) => a.includes("@"));
+import { ownAddresses } from "@/lib/mail/server";
 
 /**
  * Finds the request an email replies to, trying in order:
@@ -146,7 +142,9 @@ export async function processInboundEmails(batch = 50) {
 }
 
 async function processOne(msg: EmailMessage): Promise<{ requestId?: string; problemId?: string; ignored?: string }> {
-  const loop = loopReason(msg, OWN_ADDRESSES());
+  // The desk's own addresses (Setup > Mail addresses): never a sender of requests, never copied.
+  const own = await ownAddresses();
+  const loop = loopReason(msg, own);
   if (loop) return { ignored: loop };
 
   // Replies to problem, change, release or knowledge-base emails are not new requests.
@@ -244,7 +242,6 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
     return { ignored: "Sender account is inactive" };
   }
 
-  const own = OWN_ADDRESSES();
   const actor: Actor = { id: requester.id, name: requester.name, type: "user" };
   let commandFields: Record<string, string> = {};
   let customFields: Record<string, string> = {};

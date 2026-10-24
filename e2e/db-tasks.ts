@@ -1,6 +1,8 @@
 // Run by global setup/teardown through tsx (the Prisma client is ESM).
 // Usage: tsx e2e/db-tasks.ts setup|teardown  (setup reads passwords from env)
 import "dotenv/config";
+import { rm } from "node:fs/promises";
+import path from "node:path";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
@@ -128,6 +130,11 @@ async function cleanup() {
   await db.technicianGroup.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.site.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.department.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  // Export jobs the test users made, with their files (a failed run can leave one behind).
+  const exports = await db.dataExport.findMany({ where: { createdById: { in: ids } }, select: { storageKey: true } });
+  const root = path.resolve(process.env.STORAGE_DIR || "./storage");
+  for (const e of exports) if (e.storageKey) await rm(path.join(root, e.storageKey), { force: true });
+  await db.dataExport.deleteMany({ where: { createdById: { in: ids } } });
   await db.user.deleteMany({ where: { id: { in: ids } } });
   await db.role.deleteMany({ where: { name: { startsWith: "E2E " } } });
 }

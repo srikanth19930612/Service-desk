@@ -333,7 +333,7 @@ Middle: ours. Right: status.
 | System log | Container logs | 🟡 |
 | PII / ePHI log, telephony log | — | ⛔ |
 | Import wizard and history | Yes | ✅ |
-| Export data (jobs, files) | CSV export per list and report | 🟡 |
+| Export data (jobs, files) | CSV export per list and report; Setup > Export data: modules, created-date range, CSV (zipped when several) or XLSX, 3,000 rows per module, a job list with downloads (Phase 87) | ✅ |
 
 ### General settings
 | ManageEngine | Ours | Status |

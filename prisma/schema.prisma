@@ -138,6 +138,7 @@ enum UserType {
 }
 
 model User {
+  dataExports                DataExport[]               @relation("DataExportCreator")
   /// Availability the technician set themself ("Mark me available / unavailable"); whether it
   /// counts depends on the request settings' availability mode. Null: not set.
   markedAvailable            Boolean?
@@ -4528,6 +4529,35 @@ model MailFilterRule {
   createdAt DateTime       @default(now())
 
   @@unique([kind, value])
+}
+
+enum DataExportStatus {
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// One Export Data job (Setup > Export data): the modules, the created-date range and the
+/// format asked for, and the file it made (kept in storage until the job is deleted).
+model DataExport {
+  id          String           @id @default(cuid())
+  createdById String?
+  createdBy   User?            @relation("DataExportCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  modules     String[]
+  fromDate    DateTime?
+  toDate      DateTime?
+  /// CSV (one file per module, zipped when several) or XLSX (a sheet per module).
+  format      String
+  status      DataExportStatus @default(RUNNING)
+  storageKey  String?
+  fileName    String?
+  /// Rows written per module: { module: count }.
+  counts      Json             @default("{}")
+  error       String?
+  createdAt   DateTime         @default(now())
+  finishedAt  DateTime?
+
+  @@index([createdAt])
 }
 
 /// One CSV import: what was loaded, by whom, and how many rows were added or updated.

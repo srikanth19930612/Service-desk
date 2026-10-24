@@ -1975,6 +1975,20 @@ grid of View, Edit and Approve per stage.
 - Export CSV downloads the filtered entries (up to 50,000; times in UTC, with who, their
   email, the operation, the record and the recorded details). Same access as the page.
 
+## Phase 87 — Export data
+- Setup > Export data, as in the reference: export the records of one or more modules (the
+  report data sets: requests, problems, changes, releases, assets, solutions, contracts,
+  purchase orders, projects, surveys, worklogs, loans), optionally only those created within
+  a range of days, as CSV or XLSX. Each module gives every column of its data set, newest
+  first, at most 3,000 rows, with the exporter's own access (records they cannot see are left
+  out; modules they cannot read are not offered).
+- One module as CSV is one file; several are a ZIP with a CSV per module; XLSX is one
+  workbook with a sheet per module (bold, frozen header row; numbers as numbers).
+- Each export is a job in the list below the form: the file to download, when, who, the
+  modules with their row counts and range, and its status (a failure shows its reason).
+  Deleting a job removes its file. Files are served only to people who manage data.
+- The ZIP and XLSX files are written by small built-in writers (no new dependency).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

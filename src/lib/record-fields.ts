@@ -29,7 +29,7 @@ export const RECORD_MODULES: { module: RecordFieldModule; label: string; singula
   { module: "VENDOR", label: "Vendors", singular: "vendor" },
 ];
 
-/** The submitted CI type the fields were shown for (CI forms only). */
+/** The submitted CI type or product type the fields were shown for (CI and asset forms). */
 export const TYPE_MARKER = `${CUSTOM_PREFIX}__type`;
 
 export async function recordFieldDefs(module: RecordFieldModule, tx: Tx = db): Promise<CustomFieldDef[]> {
@@ -47,6 +47,18 @@ export async function ciFieldDefs(ciTypeId: string, tx: Tx = db): Promise<Custom
     cursor = t?.parentId ?? null;
   }
   const rows = await tx.recordField.findMany({ where: { module: "CI", ciTypeId: { in: chain } }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] });
+  return rows.map((r) => ({ ...r, showInPortal: false }));
+}
+
+/**
+ * Fields for assets of a product type: those for every asset, then the type's own (the
+ * reference's parent fields and the type's fields). No type: those for every asset only.
+ */
+export async function assetFieldDefs(productTypeId: string | null, tx: Tx = db): Promise<CustomFieldDef[]> {
+  const rows = await tx.recordField.findMany({
+    where: { module: "ASSET", OR: [{ productTypeId: null }, ...(productTypeId ? [{ productTypeId }] : [])] },
+    orderBy: [{ productTypeId: { sort: "asc", nulls: "first" } }, { sortOrder: "asc" }, { label: "asc" }],
+  });
   return rows.map((r) => ({ ...r, showInPortal: false }));
 }
 

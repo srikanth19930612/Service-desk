@@ -196,7 +196,7 @@ Middle: ours. Right: status.
 | Acknowledgements, audits, groups (static and dynamic), allocation view, replenishment, depreciation, expiry reminders | Yes | ✅ |
 | CSV import | Yes | ✅ |
 | Discovery, scanning, agents, SCCM | — | ⛔ |
-| Asset "new" dialog by product type with type-specific fields | One form; custom fields per record | 🟡 |
+| Asset "new" dialog by product type with type-specific fields | New asset asks for the product type first, offers its products and shows its own fields after those for every asset; fields belong to a product type, listed on its page (Phase 94) | ✅ (product types are not a tree, so no inherited parent fields) |
 | Software: titles, installations, licences, allocations, compliance | Yes | ✅ |
 | Licence keys (several per licence), licence types, software types and categories, manufacturers | The licence key plus a key per downgrade right; licence types, software types and categories, manufacturers (Phases 33, 83) | ✅ |
 | Consumables: quantity, cost, vendor, site, movements, reorder level | Yes | ✅ |

@@ -50,6 +50,13 @@ export async function saveRecordField(id: string | null, module: RecordFieldModu
     if (!ciTypeId || !(await db.ciType.findUnique({ where: { id: ciTypeId }, select: { id: true } }))) return { fieldErrors: { ciTypeId: ["Choose the CI type."] } };
   }
 
+  // Asset fields may belong to one product type (none: every asset); fixed once created too.
+  let productTypeId: string | null = current?.productTypeId ?? null;
+  if (mod === "ASSET" && !current) {
+    productTypeId = String(formData.get("productTypeId") ?? "") || null;
+    if (productTypeId && !(await db.productType.findUnique({ where: { id: productTypeId }, select: { id: true } }))) return { fieldErrors: { productTypeId: ["Choose a product type."] } };
+  }
+
   let options: CustomOption[] = [];
   if (data.type === "SELECT" || data.type === "MULTI_SELECT") {
     const read = readOptions(optionText ?? "", parseOptions(current?.options));
@@ -60,11 +67,16 @@ export async function saveRecordField(id: string | null, module: RecordFieldModu
 
   let rowId: string;
   try {
-    rowId = (current ? await db.recordField.update({ where: { id: current.id }, data: { ...data, options } }) : await db.recordField.create({ data: { ...data, module: mod, key, options, ciTypeId: mod === "CI" ? ciTypeId : null } })).id;
+    rowId = (current ? await db.recordField.update({ where: { id: current.id }, data: { ...data, options } }) : await db.recordField.create({ data: { ...data, module: mod, key, options, ciTypeId: mod === "CI" ? ciTypeId : null, productTypeId: mod === "ASSET" ? productTypeId : null } })).id;
   } catch (err) {
     return dbErrorToState(err, "key");
   }
   await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "RecordField", entityId: rowId, changes: { module: mod, key, label: data.label, type: data.type } });
   revalidatePath("/admin/record-fields");
+  // A product type's field goes back to that type's page, where it is listed.
+  if (mod === "ASSET" && productTypeId) {
+    revalidatePath(`/admin/lookups/product-types/${productTypeId}`);
+    redirect(`/admin/lookups/product-types/${productTypeId}#fields`);
+  }
   redirect(listPath(mod));
 }

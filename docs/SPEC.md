@@ -2075,6 +2075,20 @@ grid of View, Edit and Approve per stage.
 - Left out: font size, title on every page and one group per page, which only shape a printed
   or PDF report; there is no print layout here.
 
+## Phase 94 — Asset fields by product type
+- An asset field can belong to one product type, as the reference's product type Fields tab
+  does; without one it shows on every asset. Setup > Additional fields (assets) shows each
+  field's product type, fixed once created.
+- A product type's page lists its own fields and adds one for it ("New field for this type"),
+  coming back to the type once saved.
+- New asset: the product type is chosen first ("Type of asset to add"); the form then offers
+  that type's products and shows the fields for every asset followed by the type's own. The
+  asset's edit form and page show its product type's fields.
+- Values are read for the type the form showed; when the asset's product is of another type,
+  only the fields for every asset are taken, so a mandatory field of another type never
+  blocks, and stored values are kept.
+- Not done: sub-types inheriting their parent type's fields (our product types are not a tree).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

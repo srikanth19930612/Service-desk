@@ -37,6 +37,7 @@ import { assignAction, emailAssetUserAction, extendLoanAction, lendAction, resto
 import { assetAge } from "@/lib/assets/record-actions";
 import { AssetCmdbTab, AssetRequestsTab, AssetSoftwareTab } from "./extra-tabs";
 import { RecordFieldValues } from "@/components/record-field-inputs";
+import { assetFieldDefs } from "@/lib/record-fields";
 
 const TABS = [
   ["details", "Details"],
@@ -275,7 +276,7 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
         </p>
       ) : null}
 
-      <RecordFieldValues module="ASSET" values={asset.customFields} />
+      <RecordFieldValues module="ASSET" values={asset.customFields} defs={await assetFieldDefs(asset.product.productTypeId)} />
 
       {tab === "components" ? (
         <ComponentsTab assetId={id} scopeUser={user} />

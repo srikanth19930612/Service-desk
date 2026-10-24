@@ -14,7 +14,7 @@ export async function loadAssetOptions() {
   ]);
   const opt = (rows: { id: string; name: string }[]) => rows.map((r) => ({ value: r.id, label: r.name }));
   return {
-    product: products.map((p) => ({ value: p.id, label: `${p.name} (${p.productType.name})` })),
+    product: products.map((p) => ({ value: p.id, label: `${p.name} (${p.productType.name})`, typeId: p.productTypeId })),
     state: states.map((s) => ({ value: s.id, label: s.name, systemKey: s.systemKey })),
     site: opt(sites),
     department: opt(departments),

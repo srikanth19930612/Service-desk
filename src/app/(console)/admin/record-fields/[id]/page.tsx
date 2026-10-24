@@ -12,12 +12,14 @@ export default async function RecordFieldEdit({ params, searchParams }: PageProp
   await requireAdmin("admin.helpdesk");
   const { id } = await params;
   const isNew = id === "new";
-  const [row, ciTypes] = await Promise.all([
-    isNew ? null : db.recordField.findUnique({ where: { id }, include: { ciType: { select: { name: true } } } }),
+  const [row, ciTypes, productTypes] = await Promise.all([
+    isNew ? null : db.recordField.findUnique({ where: { id }, include: { ciType: { select: { name: true } }, productType: { select: { name: true } } } }),
     db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.productType.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   if (!isNew && !row) notFound();
-  const asked = (await searchParams).module;
+  const sp = await searchParams;
+  const asked = sp.module;
   const mod = RECORD_MODULES.find((m) => m.module === (row?.module ?? asked)) ?? RECORD_MODULES[0];
   const optionText = parseOptions(row?.options)
     .map((o) => `${o.key}: ${o.label}`)
@@ -56,6 +58,21 @@ export default async function RecordFieldEdit({ params, searchParams }: PageProp
             <Field label="CI type" name="ciTypeId" hint={isNew ? "Also shown for its sub-types. Cannot change later." : "Fixed once created."}>
               {isNew ? <Select name="ciTypeId" placeholder="— Choose —" options={ciTypes.map((t) => ({ value: t.id, label: t.name }))} /> : <Input name="ciTypeShown" value={row?.ciType?.name ?? "—"} disabled />}
               <FieldError name="ciTypeId" />
+            </Field>
+          ) : null}
+          {mod.module === "ASSET" ? (
+            <Field label="Product type" name="productTypeId" hint={isNew ? "The field shows on assets of this type only; none shows it on every asset. Cannot change later." : "Fixed once created."}>
+              {isNew ? (
+                <Select
+                  name="productTypeId"
+                  placeholder="— Every asset —"
+                  defaultValue={typeof sp.productType === "string" ? sp.productType : ""}
+                  options={productTypes.map((t) => ({ value: t.id, label: t.name }))}
+                />
+              ) : (
+                <Input name="productTypeShown" value={row?.productType?.name ?? "Every asset"} disabled />
+              )}
+              <FieldError name="productTypeId" />
             </Field>
           ) : null}
         </div>

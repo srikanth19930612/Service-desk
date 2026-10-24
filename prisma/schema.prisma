@@ -2378,15 +2378,17 @@ enum ProductKind {
 }
 
 model ProductType {
-  id          String      @id @default(cuid())
-  name        String      @unique
+  id          String        @id @default(cuid())
+  name        String        @unique
   description String?
-  kind        ProductKind @default(IT)
-  isActive    Boolean     @default(true)
-  sortOrder   Int         @default(0)
+  kind        ProductKind   @default(IT)
+  isActive    Boolean       @default(true)
+  sortOrder   Int           @default(0)
   products    Product[]
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  /// Additional asset fields of this type only.
+  fields      RecordField[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 }
 
 model Vendor {
@@ -4106,23 +4108,27 @@ enum RecordFieldModule {
 
 /// An additional field on problems, changes, releases or assets (request fields are CustomField).
 model RecordField {
-  id        String            @id @default(cuid())
-  module    RecordFieldModule
+  id            String            @id @default(cuid())
+  module        RecordFieldModule
   /// CI fields only: the CI type they belong to (they also apply to its sub-types).
-  ciTypeId  String?
-  ciType    CiType?           @relation(fields: [ciTypeId], references: [id], onDelete: Cascade)
-  key       String
-  label     String
-  type      CustomFieldType   @default(TEXT)
-  options   Json              @default("[]")
-  helpText  String?
-  required  Boolean           @default(false)
-  isActive  Boolean           @default(true)
-  sortOrder Int               @default(0)
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @updatedAt
+  ciTypeId      String?
+  ciType        CiType?           @relation(fields: [ciTypeId], references: [id], onDelete: Cascade)
+  /// Asset fields only: the product type they belong to; none means every asset.
+  productTypeId String?
+  productType   ProductType?      @relation(fields: [productTypeId], references: [id], onDelete: Cascade)
+  key           String
+  label         String
+  type          CustomFieldType   @default(TEXT)
+  options       Json              @default("[]")
+  helpText      String?
+  required      Boolean           @default(false)
+  isActive      Boolean           @default(true)
+  sortOrder     Int               @default(0)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
 
   @@unique([module, key])
+  @@index([productTypeId])
 }
 
 /// A named set of assets (static: members are added and removed by hand).

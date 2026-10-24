@@ -1,7 +1,7 @@
 "use server";
 
 import { recordImportRun } from "@/lib/imports/wizard";
-import { readRecordFieldInput } from "@/lib/record-fields";
+import { readRecordFieldInput, TYPE_MARKER } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { BulkError, BulkSchema, bulkSummary, bulkUpdateAssets, type BulkInput } from "@/lib/assets/bulk";
@@ -50,6 +50,9 @@ async function guard(user: CurrentUser, id: string, action: string) {
   return where ? db.asset.findFirst({ where, select: { id: true } }) : null;
 }
 
+/** The product type whose fields the form showed (none: only the fields for every asset). */
+const shownType = (formData: FormData) => String(formData.get(TYPE_MARKER) ?? "") || null;
+
 export async function saveAsset(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const input = await readInput(user, formData);
@@ -58,10 +61,10 @@ export async function saveAsset(id: string | null, _: FormState, formData: FormD
   try {
     if (id) {
       if (!(await guard(user, id, "edit"))) return { error: "You cannot edit this asset." };
-      assetId = (await updateAsset(id, input as Partial<AssetInput>, actorOf(user), undefined, { custom: readRecordFieldInput(formData) })).id;
+      assetId = (await updateAsset(id, input as Partial<AssetInput>, actorOf(user), undefined, { custom: readRecordFieldInput(formData), customType: shownType(formData) })).id;
     } else {
       if (!can(user, "assets", "create")) return { error: "You cannot add assets." };
-      assetId = (await createAsset({ ...(input as AssetInput), name: String((input as AssetInput).name ?? ""), productId: String((input as AssetInput).productId ?? "") }, actorOf(user), undefined, { custom: readRecordFieldInput(formData) })).id;
+      assetId = (await createAsset({ ...(input as AssetInput), name: String((input as AssetInput).name ?? ""), productId: String((input as AssetInput).productId ?? "") }, actorOf(user), undefined, { custom: readRecordFieldInput(formData), customType: shownType(formData) })).id;
     }
   } catch (err) {
     return fail(err);

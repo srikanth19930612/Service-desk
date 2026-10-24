@@ -9,8 +9,9 @@ export default async function RecordFieldsAdmin({ searchParams }: PageProps<"/ad
   await requireAdmin("admin.helpdesk");
   const sp = await searchParams;
   const current = RECORD_MODULES.find((m) => m.module === sp.module) ?? RECORD_MODULES[0];
-  const rows = await db.recordField.findMany({ where: { module: current.module }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], include: { ciType: { select: { name: true } } } });
+  const rows = await db.recordField.findMany({ where: { module: current.module }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], include: { ciType: { select: { name: true } }, productType: { select: { name: true } } } });
   const isCi = current.module === "CI";
+  const isAsset = current.module === "ASSET";
   return (
     <div>
       <PageHeader
@@ -30,7 +31,7 @@ export default async function RecordFieldsAdmin({ searchParams }: PageProps<"/ad
           </Link>
         ))}
       </nav>
-      <Table head={["Label", "Key", "Type", ...(isCi ? ["CI type"] : []), ""]} empty={`No additional fields for ${current.label.toLowerCase()} yet.`}>
+      <Table head={["Label", "Key", "Type", ...(isCi ? ["CI type"] : []), ...(isAsset ? ["Product type"] : []), ""]} empty={`No additional fields for ${current.label.toLowerCase()} yet.`}>
         {rows.map((f) => (
           <tr key={f.id}>
             <Td>
@@ -42,6 +43,7 @@ export default async function RecordFieldsAdmin({ searchParams }: PageProps<"/ad
             <Td className="font-mono text-xs">{f.key}</Td>
             <Td>{CUSTOM_FIELD_TYPE_LABEL[f.type]}</Td>
             {isCi ? <Td>{f.ciType?.name ?? "—"}</Td> : null}
+            {isAsset ? <Td>{f.productType?.name ?? "Every asset"}</Td> : null}
             <Td>{f.isActive ? null : <Badge color="#94a3b8">Inactive</Badge>}</Td>
           </tr>
         ))}

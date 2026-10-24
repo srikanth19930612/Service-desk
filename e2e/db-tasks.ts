@@ -119,6 +119,9 @@ async function cleanup() {
   // Phase 92: a vendor's price for a product (the prices go with them).
   await db.vendor.deleteMany({ where: { name: { startsWith: "E2E P92 " } } });
   await db.product.deleteMany({ where: { name: { startsWith: "E2E P92 " }, assets: { none: {} } } });
+  // Phase 94: a product type with fields of its own (the fields go with it).
+  await db.product.deleteMany({ where: { name: { startsWith: "E2E P94 " }, assets: { none: {} } } });
+  await db.productType.deleteMany({ where: { name: { startsWith: "E2E P94 " }, products: { none: {} } } });
   await db.reportFolder.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.assetAudit.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.purchaseApprovalLevel.deleteMany({ where: { name: { startsWith: "E2E " } } });
@@ -166,6 +169,7 @@ async function setup() {
   // A vendor with an address, for Email the Vendor on a contract.
   await db.vendor.create({ data: { name: "E2E Contract vendor", contactName: "E2E Vendor contact", email: "vendor-desk@e2e.test" } });
   await db.vendor.create({ data: { name: "E2E P92 Vendor" } });
+  await db.product.create({ data: { name: "E2E P94 Scan 3000", productType: { create: { name: "E2E P94 Scanner" } } } });
   await db.product.create({ data: { name: "E2E P92 Router", cost: "100.00", productType: { connect: { id: (await db.productType.findFirstOrThrow({ where: { kind: "IT" } })).id } } } });
   const [adminRole, requesterRole, techRole] = await Promise.all([
     db.role.findUniqueOrThrow({ where: { name: "Administrator" } }),

@@ -6,6 +6,7 @@ import { LOOKUPS } from "@/lib/lookups";
 import { deleteLookup, saveLookup } from "../actions";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
+import { ProductTypeFields } from "./type-fields";
 import { AssociatedVendors, VendorPriceList } from "./vendor-items";
 
 /** Flags that start ticked on a new row (a new value is active, a new absence type is leave). */
@@ -88,6 +89,7 @@ export default async function LookupEdit({ params, searchParams }: PageProps<"/a
         <AssociatedVendors item={kind === "products" ? { productId: id } : { serviceId: id }} edit={typeof sp.vendorItem === "string" ? sp.vendorItem : undefined} base={`/admin/lookups/${kind}/${id}`} />
       ) : null}
       {!isNew && kind === "vendors" ? <VendorPriceList vendorId={id} /> : null}
+      {!isNew && kind === "product-types" ? <ProductTypeFields productTypeId={id} /> : null}
     </div>
   );
 }

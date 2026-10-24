@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { saveAsset } from "../../actions";
 import { AssetForm } from "../../asset-form";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
-import { recordFieldDefs } from "@/lib/record-fields";
+import { assetFieldDefs } from "@/lib/record-fields";
 import { allowedAssetStates } from "@/lib/assets/life-cycle";
 
 export default async function EditAssetPage({ params }: PageProps<"/assets/[id]/edit">) {
@@ -31,7 +31,7 @@ export default async function EditAssetPage({ params }: PageProps<"/assets/[id]/
       back={back}
     >
       <AssetForm
-        additional={<RecordFieldInputs defs={await recordFieldDefs("ASSET")} values={asset.customFields} />}
+        additional={<RecordFieldInputs defs={await assetFieldDefs(product?.productTypeId ?? null)} values={asset.customFields} typeId={product?.productTypeId} />}
         action={saveAsset.bind(null, id)}
         options={options}
         values={asset}

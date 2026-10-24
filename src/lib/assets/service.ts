@@ -3,7 +3,7 @@
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { applyRecordFields } from "@/lib/record-fields";
+import { applyRecordFields, assetFieldDefs } from "@/lib/record-fields";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { notifyBorrower, notifyDepartmentHead } from "./follow-ups";
@@ -200,6 +200,11 @@ export type WriteOptions = {
   notices?: AssetNoticeBatch;
   /** Additional-field values from the asset form (see record-fields). */
   custom?: Record<string, unknown>;
+  /**
+   * The product type whose fields the form showed (none: only the fields for every asset). When
+   * the asset's product is of another type, only the fields for every asset are taken.
+   */
+  customType?: string | null;
 };
 
 /**
@@ -223,12 +228,18 @@ async function noteChanges(t: Tx, before: { userId: string | null; departmentId:
   if (!options.notices) await batch.flush(t);
 }
 
+/** The fields to read from the form: the product's type's when the form showed them, else the shared ones. */
+async function fieldsShown(t: Tx, productId: string, shownType: string | null | undefined) {
+  const product = await t.product.findUnique({ where: { id: productId }, select: { productTypeId: true } });
+  return assetFieldDefs(shownType && shownType === product?.productTypeId ? shownType : null, t);
+}
+
 export async function createAsset(input: AssetInput, actor: AssetActor, tx?: Tx, options: WriteOptions = {}) {
   const data = parse(AssetSchema, input);
   const run = async (t: Tx) => {
     await checkUnique(t, null, data);
     await checkParent(t, null, data.parentId);
-    const cf = await applyRecordFields(t, "ASSET", options.custom, {});
+    const cf = options.custom ? await applyRecordFields(t, "ASSET", options.custom, {}, await fieldsShown(t, data.productId, options.customType)) : null;
     if (cf?.errors) throw new AssetError("Check the highlighted fields.", cf.errors);
     const stateId = await resolveState(t, { userId: null, stateId: null }, { userId: data.userId ?? null, stateId: data.stateId ?? null });
     const asset = await t.asset.create({
@@ -265,7 +276,7 @@ export async function updateAsset(id: string, patch: Partial<AssetInput>, actor:
     }
     const next = { ...data, stateId, ...(after.userId !== current.userId ? { assignedAt: after.userId ? new Date() : null } : {}) };
     const changes = await diffFields(t, TRACKED, current, next);
-    const cf = await applyRecordFields(t, "ASSET", options.custom, current.customFields);
+    const cf = options.custom ? await applyRecordFields(t, "ASSET", options.custom, current.customFields, await fieldsShown(t, data.productId ?? current.productId, options.customType)) : null;
     if (cf?.errors) throw new AssetError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
     if (!changes.length) return current;

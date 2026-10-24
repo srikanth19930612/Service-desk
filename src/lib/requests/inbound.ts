@@ -14,6 +14,7 @@ import { allowedOnCreate, applyCommandsToRequest, noteSkipped, resolveCommands, 
 import { parseEmailCommands } from "./email-commands";
 import { addComment, createRequest, type Actor } from "./service";
 import { replyOutcome } from "./reopen";
+import { linkRequestAsset } from "@/lib/cmdb/links";
 
 const OWN_ADDRESSES = () =>
   [defaultFrom().match(/<([^>]+)>/)?.[1] ?? defaultFrom(), process.env.IMAP_USER ?? ""]
@@ -270,5 +271,10 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
     { source: "email", files },
   );
   await noteSkipped(created.id, skipped, actor);
+  // Portal setting: the requester's own assets are included with requests raised by email.
+  if ((await getSetting("portal")).emailAssets) {
+    const assets = await db.asset.findMany({ where: { userId: requester.id, isDeleted: false }, orderBy: { tag: "asc" }, take: 20, select: { id: true } });
+    for (const a of assets) await linkRequestAsset(created.id, a.id, actor, true);
+  }
   return { requestId: created.id };
 }

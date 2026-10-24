@@ -4,6 +4,9 @@ import { requireAdmin } from "@/lib/auth/session";
 import { getSetting } from "@/lib/settings";
 import { db } from "@/lib/db";
 import { saveSettingsForm } from "./actions";
+import { CriteriaEditor } from "@/components/criteria-editor";
+import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
+import { loadRequestOptions } from "@/lib/requests/options";
 
 const STATUS_OPTIONS = [
   { value: "open", label: "Open" },
@@ -16,6 +19,7 @@ const STATUS_OPTIONS = [
 
 export default async function RequestSettingsPage() {
   await requireAdmin("admin.helpdesk");
+  const requestOptions = await loadRequestOptions();
   const [requests, closure, approvals, completedStatuses, templates, onHoldStatuses] = await Promise.all([
     getSetting("requests"),
     getSetting("closure"),
@@ -222,6 +226,11 @@ export default async function RequestSettingsPage() {
                 <Checkbox key={t.id} name="archiveExcludeTemplateIds" value={t.id} label={t.name} defaultChecked={closure.archiveExcludeTemplateIds.includes(t.id)} />
               ))}
             </div>
+          </fieldset>
+          <fieldset className="rounded-md border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-slate-700">Exclude requests: those matching these conditions are never archived</legend>
+            <CriteriaEditor name="archiveExcludeCriteria" initial={closure.archiveExcludeCriteria} options={requestOptions} customFields={await criteriaCustomFields()} />
+            <FieldError name="archiveExcludeCriteria" />
           </fieldset>
         </ActionForm>
       </Card>

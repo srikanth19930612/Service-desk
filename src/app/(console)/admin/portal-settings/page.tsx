@@ -60,6 +60,7 @@ export default async function PortalSettingsPage() {
           </Field>
           <Checkbox name="requesterReminders" label="Requesters can set reminders on their requests" defaultChecked={portal.requesterReminders} />
           <Checkbox name="hideDefaultTemplate" label="Do not show the default template to requesters" defaultChecked={portal.hideDefaultTemplate} />
+          <Checkbox name="emailAssets" label="Automatically include the assets of the requester when a request is created through email" defaultChecked={portal.emailAssets} />
           <Checkbox name="allowProfileEdit" label="People can edit their own phone, mobile and job title" defaultChecked={portal.allowProfileEdit} />
           <Checkbox name="showCosts" label="Show service costs to requesters in the catalog" defaultChecked={portal.showCosts} />
           <Checkbox name="showCostsToApprovers" label="Show service costs to approvers" defaultChecked={portal.showCostsToApprovers} />

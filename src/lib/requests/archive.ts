@@ -2,6 +2,7 @@
 // become read-only, in an "Archived requests" view. Restoring brings one back.
 import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
+import { criteriaWhere } from "./criteria-where";
 import { recordHistory } from "./history";
 import { RequestError, type Actor } from "./service";
 
@@ -18,6 +19,7 @@ export async function archiveClosedRequests(now = new Date()) {
       ...(closure.archiveStatusIds.length ? { statusId: { in: closure.archiveStatusIds } } : {}),
       ...(closure.archiveExcludeTemplateIds.length ? { OR: [{ templateId: null }, { templateId: { notIn: closure.archiveExcludeTemplateIds } }] } : {}),
       ...(closure.archiveBy === "created" ? { createdAt: { lt: cutoff } } : { closedAt: { lt: cutoff } }),
+      ...(closure.archiveExcludeCriteria.conditions.length ? { NOT: criteriaWhere(closure.archiveExcludeCriteria) } : {}),
     },
     select: { id: true },
     take: 500,

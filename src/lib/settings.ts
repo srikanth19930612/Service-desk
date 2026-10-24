@@ -106,6 +106,8 @@ export const SETTINGS = {
     archiveStatusIds: idList,
     /** Requests from these templates are never archived. */
     archiveExcludeTemplateIds: idList,
+    /** Requests matching these conditions are never archived (the reference's "Exclude requests"). */
+    archiveExcludeCriteria: CriteriaSchema.default({ match: "all", conditions: [] }),
   }),
   approvals: z.object({
     requireComments: z.boolean().default(false),
@@ -151,6 +153,8 @@ export const SETTINGS = {
     editOwn: z.enum(["none", "incident", "service", "both"]).default("none"),
     /** Hide the default template from the portal catalog. */
     hideDefaultTemplate: z.boolean().default(false),
+    /** Requests raised by email get the requester's assets linked automatically. */
+    emailAssets: z.boolean().default(false),
     /** Requesters can set reminders on their own requests. */
     requesterReminders: z.boolean().default(false),
     /** Requesters can add people to keep informed when they reply, chosen from this scope. */

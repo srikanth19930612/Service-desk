@@ -2003,6 +2003,16 @@ grid of View, Edit and Approve per stage.
   plain download link. As a client-side navigation it left the page waiting, so the next
   action on the page (a delete, a save) never finished.
 
+## Phase 89 — Email requests with assets, archive exclusions
+- Portal settings > "Automatically include the assets of the requester when a request is
+  created through email", as in the reference: a request raised from an email gets the
+  requester's assets (those assigned to them, up to 20) linked, each noted in its history and
+  the asset's. Off by default.
+- Data archive: "Exclude requests", as in the reference: requests matching these conditions
+  (any request field or additional field, all or any) are never archived, besides the
+  templates already excluded.
+- Settings forms now take conditions from the criteria editor (sent as JSON).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

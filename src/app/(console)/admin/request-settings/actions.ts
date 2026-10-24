@@ -16,6 +16,14 @@ function coerce(key: SettingKey, raw: Record<string, unknown>) {
     const def = schema.safeParse(undefined);
     const sample = def.success ? def.data : undefined;
     if (typeof sample === "boolean") out[field] = v === "on";
+    // Object settings (conditions from the criteria editor) arrive as JSON text.
+    else if (sample && typeof sample === "object" && !Array.isArray(sample) && typeof v === "string") {
+      try {
+        out[field] = JSON.parse(v);
+      } catch {
+        out[field] = v;
+      }
+    }
     else if (typeof sample === "number") out[field] = v === undefined || v === "" ? undefined : Number(v);
     else if (v === "") out[field] = schema.safeParse(null).success ? null : "";
     else if (v !== undefined) out[field] = v;

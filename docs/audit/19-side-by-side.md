@@ -132,7 +132,7 @@ Middle: ours. Right: status.
 | Knowledge base search and articles; announcements; my assets with acknowledgement; surveys | Yes | ✅ |
 | Portal search scope (announcements, solutions, templates, requests) | Yes | ✅ |
 | Edit own profile (phone, mobile, job title) | Yes | ✅ |
-| Hide default template; show only own assets; auto-attach assets to email requests | Hide default template; own assets only; Report an issue from My assets links the asset (Phase 37) | 🟡 assets are not attached to requests raised by email |
+| Hide default template; show only own assets; auto-attach assets to email requests | Hide default template; own assets only; Report an issue from My assets links the asset (Phase 37); requests raised by email include the requester's assets when switched on (Phase 89) | ✅ |
 | Requester portal customisation (page builder) | — | ⛔ |
 | AI assistant as landing page | — | ⛔ |
 | Requester navigation and footer settings | Tabs, extra links, footer text and links (Phase 33) | ✅ |
@@ -327,7 +327,7 @@ Middle: ours. Right: status.
 ### Data administration
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
-| Data archive | Requests archive | 🟡 requests only |
+| Data archive | Requests archive (as in the reference): completed statuses, days after closing or raising, never from chosen templates or for requests matching exclusion conditions (Phase 89) | ✅ |
 | Sandbox | — | ⛔ |
 | Audit log | Yes | ✅ |
 | System log | Setup > System log: scheduled jobs that changed something and their failures with a probable cause, mail given up after every retry; filters, delete ticked or all shown, CSV export, kept 90 days (Phase 88); container logs for the rest | ✅ |

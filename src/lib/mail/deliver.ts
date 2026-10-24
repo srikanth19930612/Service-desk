@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import nodemailer, { type Transporter } from "nodemailer";
 import { db } from "@/lib/db";
 import { storagePath, storedFiles } from "@/lib/storage";
+import { logSystem } from "@/lib/system-log";
 import { withInstanceName } from "@/lib/instance";
 import { getSetting } from "@/lib/settings";
 
@@ -81,14 +82,26 @@ export async function deliverQueuedEmails(batchSize = 25, transport: Pick<Transp
     } catch (err) {
       const attempts = msg.attempts + 1;
       const failed = attempts >= MAX_ATTEMPTS;
+      const error = String(err instanceof Error ? err.message : err).slice(0, 1000);
       await db.emailMessage.update({
         where: { id: msg.id },
         data: {
           status: failed ? "FAILED" : "QUEUED",
-          lastError: String(err instanceof Error ? err.message : err).slice(0, 1000),
+          lastError: error,
           sendAfter: new Date(Date.now() + 2 ** attempts * 60_000),
         },
       });
+      // Given up after every retry: the System log says so.
+      if (failed) {
+        await logSystem({
+          message: `Mail "${msg.subject.slice(0, 120)}" to ${msg.toAddresses.join(", ").slice(0, 200)} could not be sent after ${attempts} attempts.`,
+          module: "Mail",
+          subModule: "Outgoing",
+          action: "Send",
+          type: "ERROR",
+          probableCause: error,
+        });
+      }
     }
   }
   return { processed: due.length, sent };

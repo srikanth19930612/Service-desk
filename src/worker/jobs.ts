@@ -21,6 +21,7 @@ import { sendDowntimeNotices } from "@/lib/cmdb/downtimes";
 import { sendOverdueNotices } from "@/lib/purchases/notices";
 import { sendPaymentOverdueNotices } from "@/lib/purchases/mails";
 import { sendTaskOverdueNotices } from "@/lib/tasks/notices";
+import { purgeSystemLog } from "@/lib/system-log";
 
 export type ScheduledJob = {
   name: string;
@@ -40,7 +41,13 @@ export const JOBS: ScheduledJob[] = [
       const tokens = await db.passwordResetToken.deleteMany({
         where: { OR: [{ expiresAt: { lt: now } }, { usedAt: { not: null } }] },
       });
-      return { sessions: sessions.count, resetTokens: tokens.count, authAttempts: await purgeAttempts(now), notifications: await purgeNotifications(now) };
+      return {
+        sessions: sessions.count,
+        resetTokens: tokens.count,
+        authAttempts: await purgeAttempts(now),
+        notifications: await purgeNotifications(now),
+        systemLog: await purgeSystemLog(now),
+      };
     },
   },
   {

@@ -330,7 +330,7 @@ Middle: ours. Right: status.
 | Data archive | Requests archive | 🟡 requests only |
 | Sandbox | — | ⛔ |
 | Audit log | Yes | ✅ |
-| System log | Container logs | 🟡 |
+| System log | Setup > System log: scheduled jobs that changed something and their failures with a probable cause, mail given up after every retry; filters, delete ticked or all shown, CSV export, kept 90 days (Phase 88); container logs for the rest | ✅ |
 | PII / ePHI log, telephony log | — | ⛔ |
 | Import wizard and history | Yes | ✅ |
 | Export data (jobs, files) | CSV export per list and report; Setup > Export data: modules, created-date range, CSV (zipped when several) or XLSX, 3,000 rows per module, a job list with downloads (Phase 87) | ✅ |

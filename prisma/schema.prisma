@@ -138,6 +138,7 @@ enum UserType {
 }
 
 model User {
+  systemLogs                 SystemLog[]                @relation("SystemLogActor")
   dataExports                DataExport[]               @relation("DataExportCreator")
   /// Availability the technician set themself ("Mark me available / unavailable"); whether it
   /// counts depends on the request settings' availability mode. Null: not set.
@@ -4529,6 +4530,32 @@ model MailFilterRule {
   createdAt DateTime       @default(now())
 
   @@unique([kind, value])
+}
+
+enum SystemLogType {
+  INFO
+  ERROR
+}
+
+/// The System log (Setup > System log), as in the reference: what the system did on its own
+/// (scheduled jobs that changed something, their failures, mail that could not be sent),
+/// with a probable cause for errors. Kept 90 days.
+model SystemLog {
+  id            String        @id @default(cuid())
+  message       String
+  module        String
+  subModule     String?
+  /// What it did: Add, Update, Delete, Send, Run.
+  action        String?
+  type          SystemLogType @default(INFO)
+  probableCause String?
+  /// A person, when one caused it; null: the system.
+  actorId       String?
+  actor         User?         @relation("SystemLogActor", fields: [actorId], references: [id], onDelete: SetNull)
+  createdAt     DateTime      @default(now())
+
+  @@index([createdAt])
+  @@index([type])
 }
 
 enum DataExportStatus {

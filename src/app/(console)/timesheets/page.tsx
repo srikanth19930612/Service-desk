@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ButtonLink, PageHeader } from "@/components/ui";
+import { DownloadLink, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { weekDays, weekStart } from "@/lib/scheduler";
@@ -31,9 +31,9 @@ export default async function TimesheetsPage({ searchParams }: PageProps<"/times
         title={techId === user.id ? "My timesheet" : `Timesheet: ${who?.name ?? "Technician"}`}
         description={`Time logged in the week of ${start.toFormat("d LLL yyyy")}, from request worklogs and time on problems, changes, releases and projects. Days are in ${zone}.`}
         actions={
-          <ButtonLink href={`/timesheets/export${qs({})}`} variant="secondary" prefetch={false}>
+          <DownloadLink href={`/timesheets/export${qs({})}`}>
             Export CSV
-          </ButtonLink>
+          </DownloadLink>
         }
       />
       <div className="flex flex-wrap items-end justify-between gap-3 text-sm">

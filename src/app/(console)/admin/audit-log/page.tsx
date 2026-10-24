@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { DateTime } from "luxon";
-import { ButtonLink, PageHeader, Table, Td } from "@/components/ui";
+import { DownloadLink, PageHeader, Table, Td } from "@/components/ui";
 import { AUDIT_PAGE_SIZE, auditOrder, auditQuery, auditWhere, parseAuditParams } from "@/lib/audit-log";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -69,9 +69,9 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/admin/a
             Clear
           </Link>
         ) : null}
-        <ButtonLink href={`/admin/audit-log/export${auditQuery(p)}`} variant="secondary" className="ml-auto">
+        <DownloadLink href={`/admin/audit-log/export${auditQuery(p)}`} className="ml-auto">
           Export CSV
-        </ButtonLink>
+        </DownloadLink>
       </form>
       <p className="mb-2 text-xs text-slate-500">From and To apply with the Custom range time range.</p>
       <Table head={["Time", "Who", "Operation", "Record", "Details"]} empty="No entries match.">

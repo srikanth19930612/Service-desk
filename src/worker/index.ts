@@ -4,6 +4,7 @@ import "dotenv/config";
 import { PgBoss } from "pg-boss";
 import { assertEnvironment } from "@/lib/env-check";
 import { deliverQueuedEmails } from "@/lib/mail/deliver";
+import { runLoggedJob } from "@/lib/system-log";
 import { JOBS } from "./jobs";
 
 const EMAIL_INTERVAL_MS = 15_000;
@@ -22,7 +23,8 @@ async function main() {
     await boss.schedule(job.name, job.cron, null, { tz: "UTC" });
     await boss.work(job.name, async () => {
       const started = Date.now();
-      const result = await job.run();
+      // Jobs that change something, and failures, go to the System log.
+      const result = await runLoggedJob(job.name, job.run);
       console.log(`[worker] ${job.name} done in ${Date.now() - started}ms`, result ?? "");
     });
   }

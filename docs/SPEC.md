@@ -1989,6 +1989,20 @@ grid of View, Edit and Approve per stage.
   Deleting a job removes its file. Files are served only to people who manage data.
 - The ZIP and XLSX files are written by small built-in writers (no new dependency).
 
+## Phase 88 — System log
+- Setup > System log, as in the reference: what the system did on its own. Each scheduled job
+  logs a line when it changed something ("Scheduled data archiving ran: archived 3.") and an
+  error when it fails, with the error as the probable cause; a mail given up after every
+  retry is logged as an error with the mail server's answer. Each entry has its module, sub
+  module, action, type (info or error), time and who caused it (the system).
+- Filters: text over the message, sub module and cause; type; module; time range (presets or
+  custom days). Entries can be ticked and deleted, or every entry the filters show deleted;
+  Export CSV follows the filters. Entries are kept 90 days (the hourly clean-up job drops
+  older ones).
+- Fixed: every Export CSV link (requests, reports, timesheets, audit log, system log) is now a
+  plain download link. As a client-side navigation it left the page waiting, so the next
+  action on the page (a delete, a save) never finished.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

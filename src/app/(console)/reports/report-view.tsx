@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BarChart, ColumnChart, MatrixTable } from "@/components/charts";
-import { ButtonLink, Table, Td } from "@/components/ui";
+import { DownloadLink, Table, Td } from "@/components/ui";
 import { encodeConfig, type ReportConfig } from "@/lib/reports/config";
 import { TABLE_CAP, ROW_CAP, type RunOutcome } from "@/lib/reports/run";
 import { formatDateTime } from "@/lib/time";
@@ -27,9 +27,9 @@ export function ReportView({ outcome, config }: { outcome: RunOutcome; config: R
           {result.kind === "timeseries" ? ` · grouped by ${result.interval} in ${zone}` : ""}
           {result.kind === "summary" && result.total !== null ? ` · ${result.total.toLocaleString("en-IN")} records` : ""}
         </span>
-        <ButtonLink href={`/reports/export?c=${encodeConfig(config)}`} variant="secondary" prefetch={false}>
+        <DownloadLink href={`/reports/export?c=${encodeConfig(config)}`}>
           Export CSV
-        </ButtonLink>
+        </DownloadLink>
       </div>
       {"partial" in result && result.partial ? (
         <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">

@@ -135,12 +135,20 @@ async function cleanup() {
   const root = path.resolve(process.env.STORAGE_DIR || "./storage");
   for (const e of exports) if (e.storageKey) await rm(path.join(root, e.storageKey), { force: true });
   await db.dataExport.deleteMany({ where: { createdById: { in: ids } } });
+  await db.systemLog.deleteMany({ where: { message: { startsWith: "E2E " } } });
   await db.user.deleteMany({ where: { id: { in: ids } } });
   await db.role.deleteMany({ where: { name: { startsWith: "E2E " } } });
 }
 
 async function setup() {
   await cleanup();
+  // Two System log entries to filter, tick and delete.
+  await db.systemLog.createMany({
+    data: [
+      { message: "E2E system log info: archived 3", module: "E2E", subModule: "Data archiving", action: "Run" },
+      { message: "E2E system log error: mail failed", module: "E2E", subModule: "Outgoing", action: "Send", type: "ERROR", probableCause: "E2E 550 mailbox unavailable" },
+    ],
+  });
   // A service with questions, for changing a request's resources.
   await db.requestTemplate.create({
     data: {

@@ -70,6 +70,15 @@ export function ButtonLink({ variant = "primary", className, ...props }: Compone
   return <Link {...props} className={cx(buttonBase, buttonVariants[variant], className)} />;
 }
 
+/**
+ * A file download that looks like a button. A plain link, not a client-side navigation: a
+ * route that answers with a file leaves the router waiting, which holds up the page's next
+ * server action.
+ */
+export function DownloadLink({ variant = "secondary", className, ...props }: ComponentProps<"a"> & { variant?: Variant }) {
+  return <a download {...props} className={cx(buttonBase, buttonVariants[variant], className)} />;
+}
+
 export function Card({ className, ...props }: ComponentProps<"div">) {
   return <div {...props} className={cx("rounded-lg border border-sd-border bg-white", className)} />;
 }

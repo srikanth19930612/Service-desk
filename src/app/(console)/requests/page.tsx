@@ -264,9 +264,10 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     </details>
   );
   const exportLink = (
-    <Link href={`/requests/export${qs({ page: 1 })}`} prefetch={false} title="Export CSV" aria-label="Export CSV" className={iconTool}>
+    // A plain link: the file downloads without a client-side navigation (see DownloadLink).
+    <a href={`/requests/export${qs({ page: 1 })}`} download title="Export CSV" aria-label="Export CSV" className={iconTool}>
       <Download className="h-4 w-4" aria-hidden />
-    </Link>
+    </a>
   );
   const tools = (
     <>

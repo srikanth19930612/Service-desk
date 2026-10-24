@@ -2089,6 +2089,16 @@ grid of View, Edit and Approve per stage.
   blocks, and stored values are kept.
 - Not done: sub-types inheriting their parent type's fields (our product types are not a tree).
 
+## Phase 95 — Routing mail by the address it was sent to
+- A request raised by email keeps the addresses the email was sent to and copied to, shown on
+  the request as "Emailed to" and "Email copied to".
+- Conditions gain "To (email address)" and "Cc (email address)", as the reference's business
+  rule columns To and Cc: is, is not, is empty, is not empty, ignoring case. So a business rule
+  routes mail sent to one support address (an added mail address, or a group's) to its group,
+  and SLAs, triggers, auto-assign exclusions, the junk filter, the archive and the request
+  list's conditions can use them too.
+- Requests typed in, or raised before this phase, have no addresses.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

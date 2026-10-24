@@ -78,6 +78,24 @@ function customCondition(key: string, c: Condition): Where {
 }
 
 
+/** To and Cc: the request's address lists (stored in lower case). */
+function listCondition(field: "to" | "cc", c: Condition): Where {
+  const column = field === "to" ? "emailTo" : "emailCc";
+  const vs = values(c.value).map((v) => v.trim().toLowerCase());
+  switch (c.operator) {
+    case "is":
+      return { [column]: { hasSome: vs } };
+    case "isNot":
+      return { NOT: { [column]: { hasSome: vs } } };
+    case "isEmpty":
+      return { [column]: { isEmpty: true } };
+    case "isNotEmpty":
+      return { NOT: { [column]: { isEmpty: true } } };
+    default:
+      return {};
+  }
+}
+
 export function conditionWhere(c: Condition): Where {
   if (isCustomField(c.field)) return customCondition(c.field.slice(3), c);
   const field = c.field as CriteriaField;
@@ -86,7 +104,8 @@ export function conditionWhere(c: Condition): Where {
     return c.operator === "isNot" ? { kind: { notIn: vs } } : c.operator === "is" ? { kind: { in: vs } } : {};
   }
   if (CRITERIA_FIELDS[field].type === "text") return textCondition(field as "subject" | "description" | "requesterEmail", c);
-  return refCondition(field as Exclude<CriteriaField, "subject" | "description" | "requesterEmail">, c);
+  if (field === "to" || field === "cc") return listCondition(field, c);
+  return refCondition(field as Exclude<CriteriaField, "subject" | "description" | "requesterEmail" | "to" | "cc">, c);
 }
 
 /** All conditions (match all) or any of them (match any); no conditions filter nothing. */

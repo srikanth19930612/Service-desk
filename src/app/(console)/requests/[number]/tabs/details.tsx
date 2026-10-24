@@ -123,6 +123,9 @@ export async function DetailsTab({
           <DetailRow label="Department">{request.department?.name}</DetailRow>
           <DetailRow label="Group">{request.group?.name}</DetailRow>
           <DetailRow label="Emails to notify">{request.emailsToNotify.join(", ") || null}</DetailRow>
+          {/* Raised by email: where the email went, which To and Cc conditions test. */}
+          {request.emailTo.length ? <DetailRow label="Emailed to">{request.emailTo.join(", ")}</DetailRow> : null}
+          {request.emailCc.length ? <DetailRow label="Email copied to">{request.emailCc.join(", ")}</DetailRow> : null}
           <DetailRow label="Closure code">{request.closureCode?.name}</DetailRow>
           <DetailRow label="Approval">{request.approvalStatus.replace("_", " ").toLowerCase()}</DetailRow>
           {request.impactDetails ? (

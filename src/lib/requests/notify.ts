@@ -107,7 +107,7 @@ async function isJunk(tx: Tx, request: NotifiableRequest) {
   const junk = (await getSetting("notifications", tx)).junkCriteria;
   if (!junk.conditions.length) return false;
   const r = request as unknown as Record<string, unknown> & { requester?: { email?: string } };
-  const subject = { ...r, requesterEmail: r.requester?.email ?? "" } as unknown as CriteriaSubject;
+  const subject = { ...r, requesterEmail: r.requester?.email ?? "", to: r.emailTo ?? [], cc: r.emailCc ?? [] } as unknown as CriteriaSubject;
   return evaluateCriteria(junk, subject);
 }
 

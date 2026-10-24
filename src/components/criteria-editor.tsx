@@ -5,6 +5,7 @@ import {
   CRITERIA_FIELDS,
   isCustomField,
   OPERATORS,
+  LIST_OPERATORS,
   REF_OPERATORS,
   TEXT_OPERATORS,
   type Condition,
@@ -48,8 +49,10 @@ export function CriteriaEditor({
 
   const custom = (f: Field) => (isCustomField(f) ? customFields.find((c) => `cf.${c.key}` === f) : undefined);
   // Free text unless the field has a fixed list of values.
-  const isText = (f: Field) => (isCustomField(f) ? !custom(f)?.choices : (CRITERIA_FIELDS[f] as { type: string }).type === "text");
-  const operatorsFor = (f: Field): Operator[] => (isCustomField(f) ? (custom(f)?.choices ? REF_OPERATORS : ALL_OPERATORS) : isText(f) ? TEXT_OPERATORS : REF_OPERATORS);
+  const typeOf = (f: Field) => (CRITERIA_FIELDS[f as CriteriaField] as { type: string }).type;
+  const isText = (f: Field) => (isCustomField(f) ? !custom(f)?.choices : typeOf(f) === "text" || typeOf(f) === "list");
+  const operatorsFor = (f: Field): Operator[] =>
+    isCustomField(f) ? (custom(f)?.choices ? REF_OPERATORS : ALL_OPERATORS) : typeOf(f) === "list" ? LIST_OPERATORS : isText(f) ? TEXT_OPERATORS : REF_OPERATORS;
   const valueOptions = (f: Field): Option[] => {
     if (isCustomField(f)) return custom(f)?.choices ?? [];
     const meta = CRITERIA_FIELDS[f] as { type: string; source?: string; options?: readonly string[] };

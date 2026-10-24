@@ -23,6 +23,10 @@ export const CRITERIA_FIELDS = {
   subCategoryId: { label: "Sub category", type: "ref", source: "subCategory" },
   itemId: { label: "Item", type: "ref", source: "item" },
   templateId: { label: "Template", type: "ref", source: "template" },
+  // A request raised by email: the addresses the email went to and was copied to (the
+  // reference's To and Cc), so a rule can route mail sent to one support address.
+  to: { label: "To (email address)", type: "list" },
+  cc: { label: "Cc (email address)", type: "list" },
 } as const;
 
 export type CriteriaField = keyof typeof CRITERIA_FIELDS;
@@ -41,6 +45,8 @@ export type Operator = keyof typeof OPERATORS;
 
 export const TEXT_OPERATORS: Operator[] = ["is", "isNot", "contains", "notContains", "startsWith", "endsWith", "isEmpty", "isNotEmpty"];
 export const REF_OPERATORS: Operator[] = ["is", "isNot", "isEmpty", "isNotEmpty"];
+/** Address lists (To, Cc): one of them is (or none is) the address, or there are none. */
+export const LIST_OPERATORS: Operator[] = REF_OPERATORS;
 
 const fieldKeys = Object.keys(CRITERIA_FIELDS) as [CriteriaField, ...CriteriaField[]];
 const operatorKeys = Object.keys(OPERATORS) as [Operator, ...Operator[]];
@@ -62,7 +68,7 @@ export const ConditionSchema = z
       // Additional fields hold text, numbers, dates or option keys: every operator applies.
       if (isCustomField(c.field)) return true;
       const type = CRITERIA_FIELDS[c.field].type;
-      const allowed = type === "text" ? TEXT_OPERATORS : REF_OPERATORS;
+      const allowed = type === "text" ? TEXT_OPERATORS : type === "list" ? LIST_OPERATORS : REF_OPERATORS;
       return allowed.includes(c.operator);
     },
     { error: "This operator does not apply to that field." },
@@ -83,7 +89,12 @@ export type Criteria = z.infer<typeof CriteriaSchema>;
  * Flat view of a request that criteria are evaluated against. Additional fields appear as
  * `cf.<key>`: text for single values, a list for multi-select fields, "true" for a ticked box.
  */
-export type CriteriaSubject = Partial<Record<CriteriaField, string | null | undefined>> & Partial<Record<CustomCriteriaField, string | string[] | null | undefined>>;
+export type CriteriaSubject = Partial<Record<Exclude<CriteriaField, ListField>, string | null | undefined>> &
+  Partial<Record<ListField, string[] | null | undefined>> &
+  Partial<Record<CustomCriteriaField, string | string[] | null | undefined>>;
+
+/** The fields holding a list of addresses. */
+export type ListField = "to" | "cc";
 
 /** Additional field keys a criteria object names, e.g. to check they exist when it is saved. */
 export function customFieldsIn(criteria: Criteria | null | undefined): string[] {

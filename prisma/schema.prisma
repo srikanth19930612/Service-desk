@@ -885,6 +885,10 @@ model Request {
   item                    Item?                @relation(fields: [itemId], references: [id], onDelete: SetNull)
   /// Extra CC addresses notified on public replies.
   emailsToNotify          String[]             @default([])
+  /// For a request raised by email: the addresses it was sent to and copied to (lower case),
+  /// tested by the To and Cc conditions (the reference's business rules route mail with them).
+  emailTo                 String[]             @default([])
+  emailCc                 String[]             @default([])
 
   resolution      String?
   closureCodeId   String?

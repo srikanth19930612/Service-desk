@@ -153,6 +153,9 @@ function criteriaSubject(r: Snapshot, requesterEmail?: string | null, custom: Cu
   const out: Record<string, string | string[] | null> = {};
   for (const [k, v] of Object.entries(r)) if (!Array.isArray(v)) out[k] = v ?? null;
   out.requesterEmail = requesterEmail ?? null;
+  // The To and Cc of the email that raised it (lists of addresses).
+  out.to = Array.isArray(r.emailTo) ? r.emailTo : [];
+  out.cc = Array.isArray(r.emailCc) ? r.emailCc : [];
   return { ...out, ...customSubject(custom) } as CriteriaSubject;
 }
 
@@ -352,6 +355,8 @@ export async function createRequest(
     audience?: Audience;
     /** The request editor the requester named, when the template has the Editor field. */
     editorId?: string | null;
+    /** Raised by email: the addresses the email was sent to and copied to. */
+    email?: { to: string[]; cc: string[] };
   } = {},
 ) {
   const parsed = RequestFieldsSchema.safeParse(input);
@@ -382,6 +387,9 @@ export async function createRequest(
       // Template defaults fill anything the form left empty.
       const { customFields: customInput, ...fields } = data;
       const f: Snapshot = { ...fields };
+      const addresses = (list: string[] = []) => [...new Set(list.map((a) => a.trim().toLowerCase()).filter(Boolean))].slice(0, 50);
+      f.emailTo = addresses(options.email?.to);
+      f.emailCc = addresses(options.email?.cc);
       for (const [k, v] of Object.entries(defaults)) if ((f[k] === undefined || f[k] === null || f[k] === "") && v) f[k] = v;
       // Form rules run again here so the browser cannot skip them; then required fields. Those
       // apply to the forms: email and automation cannot fill fields in.
@@ -493,6 +501,8 @@ export async function createRequest(
           subCategoryId: (f.subCategoryId as string) ?? null,
           itemId: (f.itemId as string) ?? null,
           emailsToNotify: (f.emailsToNotify as string[] | undefined) ?? [],
+          emailTo: f.emailTo as string[],
+          emailCc: f.emailCc as string[],
           resolution: data.resolution ?? null,
           customFields: custom.values,
           slaId: sla?.id ?? null,

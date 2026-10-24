@@ -265,7 +265,7 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
       ...(Object.keys(customFields).length ? { customFields } : {}),
     },
     actor,
-    { source: "email", files },
+    { source: "email", files, email: { to: msg.toAddresses, cc: msg.ccAddresses } },
   );
   await noteSkipped(created.id, skipped, actor);
   // Portal setting: the requester's own assets are included with requests raised by email.

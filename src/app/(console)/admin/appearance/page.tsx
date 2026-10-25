@@ -1,7 +1,7 @@
 import { ActionForm } from "@/components/action-form";
 import { NavTabsForm } from "@/components/nav-tabs-form";
 import { Card, Checkbox, Field, PageHeader, Select } from "@/components/ui";
-import { ACCENTS, FONT_SIZES, THEMES } from "@/lib/appearance";
+import { ACCENTS, FONT_SIZES, NAV_BACKGROUNDS, NAV_STYLES, THEMES } from "@/lib/appearance";
 import { requireAdmin } from "@/lib/auth/session";
 import { parseNavLayout } from "@/lib/nav-tabs";
 import { getSetting } from "@/lib/settings";
@@ -26,6 +26,12 @@ export default async function AppearanceAdminPage() {
             </Field>
             <Field label="Text size" name="fontSize">
               <Select name="fontSize" defaultValue={look.fontSize} options={Object.entries(FONT_SIZES).map(([value, label]) => ({ value, label }))} />
+            </Field>
+            <Field label="Navigation menu" name="navStyle">
+              <Select name="navStyle" defaultValue={look.navStyle} options={Object.entries(NAV_STYLES).map(([value, label]) => ({ value, label }))} />
+            </Field>
+            <Field label="Navigation background" name="navBackground">
+              <Select name="navBackground" defaultValue={look.navBackground} options={Object.entries(NAV_BACKGROUNDS).map(([value, label]) => ({ value, label }))} />
             </Field>
           </div>
           <Checkbox name="allowPersonal" label="Let people choose their own look and tabs" defaultChecked={look.allowPersonal} />

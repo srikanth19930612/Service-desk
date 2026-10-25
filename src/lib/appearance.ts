@@ -21,3 +21,20 @@ export function resolveLook(
   const own = org.allowPersonal ? person : null;
   return { theme: themeOf(own?.uiTheme ?? org.theme), accent: accentOf(own?.uiAccent ?? org.accent), fontSize: fontSizeOf(own?.uiFontSize ?? org.fontSize) };
 }
+
+/** The console's module menu: the reference's Sidebar, Sidebar lite (icons only) and Topbar. */
+export const NAV_STYLES = { sidebar: "Sidebar", lite: "Sidebar lite", topbar: "Top bar" } as const;
+/** The menu's background: the reference's Charcoal black and Polar white. */
+export const NAV_BACKGROUNDS = { charcoal: "Charcoal black", white: "Polar white" } as const;
+export type NavStyleKey = keyof typeof NAV_STYLES;
+export type NavBackgroundKey = keyof typeof NAV_BACKGROUNDS;
+
+export const navStyleOf = (v: unknown): NavStyleKey => (typeof v === "string" && v in NAV_STYLES ? (v as NavStyleKey) : "sidebar");
+export const navBackgroundOf = (v: unknown): NavBackgroundKey => (typeof v === "string" && v in NAV_BACKGROUNDS ? (v as NavBackgroundKey) : "charcoal");
+
+/** The navigation to show: the person's own when allowed and set, else the organisation's. Pure. */
+export function resolveNav(person: { uiNav: string | null; uiNavBg: string | null } | null, org: { navStyle: string; navBackground: string; allowPersonal: boolean }) {
+  const own = org.allowPersonal ? person : null;
+  return { style: navStyleOf(own?.uiNav ?? org.navStyle), background: navBackgroundOf(own?.uiNavBg ?? org.navBackground) };
+}
+

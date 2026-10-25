@@ -10,7 +10,7 @@ import { hashToken, requireUser, SESSION_COOKIE } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { accentOf, fontSizeOf, themeOf } from "@/lib/appearance";
+import { accentOf, fontSizeOf, themeOf, navStyleOf, navBackgroundOf } from "@/lib/appearance";
 import type { FormState } from "@/lib/form";
 import { addDelegation, DelegationError, endDelegation } from "@/lib/delegation";
 import { addLeaveFor, LeaveError, LeaveFields, removeLeave } from "@/lib/leave";
@@ -52,7 +52,16 @@ export async function saveAppearance(_: FormState, formData: FormData): Promise<
   if (!(await getSetting("appearance")).allowPersonal) return { error: "Your organisation sets the appearance for everyone." };
   // An empty choice follows the organisation default.
   const pick = <T,>(key: string, of: (v: unknown) => T) => (formData.get(key) ? of(formData.get(key)) : null);
-  await db.user.update({ where: { id: me.id }, data: { uiTheme: pick("uiTheme", themeOf), uiAccent: pick("uiAccent", accentOf), uiFontSize: pick("uiFontSize", fontSizeOf) } });
+  await db.user.update({
+    where: { id: me.id },
+    data: {
+      uiTheme: pick("uiTheme", themeOf),
+      uiAccent: pick("uiAccent", accentOf),
+      uiFontSize: pick("uiFontSize", fontSizeOf),
+      // The console's menu: technicians only (the portal has none); others keep what they have.
+      ...(me.userType === "TECHNICIAN" ? { uiNav: pick("uiNav", navStyleOf), uiNavBg: pick("uiNavBg", navBackgroundOf) } : {}),
+    },
+  });
   // The whole app re-renders with the new look.
   revalidatePath("/", "layout");
   return { ok: true, message: "Appearance saved." };

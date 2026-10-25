@@ -52,7 +52,7 @@ Middle: ours. Right: status.
 | Recent items | Recent menu | ✅ |
 | Notifications bell | Bell (console and portal) | ✅ |
 | Account menu, theme (light/dark/system), colour theme, font, navigation style, organise tabs | Account menu; theme, accent, text size, navigation tabs | ✅ |
-| Navigation style: top bar / sidebar / sidebar lite; charcoal / white | Sidebar rail only | 🟡 one style |
+| Navigation style: top bar / sidebar / sidebar lite; charcoal / white | Sidebar, sidebar lite or top bar, on charcoal or white: the organisation's choice in Setup > Appearance, each technician's on My account (Phase 96) | ✅ |
 | Live chat support widget, help panel, "what's new" | — | ❌ (vendor help) |
 | ESM portal (several service desk instances), ESM directory | — | ⛔ |
 

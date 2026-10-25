@@ -5,7 +5,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { formatDateTime } from "@/lib/time";
 import { leaveDayDefaults } from "@/lib/leave";
-import { ACCENTS, FONT_SIZES, THEMES } from "@/lib/appearance";
+import { ACCENTS, FONT_SIZES, NAV_BACKGROUNDS, NAV_STYLES, THEMES } from "@/lib/appearance";
 import { NavTabsForm } from "@/components/nav-tabs-form";
 import { parseNavLayout } from "@/lib/nav-tabs";
 import { getSetting } from "@/lib/settings";
@@ -20,7 +20,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
   const now = new Date();
   const isTechnician = user.userType === "TECHNICIAN";
   const [look, given, received, leave, types, org, navSetting, portalSettings, me] = await Promise.all([
-    db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true, uiFontSize: true, navTabs: true } }),
+    db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true, uiFontSize: true, uiNav: true, uiNavBg: true, navTabs: true } }),
     db.approvalDelegation.findMany({ where: { delegatorId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegate: { select: { name: true, email: true } } } }),
     db.approvalDelegation.findMany({ where: { delegateId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegator: { select: { name: true } } } }),
     isTechnician ? db.technicianUnavailability.findMany({ where: { userId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { type: { select: { name: true } } } }) : [],
@@ -70,6 +70,16 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
             <Field label="Text size" name="uiFontSize">
               <Select name="uiFontSize" defaultValue={look?.uiFontSize ?? ""} options={[orgDefault(FONT_SIZES[org.fontSize]), ...Object.entries(FONT_SIZES).map(([value, label]) => ({ value, label }))]} />
             </Field>
+            {isTechnician ? (
+              <>
+                <Field label="Navigation menu" name="uiNav">
+                  <Select name="uiNav" defaultValue={look?.uiNav ?? ""} options={[orgDefault(NAV_STYLES[org.navStyle]), ...Object.entries(NAV_STYLES).map(([value, label]) => ({ value, label }))]} />
+                </Field>
+                <Field label="Navigation background" name="uiNavBg">
+                  <Select name="uiNavBg" defaultValue={look?.uiNavBg ?? ""} options={[orgDefault(NAV_BACKGROUNDS[org.navBackground]), ...Object.entries(NAV_BACKGROUNDS).map(([value, label]) => ({ value, label }))]} />
+                </Field>
+              </>
+            ) : null}
           </ActionForm>
         ) : (
           <p className="text-sm text-slate-600">Your organisation sets the theme, colour and text size for everyone.</p>

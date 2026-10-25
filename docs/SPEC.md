@@ -2099,6 +2099,14 @@ grid of View, Edit and Approve per stage.
   list's conditions can use them too.
 - Requests typed in, or raised before this phase, have no addresses.
 
+## Phase 96 — Navigation menu styles
+- As the reference's Layout personalization: the console's module menu can be a sidebar
+  (icons and labels, as before), a lite sidebar (icons only, each named with a tooltip) or a
+  bar along the top, on a charcoal black or polar white background.
+- Setup > Appearance sets the organisation's choice; technicians pick their own on My account
+  (or follow the organisation) when people may choose their own look. On phones every style
+  is the strip along the top.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

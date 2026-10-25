@@ -37,7 +37,7 @@ export default async function SavedReportPage({ params }: PageProps<"/reports/[i
           </>
         }
       />
-      {parsed.success ? <ReportView outcome={outcome} config={parsed.data} /> : <ReportView outcome={outcome} config={ReportConfigSchema.parse({ dataset: "requests", type: "summary" })} />}
+      {parsed.success ? <ReportView outcome={outcome} config={parsed.data} title={report.name} /> : <ReportView outcome={outcome} config={ReportConfigSchema.parse({ dataset: "requests", type: "summary" })} />}
       {isOwner && parsed.success ? (
         <>
           <SaveReportForm id={id} config={parsed.data} name={report.name} description={report.description} isShared={report.isShared} submitLabel="Save name and sharing" />

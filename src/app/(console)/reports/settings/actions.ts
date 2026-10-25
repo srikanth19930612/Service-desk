@@ -21,6 +21,9 @@ export async function saveReportSettingsAction(_: FormState, formData: FormData)
         cellHeight: raw.cellHeight as string,
         dateFormat: String(raw.dateFormat ?? ""),
         groupDateFormat: String(raw.groupDateFormat ?? ""),
+        fontSize: raw.fontSize as string,
+        titleOnEveryPage: raw.titleOnEveryPage === "on",
+        onePerPage: raw.onePerPage === "on",
       },
       admin.id,
     );

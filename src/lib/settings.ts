@@ -251,6 +251,10 @@ export const SETTINGS = {
     cellHeight: z.number().int().min(10).max(200).default(30),
     dateFormat: z.string().trim().min(1).max(60).default("MM-dd-yyyy HH:mm"),
     groupDateFormat: z.string().trim().min(1).max(60).default("MM-dd-yyyy"),
+    /** Printed reports (Print preview): text size, the title over every page, a page per group. */
+    fontSize: z.number().int().min(6).max(24).default(10),
+    titleOnEveryPage: z.boolean().default(false),
+    onePerPage: z.boolean().default(false),
   }),
   /**
    * Mail server settings that live in the app (the server itself is in the server

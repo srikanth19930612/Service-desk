@@ -16,6 +16,8 @@ export const ReportConfigSchema = z.object({
   measure: z.string().max(40).default("count"),
   /** timeseries bucket size. */
   interval: z.enum(["day", "week", "month"]).default("month"),
+  /** tabular: the grouping the records are listed under (none: one plain list). */
+  listGroupBy: z.string().max(50).optional(),
   /** tabular: column keys in order. */
   columns: z.array(z.string().max(50)).max(30).default([]),
   /** filter key -> chosen values (ids or enum keys). */

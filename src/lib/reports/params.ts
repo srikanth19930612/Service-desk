@@ -16,6 +16,7 @@ export function configFromParams(sp: Params): ReportConfig | null {
     measure: one(sp.measure) ?? "count",
     interval: one(sp.interval) ?? "month",
     columns: many(sp.col),
+    listGroupBy: one(sp.listGroupBy),
     filters,
     dateField: one(sp.dateField),
     period: one(sp.period) ?? "30d",
@@ -28,6 +29,7 @@ export function paramsFromConfig(c: ReportConfig) {
   if (c.groupBy) p.set("groupBy", c.groupBy);
   if (c.groupBy2) p.set("groupBy2", c.groupBy2);
   if (c.dateField) p.set("dateField", c.dateField);
+  if (c.listGroupBy) p.set("listGroupBy", c.listGroupBy);
   for (const col of c.columns) p.append("col", col);
   for (const [k, values] of Object.entries(c.filters)) for (const v of values) p.append(`f_${k}`, v);
   return p.toString();

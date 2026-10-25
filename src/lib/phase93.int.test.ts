@@ -22,6 +22,9 @@ const form = (over: Partial<ReportSettingsInput> = {}): ReportSettingsInput => (
   cellHeight: "32",
   dateFormat: "dd/MM/yyyy HH:mm",
   groupDateFormat: "dd MMM",
+  fontSize: "10",
+  titleOnEveryPage: false,
+  onePerPage: false,
   ...over,
 });
 
@@ -39,7 +42,7 @@ afterAll(async () => {
 
 describe("report settings", () => {
   it("start with the reference's defaults", () => {
-    const fresh = { smallText: 130, largeText: 190, date: 100, number: 80, disableLinks: false, emptyValue: "Not Assigned", cellWidth: 90, cellHeight: 30, dateFormat: "MM-dd-yyyy HH:mm", groupDateFormat: "MM-dd-yyyy" };
+    const fresh = { smallText: 130, largeText: 190, date: 100, number: 80, disableLinks: false, emptyValue: "Not Assigned", cellWidth: 90, cellHeight: 30, dateFormat: "MM-dd-yyyy HH:mm", groupDateFormat: "MM-dd-yyyy", fontSize: 10, titleOnEveryPage: false, onePerPage: false };
     expect(Object.keys(fresh).sort()).toEqual(Object.keys(before).sort());
   });
 

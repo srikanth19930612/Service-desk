@@ -24,8 +24,10 @@ export async function GET(request: Request) {
     lines.push(csvLine(["Period start", "Records"]));
     for (const b of r.buckets) lines.push(csvLine([b.key, b.value]));
   } else {
-    lines.push(csvLine(r.headers));
-    for (const row of r.rows) lines.push(csvLine(row.cells));
+    // A grouped list leads with its group, so a spreadsheet can sort and filter by it.
+    const groupOf = (k?: string) => r.groups?.find((g) => g.key === k)?.label ?? "";
+    lines.push(csvLine(r.groups ? [r.groupLabel, ...r.headers] : r.headers));
+    for (const row of r.rows) lines.push(csvLine(r.groups ? [groupOf(row.group), ...row.cells] : row.cells));
   }
   if ("partial" in r && r.partial) lines.push(csvLine(["(partial: the report reached its row limit)"]));
   return new Response(`﻿${lines.join("\r\n")}\r\n`, {

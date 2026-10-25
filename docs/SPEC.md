@@ -2131,6 +2131,17 @@ grid of View, Edit and Approve per stage.
   (Report settings); date-only labels (calendars, charts) keep theirs.
 - Not done: a format per person, and the language.
 
+## Phase 99 — Grouped lists and printed reports
+- A list of records can be grouped by one of its data set's fields ("Group the list by"), as
+  the reference's grouped reports: a heading with each group's name and count, groups by name
+  with records lacking the value last, each newest first. Its CSV leads with the group.
+- "Print preview" on every report opens it laid out for paper, as the reference does: the
+  desk's logo and name, the report's title, who ran it and when, the period, then its table,
+  with a Print button.
+- Report settings gain the reference's print options: font size, title on every page (the
+  title heads each printed page) and one group per page (each group of a grouped list starts
+  a new page).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -26,6 +26,9 @@ export const ReportSettingsForm = z.object({
   cellHeight: px(10, 200),
   dateFormat: pattern,
   groupDateFormat: pattern,
+  fontSize: px(6, 24),
+  titleOnEveryPage: z.boolean(),
+  onePerPage: z.boolean(),
 });
 export type ReportSettingsInput = z.input<typeof ReportSettingsForm>;
 

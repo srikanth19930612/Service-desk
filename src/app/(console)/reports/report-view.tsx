@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { DateTime } from "luxon";
 import { BarChart, ColumnChart, MatrixTable } from "@/components/charts";
 import { DownloadLink, Table, Td } from "@/components/ui";
@@ -11,7 +12,7 @@ import { getSetting } from "@/lib/settings";
  * Renders a report result: chart, the same numbers as a table, and an export link. How it looks
  * (column widths, links, empty values, date formats) follows the Report settings.
  */
-export async function ReportView({ outcome, config }: { outcome: RunOutcome; config: ReportConfig }) {
+export async function ReportView({ outcome, config, title = "Report" }: { outcome: RunOutcome; config: ReportConfig; /** The report's name, for the printed page. */ title?: string }) {
   if (!outcome.ok) {
     return (
       <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -40,9 +41,14 @@ export async function ReportView({ outcome, config }: { outcome: RunOutcome; con
           {result.kind === "timeseries" ? ` · grouped by ${result.interval} in ${zone}` : ""}
           {result.kind === "summary" && result.total !== null ? ` · ${result.total.toLocaleString("en-IN")} records` : ""}
         </span>
-        <DownloadLink href={`/reports/export?c=${encodeConfig(config)}`}>
-          Export CSV
-        </DownloadLink>
+        <span className="flex items-center gap-3">
+          <a href={`/print/reports?c=${encodeConfig(config)}&title=${encodeURIComponent(title)}`} target="_blank" rel="noopener" className="text-sm text-indigo-700 hover:underline">
+            Print preview
+          </a>
+          <DownloadLink href={`/reports/export?c=${encodeConfig(config)}`}>
+            Export CSV
+          </DownloadLink>
+        </span>
       </div>
       {"partial" in result && result.partial ? (
         <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -123,7 +129,16 @@ export async function ReportView({ outcome, config }: { outcome: RunOutcome; con
           empty="Nothing matches."
         >
           {result.rows.map((r, i) => (
-            <tr key={i}>
+            <Fragment key={i}>
+              {/* A grouped list: a heading row where each group starts. */}
+              {result.groups && (i === 0 || result.rows[i - 1].group !== r.group) ? (
+                <tr className="bg-slate-50">
+                  <td colSpan={result.headers.length} className="px-3 py-2 text-[0.8667rem] font-semibold text-sd-title">
+                    {groupHeading(result, r.group!, settings.emptyValue)}
+                  </td>
+                </tr>
+              ) : null}
+              <tr>
               {r.cells.map((c, j) => (
                 <Td key={j}>
                   {j === 0 && links ? (
@@ -135,10 +150,17 @@ export async function ReportView({ outcome, config }: { outcome: RunOutcome; con
                   )}
                 </Td>
               ))}
-            </tr>
+              </tr>
+            </Fragment>
           ))}
         </Table>
       )}
     </div>
   );
+}
+
+/** "Technician: Asha (12)": a group of a grouped list, its empty value as the Report settings say. */
+function groupHeading(result: Extract<NonNullable<Extract<RunOutcome, { ok: true }>>["result"], { kind: "tabular" }>, key: string, emptyValue?: string) {
+  const g = result.groups!.find((x) => x.key === key)!;
+  return `${result.groupLabel}: ${key === EMPTY && emptyValue ? emptyValue : g.label} (${g.count})`;
 }

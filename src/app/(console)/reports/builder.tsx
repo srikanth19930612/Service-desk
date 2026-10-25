@@ -119,6 +119,19 @@ export async function Builder({ datasets, dataset, config }: { datasets: Dataset
                 </select>
               </div>
             </div>
+            <div className="max-w-xs">
+              <label htmlFor="b-listGroupBy" className={label}>
+                Group the list by (list of records)
+              </label>
+              <select id="b-listGroupBy" name="listGroupBy" defaultValue={c?.listGroupBy ?? ""} className={input}>
+                <option value="">— None —</option>
+                {dataset.groups.map((g) => (
+                  <option key={g.key} value={g.key}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+            </div>
             <fieldset>
               <legend className={label}>Columns (list of records)</legend>
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">

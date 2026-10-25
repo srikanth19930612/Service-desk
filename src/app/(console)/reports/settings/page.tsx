@@ -45,7 +45,7 @@ export default async function ReportSettingsPage() {
       <PageHeader
         back={{ href: "/reports", label: "Reports" }}
         title="Report settings"
-        description="How every report shows its results: column widths, links, empty values and dates. Exports stay as they are, for spreadsheets."
+        description="How every report shows its results: column widths, links, empty values and dates, and how it prints. Exports stay as they are, for spreadsheets."
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,34rem)_1fr]">
         <ActionForm action={saveReportSettingsAction} submitLabel="Update" className="space-y-5">
@@ -61,6 +61,7 @@ export default async function ReportSettingsPage() {
           <fieldset className="space-y-3">
             <legend className={sectionHead}>General settings</legend>
             <Checkbox name="disableLinks" label="Disable links in report" defaultChecked={s.disableLinks} />
+            <Checkbox name="onePerPage" label="One group per page (printed lists grouped by a field)" defaultChecked={s.onePerPage} />
             <Field label="Replace empty value as" name="emptyValue" hint="Shown for empty cells and for records without the grouped value. Leave empty to keep the group's own word (such as Unassigned).">
               <Input name="emptyValue" maxLength={40} defaultValue={s.emptyValue} />
               <FieldError name="emptyValue" />
@@ -83,6 +84,11 @@ export default async function ReportSettingsPage() {
               <Input name="groupDateFormat" maxLength={60} defaultValue={s.groupDateFormat} />
               <FieldError name="groupDateFormat" />
             </Field>
+          </fieldset>
+          <fieldset className="space-y-3">
+            <legend className={sectionHead}>Other settings (printed reports)</legend>
+            <Px name="fontSize" label="Font size" value={s.fontSize} />
+            <Checkbox name="titleOnEveryPage" label="Title on every page" defaultChecked={s.titleOnEveryPage} />
           </fieldset>
         </ActionForm>
         <section className="space-y-2">

@@ -25,7 +25,17 @@ export type ReportResult =
       partial: boolean;
     }
   | { kind: "timeseries"; dateLabel: string; interval: string; buckets: { key: string; label: string; value: number }[]; partial: boolean }
-  | { kind: "tabular"; headers: string[]; long: boolean[]; rows: { cells: (string | number | Date | null)[]; href: string }[]; partial: boolean; total: number };
+  | {
+      kind: "tabular";
+      headers: string[];
+      long: boolean[];
+      rows: { cells: (string | number | Date | null)[]; href: string; group?: string }[];
+      partial: boolean;
+      total: number;
+      /** Grouped lists: the groups in order, with their record counts (rows are sorted by group). */
+      groups?: { key: string; label: string; count: number }[];
+      groupLabel?: string;
+    };
 
 export type RunOutcome = { ok: true; dataset: Dataset; result: ReportResult; zone: string; periodLabel: string } | { ok: false; error: string };
 
@@ -118,17 +128,37 @@ export async function runReport(config: ReportConfig, user: CurrentUser): Promis
     return done({ kind: "timeseries", dateLabel: date.label, interval: config.interval, buckets: bucketize(dates, config.interval, ctx.zone, since ?? undefined, since ? new Date() : undefined), partial });
   }
 
-  // Table of records.
+  // Table of records, optionally listed under a grouping (the reference's grouped list).
   if (config.type === "tabular") {
-    const select = Object.assign({}, ds.hrefSelect, ...columns.map((c) => c!.select));
+    const listGroup = config.listGroupBy ? ds.groups.find((g) => g.key === config.listGroupBy) : undefined;
+    if (config.listGroupBy && !listGroup) return { ok: false, error: missing("grouping", config.listGroupBy) };
+    const groupSelect = listGroup ? (listGroup.column ? { [listGroup.column]: true } : listGroup.select) : {};
+    const select = Object.assign({}, ds.hrefSelect, groupSelect, ...columns.map((c) => c!.select));
     const [rows, total] = await Promise.all([model.findMany({ where, select, orderBy: { [date.key]: "desc" }, take: TABLE_CAP }), model.count({ where })]);
+    const out = rows.map((r) => ({
+      cells: columns.map((c) => c!.read(r, ctx)),
+      href: ds.href(r),
+      ...(listGroup ? { group: listGroup.column ? keyOf(r[listGroup.column]) : keyOf(listGroup.read!(r)) } : {}),
+    }));
+    let groups: { key: string; label: string; count: number }[] | undefined;
+    if (listGroup) {
+      const keys = [...new Set(out.map((r) => r.group!))];
+      const label = await labelsFor(listGroup, keys);
+      // Groups by name, records without a value last; each keeps its newest-first records.
+      groups = keys
+        .map((k) => ({ key: k, label: label(k), count: out.filter((r) => r.group === k).length }))
+        .sort((a, b) => (a.key === EMPTY ? 1 : b.key === EMPTY ? -1 : a.label.localeCompare(b.label)));
+      const at = new Map(groups.map((g, i) => [g.key, i]));
+      out.sort((a, b) => at.get(a.group!)! - at.get(b.group!)!);
+    }
     return done({
       kind: "tabular",
       headers: columns.map((c) => c!.label),
       long: columns.map((c) => Boolean(c!.long)),
-      rows: rows.map((r) => ({ cells: columns.map((c) => c!.read(r, ctx)), href: ds.href(r) })),
+      rows: out,
       partial: total > TABLE_CAP,
       total,
+      ...(listGroup ? { groups, groupLabel: listGroup.label } : {}),
     });
   }
 

@@ -23,7 +23,7 @@ export default async function LibraryReportPage({ params }: PageProps<"/reports/
           </ButtonLink>
         }
       />
-      <ReportView outcome={outcome} config={lib.config} />
+      <ReportView outcome={outcome} config={lib.config} title={lib.name} />
     </div>
   );
 }

@@ -1,0 +1,41 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requireAdmin } from "@/lib/auth/session";
+import type { FormState } from "@/lib/form";
+import { taskLayoutFromForm } from "@/lib/tasks/layout";
+import { deleteTaskLayout, saveTaskLayout, TaskLayoutError } from "@/lib/tasks/layout-store";
+
+const PATH = "/admin/task-layouts";
+
+/** `id` null adds a layout (or saves the standard default for the first time). */
+export async function saveTaskLayoutAction(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.templates");
+  try {
+    await saveTaskLayout(
+      id,
+      { name: String(formData.get("name") ?? ""), comments: String(formData.get("comments") ?? ""), isDefault: formData.get("isDefault") === "on" },
+      taskLayoutFromForm((name) => (formData.get(name) as string | null) ?? null),
+      admin.id,
+    );
+  } catch (err) {
+    if (err instanceof TaskLayoutError) return { error: err.message, fieldErrors: err.fieldErrors };
+    throw err;
+  }
+  // Every task form may follow it.
+  revalidatePath("/", "layout");
+  redirect(PATH);
+}
+
+export async function deleteTaskLayoutAction(id: string): Promise<FormState> {
+  const admin = await requireAdmin("admin.templates");
+  try {
+    await deleteTaskLayout(id, admin.id);
+  } catch (err) {
+    if (err instanceof TaskLayoutError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/", "layout");
+  redirect(PATH);
+}

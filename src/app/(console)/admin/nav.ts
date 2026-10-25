@@ -133,6 +133,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/response-templates", label: "Reply and resolution templates" },
       { href: "/admin/form-rules", label: "Form rules" },
       { href: "/admin/work-templates", label: "Checklists and task templates" },
+      { href: "/admin/task-layouts", label: "Task layouts" },
       { href: "/admin/checklist-items", label: "Checklist items" },
       { href: "/admin/problem-templates", label: "Problem templates" },
       { href: "/admin/lookups/service-categories", label: "Service categories" },

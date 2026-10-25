@@ -56,6 +56,8 @@ const TaskTemplateSchema = z.object({
   description: zOptionalText(5000),
   taskTypeId: zOptionalId,
   groupId: zOptionalId,
+  /** The task layout its tasks' forms use (none: the default one). */
+  layoutId: zOptionalId,
   dueInHours: z
     .string()
     .optional()

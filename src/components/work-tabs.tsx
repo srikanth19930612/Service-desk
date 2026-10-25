@@ -5,13 +5,14 @@ import { totalCost } from "@/lib/costs";
 import { moneyFormatter } from "@/lib/money";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CustomFieldValues } from "@/components/custom-field-inputs";
-import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { Badge, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { parseValues } from "@/lib/requests/custom-fields";
 import { addLogAction, addNoteAction, addTaskAction, deleteLogAction, deleteNoteAction, deleteTaskAction, moveTaskAction, taskStatusAction, updateTaskAction } from "@/app/(console)/work-actions";
-import { TaskFieldInputs, type TaskFieldValues } from "@/components/task-field-inputs";
-import { toLocalInput } from "@/lib/local-time";
+import type { TaskFieldValues } from "@/components/task-field-inputs";
+import { TaskLayoutFields } from "@/components/task-layout-fields";
+import { DEFAULT_TASK_LAYOUT, type TaskLayoutShape } from "@/lib/tasks/layout";
+import { defaultTaskLayout } from "@/lib/tasks/layout-store";
 import { formatEffort } from "@/lib/tasks/fields";
 import { db } from "@/lib/db";
 import type { FieldChange } from "@/lib/requests/history";
@@ -81,6 +82,8 @@ export async function TasksTab({
   stageLabels?: Record<string, string>;
 }) {
   const sorted = { orderBy: [{ sortOrder: "asc" as const }, { name: "asc" as const }] };
+  // These tasks never come from a template, so their forms use the default task layout.
+  const layout = await defaultTaskLayout();
   const [tasks, priorityRows, typeRows, groupRows] = await Promise.all([
     db.workTask.findMany({
       where: { ...ownerWhere(owner), ...(stage ? { stage } : {}) },
@@ -159,7 +162,7 @@ export async function TasksTab({
                 <details className="mt-1 text-left">
                   <summary className="cursor-pointer text-right text-xs text-indigo-700">Edit details</summary>
                   <ActionForm action={updateTaskAction.bind(null, owner.kind, owner.id, t.id)} submitLabel="Save task" className="mt-2 grid w-[36rem] max-w-full gap-3 whitespace-normal sm:grid-cols-2">
-                    <WorkTaskFields task={t} idPrefix={`${idp}t-${t.id}-`} technicians={technicians} priorities={priorities} taskTypes={taskTypes} groups={groups} defs={defs} />
+                    <WorkTaskFields layout={layout} task={t} idPrefix={`${idp}t-${t.id}-`} technicians={technicians} priorities={priorities} taskTypes={taskTypes} groups={groups} defs={defs} />
                   </ActionForm>
                 </details>
               ) : null}
@@ -171,31 +174,7 @@ export async function TasksTab({
         <Card className="p-4">
           <h3 className="mb-3 text-sm font-semibold">Add a task</h3>
           <ActionForm action={addTaskAction.bind(null, owner.kind, owner.id, stage ?? null)} submitLabel="Add task" className="grid gap-3 sm:grid-cols-2">
-            <Field label="Title" name="title" id={`${idp}title`}>
-              <Input name="title" id={`${idp}title`} />
-              <FieldError name="title" />
-            </Field>
-            <Field label="Owner" name="ownerId" id={`${idp}ownerId`}>
-              <Select name="ownerId" id={`${idp}ownerId`} options={technicians} placeholder="— Nobody —" />
-            </Field>
-            <Field label="Due" name="dueAt" id={`${idp}dueAt`}>
-              <Input name="dueAt" id={`${idp}dueAt`} type="datetime-local" />
-              <FieldError name="dueAt" />
-            </Field>
-            <Field label="Details" name="description" id={`${idp}description`}>
-              <Textarea name="description" id={`${idp}description`} rows={2} />
-            </Field>
-            <details className="sm:col-span-2">
-              <summary className="cursor-pointer text-[0.8667rem] font-medium text-indigo-700">More details (priority, type, group, schedule, effort, cost)</summary>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <TaskFieldInputs idPrefix={idp} priorities={priorities} taskTypes={taskTypes} groups={groups} />
-              </div>
-            </details>
-            {defs.length ? (
-              <div className="sm:col-span-2">
-                <RecordFieldInputs defs={defs} values={{}} idPrefix={idp} />
-              </div>
-            ) : null}
+            <TaskLayoutFields layout={layout} variant="work" mode="add" idPrefix={idp} technicians={technicians} priorities={priorities} taskTypes={taskTypes} groups={groups} defs={defs} />
           </ActionForm>
         </Card>
       ) : null}
@@ -380,6 +359,7 @@ type WorkTaskValues = TaskFieldValues & { id: string; title: string; ownerId: st
 
 /** A problem's, change's or release's task form fields: on its Tasks tab and on the task's own page. */
 export function WorkTaskFields({
+  layout = DEFAULT_TASK_LAYOUT,
   task: t,
   idPrefix,
   technicians,
@@ -388,6 +368,8 @@ export function WorkTaskFields({
   groups,
   defs,
 }: {
+  /** The task layout (the default one: these tasks come from no template). */
+  layout?: TaskLayoutShape;
   task: WorkTaskValues;
   idPrefix: string;
   technicians: Opt[];
@@ -396,27 +378,5 @@ export function WorkTaskFields({
   groups: Opt[];
   defs: Awaited<ReturnType<typeof recordFieldDefs>>;
 }) {
-  return (
-    <>
-                    <Field label="Title" name="title" id={`${idPrefix}title`}>
-                      <Input name="title" id={`${idPrefix}title`} defaultValue={t.title} />
-                      <FieldError name="title" />
-                    </Field>
-                    <Field label="Owner" name="ownerId" id={`${idPrefix}ownerId`}>
-                      <Select name="ownerId" id={`${idPrefix}ownerId`} options={technicians} placeholder="— Nobody —" defaultValue={t.ownerId ?? ""} />
-                    </Field>
-                    <Field label="Due" name="dueAt" id={`${idPrefix}dueAt`}>
-                      <Input name="dueAt" id={`${idPrefix}dueAt`} type="datetime-local" defaultValue={t.dueAt ? toLocalInput(t.dueAt) : ""} />
-                    </Field>
-                    <Field label="Details" name="description" id={`${idPrefix}description`}>
-                      <Textarea name="description" id={`${idPrefix}description`} rows={2} defaultValue={t.description ?? ""} />
-                    </Field>
-                    <TaskFieldInputs idPrefix={idPrefix} values={t} priorities={priorities} taskTypes={taskTypes} groups={groups} />
-                    {defs.length ? (
-                      <div className="sm:col-span-2">
-                        <RecordFieldInputs defs={defs} values={t.customFields} idPrefix={idPrefix} />
-                      </div>
-                    ) : null}
-    </>
-  );
+  return <TaskLayoutFields layout={layout} variant="work" mode="edit" values={t} idPrefix={idPrefix} technicians={technicians} priorities={priorities} taskTypes={taskTypes} groups={groups} defs={defs} />;
 }

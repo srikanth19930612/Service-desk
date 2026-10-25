@@ -128,6 +128,7 @@ export async function addTaskFromTemplate(requestId: string, templateId: string,
       notifyBeforeMinutes: t.notifyBeforeMinutes,
       ownerId: null,
       dueAt: t.dueInHours ? new Date(Date.now() + t.dueInHours * 3_600_000) : null,
+      templateId: t.id,
     },
     actor,
   );

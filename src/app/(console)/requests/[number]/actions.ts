@@ -17,7 +17,7 @@ import { formToObject, type FormState } from "@/lib/form";
 import { restoreArchived } from "@/lib/requests/archive";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
 import { readRecordFieldInput } from "@/lib/record-fields";
-import { readTaskFields } from "@/lib/tasks/fields";
+import { readTaskFields, readTaskBase } from "@/lib/tasks/fields";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { linkContract, linkRelease, unlinkContract, unlinkRelease } from "@/lib/requests/associations";
 import { contractWhereFor } from "@/lib/contracts/service";
@@ -242,10 +242,8 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
       taskId,
       {
         title: String(raw.title ?? ""),
-        description: String(raw.description ?? "") || null,
-        ownerId: String(raw.ownerId ?? "") || null,
-        taskTypeId: String(raw.taskTypeId ?? "") || null,
-        dueAt: raw.dueAt ? fromLocalInput(String(raw.dueAt)) : null,
+        // Only what the form showed (its task layout): hidden fields keep their values.
+        ...readTaskBase(formData, (v) => fromLocalInput(v)),
         status: (raw.status as never) || undefined,
         ...readTaskFields(formData),
       },

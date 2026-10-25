@@ -1040,6 +1040,9 @@ model RequestTask {
   id                     String            @id @default(cuid())
   requestId              String
   request                Request           @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  /// The task template it was made from, whose task layout its form uses.
+  templateId             String?
+  template               TaskTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
   title                  String
   description            String?
   /// Additional field values (RecordField, module TASK).
@@ -3832,6 +3835,10 @@ model TaskTemplate {
   estimatedMinutes    Int?
   additionalCost      Decimal?         @db.Decimal(12, 2)
   notifyBeforeMinutes Int?
+  /// The task layout its tasks' forms use (none: the default layout).
+  layoutId            String?
+  layout              TaskLayout?      @relation(fields: [layoutId], references: [id], onDelete: SetNull)
+  requestTasks        RequestTask[]
   /// Modules the template is offered in: REQUEST, PROBLEM, CHANGE, RELEASE, PROJECT, GENERAL (empty: all).
   modules             String[]         @default([])
   isActive            Boolean          @default(true)
@@ -5066,4 +5073,18 @@ model TaskTimer {
   startedAt DateTime @default(now())
 
   @@unique([kind, taskId, userId])
+}
+
+/// A task form's arrangement (Setup > Task layouts): sections of fields, see lib/tasks/layout.ts.
+/// One is the default, used by tasks not made from a template with its own layout.
+model TaskLayout {
+  id        String         @id @default(cuid())
+  name      String         @unique
+  comments  String?
+  isDefault Boolean        @default(false)
+  /// { sections: [{ title, fields: [...] }] }
+  sections  Json
+  templates TaskTemplate[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
 }

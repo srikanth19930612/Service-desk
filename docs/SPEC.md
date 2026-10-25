@@ -2142,6 +2142,22 @@ grid of View, Edit and Approve per stage.
   title heads each printed page) and one group per page (each group of a grouped list starts
   a new page).
 
+## Phase 100 — Task layouts
+- Setup > Templates > Task layouts, as the reference's Task Layout: named layouts that place
+  the task form's fields in up to four titled sections, or leave them out, by section and
+  order number (not drag and drop). The additional fields move as one block.
+- One layout is the default; until one is saved, the standard arrangement (the forms as they
+  were) is the default. Making another layout the default moves it; the default cannot be
+  deleted; deleting a layout sends its templates back to the default.
+- A task template can name a layout ("Task layout"). A task added from the template (by hand
+  or by a custom action) records the template, and its form follows that layout; every other
+  request task, and the tasks of problems, changes and releases, use the default. On the add
+  form every section after the first stays under "More details".
+- A field a layout hides keeps its value when the task is saved: task forms send only the
+  fields they show, and saving writes only those.
+- Not done: project tasks and standalone tasks keep their own forms; no new fields from the
+  layout page; Status and Attachments are not placed on the form.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

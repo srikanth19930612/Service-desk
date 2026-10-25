@@ -97,6 +97,8 @@ async function cleanup() {
   await db.checklistTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.checklistItemDef.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.taskTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  // Phase 100: task layouts made by the specs (their templates go back to the default).
+  await db.taskLayout.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.problemTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.releaseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.activity.deleteMany({ where: { title: { startsWith: "E2E " } } });

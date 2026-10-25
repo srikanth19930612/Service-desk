@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CustomFieldValues } from "@/components/custom-field-inputs";
-import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { parseValues } from "@/lib/requests/custom-fields";
 import { Badge, Card, Field, Select, Table, Td } from "@/components/ui";
 import { db } from "@/lib/db";
 import type { RequestOptions } from "@/lib/requests/options";
 import { formatDateTime } from "@/lib/time";
-import { TaskFieldInputs } from "@/components/task-field-inputs";
-import { TaskBaseFields } from "@/components/request-task-fields";
+import { TaskLayoutFields } from "@/components/task-layout-fields";
+import { taskLayoutsFor } from "@/lib/tasks/layout-store";
 import { formatEffort } from "@/lib/tasks/fields";
 import { removeTask, setTaskStatus, taskAction, moveRequestTaskAction } from "../actions";
 import { taskFromTemplateAction } from "../tool-actions";
@@ -33,6 +32,9 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
     ? await db.taskTemplate.findMany({ where: { isActive: true, OR: [{ modules: { isEmpty: true } }, { modules: { has: "REQUEST" } }] }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } })
     : [];
   const defs = await recordFieldDefs("TASK");
+  const pickers = { technicians: options.technician, priorities: options.priority, taskTypes: options.taskType, groups: options.group };
+  // Each task's form follows its template's task layout, the add form the default one.
+  const layouts = await taskLayoutsFor(tasks);
 
   return (
     <div className="space-y-4">
@@ -91,13 +93,7 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
                 <details className="mt-1 text-left">
                   <summary className="cursor-pointer text-right text-xs text-indigo-700">Edit details</summary>
                   <ActionForm action={taskAction.bind(null, requestId, t.id)} submitLabel="Save task" className="mt-2 grid w-[36rem] max-w-full gap-3 whitespace-normal sm:grid-cols-2">
-                    <TaskBaseFields options={options} idPrefix={`t-${t.id}-`} values={t} />
-                    <TaskFieldInputs idPrefix={`t-${t.id}-`} values={t} priorities={options.priority} groups={options.group} />
-                    {defs.length ? (
-                      <div className="sm:col-span-2">
-                        <RecordFieldInputs defs={defs} values={t.customFields} idPrefix={`t-${t.id}-`} />
-                      </div>
-                    ) : null}
+                    <TaskLayoutFields layout={layouts.of(t)} variant="request" mode="edit" values={t} idPrefix={`t-${t.id}-`} {...pickers} defs={defs} />
                   </ActionForm>
                 </details>
               ) : null}
@@ -109,18 +105,7 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
         <Card className="p-4">
           <h2 className="mb-3 text-sm font-semibold">Add task</h2>
           <ActionForm action={taskAction.bind(null, requestId, null)} submitLabel="Add task" className="grid gap-3 sm:grid-cols-2">
-            <TaskBaseFields options={options} />
-            <details className="sm:col-span-2">
-              <summary className="cursor-pointer text-[0.8667rem] font-medium text-indigo-700">More details (priority, schedule, effort, cost)</summary>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <TaskFieldInputs priorities={options.priority} groups={options.group} />
-              </div>
-            </details>
-            {defs.length ? (
-              <div className="sm:col-span-2">
-                <RecordFieldInputs defs={defs} values={{}} />
-              </div>
-            ) : null}
+            <TaskLayoutFields layout={layouts.fallback} variant="request" mode="add" {...pickers} defs={defs} />
           </ActionForm>
         </Card>
       ) : null}

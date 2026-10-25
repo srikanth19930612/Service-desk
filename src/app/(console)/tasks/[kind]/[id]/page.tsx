@@ -9,9 +9,8 @@ import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon,
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { db } from "@/lib/db";
 import { ProjectTaskFields } from "@/components/project-task-fields";
-import { RecordFieldInputs } from "@/components/record-field-inputs";
-import { TaskBaseFields } from "@/components/request-task-fields";
-import { TaskFieldInputs } from "@/components/task-field-inputs";
+import { TaskLayoutFields, type TaskLayoutValues } from "@/components/task-layout-fields";
+import { defaultTaskLayout, taskLayoutFor } from "@/lib/tasks/layout-store";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { taskAction as projectTaskAction } from "../../../projects/actions";
@@ -306,13 +305,18 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
     const options = await loadRequestOptions();
     return (
       <ActionForm action={requestTaskAction.bind(null, ctx.parentId, ctx.id)} submitLabel="Save task" className="grid max-w-3xl gap-3 sm:grid-cols-2">
-        <TaskBaseFields options={options} idPrefix="edit-" values={t} />
-        <TaskFieldInputs idPrefix="edit-" values={t} priorities={options.priority} groups={options.group} />
-        {defs.length ? (
-          <div className="sm:col-span-2">
-            <RecordFieldInputs defs={defs} values={values.customFields} idPrefix="edit-" />
-          </div>
-        ) : null}
+        <TaskLayoutFields
+          layout={await taskLayoutFor(t as { templateId?: string | null })}
+          variant="request"
+          mode="edit"
+          values={{ ...(t as TaskLayoutValues), customFields: values.customFields }}
+          idPrefix="edit-"
+          technicians={options.technician}
+          priorities={options.priority}
+          taskTypes={options.taskType}
+          groups={options.group}
+          defs={defs}
+        />
       </ActionForm>
     );
   }
@@ -320,7 +324,7 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
     const technicians = await db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true } });
     return (
       <ActionForm action={workTaskAction.bind(null, ctx.parentKind as "problem" | "change" | "release", ctx.parentId, ctx.id)} submitLabel="Save task" className="grid max-w-3xl gap-3 sm:grid-cols-2">
-        <WorkTaskFields task={t} idPrefix="edit-" technicians={opt(technicians)} priorities={opt(priorities)} taskTypes={opt(taskTypes)} groups={opt(groups)} defs={defs} />
+        <WorkTaskFields layout={await defaultTaskLayout()} task={t} idPrefix="edit-" technicians={opt(technicians)} priorities={opt(priorities)} taskTypes={opt(taskTypes)} groups={opt(groups)} defs={defs} />
       </ActionForm>
     );
   }

@@ -43,6 +43,8 @@ export const TaskSchema = TaskFieldsSchema.extend({
   taskTypeId: z.string().nullish(),
   dueAt: z.coerce.date().nullish(),
   status: z.enum(["OPEN", "IN_PROGRESS", "ON_HOLD", "COMPLETED", "CANCELED"]).optional(),
+  /** The task template it is made from (its form then uses the template's task layout). */
+  templateId: z.string().nullish(),
 });
 export type TaskInput = z.input<typeof TaskSchema>;
 

@@ -119,6 +119,26 @@ export function readTaskFields(formData: FormData, timeZone?: string): Record<st
   return out;
 }
 
+/**
+ * The task's own fields the form sent (title, description, owner, type, due). Fields the form
+ * did not show are left out, so a task layout that hides one keeps its value on save.
+ * `due` turns the date and time field's text into what the caller stores.
+ */
+export function readTaskBase(formData: FormData, due: (v: string) => unknown = (v) => v): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (formData.has("title")) out.title = String(formData.get("title") ?? "");
+  if (formData.has("description")) {
+    const v = String(formData.get("description") ?? "");
+    out.description = v.trim() ? v : null;
+  }
+  for (const key of ["ownerId", "taskTypeId"]) if (formData.has(key)) out[key] = String(formData.get(key) ?? "").trim() || null;
+  if (formData.has("dueAt")) {
+    const v = String(formData.get("dueAt") ?? "").trim();
+    out.dueAt = v ? due(v) : null;
+  }
+  return out;
+}
+
 /** "2d 3h 15m" for an effort in minutes. */
 export function formatEffort(minutes: number | null | undefined) {
   if (!minutes) return "";

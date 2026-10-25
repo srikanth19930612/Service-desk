@@ -85,6 +85,7 @@ async function runOne(action: ActionConfig, row: { id: string; name: string }, r
       notifyBeforeMinutes: t.notifyBeforeMinutes,
           ownerId: action.config.ownerId ?? null,
           dueAt: hours ? new Date(Date.now() + hours * 3_600_000) : null,
+          templateId: t.id,
         },
         automation,
       );

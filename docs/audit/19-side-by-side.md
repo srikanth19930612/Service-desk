@@ -281,7 +281,7 @@ Middle: ours. Right: status.
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
 | Service category; incident, problem, change, project, release, solution, contract, purchase order templates | All | ✅ |
-| Task templates; task layout | Task templates | 🟡 no layout editor |
+| Task templates; task layout | Task templates; Setup > Task layouts: sections and field order (order numbers), a default layout, a layout per template, used by request, problem, change and release task forms (Phase 100) | 🟡 order numbers instead of drag and drop; project and standalone tasks keep their own forms; no new fields from the layout |
 | Reply, resolution, announcement templates | Yes | ✅ |
 | Form rules: incident, service request | Yes | ✅ |
 | Form rules: problem, change, release | Yes (Phase 34) | ✅ |

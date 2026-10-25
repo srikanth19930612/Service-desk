@@ -8,7 +8,7 @@ import { requireUser, type CurrentUser } from "@/lib/auth/session";
 import { formToObject, type FormState } from "@/lib/form";
 import { ownerPathFor } from "@/lib/work/access";
 import { readRecordFieldInput } from "@/lib/record-fields";
-import { readTaskFields } from "@/lib/tasks/fields";
+import { readTaskFields, readTaskBase } from "@/lib/tasks/fields";
 import {
   addLog,
   addNote,
@@ -61,9 +61,7 @@ export async function addTaskAction(kind: OwnerKind, id: string, stage: string |
         o,
         {
           title: String(raw.title ?? ""),
-          description: String(raw.description ?? "") || null,
-          ownerId: String(raw.ownerId ?? "") || null,
-          dueAt: raw.dueAt ? String(raw.dueAt) : null,
+          ...readTaskBase(formData),
           stage,
           ...readTaskFields(formData),
         },
@@ -85,9 +83,8 @@ export async function updateTaskAction(kind: OwnerKind, id: string, taskId: stri
         taskId,
         {
           title: String(raw.title ?? ""),
-          description: String(raw.description ?? "") || null,
-          ownerId: String(raw.ownerId ?? "") || null,
-          dueAt: raw.dueAt ? String(raw.dueAt) : null,
+          // Only what the form showed (its task layout): hidden fields keep their values.
+          ...readTaskBase(formData),
           ...readTaskFields(formData),
         },
         actorOf(u),

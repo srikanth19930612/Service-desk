@@ -81,11 +81,12 @@ export default async function WorkTemplateEdit({ params }: PageProps<"/admin/wor
     );
   }
 
-  const [row, types, groups, priorities] = await Promise.all([
+  const [row, types, groups, priorities, layouts] = await Promise.all([
     isNew ? null : db.taskTemplate.findUnique({ where: { id } }),
     db.taskType.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.priority.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    db.taskLayout.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   if (!isNew && !row) notFound();
   return (
@@ -116,6 +117,9 @@ export default async function WorkTemplateEdit({ params }: PageProps<"/admin/wor
           </Field>
           <Field label="Order" name="sortOrder">
             <Input name="sortOrder" type="number" min={0} defaultValue={row?.sortOrder ?? 0} />
+          </Field>
+          <Field label="Task layout" name="layoutId" hint="How the form of a task added from this template is arranged (Setup > Task layouts).">
+            <Select name="layoutId" placeholder="— The default layout —" defaultValue={row?.layoutId ?? ""} options={layouts.map((l) => ({ value: l.id, label: l.name }))} />
           </Field>
           <TaskFieldInputs noEndReminder values={row ?? {}} priorities={priorities.map((p) => ({ value: p.id, label: p.name }))} showSchedule={false} showPercent={false} />
         </div>

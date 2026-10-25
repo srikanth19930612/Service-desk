@@ -1,3 +1,5 @@
+import { currentDateTimeFormat } from "@/lib/date-format";
+import { formatReportDate } from "@/lib/reports/format";
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
 /** 540 -> "09:00" */
@@ -19,8 +21,11 @@ export function formatDuration(totalMinutes: number) {
   return sign + parts.join(" ");
 }
 
+/** A date and time in the organisation's format (Instance settings), in the given zone. */
 export function formatDateTime(date: Date | null | undefined, timeZone = appTimeZone()) {
   if (!date) return "—";
+  const pattern = currentDateTimeFormat();
+  if (pattern !== "default") return formatReportDate(date, pattern, timeZone);
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(date);
 }
 

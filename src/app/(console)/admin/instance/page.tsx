@@ -6,12 +6,15 @@ import { instanceSettings, logoUrl, WEEK_START_LABELS, type WeekStart } from "@/
 import { currencyName } from "@/lib/currencies";
 import { getSetting } from "@/lib/settings";
 import { appTimeZone } from "@/lib/time";
+import { DATE_TIME_FORMATS } from "@/lib/date-format";
+import { formatReportDate } from "@/lib/reports/format";
 import { saveInstanceAction } from "./actions";
 import Image from "next/image";
 
 export default async function InstanceSettingsPage() {
   await requireAdmin("admin.organization");
   const [instance, ops] = await Promise.all([instanceSettings(), getSetting("operations")]);
+  const now = new Date();
   return (
     <div className="max-w-3xl space-y-4">
       <PageHeader title="Instance settings" description="The desk's name, description and logo, and the day weeks start on." />
@@ -35,6 +38,16 @@ export default async function InstanceSettingsPage() {
         </Field>
         <Field label="Start day of the week" name="startOfWeek" hint="Weeks in the scheduler, timesheets and the maintenance calendar start on this day.">
           <Select name="startOfWeek" defaultValue={instance.startOfWeek} options={(Object.keys(WEEK_START_LABELS) as WeekStart[]).map((k) => ({ value: k, label: WEEK_START_LABELS[k] }))} />
+        </Field>
+        <Field label="Date and time format" name="dateTimeFormat" hint="How dates and times show on every page and in the mails sent. Reports have their own formats (Report settings).">
+          <Select
+            name="dateTimeFormat"
+            defaultValue={instance.dateTimeFormat}
+            options={DATE_TIME_FORMATS.map((f) => ({
+              value: f,
+              label: f === "default" ? `Standard: ${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: appTimeZone() }).format(now)}` : formatReportDate(now, f, appTimeZone()),
+            }))}
+          />
         </Field>
       </ActionForm>
       <dl className="grid gap-3 rounded border border-sd-border bg-white p-4 text-sm sm:grid-cols-2">

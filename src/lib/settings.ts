@@ -4,6 +4,7 @@ import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { CriteriaSchema } from "@/lib/requests/criteria";
+import { DATE_TIME_FORMATS } from "@/lib/date-format";
 
 const statusKey = z.enum(["open", "in_progress", "on_hold", "resolved", "closed", "canceled"]);
 
@@ -221,6 +222,8 @@ export const SETTINGS = {
     name: z.string().trim().min(1).max(80).default("SVNT Service Desk"),
     description: z.string().max(500).default(""),
     startOfWeek: z.enum(["MONDAY", "SATURDAY", "SUNDAY"]).default("MONDAY"),
+    /** How dates and times show everywhere (see date-format.ts); "default" is the usual form. */
+    dateTimeFormat: z.enum(DATE_TIME_FORMATS).default("default"),
     /** The uploaded logo (a checked image type), or none. */
     logo: z.object({ storageKey: z.string(), mimeType: z.string() }).nullable().default(null),
   }),

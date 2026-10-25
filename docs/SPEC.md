@@ -2121,6 +2121,16 @@ grid of View, Edit and Approve per stage.
 - Not done: a requester layout (the portal's request page has only Conversations and
   Approvals) and the order of the properties inside the panel.
 
+## Phase 98 — Date and time format
+- Setup > Instance settings > "Date and time format": the reference's list of date and time
+  patterns (Oct 25, 2026 11:38 AM; 25-10-2026 11:38:01; 2026-10-25 11:38:01 and others), each
+  shown with the current time, or the standard form (25 Oct 2026, 11:38 am).
+- Every date and time shown with the shared formatter follows it: pages, the mails sent and
+  what the worker writes. Each process keeps the choice in memory and refreshes it on every
+  page and worker job; saving applies at once where it is saved. Reports keep their own formats
+  (Report settings); date-only labels (calendars, charts) keep theirs.
+- Not done: a format per person, and the language.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

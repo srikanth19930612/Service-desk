@@ -6,6 +6,7 @@ import { assertEnvironment } from "@/lib/env-check";
 import { deliverQueuedEmails } from "@/lib/mail/deliver";
 import { runLoggedJob } from "@/lib/system-log";
 import { JOBS } from "./jobs";
+import { refreshDateTimeFormat } from "@/lib/instance";
 
 const EMAIL_INTERVAL_MS = 15_000;
 
@@ -23,6 +24,8 @@ async function main() {
     await boss.schedule(job.name, job.cron, null, { tz: "UTC" });
     await boss.work(job.name, async () => {
       const started = Date.now();
+      // Dates in the mails and notes a job writes follow the organisation's format.
+      await refreshDateTimeFormat().catch(() => undefined);
       // Jobs that change something, and failures, go to the System log.
       const result = await runLoggedJob(job.name, job.run);
       console.log(`[worker] ${job.name} done in ${Date.now() - started}ms`, result ?? "");

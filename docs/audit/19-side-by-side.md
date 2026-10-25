@@ -223,7 +223,7 @@ Middle: ours. Right: status.
 ### Instance configurations
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
-| Instance settings (name, logo, time zone, date format, language) | Setup > Instance settings: name (top bar, sign-in, titles, mail footers), description, logo, start day of the week, time zone and currency shown (Phase 85) | 🟡 no date format or language choice |
+| Instance settings (name, logo, time zone, date format, language) | Setup > Instance settings: name (top bar, sign-in, titles, mail footers), description, logo, start day of the week, time zone and currency shown (Phase 85); date and time format for the whole desk (Phase 98) | 🟡 no language choice; the format is the organisation's, not each person's |
 | Regions | Lookups → Regions | ✅ |
 | Sites (with operational hours, holidays, time zone) | Sites | ✅ |
 | Operational hours; special operational hours | Operational hours with special hours | ✅ |

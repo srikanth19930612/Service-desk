@@ -6,6 +6,7 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { getSetting, saveSetting, type SettingValue } from "@/lib/settings";
 import { removeFiles, saveBuffer } from "@/lib/storage";
+import { DATE_TIME_FORMATS, setDateTimeFormat } from "@/lib/date-format";
 
 export const DEFAULT_INSTANCE_NAME = "SVNT Service Desk";
 export const MAX_LOGO_BYTES = 512 * 1024;
@@ -28,7 +29,13 @@ export const InstanceSchema = z.object({
   name: z.string().trim().min(1, { error: "Required." }).max(80, { error: "80 characters at most." }),
   description: z.string().trim().max(500).default(""),
   startOfWeek: z.enum(["MONDAY", "SATURDAY", "SUNDAY"]).default("MONDAY"),
+  dateTimeFormat: z.enum(DATE_TIME_FORMATS).default("default"),
 });
+
+/** Brings this process's date and time format up to the saved one (each page and worker run). */
+export async function refreshDateTimeFormat() {
+  setDateTimeFormat((await instanceSettings()).dateTimeFormat);
+}
 
 /**
  * The image type of a logo from its first bytes (PNG, JPEG, GIF or WebP), or null. The
@@ -53,7 +60,8 @@ export class InstanceError extends Error {
 }
 
 /** Saves the settings; a new logo replaces the old one, `removeLogo` drops it. */
-export async function saveInstance(input: z.infer<typeof InstanceSchema>, logo: { name: string; data: Uint8Array } | null, removeLogo: boolean, actorId: string) {
+export async function saveInstance(given: z.input<typeof InstanceSchema>, logo: { name: string; data: Uint8Array } | null, removeLogo: boolean, actorId: string) {
+  const input = InstanceSchema.parse(given);
   const current = await instanceSettings();
   let next: Instance["logo"] = removeLogo ? null : current.logo;
   if (logo && logo.data.length) {
@@ -64,6 +72,7 @@ export async function saveInstance(input: z.infer<typeof InstanceSchema>, logo: 
     next = { storageKey: stored.storageKey, mimeType: type };
   }
   await saveSetting("instance", { ...input, logo: next });
+  setDateTimeFormat(input.dateTimeFormat);
   // The old file goes once the new setting is stored.
   if (current.logo && current.logo.storageKey !== next?.storageKey) {
     await removeFiles([{ storageKey: current.logo.storageKey, fileName: "logo", mimeType: current.logo.mimeType, size: 0 }]);

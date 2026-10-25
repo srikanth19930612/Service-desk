@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist_Mono, Roboto } from "next/font/google";
 import { connection } from "next/server";
 import { resolveLook } from "@/lib/appearance";
+import { refreshDateTimeFormat } from "@/lib/instance";
 import { getSetting } from "@/lib/settings";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -34,6 +35,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const [person, org] = await Promise.all([
     user ? db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true, uiFontSize: true } }) : null,
     getSetting("appearance"),
+    // Dates and times on every page follow the organisation's format (Instance settings).
+    refreshDateTimeFormat(),
   ]);
   // Signed-out pages follow the organisation's look too.
   const look = resolveLook(person, org);

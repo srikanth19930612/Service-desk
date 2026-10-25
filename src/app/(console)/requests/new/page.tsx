@@ -7,6 +7,7 @@ import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { CustomFieldInputs } from "@/components/custom-field-inputs";
+import { formLayoutOf } from "@/lib/requests/form-layout";
 import { FormRulesRunner } from "@/components/form-rules-runner";
 import { QuestionFields } from "@/components/question-fields";
 import { SolutionSuggestions } from "@/components/solution-suggestions";
@@ -69,14 +70,19 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
           showAttachments
           assets={assetChoices.map((a) => ({ value: a.id, label: `${a.tag} · ${a.name}` }))}
           slaOptions={kind === "SERVICE_REQUEST" ? await serviceSlaOptions() : undefined}
+          layout={formLayoutOf(template?.formLayout)}
+          additional={
+            <>
+              {asset ? (
+                <p className="text-sm text-slate-600">
+                  <input type="hidden" name="fromAssetId" value={asset.id} />
+                  The asset {asset.tag} {asset.name} will be linked to the request.
+                </p>
+              ) : null}
+              <CustomFieldInputs key={`cf-${template?.id ?? "none"}`} fields={formFieldsFor(customDefs, "console", templateOverrides(config))} />
+            </>
+          }
         />
-        {asset ? (
-          <p className="text-sm text-slate-600">
-            <input type="hidden" name="fromAssetId" value={asset.id} />
-            The asset {asset.tag} {asset.name} will be linked to the request.
-          </p>
-        ) : null}
-        <CustomFieldInputs key={`cf-${template?.id ?? "none"}`} fields={formFieldsFor(customDefs, "console", templateOverrides(config))} />
         <FormRulesRunner key={`rules-${template?.id ?? "none"}`} rules={formRules.rules} base={formRules.base} />
         <QuestionFields questions={parseQuestions(template?.questions)} />
         {kind === "INCIDENT" && (await getSetting("solutions")).suggestOnRequestForm ? <SolutionSuggestions inputId="subject" linkBase="/solutions" /> : null}

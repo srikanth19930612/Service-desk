@@ -7,6 +7,7 @@ import { ApprovalsEditor, QuestionsEditor, TaskTemplatesEditor } from "@/compone
 import { parseApprovalConfig, parseQuestions, parseTaskTemplates, parseVisibility } from "@/lib/requests/catalog";
 import { parseDefaults, parseFieldConfig, TEMPLATE_FIELDS } from "@/lib/requests/form-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { FORM_ITEMS, formLayoutOf, MAX_FORM_SECTIONS } from "@/lib/requests/form-layout";
 import { deleteTemplate, saveTemplate } from "../actions";
 
 export default async function TemplateEdit({ params }: PageProps<"/admin/templates/[id]">) {
@@ -29,6 +30,14 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
   const visibility = parseVisibility(template?.visibility);
   const defaults = parseDefaults(template?.defaults);
   const config = parseFieldConfig(template?.fieldConfig);
+  // The form layout's placement of each field, for the designer.
+  const layout = formLayoutOf(template?.formLayout);
+  const placement = new Map<string, { section: number; column: string; order: number }>(
+    layout.sections.flatMap((s, si) => [
+      ...s.left.map((k, i): [string, { section: number; column: string; order: number }] => [k, { section: si + 1, column: "left", order: i + 1 }]),
+      ...s.right.map((k, i): [string, { section: number; column: string; order: number }] => [k, { section: si + 1, column: "right", order: i + 1 }]),
+    ]),
+  );
   const optionsFor = (source: string | null) => (source ? ((options as unknown as Record<string, { value: string; label: string }[]>)[source] ?? []) : []);
 
   return (
@@ -205,6 +214,63 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
             </tbody>
           </table>
         </div>
+
+        {/* The form designer: where each field sits on the technicians' form. */}
+        <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+          <h2 className="font-semibold">Form layout</h2>
+          <p className="text-sm text-slate-600">
+            Where each field sits on the technicians&apos; form: its section, column and place (smaller numbers first; equal numbers keep the standard order). A section with nothing on the right is one wide column.
+            Hidden fields above stay hidden wherever they are placed.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
+              <Field key={i} label={`Section ${i + 1} title`} name={`ftitle_${i + 1}`}>
+                <Input name={`ftitle_${i + 1}`} maxLength={80} defaultValue={layout.sections[i]?.title ?? ""} />
+              </Field>
+            ))}
+          </div>
+          <div className="overflow-x-auto rounded border border-slate-200 bg-white">
+            <table className="min-w-full text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">Field</th>
+                  <th className="px-3 py-2">Section</th>
+                  <th className="px-3 py-2">Column</th>
+                  <th className="px-3 py-2">Order</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {FORM_ITEMS.map(([key, label]) => {
+                  const at = placement.get(key);
+                  return (
+                    <tr key={key}>
+                      <td className="px-3 py-1.5">{label}</td>
+                      <td className="px-3 py-1.5">
+                        <select name={`fsection_${key}`} aria-label={`Section of ${label}`} defaultValue={String(at?.section ?? 1)} className="rounded border border-slate-300 px-2 py-1">
+                          {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
+                            <option key={i} value={String(i + 1)}>
+                              Section {i + 1}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-3 py-1.5">
+                        <select name={`fcolumn_${key}`} aria-label={`Column of ${label}`} defaultValue={at?.column ?? "left"} className="rounded border border-slate-300 px-2 py-1">
+                          <option value="left">Left</option>
+                          <option value="right">Right</option>
+                        </select>
+                      </td>
+                      <td className="px-3 py-1.5">
+                        <input type="number" min={1} name={`forder_${key}`} aria-label={`Order of ${label}`} defaultValue={at?.order ?? ""} className="w-20 rounded border border-slate-300 px-2 py-1" />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {template?.formLayout ? <Checkbox name="resetLayout" label="Back to the standard form" /> : null}
+        </section>
       </ActionForm>
     </div>
   );

@@ -9,6 +9,8 @@ import { db } from "@/lib/db";
 import { dbErrorToState, formToObject, type FormState } from "@/lib/form";
 import { ApprovalConfigSchema, QuestionsSchema, TaskTemplatesSchema } from "@/lib/requests/catalog";
 import { TEMPLATE_FIELDS, type FieldConfig } from "@/lib/requests/form-fields";
+import { Prisma } from "@/generated/prisma/client";
+import { formLayoutToSave } from "@/lib/requests/form-layout";
 
 const TemplateSchema = z.object({
   name: z.string().trim().min(1, { error: "Required." }).max(200),
@@ -98,6 +100,10 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
   }
   if (Object.keys(errors).length) return { error: "A hidden field can only be required when it has a default value.", fieldErrors: errors };
 
+  // The form layout (designer); the standard form is stored as none, and a form without the designer keeps it.
+  const layout = formLayoutToSave((name) => (typeof raw[name] === "string" ? (raw[name] as string) : null));
+  const formLayout = layout === undefined ? {} : { formLayout: layout ? (layout as unknown as Prisma.InputJsonValue) : Prisma.DbNull };
+
   // Life cycle: only an existing one; anything else posted is dropped.
   const askedCycle = String(raw.lifeCycleId ?? "");
   const lifeCycleId = askedCycle ? ((await db.lifeCycle.findUnique({ where: { id: askedCycle }, select: { id: true } }))?.id ?? null) : null;
@@ -105,7 +111,7 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
   try {
     const t = await db.$transaction(async (tx) => {
       if (parsed.data.isDefault) await tx.requestTemplate.updateMany({ where: { kind: parsed.data.kind }, data: { isDefault: false } });
-      const data = { ...parsed.data, defaults, fieldConfig, ...catalog, lifeCycleId };
+      const data = { ...parsed.data, defaults, fieldConfig, ...catalog, lifeCycleId, ...formLayout };
       return id ? tx.requestTemplate.update({ where: { id }, data }) : tx.requestTemplate.create({ data });
     });
     await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "RequestTemplate", entityId: t.id, changes: { ...parsed.data, defaults, fieldConfig } });

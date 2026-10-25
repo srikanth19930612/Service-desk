@@ -87,7 +87,7 @@ Middle: ours. Right: status.
 | Rich-text description | Plain text | ⛔ (editor: separate decision) |
 | Drag-and-drop attachments | "Drag and drop files here" box with the file picker inside, a list of chosen files that can take one out, on every attachment field (Phase 78) | ✅ |
 | Template-driven layout: field order, mandatory, defaults, requester-visible | Template field config: hidden, required, defaults, portal visibility | ✅ |
-| Form designer (drag fields into sections) | Field list with options | 🟡 no drag-and-drop designer |
+| Form designer (drag fields into sections) | Field list with options; the template's Form layout places each field by section (up to six, titled), column and order number, for the technicians' new and edit forms (Phase 101) | 🟡 order numbers instead of drag and drop; the portal form is unchanged; additional fields move as one block; no new fields from the designer |
 | Additional (custom) fields on requests | Yes (text, number, date, select, user…) | ✅ |
 | Form rules (show/hide/mandate/set on conditions) | Yes, browser and server | ✅ |
 

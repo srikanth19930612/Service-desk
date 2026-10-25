@@ -797,6 +797,8 @@ model RequestTemplate {
   defaults             Json                  @default("{}")
   /// Per-field settings: { [field]: { hidden?: boolean, required?: boolean } }
   fieldConfig          Json                  @default("{}")
+  /// The form's arrangement (sections of two columns, see requests/form-layout.ts); null: the standard form.
+  formLayout           Json?
   /// Service catalog category (service request templates).
   serviceCategoryId    String?
   serviceCategory      ServiceCategory?      @relation(fields: [serviceCategoryId], references: [id], onDelete: SetNull)

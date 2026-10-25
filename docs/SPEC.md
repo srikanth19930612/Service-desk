@@ -2158,6 +2158,21 @@ grid of View, Edit and Approve per stage.
 - Not done: project tasks and standalone tasks keep their own forms; no new fields from the
   layout page; Status and Attachments are not placed on the form.
 
+## Phase 101 — Request form layout
+- A request template has a Form layout, as the reference's template form designer (the
+  technician view): the form's fields in up to six sections, each with an optional title and
+  a left and right column, placed by section, column and order number (not drag and drop).
+  Equal order numbers keep the standard order. A section with nothing on the right is one
+  wide column. The additional fields move as one block.
+- The technicians' new request and edit forms follow the layout of the request's template;
+  a template without one (all of them until changed) shows the form as it was. A layout only
+  arranges: every field stays on the form, the Hidden and Required columns still decide what
+  shows and what must be filled in, and form rules still find the fields they show or hide.
+- A layout arranged exactly as the standard form is stored as none; "Back to the standard
+  form" clears a saved one. A layout naming unknown fields keeps only the known ones, and
+  any field it leaves out is added to the end of the last section, so no field is lost.
+- Not done: the requester portal's form is unchanged; no new fields from the designer.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

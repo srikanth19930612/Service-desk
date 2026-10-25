@@ -42,6 +42,11 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
     ],
   },
   {
+    title: "Layouts",
+    module: "admin.helpdesk",
+    links: [{ href: "/admin/request-layout", label: "Request details page" }],
+  },
+  {
     title: "Helpdesk",
     module: "admin.helpdesk",
     links: [

@@ -43,20 +43,13 @@ import { releaseWhereFor } from "@/lib/releases/scope";
 import { isDecidable } from "@/lib/my-approvals";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
 import { recordNumber } from "@/lib/record-number";
+import { REQUEST_TABS, splitTabs, type RequestTabKey } from "@/lib/request-layout";
+import { requestLayoutOf } from "@/lib/request-layout-store";
 
-// The reference's order; all stay visible ("Time in status" is not folded away).
-const TABS = [
-  ["conversations", "Conversations"],
-  ["details", "Details"],
-  ["approvals", "Approvals"],
-  ["tasks", "Tasks"],
-  ["history", "History"],
-  ["checklists", "Checklists"],
-  ["reminders", "Reminders"],
-  ["worklogs", "Worklogs"],
-  ["status-time", "Time in status"],
-  ["announcements", "Announcements"],
-] as const;
+// The tabs, the Details tab's blocks and the side panel follow the request details page layout
+// (Setup > Request details page, or the technician's own): by default the reference's order,
+// every tab in view.
+const TAB_LABEL = Object.fromEntries(REQUEST_TABS) as Record<RequestTabKey, string>;
 
 export default async function RequestDetailPage({ params, searchParams }: PageProps<"/requests/[number]">) {
   const user = await requireUser();
@@ -168,12 +161,17 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
     tasks: String(counts[1]),
     worklogs: counts[2]._sum.minutes ? formatDuration(counts[2]._sum.minutes) : "",
   };
-  const tabs: RecordTab[] = TABS.map(([key, label]) => ({
+  const { layout, allowPersonal } = await requestLayoutOf(user.id);
+  const resolutionTemplates = tab === "details" && canEdit ? await filledTemplates(request.id, "RESOLUTION", user) : [];
+  const asTab = (key: RequestTabKey): RecordTab => ({
     key,
-    label,
+    label: TAB_LABEL[key],
     href: `/requests/${number}?tab=${key}`,
     badge: badgeCount[key] && badgeCount[key] !== "0" ? badgeCount[key] : undefined,
-  }));
+  });
+  const split = splitTabs(layout);
+  const tabs = split.shown.map(asTab);
+  const moreTabs = split.more.map(asTab);
   const loggedBy = request.createdBy && request.createdBy.name !== request.requester.name ? request.createdBy.name : null;
   const via = [loggedBy ? `logged by ${loggedBy}` : null, request.mode ? `via ${request.mode.name}` : null].filter(Boolean).join(" · ");
 
@@ -385,6 +383,14 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
         ) : null
       }
       tabs={tabs}
+      moreTabs={moreTabs}
+      tabsExtra={
+        allowPersonal && user.userType === "TECHNICIAN" ? (
+          <Link href={`/requests/layout?back=${number}`} className="text-[0.8rem] text-indigo-700 hover:underline">
+            Arrange this page
+          </Link>
+        ) : null
+      }
       current={tab}
       aside={
         <>
@@ -392,6 +398,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             <AutoStartTimer start={autoStartTimerAction.bind(null, request.id)} />
           ) : null}
           <SidePanel
+            order={layout.pane}
             request={request}
             options={options}
             canEdit={canEdit}
@@ -408,20 +415,29 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
     >
       {tab === "details" ? (
         <>
-          <DetailsTab
-            request={request}
-            options={options}
-            canEdit={canEdit}
-            canClose={can(user, "requests", "close")}
-            solutionQuery={solutionQuery}
-            canWriteSolution={can(user, "solutions", "create")}
-            solutionViewer={{ id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") }}
-            resolutionTemplates={canEdit ? await filledTemplates(request.id, "RESOLUTION", user) : []}
-          />
-          <ProblemCard request={request} user={user} canEdit={canEdit} />
-          <ChangesCard request={request} user={user} />
-          <ProjectLinks user={user} requestId={request.id} />
-          <RequestAssetsPanel requestId={request.id} canEdit={canEdit} user={user} />
+          {layout.details.map((b) =>
+            b === "details" ? (
+              <DetailsTab
+                key={b}
+                request={request}
+                options={options}
+                canEdit={canEdit}
+                canClose={can(user, "requests", "close")}
+                solutionQuery={solutionQuery}
+                canWriteSolution={can(user, "solutions", "create")}
+                solutionViewer={{ id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") }}
+                resolutionTemplates={resolutionTemplates}
+              />
+            ) : b === "problem" ? (
+              <ProblemCard key={b} request={request} user={user} canEdit={canEdit} />
+            ) : b === "changes" ? (
+              <ChangesCard key={b} request={request} user={user} />
+            ) : b === "projects" ? (
+              <ProjectLinks key={b} user={user} requestId={request.id} />
+            ) : (
+              <RequestAssetsPanel key={b} requestId={request.id} canEdit={canEdit} user={user} />
+            ),
+          )}
         </>
       ) : tab === "checklists" ? (
         <ChecklistsTab requestId={request.id} canEdit={canEdit} timeZone={tz} />

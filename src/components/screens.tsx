@@ -431,9 +431,10 @@ export function TaskRing({ done, total, percent }: { done: number; total: number
 export type RecordTab = { key: string; label: string; href: string; badge?: string };
 
 /** A record's tabs: 14px links, the current one blue with a 2px underline (and marked as the current page). */
-export function RecordTabs({ tabs, current, label = "Sections" }: { tabs: RecordTab[]; current?: string; label?: string }) {
+export function RecordTabs({ tabs, current, label = "Sections", more = [], extra }: { tabs: RecordTab[]; current?: string; label?: string; /** Tabs folded under a More menu (a layout setting). */ more?: RecordTab[]; /** After the tabs, such as a link to arrange them. */ extra?: ReactNode }) {
+  const inMore = more.find((t) => t.key === current);
   return (
-    <nav aria-label={label} className="flex flex-wrap gap-x-2 border-b border-sd-border">
+    <nav aria-label={label} className="flex flex-wrap items-end gap-x-2 border-b border-sd-border">
       {tabs.map((t) => (
         <Link
           key={t.key}
@@ -445,6 +446,27 @@ export function RecordTabs({ tabs, current, label = "Sections" }: { tabs: Record
           {t.badge ? <span className="ml-1 text-[0.8rem] text-slate-400">{t.badge}</span> : null}
         </Link>
       ))}
+      {more.length ? (
+        // Shows the tab chosen from it, so the page always names where you are.
+        <details data-menu="more-tabs" className="relative -mb-px">
+          <summary
+            aria-label="More tabs"
+            className={cx("flex cursor-pointer list-none items-center gap-1 border-b-2 px-3 py-2.5 text-[0.9333rem]", inMore ? "border-indigo-600 text-indigo-600" : "border-transparent text-sd-text hover:text-sd-title")}
+          >
+            {inMore ? inMore.label : "More"}
+            <ChevronDown className="h-4 w-4" aria-hidden />
+          </summary>
+          <div className="absolute left-0 top-full z-30 mt-1 min-w-48 rounded border border-sd-border bg-white py-1 shadow-lg">
+            {more.map((t) => (
+              <Link key={t.key} href={t.href} aria-current={t.key === current ? "page" : undefined} className={cx(menuItem, t.key === current && "font-medium text-indigo-700")}>
+                {t.label}
+                {t.badge ? <span className="ml-1 text-[0.8rem] text-slate-400">{t.badge}</span> : null}
+              </Link>
+            ))}
+          </div>
+        </details>
+      ) : null}
+      {extra ? <div className="ml-auto pb-2">{extra}</div> : null}
     </nav>
   );
 }
@@ -865,6 +887,8 @@ export function RecordScreen({
   band,
   nav,
   tabs,
+  moreTabs,
+  tabsExtra,
   current,
   children,
   aside,
@@ -889,6 +913,9 @@ export function RecordScreen({
   /** A left column inside the card, such as the StageNav. */
   nav?: ReactNode;
   tabs?: RecordTab[];
+  /** Tabs under the More menu, and something after the tabs (see RecordTabs). */
+  moreTabs?: RecordTab[];
+  tabsExtra?: ReactNode;
   current?: string;
   children: ReactNode;
   aside?: ReactNode;
@@ -925,7 +952,7 @@ export function RecordScreen({
             {band ? <div className="mx-5 mt-3">{band}</div> : null}
             {tabs?.length ? (
               <div className="mt-3 px-5">
-                <RecordTabs tabs={tabs} current={current} />
+                <RecordTabs tabs={tabs} current={current} more={moreTabs} extra={tabsExtra} />
               </div>
             ) : null}
             <div className="space-y-4 p-5">{children}</div>

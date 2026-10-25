@@ -286,7 +286,7 @@ Middle: ours. Right: status.
 | Form rules: incident, service request | Yes | ✅ |
 | Form rules: problem, change, release | Yes (Phase 34) | ✅ |
 | Custom scripts | — | ⛔ |
-| Details page layouts (technician / requester) | — | ❌ (deferred) |
+| Details page layouts (technician / requester) | Setup > Layouts > Request details page: tab order and More, Details tab blocks, side panel order; technicians' own layouts when allowed (Phase 97) | 🟡 no requester layout, no property order inside the panel, order numbers instead of drag and drop |
 
 ### Automation
 | ManageEngine | Ours | Status |

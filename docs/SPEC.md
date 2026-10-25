@@ -2107,6 +2107,20 @@ grid of View, Edit and Approve per stage.
   (or follow the organisation) when people may choose their own look. On phones every style
   is the strip along the top.
 
+## Phase 97 — Request details page layout
+- Setup > Layouts > Request details page, as the reference's technician layout: the order of
+  a request's tabs and which go under a More menu (Conversations and Details stay first and in
+  view), the order of the Details tab's blocks (the request itself, problem, changes, projects,
+  assets) and of the side panel (properties, associations, the requester's previous requests;
+  associations right after properties share its card). By order numbers, not drag and drop.
+- "Allow technicians to edit their layout": each technician arranges their own from "Arrange
+  this page" on a request, or goes back to the organisation's. Switched off, everyone sees the
+  organisation's layout and personal ones are kept for later.
+- A tab under More still opens by its link (?tab=), and the More menu then names it.
+- The standard layout is the page as before.
+- Not done: a requester layout (the portal's request page has only Conversations and
+  Approvals) and the order of the properties inside the panel.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

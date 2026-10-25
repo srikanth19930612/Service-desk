@@ -1,6 +1,7 @@
 import { ChevronDown, Flag, Paperclip } from "lucide-react";
 import Link from "next/link";
-import type { ComponentProps, ReactNode } from "react";
+import { Fragment, type ComponentProps, type ReactNode } from "react";
+import { DEFAULT_REQUEST_LAYOUT, type PaneBlockKey } from "@/lib/request-layout";
 import { ActionForm, ConfirmButton, FieldError, SubmitButton } from "@/components/action-form";
 import { AssocRow, assocPopover, CountBox, PropertiesPanel, PropRow, PropSection } from "@/components/screens";
 import { CopyButton, RevealOnChange } from "@/components/screens-client";
@@ -76,7 +77,10 @@ export function SidePanel({
   associations,
   technicianOnline,
   askAcknowledgement = false,
+  order = DEFAULT_REQUEST_LAYOUT.pane,
 }: {
+  /** The side panel's order (request details page layout). */
+  order?: PaneBlockKey[];
   /** Closure rule: ask whether the requester accepted the fix when completing. */
   askAcknowledgement?: boolean;
   /** Record prefixes for releases and contracts, as set in Setup. */
@@ -243,9 +247,8 @@ export function SidePanel({
     </PropSection>
   );
 
-  return (
+  const propertyRows = (
     <>
-      <PropertiesPanel sections={associationsSection}>
         <PropRow label="Request ID">
           <div className="flex items-center gap-1">
             {ref}
@@ -416,8 +419,9 @@ export function SidePanel({
         {request.slaPausedAt && request.status.statusType !== "COMPLETED" ? <PropRow label="Paused since">{formatDateTime(request.slaPausedAt, tz)}</PropRow> : null}
         {request.resolvedAt ? <PropRow label="Resolved">{formatDateTime(request.resolvedAt, tz)}</PropRow> : null}
         {request.closedAt ? <PropRow label="Closed">{formatDateTime(request.closedAt, tz)}</PropRow> : null}
-      </PropertiesPanel>
-
+    </>
+  );
+  const previousCard = (
       <Card className="p-4">
         <h2 className="mb-1 text-sm font-semibold">Previous requests from {request.requester.name}</h2>
         {previous.length === 0 ? <p className="text-sm text-slate-500">None.</p> : null}
@@ -435,6 +439,27 @@ export function SidePanel({
           ))}
         </ul>
       </Card>
-    </>
   );
+
+  // In the layout's order; Associations directly after Properties stays in the same card.
+  const blocks: ReactNode[] = [];
+  for (let i = 0; i < order.length; i++) {
+    const b = order[i];
+    if (b === "properties") {
+      const joined = order[i + 1] === "associations";
+      blocks.push(
+        <PropertiesPanel key="properties" sections={joined ? associationsSection : undefined}>
+          {propertyRows}
+        </PropertiesPanel>,
+      );
+      if (joined) i++;
+    } else if (b === "associations") {
+      blocks.push(
+        <div key="associations" className="rounded-[10px] border border-sd-border bg-white [&>details]:border-t-0">
+          {associationsSection}
+        </div>,
+      );
+    } else blocks.push(<Fragment key="previous">{previousCard}</Fragment>);
+  }
+  return <>{blocks}</>;
 }

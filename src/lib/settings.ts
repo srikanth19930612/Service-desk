@@ -225,6 +225,14 @@ export const SETTINGS = {
     logo: z.object({ storageKey: z.string(), mimeType: z.string() }).nullable().default(null),
   }),
   /**
+   * The request details page layout everyone starts with (see request-layout.ts; null is the
+   * standard page), and whether technicians may arrange their own.
+   */
+  requestLayout: z.object({
+    layout: z.unknown().default(null),
+    allowPersonal: z.boolean().default(true),
+  }),
+  /**
    * How report results look (the reference's Report settings): column widths in pixels,
    * links, the text for empty values and the date formats (reference symbols; checked when
    * saved, see reports/format.ts). Saved apart from every other settings form.

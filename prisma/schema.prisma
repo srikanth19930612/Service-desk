@@ -180,6 +180,8 @@ model User {
   uiNavBg                    String?
   /// Personal order of the top navigation tabs ({ order, more }); null follows the organisation.
   navTabs                    Json?
+  /// Personal request details page layout (tabs, More, blocks); null follows the organisation.
+  requestLayout              Json?
   /// "Do not disturb": no bell notices (emails still arrive).
   notificationsPaused        Boolean                    @default(false)
   delegationsGiven           ApprovalDelegation[]       @relation("DelegationFrom")

@@ -1,0 +1,26 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireUser } from "@/lib/auth/session";
+import type { FormState } from "@/lib/form";
+import { requestLayoutFromForm } from "@/lib/request-layout";
+import { saveMyRequestLayout } from "@/lib/request-layout-store";
+
+export async function saveMyRequestLayoutAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (user.userType !== "TECHNICIAN") return { error: "Only technicians arrange this page." };
+  try {
+    await saveMyRequestLayout(user.id, requestLayoutFromForm((name) => (formData.get(name) as string | null) ?? null));
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Could not save." };
+  }
+  revalidatePath("/requests", "layout");
+  return { ok: true, message: "Your layout is saved." };
+}
+
+export async function resetMyRequestLayoutAction(): Promise<FormState> {
+  const user = await requireUser();
+  await saveMyRequestLayout(user.id, null);
+  revalidatePath("/requests", "layout");
+  return { ok: true };
+}

@@ -340,6 +340,8 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
       members={members.map((m) => ({ value: m.user.id, label: m.user.name }))}
       milestones={milestones.map((m) => ({ value: m.id, label: m.title }))}
       taskOpts={{ priorities: opt(priorities), taskTypes: opt(taskTypes), groups: opt(groups) }}
+      layout={await defaultTaskLayout()}
+      mode="edit"
       submitLabel="Save task"
     />
   );

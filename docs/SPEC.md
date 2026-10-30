@@ -2329,6 +2329,23 @@ grid of View, Edit and Approve per stage.
 - Not done: requesters do not act on tasks or checklists from these tabs. History keeps the
   status names recorded at the time, so a status renamed since shows its old name as it was.
 
+## Phase 112 — Task layouts: copies, and project tasks
+- Setup > Task layouts has "Copy a layout": the source (the standard arrangement while no
+  default is saved, else any saved layout) and a name. A blank name gives "<source> copy",
+  numbered when that is taken. The copy keeps the sections, fields and comments and is never
+  the default. "Copy" goes back to the list; "Copy and edit" opens the copy.
+- Project task forms (the project's Tasks tab and a task's own page) follow the default task
+  layout, as every other task form does. The project task's own fields stand in: Due is its
+  due date, Scheduled start its start date, % completed its progress ("Done (%)"), Estimated
+  effort its estimate in hours; Milestone always follows the Title; Scheduled end is not
+  shown (a project task has none). The add form folds the later sections under "More
+  details".
+- Saving a project task from a form that hides a field keeps that field's value: the edit
+  starts from the task as it is and takes only what the form sent. A new task without a
+  progress field starts at 0%.
+- Not done: additional fields on project tasks; a layout per project task (they have no
+  template); the reference's "New" tab that adds fields from the layout designer.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

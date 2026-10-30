@@ -84,3 +84,31 @@ export function taskLayoutFromForm(get: (name: string) => string | null): TaskLa
   while (sections.length > 1 && !sections[sections.length - 1].fields.length) sections.pop();
   return parseTaskLayout({ sections })!;
 }
+
+/** The name a copy of a layout gets: "<name> copy", then "<name> copy 2" and so on, within 100 characters. */
+export function copyLayoutName(name: string, taken: readonly string[]) {
+  const lower = new Set(taken.map((t) => t.trim().toLowerCase()));
+  const base = `${name.trim().slice(0, 90)} copy`;
+  for (let n = 1; ; n++) {
+    const candidate = n === 1 ? base : `${base} ${n}`;
+    if (!lower.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
+/**
+ * A project task's form shows the layout's fields with its own fields standing in: Due is its
+ * due date, Scheduled start its start date, % completed its progress, Estimated effort its
+ * estimate in hours. It has no scheduled end, so that field is not shown.
+ */
+export const PROJECT_TASK_FIELD: Partial<Record<TaskFieldKey, { name: string; label: string }>> = {
+  dueAt: { name: "dueDate", label: "Due" },
+  scheduledStart: { name: "startDate", label: "Starts" },
+  percentComplete: { name: "percent", label: "Done (%)" },
+  effort: { name: "estimatedHours", label: "Estimated hours" },
+};
+const NOT_ON_PROJECT_TASKS: readonly TaskFieldKey[] = ["scheduledEnd"];
+
+/** The layout as a project task's form follows it: the same sections without the fields project tasks lack. */
+export function projectTaskLayout(layout: TaskLayoutShape): TaskLayoutShape {
+  return { sections: layout.sections.map((s) => ({ ...s, fields: s.fields.filter((f) => !NOT_ON_PROJECT_TASKS.includes(f)) })) };
+}

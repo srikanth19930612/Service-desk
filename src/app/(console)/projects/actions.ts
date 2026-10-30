@@ -167,35 +167,25 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
     const v = text(formData, k);
     return v ? new Date(`${v}T00:00:00Z`) : null;
   };
-  const ownerId = text(formData, "ownerId");
-  const milestoneId = text(formData, "milestoneId");
+  // Only what the form showed (the task layout may hide a field): the rest keeps its value.
+  const input: Record<string, unknown> = readTaskFields(formData);
+  if (formData.has("title")) input.title = text(formData, "title") ?? "";
+  for (const k of ["description", "milestoneId", "ownerId", "estimatedHours"]) if (formData.has(k)) input[k] = text(formData, k);
+  for (const k of ["startDate", "dueDate"]) if (formData.has(k)) input[k] = day(k);
+  if (formData.has("percent")) input.percent = text(formData, "percent") ?? 0;
   return step(
     id,
     async (a, u) => {
+      const t = taskId ? await taskOf(id, taskId) : null;
       if (taskId) {
-        const t = await taskOf(id, taskId);
         if (!a.tasks.edit || !t || !seesTask(a, u.id, t)) return false;
       } else if (!a.tasks.add) return false;
-      // The task must stay among the ones this person sees.
-      return seesTask(a, u.id, { ownerId, milestone: await milestoneOf(id, milestoneId) });
+      // The task must stay among the ones this person sees (a hidden field keeps what it had).
+      const ownerId = formData.has("ownerId") ? text(formData, "ownerId") : (t?.ownerId ?? null);
+      const milestone = formData.has("milestoneId") ? await milestoneOf(id, text(formData, "milestoneId")) : (t?.milestone ?? null);
+      return seesTask(a, u.id, { ownerId, milestone });
     },
-    (u) =>
-      saveTask(
-        id,
-        taskId,
-        {
-          title: text(formData, "title") ?? "",
-          description: text(formData, "description"),
-          milestoneId: text(formData, "milestoneId"),
-          ownerId: text(formData, "ownerId"),
-          startDate: day("startDate"),
-          dueDate: day("dueDate"),
-          percent: text(formData, "percent") ?? 0,
-          estimatedHours: text(formData, "estimatedHours"),
-          ...readTaskFields(formData),
-        },
-        actorOf(u),
-      ),
+    (u) => saveTask(id, taskId, input as Parameters<typeof saveTask>[2], actorOf(u)),
     taskId ? "Task saved." : "Task added.",
   );
 }

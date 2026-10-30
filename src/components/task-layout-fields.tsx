@@ -1,19 +1,36 @@
 // A task form's fields in its task layout's sections (src/lib/tasks/layout.ts). Request tasks
-// and the tasks of problems, changes and releases keep their own words for a few fields.
-import type { ReactNode } from "react";
+// and the tasks of problems, changes and releases keep their own words for a few fields; a
+// project task's own fields stand in for Due, Scheduled start, % completed and Estimated
+// effort (PROJECT_TASK_FIELD), and its Milestone follows the Title.
+import { Fragment, type ReactNode } from "react";
 import { FieldError } from "@/components/action-form";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { SharedTaskField, type SharedTaskFieldKey, type TaskFieldValues } from "@/components/task-field-inputs";
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import { toLocalInput } from "@/lib/local-time";
 import type { CustomFieldDef } from "@/lib/requests/custom-fields";
-import type { TaskFieldKey, TaskLayoutShape } from "@/lib/tasks/layout";
+import { PROJECT_TASK_FIELD, projectTaskLayout, type TaskFieldKey, type TaskLayoutShape } from "@/lib/tasks/layout";
 
 type Opt = { value: string; label: string };
-export type TaskLayoutValues = TaskFieldValues & { title?: string; ownerId?: string | null; dueAt?: Date | null; description?: string | null; customFields?: unknown };
+export type TaskLayoutValues = TaskFieldValues & {
+  title?: string;
+  ownerId?: string | null;
+  dueAt?: Date | null;
+  description?: string | null;
+  customFields?: unknown;
+  /** Project tasks only. */
+  milestoneId?: string | null;
+  startDate?: Date | null;
+  dueDate?: Date | null;
+  percent?: number | null;
+  estimatedHours?: number | null;
+};
 
-/** "request": Type and a one-line Description; "work": Task type and Details as a text box. */
-export type TaskFormVariant = "request" | "work";
+/**
+ * "request": Type and a one-line Description; "work": Task type and Details as a text box;
+ * "project": as "work", with the project task's own date, progress and estimate fields.
+ */
+export type TaskFormVariant = "request" | "work" | "project";
 
 export function TaskLayoutFields({
   layout,
@@ -26,6 +43,7 @@ export function TaskLayoutFields({
   groups,
   defs,
   idPrefix = "",
+  milestones = [],
 }: {
   layout: TaskLayoutShape;
   variant: TaskFormVariant;
@@ -38,22 +56,44 @@ export function TaskLayoutFields({
   groups: Opt[];
   defs: CustomFieldDef[];
   idPrefix?: string;
+  /** Project tasks: the project's milestones. */
+  milestones?: Opt[];
 }) {
   const v = values ?? {};
   const id = (k: string) => `${idPrefix}${k}`;
+  const day = (x: Date | null | undefined) => (x ? x.toISOString().slice(0, 10) : "");
   const field = (k: TaskFieldKey): ReactNode => {
+    // A project task's own field in place of the layout's, where it has one.
+    const own = variant === "project" ? PROJECT_TASK_FIELD[k] : undefined;
+    if (own) {
+      const date = own.name === "dueDate" || own.name === "startDate";
+      const value = own.name === "dueDate" ? day(v.dueDate) : own.name === "startDate" ? day(v.startDate) : own.name === "percent" ? String(v.percent ?? 0) : String(v.estimatedHours ?? "");
+      return (
+        <Field key={k} label={own.label} name={own.name} id={id(own.name)}>
+          <Input id={id(own.name)} name={own.name} type={date ? "date" : "number"} min={date ? undefined : 0} max={own.name === "percent" ? 100 : undefined} defaultValue={value} />
+          <FieldError name={own.name} />
+        </Field>
+      );
+    }
     switch (k) {
       case "title":
         return (
-          <Field key={k} label="Title" name="title" id={id("title")}>
-            <Input id={id("title")} name="title" defaultValue={v.title ?? ""} />
-            <FieldError name="title" />
-          </Field>
+          <Fragment key={k}>
+            <Field label="Title" name="title" id={id("title")}>
+              <Input id={id("title")} name="title" defaultValue={v.title ?? ""} />
+              <FieldError name="title" />
+            </Field>
+            {variant === "project" ? (
+              <Field label="Milestone" name="milestoneId" id={id("milestoneId")}>
+                <Select id={id("milestoneId")} name="milestoneId" options={milestones} placeholder="— None —" defaultValue={v.milestoneId ?? ""} />
+              </Field>
+            ) : null}
+          </Fragment>
         );
       case "ownerId":
         return (
           <Field key={k} label="Owner" name="ownerId" id={id("ownerId")}>
-            <Select id={id("ownerId")} name="ownerId" options={technicians} placeholder={variant === "work" ? "— Nobody —" : "— None —"} defaultValue={v.ownerId ?? ""} />
+            <Select id={id("ownerId")} name="ownerId" options={technicians} placeholder={variant === "request" ? "— None —" : "— Nobody —"} defaultValue={v.ownerId ?? ""} />
           </Field>
         );
       case "taskTypeId":
@@ -97,7 +137,7 @@ export function TaskLayoutFields({
         {title}
       </h3>
     ) : null;
-  const sections = layout.sections.filter((s) => s.fields.length);
+  const sections = (variant === "project" ? projectTaskLayout(layout) : layout).sections.filter((s) => s.fields.length);
 
   if (mode === "edit") return <>{sections.flatMap((s, i) => [heading(s.title, i), ...s.fields.map(field)])}</>;
 
@@ -112,7 +152,7 @@ export function TaskLayoutFields({
       {later.length ? (
         <details className="sm:col-span-2">
           <summary className="cursor-pointer text-[0.8667rem] font-medium text-indigo-700">
-            {variant === "work" ? "More details (priority, type, group, schedule, effort, cost)" : "More details (priority, schedule, effort, cost)"}
+            {variant === "work" ? "More details (priority, type, group, schedule, effort, cost)" : variant === "project" ? "More details (priority, type, group, actual dates, cost)" : "More details (priority, schedule, effort, cost)"}
           </summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">{later.flatMap((s, i) => [heading(s.title, i + 1), ...s.fields.map(field)])}</div>
         </details>

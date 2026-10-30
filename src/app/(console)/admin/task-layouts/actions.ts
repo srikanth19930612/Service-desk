@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/session";
 import type { FormState } from "@/lib/form";
 import { taskLayoutFromForm } from "@/lib/tasks/layout";
-import { deleteTaskLayout, saveTaskLayout, TaskLayoutError } from "@/lib/tasks/layout-store";
+import { copyTaskLayout, deleteTaskLayout, saveTaskLayout, TaskLayoutError } from "@/lib/tasks/layout-store";
 
 const PATH = "/admin/task-layouts";
 
@@ -26,6 +26,20 @@ export async function saveTaskLayoutAction(id: string | null, _: FormState, form
   // Every task form may follow it.
   revalidatePath("/", "layout");
   redirect(PATH);
+}
+
+/** "Copy" goes back to the list; "Copy and edit" (then=edit) opens the copy. */
+export async function copyTaskLayoutAction(_: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.templates");
+  let id: string;
+  try {
+    id = (await copyTaskLayout(String(formData.get("from") ?? ""), String(formData.get("name") ?? ""), admin.id)).id;
+  } catch (err) {
+    if (err instanceof TaskLayoutError) return { error: err.message, fieldErrors: err.fieldErrors };
+    throw err;
+  }
+  revalidatePath(PATH);
+  redirect(formData.get("then") === "edit" ? `${PATH}/${id}` : PATH);
 }
 
 export async function deleteTaskLayoutAction(id: string): Promise<FormState> {

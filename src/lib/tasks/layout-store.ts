@@ -4,7 +4,7 @@ import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
-import { DEFAULT_TASK_LAYOUT, parseTaskLayout, type TaskLayoutShape } from "./layout";
+import { copyLayoutName, DEFAULT_TASK_LAYOUT, parseTaskLayout, type TaskLayoutShape } from "./layout";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -70,6 +70,29 @@ export async function saveTaskLayout(id: string | null, input: z.input<typeof In
       return id ? tx.taskLayout.update({ where: { id }, data }) : tx.taskLayout.create({ data });
     });
     await audit({ actorId, action: id ? "update" : "create", entityType: "TaskLayout", entityId: row.id, changes: { name, isDefault: row.isDefault } });
+    return row;
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw new TaskLayoutError("A layout with that name exists.", { name: ["A layout with that name exists."] });
+    throw err;
+  }
+}
+
+/**
+ * Copies a layout (a saved one by id, or "standard" for the built-in arrangement) as a new one
+ * that is not the default. A blank name becomes "<source> copy".
+ */
+export async function copyTaskLayout(sourceId: string, name: string, actorId: string) {
+  const source = sourceId === "standard" ? null : await db.taskLayout.findUnique({ where: { id: sourceId } });
+  if (sourceId !== "standard" && !source) throw new TaskLayoutError("That layout no longer exists.", { from: ["That layout no longer exists."] });
+  const sections = (parseTaskLayout(source?.sections) ?? DEFAULT_TASK_LAYOUT).sections as unknown as Prisma.InputJsonValue;
+  let copyAs = name.trim().slice(0, 100);
+  if (!copyAs) {
+    const taken = (await db.taskLayout.findMany({ select: { name: true } })).map((r) => r.name);
+    copyAs = copyLayoutName(source?.name ?? STANDARD_LAYOUT_NAME, taken);
+  }
+  try {
+    const row = await db.taskLayout.create({ data: { name: copyAs, comments: source?.comments ?? null, isDefault: false, sections: { sections } as unknown as Prisma.InputJsonValue } });
+    await audit({ actorId, action: "create", entityType: "TaskLayout", entityId: row.id, changes: { name: copyAs, copiedFrom: source?.name ?? STANDARD_LAYOUT_NAME } });
     return row;
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw new TaskLayoutError("A layout with that name exists.", { name: ["A layout with that name exists."] });

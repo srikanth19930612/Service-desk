@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readTaskBase } from "./fields";
-import { DEFAULT_TASK_LAYOUT, fieldsOf, parseTaskLayout, taskLayoutFromForm } from "./layout";
+import { copyLayoutName, DEFAULT_TASK_LAYOUT, fieldsOf, parseTaskLayout, PROJECT_TASK_FIELD, projectTaskLayout, taskLayoutFromForm } from "./layout";
 
 describe("task layouts", () => {
   it("are today's forms by default", () => {
@@ -51,5 +51,24 @@ describe("saving a task form", () => {
     const desc = new FormData();
     desc.set("description", "   ");
     expect(readTaskBase(desc)).toEqual({ description: null });
+  });
+});
+
+describe("copying a layout", () => {
+  it("names the copy after its source, numbering it when that name is taken", () => {
+    expect(copyLayoutName("Field work", [])).toBe("Field work copy");
+    expect(copyLayoutName("Field work", ["field work COPY"])).toBe("Field work copy 2");
+    expect(copyLayoutName("Field work", ["Field work copy", "Field work copy 2"])).toBe("Field work copy 3");
+    expect(copyLayoutName("x".repeat(120), []).length).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("a project task's form", () => {
+  it("shows its own fields for the dates, progress and estimate, and has no scheduled end", () => {
+    expect(Object.keys(PROJECT_TASK_FIELD)).toEqual(["dueAt", "scheduledStart", "percentComplete", "effort"]);
+    expect(PROJECT_TASK_FIELD.effort).toEqual({ name: "estimatedHours", label: "Estimated hours" });
+    const fields = fieldsOf(projectTaskLayout(DEFAULT_TASK_LAYOUT));
+    expect(fields).not.toContain("scheduledEnd");
+    expect(fields).toEqual(fieldsOf(DEFAULT_TASK_LAYOUT).filter((f) => f !== "scheduledEnd"));
   });
 });

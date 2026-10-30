@@ -401,8 +401,33 @@ export async function setMember(projectId: string, userId: string, roleId: strin
   });
 }
 
-export async function saveTask(projectId: string, taskId: string | null, input: TaskInput, actor: Actor) {
-  const data = parse(TaskSchema, input);
+export async function saveTask(projectId: string, taskId: string | null, input: Partial<TaskInput>, actor: Actor) {
+  // An edit starts from the task as it is: a form that left a field out (a task layout hides it) keeps its value.
+  const current = taskId ? await db.projectTask.findFirst({ where: { id: taskId, projectId } }) : null;
+  if (taskId && !current) throw new ProjectError("That task no longer exists.");
+  const data = parse(TaskSchema, {
+    ...(current
+      ? {
+          title: current.title,
+          description: current.description,
+          milestoneId: current.milestoneId,
+          ownerId: current.ownerId,
+          startDate: current.startDate,
+          dueDate: current.dueDate,
+          percent: current.percent,
+          estimatedHours: current.estimatedHours,
+          priorityId: current.priorityId,
+          taskTypeId: current.taskTypeId,
+          groupId: current.groupId,
+          actualStart: current.actualStart,
+          actualEnd: current.actualEnd,
+          additionalCost: current.additionalCost,
+          notifyBeforeMinutes: current.notifyBeforeMinutes,
+          notifyBeforeEndMinutes: current.notifyBeforeEndMinutes,
+        }
+      : {}),
+    ...input,
+  } as TaskInput);
   return db.$transaction(async (tx) => {
     if (data.milestoneId && !(await tx.projectMilestone.findFirst({ where: { id: data.milestoneId, projectId } }))) {
       throw new ProjectError("That milestone is not part of this project.");

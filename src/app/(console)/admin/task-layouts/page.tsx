@@ -1,17 +1,21 @@
 import Link from "next/link";
 import { Star } from "lucide-react";
-import { ButtonLink, PageHeader, Table, Td } from "@/components/ui";
+import { ActionForm, FieldError } from "@/components/action-form";
+import { Button, ButtonLink, Card, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { listTaskLayouts, STANDARD_LAYOUT_NAME } from "@/lib/tasks/layout-store";
+import { copyTaskLayoutAction } from "./actions";
 
 export default async function TaskLayoutsPage() {
   await requireAdmin("admin.templates");
   const rows = await listTaskLayouts();
+  // What a copy can start from: the standard arrangement while no default is saved, then each layout.
+  const sources = [...(rows.some((r) => r.isDefault) ? [] : [{ value: "standard", label: STANDARD_LAYOUT_NAME }]), ...rows.map((r) => ({ value: r.id, label: r.name }))];
   return (
     <div className="max-w-4xl space-y-4">
       <PageHeader
         title="Task layouts"
-        description="How task forms are arranged: their fields in sections. A task added from a template uses the template's layout, every other request, problem, change and release task, and every standalone activity, the default one."
+        description="How task forms are arranged: their fields in sections. A task added from a template uses the template's layout; every other request, problem, change, release and project task, and every standalone activity, the default one."
         actions={<ButtonLink href="/admin/task-layouts/new">New task layout</ButtonLink>}
       />
       <Table head={["Name", "Associated task templates", ""]}>
@@ -50,6 +54,30 @@ export default async function TaskLayoutsPage() {
           </tr>
         ))}
       </Table>
+      <Card className="p-4">
+        <h2 className="font-semibold">Copy a layout</h2>
+        <p className="mb-3 text-sm text-slate-600">A copy of a layout&apos;s sections and fields, to change on its own. It is never the default.</p>
+        <ActionForm action={copyTaskLayoutAction} hideSubmit className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Copy layout from" name="from">
+              <Select name="from" options={sources} />
+              <FieldError name="from" />
+            </Field>
+            <Field label="Copy as" name="name" hint="Left blank, the copy is named after the layout it copies.">
+              <Input name="name" maxLength={100} placeholder="Name of the copy" />
+              <FieldError name="name" />
+            </Field>
+          </div>
+          <div className="flex gap-2">
+            <Button type="submit" name="then" value="list">
+              Copy
+            </Button>
+            <Button type="submit" name="then" value="edit" variant="secondary">
+              Copy and edit
+            </Button>
+          </div>
+        </ActionForm>
+      </Card>
     </div>
   );
 }

@@ -32,10 +32,10 @@ describe("requester views", () => {
   });
 
   it("show only the fields placed, but always the subject, additional fields and questions", () => {
-    const l = parseRequesterLayout({ sections: [{ title: " Triage ", left: ["categoryId", "statusId", "categoryId"], right: ["priorityId"] }], readOnly: ["priorityId", "subject", "siteId"] })!;
+    const l = parseRequesterLayout({ sections: [{ title: " Triage ", left: ["categoryId", "slaId", "categoryId"], right: ["priorityId"] }], readOnly: ["priorityId", "subject", "siteId"] })!;
     expect(l.sections[0]).toEqual({ title: "Triage", left: ["categoryId", "subject", "additional", "questions"], right: ["priorityId"] });
-    // Technician-only fields never reach the portal; read-only needs a shown field that can be.
-    expect(requesterShown(l)).not.toContain("statusId");
+    // Technician-only fields (the SLA, the requester) never reach the portal; read-only needs a shown field that can be.
+    expect(requesterShown(l)).not.toContain("slaId");
     expect(l.readOnly).toEqual(["priorityId"]);
     expect(requesterEditable(l)).toEqual(["categoryId", "subject", "additional", "questions"]);
   });
@@ -63,5 +63,16 @@ describe("requester views", () => {
     expect(badEmails).toEqual(["bad"]);
     // The usual form: the description only, as before.
     expect(readRequesterFields(DEFAULT_REQUESTER_LAYOUT, get(posted)).fields).toEqual({ description: "sneaked in" });
+  });
+
+  it("offer status, mode, level, group, technician and assets, each but assets read-only if wanted", () => {
+    const l = parseRequesterLayout({
+      sections: [{ title: "", left: ["statusId", "modeId", "levelId", "groupId", "technicianId", "assets"], right: [] }],
+      readOnly: ["statusId", "technicianId", "assets"],
+    })!;
+    expect(requesterShown(l)).toEqual(["statusId", "modeId", "levelId", "groupId", "technicianId", "assets", "subject", "additional", "questions"]);
+    expect(l.readOnly).toEqual(["statusId", "technicianId"]);
+    const posted = { statusId: "open", modeId: "web", levelId: "l1", groupId: "g1", technicianId: "t1" };
+    expect(readRequesterFields(l, get(posted)).fields).toEqual({ modeId: "web", levelId: "l1", groupId: "g1" });
   });
 });

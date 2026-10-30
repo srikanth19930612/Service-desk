@@ -111,6 +111,9 @@ export function formLayoutToSave(get: (name: string) => string | null): FormLayo
 
 export const REQUESTER_ITEMS = [
   ["requestTypeId", "Request type"],
+  ["statusId", "Status"],
+  ["modeId", "Mode"],
+  ["levelId", "Level"],
   ["impactId", "Impact"],
   ["impactDetails", "Impact details"],
   ["urgencyId", "Urgency"],
@@ -119,6 +122,9 @@ export const REQUESTER_ITEMS = [
   ["categoryId", "Category"],
   ["subCategoryId", "Sub category"],
   ["itemId", "Item"],
+  ["groupId", "Group"],
+  ["technicianId", "Technician"],
+  ["assets", "Assets (the requester's own)"],
   ["emailsToNotify", "Emails to notify"],
   ["subject", "Subject"],
   ["description", "Description"],
@@ -132,7 +138,7 @@ export type RequesterItemKey = (typeof REQUESTER_ITEMS)[number][0];
 export const PINNED_REQUESTER_ITEMS: readonly RequesterItemKey[] = ["subject", "additional", "questions"];
 /** The fields a requester view can show read-only. */
 export const READ_ONLY_ITEMS: readonly RequesterItemKey[] = [
-  "requestTypeId", "impactId", "impactDetails", "urgencyId", "priorityId", "siteId", "categoryId", "subCategoryId", "itemId", "emailsToNotify", "description",
+  "requestTypeId", "statusId", "modeId", "levelId", "impactId", "impactDetails", "urgencyId", "priorityId", "siteId", "categoryId", "subCategoryId", "itemId", "groupId", "technicianId", "emailsToNotify", "description",
 ];
 
 export type RequesterSection = { title: string; left: RequesterItemKey[]; right: RequesterItemKey[] };
@@ -209,7 +215,7 @@ export function requesterLayoutToSave(get: (name: string) => string | null): Req
   return JSON.stringify(layout) === JSON.stringify(DEFAULT_REQUESTER_LAYOUT) ? null : layout;
 }
 
-const REQUESTER_ID_FIELDS = ["requestTypeId", "impactId", "urgencyId", "priorityId", "siteId", "categoryId", "subCategoryId", "itemId"] as const;
+const REQUESTER_ID_FIELDS = ["requestTypeId", "statusId", "modeId", "levelId", "impactId", "urgencyId", "priorityId", "siteId", "categoryId", "subCategoryId", "itemId", "groupId", "technicianId"] as const;
 
 /**
  * The standard fields a portal form posted, as service fields: only those the requester view

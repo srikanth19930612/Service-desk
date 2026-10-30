@@ -135,6 +135,43 @@ async function applyFormRules(
  * Required standard fields: all of them on the technician form; on the portal, those its
  * requester view lets the requester fill in (the description, on the usual portal form).
  */
+/** The lookups a requester may post an id for, each checked to be an active row. */
+const PORTAL_LOOKUPS: Record<string, string> = {
+  requestTypeId: "requestType",
+  impactId: "impact",
+  urgencyId: "urgency",
+  priorityId: "priority",
+  siteId: "site",
+  modeId: "mode",
+  levelId: "level",
+  groupId: "technicianGroup",
+};
+
+/**
+ * The portal: what the requester view let the requester pick is checked here, since the lists
+ * the browser showed are no guard. An id must be an active row; a status an open one (a request
+ * is never raised completed); a technician an active technician, of the group when one is set.
+ */
+async function checkPortalChoices(tx: Tx, posted: Set<string>, f: Snapshot) {
+  const refuse = (field: string, message: string) => new RequestError("Check the highlighted fields.", { [field]: [message] });
+  const delegates = tx as unknown as Record<string, { findFirst: (args: object) => Promise<unknown> }>;
+  for (const [field, model] of Object.entries(PORTAL_LOOKUPS)) {
+    if (!posted.has(field) || !f[field]) continue;
+    if (!(await delegates[model].findFirst({ where: { id: String(f[field]), isActive: true }, select: { id: true } }))) throw refuse(field, "Choose one of the choices.");
+  }
+  if (posted.has("statusId") && f.statusId) {
+    const status = await tx.status.findFirst({ where: { id: String(f.statusId), isActive: true }, select: { statusType: true } });
+    if (!status || status.statusType === "COMPLETED") throw refuse("statusId", "Choose an open status.");
+  }
+  if (posted.has("technicianId") && f.technicianId) {
+    const tech = await tx.user.findFirst({
+      where: { id: String(f.technicianId), isActive: true, userType: "TECHNICIAN", ...(f.groupId ? { technicianGroups: { some: { groupId: String(f.groupId) } } } : {}) },
+      select: { id: true },
+    });
+    if (!tech) throw refuse("technicianId", f.groupId ? "Choose a technician of the group." : "Choose one of the technicians.");
+  }
+}
+
 function requiredErrors(audience: Audience, config: FieldConfig, values: Snapshot, portalFields: readonly string[] = ["description"]) {
   if (audience === "console") return missingRequired(config, values);
   if (audience === "portal") return missingRequired(Object.fromEntries(portalFields.filter((k) => config[k]).map((k) => [k, config[k]])), values);
@@ -442,6 +479,7 @@ export async function createRequest(
       // category the requester picked is dropped, not refused (the requester cannot change it).
       if (audience === "portal") {
         const posted = new Set<string>(options.portalFields ?? []);
+        await checkPortalChoices(tx, posted, f);
         if (f.subCategoryId && !posted.has("subCategoryId")) {
           const sub = await tx.subCategory.findUnique({ where: { id: String(f.subCategoryId) }, select: { categoryId: true } });
           if (sub?.categoryId !== f.categoryId) f.subCategoryId = null;

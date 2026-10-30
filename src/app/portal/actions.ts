@@ -77,10 +77,12 @@ export async function submitPortalRequest(templateId: string, _: FormState, form
       actor,
       { source: "portal", files: stored, answers, editorId: editorId || null, portalFields: requesterEditable(layout) },
     );
-    // Raised from one of the requester's own assets: checked again here, then linked.
+    // Raised from one of the requester's own assets, or with some picked on the form (when the
+    // requester view has the Assets field): each is checked to be theirs, then linked.
     const fromAssetId = String(formData.get("fromAssetId") ?? "");
-    if (fromAssetId && (await db.asset.findFirst({ where: { id: fromAssetId, userId: user.id, isDeleted: false }, select: { id: true } }))) {
-      await linkRequestAsset(created.id, fromAssetId, actor, true);
+    const picked = requesterEditable(layout).includes("assets") ? formData.getAll("assetIds").map(String) : [];
+    for (const assetId of [...new Set([fromAssetId, ...picked].filter(Boolean))].slice(0, 20)) {
+      if (await db.asset.findFirst({ where: { id: assetId, userId: user.id, isDeleted: false }, select: { id: true } })) await linkRequestAsset(created.id, assetId, actor, true);
     }
     number = created.number;
   } catch (err) {

@@ -59,15 +59,27 @@ export async function loadRequestOptions() {
 
 /**
  * The lists a template's requester view needs, and nothing else: the portal form goes to
- * requesters' browsers, so technicians, groups and statuses are never in it.
+ * requesters' browsers, so technicians, groups and statuses are in it only when the view shows
+ * them, and the statuses offered are the open ones (a request is never raised completed).
  */
-export async function loadRequesterOptions(shown: readonly string[]): Promise<RequestOptions> {
+export async function loadRequesterOptions(
+  shown: readonly string[],
+  /** The fields the requester fills in (every shown one by default) and the template's defaults: a shown field that is read-only gets its default's entry only. */
+  opts: { editable?: readonly string[]; defaults?: Record<string, unknown> } = {},
+): Promise<RequestOptions> {
   const all = await loadRequestOptions();
   const none = Object.fromEntries(Object.keys(all).map((k) => [k, []])) as unknown as RequestOptions;
-  const pick = <K extends keyof RequestOptions>(key: K, field: string) => (shown.includes(field) ? all[key] : none[key]);
+  const editable = opts.editable ?? shown;
+  const pick = <K extends keyof RequestOptions>(key: K, field: string): RequestOptions[K] =>
+    !shown.includes(field) ? none[key] : editable.includes(field) ? all[key] : ((all[key] as { value: string }[]).filter((o) => o.value === opts.defaults?.[field]) as RequestOptions[K]);
   return {
     ...none,
     requestType: pick("requestType", "requestTypeId"),
+    status: pick("status", "statusId").filter((s) => s.statusType !== "COMPLETED"),
+    mode: pick("mode", "modeId"),
+    level: pick("level", "levelId"),
+    group: pick("group", "groupId"),
+    technician: pick("technician", "technicianId"),
     impact: pick("impact", "impactId"),
     urgency: pick("urgency", "urgencyId"),
     priority: pick("priority", "priorityId"),

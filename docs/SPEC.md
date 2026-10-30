@@ -2346,6 +2346,24 @@ grid of View, Edit and Approve per stage.
 - Not done: additional fields on project tasks; a layout per project task (they have no
   template); the reference's "New" tab that adds fields from the layout designer.
 
+## Phase 113 — Requester view: status, mode, level, group, technician and assets
+- A template's Requester view (Setup > Templates) also offers Status, Mode, Level, Group,
+  Technician and Assets, as the reference's Requester View does. Each but Assets can be left
+  read-only (the template's default shows and anything posted for it is ignored).
+- The portal form offers the open statuses only (never a completed one), and sends the
+  status, group and technician lists to the browser only when the view shows them. The Assets
+  field lists the requester's own assets (those in their name); each picked one is checked to
+  be theirs before it is linked, as a request raised from an asset already was.
+- What a requester fills in is taken as on the technicians' form: a group or technician they
+  pick stays, a category's default group or technician fills only what is empty, template
+  approvals and an editor still set the status they need. The service checks what was posted,
+  since the browser's lists are no guard: each id must be an active row, a status an open one,
+  a technician an active technician of the group when one is set; otherwise the field is
+  refused. A read-only field's list holds only the template's default, and only the shown
+  fields' defaults go to the browser.
+- Not done: the SLA and the date fields (Created, Due by, Responded, Completed) for
+  requesters; the reference's "New" tab that adds fields from the designer.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

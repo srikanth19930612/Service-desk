@@ -8,7 +8,7 @@ import { FormFooter, FormScreen } from "@/components/screens";
 import { SolutionSuggestions } from "@/components/solution-suggestions";
 import { ButtonLink, Field, Select } from "@/components/ui";
 import { RequestFields } from "@/app/(console)/requests/request-fields";
-import { requesterLayoutOf, requesterShown } from "@/lib/requests/form-layout";
+import { requesterEditable, requesterLayoutOf, requesterShown } from "@/lib/requests/form-layout";
 import { loadRequesterOptions } from "@/lib/requests/options";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -53,7 +53,14 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
   const needsApproval = parseApprovalConfig(template.approvalConfig).length > 0;
   // The template's requester view: which fields requesters see, where, and which only show.
   const layout = requesterLayoutOf(template.requesterLayout);
-  const options = await loadRequesterOptions(requesterShown(layout));
+  const shown = requesterShown(layout);
+  const options = await loadRequesterOptions(shown, { editable: requesterEditable(layout), defaults });
+  // Only the shown fields' defaults go to the browser (the form is a client component).
+  const shownDefaults = Object.fromEntries(Object.entries(defaults).filter(([k]) => (shown as readonly string[]).includes(k)));
+  // The Assets field offers the requester's own assets (those in their name).
+  const ownAssets = shown.includes("assets")
+    ? await db.asset.findMany({ where: { userId: user.id, isDeleted: false }, select: { id: true, tag: true, name: true }, orderBy: { tag: "asc" }, take: 200 })
+    : [];
 
   // The line under the header: what the service is, whether it needs approval and what it costs.
   const hintLines = [
@@ -105,10 +112,11 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
         ) : null}
         <RequestFields
           options={options}
-          values={{ ...defaults, subject: defaults.subject ?? (asset ? `Problem with ${asset.name}` : template.kind === "SERVICE_REQUEST" ? template.name : "") }}
+          values={{ ...shownDefaults, subject: defaults.subject ?? (asset ? `Problem with ${asset.name}` : template.kind === "SERVICE_REQUEST" ? template.name : "") }}
           config={config}
           requester={null}
           showAttachments
+          assets={shown.includes("assets") ? ownAssets.map((a) => ({ value: a.id, label: `${a.tag} · ${a.name}` })) : undefined}
           layout={layout}
           readOnly={layout.readOnly}
           audience="portal"

@@ -1,7 +1,9 @@
 import { ChevronDown, Flag, Paperclip } from "lucide-react";
 import Link from "next/link";
 import { Fragment, type ComponentProps, type ReactNode } from "react";
-import { DEFAULT_REQUEST_LAYOUT, PANEL_PROPERTIES, type PaneBlockKey, type PanelPropertyKey } from "@/lib/request-layout";
+import { DEFAULT_REQUEST_LAYOUT, PANEL_PROPERTIES, type PaneBlockKey, type PanelProperty, type PanelPropertyKey } from "@/lib/request-layout";
+import { customProperty, isCustomProperty } from "@/lib/custom-property";
+import { formatCustomValue, parseValues, type CustomFieldDef } from "@/lib/requests/custom-fields";
 
 const PROPERTY_LABEL = Object.fromEntries(PANEL_PROPERTIES) as Record<PanelPropertyKey, string>;
 import { ActionForm, ConfirmButton, FieldError, SubmitButton } from "@/components/action-form";
@@ -81,9 +83,12 @@ export function SidePanel({
   askAcknowledgement = false,
   order = DEFAULT_REQUEST_LAYOUT.pane,
   properties = DEFAULT_REQUEST_LAYOUT.properties,
+  customDefs = [],
 }: {
   /** The properties in the panel, in order (request details page layout). */
-  properties?: PanelPropertyKey[];
+  properties?: PanelProperty[];
+  /** The active additional fields, for those the layout shows as properties. */
+  customDefs?: CustomFieldDef[];
   /** The side panel's order (request details page layout). */
   order?: PaneBlockKey[];
   /** Closure rule: ask whether the requester accepted the fix when completing. */
@@ -452,7 +457,13 @@ export function SidePanel({
         return <PropRow label={PROPERTY_LABEL[k]}>{request[k]?.name}</PropRow>;
     }
   };
-  const rows = properties.map((k) => <Fragment key={k}>{propertyRow(k)}</Fragment>);
+  const values = parseValues(request.customFields);
+  /** An additional field's row; none once the field is gone or inactive. */
+  const customRow = (k: string): ReactNode => {
+    const def = customDefs.find((d) => customProperty(d.key) === k);
+    return def ? <PropRow label={def.label}>{formatCustomValue(def, values[def.key]) || null}</PropRow> : null;
+  };
+  const rows = properties.map((k) => <Fragment key={k}>{isCustomProperty(k) ? customRow(k) : propertyRow(k)}</Fragment>);
   const propertyRows = spot ? (
     <ActionForm action={quickUpdate.bind(null, request.id)} hideSubmit className="space-y-0">
       <input type="hidden" name="spotEdit" value="1" />

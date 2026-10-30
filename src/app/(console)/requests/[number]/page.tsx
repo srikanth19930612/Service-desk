@@ -45,6 +45,7 @@ import { AcknowledgeBox } from "@/components/acknowledge-box";
 import { recordNumber } from "@/lib/record-number";
 import { REQUEST_TABS, splitTabs, type RequestTabKey } from "@/lib/request-layout";
 import { requestLayoutOf } from "@/lib/request-layout-store";
+import { isCustomProperty } from "@/lib/custom-property";
 
 // The tabs, the Details tab's blocks and the side panel follow the request details page layout
 // (Setup > Request details page, or the technician's own): by default the reference's order,
@@ -162,6 +163,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
     worklogs: counts[2]._sum.minutes ? formatDuration(counts[2]._sum.minutes) : "",
   };
   const { layout, allowPersonal } = await requestLayoutOf(user.id);
+  // Additional fields the layout shows in the side panel.
+  const customDefs = layout.properties.some(isCustomProperty) ? await db.customField.findMany({ where: { isActive: true } }) : [];
   const resolutionTemplates = tab === "details" && canEdit ? await filledTemplates(request.id, "RESOLUTION", user) : [];
   const asTab = (key: RequestTabKey): RecordTab => ({
     key,
@@ -400,6 +403,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           <SidePanel
             order={layout.pane}
             properties={layout.properties}
+            customDefs={customDefs}
             request={request}
             options={options}
             canEdit={canEdit}

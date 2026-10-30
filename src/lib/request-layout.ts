@@ -3,6 +3,8 @@
 // and the properties in the panel.
 // Pure: the page, the Setup and personal forms and the tests share it.
 
+import { customProperty, isCustomProperty, type CustomPropertyKey } from "@/lib/custom-property";
+
 export const REQUEST_TABS = [
   ["conversations", "Conversations"],
   ["details", "Details"],
@@ -75,10 +77,13 @@ export const PANEL_PROPERTIES = [
 ] as const;
 export type PanelPropertyKey = (typeof PANEL_PROPERTIES)[number][0];
 
-/** Today's panel: its eighteen rows (the last three where they apply). */
-export const DEFAULT_PANEL_PROPERTIES: PanelPropertyKey[] = PANEL_PROPERTIES.slice(0, 18).map(([k]) => k);
+/** A property in the panel: a built-in one, or an additional field ("cf.<key>"). */
+export type PanelProperty = PanelPropertyKey | CustomPropertyKey;
 
-export type RequestLayout = { tabs: RequestTabKey[]; more: RequestTabKey[]; details: DetailBlockKey[]; pane: PaneBlockKey[]; properties: PanelPropertyKey[] };
+/** Today's panel: its eighteen rows (the last three where they apply). */
+export const DEFAULT_PANEL_PROPERTIES: PanelProperty[] = PANEL_PROPERTIES.slice(0, 18).map(([k]) => k);
+
+export type RequestLayout = { tabs: RequestTabKey[]; more: RequestTabKey[]; details: DetailBlockKey[]; pane: PaneBlockKey[]; properties: PanelProperty[] };
 
 const keysOf = <K extends string>(list: readonly (readonly [K, string])[]) => list.map(([k]) => k);
 
@@ -99,8 +104,8 @@ function order<K extends string>(stored: unknown, all: K[]): K[] {
 }
 
 /** Known keys once each, in the stored order, and nothing else (a choice of what shows). */
-function shownIn<K extends string>(stored: unknown[], all: K[]): K[] {
-  return [...new Set(stored.filter((k): k is K => typeof k === "string" && all.includes(k as K)))];
+function shownIn<K extends string>(stored: unknown[], all: readonly string[], alsoValid: (k: unknown) => boolean = () => false): K[] {
+  return [...new Set(stored.filter((k): k is K => typeof k === "string" && (all.includes(k) || alsoValid(k))))];
 }
 
 /** A stored layout made whole: unknown and repeated keys dropped, the locked tabs first and in view. */
@@ -115,7 +120,7 @@ export function parseRequestLayout(json: unknown): RequestLayout | null {
     details: order(j.details, keysOf(DETAIL_BLOCKS)),
     pane: order(j.pane, keysOf(PANE_BLOCKS)),
     // The properties shown, in order; a layout saved before they could be chosen shows today's.
-    properties: Array.isArray(j.properties) ? shownIn(j.properties, keysOf(PANEL_PROPERTIES)) : DEFAULT_PANEL_PROPERTIES,
+    properties: Array.isArray(j.properties) ? shownIn<PanelProperty>(j.properties, keysOf(PANEL_PROPERTIES), isCustomProperty) : DEFAULT_PANEL_PROPERTIES,
   };
 }
 
@@ -133,7 +138,7 @@ export function splitTabs(layout: RequestLayout) {
  * The layout from the form: "tab_<key>", "detail_<key>" and "pane_<key>" are order numbers,
  * "more_<key>" a checkbox. Ties and blanks keep the usual order.
  */
-export function requestLayoutFromForm(get: (name: string) => string | null): RequestLayout {
+export function requestLayoutFromForm(get: (name: string) => string | null, customKeys: readonly string[] = []): RequestLayout {
   const sorted = <K extends string>(prefix: string, keys: K[]) =>
     keys
       .map((k, i) => ({ k, i, n: Number(get(`${prefix}_${k}`) || NaN) }))
@@ -141,6 +146,7 @@ export function requestLayoutFromForm(get: (name: string) => string | null): Req
       .map(({ k }) => k);
   const tabs = sorted("tab", keysOf(REQUEST_TABS));
   // "prop_<key>" a property's place and "propshow_<key>" whether it shows; a form without them keeps today's panel.
-  const properties = get("prop_requestId") === null ? undefined : sorted("prop", keysOf(PANEL_PROPERTIES)).filter((k) => get(`propshow_${k}`) === "on");
+  const offered = [...keysOf(PANEL_PROPERTIES), ...customKeys.map(customProperty)];
+  const properties = get("prop_requestId") === null ? undefined : sorted("prop", offered).filter((k) => get(`propshow_${k}`) === "on");
   return parseRequestLayout({ tabs, more: tabs.filter((k) => get(`more_${k}`) === "on"), details: sorted("detail", keysOf(DETAIL_BLOCKS)), pane: sorted("pane", keysOf(PANE_BLOCKS)), properties })!;
 }

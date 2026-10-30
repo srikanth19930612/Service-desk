@@ -4,7 +4,7 @@ import { RequestLayoutForm } from "@/components/request-layout-form";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { recordNumber } from "@/lib/record-number";
-import { requestLayoutOf } from "@/lib/request-layout-store";
+import { panelCustomFields, requestLayoutOf } from "@/lib/request-layout-store";
 import { resetMyRequestLayoutAction, saveMyRequestLayoutAction } from "./actions";
 
 /** A technician's own request details page layout, while Setup allows it. */
@@ -25,7 +25,7 @@ export default async function MyRequestLayoutPage({ searchParams }: PageProps<"/
         description="Your own order of a request's tabs, the Details tab's blocks and the side panel. Others keep theirs."
         actions={personal ? <ConfirmButton action={resetMyRequestLayoutAction} label="Back to the organisation's layout" variant="secondary" /> : null}
       />
-      <RequestLayoutForm layout={layout} action={saveMyRequestLayoutAction} submitLabel="Save my layout" />
+      <RequestLayoutForm layout={layout} action={saveMyRequestLayoutAction} submitLabel="Save my layout" customFields={await panelCustomFields()} />
     </div>
   );
 }

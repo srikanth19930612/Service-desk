@@ -290,7 +290,7 @@ higher.
 | Form rules: incident, service request | Yes | ✅ |
 | Form rules: problem, change, release | Yes (Phase 34) | ✅ |
 | Custom scripts | — | ⛔ |
-| Details page layouts (technician / requester) | Setup > Layouts > Request details page: tab order and More, Details tab blocks, side panel order; technicians' own layouts when allowed (Phase 97); a requester layout: the portal request page's properties (up to 20, in order) and a Requester details card (Phase 103); the technicians' panel properties, picked and ordered (Phase 106) | 🟡 rows are dragged in a list (Phase 105), not on the reference's canvas; touch devices type order numbers; the requester layout has no tab order or Details blocks (the portal page has only Conversations and Approvals); additional fields are not offered as properties |
+| Details page layouts (technician / requester) | Setup > Layouts > Request details page: tab order and More, Details tab blocks, side panel order; technicians' own layouts when allowed (Phase 97); a requester layout: the portal request page's properties (up to 20, in order) and a Requester details card (Phase 103); the technicians' panel properties, picked and ordered (Phase 106); additional fields as properties in both panels (Phase 107) | 🟡 rows are dragged in a list (Phase 105), not on the reference's canvas; touch devices type order numbers; the requester layout has no tab order or Details blocks (the portal page has only Conversations and Approvals) |
 
 ### Automation
 | ManageEngine | Ours | Status |

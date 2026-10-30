@@ -30,12 +30,13 @@ import { db } from "@/lib/db";
 import { loadPortalProfile, mayEditOwn, peopleInScope, portalStatus, portalVisibleWhere, PUBLIC_COMMENTS } from "@/lib/portal";
 import { myReminders } from "@/lib/reminders";
 import { deleteReminderAction } from "@/app/(console)/reminders/actions";
-import { parseValues } from "@/lib/requests/custom-fields";
+import { formatCustomValue, parseValues } from "@/lib/requests/custom-fields";
 import { formatRef } from "@/lib/requests/ref";
 import { reopensOnReply } from "@/lib/requests/reopen";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { PORTAL_PROPERTIES, portalRequestPageOf, type PortalPropertyKey } from "@/lib/portal-request-page";
+import { customProperty, isCustomProperty } from "@/lib/custom-property";
 import type { ReactNode } from "react";
 import { recordNumber } from "@/lib/record-number";
 import { portalAnswerInfo, portalEditorUpdate, portalCloseOrCancel, portalEdit, portalReminder, portalReply } from "../../actions";
@@ -393,6 +394,15 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
               pageLayout.properties.length ? (
                 <PropertiesPanel key={card}>
                   {pageLayout.properties.map((k) => {
+                    if (isCustomProperty(k)) {
+                      // Only an active additional field shown in the portal.
+                      const def = portalFields.find((d) => d.isActive && customProperty(d.key) === k);
+                      return def ? (
+                        <PropRow key={k} label={def.label}>
+                          {formatCustomValue(def, values[def.key]) || null}
+                        </PropRow>
+                      ) : null;
+                    }
                     const row = property(k);
                     return row === undefined ? null : (
                       <PropRow key={k} label={PROPERTY_LABEL[k]}>

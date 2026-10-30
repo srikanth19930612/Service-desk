@@ -5,6 +5,8 @@ import { SortableTable } from "@/components/sortable-table";
 import { MAX_PORTAL_PROPERTIES, PORTAL_CARDS, PORTAL_PROPERTIES, portalRequestPageOf } from "@/lib/portal-request-page";
 import { requireAdmin } from "@/lib/auth/session";
 import { DEFAULT_REQUEST_LAYOUT, parseRequestLayout } from "@/lib/request-layout";
+import { panelCustomFields } from "@/lib/request-layout-store";
+import { customProperty } from "@/lib/custom-property";
 import { getSetting } from "@/lib/settings";
 import { resetOrgRequestLayoutAction, resetPortalRequestPageAction, saveOrgRequestLayoutAction, savePortalRequestPageAction } from "./actions";
 
@@ -15,10 +17,12 @@ export default async function RequestLayoutAdminPage() {
   const org = await getSetting("requestLayout");
   const layout = parseRequestLayout(org.layout) ?? DEFAULT_REQUEST_LAYOUT;
   const portalPage = await getSetting("portalRequestPage");
+  const [customFields, portalCustomFields] = await Promise.all([panelCustomFields(), panelCustomFields(true)]);
   const requester = portalRequestPageOf(portalPage.layout);
-  // Picked properties first, in their order, then the rest in the list's order.
-  const properties = [...requester.properties, ...PORTAL_PROPERTIES.map(([k]) => k).filter((k) => !requester.properties.includes(k))];
-  const propertyLabel = Object.fromEntries(PORTAL_PROPERTIES) as Record<string, string>;
+  // Picked properties first, in their order (a field no longer offered is left out), then the rest.
+  const offered: string[] = [...PORTAL_PROPERTIES.map(([k]) => k), ...portalCustomFields.map((f) => customProperty(f.key))];
+  const properties = [...requester.properties.filter((k) => offered.includes(k)), ...offered.filter((k) => !(requester.properties as string[]).includes(k))];
+  const propertyLabel: Record<string, string> = { ...Object.fromEntries(PORTAL_PROPERTIES), ...Object.fromEntries(portalCustomFields.map((f) => [customProperty(f.key), f.label])) };
   const cardLabel = Object.fromEntries(PORTAL_CARDS) as Record<string, string>;
   return (
     <div className="max-w-3xl space-y-4">
@@ -27,7 +31,7 @@ export default async function RequestLayoutAdminPage() {
         description="How technicians see a request: the order of its tabs and which go under More, the Details tab's blocks, the side panel and the properties in it."
         actions={org.layout ? <ConfirmButton action={resetOrgRequestLayoutAction} label="Back to the standard layout" variant="secondary" confirm="Use the standard layout again?" /> : null}
       />
-      <RequestLayoutForm layout={layout} action={saveOrgRequestLayoutAction} submitLabel="Save layout">
+      <RequestLayoutForm layout={layout} action={saveOrgRequestLayoutAction} submitLabel="Save layout" customFields={customFields}>
         <Checkbox name="allowPersonal" label="Allow technicians to edit their layout" defaultChecked={org.allowPersonal} />
       </RequestLayoutForm>
 
@@ -36,7 +40,8 @@ export default async function RequestLayoutAdminPage() {
         <div>
           <h2 className="text-lg font-semibold">Requester layout</h2>
           <p className="text-sm text-slate-600">
-            How requesters see a request on the portal: the properties in its side panel (at most {MAX_PORTAL_PROPERTIES}), in order, and a Requester details card.
+            How requesters see a request on the portal: the properties in its side panel (at most {MAX_PORTAL_PROPERTIES}; additional fields shown in the portal
+            included), in order, and a Requester details card.
             Requester and Approval status show where they apply (a request raised for someone else; approvals the requester may see).
           </p>
         </div>
@@ -53,7 +58,7 @@ export default async function RequestLayoutAdminPage() {
               label: propertyLabel[k],
               cells: [
                 propertyLabel[k],
-                <input key="pshow" type="checkbox" name={`pshow_${k}`} defaultChecked={requester.properties.includes(k)} aria-label={`Show ${propertyLabel[k]} to requesters`} className="h-4 w-4 accent-indigo-600" />,
+                <input key="pshow" type="checkbox" name={`pshow_${k}`} defaultChecked={(requester.properties as string[]).includes(k)} aria-label={`Show ${propertyLabel[k]} to requesters`} className="h-4 w-4 accent-indigo-600" />,
                 <input key="pplace" type="number" name={`pplace_${k}`} min={1} defaultValue={i + 1} aria-label={`Place of ${propertyLabel[k]} for requesters`} data-order className={placeInput} />,
               ],
             }))}

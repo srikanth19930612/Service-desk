@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ActionForm } from "@/components/action-form";
 import { SortableTable } from "@/components/sortable-table";
+import { customProperty } from "@/lib/custom-property";
 import type { FormState } from "@/lib/form";
 import { DETAIL_BLOCKS, LOCKED_TABS, PANE_BLOCKS, PANEL_PROPERTIES, REQUEST_TABS, type RequestLayout } from "@/lib/request-layout";
 
@@ -19,7 +20,24 @@ function OrderInput({ name, value, label }: { name: string; value: number; label
  * Details tab's blocks and the side panel. `children` adds fields (such as Setup's
  * personal-layout switch).
  */
-export function RequestLayoutForm({ layout, action, submitLabel, children }: { layout: RequestLayout; action: (state: FormState, formData: FormData) => Promise<FormState>; submitLabel: string; children?: ReactNode }) {
+export function RequestLayoutForm({
+  layout,
+  action,
+  submitLabel,
+  customFields = [],
+  children,
+}: {
+  layout: RequestLayout;
+  action: (state: FormState, formData: FormData) => Promise<FormState>;
+  submitLabel: string;
+  /** Additional fields the panel may show as properties. */
+  customFields?: { key: string; label: string }[];
+  children?: ReactNode;
+}) {
+  const propertyLabel: Record<string, string> = { ...PROPERTY_LABEL, ...Object.fromEntries(customFields.map((f) => [customProperty(f.key), f.label])) };
+  const offered: string[] = [...PANEL_PROPERTIES.map(([k]) => k), ...customFields.map((f) => customProperty(f.key))];
+  // Shown first, in order (a stored field no longer offered is left out), then the rest.
+  const propertyRows = [...layout.properties.filter((k) => offered.includes(k)), ...offered.filter((k) => !(layout.properties as string[]).includes(k))];
   return (
     <ActionForm action={action} submitLabel={submitLabel} className="space-y-6">
       <section className="space-y-2">
@@ -62,18 +80,18 @@ export function RequestLayoutForm({ layout, action, submitLabel, children }: { l
       <section className="space-y-2">
         <h2 className="font-semibold">Properties</h2>
         <p className="text-sm text-slate-600">
-          The fields in the panel&apos;s Properties card: ticked ones show, in this order. Status, Priority, Technician and Group stay editable wherever they are put;
+          The fields in the panel&apos;s Properties card, additional fields included: ticked ones show, in this order. Status, Priority, Technician and Group stay editable wherever they are put;
           Paused since, Resolved and Closed show only when they apply.
         </p>
         <SortableTable
           head={["Property", "Show", "Place"]}
-          rows={[...layout.properties, ...PANEL_PROPERTIES.map(([k]) => k).filter((k) => !layout.properties.includes(k))].map((k, i) => ({
+          rows={propertyRows.map((k, i) => ({
             key: k,
-            label: `the ${PROPERTY_LABEL[k]} property`,
+            label: `the ${propertyLabel[k]} property`,
             cells: [
-              PROPERTY_LABEL[k],
-              <input key="show" type="checkbox" name={`propshow_${k}`} defaultChecked={layout.properties.includes(k)} aria-label={`Show ${PROPERTY_LABEL[k]} in the panel`} className="h-4 w-4 accent-indigo-600" />,
-              <input key="place" type="number" name={`prop_${k}`} min={1} defaultValue={i + 1} aria-label={`Panel place of ${PROPERTY_LABEL[k]}`} data-order className="h-8 w-20 rounded border border-sd-input px-2 text-[0.8667rem]" />,
+              propertyLabel[k],
+              <input key="show" type="checkbox" name={`propshow_${k}`} defaultChecked={(layout.properties as string[]).includes(k)} aria-label={`Show ${propertyLabel[k]} in the panel`} className="h-4 w-4 accent-indigo-600" />,
+              <input key="place" type="number" name={`prop_${k}`} min={1} defaultValue={i + 1} aria-label={`Panel place of ${propertyLabel[k]}`} data-order className="h-8 w-20 rounded border border-sd-input px-2 text-[0.8667rem]" />,
             ],
           }))}
         />

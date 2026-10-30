@@ -41,4 +41,13 @@ describe("the portal's request page layout", () => {
     expect(changed.cards).toEqual(["requester", "properties"]);
     expect(portalRequestPageToSave(changed)).toEqual(changed);
   });
+
+  it("keeps additional fields as properties, within the twenty", () => {
+    expect(parsePortalRequestPage({ properties: ["cf.floor", "status", "cf.Floor!", "cf.floor"] })!.properties).toEqual(["cf.floor", "status"]);
+    const many = parsePortalRequestPage({ properties: [...PORTAL_PROPERTIES.map(([k]) => k).slice(0, 19), "cf.a", "cf.b"] })!;
+    expect(many.properties).toHaveLength(MAX_PORTAL_PROPERTIES);
+    expect(many.properties.at(-1)).toBe("cf.a");
+    const form = { "pshow_cf.floor": "on", "pplace_cf.floor": "1", pshow_status: "on", pplace_status: "2" };
+    expect(portalRequestPageFromForm((n) => (form as Record<string, string>)[n] ?? null, ["floor"]).properties).toEqual(["cf.floor", "status"]);
+  });
 });

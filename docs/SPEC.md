@@ -2255,6 +2255,15 @@ grid of View, Edit and Approve per stage.
 - A layout saved before this shows today's properties.
 - Not done: additional fields as properties; no limit on how many (the reference's is 20).
 
+## Phase 107 — Additional fields as panel properties
+- Both side panel layouts offer the additional fields as properties, as the reference's
+  Manage Fields lists them: the technicians' panel (Setup and a technician's own layout) any
+  active field, the requester layout only active fields shown in the portal, within its
+  twenty.
+- A property shows the field's value as the Details tab does, or a dash when empty. A field
+  that is switched off later, or taken out of the portal, stops showing at once; the layout
+  keeps it, and the layout page lists it again if it comes back.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

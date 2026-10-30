@@ -4,13 +4,13 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth/session";
 import type { FormState } from "@/lib/form";
 import { requestLayoutFromForm } from "@/lib/request-layout";
-import { saveMyRequestLayout } from "@/lib/request-layout-store";
+import { panelCustomFields, saveMyRequestLayout } from "@/lib/request-layout-store";
 
 export async function saveMyRequestLayoutAction(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   if (user.userType !== "TECHNICIAN") return { error: "Only technicians arrange this page." };
   try {
-    await saveMyRequestLayout(user.id, requestLayoutFromForm((name) => (formData.get(name) as string | null) ?? null));
+    await saveMyRequestLayout(user.id, requestLayoutFromForm((name) => (formData.get(name) as string | null) ?? null, (await panelCustomFields()).map((f) => f.key)));
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Could not save." };
   }

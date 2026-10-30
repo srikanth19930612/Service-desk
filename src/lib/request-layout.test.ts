@@ -60,4 +60,11 @@ describe("request details page layout", () => {
     // A form without the properties table keeps today's.
     expect(requestLayoutFromForm(() => null).properties).toEqual(DEFAULT_PANEL_PROPERTIES);
   });
+
+  it("keeps additional fields as properties, by key", () => {
+    expect(parseRequestLayout({ properties: ["cf.room", "status", "cf.Bad Key", "cf.room", "cf."] })!.properties).toEqual(["cf.room", "status"]);
+    const form: Record<string, string> = { prop_requestId: "1", propshow_requestId: "on", "prop_cf.room": "0", "propshow_cf.room": "on", "propshow_cf.gone": "on" };
+    // Only the fields offered (active ones) are read from the form.
+    expect(requestLayoutFromForm((n) => form[n] ?? null, ["room"]).properties).toEqual(["cf.room", "requestId"]);
+  });
 });

@@ -64,7 +64,7 @@ test("a project role from Setup decides what a member may do", async ({ page, br
   await expect(tech.getByRole("link", { name: "Edit", exact: true })).toHaveCount(0);
   await expect(tech.getByRole("button", { name: "Add milestone" })).toHaveCount(0);
   await tech.goto(`${url}?tab=tasks`);
-  await tech.getByLabel("Task", { exact: true }).fill("E2E P38 Survey the floor");
+  await tech.getByLabel("Title", { exact: true }).filter({ visible: true }).fill("E2E P38 Survey the floor");
   await tech.getByRole("button", { name: "Add task" }).click();
   await expect(tech.getByText("E2E P38 Survey the floor").first()).toBeVisible();
   await expect(tech.getByRole("button", { name: "Delete task" })).toHaveCount(0);

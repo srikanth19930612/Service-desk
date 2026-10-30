@@ -283,8 +283,9 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
           <h2 className="font-semibold">Requester view</h2>
           <p className="text-sm text-slate-600">
             The form requesters fill in on the portal (when the template is shown to them): which fields they see, where, and which they may change. A read-only
-            field shows the template&apos;s default and keeps it. Subject, additional fields and service questions are always on the form; Request for, the
-            Editor field and an asset the request is raised from stay at the top. Hidden fields above stay hidden here too.
+            field shows the template&apos;s default and keeps it. Subject, additional fields, service questions, Request for and the Editor field are always
+            on the form (the last two where they apply) and can only be moved; an asset the request is raised from is named where Assets sits. Hidden fields
+            above stay hidden here too.
           </p>
           <div className="grid gap-3 sm:grid-cols-3">
             {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (

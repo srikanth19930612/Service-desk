@@ -27,17 +27,18 @@ function pageFor(layout = DEFAULT_REQUESTER_LAYOUT) {
 describe("requester views", () => {
   it("are the usual portal form by default", () => {
     expect(requesterLayoutOf(null)).toBe(DEFAULT_REQUESTER_LAYOUT);
-    expect(requesterShown(DEFAULT_REQUESTER_LAYOUT)).toEqual(["subject", "description", "additional", "questions", "attachments"]);
+    expect(requesterShown(DEFAULT_REQUESTER_LAYOUT)).toEqual(["requestFor", "editor", "subject", "description", "additional", "questions", "attachments"]);
     expect(parseRequesterLayout("junk")).toBeNull();
   });
 
   it("show only the fields placed, but always the subject, additional fields and questions", () => {
     const l = parseRequesterLayout({ sections: [{ title: " Triage ", left: ["categoryId", "slaId", "categoryId"], right: ["priorityId"] }], readOnly: ["priorityId", "subject", "siteId"] })!;
-    expect(l.sections[0]).toEqual({ title: "Triage", left: ["categoryId", "subject", "additional", "questions"], right: ["priorityId"] });
+    // Request for and the Editor field, left out by a view saved before they could be placed, keep their place at the top.
+    expect(l.sections[0]).toEqual({ title: "Triage", left: ["requestFor", "editor", "categoryId", "subject", "additional", "questions"], right: ["priorityId"] });
     // Technician-only fields (the SLA, the requester) never reach the portal; read-only needs a shown field that can be.
     expect(requesterShown(l)).not.toContain("slaId");
     expect(l.readOnly).toEqual(["priorityId"]);
-    expect(requesterEditable(l)).toEqual(["categoryId", "subject", "additional", "questions"]);
+    expect(requesterEditable(l)).toEqual(["requestFor", "editor", "categoryId", "subject", "additional", "questions"]);
   });
 
   it("read the template page, and are stored only when they differ from the usual form", () => {
@@ -46,7 +47,7 @@ describe("requester views", () => {
     expect(requesterLayoutToSave(get({}))).toBeUndefined();
     const form = { ...pageFor(), rsection_description: "", rsection_categoryId: "1", rorder_categoryId: "0", rsection_priorityId: "2", rreadonly_priorityId: "on", rtitle_2: "Urgency" };
     const l = requesterLayoutToSave(get(form))!;
-    expect(l.sections[0].left).toEqual(["categoryId", "subject", "additional", "questions", "attachments"]);
+    expect(l.sections[0].left).toEqual(["categoryId", "requestFor", "editor", "subject", "additional", "questions", "attachments"]);
     expect(l.sections[1]).toEqual({ title: "Urgency", left: ["priorityId"], right: [] });
     expect(l.readOnly).toEqual(["priorityId"]);
     // A pinned field with no section still shows, in the last section used.
@@ -67,11 +68,11 @@ describe("requester views", () => {
 
   it("place an additional field on its own, shown but never read-only", () => {
     const l = parseRequesterLayout({ sections: [{ title: "", left: ["cf.floor", "categoryId"], right: [] }], readOnly: ["cf.floor", "categoryId"] })!;
-    expect(requesterShown(l)).toEqual(["cf.floor", "categoryId", "subject", "additional", "questions"]);
+    expect(requesterShown(l)).toEqual(["requestFor", "editor", "cf.floor", "categoryId", "subject", "additional", "questions"]);
     expect(l.readOnly).toEqual(["categoryId"]);
     const form = { "rsection_cf.floor": "1", "rorder_cf.floor": "1", "rsection_cf.room": "", rsection_subject: "1" };
     const read = requesterLayoutFromForm(get(form), ["floor", "room"]);
-    expect(read.sections[0].left).toEqual(["cf.floor", "subject", "additional", "questions"]);
+    expect(read.sections[0].left).toEqual(["cf.floor", "requestFor", "editor", "subject", "additional", "questions"]);
   });
 
   it("offer status, mode, level, group, technician and assets, each but assets read-only if wanted", () => {
@@ -79,7 +80,7 @@ describe("requester views", () => {
       sections: [{ title: "", left: ["statusId", "modeId", "levelId", "groupId", "technicianId", "assets"], right: [] }],
       readOnly: ["statusId", "technicianId", "assets"],
     })!;
-    expect(requesterShown(l)).toEqual(["statusId", "modeId", "levelId", "groupId", "technicianId", "assets", "subject", "additional", "questions"]);
+    expect(requesterShown(l)).toEqual(["requestFor", "editor", "statusId", "modeId", "levelId", "groupId", "technicianId", "assets", "subject", "additional", "questions"]);
     expect(l.readOnly).toEqual(["statusId", "technicianId"]);
     const posted = { statusId: "open", modeId: "web", levelId: "l1", groupId: "g1", technicianId: "t1" };
     expect(readRequesterFields(l, get(posted)).fields).toEqual({ modeId: "web", levelId: "l1", groupId: "g1" });

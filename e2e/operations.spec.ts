@@ -79,9 +79,11 @@ test("a technician plans a project with a milestone and a task on the timeline",
   await expect(page.getByRole("listitem").filter({ hasText: "Network ready" })).toBeVisible();
 
   await page.goto(`${url}?tab=tasks`);
-  await page.getByLabel("Task", { exact: true }).fill("Run cabling");
-  await page.getByLabel("Starts", { exact: true }).fill(inDays(1));
+  // The task form follows the default task layout: Due in view, Starts and Done under More details.
+  await page.getByLabel("Title", { exact: true }).filter({ visible: true }).fill("Run cabling");
   await page.getByLabel("Due", { exact: true }).fill(inDays(20));
+  await page.getByText("More details").click();
+  await page.getByLabel("Starts", { exact: true }).fill(inDays(1));
   await page.getByLabel("Done (%)").fill("40");
   await page.getByRole("button", { name: "Add task" }).click();
   await expect(page.getByText("Run cabling").first()).toBeVisible();

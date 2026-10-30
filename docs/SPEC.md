@@ -2388,6 +2388,16 @@ grid of View, Edit and Approve per stage.
   additional fields, as the block does). Standalone activities and project tasks have no
   additional fields, so a placed field is simply not drawn there.
 
+## Phase 116 — Requester view: Request for and the Editor field placed like any field
+- A template's requester view lists "Request for" and "Editor" as rows of their own, as the
+  reference's Requester Details section does. Both are pinned: they cannot be left out, only
+  moved to another section, column or place. Request for shows where the portal allows raising
+  for others; the Editor field where the template has it (required when it says so).
+- The usual portal form keeps them at the top, and a requester view saved before they could be
+  placed shows them at the top too. An asset the request is raised from is named where the
+  Assets field sits, or at the top when the view has no Assets field (the hidden asset id
+  travels with it either way).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -131,6 +131,8 @@ export function formLayoutToSave(get: (name: string) => string | null, customKey
 // ---------------------------------------------------------------------------
 
 export const REQUESTER_ITEMS = [
+  ["requestFor", "Request for (when the portal allows it)"],
+  ["editor", "Editor (when the template has the field)"],
   ["requestTypeId", "Request type"],
   ["statusId", "Status"],
   ["modeId", "Mode"],
@@ -155,8 +157,13 @@ export const REQUESTER_ITEMS = [
 ] as const;
 export type RequesterItemKey = (typeof REQUESTER_ITEMS)[number][0];
 
-/** Always on the requester form: the subject, and the blocks that check their own required fields. */
-export const PINNED_REQUESTER_ITEMS: readonly RequesterItemKey[] = ["subject", "additional", "questions"];
+/**
+ * Always on the requester form: the subject, the blocks that check their own required fields,
+ * and Request for and the Editor field (shown where they apply; the Editor may be required).
+ */
+export const PINNED_REQUESTER_ITEMS: readonly RequesterItemKey[] = ["requestFor", "editor", "subject", "additional", "questions"];
+/** Pinned items a stored view leaves out go to the top of the form, where they always were. */
+const PINNED_FIRST: readonly RequesterItemKey[] = ["requestFor", "editor"];
 /** The fields a requester view can show read-only. */
 export const READ_ONLY_ITEMS: readonly RequesterItemKey[] = [
   "requestTypeId", "statusId", "modeId", "levelId", "impactId", "impactDetails", "urgencyId", "priorityId", "siteId", "categoryId", "subCategoryId", "itemId", "groupId", "technicianId", "emailsToNotify", "description",
@@ -171,7 +178,7 @@ const REQUESTER_KEYS = REQUESTER_ITEMS.map(([k]) => k) as RequesterItemKey[];
 
 /** The portal form as it always was. */
 export const DEFAULT_REQUESTER_LAYOUT: RequesterLayout = {
-  sections: [{ title: "", left: ["subject", "description", "additional", "questions", "attachments"], right: [] }],
+  sections: [{ title: "", left: ["requestFor", "editor", "subject", "description", "additional", "questions", "attachments"], right: [] }],
   readOnly: [],
 };
 
@@ -194,7 +201,8 @@ export function parseRequesterLayout(json: unknown): RequesterLayout | null {
     return { title: typeof raw.title === "string" ? raw.title.trim().slice(0, 80) : "", left: take(raw.left), right: take(raw.right) };
   });
   if (!sections.length) sections.push({ title: "", left: [], right: [] });
-  sections[sections.length - 1].left.push(...PINNED_REQUESTER_ITEMS.filter((k) => !seen.has(k)));
+  sections[0].left.unshift(...PINNED_FIRST.filter((k) => !seen.has(k)));
+  sections[sections.length - 1].left.push(...PINNED_REQUESTER_ITEMS.filter((k) => !PINNED_FIRST.includes(k) && !seen.has(k)));
   const asked = (json as { readOnly?: unknown }).readOnly;
   const readOnly = REQUESTER_KEYS.filter((k) => READ_ONLY_ITEMS.includes(k) && seen.has(k) && Array.isArray(asked) && asked.includes(k));
   return { sections, readOnly };
@@ -218,7 +226,7 @@ export function requesterLayoutFromForm(get: (name: string) => string | null, cu
   const placed = ([...REQUESTER_KEYS, ...customKeys.map(customProperty)] as RequesterField[]).map((k, i) => {
     const s = Number(get(`rsection_${k}`) || NaN);
     // A pinned field cannot be left out: with no section it goes to the last section used.
-    const section = Number.isInteger(s) && s >= 1 && s <= MAX_FORM_SECTIONS ? s : (PINNED_REQUESTER_ITEMS as readonly string[]).includes(k) ? 0 : null;
+    const section = Number.isInteger(s) && s >= 1 && s <= MAX_FORM_SECTIONS ? s : (PINNED_FIRST as readonly string[]).includes(k) ? 1 : (PINNED_REQUESTER_ITEMS as readonly string[]).includes(k) ? 0 : null;
     return { k, i, s: section, right: get(`rcolumn_${k}`) === "right", n: Number(get(`rorder_${k}`) || NaN) };
   })
     .filter((p) => p.s !== null)

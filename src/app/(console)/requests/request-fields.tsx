@@ -41,6 +41,9 @@ export function RequestFields({
   questions,
   afterSubject,
   audience = "console",
+  requestFor,
+  editor,
+  fromAsset,
   readOnly = [],
 }: {
   options: RequestOptions;
@@ -62,6 +65,11 @@ export function RequestFields({
   questions?: React.ReactNode;
   /** Shown right after the subject (the portal's solution suggestions). */
   afterSubject?: React.ReactNode;
+  /** The portal: "Request for" (the people a requester may raise for) and the template's Editor field, drawn where the requester view puts them. */
+  requestFor?: { people: { value: string; label: string }[] };
+  editor?: { people: { value: string; label: string }[]; required: boolean };
+  /** The portal: the asset the request is raised from, named where the Assets field sits. */
+  fromAsset?: { id: string; name: string; tag: string };
   /** The portal words its hints for requesters. */
   audience?: "console" | "portal";
   /** Fields shown with their value but not filled in (a requester view's read-only fields). */
@@ -109,6 +117,14 @@ export function RequestFields({
     );
 
   const emails = Array.isArray(values.emailsToNotify) ? values.emailsToNotify.join(", ") : v("emailsToNotify");
+
+  const fromAssetNote = fromAsset ? (
+    <p className="text-[0.8667rem] text-sd-text">
+      <input type="hidden" name="fromAssetId" value={fromAsset.id} />
+      Asset : {fromAsset.name} ({fromAsset.tag})
+    </p>
+  ) : null;
+  const assetsPlaced = layout.sections.some((s) => (s.left as readonly string[]).includes("assets") || (s.right as readonly string[]).includes("assets"));
 
   /** One item of the form; conditional ones are null where they do not apply. */
   const item = (k: ItemKey): React.ReactNode => {
@@ -160,24 +176,43 @@ export function RequestFields({
             <FieldError name="emailsToNotify" />
           </Field>,
         );
-      case "assets":
-        return assets ? (
-          <Field label="Assets" name="assetIds" hint="Hold Ctrl (Cmd on a Mac) to pick several.">
-            <select
-              id="assetIds"
-              name="assetIds"
-              multiple
-              size={Math.min(4, Math.max(3, assets.length))}
-              className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
-            >
-              {assets.map((a) => (
-                <option key={a.value} value={a.value}>
-                  {a.label}
-                </option>
-              ))}
-            </select>
-            <FieldError name="assetIds" />
+      case "requestFor":
+        return requestFor ? (
+          <Field label="Request for" name="onBehalfOf">
+            <Select name="onBehalfOf" options={[{ value: "", label: "Myself" }, ...requestFor.people]} defaultValue="" />
+            <FieldError name="onBehalfOf" />
           </Field>
+        ) : null;
+      case "editor":
+        return editor ? (
+          <Field label={editor.required ? "Editor *" : "Editor"} name="editorId" hint="Someone who fills in more details before the request goes ahead. It waits for their update.">
+            <Select name="editorId" options={editor.people} placeholder="— Nobody —" defaultValue="" />
+            <FieldError name="editorId" />
+          </Field>
+        ) : null;
+      case "assets":
+        return assets || fromAsset ? (
+          <>
+            {fromAsset ? fromAssetNote : null}
+            {assets ? (
+              <Field label="Assets" name="assetIds" hint="Hold Ctrl (Cmd on a Mac) to pick several.">
+                <select
+                  id="assetIds"
+                  name="assetIds"
+                  multiple
+                  size={Math.min(4, Math.max(3, assets.length))}
+                  className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
+                >
+                  {assets.map((a) => (
+                    <option key={a.value} value={a.value}>
+                      {a.label}
+                    </option>
+                  ))}
+                </select>
+                <FieldError name="assetIds" />
+              </Field>
+            ) : null}
+          </>
         ) : null;
       case "siteId":
         return select("siteId", "Site", options.site);
@@ -256,6 +291,8 @@ export function RequestFields({
 
   return (
     <div className={portal ? "space-y-6" : "space-y-4"}>
+      {/* The asset the request is raised from, at the top when the view has no Assets field to name it by. */}
+      {fromAsset && !assetsPlaced ? fromAssetNote : null}
       {/* Laid out as the reference's form: sections of two columns, each a stack of fields (the template's form layout). */}
       {sections.map((s, i) => {
         const twoColumns = s.right.length > 0;

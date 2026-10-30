@@ -47,7 +47,7 @@ test("request, problem and project tasks are edited on their own pages", async (
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E P65 Office refit" })).toBeVisible();
   await page.goto(`${new URL(page.url()).pathname}?tab=tasks`);
-  await page.getByLabel("Task", { exact: true }).filter({ visible: true }).fill("E2E P65 Order desks");
+  await page.getByLabel("Title", { exact: true }).filter({ visible: true }).fill("E2E P65 Order desks");
   await page.getByRole("button", { name: "Add task" }).click();
   await editOnTaskPage(page, "E2E P65 Order desks", "E2E P65 Order standing desks");
 });

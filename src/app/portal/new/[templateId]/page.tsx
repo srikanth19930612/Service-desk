@@ -1,11 +1,11 @@
 import { moneyFormatter } from "@/lib/money";
 import { notFound, redirect } from "next/navigation";
-import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
+import { ActionForm, FormMessages, SubmitButton } from "@/components/action-form";
 import { FormRulesRunner } from "@/components/form-rules-runner";
 import { QuestionFields } from "@/components/question-fields";
 import { FormFooter, FormScreen } from "@/components/screens";
 import { SolutionSuggestions } from "@/components/solution-suggestions";
-import { ButtonLink, Field, Select } from "@/components/ui";
+import { ButtonLink } from "@/components/ui";
 import { RequestFields } from "@/app/(console)/requests/request-fields";
 import { requesterEditable, requesterLayoutOf, requesterShown } from "@/lib/requests/form-layout";
 import { loadRequesterOptions } from "@/lib/requests/options";
@@ -84,31 +84,6 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
       template={{ options: visible.map((t) => ({ id: t.id, name: t.name })), current: template.id, keep: asset ? { asset: asset.id } : undefined, hint }}
     >
       <ActionForm key={template.id} action={submitPortalRequest.bind(null, template.id)} className="sd-form space-y-6" hideSubmit hideMessages>
-        {colleagues.length ? (
-          <>
-            <h3 className="text-[0.9333rem] font-semibold text-sd-title">Requester details</h3>
-            <Field label="Request for" name="onBehalfOf">
-              <Select name="onBehalfOf" options={[{ value: "", label: "Myself" }, ...colleagues.map((c) => ({ value: c.id, label: c.name }))]} defaultValue="" />
-              <FieldError name="onBehalfOf" />
-            </Field>
-          </>
-        ) : null}
-        {template.editorField !== "off" ? (
-          <Field
-            label={template.editorField === "required" ? "Editor *" : "Editor"}
-            name="editorId"
-            hint="Someone who fills in more details before the request goes ahead. It waits for their update."
-          >
-            <Select name="editorId" options={editors.map((e) => ({ value: e.id, label: e.name }))} placeholder="— Nobody —" defaultValue="" />
-            <FieldError name="editorId" />
-          </Field>
-        ) : null}
-        {asset ? (
-          <p className="text-[0.8667rem] text-sd-text sm:pl-[12.75rem]">
-            <input type="hidden" name="fromAssetId" value={asset.id} />
-            Asset : {asset.name} ({asset.tag})
-          </p>
-        ) : null}
         <RequestFields
           options={options}
           values={{ ...shownDefaults, subject: defaults.subject ?? (asset ? `Problem with ${asset.name}` : template.kind === "SERVICE_REQUEST" ? template.name : "") }}
@@ -116,6 +91,9 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
           requester={null}
           showAttachments
           assets={shown.includes("assets") ? ownAssets.map((a) => ({ value: a.id, label: `${a.tag} · ${a.name}` })) : undefined}
+          fromAsset={asset ? { id: asset.id, name: asset.name, tag: asset.tag } : undefined}
+          requestFor={colleagues.length ? { people: colleagues.map((c) => ({ value: c.id, label: c.name })) } : undefined}
+          editor={template.editorField !== "off" ? { people: editors.map((e) => ({ value: e.id, label: e.name })), required: template.editorField === "required" } : undefined}
           layout={layout}
           readOnly={layout.readOnly}
           audience="portal"

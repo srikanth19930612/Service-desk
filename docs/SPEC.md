@@ -2215,6 +2215,17 @@ grid of View, Edit and Approve per stage.
 - Not done: tab order and Details blocks for requesters (the portal page has Conversations
   and Approvals only); additional fields as properties; drag and drop.
 
+## Phase 104 — A person's own date and time format
+- My account has "My date and time format", as the reference's Personalize: the same list of
+  patterns as Instance settings, each shown with the current time, or the organisation's
+  format (the default). Technicians and requesters both have it.
+- Every page a person opens shows dates and times in their format; everyone else's pages,
+  the mails sent and what the worker writes keep the organisation's. The format is held per
+  request (set when the session is read), so people on different formats never see each
+  other's.
+- Not done: a time zone per person (date and time fields in forms are shown and read in the
+  organisation's zone), the language, and the reference's separate date-only format.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

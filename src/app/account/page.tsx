@@ -3,14 +3,16 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
-import { formatDateTime } from "@/lib/time";
+import { dateTimeFormatExample, formatDateTime } from "@/lib/time";
 import { leaveDayDefaults } from "@/lib/leave";
 import { ACCENTS, FONT_SIZES, NAV_BACKGROUNDS, NAV_STYLES, THEMES } from "@/lib/appearance";
 import { NavTabsForm } from "@/components/nav-tabs-form";
 import { parseNavLayout } from "@/lib/nav-tabs";
 import { getSetting } from "@/lib/settings";
 import { db } from "@/lib/db";
-import { addDelegationAction, addMyLeave, endDelegationAction, removeMyLeave, saveAppearance, saveMyTabs } from "./actions";
+import { addDelegationAction, addMyLeave, endDelegationAction, removeMyLeave, saveAppearance, saveMyDateTimeFormat, saveMyTabs } from "./actions";
+import { DATE_TIME_FORMATS } from "@/lib/date-format";
+import { instanceSettings } from "@/lib/instance";
 import { ChangePasswordForm } from "./change-password-form";
 
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
@@ -28,8 +30,9 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
     getSetting("appearance"),
     getSetting("navigation"),
     getSetting("portal"),
-    db.user.findUnique({ where: { id: user.id }, select: { phone: true, mobile: true, jobTitle: true } }),
+    db.user.findUnique({ where: { id: user.id }, select: { phone: true, mobile: true, jobTitle: true, dateTimeFormat: true } }),
   ]);
+  const instance = await instanceSettings();
   const orgDefault = (label: string) => ({ value: "", label: `Organisation default (${label})` });
   return (
     <>
@@ -58,6 +61,19 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
             </ActionForm>
           </>
         ) : null}
+        <h2 className="mt-8 mb-4 text-lg font-semibold">Date and time format</h2>
+        <ActionForm action={saveMyDateTimeFormat} submitLabel="Save format" className="max-w-md space-y-3">
+          <Field label="My date and time format" name="dateTimeFormat" hint="How dates and times show on your pages. Mails keep the organisation's format.">
+            <Select
+              name="dateTimeFormat"
+              defaultValue={me?.dateTimeFormat ?? ""}
+              options={[
+                { value: "", label: `Organisation's format (${dateTimeFormatExample(instance.dateTimeFormat, now)})` },
+                ...DATE_TIME_FORMATS.map((f) => ({ value: f, label: dateTimeFormatExample(f, now) })),
+              ]}
+            />
+          </Field>
+        </ActionForm>
         <h2 className="mt-8 mb-4 text-lg font-semibold">Appearance</h2>
         {org.allowPersonal ? (
           <ActionForm action={saveAppearance} submitLabel="Save appearance" className="max-w-md space-y-3">

@@ -5,9 +5,8 @@ import { requireAdmin } from "@/lib/auth/session";
 import { instanceSettings, logoUrl, WEEK_START_LABELS, type WeekStart } from "@/lib/instance";
 import { currencyName } from "@/lib/currencies";
 import { getSetting } from "@/lib/settings";
-import { appTimeZone } from "@/lib/time";
+import { appTimeZone, dateTimeFormatExample } from "@/lib/time";
 import { DATE_TIME_FORMATS } from "@/lib/date-format";
-import { formatReportDate } from "@/lib/reports/format";
 import { saveInstanceAction } from "./actions";
 import Image from "next/image";
 
@@ -39,13 +38,17 @@ export default async function InstanceSettingsPage() {
         <Field label="Start day of the week" name="startOfWeek" hint="Weeks in the scheduler, timesheets and the maintenance calendar start on this day.">
           <Select name="startOfWeek" defaultValue={instance.startOfWeek} options={(Object.keys(WEEK_START_LABELS) as WeekStart[]).map((k) => ({ value: k, label: WEEK_START_LABELS[k] }))} />
         </Field>
-        <Field label="Date and time format" name="dateTimeFormat" hint="How dates and times show on every page and in the mails sent. Reports have their own formats (Report settings).">
+        <Field
+          label="Date and time format"
+          name="dateTimeFormat"
+          hint="How dates and times show on every page and in the mails sent; anyone can pick their own for their pages (My account). Reports have their own formats (Report settings)."
+        >
           <Select
             name="dateTimeFormat"
             defaultValue={instance.dateTimeFormat}
             options={DATE_TIME_FORMATS.map((f) => ({
               value: f,
-              label: f === "default" ? `Standard: ${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: appTimeZone() }).format(now)}` : formatReportDate(now, f, appTimeZone()),
+              label: dateTimeFormatExample(f, now),
             }))}
           />
         </Field>

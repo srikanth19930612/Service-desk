@@ -1,7 +1,10 @@
 // The organisation's date and time format (Setup > Instance settings): the reference's list of
 // patterns, in its symbols (see reports/format.ts). formatDateTime is synchronous and used all
 // over, so the chosen pattern is held here, per process, and brought up to date by
-// refreshDateTimeFormat (instance.ts) on each page and worker run. No database access here.
+// refreshDateTimeFormat (instance.ts) on each page and worker run. A person's own format
+// (My account) applies to their pages. No database access here.
+
+import { cache } from "react";
 
 /** "default" keeps the desk's usual form ("25 Oct 2026, 11:38 am"). */
 export const DATE_TIME_FORMATS = [
@@ -24,8 +27,19 @@ export const isDateTimeFormat = (v: unknown): v is DateTimeFormat => typeof v ==
 
 let current: DateTimeFormat = "default";
 
-/** The pattern formatDateTime uses now in this process. */
-export const currentDateTimeFormat = () => current;
+/**
+ * The signed-in person's own format, for this request only (React's per-request cache; set
+ * when the session is read). Outside a page render (the worker, mails) it is always empty.
+ */
+const personal = cache((): { pattern: DateTimeFormat | null } => ({ pattern: null }));
+
+/** The pattern formatDateTime uses now: the person's own on their pages, else this process's. */
+export const currentDateTimeFormat = () => personal().pattern ?? current;
+
+/** The signed-in person's format for the rest of this request (null: the organisation's). */
+export function setPersonalDateTimeFormat(pattern: unknown) {
+  personal().pattern = isDateTimeFormat(pattern) ? pattern : null;
+}
 
 /** Sets this process's pattern (after loading or saving the setting). */
 export function setDateTimeFormat(pattern: unknown) {

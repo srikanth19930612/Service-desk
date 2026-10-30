@@ -1,4 +1,4 @@
-import { currentDateTimeFormat } from "@/lib/date-format";
+import { currentDateTimeFormat, type DateTimeFormat } from "@/lib/date-format";
 import { formatReportDate } from "@/lib/reports/format";
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
@@ -27,6 +27,12 @@ export function formatDateTime(date: Date | null | undefined, timeZone = appTime
   const pattern = currentDateTimeFormat();
   if (pattern !== "default") return formatReportDate(date, pattern, timeZone);
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(date);
+}
+
+/** A format as a picker shows it: the given moment in that pattern. */
+export function dateTimeFormatExample(pattern: DateTimeFormat, date: Date, timeZone = appTimeZone()) {
+  if (pattern === "default") return `Standard: ${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(date)}`;
+  return formatReportDate(date, pattern, timeZone);
 }
 
 /** A Date `days` days before now. */

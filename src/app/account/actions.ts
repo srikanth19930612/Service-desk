@@ -16,6 +16,7 @@ import { addDelegation, DelegationError, endDelegation } from "@/lib/delegation"
 import { addLeaveFor, LeaveError, LeaveFields, removeLeave } from "@/lib/leave";
 import { fromLocalInput } from "@/lib/local-time";
 import { AvailabilityError, setMyAvailability } from "@/lib/availability";
+import { isDateTimeFormat } from "@/lib/date-format";
 
 export type ChangePasswordState =
   | { ok?: boolean; error?: string; fieldErrors?: Record<string, string[]> }
@@ -65,6 +66,16 @@ export async function saveAppearance(_: FormState, formData: FormData): Promise<
   // The whole app re-renders with the new look.
   revalidatePath("/", "layout");
   return { ok: true, message: "Appearance saved." };
+}
+
+/** The person's own date and time format; empty goes back to the organisation's. */
+export async function saveMyDateTimeFormat(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const picked = formData.get("dateTimeFormat");
+  if (picked && !isDateTimeFormat(picked)) return { error: "Pick a format from the list." };
+  await db.user.update({ where: { id: me.id }, data: { dateTimeFormat: picked ? String(picked) : null } });
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Date and time format saved." };
 }
 
 // Approval delegation ---------------------------------------------------------------------

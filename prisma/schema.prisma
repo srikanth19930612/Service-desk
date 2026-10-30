@@ -148,6 +148,8 @@ model User {
   poApprovalLimit            Decimal?                   @db.Decimal(12, 2)
   /// Appearance: "system" (follow the device), "light" or "dark"; and the accent colour.
   /// Null: the organisation default (Admin > Appearance).
+  /// The person's date and time format (a pattern from date-format.ts); null: the organisation's.
+  dateTimeFormat             String?
   uiTheme                    String?
   uiAccent                   String?
   auditsCreated              AssetAudit[]               @relation("AuditCreator")

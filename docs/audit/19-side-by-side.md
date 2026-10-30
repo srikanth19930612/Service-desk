@@ -34,7 +34,7 @@ higher.
 | Solutions | 7 | 0 | 0 | 0 | 1 |
 | Assets and CMDB | 11 | 1 | 0 | 0 | 4 |
 | Reports | 6 | 0 | 0 | 0 | 2 |
-| Setup (every node) | 71 | 4 | 0 | 1 | 17 |
+| Setup (every node) | 72 | 4 | 0 | 0 | 17 |
 
 ---
 
@@ -325,7 +325,7 @@ higher.
 | Survey settings (when sent, texts) | Yes | ✅ |
 | Questions | Yes | ✅ |
 | Satisfaction levels | Setup > Satisfaction levels: 2 to 10 named levels, worst first, add, rename, move, delete; scores stay on 1–5 (Phase 84) | ✅ |
-| Translations, preview | — | ❌ |
+| Translations, preview | Setup > Survey translations: one per language (enable, disable, delete; created and updated by and on), a box for each question, satisfaction level and page message beside the default text; requesters get the browser's language and can switch; answers are stored in the default language. Setup > Survey preview shows the survey read-only in any language (Phase 110) | ✅ the language follows the browser, as there is no personal language yet; the survey email is not translated |
 | Results | Yes | ✅ |
 
 ### Data administration

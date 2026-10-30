@@ -4,6 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { hashToken } from "@/lib/auth/session-token";
 import { db } from "@/lib/db";
 import { getSetting, type SettingValue } from "@/lib/settings";
+import { SURVEY_PAGE_TEXT } from "@/lib/survey-translation";
 import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
 
 type Tx = Prisma.TransactionClient | typeof db;
@@ -52,15 +53,18 @@ export function levelScore(level: number, scale: number) {
   return 1 + ((level - 1) * 4) / (scale - 1);
 }
 
-/** Loads an open survey by its link token, or a reason it cannot be answered. */
+/**
+ * Loads an open survey by its link token, or why it cannot be answered: the default message
+ * and its key among the survey's page texts (so the page can show it translated).
+ */
 export async function findSurvey(token: string) {
   const row = await db.surveyResponse.findUnique({
     where: { tokenHash: hashToken(token) },
     include: { request: { select: { number: true, kind: true, subject: true } } },
   });
-  if (!row) return { error: "This survey link is not valid." } as const;
-  if (row.respondedAt) return { error: "Thanks, we already have your answers for this request." } as const;
-  if (row.expiresAt < new Date()) return { error: "This survey has expired." } as const;
+  if (!row) return { error: SURVEY_PAGE_TEXT.invalid, reason: "invalid" } as const;
+  if (row.respondedAt) return { error: SURVEY_PAGE_TEXT.answered, reason: "answered" } as const;
+  if (row.expiresAt < new Date()) return { error: SURVEY_PAGE_TEXT.expired, reason: "expired" } as const;
   return { survey: row } as const;
 }
 

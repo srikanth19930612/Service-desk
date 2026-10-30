@@ -304,6 +304,8 @@ model User {
   releaseRoleHolds           ReleaseRoleHolder[]        @relation("ReleaseRoleHolder")
   stageApprovals             StageApproval[]            @relation("StageApprover")
   purchasesOwned             PurchaseOrder[]            @relation("PurchaseOwner")
+  surveyTranslationsCreated  SurveyTranslation[]        @relation("SurveyTranslationCreator")
+  surveyTranslationsUpdated  SurveyTranslation[]        @relation("SurveyTranslationUpdater")
 
   @@index([userType, isActive])
 }
@@ -1418,6 +1420,27 @@ model SurveyResponse {
   comment     String?
 
   @@index([respondedAt])
+}
+
+/// The survey in another language (Setup > Survey translations). Blank or missing texts show
+/// the default ones. Answers are always stored in the default language.
+model SurveyTranslation {
+  id          String   @id @default(cuid())
+  /// A code from survey-translation.ts, e.g. "fr" or "pt-BR".
+  language    String   @unique
+  isActive    Boolean  @default(true)
+  /// { [questionId]: text }
+  questions   Json     @default("{}")
+  /// { [the level's default name]: text }, so moving a level keeps its translation.
+  levels      Json     @default("{}")
+  /// { [message key]: text } (see SURVEY_MESSAGES)
+  messages    Json     @default("{}")
+  createdById String?
+  createdBy   User?    @relation("SurveyTranslationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedById String?
+  updatedBy   User?    @relation("SurveyTranslationUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 // ===========================================================================

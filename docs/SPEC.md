@@ -2287,6 +2287,26 @@ grid of View, Edit and Approve per stage.
 - Not done: Tasks, Checklists, Reminders, Announcements and History tabs for requesters; the
   help card.
 
+## Phase 110 — Survey translations and preview
+- Setup > Survey translations lists the survey's translations, one per language, with who
+  created and last updated each and when; each can be enabled, disabled or deleted. The form
+  has a box for each active question, each satisfaction level and each page message (heading,
+  welcome, comment box, Yes, No, send button, thanks, and the messages for missing answers, an
+  answered survey, an expired link and a link that is not valid), with the default text beside
+  it. A blank box shows the default text.
+- Level translations are kept by the level's default name, so moving a level keeps its
+  translation, even while the form is open; a renamed or new level shows its default name
+  until translated again. Saving keeps the texts of questions that are inactive at the time.
+- The survey page shows the language picked on the page, else the first of the browser's
+  languages that an enabled translation has (an English preference keeps the default texts).
+  Links at the top switch languages. Arabic and Hebrew read right to left.
+- Answers are always stored with the default question texts and level names, so results,
+  scores and reports are the same whatever language the survey was answered in.
+- Setup > Survey preview shows the survey read-only, in the default texts or any translation,
+  a disabled one too, so it can be checked before it is enabled.
+- Not done: a personal language (it would come before the browser's); the survey email in
+  the requester's language.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

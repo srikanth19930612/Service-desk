@@ -2197,6 +2197,24 @@ grid of View, Edit and Approve per stage.
 - Not done: status, mode, level, group, technician, SLA and assets are not offered to
   requesters; drag and drop; the portal's request page still shows its own set of fields.
 
+## Phase 103 — Requester layout of the request page
+- Setup > Layouts > Request details page has a Requester layout, as the reference's: the
+  properties requesters see in the side panel of a request on the portal, ticked from a list
+  (request ID, status, request type, technician, requester, dates, approval status,
+  attachments, priority, group, site, category, sub category, item, impact, urgency, level,
+  mode, SLA, due dates, created by, department, template, editor), at most 20, ordered by
+  place numbers. The standard layout is the panel as it was.
+- A Requester details card can be switched on and placed before or after the properties. It
+  shows the requester's name and department; email, phone and job title only on the viewer's
+  own requests, since colleagues in the department can open each other's requests.
+- Requester and Approval status show where they apply, whatever the layout: Requester on a
+  request raised for someone else, Approval status on the viewer's own request when the
+  portal shows approvals and the request has them.
+- Saved as a setting of its own; the technicians' layout and personal-layout switch are not
+  touched. The page loads only the names it shows.
+- Not done: tab order and Details blocks for requesters (the portal page has Conversations
+  and Approvals only); additional fields as properties; drag and drop.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

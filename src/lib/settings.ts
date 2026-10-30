@@ -236,6 +236,13 @@ export const SETTINGS = {
     allowPersonal: z.boolean().default(true),
   }),
   /**
+   * The portal's request page (see portal-request-page.ts; null is the standard page): the
+   * properties requesters see and the Requester details card. Saved on its own.
+   */
+  portalRequestPage: z.object({
+    layout: z.unknown().default(null),
+  }),
+  /**
    * How report results look (the reference's Report settings): column widths in pixels,
    * links, the text for empty values and the date formats (reference symbols; checked when
    * saved, see reports/format.ts). Saved apart from every other settings form.

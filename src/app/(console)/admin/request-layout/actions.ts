@@ -5,7 +5,9 @@ import { requireAdmin } from "@/lib/auth/session";
 import type { FormState } from "@/lib/form";
 import { requestLayoutFromForm } from "@/lib/request-layout";
 import { saveOrgRequestLayout } from "@/lib/request-layout-store";
-import { getSetting } from "@/lib/settings";
+import { getSetting, saveSetting } from "@/lib/settings";
+import { audit } from "@/lib/audit";
+import { MAX_PORTAL_PROPERTIES, portalRequestPageFromForm, portalRequestPageToSave } from "@/lib/portal-request-page";
 
 export async function saveOrgRequestLayoutAction(_: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin("admin.helpdesk");
@@ -22,5 +24,28 @@ export async function resetOrgRequestLayoutAction(): Promise<FormState> {
   await saveOrgRequestLayout(null, (await getSetting("requestLayout")).allowPersonal, admin.id);
   revalidatePath("/admin/request-layout");
   revalidatePath("/requests", "layout");
+  return { ok: true };
+}
+
+/** The requester layout: the portal's request page (a setting of its own). */
+export async function savePortalRequestPageAction(_: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.helpdesk");
+  const get = (name: string) => (formData.get(name) as string | null) ?? null;
+  const ticked = [...formData.keys()].filter((k) => k.startsWith("pshow_")).length;
+  if (ticked > MAX_PORTAL_PROPERTIES) return { error: `Pick at most ${MAX_PORTAL_PROPERTIES} properties.` };
+  const layout = portalRequestPageToSave(portalRequestPageFromForm(get));
+  await saveSetting("portalRequestPage", { layout });
+  await audit({ actorId: admin.id, action: "update", entityType: "Setting.portalRequestPage", changes: { layout } });
+  revalidatePath("/admin/request-layout");
+  revalidatePath("/portal", "layout");
+  return { ok: true, message: "Requester layout saved." };
+}
+
+export async function resetPortalRequestPageAction(): Promise<FormState> {
+  const admin = await requireAdmin("admin.helpdesk");
+  await saveSetting("portalRequestPage", { layout: null });
+  await audit({ actorId: admin.id, action: "update", entityType: "Setting.portalRequestPage", changes: { layout: null } });
+  revalidatePath("/admin/request-layout");
+  revalidatePath("/portal", "layout");
   return { ok: true };
 }

@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_PORTAL_REQUEST_PAGE,
+  MAX_PORTAL_PROPERTIES,
+  parsePortalRequestPage,
+  PORTAL_PROPERTIES,
+  portalRequestPageFromForm,
+  portalRequestPageOf,
+  portalRequestPageToSave,
+} from "./portal-request-page";
+
+const get = (f: Record<string, string>) => (n: string) => f[n] ?? null;
+
+describe("the portal's request page layout", () => {
+  it("is today's panel by default: its nine rows in order, no requester card", () => {
+    expect(portalRequestPageOf(null)).toBe(DEFAULT_PORTAL_REQUEST_PAGE);
+    expect(DEFAULT_PORTAL_REQUEST_PAGE.properties).toEqual(["requestId", "status", "kind", "technician", "requester", "createdAt", "lastActivityAt", "approvalStatus", "attachments"]);
+    expect(DEFAULT_PORTAL_REQUEST_PAGE.requesterCard).toBe(false);
+  });
+
+  it("keeps known properties once, at most twenty, and both cards", () => {
+    const l = parsePortalRequestPage({ properties: ["priority", "nope", "priority", "status"], cards: ["requester", "requester"], requesterCard: true })!;
+    expect(l).toEqual({ properties: ["priority", "status"], cards: ["requester", "properties"], requesterCard: true });
+    const many = parsePortalRequestPage({ properties: PORTAL_PROPERTIES.map(([k]) => k) })!;
+    expect(many.properties).toHaveLength(MAX_PORTAL_PROPERTIES);
+    expect(many.properties[0]).toBe("requestId");
+    expect(parsePortalRequestPage("junk")).toBeNull();
+  });
+
+  it("reads the Setup form, and is stored only when it differs from today's page", () => {
+    // The form as it opens: today's properties ticked, numbered in order.
+    const form: Record<string, string> = {};
+    PORTAL_PROPERTIES.forEach(([k], i) => (form[`pplace_${k}`] = String(i + 1)));
+    for (const k of DEFAULT_PORTAL_REQUEST_PAGE.properties) form[`pshow_${k}`] = "on";
+    Object.assign(form, { pcard_properties: "1", pcard_requester: "2" });
+    expect(portalRequestPageToSave(portalRequestPageFromForm(get(form)))).toBeNull();
+
+    const changed = portalRequestPageFromForm(get({ ...form, pshow_priority: "on", pplace_priority: "1", pshow_kind: "", pcard_requester: "0", requesterCard: "on" }));
+    expect(changed.properties.slice(0, 2)).toEqual(["requestId", "priority"]);
+    expect(changed.properties).not.toContain("kind");
+    expect(changed.cards).toEqual(["requester", "properties"]);
+    expect(portalRequestPageToSave(changed)).toEqual(changed);
+  });
+});

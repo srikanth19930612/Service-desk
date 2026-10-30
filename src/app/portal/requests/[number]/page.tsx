@@ -35,6 +35,8 @@ import { formatRef } from "@/lib/requests/ref";
 import { reopensOnReply } from "@/lib/requests/reopen";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { PORTAL_PROPERTIES, portalRequestPageOf, type PortalPropertyKey } from "@/lib/portal-request-page";
+import type { ReactNode } from "react";
 import { recordNumber } from "@/lib/record-number";
 import { portalAnswerInfo, portalEditorUpdate, portalCloseOrCancel, portalEdit, portalReminder, portalReply } from "../../actions";
 import { FileDrop } from "@/components/file-drop";
@@ -45,6 +47,8 @@ const DECISION: Record<"PENDING" | "APPROVED" | "REJECTED", { label: string; col
   APPROVED: { label: "Approved", color: "#16a34a" },
   REJECTED: { label: "Rejected", color: "#dc2626" },
 };
+
+const PROPERTY_LABEL = Object.fromEntries(PORTAL_PROPERTIES) as Record<PortalPropertyKey, string>;
 
 const COMMENT_LABEL: Record<"REPLY" | "REQUESTER_MESSAGE" | "NOTE", string> = { REPLY: "Reply", REQUESTER_MESSAGE: "Message", NOTE: "Note" };
 
@@ -73,10 +77,24 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
     where: { AND: [await portalVisibleWhere(user.id), { number }] },
     include: {
       status: true,
-      requester: { select: { name: true } },
+      requester: { select: { name: true, email: true, phone: true, mobile: true, jobTitle: true, department: { select: { name: true } } } },
       editor: { select: { name: true } },
       technician: { select: { name: true } },
       template: { select: { name: true } },
+      // Names only, for the properties the requester layout may show.
+      priority: { select: { name: true } },
+      group: { select: { name: true } },
+      site: { select: { name: true } },
+      category: { select: { name: true } },
+      subCategory: { select: { name: true } },
+      item: { select: { name: true } },
+      impact: { select: { name: true } },
+      urgency: { select: { name: true } },
+      level: { select: { name: true } },
+      mode: { select: { name: true } },
+      sla: { select: { name: true } },
+      department: { select: { name: true } },
+      createdBy: { select: { name: true } },
       attachments: { where: { commentId: null } },
       comments: {
         where: PUBLIC_COMMENTS,
@@ -87,13 +105,15 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
     },
   });
   if (!request) notFound();
-  const [settings, portal, portalFields, profile] = await Promise.all([
+  const [settings, portal, portalFields, profile, pageSetting] = await Promise.all([
     getSetting("requests"),
     getSetting("portal"),
     // Requesters only see the additional fields shown in the portal.
     db.customField.findMany({ where: { showInPortal: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
     loadPortalProfile(user.id),
+    getSetting("portalRequestPage"),
   ]);
+  const pageLayout = portalRequestPageOf(pageSetting.layout);
   const ref = formatRef(request, settings);
   const completed = request.status.statusType === "COMPLETED";
   // A department colleague's request is read-only: replying, closing and cancelling stay with
@@ -122,6 +142,52 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   const hasAnswers = Array.isArray(request.answers) && request.answers.length > 0;
   const hasFields = portalFields.some((d) => values[d.key] !== undefined);
   const footerBlock = "mt-3 border-t border-sd-border pt-3";
+  /** A property's value for the panel; undefined where it does not apply (the row is left out). */
+  const when = (d: Date | null) => (d ? formatDateTime(d) : null);
+  const property = (k: PortalPropertyKey): ReactNode | undefined => {
+    switch (k) {
+      case "requestId":
+        return (
+          <span className="inline-flex items-center gap-1">
+            {ref}
+            <CopyButton text={ref} label="Copy the request ID" />
+          </span>
+        );
+      case "status":
+        return (
+          <Badge shape="flag" color={request.status.color}>
+            {portalStatus(request.status)}
+          </Badge>
+        );
+      case "kind":
+        return request.kind === "INCIDENT" ? "Incident" : "Service request";
+      case "technician":
+        return request.technician?.name ?? null;
+      // Shown where it applies: a request raised for someone else, approvals the requester may see.
+      case "requester":
+        return mine ? undefined : request.requester.name;
+      case "approvalStatus":
+        return mine && portal.showApprovals && request.approvalStatus !== "NOT_CONFIGURED" ? DECISION[request.approvalStatus].label : undefined;
+      case "createdAt":
+        return formatDateTime(request.createdAt);
+      case "lastActivityAt":
+        return formatDateTime(request.lastActivityAt);
+      case "attachments":
+        return <CountBox>{request.attachments.length}</CountBox>;
+      case "dueBy":
+        return when(request.resolutionDueAt);
+      case "responseDueBy":
+        return when(request.responseDueAt);
+      case "respondedAt":
+        return when(request.firstRespondedAt);
+      case "resolvedAt":
+        return when(request.resolvedAt);
+      case "closedAt":
+        return when(request.closedAt);
+      default:
+        return request[k]?.name ?? null;
+    }
+  };
 
   return (
     <RecordScreen
@@ -320,29 +386,38 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
       }
       current={tab}
       aside={
-        // Only what a requester may know: no group, site, SLA, tasks, worklogs, costs or problems.
-        <PropertiesPanel>
-          <PropRow label="Request ID">
-            <span className="inline-flex items-center gap-1">
-              {ref}
-              <CopyButton text={ref} label="Copy the request ID" />
-            </span>
-          </PropRow>
-          <PropRow label="Status">
-            <Badge shape="flag" color={request.status.color}>
-              {portalStatus(request.status)}
-            </Badge>
-          </PropRow>
-          <PropRow label="Request type">{request.kind === "INCIDENT" ? "Incident" : "Service request"}</PropRow>
-          <PropRow label="Technician">{request.technician?.name}</PropRow>
-          {!mine ? <PropRow label="Requester">{request.requester.name}</PropRow> : null}
-          <PropRow label="Raised on">{formatDateTime(request.createdAt)}</PropRow>
-          <PropRow label="Last updated">{formatDateTime(request.lastActivityAt)}</PropRow>
-          {mine && portal.showApprovals && request.approvalStatus !== "NOT_CONFIGURED" ? <PropRow label="Approval status">{DECISION[request.approvalStatus].label}</PropRow> : null}
-          <PropRow label="Attachments">
-            <CountBox>{request.attachments.length}</CountBox>
-          </PropRow>
-        </PropertiesPanel>
+        // Only what the requester layout (Setup) shows; never tasks, worklogs, costs or problems.
+        <div className="space-y-3">
+          {pageLayout.cards.map((card) =>
+            card === "properties" ? (
+              pageLayout.properties.length ? (
+                <PropertiesPanel key={card}>
+                  {pageLayout.properties.map((k) => {
+                    const row = property(k);
+                    return row === undefined ? null : (
+                      <PropRow key={k} label={PROPERTY_LABEL[k]}>
+                        {row}
+                      </PropRow>
+                    );
+                  })}
+                </PropertiesPanel>
+              ) : null
+            ) : pageLayout.requesterCard ? (
+              <PropertiesPanel key={card} title="Requester details">
+                <PropRow label="Name">{request.requester.name}</PropRow>
+                <PropRow label="Department">{request.requester.department?.name}</PropRow>
+                {/* Contact details only on the requester's own requests, not a colleague's. */}
+                {mine ? (
+                  <>
+                    <PropRow label="Email">{request.requester.email}</PropRow>
+                    <PropRow label="Phone">{request.requester.phone ?? request.requester.mobile}</PropRow>
+                    <PropRow label="Job title">{request.requester.jobTitle}</PropRow>
+                  </>
+                ) : null}
+              </PropertiesPanel>
+            ) : null,
+          )}
+        </div>
       }
     >
       {tab === "approvals" ? (

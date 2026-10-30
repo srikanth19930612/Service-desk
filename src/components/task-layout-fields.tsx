@@ -4,12 +4,16 @@
 // effort (PROJECT_TASK_FIELD), and its Milestone follows the Title.
 import { Fragment, type ReactNode } from "react";
 import { FieldError } from "@/components/action-form";
+import { CustomFieldInput } from "@/components/custom-field-inputs";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
+import { isCustomProperty } from "@/lib/custom-property";
+import { FORM_MARKER } from "@/lib/record-fields";
+import { formFieldsFor, parseValues } from "@/lib/requests/custom-fields";
 import { SharedTaskField, type SharedTaskFieldKey, type TaskFieldValues } from "@/components/task-field-inputs";
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import { toLocalInput } from "@/lib/local-time";
 import type { CustomFieldDef } from "@/lib/requests/custom-fields";
-import { PROJECT_TASK_FIELD, projectTaskLayout, type TaskFieldKey, type TaskLayoutShape } from "@/lib/tasks/layout";
+import { PROJECT_TASK_FIELD, projectTaskLayout, taskFieldsInBlock, type TaskField, type TaskLayoutShape } from "@/lib/tasks/layout";
 
 type Opt = { value: string; label: string };
 export type TaskLayoutValues = TaskFieldValues & {
@@ -62,7 +66,18 @@ export function TaskLayoutFields({
   const v = values ?? {};
   const id = (k: string) => `${idPrefix}${k}`;
   const day = (x: Date | null | undefined) => (x ? x.toISOString().slice(0, 10) : "");
-  const field = (k: TaskFieldKey): ReactNode => {
+  const field = (k: TaskField): ReactNode => {
+    if (isCustomProperty(k)) {
+      // An additional field placed on its own (one the form has, that is). The marker tells the
+      // action the form showed additional fields, as the block's does.
+      const def = formFieldsFor(defs, "console").find((f) => f.key === k.slice(3));
+      return def ? (
+        <Fragment key={k}>
+          <input type="hidden" name={FORM_MARKER} value="1" />
+          <CustomFieldInput f={def} values={parseValues(v.customFields)} idPrefix={idPrefix} />
+        </Fragment>
+      ) : null;
+    }
     // A project task's own field in place of the layout's, where it has one.
     const own = variant === "project" ? PROJECT_TASK_FIELD[k] : undefined;
     if (own) {
@@ -121,12 +136,15 @@ export function TaskLayoutFields({
             <Textarea name="description" id={id("description")} rows={2} defaultValue={v.description ?? ""} />
           </Field>
         );
-      case "additional":
-        return defs.length ? (
+      case "additional": {
+        // The block: the additional fields not placed on their own.
+        const inBlock = taskFieldsInBlock(defs, layout);
+        return inBlock.length ? (
           <div key={k} className="sm:col-span-2">
-            <RecordFieldInputs defs={defs} values={v.customFields ?? {}} idPrefix={idPrefix} />
+            <RecordFieldInputs defs={inBlock} values={v.customFields ?? {}} idPrefix={idPrefix} />
           </div>
         ) : null;
+      }
       default:
         return <SharedTaskField key={k} field={k as SharedTaskFieldKey} values={v} priorities={priorities} taskTypes={taskTypes} groups={groups} idPrefix={idPrefix} />;
     }

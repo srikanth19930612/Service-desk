@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readTaskBase } from "./fields";
-import { copyLayoutName, DEFAULT_TASK_LAYOUT, fieldsOf, parseTaskLayout, PROJECT_TASK_FIELD, projectTaskLayout, taskLayoutFromForm } from "./layout";
+import { copyLayoutName, DEFAULT_TASK_LAYOUT, fieldsOf, parseTaskLayout, PROJECT_TASK_FIELD, projectTaskLayout, taskFieldsInBlock, taskLayoutFromForm, taskPlacedCustomKeys } from "./layout";
 
 describe("task layouts", () => {
   it("are today's forms by default", () => {
@@ -72,3 +72,23 @@ describe("a project task's form", () => {
     expect(fields).toEqual(fieldsOf(DEFAULT_TASK_LAYOUT).filter((f) => f !== "scheduledEnd"));
   });
 });
+
+describe("additional fields in a task layout", () => {
+  const defs = [{ key: "cost_centre" }, { key: "room" }];
+
+  it("may be placed on their own, once each; the rest stay in the block", () => {
+    const l = parseTaskLayout({ sections: [{ title: "Work", fields: ["cf.cost_centre", "ownerId", "cf.cost_centre", "cf.Bad!"] }, { title: "", fields: ["additional"] }] })!;
+    expect(l.sections[0].fields).toEqual(["title", "cf.cost_centre", "ownerId"]);
+    expect(taskPlacedCustomKeys(l)).toEqual(["cost_centre"]);
+    expect(taskFieldsInBlock(defs, l)).toEqual([{ key: "room" }]);
+  });
+
+  it("reads the Setup rows: a field with no section stays in the block", () => {
+    const form: Record<string, string> = { "section_cf.cost_centre": "1", "order_cf.cost_centre": "1", "section_cf.room": "", section_ownerId: "1", order_ownerId: "2", section_additional: "2" };
+    const l = taskLayoutFromForm((n) => form[n] ?? null, ["cost_centre", "room"]);
+    expect(l.sections[0].fields).toEqual(["title", "cf.cost_centre", "ownerId"]);
+    expect(fieldsOf(l)).toContain("additional");
+    expect(taskPlacedCustomKeys(l)).toEqual(["cost_centre"]);
+  });
+});
+

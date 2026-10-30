@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/session";
 import type { FormState } from "@/lib/form";
+import { recordFieldDefs } from "@/lib/record-fields";
 import { taskLayoutFromForm } from "@/lib/tasks/layout";
 import { copyTaskLayout, deleteTaskLayout, saveTaskLayout, TaskLayoutError } from "@/lib/tasks/layout-store";
 
@@ -16,7 +17,7 @@ export async function saveTaskLayoutAction(id: string | null, _: FormState, form
     await saveTaskLayout(
       id,
       { name: String(formData.get("name") ?? ""), comments: String(formData.get("comments") ?? ""), isDefault: formData.get("isDefault") === "on" },
-      taskLayoutFromForm((name) => (formData.get(name) as string | null) ?? null),
+      taskLayoutFromForm((name) => (formData.get(name) as string | null) ?? null, (await recordFieldDefs("TASK")).map((f) => f.key)),
       admin.id,
     );
   } catch (err) {

@@ -5,6 +5,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Checkbox, Field, Input, PageHeader, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { recordFieldDefs } from "@/lib/record-fields";
 import { DEFAULT_TASK_LAYOUT, MAX_SECTIONS, parseTaskLayout, TASK_LAYOUT_FIELDS } from "@/lib/tasks/layout";
 import { STANDARD_LAYOUT_NAME } from "@/lib/tasks/layout-store";
 import { deleteTaskLayoutAction, saveTaskLayoutAction } from "../actions";
@@ -24,7 +25,10 @@ export default async function TaskLayoutPage({ params }: PageProps<"/admin/task-
   const row = isNew || standard ? null : await db.taskLayout.findUnique({ where: { id }, include: { templates: { orderBy: { name: "asc" }, select: { id: true, name: true } } } });
   if (!isNew && !standard && !row) notFound();
   const layout = (row ? parseTaskLayout(row.sections) : null) ?? DEFAULT_TASK_LAYOUT;
-  const where = new Map(layout.sections.flatMap((s, si) => s.fields.map((f, fi) => [f, { section: si + 1, order: fi + 1 }] as const)));
+  const where = new Map(layout.sections.flatMap((s, si) => s.fields.map((f, fi) => [f as string, { section: si + 1, order: fi + 1 }] as const)));
+  // The additional fields of tasks, each a row of its own: placed in a section, or (no section) left in the block.
+  const customRows: (readonly [string, string])[] = (await recordFieldDefs("TASK")).map((f) => [`cf.${f.key}`, `${f.label} (additional field)`] as const);
+  const allRows: readonly (readonly [string, string])[] = [...TASK_LAYOUT_FIELDS, ...customRows];
   const isDefault = standard || Boolean(row?.isDefault);
   const title = isNew ? "New task layout" : standard ? STANDARD_LAYOUT_NAME : row!.name;
 
@@ -69,7 +73,7 @@ export default async function TaskLayoutPage({ params }: PageProps<"/admin/task-
           <h2 className="font-semibold">Fields</h2>
           <SortableTable
             head={["Field", "Section", "Order"]}
-            rows={[...TASK_LAYOUT_FIELDS]
+            rows={[...allRows]
               .map((f, i) => ({ f, i, at: where.get(f[0]) }))
               // Title first, then the layout's order (section, then place), fields not shown last.
               .sort((a, b) => (a.f[0] === "title" ? -1 : b.f[0] === "title" ? 1 : 0) || (a.at ? 0 : 1) - (b.at ? 0 : 1) || (a.at && b.at ? a.at.section - b.at.section || a.at.order - b.at.order : 0) || a.i - b.i)
@@ -83,7 +87,7 @@ export default async function TaskLayoutPage({ params }: PageProps<"/admin/task-
                     <span className="text-xs text-slate-500">Section 1, always first</span>
                   ) : (
                     <select name={`section_${key}`} aria-label={`Section of ${label}`} defaultValue={at ? String(at.section) : ""} data-group="section" className={cell}>
-                      <option value="">Not shown</option>
+                      <option value="">{key.startsWith("cf.") ? "With the additional fields" : "Not shown"}</option>
                       {Array.from({ length: MAX_SECTIONS }, (_, i) => (
                         <option key={i} value={String(i + 1)}>
                           Section {i + 1}

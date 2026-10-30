@@ -2375,8 +2375,18 @@ grid of View, Edit and Approve per stage.
   switched off later is dropped before the sections are drawn, so no empty section or column
   shows. The form, a client component, gets only what its inputs need of each field.
 - Stored as "cf.<key>" items among the layout's fields, so an old layout reads as before.
-- Not done: task layouts still show additional fields as one block; service questions move
-  as a block.
+- Not done: service questions move as a block (task layouts place their additional fields
+  one by one since Phase 115).
+
+## Phase 115 — Task layouts place additional fields one by one
+- A task layout (Setup > Task layouts) lists each additional field of tasks as a row of its
+  own ("<label> (additional field)"). Placed in a section it sits there like any other field;
+  "With the additional fields" (the default) leaves it in the block, which shows the ones not
+  placed on their own. Stored as "cf.<key>" among the layout's fields.
+- Every task form that follows a layout shows a placed field where the layout puts it, with
+  its required mark and help, and saves its value as before (the form marks that it showed
+  additional fields, as the block does). Standalone activities and project tasks have no
+  additional fields, so a placed field is simply not drawn there.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

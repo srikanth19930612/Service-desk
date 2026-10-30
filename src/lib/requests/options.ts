@@ -58,6 +58,27 @@ export async function loadRequestOptions() {
 }
 
 /**
+ * The lists a template's requester view needs, and nothing else: the portal form goes to
+ * requesters' browsers, so technicians, groups and statuses are never in it.
+ */
+export async function loadRequesterOptions(shown: readonly string[]): Promise<RequestOptions> {
+  const all = await loadRequestOptions();
+  const none = Object.fromEntries(Object.keys(all).map((k) => [k, []])) as unknown as RequestOptions;
+  const pick = <K extends keyof RequestOptions>(key: K, field: string) => (shown.includes(field) ? all[key] : none[key]);
+  return {
+    ...none,
+    requestType: pick("requestType", "requestTypeId"),
+    impact: pick("impact", "impactId"),
+    urgency: pick("urgency", "urgencyId"),
+    priority: pick("priority", "priorityId"),
+    site: pick("site", "siteId"),
+    category: pick("category", "categoryId"),
+    subCategory: pick("subCategory", "subCategoryId"),
+    item: pick("item", "itemId"),
+  };
+}
+
+/**
  * Service request SLAs a person may pick on the form, when Request settings let them (none:
  * the field is not shown). The request's site's and those for every site.
  */

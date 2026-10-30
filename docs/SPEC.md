@@ -2173,6 +2173,30 @@ grid of View, Edit and Approve per stage.
   any field it leaves out is added to the end of the last section, so no field is lost.
 - Not done: the requester portal's form is unchanged; no new fields from the designer.
 
+## Phase 102 — Requester view of a template
+- A request template has a Requester view, as the reference's template designer: the form
+  requesters fill in on the portal. It picks which fields they see (request type, impact,
+  impact details, urgency, priority, site, category, sub category, item, emails to notify,
+  subject, description, attachments, the additional fields and the service's questions),
+  places them in up to six titled sections of two columns by order number, and can leave
+  any of the standard ones read-only: the template's default shows and is kept.
+- Subject, the additional fields and the service's questions are always on the form (they
+  check their own required fields). Request for, the Editor field and the asset a request is
+  raised from stay at the top. A template without a requester view shows the portal form
+  as it was; "Back to the usual portal form" clears one.
+- The portal reads only the fields the requester view lets the requester fill in; anything
+  else posted is ignored and the template's default stands. Required (the template's column)
+  is checked for those fields only. A field the template hides stays hidden on the portal
+  too and keeps its default even if a value is posted, unless a form rule shows it. This
+  changes the usual portal form too: a template that hides Description for technicians now
+  hides it from requesters (no template shown to requesters did, 2026-10-25).
+- A template's default sub category or item that does not belong to the category the
+  requester picked is dropped rather than refused, since the requester cannot change it.
+- The portal page is sent only the lists its fields need; technicians, groups, statuses and
+  SLAs never reach a requester's browser.
+- Not done: status, mode, level, group, technician, SLA and assets are not offered to
+  requesters; drag and drop; the portal's request page still shows its own set of fields.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

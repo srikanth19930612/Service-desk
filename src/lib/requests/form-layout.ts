@@ -102,3 +102,132 @@ export function formLayoutToSave(get: (name: string) => string | null): FormLayo
   const layout = formLayoutFromForm(get);
   return JSON.stringify(layout) === JSON.stringify(DEFAULT_FORM_LAYOUT) ? null : layout;
 }
+
+// ---------------------------------------------------------------------------
+// Requester view: the portal's form for the template (the reference's Requester View). Unlike
+// the technicians' layout it picks which fields requesters see; each shown field can be left
+// read-only (the template's default shows, and anything posted for it is ignored).
+// ---------------------------------------------------------------------------
+
+export const REQUESTER_ITEMS = [
+  ["requestTypeId", "Request type"],
+  ["impactId", "Impact"],
+  ["impactDetails", "Impact details"],
+  ["urgencyId", "Urgency"],
+  ["priorityId", "Priority"],
+  ["siteId", "Site"],
+  ["categoryId", "Category"],
+  ["subCategoryId", "Sub category"],
+  ["itemId", "Item"],
+  ["emailsToNotify", "Emails to notify"],
+  ["subject", "Subject"],
+  ["description", "Description"],
+  ["additional", "Additional fields (all of them, as one block)"],
+  ["questions", "Service questions"],
+  ["attachments", "Attachments"],
+] as const;
+export type RequesterItemKey = (typeof REQUESTER_ITEMS)[number][0];
+
+/** Always on the requester form: the subject, and the blocks that check their own required fields. */
+export const PINNED_REQUESTER_ITEMS: readonly RequesterItemKey[] = ["subject", "additional", "questions"];
+/** The fields a requester view can show read-only. */
+export const READ_ONLY_ITEMS: readonly RequesterItemKey[] = [
+  "requestTypeId", "impactId", "impactDetails", "urgencyId", "priorityId", "siteId", "categoryId", "subCategoryId", "itemId", "emailsToNotify", "description",
+];
+
+export type RequesterSection = { title: string; left: RequesterItemKey[]; right: RequesterItemKey[] };
+export type RequesterLayout = { sections: RequesterSection[]; readOnly: RequesterItemKey[] };
+
+const REQUESTER_KEYS = REQUESTER_ITEMS.map(([k]) => k) as RequesterItemKey[];
+
+/** The portal form as it always was. */
+export const DEFAULT_REQUESTER_LAYOUT: RequesterLayout = {
+  sections: [{ title: "", left: ["subject", "description", "additional", "questions", "attachments"], right: [] }],
+  readOnly: [],
+};
+
+/** A stored requester view made whole: known fields once each, at most six sections, the pinned ones always there. */
+export function parseRequesterLayout(json: unknown): RequesterLayout | null {
+  if (!json || typeof json !== "object" || !Array.isArray((json as { sections?: unknown }).sections)) return null;
+  const seen = new Set<RequesterItemKey>();
+  const take = (list: unknown) => {
+    const out: RequesterItemKey[] = [];
+    for (const k of Array.isArray(list) ? list : []) {
+      if (typeof k === "string" && REQUESTER_KEYS.includes(k as RequesterItemKey) && !seen.has(k as RequesterItemKey)) {
+        seen.add(k as RequesterItemKey);
+        out.push(k as RequesterItemKey);
+      }
+    }
+    return out;
+  };
+  const sections = ((json as { sections: unknown[] }).sections.slice(0, MAX_FORM_SECTIONS) as unknown[]).map((s) => {
+    const raw = s && typeof s === "object" ? (s as { title?: unknown; left?: unknown; right?: unknown }) : {};
+    return { title: typeof raw.title === "string" ? raw.title.trim().slice(0, 80) : "", left: take(raw.left), right: take(raw.right) };
+  });
+  if (!sections.length) sections.push({ title: "", left: [], right: [] });
+  sections[sections.length - 1].left.push(...PINNED_REQUESTER_ITEMS.filter((k) => !seen.has(k)));
+  const asked = (json as { readOnly?: unknown }).readOnly;
+  const readOnly = REQUESTER_KEYS.filter((k) => READ_ONLY_ITEMS.includes(k) && seen.has(k) && Array.isArray(asked) && asked.includes(k));
+  return { sections, readOnly };
+}
+
+/** The requester view a template's portal form uses: its own, else the usual portal form. */
+export const requesterLayoutOf = (json: unknown): RequesterLayout => parseRequesterLayout(json) ?? DEFAULT_REQUESTER_LAYOUT;
+
+/** The fields a requester view shows. */
+export const requesterShown = (l: RequesterLayout): RequesterItemKey[] => l.sections.flatMap((s) => [...s.left, ...s.right]);
+
+/** The fields a requester fills in: shown and not read-only. */
+export const requesterEditable = (l: RequesterLayout): RequesterItemKey[] => requesterShown(l).filter((k) => !l.readOnly.includes(k));
+
+/**
+ * The requester view from the template page: "rsection_<key>" (1 to 6, empty: not shown),
+ * "rcolumn_<key>", "rorder_<key>", "rreadonly_<key>" and "rtitle_<n>".
+ */
+export function requesterLayoutFromForm(get: (name: string) => string | null): RequesterLayout {
+  const sections: RequesterSection[] = Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => ({ title: (get(`rtitle_${i + 1}`) ?? "").trim(), left: [], right: [] }));
+  const placed = REQUESTER_KEYS.map((k, i) => {
+    const s = Number(get(`rsection_${k}`) || NaN);
+    // A pinned field cannot be left out: with no section it goes to the last section used.
+    const section = Number.isInteger(s) && s >= 1 && s <= MAX_FORM_SECTIONS ? s : PINNED_REQUESTER_ITEMS.includes(k) ? 0 : null;
+    return { k, i, s: section, right: get(`rcolumn_${k}`) === "right", n: Number(get(`rorder_${k}`) || NaN) };
+  })
+    .filter((p) => p.s !== null)
+    .sort((a, b) => (Number.isFinite(a.n) ? a.n : 999) - (Number.isFinite(b.n) ? b.n : 999) || a.i - b.i);
+  const last = Math.max(1, ...placed.map((p) => p.s ?? 0));
+  for (const p of placed) sections[(p.s || last) - 1][p.right ? "right" : "left"].push(p.k);
+  while (sections.length > 1 && !sections[sections.length - 1].left.length && !sections[sections.length - 1].right.length) sections.pop();
+  const readOnly = REQUESTER_KEYS.filter((k) => get(`rreadonly_${k}`) === "on");
+  return parseRequesterLayout({ sections, readOnly })!;
+}
+
+/** What a template save stores for the requester view, as formLayoutToSave. */
+export function requesterLayoutToSave(get: (name: string) => string | null): RequesterLayout | null | undefined {
+  if (get("resetRequesterLayout") === "on") return null;
+  if (get("rsection_subject") === null) return undefined;
+  const layout = requesterLayoutFromForm(get);
+  return JSON.stringify(layout) === JSON.stringify(DEFAULT_REQUESTER_LAYOUT) ? null : layout;
+}
+
+const REQUESTER_ID_FIELDS = ["requestTypeId", "impactId", "urgencyId", "priorityId", "siteId", "categoryId", "subCategoryId", "itemId"] as const;
+
+/**
+ * The standard fields a portal form posted, as service fields: only those the requester view
+ * lets the requester fill in. Anything else posted is ignored, so the template's default
+ * stands. Emails are split as on the technicians' form; bad ones are returned.
+ */
+export function readRequesterFields(layout: RequesterLayout, get: (name: string) => string | null) {
+  const editable = new Set<string>(requesterEditable(layout));
+  const str = (k: string) => (get(k) ?? "").trim();
+  const fields: Record<string, unknown> = {};
+  for (const k of REQUESTER_ID_FIELDS) if (editable.has(k)) fields[k] = str(k) || null;
+  if (editable.has("impactDetails")) fields.impactDetails = str("impactDetails") || null;
+  if (editable.has("description")) fields.description = str("description") || null;
+  let badEmails: string[] = [];
+  if (editable.has("emailsToNotify")) {
+    const emails = str("emailsToNotify").split(/[,;\s]+/).filter(Boolean);
+    badEmails = emails.filter((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+    fields.emailsToNotify = emails.filter((e) => !badEmails.includes(e));
+  }
+  return { fields, badEmails };
+}

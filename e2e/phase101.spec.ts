@@ -15,14 +15,14 @@ test("a template's form layout arranges the request form", async ({ page }) => {
   await page.goto("/admin/templates/new");
   await page.getByLabel("Name", { exact: true }).fill("E2E P101 Triage form");
   await page.getByLabel("Hide Mode").check();
-  await page.getByLabel("Section 1 title").fill("Triage");
-  await page.getByLabel("Section of Category").selectOption("1");
-  await page.getByLabel("Column of Category").selectOption("left");
-  await page.getByLabel("Order of Category").fill("1");
-  await page.getByLabel("Order of Request type").fill("2");
-  await page.getByLabel("Section of Priority").selectOption("5");
-  await page.getByLabel("Column of Priority").selectOption("left");
-  await page.getByLabel("Order of Priority").fill("9");
+  await page.getByLabel("Section 1 title", { exact: true }).fill("Triage");
+  await page.getByLabel("Section of Category", { exact: true }).selectOption("1");
+  await page.getByLabel("Column of Category", { exact: true }).selectOption("left");
+  await page.getByLabel("Order of Category", { exact: true }).fill("1");
+  await page.getByLabel("Order of Request type", { exact: true }).fill("2");
+  await page.getByLabel("Section of Priority", { exact: true }).selectOption("5");
+  await page.getByLabel("Column of Priority", { exact: true }).selectOption("left");
+  await page.getByLabel("Order of Priority", { exact: true }).fill("9");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/admin\/templates$/);
 
@@ -55,11 +55,11 @@ test("a template's form layout arranges the request form", async ({ page }) => {
   // Back to the standard form.
   await page.goto("/admin/templates");
   await page.getByRole("link", { name: "E2E P101 Triage form" }).click();
-  await expect(page.getByLabel("Section 1 title")).toHaveValue("Triage");
+  await expect(page.getByLabel("Section 1 title", { exact: true })).toHaveValue("Triage");
   await page.getByLabel("Back to the standard form").check();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/admin\/templates$/);
   await page.getByRole("link", { name: "E2E P101 Triage form" }).click();
-  await expect(page.getByLabel("Section 1 title")).toHaveValue("");
+  await expect(page.getByLabel("Section 1 title", { exact: true })).toHaveValue("");
   await expect(page.getByLabel("Back to the standard form")).toHaveCount(0);
 });

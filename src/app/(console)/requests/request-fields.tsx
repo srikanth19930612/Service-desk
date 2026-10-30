@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { DEFAULT_FORM_LAYOUT, type FormItemKey, type FormLayout } from "@/lib/requests/form-layout";
+import { DEFAULT_FORM_LAYOUT, type FormItemKey, type RequesterItemKey } from "@/lib/requests/form-layout";
 import { FieldError } from "@/components/action-form";
 import { RequiredMark } from "@/components/form-rules-runner";
 import { UserPicker } from "@/components/user-picker";
@@ -11,6 +11,9 @@ import type { RequestOptions } from "@/lib/requests/options";
 import { FileDrop } from "@/components/file-drop";
 
 type Values = Record<string, string | string[] | null | undefined>;
+type ItemKey = FormItemKey | RequesterItemKey;
+/** A technicians' form layout or a requester view: sections of two columns of fields. */
+type Layout = { sections: { title: string; left: readonly ItemKey[]; right: readonly ItemKey[] }[] };
 
 /** Two columns of fields side by side on wide screens; each column stacks its own fields. */
 const columns = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
@@ -30,6 +33,10 @@ export function RequestFields({
   slaOptions,
   layout = DEFAULT_FORM_LAYOUT,
   additional,
+  questions,
+  afterSubject,
+  audience = "console",
+  readOnly = [],
 }: {
   options: RequestOptions;
   values: Values;
@@ -41,10 +48,19 @@ export function RequestFields({
   /** Service requests, when Request settings let people pick the SLA: the SLAs to pick from. */
   slaOptions?: { value: string; label: string }[];
   /** The template's form layout (the standard form by default). */
-  layout?: FormLayout;
+  layout?: Layout;
   /** The additional fields (and anything that goes with them), placed where the layout says. */
   additional?: React.ReactNode;
+  /** The portal: the service's questions, placed where the requester view says. */
+  questions?: React.ReactNode;
+  /** Shown right after the subject (the portal's solution suggestions). */
+  afterSubject?: React.ReactNode;
+  /** The portal words its hints for requesters. */
+  audience?: "console" | "portal";
+  /** Fields shown with their value but not filled in (a requester view's read-only fields). */
+  readOnly?: readonly string[];
 }) {
+  const portal = audience === "portal";
   const v = (k: string) => (typeof values[k] === "string" ? (values[k] as string) : "");
   const [categoryId, setCategoryId] = useState(v("categoryId"));
   const [subCategoryId, setSubCategoryId] = useState(v("subCategoryId"));
@@ -80,7 +96,7 @@ export function RequestFields({
     wrap(
       key,
       <Field label={label(key, text)} name={key}>
-        <Select key={resetKey} name={key} options={opts} placeholder={`— Select ${text} —`} defaultValue={v(key)} {...extra} />
+        <Select key={resetKey} name={key} options={opts} placeholder={`— Select ${text} —`} defaultValue={v(key)} {...extra} {...(readOnly.includes(key) ? { disabled: true } : {})} />
         <FieldError name={key} />
       </Field>,
     );
@@ -88,7 +104,7 @@ export function RequestFields({
   const emails = Array.isArray(values.emailsToNotify) ? values.emailsToNotify.join(", ") : v("emailsToNotify");
 
   /** One item of the form; conditional ones are null where they do not apply. */
-  const item = (k: FormItemKey): React.ReactNode => {
+  const item = (k: ItemKey): React.ReactNode => {
     switch (k) {
       case "requestTypeId":
         return select(k, "Request type", options.requestType);
@@ -104,7 +120,7 @@ export function RequestFields({
         return wrap(
           "impactDetails",
           <Field label={label("impactDetails", "Impact details")} name="impactDetails">
-            <Input name="impactDetails" defaultValue={v("impactDetails")} />
+            <Input name="impactDetails" defaultValue={v("impactDetails")} disabled={readOnly.includes("impactDetails")} />
             <FieldError name="impactDetails" />
           </Field>,
         );
@@ -128,7 +144,7 @@ export function RequestFields({
         return wrap(
           "emailsToNotify",
           <Field label={label("emailsToNotify", "Emails to notify")} name="emailsToNotify" hint="Copied on replies. Separate addresses with commas.">
-            <Input name="emailsToNotify" defaultValue={emails} />
+            <Input name="emailsToNotify" defaultValue={emails} disabled={readOnly.includes("emailsToNotify")} />
             <FieldError name="emailsToNotify" />
           </Field>,
         );
@@ -181,32 +197,37 @@ export function RequestFields({
         return select("itemId", "Item", items, { disabled: !subCategoryId }, subCategoryId);
       case "subject":
         return (
-          <Field label="Subject *" name="subject">
-            <Input name="subject" defaultValue={v("subject")} maxLength={250} required />
-            <FieldError name="subject" />
-          </Field>
+          <>
+            <Field label="Subject *" name="subject" hint={portal ? "A short summary, e.g. “Laptop will not charge”." : undefined}>
+              <Input name="subject" defaultValue={v("subject")} maxLength={250} required />
+              <FieldError name="subject" />
+            </Field>
+            {afterSubject}
+          </>
         );
       case "description":
         return wrap(
           "description",
-          <Field label={label("description", "Description")} name="description">
-            <Textarea name="description" rows={8} defaultValue={v("description")} />
+          <Field label={label("description", "Description")} name="description" hint={portal ? "What happened, what you expected, and anything you already tried." : undefined}>
+            <Textarea name="description" rows={portal ? 6 : 8} defaultValue={v("description")} disabled={readOnly.includes("description")} />
             <FieldError name="description" />
           </Field>,
         );
       case "attachments":
         return showAttachments ? (
-          <Field label="Attachments" name="files" hint="Up to 10 files, 10 MB each, 25 MB in total.">
+          <Field label="Attachments" name="files" hint={portal ? "Screenshots or documents. Up to 10 files, 10 MB each." : "Up to 10 files, 10 MB each, 25 MB in total."}>
             <FileDrop id="files" />
             <FieldError name="files" />
           </Field>
         ) : null;
       case "additional":
         return additional ?? null;
+      case "questions":
+        return questions ?? null;
     }
   };
-  const stack = (keys: FormItemKey[]) => (
-    <div className="space-y-3">
+  const stack = (keys: readonly ItemKey[]) => (
+    <div className={portal ? "space-y-6" : "space-y-3"}>
       {keys.map((k) => (
         <Fragment key={k}>{item(k)}</Fragment>
       ))}
@@ -214,7 +235,7 @@ export function RequestFields({
   );
 
   return (
-    <div className="space-y-4">
+    <div className={portal ? "space-y-6" : "space-y-4"}>
       {/* Laid out as the reference's form: sections of two columns, each a stack of fields (the template's form layout). */}
       {layout.sections.map((s, i) => {
         const twoColumns = s.right.length > 0;

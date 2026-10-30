@@ -20,17 +20,21 @@ Middle: ours. Right: status.
 - ⛔ left out — needs a decision (scripting, AI, discovery, third-party services, ESM)
 
 ## Scoreboard
+Rows of the tables below, recounted 2026-10-25 after Phase 102 (a row marked "🟡 / ⛔" counts
+in both). Earlier versions counted the reviewed items behind the rows, so their totals were
+higher.
+
 | Area | ✅ | 🟡 | 🔧 | ❌ | ⛔ |
 | --- | --- | --- | --- | --- | --- |
-| Home and header | 14 | 2 | 0 | 1 | 2 |
-| Requests | 64 | 9 | 0 | 3 | 3 |
-| Self-service portal | 23 | 1 | 0 | 0 | 2 |
-| Problems, changes, releases | 41 | 3 | 0 | 0 | 1 |
-| Projects, maintenance, purchases, contracts | 34 | 2 | 0 | 0 | 0 |
-| Solutions | 18 | 0 | 0 | 0 | 1 |
-| Assets and CMDB | 30 | 5 | 0 | 2 | 2 |
-| Reports | 12 | 2 | 0 | 1 | 1 |
-| Setup (every node) | 118 | 24 | 0 | 9 | 34 |
+| Home and header | 15 | 0 | 0 | 1 | 2 |
+| Requests | 46 | 1 | 0 | 0 | 4 |
+| Self-service portal | 11 | 0 | 0 | 0 | 2 |
+| Problems, changes, releases | 17 | 0 | 0 | 0 | 1 |
+| Projects, maintenance, purchases, contracts | 13 | 0 | 0 | 0 | 0 |
+| Solutions | 7 | 0 | 0 | 0 | 1 |
+| Assets and CMDB | 11 | 1 | 0 | 0 | 4 |
+| Reports | 6 | 0 | 0 | 0 | 2 |
+| Setup (every node) | 71 | 4 | 0 | 1 | 17 |
 
 ---
 
@@ -87,7 +91,7 @@ Middle: ours. Right: status.
 | Rich-text description | Plain text | ⛔ (editor: separate decision) |
 | Drag-and-drop attachments | "Drag and drop files here" box with the file picker inside, a list of chosen files that can take one out, on every attachment field (Phase 78) | ✅ |
 | Template-driven layout: field order, mandatory, defaults, requester-visible | Template field config: hidden, required, defaults, portal visibility | ✅ |
-| Form designer (drag fields into sections) | Field list with options; the template's Form layout places each field by section (up to six, titled), column and order number, for the technicians' new and edit forms (Phase 101) | 🟡 order numbers instead of drag and drop; the portal form is unchanged; additional fields move as one block; no new fields from the designer |
+| Form designer (drag fields into sections) | Field list with options; the template's Form layout places each field by section (up to six, titled), column and order number, for the technicians' new and edit forms (Phase 101); a Requester view picks the portal form's fields, places them the same way and can leave them read-only (Phase 102) | 🟡 order numbers instead of drag and drop; additional fields and service questions move as blocks; Request for, Editor and the asset notice stay at the top of the portal form; status, mode, level, group, technician, SLA and assets are not offered to requesters; no new fields from the designer |
 | Additional (custom) fields on requests | Yes (text, number, date, select, user…) | ✅ |
 | Form rules (show/hide/mandate/set on conditions) | Yes, browser and server | ✅ |
 

@@ -131,10 +131,13 @@ async function applyFormRules(
   return { config: effectiveConfig(config, out.state), custom };
 }
 
-/** Required standard fields: all of them on the technician form; the portal only shows the description. */
-function requiredErrors(audience: Audience, config: FieldConfig, values: Snapshot) {
+/**
+ * Required standard fields: all of them on the technician form; on the portal, those its
+ * requester view lets the requester fill in (the description, on the usual portal form).
+ */
+function requiredErrors(audience: Audience, config: FieldConfig, values: Snapshot, portalFields: readonly string[] = ["description"]) {
   if (audience === "console") return missingRequired(config, values);
-  if (audience === "portal") return missingRequired({ description: config.description ?? {} }, values);
+  if (audience === "portal") return missingRequired(Object.fromEntries(portalFields.filter((k) => config[k]).map((k) => [k, config[k]])), values);
   return {};
 }
 export type RequestPatch = Partial<Omit<RequestFields, "kind" | "templateId">> & { kind?: RequestFields["kind"] };
@@ -357,6 +360,8 @@ export async function createRequest(
     editorId?: string | null;
     /** Raised by email: the addresses the email was sent to and copied to. */
     email?: { to: string[]; cc: string[] };
+    /** The portal: the standard fields the template's requester view let the requester fill in. */
+    portalFields?: readonly string[];
   } = {},
 ) {
   const parsed = RequestFieldsSchema.safeParse(input);
@@ -397,7 +402,9 @@ export async function createRequest(
       const form = await applyFormRules(tx, audience, data.kind, template?.id ?? null, parseFieldConfig(template?.fieldConfig), defs, f, customInput ?? {}, (k) => {
         f[k] = (defaults[k] as string | undefined) ?? null;
       });
-      const missing = requiredErrors(audience, form.config, f);
+      // The portal: a field the template hides (and no rule shows) keeps its default, whatever was posted.
+      if (audience === "portal") for (const k of options.portalFields ?? []) if (form.config[k]?.hidden) f[k] = defaults[k] ?? null;
+      const missing = requiredErrors(audience, form.config, f, options.portalFields);
       const custom = applyCustomValues(defs, form.custom, { audience, overrides: templateOverrides(form.config) });
       Object.assign(missing, custom.errors);
       if (Object.keys(missing).length) throw new RequestError("Fill in the required fields.", missing);
@@ -429,6 +436,20 @@ export async function createRequest(
       if (!f.modeId && options.source) {
         const key = options.source === "console" ? "web" : options.source;
         f.modeId = (await tx.mode.findUnique({ where: { systemKey: key } }))?.id ?? null;
+      }
+
+      // The portal: a template's default sub category or item that does not belong to the
+      // category the requester picked is dropped, not refused (the requester cannot change it).
+      if (audience === "portal") {
+        const posted = new Set<string>(options.portalFields ?? []);
+        if (f.subCategoryId && !posted.has("subCategoryId")) {
+          const sub = await tx.subCategory.findUnique({ where: { id: String(f.subCategoryId) }, select: { categoryId: true } });
+          if (sub?.categoryId !== f.categoryId) f.subCategoryId = null;
+        }
+        if (f.itemId && !posted.has("itemId")) {
+          const item = await tx.item.findUnique({ where: { id: String(f.itemId) }, select: { subCategoryId: true } });
+          if (item?.subCategoryId !== f.subCategoryId) f.itemId = null;
+        }
       }
 
       // Category defaults.

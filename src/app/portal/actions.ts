@@ -13,6 +13,7 @@ import { editorCandidatesWhere, loadPortalProfile, mayEditOwn, peopleInScope, po
 import { addReminder, ReminderError, ReminderSchema } from "@/lib/reminders";
 import { readAnswers, parseQuestions } from "@/lib/requests/catalog";
 import { readCustomInput } from "@/lib/requests/custom-fields";
+import { readRequesterFields, requesterEditable, requesterLayoutOf, requesterShown } from "@/lib/requests/form-layout";
 import { addComment, createRequest, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
 import { getSetting } from "@/lib/settings";
 import { rateSolution } from "@/lib/solutions/service";
@@ -47,10 +48,14 @@ export async function submitPortalRequest(templateId: string, _: FormState, form
     if (!scope || !(await db.user.count({ where: { AND: [scope, { id: editorId }] } }))) return { fieldErrors: { editorId: ["Choose someone else to fill in the details."] } };
   }
 
+  // The template's requester view: only the fields it lets the requester fill in are read.
+  const layout = requesterLayoutOf(template.requesterLayout);
+  const { fields, badEmails } = readRequesterFields(layout, (name) => (typeof formData.get(name) === "string" ? (formData.get(name) as string) : null));
   const subject = String(formData.get("subject") ?? "").trim();
   const { answers, errors } = readAnswers(parseQuestions(template.questions), formData);
   if (!subject) errors.subject = ["Enter a subject."];
-  const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  if (badEmails.length) errors.emailsToNotify = [`Not a valid address: ${badEmails.join(", ")}`];
+  const files = requesterShown(layout).includes("attachments") ? formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0) : [];
   const fileError = validateFiles(files);
   if (fileError) errors.files = [fileError];
   if (Object.keys(errors).length) return { error: "Check the highlighted fields.", fieldErrors: errors };
@@ -63,14 +68,14 @@ export async function submitPortalRequest(templateId: string, _: FormState, form
       {
         kind: template.kind,
         templateId: template.id,
+        ...fields,
         subject,
-        description: String(formData.get("description") ?? "").trim() || null,
         requesterId,
         // The service ignores anything that is not a portal field.
         customFields: readCustomInput(formToObject(formData)),
       },
       actor,
-      { source: "portal", files: stored, answers, editorId: editorId || null },
+      { source: "portal", files: stored, answers, editorId: editorId || null, portalFields: requesterEditable(layout) },
     );
     // Raised from one of the requester's own assets: checked again here, then linked.
     const fromAssetId = String(formData.get("fromAssetId") ?? "");

@@ -7,7 +7,7 @@ import { ApprovalsEditor, QuestionsEditor, TaskTemplatesEditor } from "@/compone
 import { parseApprovalConfig, parseQuestions, parseTaskTemplates, parseVisibility } from "@/lib/requests/catalog";
 import { parseDefaults, parseFieldConfig, TEMPLATE_FIELDS } from "@/lib/requests/form-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
-import { FORM_ITEMS, formLayoutOf, MAX_FORM_SECTIONS } from "@/lib/requests/form-layout";
+import { FORM_ITEMS, formLayoutOf, MAX_FORM_SECTIONS, PINNED_REQUESTER_ITEMS, READ_ONLY_ITEMS, REQUESTER_ITEMS, requesterLayoutOf } from "@/lib/requests/form-layout";
 import { deleteTemplate, saveTemplate } from "../actions";
 
 export default async function TemplateEdit({ params }: PageProps<"/admin/templates/[id]">) {
@@ -30,14 +30,19 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
   const visibility = parseVisibility(template?.visibility);
   const defaults = parseDefaults(template?.defaults);
   const config = parseFieldConfig(template?.fieldConfig);
-  // The form layout's placement of each field, for the designer.
+  // Where each field sits in the form layout and in the requester view, for the designers.
+  type Place = { section: number; column: string; order: number };
+  const placementOf = (sections: { left: readonly string[]; right: readonly string[] }[]) =>
+    new Map<string, Place>(
+      sections.flatMap((s, si) => [
+        ...s.left.map((k, i): [string, Place] => [k, { section: si + 1, column: "left", order: i + 1 }]),
+        ...s.right.map((k, i): [string, Place] => [k, { section: si + 1, column: "right", order: i + 1 }]),
+      ]),
+    );
   const layout = formLayoutOf(template?.formLayout);
-  const placement = new Map<string, { section: number; column: string; order: number }>(
-    layout.sections.flatMap((s, si) => [
-      ...s.left.map((k, i): [string, { section: number; column: string; order: number }] => [k, { section: si + 1, column: "left", order: i + 1 }]),
-      ...s.right.map((k, i): [string, { section: number; column: string; order: number }] => [k, { section: si + 1, column: "right", order: i + 1 }]),
-    ]),
-  );
+  const placement = placementOf(layout.sections);
+  const requesterLayout = requesterLayoutOf(template?.requesterLayout);
+  const requesterPlacement = placementOf(requesterLayout.sections);
   const optionsFor = (source: string | null) => (source ? ((options as unknown as Record<string, { value: string; label: string }[]>)[source] ?? []) : []);
 
   return (
@@ -270,6 +275,71 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
             </table>
           </div>
           {template?.formLayout ? <Checkbox name="resetLayout" label="Back to the standard form" /> : null}
+        </section>
+
+        {/* The requester view: the portal's form for this template. */}
+        <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+          <h2 className="font-semibold">Requester view</h2>
+          <p className="text-sm text-slate-600">
+            The form requesters fill in on the portal (when the template is shown to them): which fields they see, where, and which they may change. A read-only
+            field shows the template&apos;s default and keeps it. Subject, additional fields and service questions are always on the form; Request for, the
+            Editor field and an asset the request is raised from stay at the top. Hidden fields above stay hidden here too.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
+              <Field key={i} label={`Requester section ${i + 1} title`} name={`rtitle_${i + 1}`}>
+                <Input name={`rtitle_${i + 1}`} maxLength={80} defaultValue={requesterLayout.sections[i]?.title ?? ""} />
+              </Field>
+            ))}
+          </div>
+          <div className="overflow-x-auto rounded border border-slate-200 bg-white">
+            <table className="min-w-full text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">Field</th>
+                  <th className="px-3 py-2">Section</th>
+                  <th className="px-3 py-2">Column</th>
+                  <th className="px-3 py-2">Order</th>
+                  <th className="px-3 py-2">Read-only</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {REQUESTER_ITEMS.map(([key, label]) => {
+                  const at = requesterPlacement.get(key);
+                  return (
+                    <tr key={key}>
+                      <td className="px-3 py-1.5">{label}</td>
+                      <td className="px-3 py-1.5">
+                        <select name={`rsection_${key}`} aria-label={`Requester section of ${label}`} defaultValue={at ? String(at.section) : ""} className="rounded border border-slate-300 px-2 py-1">
+                          {PINNED_REQUESTER_ITEMS.includes(key) ? null : <option value="">Not shown</option>}
+                          {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
+                            <option key={i} value={String(i + 1)}>
+                              Section {i + 1}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-3 py-1.5">
+                        <select name={`rcolumn_${key}`} aria-label={`Requester column of ${label}`} defaultValue={at?.column ?? "left"} className="rounded border border-slate-300 px-2 py-1">
+                          <option value="left">Left</option>
+                          <option value="right">Right</option>
+                        </select>
+                      </td>
+                      <td className="px-3 py-1.5">
+                        <input type="number" min={1} name={`rorder_${key}`} aria-label={`Requester order of ${label}`} defaultValue={at?.order ?? ""} className="w-20 rounded border border-slate-300 px-2 py-1" />
+                      </td>
+                      <td className="px-3 py-1.5">
+                        {READ_ONLY_ITEMS.includes(key) ? (
+                          <input type="checkbox" name={`rreadonly_${key}`} aria-label={`${label} read-only for requesters`} defaultChecked={requesterLayout.readOnly.includes(key)} />
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {template?.requesterLayout ? <Checkbox name="resetRequesterLayout" label="Back to the usual portal form" /> : null}
         </section>
       </ActionForm>
     </div>

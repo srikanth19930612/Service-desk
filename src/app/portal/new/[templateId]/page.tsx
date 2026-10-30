@@ -2,11 +2,14 @@ import { moneyFormatter } from "@/lib/money";
 import { notFound, redirect } from "next/navigation";
 import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
 import { CustomFieldInputs } from "@/components/custom-field-inputs";
-import { FormRulesRunner, RequiredMark } from "@/components/form-rules-runner";
+import { FormRulesRunner } from "@/components/form-rules-runner";
 import { QuestionFields } from "@/components/question-fields";
 import { FormFooter, FormScreen } from "@/components/screens";
 import { SolutionSuggestions } from "@/components/solution-suggestions";
-import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
+import { ButtonLink, Field, Select } from "@/components/ui";
+import { RequestFields } from "@/app/(console)/requests/request-fields";
+import { requesterLayoutOf, requesterShown } from "@/lib/requests/form-layout";
+import { loadRequesterOptions } from "@/lib/requests/options";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { editorCandidatesWhere, loadPortalProfile, peopleInScope, visibleTemplates } from "@/lib/portal";
@@ -16,7 +19,6 @@ import { formRulesForPage } from "@/lib/requests/form-rules-page";
 import { parseDefaults, parseFieldConfig } from "@/lib/requests/form-fields";
 import { getSetting } from "@/lib/settings";
 import { submitPortalRequest } from "../../actions";
-import { FileDrop } from "@/components/file-drop";
 
 export default async function PortalNewRequest({ params, searchParams }: PageProps<"/portal/new/[templateId]">) {
   const money = await moneyFormatter();
@@ -49,6 +51,9 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
   const config = parseFieldConfig(template.fieldConfig);
   const formRules = await formRulesForPage(template.kind, template.id, config, customDefs);
   const needsApproval = parseApprovalConfig(template.approvalConfig).length > 0;
+  // The template's requester view: which fields requesters see, where, and which only show.
+  const layout = requesterLayoutOf(template.requesterLayout);
+  const options = await loadRequesterOptions(requesterShown(layout));
 
   // The line under the header: what the service is, whether it needs approval and what it costs.
   const hintLines = [
@@ -98,42 +103,26 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
             Asset : {asset.name} ({asset.tag})
           </p>
         ) : null}
-        <Field label="Subject *" name="subject" hint="A short summary, e.g. “Laptop will not charge”.">
-          <Input
-            name="subject"
-            defaultValue={defaults.subject ?? (asset ? `Problem with ${asset.name}` : template.kind === "SERVICE_REQUEST" ? template.name : "")}
-            maxLength={250}
-            required
-          />
-          <FieldError name="subject" />
-        </Field>
-        {template.kind === "INCIDENT" && solutionSettings.portalSearch && solutionSettings.suggestOnRequestForm ? (
-          <div className="sm:pl-[12.75rem]">
-            <SolutionSuggestions inputId="subject" linkBase="/portal/solutions" />
-          </div>
-        ) : null}
-        <div data-rule-field="description">
-          <Field
-            label={
-              <>
-                Description
-                <RequiredMark required={false} />
-              </>
-            }
-            name="description"
-            hint="What happened, what you expected, and anything you already tried."
-          >
-            <Textarea name="description" rows={6} defaultValue={defaults.description ?? ""} />
-            <FieldError name="description" />
-          </Field>
-        </div>
-        <CustomFieldInputs fields={formFieldsFor(customDefs, "portal", templateOverrides(config))} />
+        <RequestFields
+          options={options}
+          values={{ ...defaults, subject: defaults.subject ?? (asset ? `Problem with ${asset.name}` : template.kind === "SERVICE_REQUEST" ? template.name : "") }}
+          config={config}
+          requester={null}
+          showAttachments
+          layout={layout}
+          readOnly={layout.readOnly}
+          audience="portal"
+          afterSubject={
+            template.kind === "INCIDENT" && solutionSettings.portalSearch && solutionSettings.suggestOnRequestForm ? (
+              <div className="sm:pl-[12.75rem]">
+                <SolutionSuggestions inputId="subject" linkBase="/portal/solutions" />
+              </div>
+            ) : null
+          }
+          additional={<CustomFieldInputs fields={formFieldsFor(customDefs, "portal", templateOverrides(config))} />}
+          questions={<QuestionFields questions={parseQuestions(template.questions)} />}
+        />
         <FormRulesRunner rules={formRules.rules} base={formRules.base} />
-        <QuestionFields questions={parseQuestions(template.questions)} />
-        <Field label="Attachments" name="files" hint="Screenshots or documents. Up to 10 files, 10 MB each.">
-          <FileDrop id="files" />
-          <FieldError name="files" />
-        </Field>
         <FormMessages />
         <FormFooter>
           <SubmitButton label="Submit request" />

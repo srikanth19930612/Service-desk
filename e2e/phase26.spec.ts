@@ -21,9 +21,11 @@ test("an indefinite contract with a child, and a project with its details and a 
   await page.getByRole("button", { name: "Add contract" }).click();
   await expect(page.getByText("Part of")).toBeVisible();
   await page.getByRole("link", { name: /E2E Master agreement/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "E2E Master agreement" })).toBeVisible();
   await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Contract Relationship" }).click();
   await expect(page.getByRole("heading", { name: "Child contracts" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /E2E Child support/ }).or(page.getByText("E2E Child support")).first()).toBeVisible();
+  // The row in Child contracts (the parent picker above it lists the same contract as an option).
+  await expect(page.getByRole("row").filter({ hasText: "E2E Child support" }).first()).toBeVisible();
 
   await page.goto("/requests/new");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");

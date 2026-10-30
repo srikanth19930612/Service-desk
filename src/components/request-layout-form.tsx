@@ -2,11 +2,12 @@ import type { ReactNode } from "react";
 import { ActionForm } from "@/components/action-form";
 import { SortableTable } from "@/components/sortable-table";
 import type { FormState } from "@/lib/form";
-import { DETAIL_BLOCKS, LOCKED_TABS, PANE_BLOCKS, REQUEST_TABS, type RequestLayout } from "@/lib/request-layout";
+import { DETAIL_BLOCKS, LOCKED_TABS, PANE_BLOCKS, PANEL_PROPERTIES, REQUEST_TABS, type RequestLayout } from "@/lib/request-layout";
 
 const TAB_LABEL = Object.fromEntries(REQUEST_TABS) as Record<string, string>;
 const DETAIL_LABEL = Object.fromEntries(DETAIL_BLOCKS) as Record<string, string>;
 const PANE_LABEL = Object.fromEntries(PANE_BLOCKS) as Record<string, string>;
+const PROPERTY_LABEL = Object.fromEntries(PANEL_PROPERTIES) as Record<string, string>;
 
 function OrderInput({ name, value, label }: { name: string; value: number; label: string }) {
   return <input type="number" name={name} min={1} defaultValue={value} aria-label={label} data-order className="h-8 w-20 rounded border border-sd-input px-2 text-[0.8667rem]" />;
@@ -56,6 +57,25 @@ export function RequestLayoutForm({ layout, action, submitLabel, children }: { l
         <SortableTable
           head={["Panel", "Order"]}
           rows={layout.pane.map((k, i) => ({ key: k, label: PANE_LABEL[k], cells: [PANE_LABEL[k], <OrderInput key="pane" name={`pane_${k}`} value={i + 1} label={`Order of ${PANE_LABEL[k]}`} />] }))}
+        />
+      </section>
+      <section className="space-y-2">
+        <h2 className="font-semibold">Properties</h2>
+        <p className="text-sm text-slate-600">
+          The fields in the panel&apos;s Properties card: ticked ones show, in this order. Status, Priority, Technician and Group stay editable wherever they are put;
+          Paused since, Resolved and Closed show only when they apply.
+        </p>
+        <SortableTable
+          head={["Property", "Show", "Place"]}
+          rows={[...layout.properties, ...PANEL_PROPERTIES.map(([k]) => k).filter((k) => !layout.properties.includes(k))].map((k, i) => ({
+            key: k,
+            label: `the ${PROPERTY_LABEL[k]} property`,
+            cells: [
+              PROPERTY_LABEL[k],
+              <input key="show" type="checkbox" name={`propshow_${k}`} defaultChecked={layout.properties.includes(k)} aria-label={`Show ${PROPERTY_LABEL[k]} in the panel`} className="h-4 w-4 accent-indigo-600" />,
+              <input key="place" type="number" name={`prop_${k}`} min={1} defaultValue={i + 1} aria-label={`Panel place of ${PROPERTY_LABEL[k]}`} data-order className="h-8 w-20 rounded border border-sd-input px-2 text-[0.8667rem]" />,
+            ],
+          }))}
         />
       </section>
       {children}

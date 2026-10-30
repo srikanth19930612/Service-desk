@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_REQUEST_LAYOUT, parseRequestLayout, requestLayoutFor, requestLayoutFromForm, splitTabs } from "./request-layout";
+import { DEFAULT_PANEL_PROPERTIES, DEFAULT_REQUEST_LAYOUT, PANEL_PROPERTIES, parseRequestLayout, requestLayoutFor, requestLayoutFromForm, splitTabs } from "./request-layout";
 
 describe("request details page layout", () => {
   it("is today's page by default: every tab in view, in the reference's order", () => {
@@ -38,5 +38,26 @@ describe("request details page layout", () => {
     expect(l.more).toEqual(["worklogs"]);
     expect(l.details[0]).toBe("assets");
     expect(l.pane).toEqual(["previous", "properties", "associations"]);
+  });
+
+  it("shows today's panel properties unless a layout picks its own", () => {
+    expect(DEFAULT_PANEL_PROPERTIES).toEqual([
+      "requestId", "status", "lifeCycle", "priority", "technician", "groupSite", "tasks", "checklists", "reminders",
+      "approvalStatus", "attachments", "dueBy", "sla", "responseDue", "resolutionDue", "pausedSince", "resolvedAt", "closedAt",
+    ]);
+    // A layout saved before properties could be chosen keeps today's; a stored choice is kept as it is.
+    expect(parseRequestLayout({ tabs: [] })!.properties).toEqual(DEFAULT_PANEL_PROPERTIES);
+    expect(parseRequestLayout({ properties: ["category", "nope", "status", "category"] })!.properties).toEqual(["category", "status"]);
+    expect(parseRequestLayout({ properties: [] })!.properties).toEqual([]);
+  });
+
+  it("reads the panel's properties from the form: ticked ones, by place", () => {
+    const form: Record<string, string> = {};
+    PANEL_PROPERTIES.forEach(([k], i) => (form[`prop_${k}`] = String(i + 1)));
+    for (const k of ["requestId", "status", "category"]) form[`propshow_${k}`] = "on";
+    form.prop_category = "0";
+    expect(requestLayoutFromForm((n) => form[n] ?? null).properties).toEqual(["category", "requestId", "status"]);
+    // A form without the properties table keeps today's.
+    expect(requestLayoutFromForm(() => null).properties).toEqual(DEFAULT_PANEL_PROPERTIES);
   });
 });

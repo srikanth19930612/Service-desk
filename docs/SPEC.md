@@ -2241,6 +2241,20 @@ grid of View, Edit and Approve per stage.
 - Not done: the reference's canvas (dragging into empty sections or between columns side by
   side); dragging on touch screens.
 
+## Phase 106 — Properties in the request page's side panel
+- The request details page layout (Setup, and a technician's own) picks the properties in the
+  side panel's Properties card and their order, as the reference's Manage Fields: today's
+  rows (request ID, status, life cycle, priority, technician, group and site, tasks,
+  checklists, reminders, approval status, attachments, due by, SLA, response and resolution
+  due, paused since, resolved, closed) and request type, category, sub category, item,
+  impact, urgency, level, mode, created on, created by, department and template. Ticked and
+  dragged (or numbered) on the layout page.
+- Status, Priority, Technician and Group stay editable in place wherever they are put (when
+  spot edit is on); a property left out is not sent, so saving never clears it. Paused
+  since, Resolved and Closed show only when they apply.
+- A layout saved before this shows today's properties.
+- Not done: additional fields as properties; no limit on how many (the reference's is 20).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

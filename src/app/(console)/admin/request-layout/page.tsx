@@ -24,7 +24,7 @@ export default async function RequestLayoutAdminPage() {
     <div className="max-w-3xl space-y-4">
       <PageHeader
         title="Request details page"
-        description="How technicians see a request: the order of its tabs and which go under More, the Details tab's blocks and the side panel. The properties inside the panel keep their order."
+        description="How technicians see a request: the order of its tabs and which go under More, the Details tab's blocks, the side panel and the properties in it."
         actions={org.layout ? <ConfirmButton action={resetOrgRequestLayoutAction} label="Back to the standard layout" variant="secondary" confirm="Use the standard layout again?" /> : null}
       />
       <RequestLayoutForm layout={layout} action={saveOrgRequestLayoutAction} submitLabel="Save layout">

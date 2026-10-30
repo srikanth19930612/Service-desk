@@ -1,7 +1,9 @@
 import { ChevronDown, Flag, Paperclip } from "lucide-react";
 import Link from "next/link";
 import { Fragment, type ComponentProps, type ReactNode } from "react";
-import { DEFAULT_REQUEST_LAYOUT, type PaneBlockKey } from "@/lib/request-layout";
+import { DEFAULT_REQUEST_LAYOUT, PANEL_PROPERTIES, type PaneBlockKey, type PanelPropertyKey } from "@/lib/request-layout";
+
+const PROPERTY_LABEL = Object.fromEntries(PANEL_PROPERTIES) as Record<PanelPropertyKey, string>;
 import { ActionForm, ConfirmButton, FieldError, SubmitButton } from "@/components/action-form";
 import { AssocRow, assocPopover, CountBox, PropertiesPanel, PropRow, PropSection } from "@/components/screens";
 import { CopyButton, RevealOnChange } from "@/components/screens-client";
@@ -78,7 +80,10 @@ export function SidePanel({
   technicianOnline,
   askAcknowledgement = false,
   order = DEFAULT_REQUEST_LAYOUT.pane,
+  properties = DEFAULT_REQUEST_LAYOUT.properties,
 }: {
+  /** The properties in the panel, in order (request details page layout). */
+  properties?: PanelPropertyKey[];
   /** The side panel's order (request details page layout). */
   order?: PaneBlockKey[];
   /** Closure rule: ask whether the requester accepted the fix when completing. */
@@ -247,179 +252,233 @@ export function SidePanel({
     </PropSection>
   );
 
-  const propertyRows = (
-    <>
-        <PropRow label="Request ID">
-          <div className="flex items-center gap-1">
-            {ref}
-            <CopyButton text={ref} label="Copy request ID" />
-          </div>
-        </PropRow>
-        {/* With spot edit off (Request settings) the panel only shows values; Edit changes them. */}
-        {canEdit && settings.spotEdit ? (
-          <ActionForm action={quickUpdate.bind(null, request.id)} hideSubmit className="space-y-0">
-            <input type="hidden" name="spotEdit" value="1" />
-            {/* The selects read as values; Update (and the reason) appear once one is changed. */}
-            <RevealOnChange>
-              <PropRow label="Status">
-                <InlineSelect name="statusId" aria-label="Status" defaultValue={request.statusId} marker={statusFlag}>
-                  {options.status.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </InlineSelect>
-                <FieldError name="statusId" />
-              </PropRow>
-              <PropRow label="Life cycle">{request.template?.lifeCycle?.name ?? "Not assigned"}</PropRow>
-              <PropRow label="Priority">
-                <InlineSelect name="priorityId" aria-label="Priority" defaultValue={request.priorityId ?? ""} marker={request.priority ? square(request.priority.color) : null}>
-                  <option value="">— None —</option>
-                  {options.priority.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </InlineSelect>
-              </PropRow>
-              <PropRow label="Technician">
-                <InlineSelect name="technicianId" aria-label="Technician" defaultValue={request.technicianId ?? ""} marker={request.technicianId ? dot(technicianOnline) : null}>
-                  <option value="">— Unassigned —</option>
-                  {technicians.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </InlineSelect>
-              </PropRow>
-              <PropRow label="Group & Site">
-                <div className="flex flex-wrap items-center">
-                  <InlineSelect name="groupId" aria-label="Group" defaultValue={request.groupId ?? ""}>
-                    <option value="">— None —</option>
-                    {options.group.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </InlineSelect>
-                  {site ? <span className="whitespace-pre"> , {site}</span> : null}
-                </div>
-              </PropRow>
-              <FieldError name="resolution" />
-              <div data-reveal>
-                <AcknowledgeBox show={askAcknowledgement} id="panel-ack" />
-              </div>
-              {settings.statusChangeReason !== "NONE" ? (
-                <div data-reveal className="py-2">
-                  <label htmlFor="panel-reason" className="block text-[0.8rem] text-sd-muted">
-                    Reason for a status change{settings.statusReasonRequired ? " *" : ""}
-                  </label>
-                  <input id="panel-reason" name="reason" maxLength={500} className="mt-1 h-[1.8667rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8667rem]" />
-                  <FieldError name="reason" />
-                </div>
-              ) : null}
-              <span data-reveal className="block py-2">
-                <SubmitButton label="Update" />
-              </span>
-            </RevealOnChange>
-          </ActionForm>
+  // With spot edit off (Request settings) the panel only shows values; Edit changes them.
+  const spot = canEdit && settings.spotEdit;
+  /** One property's row, in place; null where it does not apply. */
+  const propertyRow = (k: PanelPropertyKey): ReactNode => {
+    switch (k) {
+      case "requestId":
+        return (
+          <PropRow label="Request ID">
+            <div className="flex items-center gap-1">
+              {ref}
+              <CopyButton text={ref} label="Copy request ID" />
+            </div>
+          </PropRow>
+        );
+      case "status":
+        return spot ? (
+          <PropRow label="Status">
+            <InlineSelect name="statusId" aria-label="Status" defaultValue={request.statusId} marker={statusFlag}>
+              {options.status.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </InlineSelect>
+            <FieldError name="statusId" />
+          </PropRow>
         ) : (
-          <>
-            <PropRow label="Status">
+          <PropRow label="Status">
+            <div className="flex items-center gap-1.5">
+              {statusFlag}
+              {request.status.name}
+            </div>
+          </PropRow>
+        );
+      case "lifeCycle":
+        return <PropRow label="Life cycle">{request.template?.lifeCycle?.name ?? "Not assigned"}</PropRow>;
+      case "priority":
+        return spot ? (
+          <PropRow label="Priority">
+            <InlineSelect name="priorityId" aria-label="Priority" defaultValue={request.priorityId ?? ""} marker={request.priority ? square(request.priority.color) : null}>
+              <option value="">— None —</option>
+              {options.priority.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </InlineSelect>
+          </PropRow>
+        ) : (
+          <PropRow label="Priority">
+            {request.priority ? (
               <div className="flex items-center gap-1.5">
-                {statusFlag}
-                {request.status.name}
+                {square(request.priority.color)}
+                {request.priority.name}
               </div>
-            </PropRow>
-            <PropRow label="Life cycle">{request.template?.lifeCycle?.name ?? "Not assigned"}</PropRow>
-            <PropRow label="Priority">
-              {request.priority ? (
-                <div className="flex items-center gap-1.5">
-                  {square(request.priority.color)}
-                  {request.priority.name}
-                </div>
-              ) : null}
-            </PropRow>
-            <PropRow label="Technician">
-              {request.technician ? (
-                <div className="flex items-center gap-1.5">
-                  {dot(technicianOnline)}
-                  {request.technician.name}
-                </div>
-              ) : (
-                "Unassigned"
-              )}
-            </PropRow>
-            <PropRow label="Group & Site">{[request.group?.name, site].filter(Boolean).join(" , ") || null}</PropRow>
-          </>
-        )}
-        <PropRow label="Tasks">
-          <CountBox>{summary.tasks}</CountBox>
-        </PropRow>
-        <PropRow label="Checklists">
-          <CountBox>{summary.checklists}</CountBox>
-        </PropRow>
-        <PropRow label="Reminders">
-          <CountBox>{summary.reminders}</CountBox>
-        </PropRow>
-        <PropRow label="Approval status">
-          <div className="flex items-center gap-1.5">
-            {square(null)}
-            {request.approvalStatus === "NOT_CONFIGURED" ? "Not configured" : request.approvalStatus.toLowerCase().replace(/^./, (c) => c.toUpperCase())}
-          </div>
-        </PropRow>
-        <PropRow label="Attachments">
-          <div className="flex items-center gap-1">
-            <CountBox>{request.attachments.length}</CountBox>
-            <details className="relative">
-              <summary title="Attachments" aria-label="Show attachments" className="inline-flex h-5 cursor-pointer list-none items-center gap-0.5 rounded px-1 text-slate-500 hover:bg-slate-100">
-                <Paperclip className="h-3.5 w-3.5" aria-hidden />
-                <ChevronDown className="h-3 w-3" aria-hidden />
-              </summary>
-              <div className={assocPopover}>
-                {request.attachments.length ? (
-                  <ul className="space-y-1 text-[0.8667rem] font-normal">
-                    {request.attachments.map((a) => (
-                      <li key={a.id}>
-                        <a href={`/attachments/${a.id}`} className="text-indigo-700 hover:underline">
-                          {a.fileName}
-                        </a>{" "}
-                        <span className="text-xs text-slate-400">{formatSize(a.size)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-[0.8667rem] font-normal text-sd-muted">No files.</p>
-                )}
+            ) : null}
+          </PropRow>
+        );
+      case "technician":
+        return spot ? (
+          <PropRow label="Technician">
+            <InlineSelect name="technicianId" aria-label="Technician" defaultValue={request.technicianId ?? ""} marker={request.technicianId ? dot(technicianOnline) : null}>
+              <option value="">— Unassigned —</option>
+              {technicians.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </InlineSelect>
+          </PropRow>
+        ) : (
+          <PropRow label="Technician">
+            {request.technician ? (
+              <div className="flex items-center gap-1.5">
+                {dot(technicianOnline)}
+                {request.technician.name}
               </div>
-            </details>
-          </div>
-        </PropRow>
-        <PropRow label="Due by">
-          {request.resolutionDueAt ? (
-            isOverdueNow(request, now) ? (
-              <span className="text-red-700">{delay(request.resolutionDueAt, now)}</span>
             ) : (
-              formatDateTime(request.resolutionDueAt, tz)
-            )
-          ) : null}
-        </PropRow>
-        {/* The service level, under the properties as on the reference. */}
-        <PropRow label="SLA">{request.sla?.name ?? "None"}</PropRow>
-        <PropRow label="Response due">
-          {request.firstRespondedAt ? (
-            <span className="text-green-700">Responded {formatDateTime(request.firstRespondedAt, tz)}</span>
-          ) : request.responseDueAt ? (
-            <span className={request.isResponseOverdue || request.responseDueAt < now ? "text-red-700" : ""}>{formatDateTime(request.responseDueAt, tz)}</span>
-          ) : null}
-        </PropRow>
-        <PropRow label="Resolution due">
-          {request.resolutionDueAt ? <span className={isOverdueNow(request, now) ? "text-red-700" : ""}>{formatDateTime(request.resolutionDueAt, tz)}</span> : null}
-        </PropRow>
-        {request.slaPausedAt && request.status.statusType !== "COMPLETED" ? <PropRow label="Paused since">{formatDateTime(request.slaPausedAt, tz)}</PropRow> : null}
-        {request.resolvedAt ? <PropRow label="Resolved">{formatDateTime(request.resolvedAt, tz)}</PropRow> : null}
-        {request.closedAt ? <PropRow label="Closed">{formatDateTime(request.closedAt, tz)}</PropRow> : null}
-    </>
+              "Unassigned"
+            )}
+          </PropRow>
+        );
+      case "groupSite":
+        return spot ? (
+          <PropRow label="Group & Site">
+            <div className="flex flex-wrap items-center">
+              <InlineSelect name="groupId" aria-label="Group" defaultValue={request.groupId ?? ""}>
+                <option value="">— None —</option>
+                {options.group.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </InlineSelect>
+              {site ? <span className="whitespace-pre"> , {site}</span> : null}
+            </div>
+          </PropRow>
+        ) : (
+          <PropRow label="Group & Site">{[request.group?.name, site].filter(Boolean).join(" , ") || null}</PropRow>
+        );
+      case "tasks":
+        return (
+          <PropRow label="Tasks">
+            <CountBox>{summary.tasks}</CountBox>
+          </PropRow>
+        );
+      case "checklists":
+        return (
+          <PropRow label="Checklists">
+            <CountBox>{summary.checklists}</CountBox>
+          </PropRow>
+        );
+      case "reminders":
+        return (
+          <PropRow label="Reminders">
+            <CountBox>{summary.reminders}</CountBox>
+          </PropRow>
+        );
+      case "approvalStatus":
+        return (
+          <PropRow label="Approval status">
+            <div className="flex items-center gap-1.5">
+              {square(null)}
+              {request.approvalStatus === "NOT_CONFIGURED" ? "Not configured" : request.approvalStatus.toLowerCase().replace(/^./, (c) => c.toUpperCase())}
+            </div>
+          </PropRow>
+        );
+      case "attachments":
+        return (
+          <PropRow label="Attachments">
+            <div className="flex items-center gap-1">
+              <CountBox>{request.attachments.length}</CountBox>
+              <details className="relative">
+                <summary title="Attachments" aria-label="Show attachments" className="inline-flex h-5 cursor-pointer list-none items-center gap-0.5 rounded px-1 text-slate-500 hover:bg-slate-100">
+                  <Paperclip className="h-3.5 w-3.5" aria-hidden />
+                  <ChevronDown className="h-3 w-3" aria-hidden />
+                </summary>
+                <div className={assocPopover}>
+                  {request.attachments.length ? (
+                    <ul className="space-y-1 text-[0.8667rem] font-normal">
+                      {request.attachments.map((a) => (
+                        <li key={a.id}>
+                          <a href={`/attachments/${a.id}`} className="text-indigo-700 hover:underline">
+                            {a.fileName}
+                          </a>{" "}
+                          <span className="text-xs text-slate-400">{formatSize(a.size)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-[0.8667rem] font-normal text-sd-muted">No files.</p>
+                  )}
+                </div>
+              </details>
+            </div>
+          </PropRow>
+        );
+      case "dueBy":
+        return (
+          <PropRow label="Due by">
+            {request.resolutionDueAt ? (
+              isOverdueNow(request, now) ? (
+                <span className="text-red-700">{delay(request.resolutionDueAt, now)}</span>
+              ) : (
+                formatDateTime(request.resolutionDueAt, tz)
+              )
+            ) : null}
+          </PropRow>
+        );
+      case "sla":
+        // The service level, under the properties as on the reference.
+        return <PropRow label="SLA">{request.sla?.name ?? "None"}</PropRow>;
+      case "responseDue":
+        return (
+          <PropRow label="Response due">
+            {request.firstRespondedAt ? (
+              <span className="text-green-700">Responded {formatDateTime(request.firstRespondedAt, tz)}</span>
+            ) : request.responseDueAt ? (
+              <span className={request.isResponseOverdue || request.responseDueAt < now ? "text-red-700" : ""}>{formatDateTime(request.responseDueAt, tz)}</span>
+            ) : null}
+          </PropRow>
+        );
+      case "resolutionDue":
+        return (
+          <PropRow label="Resolution due">
+            {request.resolutionDueAt ? <span className={isOverdueNow(request, now) ? "text-red-700" : ""}>{formatDateTime(request.resolutionDueAt, tz)}</span> : null}
+          </PropRow>
+        );
+      case "pausedSince":
+        return request.slaPausedAt && request.status.statusType !== "COMPLETED" ? <PropRow label="Paused since">{formatDateTime(request.slaPausedAt, tz)}</PropRow> : null;
+      case "resolvedAt":
+        return request.resolvedAt ? <PropRow label="Resolved">{formatDateTime(request.resolvedAt, tz)}</PropRow> : null;
+      case "closedAt":
+        return request.closedAt ? <PropRow label="Closed">{formatDateTime(request.closedAt, tz)}</PropRow> : null;
+      case "createdAt":
+        return <PropRow label="Created on">{formatDateTime(request.createdAt, tz)}</PropRow>;
+      default:
+        return <PropRow label={PROPERTY_LABEL[k]}>{request[k]?.name}</PropRow>;
+    }
+  };
+  const rows = properties.map((k) => <Fragment key={k}>{propertyRow(k)}</Fragment>);
+  const propertyRows = spot ? (
+    <ActionForm action={quickUpdate.bind(null, request.id)} hideSubmit className="space-y-0">
+      <input type="hidden" name="spotEdit" value="1" />
+      {/* The selects read as values; Update (and the reason) appear once one is changed. */}
+      <RevealOnChange>
+        {rows}
+        <FieldError name="resolution" />
+        <div data-reveal>
+          <AcknowledgeBox show={askAcknowledgement} id="panel-ack" />
+        </div>
+        {settings.statusChangeReason !== "NONE" ? (
+          <div data-reveal className="py-2">
+            <label htmlFor="panel-reason" className="block text-[0.8rem] text-sd-muted">
+              Reason for a status change{settings.statusReasonRequired ? " *" : ""}
+            </label>
+            <input id="panel-reason" name="reason" maxLength={500} className="mt-1 h-[1.8667rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8667rem]" />
+            <FieldError name="reason" />
+          </div>
+        ) : null}
+        <span data-reveal className="block py-2">
+          <SubmitButton label="Update" />
+        </span>
+      </RevealOnChange>
+    </ActionForm>
+  ) : (
+    <>{rows}</>
   );
   const previousCard = (
       <Card className="p-4">

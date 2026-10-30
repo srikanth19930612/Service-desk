@@ -399,6 +399,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           ) : null}
           <SidePanel
             order={layout.pane}
+            properties={layout.properties}
             request={request}
             options={options}
             canEdit={canEdit}

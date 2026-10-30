@@ -1,5 +1,6 @@
 // The request details page layout (the reference's Details Page Layouts, technician side): the
-// order of the tabs and which go under More, of the Details tab's blocks and of the side panel.
+// order of the tabs and which go under More, of the Details tab's blocks and of the side panel,
+// and the properties in the panel.
 // Pure: the page, the Setup and personal forms and the tests share it.
 
 export const REQUEST_TABS = [
@@ -35,7 +36,49 @@ export const PANE_BLOCKS = [
 ] as const;
 export type PaneBlockKey = (typeof PANE_BLOCKS)[number][0];
 
-export type RequestLayout = { tabs: RequestTabKey[]; more: RequestTabKey[]; details: DetailBlockKey[]; pane: PaneBlockKey[] };
+/**
+ * The properties in the side panel (the reference's Manage Fields): today's rows first, in
+ * their order, then fields a layout may add. Status, Priority, Technician and Group stay
+ * editable in place wherever they are put.
+ */
+export const PANEL_PROPERTIES = [
+  ["requestId", "Request ID"],
+  ["status", "Status"],
+  ["lifeCycle", "Life cycle"],
+  ["priority", "Priority"],
+  ["technician", "Technician"],
+  ["groupSite", "Group & Site"],
+  ["tasks", "Tasks"],
+  ["checklists", "Checklists"],
+  ["reminders", "Reminders"],
+  ["approvalStatus", "Approval status"],
+  ["attachments", "Attachments"],
+  ["dueBy", "Due by"],
+  ["sla", "SLA"],
+  ["responseDue", "Response due"],
+  ["resolutionDue", "Resolution due"],
+  ["pausedSince", "Paused since"],
+  ["resolvedAt", "Resolved"],
+  ["closedAt", "Closed"],
+  ["requestType", "Request type"],
+  ["category", "Category"],
+  ["subCategory", "Sub category"],
+  ["item", "Item"],
+  ["impact", "Impact"],
+  ["urgency", "Urgency"],
+  ["level", "Level"],
+  ["mode", "Mode"],
+  ["createdAt", "Created on"],
+  ["createdBy", "Created by"],
+  ["department", "Department"],
+  ["template", "Template"],
+] as const;
+export type PanelPropertyKey = (typeof PANEL_PROPERTIES)[number][0];
+
+/** Today's panel: its eighteen rows (the last three where they apply). */
+export const DEFAULT_PANEL_PROPERTIES: PanelPropertyKey[] = PANEL_PROPERTIES.slice(0, 18).map(([k]) => k);
+
+export type RequestLayout = { tabs: RequestTabKey[]; more: RequestTabKey[]; details: DetailBlockKey[]; pane: PaneBlockKey[]; properties: PanelPropertyKey[] };
 
 const keysOf = <K extends string>(list: readonly (readonly [K, string])[]) => list.map(([k]) => k);
 
@@ -45,6 +88,7 @@ export const DEFAULT_REQUEST_LAYOUT: RequestLayout = {
   more: [],
   details: keysOf(DETAIL_BLOCKS),
   pane: keysOf(PANE_BLOCKS),
+  properties: DEFAULT_PANEL_PROPERTIES,
 };
 
 /** Known keys once each, in the stored order, then any it left out (a tab added later) in their usual order. */
@@ -54,13 +98,25 @@ function order<K extends string>(stored: unknown, all: K[]): K[] {
   return [...seen, ...all.filter((k) => !seen.has(k))];
 }
 
+/** Known keys once each, in the stored order, and nothing else (a choice of what shows). */
+function shownIn<K extends string>(stored: unknown[], all: K[]): K[] {
+  return [...new Set(stored.filter((k): k is K => typeof k === "string" && all.includes(k as K)))];
+}
+
 /** A stored layout made whole: unknown and repeated keys dropped, the locked tabs first and in view. */
 export function parseRequestLayout(json: unknown): RequestLayout | null {
   if (!json || typeof json !== "object") return null;
   const j = json as Record<string, unknown>;
   const rest = order(j.tabs, keysOf(REQUEST_TABS)).filter((k) => !LOCKED_TABS.includes(k));
   const under = Array.isArray(j.more) ? j.more : [];
-  return { tabs: [...LOCKED_TABS, ...rest], more: rest.filter((k) => under.includes(k)), details: order(j.details, keysOf(DETAIL_BLOCKS)), pane: order(j.pane, keysOf(PANE_BLOCKS)) };
+  return {
+    tabs: [...LOCKED_TABS, ...rest],
+    more: rest.filter((k) => under.includes(k)),
+    details: order(j.details, keysOf(DETAIL_BLOCKS)),
+    pane: order(j.pane, keysOf(PANE_BLOCKS)),
+    // The properties shown, in order; a layout saved before they could be chosen shows today's.
+    properties: Array.isArray(j.properties) ? shownIn(j.properties, keysOf(PANEL_PROPERTIES)) : DEFAULT_PANEL_PROPERTIES,
+  };
 }
 
 /** The layout to use: the person's own while personal layouts are allowed, else the organisation's. */
@@ -84,5 +140,7 @@ export function requestLayoutFromForm(get: (name: string) => string | null): Req
       .sort((a, b) => (Number.isFinite(a.n) ? a.n : 999) - (Number.isFinite(b.n) ? b.n : 999) || a.i - b.i)
       .map(({ k }) => k);
   const tabs = sorted("tab", keysOf(REQUEST_TABS));
-  return parseRequestLayout({ tabs, more: tabs.filter((k) => get(`more_${k}`) === "on"), details: sorted("detail", keysOf(DETAIL_BLOCKS)), pane: sorted("pane", keysOf(PANE_BLOCKS)) })!;
+  // "prop_<key>" a property's place and "propshow_<key>" whether it shows; a form without them keeps today's panel.
+  const properties = get("prop_requestId") === null ? undefined : sorted("prop", keysOf(PANEL_PROPERTIES)).filter((k) => get(`propshow_${k}`) === "on");
+  return parseRequestLayout({ tabs, more: tabs.filter((k) => get(`more_${k}`) === "on"), details: sorted("detail", keysOf(DETAIL_BLOCKS)), pane: sorted("pane", keysOf(PANE_BLOCKS)), properties })!;
 }

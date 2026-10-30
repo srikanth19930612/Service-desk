@@ -7,6 +7,7 @@ import {
   portalRequestPageFromForm,
   portalRequestPageOf,
   portalRequestPageToSave,
+  portalTabsInView,
 } from "./portal-request-page";
 
 const get = (f: Record<string, string>) => (n: string) => f[n] ?? null;
@@ -65,5 +66,20 @@ describe("the portal's request page layout", () => {
     // Details is not ticked, so it stays out.
     expect(l.tabs).toEqual(["conversations", "resolution", "approvals"]);
     expect(l.details[0]).toBe("description");
+  });
+
+  it("folds tabs under More, never Conversations, and keeps old layouts without it", () => {
+    expect(parsePortalRequestPage({ tabs: ["history"] })!.more).toEqual([]);
+    const l = parsePortalRequestPage({ tabs: ["tasks", "history", "approvals"], more: ["conversations", "history", "checklists", "nope"] })!;
+    // Only tabs that are shown can be under More.
+    expect(l.more).toEqual(["history"]);
+    expect(portalTabsInView(l, () => true)).toEqual({ shown: ["conversations", "tasks", "approvals"], more: ["history"] });
+    // A tab that does not apply (here Approvals) is left out of both.
+    expect(portalTabsInView(l, (k) => k !== "approvals").shown).toEqual(["conversations", "tasks"]);
+
+    const form: Record<string, string> = { ptabshow_tasks: "on", ptab_tasks: "2", ptabshow_history: "on", ptab_history: "3", ptabmore_history: "on", ptabmore_conversations: "on" };
+    const read = portalRequestPageFromForm(get(form));
+    expect(read.tabs).toEqual(["conversations", "tasks", "history", "approvals"]);
+    expect(read.more).toEqual(["history"]);
   });
 });

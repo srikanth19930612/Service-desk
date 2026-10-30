@@ -54,9 +54,12 @@ export default async function RequestLayoutAdminPage() {
       <ActionForm action={savePortalRequestPageAction} submitLabel="Save requester layout" className="space-y-6">
         <section className="space-y-2">
           <h3 className="font-semibold">Tabs</h3>
-          <p className="text-sm text-slate-600">Conversations comes first. Approvals shows where requesters may see approvals and the request has them; Details and Resolution when ticked.</p>
+          <p className="text-sm text-slate-600">
+            Conversations comes first. Approvals shows where requesters may see approvals and the request has them; the other tabs when ticked, Reminders on the
+            requester&apos;s own requests when the portal allows reminders. Tabs ticked under More are folded into a More menu.
+          </p>
           <SortableTable
-            head={["Tab", "Show", "Place"]}
+            head={["Tab", "Show", "Under More", "Place"]}
             rows={portalTabs.map((k, i) => ({
               key: k,
               label: `the requesters' ${tabLabel[k]} tab`,
@@ -69,6 +72,9 @@ export default async function RequestLayoutAdminPage() {
                   <span key="show" className="text-xs text-slate-500">
                     {k === "conversations" ? "Always first" : "Where it applies"}
                   </span>
+                ),
+                k === "conversations" ? null : (
+                  <input key="more" type="checkbox" name={`ptabmore_${k}`} defaultChecked={requester.more.includes(k)} aria-label={`Put the ${tabLabel[k]} tab under More for requesters`} className="h-4 w-4 accent-indigo-600" />
                 ),
                 k === "conversations" ? null : (
                   <input key="place" type="number" name={`ptab_${k}`} min={1} defaultValue={i + 1} aria-label={`Place of the ${tabLabel[k]} tab for requesters`} data-order className={placeInput} />

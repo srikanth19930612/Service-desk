@@ -2307,6 +2307,28 @@ grid of View, Edit and Approve per stage.
 - Not done: a personal language (it would come before the browser's); the survey email in
   the requester's language.
 
+## Phase 111 — Requester layout: every tab, and More
+- The requester layout offers the reference's nine tabs in its order: Conversations (always
+  first), Details, Tasks, Checklists, Resolution, Reminders, Approvals, Announcements and
+  History. A ticked tab shows; any but Conversations can be put under a More menu.
+- Approvals shows where requesters see approvals and the request has them; Reminders on the
+  requester's own requests when the portal allows reminders (the tab and the actions menu
+  share the same form and list).
+- Tasks: each task's title, status, owner, scheduled start and end and how far done; no
+  descriptions, costs, estimates or additional fields. Checklists: each checklist's items and
+  whether they are done, read-only.
+- Announcements: those made from the request that the requester may read on the portal and
+  that are running now, each linking to its portal page.
+- History: an allow-list of events (raised, updates, replies, the requester's messages, asking
+  to cancel and the answer, the editor's events, resource details, and approval events where
+  requesters see approvals). An update shows only changes to the subject, the description and
+  the properties the requester layout shows; status names read as on the portal ("Waiting"),
+  Resolved as itself.
+  Notes, time spent, automation, SLA escalations, links, the resolution, closure details and
+  the like never show; an update with nothing left to show is left out.
+- Not done: requesters do not act on tasks or checklists from these tabs. History keeps the
+  status names recorded at the time, so a status renamed since shows its old name as it was.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

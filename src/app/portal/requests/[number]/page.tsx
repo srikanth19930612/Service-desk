@@ -1,9 +1,8 @@
-import { EMAIL_BEFORE } from "@/lib/reminder-options";
 import { plainMentions } from "@/lib/requests/mentions";
 import { openInfoQuestions } from "@/lib/requests/need-info";
 import { Mail, StickyNote } from "lucide-react";
 import { notFound } from "next/navigation";
-import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { ActionForm, FieldError } from "@/components/action-form";
 import { CustomFieldValues } from "@/components/custom-field-inputs";
 import { AnswerList } from "@/components/question-fields";
 import {
@@ -24,22 +23,22 @@ import {
   TimelineEntry,
 } from "@/components/screens";
 import { CopyButton } from "@/components/screens-client";
-import { Badge, Card, cx, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
+import { Badge, Card, cx, Field, Input, Table, Td, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { loadPortalProfile, mayEditOwn, peopleInScope, portalStatus, portalVisibleWhere, PUBLIC_COMMENTS } from "@/lib/portal";
 import { myReminders } from "@/lib/reminders";
-import { deleteReminderAction } from "@/app/(console)/reminders/actions";
 import { formatCustomValue, parseValues } from "@/lib/requests/custom-fields";
 import { formatRef } from "@/lib/requests/ref";
 import { reopensOnReply } from "@/lib/requests/reopen";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { PORTAL_PROPERTIES, PORTAL_TABS, portalRequestPageOf, type PortalPropertyKey } from "@/lib/portal-request-page";
+import { PORTAL_PROPERTIES, PORTAL_TABS, portalRequestPageOf, portalTabsInView, type PortalPropertyKey, type PortalTabKey } from "@/lib/portal-request-page";
 import { customProperty, isCustomProperty } from "@/lib/custom-property";
 import type { ReactNode } from "react";
 import { recordNumber } from "@/lib/record-number";
-import { portalAnswerInfo, portalEditorUpdate, portalCloseOrCancel, portalEdit, portalReminder, portalReply } from "../../actions";
+import { portalAnswerInfo, portalEditorUpdate, portalCloseOrCancel, portalEdit, portalReply } from "../../actions";
+import { PortalAnnouncementsTab, PortalChecklistsTab, PortalHistoryTab, PortalReminders, PortalTasksTab } from "./portal-tabs";
 import { FileDrop } from "@/components/file-drop";
 
 /** An approver's decision, in the requester's words. */
@@ -130,14 +129,17 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   // The request editor fills in details once, while the request waits for them.
   const editorWaiting = Boolean(request.editorWaitingSince) && !completed;
   const iAmEditor = editorWaiting && request.editorId === user.id;
-  const tabKeys = pageLayout.tabs.filter((k) => k !== "approvals" || showApprovalsTab);
-  const tab = tabKeys.find((k) => k !== "conversations" && k === sp.tab) ?? "conversations";
+  const showReminders = mine && portal.requesterReminders;
+  // The layout's tabs that apply here: Approvals and Reminders only where requesters have them.
+  const tabsInView = portalTabsInView(pageLayout, (k) => (k !== "approvals" || showApprovalsTab) && (k !== "reminders" || showReminders));
+  const tab = [...tabsInView.shown, ...tabsInView.more].find((k) => k !== "conversations" && k === sp.tab) ?? "conversations";
+  const tabLink = (k: PortalTabKey) => ({ key: k, label: TAB_LABEL[k], href: k === "conversations" ? `/portal/requests/${request.number}` : `/portal/requests/${request.number}?tab=${k}` });
   const confirmFix = mine && request.status.systemKey === "resolved" && portal.allowClose;
   const showResolution = !confirmFix && completed && Boolean(request.resolution);
   const recipientScope = mine && portal.allowRecipients ? peopleInScope(profile, portal.recipientScope) : null;
   const [recipients, reminders, questions] = await Promise.all([
     recipientScope ? db.user.findMany({ where: recipientScope, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 300 }) : [],
-    mine && portal.requesterReminders ? myReminders(user.id, { requestId: request.id, take: 20 }) : [],
+    showReminders ? myReminders(user.id, { requestId: request.id, take: 20 }) : [],
     // Need more info: questions from approvers that only the requester answers.
     request.requesterId === user.id ? openInfoQuestions(request.id) : [],
   ]);
@@ -269,35 +271,10 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         </>
       }
       menu={
-        mine && portal.requesterReminders ? (
+        showReminders ? (
           <ActionsMenu>
             <MenuDisclosure item="reminder" label={`Set a reminder${reminders.length ? ` · ${reminders.length}` : ""}`}>
-              <ActionForm action={portalReminder.bind(null, request.id)} submitLabel="Remind me" className="space-y-2">
-                <Field label="Summary" name="note" id="portal-reminder-note">
-                  <Input id="portal-reminder-note" name="note" defaultValue="Check on this request" maxLength={500} />
-                  <FieldError name="note" />
-                </Field>
-                <Field label="Date" name="remindAt" id="portal-reminder-at">
-                  <Input id="portal-reminder-at" name="remindAt" type="datetime-local" />
-                  <FieldError name="remindAt" />
-                </Field>
-                <Field label="Email me before" name="emailBefore" id="portal-reminder-email">
-                  <Select id="portal-reminder-email" name="emailBefore" options={EMAIL_BEFORE.map((o) => ({ value: o.value, label: o.label }))} defaultValue="" />
-                  <FieldError name="emailBefore" />
-                </Field>
-              </ActionForm>
-              {reminders.length ? (
-                <ul className="mt-3 space-y-1 border-t border-sd-border pt-2 text-[0.8667rem] text-sd-text">
-                  {reminders.map((r) => (
-                    <li key={r.id} className="flex items-center justify-between gap-2">
-                      <span className="min-w-0">
-                        {r.note} <span className="text-[0.8rem] text-sd-muted">{formatDateTime(r.remindAt)}</span>
-                      </span>
-                      <ConfirmButton action={deleteReminderAction.bind(null, r.id)} label="Remove" variant="ghost" />
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
+              <PortalReminders requestId={request.id} reminders={reminders} idPrefix="portal" />
             </MenuDisclosure>
           </ActionsMenu>
         ) : null
@@ -398,11 +375,8 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
           </div>
         ) : null
       }
-      tabs={
-        tabKeys.length > 1
-          ? tabKeys.map((k) => ({ key: k, label: TAB_LABEL[k], href: k === "conversations" ? `/portal/requests/${request.number}` : `/portal/requests/${request.number}?tab=${k}` }))
-          : undefined
-      }
+      tabs={tabsInView.shown.length + tabsInView.more.length > 1 ? tabsInView.shown.map(tabLink) : undefined}
+      moreTabs={tabsInView.more.length && tabsInView.shown.length + tabsInView.more.length > 1 ? tabsInView.more.map(tabLink) : undefined}
       current={tab}
       aside={
         // Only what the requester layout (Setup) shows; never tasks, worklogs, costs or problems.
@@ -460,6 +434,19 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
             ) : null,
           )}
         </div>
+      ) : tab === "tasks" ? (
+        <PortalTasksTab requestId={request.id} />
+      ) : tab === "checklists" ? (
+        <PortalChecklistsTab requestId={request.id} />
+      ) : tab === "reminders" ? (
+        <section className="max-w-xl space-y-2">
+          <h2 className="text-[1.0667rem] font-semibold text-sd-title">Reminders</h2>
+          <PortalReminders requestId={request.id} reminders={reminders} idPrefix="tab" />
+        </section>
+      ) : tab === "announcements" ? (
+        <PortalAnnouncementsTab requestId={request.id} reader={user} />
+      ) : tab === "history" ? (
+        <PortalHistoryTab requestId={request.id} viewerId={user.id} properties={pageLayout.properties} showApprovals={showApprovalsTab} />
       ) : tab === "resolution" ? (
         <section className="space-y-2">
           <h2 className="text-[1.0667rem] font-semibold text-sd-title">Resolution</h2>

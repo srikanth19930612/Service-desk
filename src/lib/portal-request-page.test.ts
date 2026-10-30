@@ -20,7 +20,7 @@ describe("the portal's request page layout", () => {
 
   it("keeps known properties once, at most twenty, and both cards", () => {
     const l = parsePortalRequestPage({ properties: ["priority", "nope", "priority", "status"], cards: ["requester", "requester"], requesterCard: true })!;
-    expect(l).toEqual({ properties: ["priority", "status"], cards: ["requester", "properties"], requesterCard: true });
+    expect(l).toMatchObject({ properties: ["priority", "status"], cards: ["requester", "properties"], requesterCard: true });
     const many = parsePortalRequestPage({ properties: PORTAL_PROPERTIES.map(([k]) => k) })!;
     expect(many.properties).toHaveLength(MAX_PORTAL_PROPERTIES);
     expect(many.properties[0]).toBe("requestId");
@@ -49,5 +49,21 @@ describe("the portal's request page layout", () => {
     expect(many.properties.at(-1)).toBe("cf.a");
     const form = { "pshow_cf.floor": "on", "pplace_cf.floor": "1", pshow_status: "on", pplace_status: "2" };
     expect(portalRequestPageFromForm((n) => (form as Record<string, string>)[n] ?? null, ["floor"]).properties).toEqual(["cf.floor", "status"]);
+  });
+
+  it("keeps today's tabs, Conversations first and Approvals always among them", () => {
+    expect(DEFAULT_PORTAL_REQUEST_PAGE.tabs).toEqual(["conversations", "approvals"]);
+    // A layout saved before tabs could be chosen has today's.
+    expect(parsePortalRequestPage({ properties: [] })!.tabs).toEqual(["conversations", "approvals"]);
+    expect(parsePortalRequestPage({ tabs: ["resolution", "details", "conversations", "nope"] })!.tabs).toEqual(["conversations", "resolution", "details", "approvals"]);
+    expect(parsePortalRequestPage({ details: ["additional", "description"] })!.details).toEqual(["additional", "description", "properties", "resources"]);
+  });
+
+  it("reads the tabs and Details blocks from the Setup form", () => {
+    const form: Record<string, string> = { ptab_resolution: "2", ptabshow_resolution: "on", ptab_approvals: "3", ptab_details: "4", pdetail_description: "0" };
+    const l = portalRequestPageFromForm((n) => form[n] ?? null);
+    // Details is not ticked, so it stays out.
+    expect(l.tabs).toEqual(["conversations", "resolution", "approvals"]);
+    expect(l.details[0]).toBe("description");
   });
 });

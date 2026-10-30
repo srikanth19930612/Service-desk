@@ -2,7 +2,7 @@ import { ActionForm, ConfirmButton } from "@/components/action-form";
 import { RequestLayoutForm } from "@/components/request-layout-form";
 import { Checkbox, PageHeader } from "@/components/ui";
 import { SortableTable } from "@/components/sortable-table";
-import { MAX_PORTAL_PROPERTIES, PORTAL_CARDS, PORTAL_PROPERTIES, portalRequestPageOf } from "@/lib/portal-request-page";
+import { MAX_PORTAL_PROPERTIES, OPTIONAL_PORTAL_TABS, PORTAL_CARDS, PORTAL_DETAIL_BLOCKS, PORTAL_PROPERTIES, PORTAL_TABS, portalRequestPageOf } from "@/lib/portal-request-page";
 import { requireAdmin } from "@/lib/auth/session";
 import { DEFAULT_REQUEST_LAYOUT, parseRequestLayout } from "@/lib/request-layout";
 import { panelCustomFields } from "@/lib/request-layout-store";
@@ -24,6 +24,10 @@ export default async function RequestLayoutAdminPage() {
   const properties = [...requester.properties.filter((k) => offered.includes(k)), ...offered.filter((k) => !(requester.properties as string[]).includes(k))];
   const propertyLabel: Record<string, string> = { ...Object.fromEntries(PORTAL_PROPERTIES), ...Object.fromEntries(portalCustomFields.map((f) => [customProperty(f.key), f.label])) };
   const cardLabel = Object.fromEntries(PORTAL_CARDS) as Record<string, string>;
+  const tabLabel = Object.fromEntries(PORTAL_TABS) as Record<string, string>;
+  const detailLabel = Object.fromEntries(PORTAL_DETAIL_BLOCKS) as Record<string, string>;
+  // The tabs shown first, in order, then the ones left out.
+  const portalTabs = [...requester.tabs, ...PORTAL_TABS.map(([k]) => k).filter((k) => !requester.tabs.includes(k))];
   return (
     <div className="max-w-3xl space-y-4">
       <PageHeader
@@ -48,6 +52,45 @@ export default async function RequestLayoutAdminPage() {
         {portalPage.layout ? <ConfirmButton action={resetPortalRequestPageAction} label="Back to the standard requester layout" variant="secondary" confirm="Use the standard requester layout again?" /> : null}
       </div>
       <ActionForm action={savePortalRequestPageAction} submitLabel="Save requester layout" className="space-y-6">
+        <section className="space-y-2">
+          <h3 className="font-semibold">Tabs</h3>
+          <p className="text-sm text-slate-600">Conversations comes first. Approvals shows where requesters may see approvals and the request has them; Details and Resolution when ticked.</p>
+          <SortableTable
+            head={["Tab", "Show", "Place"]}
+            rows={portalTabs.map((k, i) => ({
+              key: k,
+              label: `the requesters' ${tabLabel[k]} tab`,
+              locked: k === "conversations",
+              cells: [
+                tabLabel[k],
+                OPTIONAL_PORTAL_TABS.includes(k) ? (
+                  <input key="show" type="checkbox" name={`ptabshow_${k}`} defaultChecked={requester.tabs.includes(k)} aria-label={`Show the ${tabLabel[k]} tab to requesters`} className="h-4 w-4 accent-indigo-600" />
+                ) : (
+                  <span key="show" className="text-xs text-slate-500">
+                    {k === "conversations" ? "Always first" : "Where it applies"}
+                  </span>
+                ),
+                k === "conversations" ? null : (
+                  <input key="place" type="number" name={`ptab_${k}`} min={1} defaultValue={i + 1} aria-label={`Place of the ${tabLabel[k]} tab for requesters`} data-order className={placeInput} />
+                ),
+              ],
+            }))}
+          />
+        </section>
+        <section className="space-y-2">
+          <h3 className="font-semibold">Details tab</h3>
+          <SortableTable
+            head={["Block", "Place"]}
+            rows={requester.details.map((k, i) => ({
+              key: k,
+              label: `the requesters' ${detailLabel[k]} block`,
+              cells: [
+                detailLabel[k],
+                <input key="place" type="number" name={`pdetail_${k}`} min={1} defaultValue={i + 1} aria-label={`Place of the ${detailLabel[k]} block for requesters`} data-order className={placeInput} />,
+              ],
+            }))}
+          />
+        </section>
         <section className="space-y-2">
           <h3 className="font-semibold">Properties</h3>
           <p className="text-sm text-slate-600">Ticked properties show in this order. Drag a row by its handle or use the arrow keys on it; the numbers can be typed too (smaller first; equal numbers keep the list&apos;s order).</p>

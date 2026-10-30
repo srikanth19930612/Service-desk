@@ -35,7 +35,7 @@ import { formatRef } from "@/lib/requests/ref";
 import { reopensOnReply } from "@/lib/requests/reopen";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { PORTAL_PROPERTIES, portalRequestPageOf, type PortalPropertyKey } from "@/lib/portal-request-page";
+import { PORTAL_PROPERTIES, PORTAL_TABS, portalRequestPageOf, type PortalPropertyKey } from "@/lib/portal-request-page";
 import { customProperty, isCustomProperty } from "@/lib/custom-property";
 import type { ReactNode } from "react";
 import { recordNumber } from "@/lib/record-number";
@@ -50,6 +50,7 @@ const DECISION: Record<"PENDING" | "APPROVED" | "REJECTED", { label: string; col
 };
 
 const PROPERTY_LABEL = Object.fromEntries(PORTAL_PROPERTIES) as Record<PortalPropertyKey, string>;
+const TAB_LABEL = Object.fromEntries(PORTAL_TABS) as Record<string, string>;
 
 const COMMENT_LABEL: Record<"REPLY" | "REQUESTER_MESSAGE" | "NOTE", string> = { REPLY: "Reply", REQUESTER_MESSAGE: "Message", NOTE: "Note" };
 
@@ -129,7 +130,8 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   // The request editor fills in details once, while the request waits for them.
   const editorWaiting = Boolean(request.editorWaitingSince) && !completed;
   const iAmEditor = editorWaiting && request.editorId === user.id;
-  const tab = sp.tab === "approvals" && showApprovalsTab ? "approvals" : "conversations";
+  const tabKeys = pageLayout.tabs.filter((k) => k !== "approvals" || showApprovalsTab);
+  const tab = tabKeys.find((k) => k !== "conversations" && k === sp.tab) ?? "conversations";
   const confirmFix = mine && request.status.systemKey === "resolved" && portal.allowClose;
   const showResolution = !confirmFix && completed && Boolean(request.resolution);
   const recipientScope = mine && portal.allowRecipients ? peopleInScope(profile, portal.recipientScope) : null;
@@ -189,6 +191,25 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         return request[k]?.name ?? null;
     }
   };
+
+  // The requester layout's properties, as rows (the side panel and the Details tab).
+  const propertyRows = pageLayout.properties.map((k) => {
+    if (isCustomProperty(k)) {
+      // Only an active additional field shown in the portal.
+      const def = portalFields.find((d) => d.isActive && customProperty(d.key) === k);
+      return def ? (
+        <PropRow key={k} label={def.label}>
+          {formatCustomValue(def, values[def.key]) || null}
+        </PropRow>
+      ) : null;
+    }
+    const row = property(k);
+    return row === undefined ? null : (
+      <PropRow key={k} label={PROPERTY_LABEL[k]}>
+        {row}
+      </PropRow>
+    );
+  });
 
   return (
     <RecordScreen
@@ -378,11 +399,8 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         ) : null
       }
       tabs={
-        showApprovalsTab
-          ? [
-              { key: "conversations", label: "Conversations", href: `/portal/requests/${request.number}` },
-              { key: "approvals", label: "Approvals", href: `/portal/requests/${request.number}?tab=approvals` },
-            ]
+        tabKeys.length > 1
+          ? tabKeys.map((k) => ({ key: k, label: TAB_LABEL[k], href: k === "conversations" ? `/portal/requests/${request.number}` : `/portal/requests/${request.number}?tab=${k}` }))
           : undefined
       }
       current={tab}
@@ -392,25 +410,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
           {pageLayout.cards.map((card) =>
             card === "properties" ? (
               pageLayout.properties.length ? (
-                <PropertiesPanel key={card}>
-                  {pageLayout.properties.map((k) => {
-                    if (isCustomProperty(k)) {
-                      // Only an active additional field shown in the portal.
-                      const def = portalFields.find((d) => d.isActive && customProperty(d.key) === k);
-                      return def ? (
-                        <PropRow key={k} label={def.label}>
-                          {formatCustomValue(def, values[def.key]) || null}
-                        </PropRow>
-                      ) : null;
-                    }
-                    const row = property(k);
-                    return row === undefined ? null : (
-                      <PropRow key={k} label={PROPERTY_LABEL[k]}>
-                        {row}
-                      </PropRow>
-                    );
-                  })}
-                </PropertiesPanel>
+                <PropertiesPanel key={card}>{propertyRows}</PropertiesPanel>
               ) : null
             ) : pageLayout.requesterCard ? (
               <PropertiesPanel key={card} title="Requester details">
@@ -430,7 +430,47 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         </div>
       }
     >
-      {tab === "approvals" ? (
+      {tab === "details" ? (
+        // The Details tab's blocks, in the requester layout's order.
+        <div className="space-y-4">
+          {pageLayout.details.map((b) =>
+            b === "properties" ? (
+              <section key={b} className="space-y-2">
+                <h2 className="text-[1.0667rem] font-semibold text-sd-title">Request properties</h2>
+                <div className="grid gap-x-8 sm:grid-cols-2">{propertyRows}</div>
+              </section>
+            ) : b === "description" ? (
+              <section key={b} className="space-y-2">
+                <h2 className="text-[1.0667rem] font-semibold text-sd-title">Description</h2>
+                {/* Plain text only: request content is never rendered as HTML. */}
+                <p className="whitespace-pre-wrap text-[0.8667rem]">{request.description || <span className="text-slate-400">No description.</span>}</p>
+              </section>
+            ) : b === "resources" ? (
+              hasAnswers ? (
+                <section key={b} className="space-y-2">
+                  <h2 className="text-[1.0667rem] font-semibold text-sd-title">Resource details</h2>
+                  <AnswerList answers={request.answers} />
+                </section>
+              ) : null
+            ) : hasFields ? (
+              <section key={b} className="space-y-2">
+                <h2 className="text-[1.0667rem] font-semibold text-sd-title">Additional fields</h2>
+                <CustomFieldValues defs={portalFields} values={values} />
+              </section>
+            ) : null,
+          )}
+        </div>
+      ) : tab === "resolution" ? (
+        <section className="space-y-2">
+          <h2 className="text-[1.0667rem] font-semibold text-sd-title">Resolution</h2>
+          {/* Shown once the request is resolved; until then it may be a technician's draft. */}
+          {(completed || request.status.systemKey === "resolved") && request.resolution ? (
+            <p className="whitespace-pre-wrap text-[0.8667rem]">{request.resolution}</p>
+          ) : (
+            <p className="text-[0.8667rem] text-sd-muted">No resolution yet.</p>
+          )}
+        </section>
+      ) : tab === "approvals" ? (
         <Table head={["Stage", "Approver", "Status"]} empty="No approvers yet.">
           {request.approvalStages.flatMap((s) =>
             s.approvals.map((a) => (

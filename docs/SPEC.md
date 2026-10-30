@@ -2274,6 +2274,19 @@ grid of View, Edit and Approve per stage.
 - Not done: project tasks keep their own form (milestone, done %, hours); activities have no
   additional fields, so the additional fields block shows nothing for them.
 
+## Phase 109 — Requester layout: tabs and Details blocks
+- The requester layout (Setup > Layouts > Request details page) orders the tabs of a request
+  on the portal, as the reference's Tab Order: Conversations always first; Details and
+  Resolution when ticked; Approvals where the requester may see approvals and the request has
+  them. The standard layout is today's page (Conversations and Approvals).
+- The Details tab shows the reference's Details Order blocks, in the layout's order: the
+  request properties (the panel's, as a grid), the description, the resource details of a
+  service request and the additional fields shown in the portal.
+- The Resolution tab shows the resolution once the request is resolved or completed (until
+  then it may be a technician's draft), else "No resolution yet."
+- Not done: Tasks, Checklists, Reminders, Announcements and History tabs for requesters; the
+  help card.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -91,7 +91,7 @@ higher.
 | Rich-text description | Plain text | ⛔ (editor: separate decision) |
 | Drag-and-drop attachments | "Drag and drop files here" box with the file picker inside, a list of chosen files that can take one out, on every attachment field (Phase 78) | ✅ |
 | Template-driven layout: field order, mandatory, defaults, requester-visible | Template field config: hidden, required, defaults, portal visibility | ✅ |
-| Form designer (drag fields into sections) | Field list with options; the template's Form layout places each field by section (up to six, titled), column and order number, for the technicians' new and edit forms (Phase 101); a Requester view picks the portal form's fields, places them the same way and can leave them read-only (Phase 102) | 🟡 order numbers instead of drag and drop; additional fields and service questions move as blocks; Request for, Editor and the asset notice stay at the top of the portal form; status, mode, level, group, technician, SLA and assets are not offered to requesters; no new fields from the designer |
+| Form designer (drag fields into sections) | Field list with options; the template's Form layout places each field by section (up to six, titled), column and order number, for the technicians' new and edit forms (Phase 101); a Requester view picks the portal form's fields, places them the same way and can leave them read-only (Phase 102) | 🟡 rows are dragged in a list (Phase 105), not on the reference's canvas; touch devices type order numbers; additional fields and service questions move as blocks; Request for, Editor and the asset notice stay at the top of the portal form; status, mode, level, group, technician, SLA and assets are not offered to requesters; no new fields from the designer |
 | Additional (custom) fields on requests | Yes (text, number, date, select, user…) | ✅ |
 | Form rules (show/hide/mandate/set on conditions) | Yes, browser and server | ✅ |
 
@@ -285,12 +285,12 @@ higher.
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
 | Service category; incident, problem, change, project, release, solution, contract, purchase order templates | All | ✅ |
-| Task templates; task layout | Task templates; Setup > Task layouts: sections and field order (order numbers), a default layout, a layout per template, used by request, problem, change and release task forms (Phase 100) | 🟡 order numbers instead of drag and drop; project and standalone tasks keep their own forms; no new fields from the layout |
+| Task templates; task layout | Task templates; Setup > Task layouts: sections and field order (order numbers), a default layout, a layout per template, used by request, problem, change and release task forms (Phase 100) | 🟡 rows are dragged in a list (Phase 105), not on the reference's canvas; touch devices type order numbers; project and standalone tasks keep their own forms; no new fields from the layout |
 | Reply, resolution, announcement templates | Yes | ✅ |
 | Form rules: incident, service request | Yes | ✅ |
 | Form rules: problem, change, release | Yes (Phase 34) | ✅ |
 | Custom scripts | — | ⛔ |
-| Details page layouts (technician / requester) | Setup > Layouts > Request details page: tab order and More, Details tab blocks, side panel order; technicians' own layouts when allowed (Phase 97); a requester layout: the portal request page's properties (up to 20, in order) and a Requester details card (Phase 103) | 🟡 order numbers instead of drag and drop; no property order inside the technicians' panel; the requester layout has no tab order or Details blocks (the portal page has only Conversations and Approvals); additional fields are not offered as properties |
+| Details page layouts (technician / requester) | Setup > Layouts > Request details page: tab order and More, Details tab blocks, side panel order; technicians' own layouts when allowed (Phase 97); a requester layout: the portal request page's properties (up to 20, in order) and a Requester details card (Phase 103) | 🟡 rows are dragged in a list (Phase 105), not on the reference's canvas; touch devices type order numbers; no property order inside the technicians' panel; the requester layout has no tab order or Details blocks (the portal page has only Conversations and Approvals); additional fields are not offered as properties |
 
 ### Automation
 | ManageEngine | Ours | Status |

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SortableTable } from "@/components/sortable-table";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Checkbox, Field, Input, PageHeader, Table, Td, Textarea } from "@/components/ui";
+import { Checkbox, Field, Input, PageHeader, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { DEFAULT_TASK_LAYOUT, MAX_SECTIONS, parseTaskLayout, TASK_LAYOUT_FIELDS } from "@/lib/tasks/layout";
@@ -66,33 +67,34 @@ export default async function TaskLayoutPage({ params }: PageProps<"/admin/task-
         </section>
         <section className="space-y-2">
           <h2 className="font-semibold">Fields</h2>
-          <Table head={["Field", "Section", "Order"]}>
-            {TASK_LAYOUT_FIELDS.map(([key, label]) => {
-              const at = where.get(key);
-              return (
-                <tr key={key}>
-                  <Td>{label}</Td>
-                  <Td>
-                    {key === "title" ? (
-                      <span className="text-xs text-slate-500">Section 1, always first</span>
-                    ) : (
-                      <select name={`section_${key}`} aria-label={`Section of ${label}`} defaultValue={at ? String(at.section) : ""} className={cell}>
-                        <option value="">Not shown</option>
-                        {Array.from({ length: MAX_SECTIONS }, (_, i) => (
-                          <option key={i} value={String(i + 1)}>
-                            Section {i + 1}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </Td>
-                  <Td>
-                    {key === "title" ? null : <input type="number" min={1} name={`order_${key}`} aria-label={`Order of ${label}`} defaultValue={at?.order ?? ""} className={`${cell} w-20`} />}
-                  </Td>
-                </tr>
-              );
-            })}
-          </Table>
+          <SortableTable
+            head={["Field", "Section", "Order"]}
+            rows={[...TASK_LAYOUT_FIELDS]
+              .map((f, i) => ({ f, i, at: where.get(f[0]) }))
+              // Title first, then the layout's order (section, then place), fields not shown last.
+              .sort((a, b) => (a.f[0] === "title" ? -1 : b.f[0] === "title" ? 1 : 0) || (a.at ? 0 : 1) - (b.at ? 0 : 1) || (a.at && b.at ? a.at.section - b.at.section || a.at.order - b.at.order : 0) || a.i - b.i)
+              .map(({ f: [key, label], at }) => ({
+                key,
+                label,
+                locked: key === "title",
+                cells: [
+                  label,
+                  key === "title" ? (
+                    <span className="text-xs text-slate-500">Section 1, always first</span>
+                  ) : (
+                    <select name={`section_${key}`} aria-label={`Section of ${label}`} defaultValue={at ? String(at.section) : ""} data-group="section" className={cell}>
+                      <option value="">Not shown</option>
+                      {Array.from({ length: MAX_SECTIONS }, (_, i) => (
+                        <option key={i} value={String(i + 1)}>
+                          Section {i + 1}
+                        </option>
+                      ))}
+                    </select>
+                  ),
+                  key === "title" ? null : <input type="number" min={1} name={`order_${key}`} aria-label={`Order of ${label}`} defaultValue={at?.order ?? ""} data-order className={`${cell} w-20`} />,
+                ],
+              }))}
+          />
         </section>
       </ActionForm>
       {row ? (

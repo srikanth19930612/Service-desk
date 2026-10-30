@@ -2226,6 +2226,21 @@ grid of View, Edit and Approve per stage.
 - Not done: a time zone per person (date and time fields in forms are shown and read in the
   organisation's zone), the language, and the reference's separate date-only format.
 
+## Phase 105 — Drag and drop in the layout designers
+- The layout designers put their rows in order by dragging a row's handle, or with the up and
+  down arrow keys on it, as the reference's designers are dragged: a template's form layout
+  and requester view, task layouts, the request details page (tabs, Details blocks, side
+  panel) and the requester layout (properties, cards). The rows are listed in the layout's
+  order.
+- After a move every row's order number is renumbered from the top, so the numbers still say
+  what is saved and can still be typed (touch devices, or to place several at once).
+- A dropped row takes the section and column of the row it lands by (the one above it, or
+  below at the top), when that is one of its choices, so what is saved is what is shown.
+  Fixed rows (Title, Conversations, Details) do not move and nothing goes above them. A
+  screen reader hears where the row went.
+- Not done: the reference's canvas (dragging into empty sections or between columns side by
+  side); dragging on touch screens.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

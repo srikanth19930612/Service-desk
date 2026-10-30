@@ -9,6 +9,9 @@ import { parseDefaults, parseFieldConfig, TEMPLATE_FIELDS } from "@/lib/requests
 import { loadRequestOptions } from "@/lib/requests/options";
 import { FORM_ITEMS, formLayoutOf, MAX_FORM_SECTIONS, PINNED_REQUESTER_ITEMS, READ_ONLY_ITEMS, REQUESTER_ITEMS, requesterLayoutOf } from "@/lib/requests/form-layout";
 import { deleteTemplate, saveTemplate } from "../actions";
+import { SortableTable } from "@/components/sortable-table";
+
+const designerInput = "rounded border border-slate-300 px-2 py-1";
 
 export default async function TemplateEdit({ params }: PageProps<"/admin/templates/[id]">) {
   await requireAdmin("admin.templates");
@@ -43,6 +46,13 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
   const placement = placementOf(layout.sections);
   const requesterLayout = requesterLayoutOf(template?.requesterLayout);
   const requesterPlacement = placementOf(requesterLayout.sections);
+  // Designer rows in the layout's order (section, then left before right, then place); fields
+  // not shown last. Dragging a row renumbers the order from the top, which keeps that order.
+  const inLayoutOrder = <K extends string>(items: readonly (readonly [K, string])[], at: Map<string, Place>) =>
+    [...items]
+      .map((item, i) => ({ item, i, p: at.get(item[0]) }))
+      .sort((a, b) => (a.p ? 0 : 1) - (b.p ? 0 : 1) || (a.p && b.p ? a.p.section - b.p.section || (a.p.column === b.p.column ? 0 : a.p.column === "left" ? -1 : 1) || a.p.order - b.p.order : 0) || a.i - b.i)
+      .map(({ item }) => item);
   const optionsFor = (source: string | null) => (source ? ((options as unknown as Record<string, { value: string; label: string }[]>)[source] ?? []) : []);
 
   return (
@@ -224,7 +234,7 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
         <section className="space-y-3 rounded-lg border border-slate-200 p-4">
           <h2 className="font-semibold">Form layout</h2>
           <p className="text-sm text-slate-600">
-            Where each field sits on the technicians&apos; form: its section, column and place (smaller numbers first; equal numbers keep the standard order). A section with nothing on the right is one wide column.
+            Where each field sits on the technicians&apos; form: its section, column and place. Drag a row by its handle (or use the arrow keys on it): it takes the section and column of the row it lands by. The numbers can be typed too (smaller first; equal numbers keep the standard order). A section with nothing on the right is one wide column.
             Hidden fields above stay hidden wherever they are placed.
           </p>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -234,46 +244,31 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
               </Field>
             ))}
           </div>
-          <div className="overflow-x-auto rounded border border-slate-200 bg-white">
-            <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Field</th>
-                  <th className="px-3 py-2">Section</th>
-                  <th className="px-3 py-2">Column</th>
-                  <th className="px-3 py-2">Order</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {FORM_ITEMS.map(([key, label]) => {
-                  const at = placement.get(key);
-                  return (
-                    <tr key={key}>
-                      <td className="px-3 py-1.5">{label}</td>
-                      <td className="px-3 py-1.5">
-                        <select name={`fsection_${key}`} aria-label={`Section of ${label}`} defaultValue={String(at?.section ?? 1)} className="rounded border border-slate-300 px-2 py-1">
-                          {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
-                            <option key={i} value={String(i + 1)}>
-                              Section {i + 1}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="px-3 py-1.5">
-                        <select name={`fcolumn_${key}`} aria-label={`Column of ${label}`} defaultValue={at?.column ?? "left"} className="rounded border border-slate-300 px-2 py-1">
-                          <option value="left">Left</option>
-                          <option value="right">Right</option>
-                        </select>
-                      </td>
-                      <td className="px-3 py-1.5">
-                        <input type="number" min={1} name={`forder_${key}`} aria-label={`Order of ${label}`} defaultValue={at?.order ?? ""} className="w-20 rounded border border-slate-300 px-2 py-1" />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <SortableTable
+            head={["Field", "Section", "Column", "Order"]}
+            rows={inLayoutOrder(FORM_ITEMS, placement).map(([key, label]) => {
+              const at = placement.get(key);
+              return {
+                key,
+                label,
+                cells: [
+                  label,
+                  <select key="fsection" name={`fsection_${key}`} aria-label={`Section of ${label}`} defaultValue={String(at?.section ?? 1)} data-group="section" className={designerInput}>
+                    {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
+                      <option key={i} value={String(i + 1)}>
+                        Section {i + 1}
+                      </option>
+                    ))}
+                  </select>,
+                  <select key="fcolumn" name={`fcolumn_${key}`} aria-label={`Column of ${label}`} defaultValue={at?.column ?? "left"} data-group="column" className={designerInput}>
+                    <option value="left">Left</option>
+                    <option value="right">Right</option>
+                  </select>,
+                  <input key="forder" type="number" min={1} name={`forder_${key}`} aria-label={`Order of ${label}`} defaultValue={at?.order ?? ""} data-order className={`${designerInput} w-20`} />,
+                ],
+              };
+            })}
+          />
           {template?.formLayout ? <Checkbox name="resetLayout" label="Back to the standard form" /> : null}
         </section>
 
@@ -292,53 +287,35 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
               </Field>
             ))}
           </div>
-          <div className="overflow-x-auto rounded border border-slate-200 bg-white">
-            <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Field</th>
-                  <th className="px-3 py-2">Section</th>
-                  <th className="px-3 py-2">Column</th>
-                  <th className="px-3 py-2">Order</th>
-                  <th className="px-3 py-2">Read-only</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {REQUESTER_ITEMS.map(([key, label]) => {
-                  const at = requesterPlacement.get(key);
-                  return (
-                    <tr key={key}>
-                      <td className="px-3 py-1.5">{label}</td>
-                      <td className="px-3 py-1.5">
-                        <select name={`rsection_${key}`} aria-label={`Requester section of ${label}`} defaultValue={at ? String(at.section) : ""} className="rounded border border-slate-300 px-2 py-1">
-                          {PINNED_REQUESTER_ITEMS.includes(key) ? null : <option value="">Not shown</option>}
-                          {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
-                            <option key={i} value={String(i + 1)}>
-                              Section {i + 1}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="px-3 py-1.5">
-                        <select name={`rcolumn_${key}`} aria-label={`Requester column of ${label}`} defaultValue={at?.column ?? "left"} className="rounded border border-slate-300 px-2 py-1">
-                          <option value="left">Left</option>
-                          <option value="right">Right</option>
-                        </select>
-                      </td>
-                      <td className="px-3 py-1.5">
-                        <input type="number" min={1} name={`rorder_${key}`} aria-label={`Requester order of ${label}`} defaultValue={at?.order ?? ""} className="w-20 rounded border border-slate-300 px-2 py-1" />
-                      </td>
-                      <td className="px-3 py-1.5">
-                        {READ_ONLY_ITEMS.includes(key) ? (
-                          <input type="checkbox" name={`rreadonly_${key}`} aria-label={`${label} read-only for requesters`} defaultChecked={requesterLayout.readOnly.includes(key)} />
-                        ) : null}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <SortableTable
+            head={["Field", "Section", "Column", "Order", "Read-only"]}
+            rows={inLayoutOrder(REQUESTER_ITEMS, requesterPlacement).map(([key, label]) => {
+              const at = requesterPlacement.get(key);
+              return {
+                key,
+                label: `${label} for requesters`,
+                cells: [
+                  label,
+                  <select key="rsection" name={`rsection_${key}`} aria-label={`Requester section of ${label}`} defaultValue={at ? String(at.section) : ""} data-group="section" className={designerInput}>
+                    {PINNED_REQUESTER_ITEMS.includes(key) ? null : <option value="">Not shown</option>}
+                    {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
+                      <option key={i} value={String(i + 1)}>
+                        Section {i + 1}
+                      </option>
+                    ))}
+                  </select>,
+                  <select key="rcolumn" name={`rcolumn_${key}`} aria-label={`Requester column of ${label}`} defaultValue={at?.column ?? "left"} data-group="column" className={designerInput}>
+                    <option value="left">Left</option>
+                    <option value="right">Right</option>
+                  </select>,
+                  <input key="rorder" type="number" min={1} name={`rorder_${key}`} aria-label={`Requester order of ${label}`} defaultValue={at?.order ?? ""} data-order className={`${designerInput} w-20`} />,
+                  READ_ONLY_ITEMS.includes(key) ? (
+                    <input type="checkbox" name={`rreadonly_${key}`} aria-label={`${label} read-only for requesters`} defaultChecked={requesterLayout.readOnly.includes(key)} />
+                  ) : null,
+                ],
+              };
+            })}
+          />
           {template?.requesterLayout ? <Checkbox name="resetRequesterLayout" label="Back to the usual portal form" /> : null}
         </section>
       </ActionForm>

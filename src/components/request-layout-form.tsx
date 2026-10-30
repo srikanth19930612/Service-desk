@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ActionForm } from "@/components/action-form";
-import { Table, Td } from "@/components/ui";
+import { SortableTable } from "@/components/sortable-table";
 import type { FormState } from "@/lib/form";
 import { DETAIL_BLOCKS, LOCKED_TABS, PANE_BLOCKS, REQUEST_TABS, type RequestLayout } from "@/lib/request-layout";
 
@@ -9,60 +9,54 @@ const DETAIL_LABEL = Object.fromEntries(DETAIL_BLOCKS) as Record<string, string>
 const PANE_LABEL = Object.fromEntries(PANE_BLOCKS) as Record<string, string>;
 
 function OrderInput({ name, value, label }: { name: string; value: number; label: string }) {
-  return <input type="number" name={name} min={1} defaultValue={value} aria-label={label} className="h-8 w-20 rounded border border-sd-input px-2 text-[0.8667rem]" />;
+  return <input type="number" name={name} min={1} defaultValue={value} aria-label={label} data-order className="h-8 w-20 rounded border border-sd-input px-2 text-[0.8667rem]" />;
 }
 
 /**
- * The request details page layout as order numbers (smaller first) and "Under More" boxes: the
- * tabs (Conversations and Details stay first and in view), the Details tab's blocks and the
- * side panel. `children` adds fields (such as Setup's personal-layout switch).
+ * The request details page layout, put in order by dragging (or order numbers, smaller first)
+ * with "Under More" boxes: the tabs (Conversations and Details stay first and in view), the
+ * Details tab's blocks and the side panel. `children` adds fields (such as Setup's
+ * personal-layout switch).
  */
 export function RequestLayoutForm({ layout, action, submitLabel, children }: { layout: RequestLayout; action: (state: FormState, formData: FormData) => Promise<FormState>; submitLabel: string; children?: ReactNode }) {
   return (
     <ActionForm action={action} submitLabel={submitLabel} className="space-y-6">
       <section className="space-y-2">
         <h2 className="font-semibold">Tabs</h2>
-        <p className="text-sm text-slate-600">Smaller numbers come first; equal numbers keep their current order. Tabs under More are listed in one menu after the others.</p>
-        <Table head={["Tab", "Order", "Under More"]}>
-          {layout.tabs.map((k, i) => (
-            <tr key={k}>
-              <Td>{TAB_LABEL[k]}</Td>
-              <Td>{LOCKED_TABS.includes(k) ? <span className="text-xs text-slate-500">Always first</span> : <OrderInput name={`tab_${k}`} value={i + 1} label={`Order of ${TAB_LABEL[k]}`} />}</Td>
-              <Td>
-                {LOCKED_TABS.includes(k) ? null : (
-                  <input type="checkbox" name={`more_${k}`} defaultChecked={layout.more.includes(k)} aria-label={`${TAB_LABEL[k]} under More`} className="h-4 w-4 accent-indigo-600" />
-                )}
-              </Td>
-            </tr>
-          ))}
-        </Table>
+        <p className="text-sm text-slate-600">
+          Drag a tab by its handle, or use the arrow keys on it; the order numbers can be typed too (smaller first, equal numbers keep their current order). Tabs under
+          More are listed in one menu after the others.
+        </p>
+        <SortableTable
+          head={["Tab", "Order", "Under More"]}
+          rows={layout.tabs.map((k, i) => ({
+            key: k,
+            label: TAB_LABEL[k],
+            locked: LOCKED_TABS.includes(k),
+            cells: [
+              TAB_LABEL[k],
+              LOCKED_TABS.includes(k) ? <span className="text-xs text-slate-500">Always first</span> : <OrderInput name={`tab_${k}`} value={i + 1} label={`Order of ${TAB_LABEL[k]}`} />,
+              LOCKED_TABS.includes(k) ? null : (
+                <input type="checkbox" name={`more_${k}`} defaultChecked={layout.more.includes(k)} aria-label={`${TAB_LABEL[k]} under More`} className="h-4 w-4 accent-indigo-600" />
+              ),
+            ],
+          }))}
+        />
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Details tab</h2>
-        <Table head={["Block", "Order"]}>
-          {layout.details.map((k, i) => (
-            <tr key={k}>
-              <Td>{DETAIL_LABEL[k]}</Td>
-              <Td>
-                <OrderInput name={`detail_${k}`} value={i + 1} label={`Order of ${DETAIL_LABEL[k]}`} />
-              </Td>
-            </tr>
-          ))}
-        </Table>
+        <SortableTable
+          head={["Block", "Order"]}
+          rows={layout.details.map((k, i) => ({ key: k, label: DETAIL_LABEL[k], cells: [DETAIL_LABEL[k], <OrderInput key="detail" name={`detail_${k}`} value={i + 1} label={`Order of ${DETAIL_LABEL[k]}`} />] }))}
+        />
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Side panel</h2>
         <p className="text-sm text-slate-600">Associations right after Properties share its card.</p>
-        <Table head={["Panel", "Order"]}>
-          {layout.pane.map((k, i) => (
-            <tr key={k}>
-              <Td>{PANE_LABEL[k]}</Td>
-              <Td>
-                <OrderInput name={`pane_${k}`} value={i + 1} label={`Order of ${PANE_LABEL[k]}`} />
-              </Td>
-            </tr>
-          ))}
-        </Table>
+        <SortableTable
+          head={["Panel", "Order"]}
+          rows={layout.pane.map((k, i) => ({ key: k, label: PANE_LABEL[k], cells: [PANE_LABEL[k], <OrderInput key="pane" name={`pane_${k}`} value={i + 1} label={`Order of ${PANE_LABEL[k]}`} />] }))}
+        />
       </section>
       {children}
     </ActionForm>

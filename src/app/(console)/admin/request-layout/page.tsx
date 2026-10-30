@@ -1,6 +1,7 @@
 import { ActionForm, ConfirmButton } from "@/components/action-form";
 import { RequestLayoutForm } from "@/components/request-layout-form";
-import { Checkbox, PageHeader, Table, Td } from "@/components/ui";
+import { Checkbox, PageHeader } from "@/components/ui";
+import { SortableTable } from "@/components/sortable-table";
 import { MAX_PORTAL_PROPERTIES, PORTAL_CARDS, PORTAL_PROPERTIES, portalRequestPageOf } from "@/lib/portal-request-page";
 import { requireAdmin } from "@/lib/auth/session";
 import { DEFAULT_REQUEST_LAYOUT, parseRequestLayout } from "@/lib/request-layout";
@@ -44,33 +45,33 @@ export default async function RequestLayoutAdminPage() {
       <ActionForm action={savePortalRequestPageAction} submitLabel="Save requester layout" className="space-y-6">
         <section className="space-y-2">
           <h3 className="font-semibold">Properties</h3>
-          <p className="text-sm text-slate-600">Ticked properties show in this order: smaller numbers first; equal numbers keep the list&apos;s order.</p>
-          <Table head={["Property", "Show", "Place"]}>
-            {properties.map((k, i) => (
-              <tr key={k}>
-                <Td>{propertyLabel[k]}</Td>
-                <Td>
-                  <input type="checkbox" name={`pshow_${k}`} defaultChecked={requester.properties.includes(k)} aria-label={`Show ${propertyLabel[k]} to requesters`} className="h-4 w-4 accent-indigo-600" />
-                </Td>
-                <Td>
-                  <input type="number" name={`pplace_${k}`} min={1} defaultValue={i + 1} aria-label={`Place of ${propertyLabel[k]} for requesters`} className={placeInput} />
-                </Td>
-              </tr>
-            ))}
-          </Table>
+          <p className="text-sm text-slate-600">Ticked properties show in this order. Drag a row by its handle or use the arrow keys on it; the numbers can be typed too (smaller first; equal numbers keep the list&apos;s order).</p>
+          <SortableTable
+            head={["Property", "Show", "Place"]}
+            rows={properties.map((k, i) => ({
+              key: k,
+              label: propertyLabel[k],
+              cells: [
+                propertyLabel[k],
+                <input key="pshow" type="checkbox" name={`pshow_${k}`} defaultChecked={requester.properties.includes(k)} aria-label={`Show ${propertyLabel[k]} to requesters`} className="h-4 w-4 accent-indigo-600" />,
+                <input key="pplace" type="number" name={`pplace_${k}`} min={1} defaultValue={i + 1} aria-label={`Place of ${propertyLabel[k]} for requesters`} data-order className={placeInput} />,
+              ],
+            }))}
+          />
         </section>
         <section className="space-y-2">
           <h3 className="font-semibold">Side panel</h3>
-          <Table head={["Card", "Place"]}>
-            {requester.cards.map((k, i) => (
-              <tr key={k}>
-                <Td>{cardLabel[k]}</Td>
-                <Td>
-                  <input type="number" name={`pcard_${k}`} min={1} defaultValue={i + 1} aria-label={`Place of the ${cardLabel[k]} card for requesters`} className={placeInput} />
-                </Td>
-              </tr>
-            ))}
-          </Table>
+          <SortableTable
+            head={["Card", "Place"]}
+            rows={requester.cards.map((k, i) => ({
+              key: k,
+              label: `the ${cardLabel[k]} card`,
+              cells: [
+                cardLabel[k],
+                <input key="pcard" type="number" name={`pcard_${k}`} min={1} defaultValue={i + 1} aria-label={`Place of the ${cardLabel[k]} card for requesters`} data-order className={placeInput} />,
+              ],
+            }))}
+          />
           <Checkbox
             name="requesterCard"
             label="Show the Requester details card (name and department; email, phone and job title only on the requester's own requests)"

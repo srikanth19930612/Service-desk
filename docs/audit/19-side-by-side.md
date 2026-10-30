@@ -285,7 +285,7 @@ higher.
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
 | Service category; incident, problem, change, project, release, solution, contract, purchase order templates | All | ✅ |
-| Task templates; task layout | Task templates; Setup > Task layouts: sections and field order (order numbers), a default layout, a layout per template, used by request, problem, change and release task forms (Phase 100) | 🟡 rows are dragged in a list (Phase 105), not on the reference's canvas; touch devices type order numbers; project and standalone tasks keep their own forms; no new fields from the layout |
+| Task templates; task layout | Task templates; Setup > Task layouts: sections and field order (order numbers), a default layout, a layout per template, used by request, problem, change and release task forms (Phase 100) and standalone activities (Phase 108) | 🟡 rows are dragged in a list (Phase 105), not on the reference's canvas; touch devices type order numbers; project tasks keep their own form; no new fields from the layout |
 | Reply, resolution, announcement templates | Yes | ✅ |
 | Form rules: incident, service request | Yes | ✅ |
 | Form rules: problem, change, release | Yes (Phase 34) | ✅ |

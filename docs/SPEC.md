@@ -2264,6 +2264,16 @@ grid of View, Edit and Approve per stage.
   that is switched off later, or taken out of the portal, stops showing at once; the layout
   keeps it, and the layout page lists it again if it comes back.
 
+## Phase 108 — Standalone activities follow the task layout
+- The new and edit forms of standalone activities (Activities) are drawn from the default
+  task layout, as request, problem, change and release tasks are: its sections, titles and
+  field order, and the fields it leaves out. Status stays after the fields on the edit form.
+- Saving reads only the fields the form showed, so a field the layout hides keeps its value.
+  Someone who may edit an activity sees only the form, so a hidden field's value is not on
+  the page until the layout shows it again.
+- Not done: project tasks keep their own form (milestone, done %, hours); activities have no
+  additional fields, so the additional fields block shows nothing for them.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

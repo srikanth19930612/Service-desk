@@ -6,7 +6,7 @@ import { ActivityError, createActivity, deleteActivity, updateActivity, type Act
 import { requireUser } from "@/lib/auth/session";
 import type { FormState } from "@/lib/form";
 import { fromLocalInput } from "@/lib/local-time";
-import { readTaskFields } from "@/lib/tasks/fields";
+import { readTaskBase, readTaskFields } from "@/lib/tasks/fields";
 
 const fail = (err: unknown): FormState => {
   if (err instanceof ActivityError) return { error: err.message, fieldErrors: err.fieldErrors };
@@ -15,18 +15,13 @@ const fail = (err: unknown): FormState => {
 
 export async function saveActivityAction(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const s = (k: string) => String(formData.get(k) ?? "").trim() || null;
-  const due = s("dueAt");
-  const status = s("status");
-  const input: ActivityInput = {
-    title: s("title") ?? "",
-    description: s("description"),
-    ownerId: s("ownerId"),
-    groupId: s("groupId"),
-    dueAt: due ? fromLocalInput(due) : null,
-    ...(status ? { status: status as ActivityInput["status"] } : {}),
-    ...(readTaskFields(formData) as Partial<ActivityInput>),
-  };
+  const status = String(formData.get("status") ?? "").trim();
+  // Only the fields the form showed (the default task layout); the others keep their values.
+  const input = {
+    ...readTaskBase(formData, (v) => fromLocalInput(v)),
+    ...readTaskFields(formData),
+    ...(status ? { status } : {}),
+  } as ActivityInput;
   let savedId: string;
   try {
     savedId = (id ? await updateActivity(id, input, user) : await createActivity(input, user)).id;

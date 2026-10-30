@@ -11,7 +11,7 @@ export default async function TaskLayoutsPage() {
     <div className="max-w-4xl space-y-4">
       <PageHeader
         title="Task layouts"
-        description="How task forms are arranged: their fields in sections. A task added from a template uses the template's layout, every other request, problem, change and release task the default one."
+        description="How task forms are arranged: their fields in sections. A task added from a template uses the template's layout, every other request, problem, change and release task, and every standalone activity, the default one."
         actions={<ButtonLink href="/admin/task-layouts/new">New task layout</ButtonLink>}
       />
       <Table head={["Name", "Associated task templates", ""]}>

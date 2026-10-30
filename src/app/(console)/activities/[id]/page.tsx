@@ -8,6 +8,7 @@ import { loadRequestOptions } from "@/lib/requests/options";
 import { formatDateTime } from "@/lib/time";
 import { deleteActivityAction, saveActivityAction, setActivityStatusAction } from "../actions";
 import { ActivityForm } from "../activity-form";
+import { defaultTaskLayout } from "@/lib/tasks/layout-store";
 
 const ACTIONS: Record<string, string> = { "activity.created": "created it", "activity.updated": "updated it" };
 
@@ -50,7 +51,7 @@ export default async function ActivityPage({ params }: PageProps<"/activities/[i
       </div>
       {canEdit ? (
         <Card className="p-4">
-          <ActivityForm action={saveActivityAction.bind(null, a.id)} values={a} technicians={options.technician} groups={options.group} priorities={options.priority} taskTypes={options.taskType} submitLabel="Save" showStatus />
+          <ActivityForm action={saveActivityAction.bind(null, a.id)} values={a} technicians={options.technician} groups={options.group} priorities={options.priority} taskTypes={options.taskType} submitLabel="Save" showStatus layout={await defaultTaskLayout()} />
         </Card>
       ) : (
         <Card className="p-4 text-sm">

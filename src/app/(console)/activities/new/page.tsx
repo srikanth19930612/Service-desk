@@ -1,6 +1,7 @@
 import { FormScreen } from "@/components/screens";
 import { requireUser } from "@/lib/auth/session";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { defaultTaskLayout } from "@/lib/tasks/layout-store";
 import { saveActivityAction } from "../actions";
 import { ActivityForm } from "../activity-form";
 
@@ -23,6 +24,7 @@ export default async function NewActivityPage() {
         submitLabel="Create activity"
         cancelHref="/activities"
         showStatus={false}
+        layout={await defaultTaskLayout()}
       />
     </FormScreen>
   );

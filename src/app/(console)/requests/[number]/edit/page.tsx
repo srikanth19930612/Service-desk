@@ -1,13 +1,12 @@
 import { notFound } from "next/navigation";
 import { ActionForm, FormMessages, SubmitButton } from "@/components/action-form";
-import { CustomFieldInputs } from "@/components/custom-field-inputs";
 import { formLayoutOf } from "@/lib/requests/form-layout";
 import { FormRulesRunner } from "@/components/form-rules-runner";
 import { FormFooter, FormScreen } from "@/components/screens";
 import { ButtonLink } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { formFieldsFor, parseValues, templateOverrides } from "@/lib/requests/custom-fields";
+import { formFieldProps, formFieldsFor, parseValues, templateOverrides } from "@/lib/requests/custom-fields";
 import { formRulesForPage } from "@/lib/requests/form-rules-page";
 import { parseFieldConfig } from "@/lib/requests/form-fields";
 import { limitStatusChoices } from "@/lib/requests/life-cycle";
@@ -55,7 +54,7 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
           showAttachments={false}
           slaOptions={request.kind === "SERVICE_REQUEST" ? await serviceSlaOptions(request.siteId) : undefined}
           layout={formLayoutOf(request.template?.formLayout)}
-          additional={<CustomFieldInputs fields={formFieldsFor(customDefs, "console", templateOverrides(config))} values={parseValues(request.customFields)} />}
+          customFields={{ fields: formFieldProps(formFieldsFor(customDefs, "console", templateOverrides(config))), values: parseValues(request.customFields) }}
         />
         <FormRulesRunner rules={formRules.rules} base={formRules.base} />
         <AcknowledgeBox show={(await getSetting("closureRules")).request.confirmAcknowledgement} id="edit-ack" />

@@ -6,13 +6,12 @@ import { FormFooter, FormScreen } from "@/components/screens";
 import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { CustomFieldInputs } from "@/components/custom-field-inputs";
 import { formLayoutOf } from "@/lib/requests/form-layout";
 import { FormRulesRunner } from "@/components/form-rules-runner";
 import { QuestionFields } from "@/components/question-fields";
 import { SolutionSuggestions } from "@/components/solution-suggestions";
 import { parseQuestions } from "@/lib/requests/catalog";
-import { formFieldsFor, templateOverrides } from "@/lib/requests/custom-fields";
+import { formFieldProps, formFieldsFor, templateOverrides } from "@/lib/requests/custom-fields";
 import { formRulesForPage } from "@/lib/requests/form-rules-page";
 import { parseDefaults, parseFieldConfig } from "@/lib/requests/form-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
@@ -72,16 +71,14 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
           slaOptions={kind === "SERVICE_REQUEST" ? await serviceSlaOptions() : undefined}
           layout={formLayoutOf(template?.formLayout)}
           additional={
-            <>
-              {asset ? (
-                <p className="text-sm text-slate-600">
-                  <input type="hidden" name="fromAssetId" value={asset.id} />
-                  The asset {asset.tag} {asset.name} will be linked to the request.
-                </p>
-              ) : null}
-              <CustomFieldInputs key={`cf-${template?.id ?? "none"}`} fields={formFieldsFor(customDefs, "console", templateOverrides(config))} />
-            </>
+            asset ? (
+              <p className="text-sm text-slate-600">
+                <input type="hidden" name="fromAssetId" value={asset.id} />
+                The asset {asset.tag} {asset.name} will be linked to the request.
+              </p>
+            ) : null
           }
+          customFields={{ fields: formFieldProps(formFieldsFor(customDefs, "console", templateOverrides(config))) }}
         />
         <FormRulesRunner key={`rules-${template?.id ?? "none"}`} rules={formRules.rules} base={formRules.base} />
         <QuestionFields questions={parseQuestions(template?.questions)} />

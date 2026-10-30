@@ -65,6 +65,15 @@ describe("requester views", () => {
     expect(readRequesterFields(DEFAULT_REQUESTER_LAYOUT, get(posted)).fields).toEqual({ description: "sneaked in" });
   });
 
+  it("place an additional field on its own, shown but never read-only", () => {
+    const l = parseRequesterLayout({ sections: [{ title: "", left: ["cf.floor", "categoryId"], right: [] }], readOnly: ["cf.floor", "categoryId"] })!;
+    expect(requesterShown(l)).toEqual(["cf.floor", "categoryId", "subject", "additional", "questions"]);
+    expect(l.readOnly).toEqual(["categoryId"]);
+    const form = { "rsection_cf.floor": "1", "rorder_cf.floor": "1", "rsection_cf.room": "", rsection_subject: "1" };
+    const read = requesterLayoutFromForm(get(form), ["floor", "room"]);
+    expect(read.sections[0].left).toEqual(["cf.floor", "subject", "additional", "questions"]);
+  });
+
   it("offer status, mode, level, group, technician and assets, each but assets read-only if wanted", () => {
     const l = parseRequesterLayout({
       sections: [{ title: "", left: ["statusId", "modeId", "levelId", "groupId", "technicianId", "assets"], right: [] }],

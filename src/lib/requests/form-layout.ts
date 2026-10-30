@@ -1,7 +1,11 @@
 // A request template's form layout (the reference's template form designer, technician view):
 // the request form's fields in titled sections of two columns. A layout only arranges: every
 // field stays on the form (hidden ones too, so form rules can show them), and the template's
-// Hidden column still decides what shows. Pure: the form, the template page and tests share it.
+// Hidden column still decides what shows. An additional field ("cf.<key>") may be placed on its
+// own; the ones not placed stay together in the Additional fields block. Pure: the form, the
+// template page and tests share it.
+
+import { customProperty, isCustomProperty, type CustomPropertyKey } from "@/lib/custom-property";
 
 export const FORM_ITEMS = [
   ["requestTypeId", "Request type"],
@@ -28,13 +32,25 @@ export const FORM_ITEMS = [
   ["additional", "Additional fields (all of them, as one block)"],
 ] as const;
 export type FormItemKey = (typeof FORM_ITEMS)[number][0];
+/** A field on the technicians' form: a built-in item or an additional field placed on its own. */
+export type FormField = FormItemKey | CustomPropertyKey;
 
 export const MAX_FORM_SECTIONS = 6;
 
-export type FormSection = { title: string; left: FormItemKey[]; right: FormItemKey[] };
+export type FormSection = { title: string; left: FormField[]; right: FormField[] };
 export type FormLayout = { sections: FormSection[] };
 
 const KEYS = FORM_ITEMS.map(([k]) => k) as FormItemKey[];
+
+/** The additional fields a layout places on their own. */
+export const placedCustomKeys = (layout: { sections: { left: readonly string[]; right: readonly string[] }[] }) =>
+  layout.sections.flatMap((s) => [...s.left, ...s.right]).filter(isCustomProperty).map((k) => k.slice(3));
+
+/** The additional fields that stay in the block: those the layout does not place on their own. */
+export const customFieldsInBlock = <D extends { key: string }>(defs: D[], layout: { sections: { left: readonly string[]; right: readonly string[] }[] }) => {
+  const placed = new Set(placedCustomKeys(layout));
+  return defs.filter((d) => !placed.has(d.key));
+};
 
 /** The request form as it always was. */
 export const DEFAULT_FORM_LAYOUT: FormLayout = {
@@ -53,13 +69,13 @@ export const DEFAULT_FORM_LAYOUT: FormLayout = {
  */
 export function parseFormLayout(json: unknown): FormLayout | null {
   if (!json || typeof json !== "object" || !Array.isArray((json as { sections?: unknown }).sections)) return null;
-  const seen = new Set<FormItemKey>();
+  const seen = new Set<FormField>();
   const take = (list: unknown) => {
-    const out: FormItemKey[] = [];
+    const out: FormField[] = [];
     for (const k of Array.isArray(list) ? list : []) {
-      if (typeof k === "string" && KEYS.includes(k as FormItemKey) && !seen.has(k as FormItemKey)) {
-        seen.add(k as FormItemKey);
-        out.push(k as FormItemKey);
+      if ((KEYS.includes(k as FormItemKey) || isCustomProperty(k)) && !seen.has(k as FormField)) {
+        seen.add(k as FormField);
+        out.push(k as FormField);
       }
     }
     return out;
@@ -79,14 +95,19 @@ export const formLayoutOf = (json: unknown): FormLayout => parseFormLayout(json)
 /**
  * The layout from the template page: "fsection_<key>" (1 to 6), "fcolumn_<key>" (left or
  * right), "forder_<key>" its place in that column, "ftitle_<n>" the sections' titles. Empty
- * sections after the last used one are dropped.
+ * sections after the last used one are dropped. `customKeys` are the additional fields the
+ * page listed ("cf.<key>" rows); one with no section stays in the block.
  */
-export function formLayoutFromForm(get: (name: string) => string | null): FormLayout {
+export function formLayoutFromForm(get: (name: string) => string | null, customKeys: readonly string[] = []): FormLayout {
   const sections: FormSection[] = Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => ({ title: (get(`ftitle_${i + 1}`) ?? "").trim(), left: [], right: [] }));
-  const placed = KEYS.map((k, i) => {
+  const fields: FormField[] = [...KEYS, ...customKeys.map(customProperty)];
+  const placed = fields.map((k, i) => {
     const s = Number(get(`fsection_${k}`));
-    return { k, i, s: Number.isInteger(s) && s >= 1 && s <= MAX_FORM_SECTIONS ? s : sections.length, right: get(`fcolumn_${k}`) === "right", n: Number(get(`forder_${k}`) || NaN) };
-  }).sort((a, b) => (Number.isFinite(a.n) ? a.n : 999) - (Number.isFinite(b.n) ? b.n : 999) || a.i - b.i);
+    const inRange = Number.isInteger(s) && s >= 1 && s <= MAX_FORM_SECTIONS;
+    return { k, i, s: inRange ? s : isCustomProperty(k) ? null : sections.length, right: get(`fcolumn_${k}`) === "right", n: Number(get(`forder_${k}`) || NaN) };
+  })
+    .filter((p): p is typeof p & { s: number } => p.s !== null)
+    .sort((a, b) => (Number.isFinite(a.n) ? a.n : 999) - (Number.isFinite(b.n) ? b.n : 999) || a.i - b.i);
   for (const p of placed) sections[p.s - 1][p.right ? "right" : "left"].push(p.k);
   while (sections.length > 1 && !sections[sections.length - 1].left.length && !sections[sections.length - 1].right.length) sections.pop();
   return parseFormLayout({ sections })!;
@@ -96,10 +117,10 @@ export function formLayoutFromForm(get: (name: string) => string | null): FormLa
  * What a template save stores: undefined when the page posted no designer (keep what is
  * stored), null for the standard form (asked for, or arranged exactly as it), else the layout.
  */
-export function formLayoutToSave(get: (name: string) => string | null): FormLayout | null | undefined {
+export function formLayoutToSave(get: (name: string) => string | null, customKeys: readonly string[] = []): FormLayout | null | undefined {
   if (get("resetLayout") === "on") return null;
   if (get("fsection_subject") === null) return undefined;
-  const layout = formLayoutFromForm(get);
+  const layout = formLayoutFromForm(get, customKeys);
   return JSON.stringify(layout) === JSON.stringify(DEFAULT_FORM_LAYOUT) ? null : layout;
 }
 
@@ -141,7 +162,9 @@ export const READ_ONLY_ITEMS: readonly RequesterItemKey[] = [
   "requestTypeId", "statusId", "modeId", "levelId", "impactId", "impactDetails", "urgencyId", "priorityId", "siteId", "categoryId", "subCategoryId", "itemId", "groupId", "technicianId", "emailsToNotify", "description",
 ];
 
-export type RequesterSection = { title: string; left: RequesterItemKey[]; right: RequesterItemKey[] };
+/** A field on the portal's form: a requester item or an additional field placed on its own. */
+export type RequesterField = RequesterItemKey | CustomPropertyKey;
+export type RequesterSection = { title: string; left: RequesterField[]; right: RequesterField[] };
 export type RequesterLayout = { sections: RequesterSection[]; readOnly: RequesterItemKey[] };
 
 const REQUESTER_KEYS = REQUESTER_ITEMS.map(([k]) => k) as RequesterItemKey[];
@@ -155,13 +178,13 @@ export const DEFAULT_REQUESTER_LAYOUT: RequesterLayout = {
 /** A stored requester view made whole: known fields once each, at most six sections, the pinned ones always there. */
 export function parseRequesterLayout(json: unknown): RequesterLayout | null {
   if (!json || typeof json !== "object" || !Array.isArray((json as { sections?: unknown }).sections)) return null;
-  const seen = new Set<RequesterItemKey>();
+  const seen = new Set<RequesterField>();
   const take = (list: unknown) => {
-    const out: RequesterItemKey[] = [];
+    const out: RequesterField[] = [];
     for (const k of Array.isArray(list) ? list : []) {
-      if (typeof k === "string" && REQUESTER_KEYS.includes(k as RequesterItemKey) && !seen.has(k as RequesterItemKey)) {
-        seen.add(k as RequesterItemKey);
-        out.push(k as RequesterItemKey);
+      if ((REQUESTER_KEYS.includes(k as RequesterItemKey) || isCustomProperty(k)) && !seen.has(k as RequesterField)) {
+        seen.add(k as RequesterField);
+        out.push(k as RequesterField);
       }
     }
     return out;
@@ -181,21 +204,21 @@ export function parseRequesterLayout(json: unknown): RequesterLayout | null {
 export const requesterLayoutOf = (json: unknown): RequesterLayout => parseRequesterLayout(json) ?? DEFAULT_REQUESTER_LAYOUT;
 
 /** The fields a requester view shows. */
-export const requesterShown = (l: RequesterLayout): RequesterItemKey[] => l.sections.flatMap((s) => [...s.left, ...s.right]);
+export const requesterShown = (l: RequesterLayout): RequesterField[] => l.sections.flatMap((s) => [...s.left, ...s.right]);
 
 /** The fields a requester fills in: shown and not read-only. */
-export const requesterEditable = (l: RequesterLayout): RequesterItemKey[] => requesterShown(l).filter((k) => !l.readOnly.includes(k));
+export const requesterEditable = (l: RequesterLayout): RequesterField[] => requesterShown(l).filter((k) => !(l.readOnly as readonly string[]).includes(k));
 
 /**
  * The requester view from the template page: "rsection_<key>" (1 to 6, empty: not shown),
  * "rcolumn_<key>", "rorder_<key>", "rreadonly_<key>" and "rtitle_<n>".
  */
-export function requesterLayoutFromForm(get: (name: string) => string | null): RequesterLayout {
+export function requesterLayoutFromForm(get: (name: string) => string | null, customKeys: readonly string[] = []): RequesterLayout {
   const sections: RequesterSection[] = Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => ({ title: (get(`rtitle_${i + 1}`) ?? "").trim(), left: [], right: [] }));
-  const placed = REQUESTER_KEYS.map((k, i) => {
+  const placed = ([...REQUESTER_KEYS, ...customKeys.map(customProperty)] as RequesterField[]).map((k, i) => {
     const s = Number(get(`rsection_${k}`) || NaN);
     // A pinned field cannot be left out: with no section it goes to the last section used.
-    const section = Number.isInteger(s) && s >= 1 && s <= MAX_FORM_SECTIONS ? s : PINNED_REQUESTER_ITEMS.includes(k) ? 0 : null;
+    const section = Number.isInteger(s) && s >= 1 && s <= MAX_FORM_SECTIONS ? s : (PINNED_REQUESTER_ITEMS as readonly string[]).includes(k) ? 0 : null;
     return { k, i, s: section, right: get(`rcolumn_${k}`) === "right", n: Number(get(`rorder_${k}`) || NaN) };
   })
     .filter((p) => p.s !== null)
@@ -208,10 +231,10 @@ export function requesterLayoutFromForm(get: (name: string) => string | null): R
 }
 
 /** What a template save stores for the requester view, as formLayoutToSave. */
-export function requesterLayoutToSave(get: (name: string) => string | null): RequesterLayout | null | undefined {
+export function requesterLayoutToSave(get: (name: string) => string | null, customKeys: readonly string[] = []): RequesterLayout | null | undefined {
   if (get("resetRequesterLayout") === "on") return null;
   if (get("rsection_subject") === null) return undefined;
-  const layout = requesterLayoutFromForm(get);
+  const layout = requesterLayoutFromForm(get, customKeys);
   return JSON.stringify(layout) === JSON.stringify(DEFAULT_REQUESTER_LAYOUT) ? null : layout;
 }
 

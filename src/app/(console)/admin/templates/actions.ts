@@ -102,10 +102,12 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
 
   // The form layout (designer); the standard form is stored as none, and a form without the designer keeps it.
   const posted = (name: string) => (typeof raw[name] === "string" ? (raw[name] as string) : null);
-  const layout = formLayoutToSave(posted);
+  // The additional fields the designers listed, each placeable on its own.
+  const customKeys = (await db.customField.findMany({ where: { isActive: true }, select: { key: true } })).map((f) => f.key);
+  const layout = formLayoutToSave(posted, customKeys);
   const formLayout = layout === undefined ? {} : { formLayout: layout ? (layout as unknown as Prisma.InputJsonValue) : Prisma.DbNull };
   // The requester view (the portal's form), the same way.
-  const requesterView = requesterLayoutToSave(posted);
+  const requesterView = requesterLayoutToSave(posted, customKeys);
   const requesterLayout = requesterView === undefined ? {} : { requesterLayout: requesterView ? (requesterView as unknown as Prisma.InputJsonValue) : Prisma.DbNull };
 
   // Life cycle: only an existing one; anything else posted is dropped.

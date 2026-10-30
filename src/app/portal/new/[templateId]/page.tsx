@@ -1,7 +1,6 @@
 import { moneyFormatter } from "@/lib/money";
 import { notFound, redirect } from "next/navigation";
 import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
-import { CustomFieldInputs } from "@/components/custom-field-inputs";
 import { FormRulesRunner } from "@/components/form-rules-runner";
 import { QuestionFields } from "@/components/question-fields";
 import { FormFooter, FormScreen } from "@/components/screens";
@@ -14,7 +13,7 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { editorCandidatesWhere, loadPortalProfile, peopleInScope, visibleTemplates } from "@/lib/portal";
 import { parseApprovalConfig, parseQuestions } from "@/lib/requests/catalog";
-import { formFieldsFor, templateOverrides } from "@/lib/requests/custom-fields";
+import { formFieldProps, formFieldsFor, templateOverrides } from "@/lib/requests/custom-fields";
 import { formRulesForPage } from "@/lib/requests/form-rules-page";
 import { parseDefaults, parseFieldConfig } from "@/lib/requests/form-fields";
 import { getSetting } from "@/lib/settings";
@@ -127,7 +126,7 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
               </div>
             ) : null
           }
-          additional={<CustomFieldInputs fields={formFieldsFor(customDefs, "portal", templateOverrides(config))} />}
+          customFields={{ fields: formFieldProps(formFieldsFor(customDefs, "portal", templateOverrides(config))) }}
           questions={<QuestionFields questions={parseQuestions(template.questions)} />}
         />
         <FormRulesRunner rules={formRules.rules} base={formRules.base} />

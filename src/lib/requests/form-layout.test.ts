@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_FORM_LAYOUT, FORM_ITEMS, formLayoutFromForm, formLayoutOf, formLayoutToSave, parseFormLayout } from "./form-layout";
+import { customFieldsInBlock, DEFAULT_FORM_LAYOUT, FORM_ITEMS, formLayoutFromForm, formLayoutOf, formLayoutToSave, parseFormLayout, placedCustomKeys } from "./form-layout";
 
 const all = (l: { sections: { left: string[]; right: string[] }[] }) => l.sections.flatMap((s) => [...s.left, ...s.right]);
 
@@ -44,5 +44,35 @@ describe("request form layouts", () => {
     const moved = { ...form, fsection_categoryId: "1", fcolumn_categoryId: "left", forder_categoryId: "0" };
     expect(formLayoutToSave(get(moved))!.sections[0].left[0]).toBe("categoryId");
     expect(formLayoutToSave(get({ ...moved, resetLayout: "on" }))).toBeNull();
+  });
+});
+
+describe("additional fields in a form layout", () => {
+  const defs = [{ key: "floor" }, { key: "room" }, { key: "badge" }];
+
+  it("may be placed on their own, once each; the rest stay in the block", () => {
+    const l = parseFormLayout({ sections: [{ title: "Where", left: ["cf.floor", "subject", "cf.floor", "cf.Nope!"], right: ["cf.room"] }] })!;
+    expect(l.sections[0].left.slice(0, 2)).toEqual(["cf.floor", "subject"]);
+    expect(l.sections[0].right).toEqual(["cf.room"]);
+    expect(placedCustomKeys(l)).toEqual(["floor", "room"]);
+    expect(customFieldsInBlock(defs, l)).toEqual([{ key: "badge" }]);
+    // Every built-in item is still on the form.
+    expect(all(l).filter((k) => !k.startsWith("cf."))).toHaveLength(FORM_ITEMS.length);
+  });
+
+  it("reads the designer rows: a field with no section is left in the block", () => {
+    const form: Record<string, string> = { "fsection_cf.floor": "1", "fcolumn_cf.floor": "right", "forder_cf.floor": "1", "fsection_cf.room": "", fsection_subject: "1" };
+    const l = formLayoutFromForm((n) => form[n] ?? null, ["floor", "room"]);
+    expect(l.sections[0].right[0]).toBe("cf.floor");
+    expect(placedCustomKeys(l)).toEqual(["floor"]);
+    expect(formLayoutToSave((n) => form[n] ?? null, ["floor", "room"])).toEqual(l);
+    // The standard form with nothing placed is still stored as nothing.
+    const standard: Record<string, string> = {};
+    DEFAULT_FORM_LAYOUT.sections.forEach((s, si) => {
+      standard[`ftitle_${si + 1}`] = s.title;
+      s.left.forEach((k, i) => Object.assign(standard, { [`fsection_${k}`]: String(si + 1), [`fcolumn_${k}`]: "left", [`forder_${k}`]: String(i + 1) }));
+      s.right.forEach((k, i) => Object.assign(standard, { [`fsection_${k}`]: String(si + 1), [`fcolumn_${k}`]: "right", [`forder_${k}`]: String(i + 1) }));
+    });
+    expect(formLayoutToSave((n) => standard[n] ?? null, ["floor"])).toBeNull();
   });
 });

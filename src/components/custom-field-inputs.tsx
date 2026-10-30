@@ -3,7 +3,7 @@ import { RequiredMark } from "@/components/form-rules-runner";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
 import { CUSTOM_PREFIX, formatCustomValue, parseOptions, type CustomFieldDef, type CustomValues } from "@/lib/requests/custom-fields";
 
-type Def = CustomFieldDef & { required: boolean; hidden?: boolean };
+type Def = Pick<CustomFieldDef, "key" | "label" | "type" | "options" | "helpText"> & { required: boolean; hidden?: boolean };
 
 /**
  * Inputs for custom fields, named `cf.<key>`. Pass the fields from formFieldsFor(); hidden ones start hidden.
@@ -13,62 +13,67 @@ export function CustomFieldInputs({ fields, values = {}, idPrefix = "" }: { fiel
   if (fields.length === 0) return null;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      {fields.map((f) => {
-        const name = `${CUSTOM_PREFIX}${f.key}`;
-        const id = `${idPrefix}${name}`;
-        const label = (
-          <>
-            {f.label}
-            <RequiredMark required={f.required} />
-          </>
-        );
-        const v = values[f.key];
-        const wide = f.type === "TEXTAREA" || f.type === "MULTI_SELECT";
-        const hint = f.helpText ?? undefined;
-        return (
-          <div key={f.key} className={wide ? "sm:col-span-2" : undefined} data-rule-field={name} hidden={f.hidden}>
-            {f.type === "CHECKBOX" ? (
-              <div className="pt-6">
-                <Checkbox id={id} name={name} label={label} defaultChecked={v === true} />
-                {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
-                <FieldError name={name} />
-              </div>
-            ) : (
-              <Field label={label} name={name} id={id} hint={hint}>
-                {f.type === "TEXTAREA" ? (
-                  <Textarea id={id} name={name} rows={4} defaultValue={typeof v === "string" ? v : ""} maxLength={10_000} />
-                ) : f.type === "SELECT" ? (
-                  <Select id={id} name={name} placeholder="Choose…" options={parseOptions(f.options).map((o) => ({ value: o.key, label: o.label }))} defaultValue={typeof v === "string" ? v : ""} />
-                ) : f.type === "MULTI_SELECT" ? (
-                  <select
-                    id={id}
-                    name={name}
-                    multiple
-                    defaultValue={Array.isArray(v) ? v : []}
-                    className="mt-1 block h-28 w-full rounded-md border border-slate-300 px-2 py-1 text-sm"
-                  >
-                    {parseOptions(f.options).map((o) => (
-                      <option key={o.key} value={o.key}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <Input
-                    id={id}
-                    name={name}
-                    type={f.type === "NUMBER" ? "number" : f.type === "DATE" ? "date" : "text"}
-                    step={f.type === "NUMBER" ? "any" : undefined}
-                    maxLength={f.type === "TEXT" ? 500 : undefined}
-                    defaultValue={v === undefined ? "" : String(v)}
-                  />
-                )}
-                <FieldError name={name} />
-              </Field>
-            )}
-          </div>
-        );
-      })}
+      {fields.map((f) => (
+        <CustomFieldInput key={f.key} f={f} values={values} idPrefix={idPrefix} />
+      ))}
+    </div>
+  );
+}
+
+/** One custom field's input (a form layout may place it on its own); wide ones span two columns. */
+export function CustomFieldInput({ f, values = {}, idPrefix = "" }: { f: Def; values?: CustomValues; idPrefix?: string }) {
+  const name = `${CUSTOM_PREFIX}${f.key}`;
+  const id = `${idPrefix}${name}`;
+  const label = (
+    <>
+      {f.label}
+      <RequiredMark required={f.required} />
+    </>
+  );
+  const v = values[f.key];
+  const wide = f.type === "TEXTAREA" || f.type === "MULTI_SELECT";
+  const hint = f.helpText ?? undefined;
+  return (
+    <div key={f.key} className={wide ? "sm:col-span-2" : undefined} data-rule-field={name} hidden={f.hidden}>
+      {f.type === "CHECKBOX" ? (
+        <div className="pt-6">
+          <Checkbox id={id} name={name} label={label} defaultChecked={v === true} />
+          {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
+          <FieldError name={name} />
+        </div>
+      ) : (
+        <Field label={label} name={name} id={id} hint={hint}>
+          {f.type === "TEXTAREA" ? (
+            <Textarea id={id} name={name} rows={4} defaultValue={typeof v === "string" ? v : ""} maxLength={10_000} />
+          ) : f.type === "SELECT" ? (
+            <Select id={id} name={name} placeholder="Choose…" options={parseOptions(f.options).map((o) => ({ value: o.key, label: o.label }))} defaultValue={typeof v === "string" ? v : ""} />
+          ) : f.type === "MULTI_SELECT" ? (
+            <select
+              id={id}
+              name={name}
+              multiple
+              defaultValue={Array.isArray(v) ? v : []}
+              className="mt-1 block h-28 w-full rounded-md border border-slate-300 px-2 py-1 text-sm"
+            >
+              {parseOptions(f.options).map((o) => (
+                <option key={o.key} value={o.key}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <Input
+              id={id}
+              name={name}
+              type={f.type === "NUMBER" ? "number" : f.type === "DATE" ? "date" : "text"}
+              step={f.type === "NUMBER" ? "any" : undefined}
+              maxLength={f.type === "TEXT" ? 500 : undefined}
+              defaultValue={v === undefined ? "" : String(v)}
+            />
+          )}
+          <FieldError name={name} />
+        </Field>
+      )}
     </div>
   );
 }

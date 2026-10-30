@@ -1,7 +1,10 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { DEFAULT_FORM_LAYOUT, type FormItemKey, type RequesterItemKey } from "@/lib/requests/form-layout";
+import { customFieldsInBlock, DEFAULT_FORM_LAYOUT, type FormItemKey, type RequesterItemKey } from "@/lib/requests/form-layout";
+import { isCustomProperty, type CustomPropertyKey } from "@/lib/custom-property";
+import { CustomFieldInput, CustomFieldInputs } from "@/components/custom-field-inputs";
+import type { CustomValues, FormFieldDef } from "@/lib/requests/custom-fields";
 import { FieldError } from "@/components/action-form";
 import { RequiredMark } from "@/components/form-rules-runner";
 import { UserPicker } from "@/components/user-picker";
@@ -11,7 +14,8 @@ import type { RequestOptions } from "@/lib/requests/options";
 import { FileDrop } from "@/components/file-drop";
 
 type Values = Record<string, string | string[] | null | undefined>;
-type ItemKey = FormItemKey | RequesterItemKey;
+type ItemKey = FormItemKey | RequesterItemKey | CustomPropertyKey;
+type CustomDef = FormFieldDef;
 /** A technicians' form layout or a requester view: sections of two columns of fields. */
 type Layout = { sections: { title: string; left: readonly ItemKey[]; right: readonly ItemKey[] }[] };
 
@@ -33,6 +37,7 @@ export function RequestFields({
   slaOptions,
   layout = DEFAULT_FORM_LAYOUT,
   additional,
+  customFields,
   questions,
   afterSubject,
   audience = "console",
@@ -49,8 +54,10 @@ export function RequestFields({
   slaOptions?: { value: string; label: string }[];
   /** The template's form layout (the standard form by default). */
   layout?: Layout;
-  /** The additional fields (and anything that goes with them), placed where the layout says. */
+  /** Anything that goes with the additional fields, shown at the start of their block. */
   additional?: React.ReactNode;
+  /** The additional fields (from formFieldsFor) and their values: placed where the layout says, one by one or as the block. */
+  customFields?: { fields: CustomDef[]; values?: CustomValues; idPrefix?: string };
   /** The portal: the service's questions, placed where the requester view says. */
   questions?: React.ReactNode;
   /** Shown right after the subject (the portal's solution suggestions). */
@@ -105,6 +112,11 @@ export function RequestFields({
 
   /** One item of the form; conditional ones are null where they do not apply. */
   const item = (k: ItemKey): React.ReactNode => {
+    if (isCustomProperty(k)) {
+      // An additional field placed on its own (one the form has, that is).
+      const def = customFields?.fields.find((f) => f.key === k.slice(3));
+      return def ? <CustomFieldInput f={def} values={customFields?.values} idPrefix={customFields?.idPrefix} /> : null;
+    }
     switch (k) {
       case "requestTypeId":
         return select(k, "Request type", options.requestType);
@@ -221,11 +233,19 @@ export function RequestFields({
           </Field>
         ) : null;
       case "additional":
-        return additional ?? null;
+        return additional || customFields ? (
+          <>
+            {additional}
+            {customFields ? <CustomFieldInputs fields={customFieldsInBlock(customFields.fields, layout)} values={customFields.values} idPrefix={customFields.idPrefix} /> : null}
+          </>
+        ) : null;
       case "questions":
         return questions ?? null;
     }
   };
+  const knownCustom = new Set((customFields?.fields ?? []).map((f) => `cf.${f.key}`));
+  const present = (keys: readonly ItemKey[]) => keys.filter((k) => !isCustomProperty(k) || knownCustom.has(k));
+  const sections = layout.sections.map((s) => ({ ...s, left: present(s.left), right: present(s.right) }));
   const stack = (keys: readonly ItemKey[]) => (
     <div className={portal ? "space-y-6" : "space-y-3"}>
       {keys.map((k) => (
@@ -237,7 +257,7 @@ export function RequestFields({
   return (
     <div className={portal ? "space-y-6" : "space-y-4"}>
       {/* Laid out as the reference's form: sections of two columns, each a stack of fields (the template's form layout). */}
-      {layout.sections.map((s, i) => {
+      {sections.map((s, i) => {
         const twoColumns = s.right.length > 0;
         const body = twoColumns ? (
           <div className={columns}>

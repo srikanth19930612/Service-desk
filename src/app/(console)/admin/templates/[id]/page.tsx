@@ -53,6 +53,10 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
       .map((item, i) => ({ item, i, p: at.get(item[0]) }))
       .sort((a, b) => (a.p ? 0 : 1) - (b.p ? 0 : 1) || (a.p && b.p ? a.p.section - b.p.section || (a.p.column === b.p.column ? 0 : a.p.column === "left" ? -1 : 1) || a.p.order - b.p.order : 0) || a.i - b.i)
       .map(({ item }) => item);
+  // The additional fields as designer rows: placed on their own, or (no section) left in the block.
+  const customRows = (fields: { key: string; label: string }[]): (readonly [string, string])[] => fields.map((f) => [`cf.${f.key}`, `${f.label} (additional field)`] as const);
+  const formRows: readonly (readonly [string, string])[] = [...FORM_ITEMS, ...customRows(customFields)];
+  const requesterRows: readonly (readonly [string, string])[] = [...REQUESTER_ITEMS, ...customRows(customFields.filter((f) => f.showInPortal))];
   const optionsFor = (source: string | null) => (source ? ((options as unknown as Record<string, { value: string; label: string }[]>)[source] ?? []) : []);
 
   return (
@@ -246,14 +250,16 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
           </div>
           <SortableTable
             head={["Field", "Section", "Column", "Order"]}
-            rows={inLayoutOrder(FORM_ITEMS, placement).map(([key, label]) => {
+            rows={inLayoutOrder(formRows, placement).map(([key, label]) => {
               const at = placement.get(key);
+              const custom = key.startsWith("cf.");
               return {
                 key,
                 label,
                 cells: [
                   label,
-                  <select key="fsection" name={`fsection_${key}`} aria-label={`Section of ${label}`} defaultValue={String(at?.section ?? 1)} data-group="section" className={designerInput}>
+                  <select key="fsection" name={`fsection_${key}`} aria-label={`Section of ${label}`} defaultValue={at ? String(at.section) : custom ? "" : "1"} data-group="section" className={designerInput}>
+                    {custom ? <option value="">With the additional fields</option> : null}
                     {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
                       <option key={i} value={String(i + 1)}>
                         Section {i + 1}
@@ -289,15 +295,16 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
           </div>
           <SortableTable
             head={["Field", "Section", "Column", "Order", "Read-only"]}
-            rows={inLayoutOrder(REQUESTER_ITEMS, requesterPlacement).map(([key, label]) => {
+            rows={inLayoutOrder(requesterRows, requesterPlacement).map(([key, label]) => {
               const at = requesterPlacement.get(key);
+              const custom = key.startsWith("cf.");
               return {
                 key,
                 label: `${label} for requesters`,
                 cells: [
                   label,
                   <select key="rsection" name={`rsection_${key}`} aria-label={`Requester section of ${label}`} defaultValue={at ? String(at.section) : ""} data-group="section" className={designerInput}>
-                    {PINNED_REQUESTER_ITEMS.includes(key) ? null : <option value="">Not shown</option>}
+                    {custom ? <option value="">With the additional fields</option> : (PINNED_REQUESTER_ITEMS as readonly string[]).includes(key) ? null : <option value="">Not shown</option>}
                     {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
                       <option key={i} value={String(i + 1)}>
                         Section {i + 1}
@@ -309,8 +316,8 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
                     <option value="right">Right</option>
                   </select>,
                   <input key="rorder" type="number" min={1} name={`rorder_${key}`} aria-label={`Requester order of ${label}`} defaultValue={at?.order ?? ""} data-order className={`${designerInput} w-20`} />,
-                  READ_ONLY_ITEMS.includes(key) ? (
-                    <input type="checkbox" name={`rreadonly_${key}`} aria-label={`${label} read-only for requesters`} defaultChecked={requesterLayout.readOnly.includes(key)} />
+                  (READ_ONLY_ITEMS as readonly string[]).includes(key) ? (
+                    <input type="checkbox" name={`rreadonly_${key}`} aria-label={`${label} read-only for requesters`} defaultChecked={(requesterLayout.readOnly as readonly string[]).includes(key)} />
                   ) : null,
                 ],
               };

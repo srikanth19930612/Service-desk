@@ -72,6 +72,13 @@ const isEmpty = (v: unknown) => v === undefined || v === null || v === "" || v =
  * Fields a form shows the audience, including ones hidden for now (form rules can show them
  * again), with their effective hidden and required flags.
  */
+/** What a form input needs of a field (the request form is a client component: nothing else goes to the browser). */
+export type FormFieldDef = Pick<CustomFieldDef, "key" | "label" | "type" | "options" | "helpText"> & { required: boolean; hidden: boolean };
+
+/** The fields a form shows, trimmed to what its inputs need. */
+export const formFieldProps = (fields: (CustomFieldDef & { required: boolean; hidden: boolean })[]): FormFieldDef[] =>
+  fields.map(({ key, label, type, options, helpText, required, hidden }) => ({ key, label, type, options, helpText: helpText ?? null, required, hidden }));
+
 export function formFieldsFor(defs: CustomFieldDef[], audience: Audience, overrides: FieldOverrides = {}) {
   return defs
     .filter((d) => d.isActive && (audience !== "portal" || d.showInPortal))

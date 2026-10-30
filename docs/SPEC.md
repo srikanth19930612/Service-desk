@@ -2364,6 +2364,20 @@ grid of View, Edit and Approve per stage.
 - Not done: the SLA and the date fields (Created, Due by, Responded, Completed) for
   requesters; the reference's "New" tab that adds fields from the designer.
 
+## Phase 114 — Form layouts place additional fields one by one
+- A template's form layout (the technicians' form) and its requester view (the portal form)
+  list each active additional field as a designer row of its own ("<label> (additional
+  field)"; the requester view lists those shown in the portal). Placed in a section, the
+  field sits there like any other; "With the additional fields" (the default) leaves it in
+  the Additional fields block, which shows the ones not placed on their own.
+- A placed field keeps everything it had: its required mark and template overrides, the
+  form rules that show or hide it, its value when a request is edited. A field that is
+  switched off later is dropped before the sections are drawn, so no empty section or column
+  shows. The form, a client component, gets only what its inputs need of each field.
+- Stored as "cf.<key>" items among the layout's fields, so an old layout reads as before.
+- Not done: task layouts still show additional fields as one block; service questions move
+  as a block.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

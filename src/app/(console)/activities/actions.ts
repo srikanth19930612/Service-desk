@@ -1,5 +1,6 @@
 "use server";
 
+import { zoneOf } from "@/lib/time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ActivityError, createActivity, deleteActivity, updateActivity, type ActivityInput } from "@/lib/activities";
@@ -18,8 +19,8 @@ export async function saveActivityAction(id: string | null, _: FormState, formDa
   const status = String(formData.get("status") ?? "").trim();
   // Only the fields the form showed (the default task layout); the others keep their values.
   const input = {
-    ...readTaskBase(formData, (v) => fromLocalInput(v)),
-    ...readTaskFields(formData),
+    ...readTaskBase(formData, (v) => fromLocalInput(v, zoneOf(user))),
+    ...readTaskFields(formData, zoneOf(user)),
     ...(status ? { status } : {}),
   } as ActivityInput;
   let savedId: string;

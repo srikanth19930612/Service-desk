@@ -5,7 +5,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { setPersonalDateTimeFormat } from "@/lib/date-format";
+import { setPersonalDateTimeFormat, setPersonalTimeZone } from "@/lib/date-format";
 import { scopeFor, type Scope } from "@/lib/permissions";
 import { toCurrentUser, USER_CONTEXT_INCLUDE, type CurrentUser } from "./user-context";
 
@@ -74,8 +74,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     });
   }
 
-  // Dates on this person's pages follow their own format (My account), if they chose one.
+  // Dates on this person's pages follow their own format and zone (My account), if they chose them.
   setPersonalDateTimeFormat(user.dateTimeFormat);
+  setPersonalTimeZone(user.timeZone);
   return toCurrentUser(user);
 });
 

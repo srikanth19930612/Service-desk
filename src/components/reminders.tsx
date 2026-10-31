@@ -9,7 +9,7 @@ import { cx, Field, Input, Select, Table, Td } from "@/components/ui";
 import { addRecordReminderAction, addReminderAction, bulkReminderAction, deleteReminderAction, updateReminderAction, type ReminderRecordKind } from "@/app/(console)/reminders/actions";
 import { formatRef } from "@/lib/requests/ref";
 import { EMAIL_BEFORE, emailBeforeLabel } from "@/lib/reminder-options";
-import { appTimeZone, formatDateTime } from "@/lib/time";
+import { formatDateTime, viewerTimeZone } from "@/lib/time";
 
 type Settings = Parameters<typeof formatRef>[1];
 type Prefixes = { problemPrefix: string; changePrefix: string; releasePrefix: string };
@@ -25,7 +25,7 @@ type Row = {
   release?: { number: number; title: string } | null;
 };
 
-const localInput = (d: Date) => DateTime.fromJSDate(d).setZone(appTimeZone()).toFormat("yyyy-MM-dd'T'HH:mm");
+const localInput = (d: Date) => DateTime.fromJSDate(d).setZone(viewerTimeZone()).toFormat("yyyy-MM-dd'T'HH:mm");
 const inAnHour = () => localInput(DateTime.now().plus({ hours: 1 }).startOf("minute").toJSDate());
 
 /**

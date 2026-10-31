@@ -13,10 +13,11 @@ import { revalidatePath } from "next/cache";
 import { accentOf, fontSizeOf, themeOf, navStyleOf, navBackgroundOf } from "@/lib/appearance";
 import type { FormState } from "@/lib/form";
 import { addDelegation, DelegationError, endDelegation } from "@/lib/delegation";
-import { addLeaveFor, LeaveError, LeaveFields, removeLeave } from "@/lib/leave";
+import { addLeaveFor, LeaveError, leaveFields, removeLeave } from "@/lib/leave";
 import { fromLocalInput } from "@/lib/local-time";
 import { AvailabilityError, setMyAvailability } from "@/lib/availability";
-import { isDateTimeFormat } from "@/lib/date-format";
+import { isDateTimeFormat, isTimeZone } from "@/lib/date-format";
+import { zoneOf } from "@/lib/time";
 
 export type ChangePasswordState =
   | { ok?: boolean; error?: string; fieldErrors?: Record<string, string[]> }
@@ -78,13 +79,23 @@ export async function saveMyDateTimeFormat(_: FormState, formData: FormData): Pr
   return { ok: true, message: "Date and time format saved." };
 }
 
+/** The person's own time zone; empty goes back to the organisation's. */
+export async function saveMyTimeZone(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const picked = String(formData.get("timeZone") ?? "").trim();
+  if (picked && !isTimeZone(picked)) return { error: "Pick a time zone from the list." };
+  await db.user.update({ where: { id: me.id }, data: { timeZone: picked || null } });
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Time zone saved." };
+}
+
 // Approval delegation ---------------------------------------------------------------------
 
 export async function addDelegationAction(_: FormState, formData: FormData): Promise<FormState> {
   const me = await requireUser();
   const email = String(formData.get("delegateEmail") ?? "").trim().toLowerCase();
-  const startsAt = fromLocalInput(String(formData.get("startsAt") ?? ""));
-  const endsAt = fromLocalInput(String(formData.get("endsAt") ?? ""));
+  const startsAt = fromLocalInput(String(formData.get("startsAt") ?? ""), zoneOf(me));
+  const endsAt = fromLocalInput(String(formData.get("endsAt") ?? ""), zoneOf(me));
   const errors: Record<string, string[]> = {};
   if (!email) errors.delegateEmail = ["Enter their email address."];
   if (Number.isNaN(startsAt.getTime())) errors.startsAt = ["Pick a date and time."];
@@ -119,7 +130,7 @@ export async function endDelegationAction(id: string): Promise<FormState> {
 export async function addMyLeave(_: FormState, formData: FormData): Promise<FormState> {
   const me = await requireUser();
   if (me.userType !== "TECHNICIAN") return { error: "Only technicians record leave." };
-  const parsed = LeaveFields.safeParse(Object.fromEntries(formData));
+  const parsed = leaveFields(zoneOf(me)).safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors as Record<string, string[]> };
   try {
     await addLeaveFor(me.id, parsed.data, me.id);

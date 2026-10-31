@@ -1,5 +1,6 @@
 "use server";
 
+import { zoneOf } from "@/lib/time";
 import { readRecordFieldInput, TYPE_MARKER } from "@/lib/record-fields";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -84,7 +85,7 @@ export async function saveDowntimeAction(ciId: string, downtimeId: string | null
   const user = await requireUser();
   if (!(await visibleCi(user, ciId, "edit"))) return { error: "You cannot change this CI." };
   const s = (k: string) => (String(formData.get(k) ?? "").trim() === "" ? null : String(formData.get(k)).trim());
-  const when = (k: string) => (s(k) ? fromLocalInput(s(k)!) : null);
+  const when = (k: string) => (s(k) ? fromLocalInput(s(k)!, zoneOf(user)) : null);
   // CIs involved: ones the person may change, plus any the downtime already covers.
   const ciIds = [...new Set(formData.getAll("ciIds").map(String).filter(Boolean))];
   if (!ciIds.length) return { fieldErrors: { ciIds: ["Pick at least one CI."] } };

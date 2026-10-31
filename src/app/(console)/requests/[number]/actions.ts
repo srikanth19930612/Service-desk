@@ -1,5 +1,6 @@
 "use server";
 
+import { zoneOf } from "@/lib/time";
 import { moveTask } from "@/lib/tasks/order";
 import { updateResources } from "@/lib/requests/resources";
 import { changeEditor } from "@/lib/requests/editors";
@@ -243,9 +244,9 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
       {
         title: String(raw.title ?? ""),
         // Only what the form showed (its task layout): hidden fields keep their values.
-        ...readTaskBase(formData, (v) => fromLocalInput(v)),
+        ...readTaskBase(formData, (v) => fromLocalInput(v, zoneOf(user))),
         status: (raw.status as never) || undefined,
-        ...readTaskFields(formData),
+        ...readTaskFields(formData, zoneOf(user)),
       },
       actorOf(user),
       { custom: readRecordFieldInput(formData) },

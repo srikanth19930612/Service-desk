@@ -7,8 +7,8 @@ import { db } from "@/lib/db";
 import { zCheckbox } from "@/lib/form";
 import { appTimeZone } from "@/lib/time";
 
-/** A datetime-local value read in the service desk's zone. */
-const localDate = (optional: boolean) =>
+/** A datetime-local value read in `zone` (the person's own, else the service desk's). */
+const localDate = (optional: boolean, zone: string) =>
   z
     .string()
     .optional()
@@ -18,7 +18,7 @@ const localDate = (optional: boolean) =>
         ctx.addIssue({ code: "custom", message: "Required." });
         return z.NEVER;
       }
-      const d = DateTime.fromISO(v, { zone: appTimeZone() });
+      const d = DateTime.fromISO(v, { zone });
       if (!d.isValid) {
         ctx.addIssue({ code: "custom", message: "Pick a date and time." });
         return z.NEVER;
@@ -26,14 +26,15 @@ const localDate = (optional: boolean) =>
       return d.toJSDate();
     });
 
-export const AnnouncementSchema = z
+/** The announcement form's schema, reading its times in `zone`. */
+export const announcementSchema = (zone: string = appTimeZone()) => z
   .object({
     title: z.string().trim().min(1, { error: "Required." }).max(200),
     body: z.string().trim().min(1, { error: "Required." }).max(10_000),
     access: z.enum(["PRIVATE", "PUBLIC", "SHARED"], { error: "Pick an access level." }).default("PRIVATE"),
     isBanner: zCheckbox,
-    startsAt: localDate(false),
-    endsAt: localDate(true),
+    startsAt: localDate(false, zone),
+    endsAt: localDate(true, zone),
   })
   .refine((v) => !v.endsAt || !v.startsAt || v.endsAt > v.startsAt, { path: ["endsAt"], error: "Must be after the start." });
 
@@ -93,3 +94,6 @@ export function readEmailTo(raw: unknown): { emails: string[]; error?: string } 
   if (parts.length > 50) return { emails: [], error: "At most 50 addresses." };
   return { emails: [...new Set(parts.map((p) => p.toLowerCase()))] };
 }
+
+/** The schema in the service desk's zone. */
+export const AnnouncementSchema = announcementSchema();

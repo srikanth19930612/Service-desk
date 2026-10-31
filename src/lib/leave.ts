@@ -5,11 +5,11 @@ import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { fromLocalInput } from "@/lib/local-time";
 
-const localDate = z
+const localDateIn = (zone?: string) => z
   .string()
   .min(1, { error: "Required." })
   .transform((v, ctx) => {
-    const d = fromLocalInput(v);
+    const d = fromLocalInput(v, zone);
     if (Number.isNaN(d.getTime())) {
       ctx.addIssue({ code: "custom", message: "Pick a date and time." });
       return z.NEVER;
@@ -17,10 +17,11 @@ const localDate = z
     return d;
   });
 
-export const LeaveFields = z
+/** The leave form's fields, reading the times in `zone` (the person's own, else the viewer's). */
+export const leaveFields = (zone?: string) => z
   .object({
-    startsAt: localDate,
-    endsAt: localDate,
+    startsAt: localDateIn(zone),
+    endsAt: localDateIn(zone),
     typeId: z
       .string()
       .optional()
@@ -35,6 +36,9 @@ export const LeaveFields = z
   .refine((v) => v.endsAt > v.startsAt, { path: ["endsAt"], error: "Must be after the start." })
   .refine((v) => v.endsAt.getTime() - v.startsAt.getTime() <= 366 * 86_400_000, { path: ["endsAt"], error: "A year at most." });
 export type LeaveInput = z.infer<typeof LeaveFields>;
+
+/** The fields in the viewer's zone. */
+export const LeaveFields = leaveFields();
 
 /**
  * Form defaults for a whole day of leave from the availability chart's "Mark unavailability"

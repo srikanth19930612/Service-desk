@@ -1,5 +1,6 @@
 "use server";
 
+import { zoneOf } from "@/lib/time";
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
@@ -65,7 +66,7 @@ export async function saveProblem(id: string | null, fromRequestId: string | nul
   if (ruleErrors) return { error: "Fill in the required fields.", fieldErrors: ruleErrors };
   const patch = readPatch(formData, DETAIL_KEYS);
   Object.assign(patch, await readInvolved(formData, user));
-  if (patch.dueAt) patch.dueAt = fromLocalInput(String(patch.dueAt));
+  if (patch.dueAt) patch.dueAt = fromLocalInput(String(patch.dueAt), zoneOf(user));
   if (patch.status && ["RESOLVED", "CLOSED", "CANCELLED"].includes(patch.status) && !can(user, "problems", "close")) {
     const current = id ? await db.problem.findUnique({ where: { id }, select: { status: true } }) : null;
     if (current?.status !== patch.status) return { error: "You cannot close problems." };

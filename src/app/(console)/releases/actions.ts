@@ -1,5 +1,6 @@
 "use server";
 
+import { zoneOf } from "@/lib/time";
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
@@ -51,13 +52,13 @@ const PLAN_KEYS = ["rolloutPlan", "backoutPlan"];
 const CLOSURE_KEYS = ["closureCodeId", "closureComments"];
 const ASSIGN_KEYS = ["groupId", ...RELEASE_ROLES.filter((r) => r.key !== "requester").map((r) => r.field)];
 
-function readPatch(formData: FormData, keys: string[]): Partial<ReleaseInput> {
+function readPatch(formData: FormData, keys: string[], zone?: string): Partial<ReleaseInput> {
   const raw = formToObject(formData);
   const out: Record<string, unknown> = {};
   for (const k of keys) {
     if (!(k in raw)) continue;
     const v = String(raw[k] ?? "");
-    out[k] = v === "" ? null : DATE_KEYS.has(k) ? fromLocalInput(v) : v;
+    out[k] = v === "" ? null : DATE_KEYS.has(k) ? fromLocalInput(v, zone) : v;
   }
   return out as Partial<ReleaseInput>;
 }
@@ -80,7 +81,7 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
   const ruleTemplate = id ? ((await db.release.findUnique({ where: { id }, select: { templateId: true } }))?.templateId ?? null) : String(formData.get("templateId") ?? "") || null;
   const ruleErrors = await checkModuleFormRules("RELEASE", ruleTemplate, !id, formData);
   if (ruleErrors) return { error: "Fill in the required fields.", fieldErrors: ruleErrors };
-  const patch = readPatch(formData, FORM_KEYS);
+  const patch = readPatch(formData, FORM_KEYS, zoneOf(user));
   Object.assign(patch, await readInvolved(formData, user));
   // Custom release roles; giving them is assigning work, like the built-in ones.
   const roles = readRoleHolders(formData);
@@ -134,7 +135,7 @@ async function simple(id: string, fn: (user: CurrentUser) => Promise<unknown>, m
 }
 
 export async function saveReleasePlan(id: string, _: FormState, formData: FormData) {
-  return simple(id, (u) => updateRelease(id, readPatch(formData, PLAN_KEYS), actorOf(u)), "Plan saved.", "planning");
+  return simple(id, (u) => updateRelease(id, readPatch(formData, PLAN_KEYS, zoneOf(u)), actorOf(u)), "Plan saved.", "planning");
 }
 
 export async function saveReleaseClosure(id: string, _: FormState, formData: FormData) {

@@ -3,14 +3,14 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
-import { dateTimeFormatExample, formatDateTime } from "@/lib/time";
+import { appTimeZone, dateTimeFormatExample, formatDateTime } from "@/lib/time";
 import { leaveDayDefaults } from "@/lib/leave";
 import { ACCENTS, FONT_SIZES, NAV_BACKGROUNDS, NAV_STYLES, THEMES } from "@/lib/appearance";
 import { NavTabsForm } from "@/components/nav-tabs-form";
 import { parseNavLayout } from "@/lib/nav-tabs";
 import { getSetting } from "@/lib/settings";
 import { db } from "@/lib/db";
-import { addDelegationAction, addMyLeave, endDelegationAction, removeMyLeave, saveAppearance, saveMyDateTimeFormat, saveMyTabs } from "./actions";
+import { addDelegationAction, addMyLeave, endDelegationAction, removeMyLeave, saveAppearance, saveMyDateTimeFormat, saveMyTabs, saveMyTimeZone } from "./actions";
 import { DATE_TIME_FORMATS } from "@/lib/date-format";
 import { instanceSettings } from "@/lib/instance";
 import { ChangePasswordForm } from "./change-password-form";
@@ -30,7 +30,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
     getSetting("appearance"),
     getSetting("navigation"),
     getSetting("portal"),
-    db.user.findUnique({ where: { id: user.id }, select: { phone: true, mobile: true, jobTitle: true, dateTimeFormat: true } }),
+    db.user.findUnique({ where: { id: user.id }, select: { phone: true, mobile: true, jobTitle: true, dateTimeFormat: true, timeZone: true } }),
   ]);
   const instance = await instanceSettings();
   const orgDefault = (label: string) => ({ value: "", label: `Organisation default (${label})` });
@@ -63,7 +63,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
         ) : null}
         <h2 className="mt-8 mb-4 text-lg font-semibold">Date and time format</h2>
         <ActionForm action={saveMyDateTimeFormat} submitLabel="Save format" className="max-w-md space-y-3">
-          <Field label="My date and time format" name="dateTimeFormat" hint="How dates and times show on your pages. Mails keep the organisation's format.">
+          <Field label="My date and time format" name="dateTimeFormat" hint="How dates and times show on your pages, and in the mails sent to you alone.">
             <Select
               name="dateTimeFormat"
               defaultValue={me?.dateTimeFormat ?? ""}
@@ -71,6 +71,15 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
                 { value: "", label: `Organisation's format (${dateTimeFormatExample(instance.dateTimeFormat, now)})` },
                 ...DATE_TIME_FORMATS.map((f) => ({ value: f, label: dateTimeFormatExample(f, now) })),
               ]}
+            />
+          </Field>
+        </ActionForm>
+        <ActionForm action={saveMyTimeZone} submitLabel="Save time zone" className="mt-4 max-w-md space-y-3">
+          <Field label="My time zone" name="timeZone" hint="The zone your pages show times in, and the one your date-and-time fields are read in. Working hours and schedules keep the organisation's or the site's zone.">
+            <Select
+              name="timeZone"
+              defaultValue={me?.timeZone ?? ""}
+              options={[{ value: "", label: `Organisation's zone (${appTimeZone()})` }, ...["UTC", ...Intl.supportedValuesOf("timeZone")].map((tz) => ({ value: tz, label: tz }))]}
             />
           </Field>
         </ActionForm>

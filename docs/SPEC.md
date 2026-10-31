@@ -2415,6 +2415,18 @@ grid of View, Edit and Approve per stage.
 - Mails to several people (request notifications, announcements, downtimes, scheduled reports)
   keep the organisation's format, since one mail goes to all of them.
 
+## Phase 119 — A person's own time zone
+- My account offers "My time zone" (any zone the runtime knows, or the organisation's). On
+  that person's pages every date and time shows in their zone, and the date-and-time fields
+  they fill in (reminders, leave, announcements, task schedules, change and release plans,
+  CI downtimes, problem due dates, delegations) are read in it; the mails sent to them alone
+  show their zone too.
+- Server actions parse with the zone of the signed-in person they load, not the request's
+  render cache, so a value typed in one zone is never read in another.
+- Working hours, SLAs, week and day boundaries, schedules and calendars keep the organisation's
+  or the site's zone, as the reference's business logic does; mails to several people keep the
+  organisation's zone. `User.timeZone` (migration phase119_personal_time_zone).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

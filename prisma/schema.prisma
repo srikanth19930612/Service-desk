@@ -150,6 +150,8 @@ model User {
   /// Null: the organisation default (Admin > Appearance).
   /// The person's date and time format (a pattern from date-format.ts); null: the organisation's.
   dateTimeFormat             String?
+  /// The person's own time zone (My account), for what they see and the date-and-time fields they fill in; null: the organisation's.
+  timeZone                   String?
   uiTheme                    String?
   uiAccent                   String?
   auditsCreated              AssetAudit[]               @relation("AuditCreator")

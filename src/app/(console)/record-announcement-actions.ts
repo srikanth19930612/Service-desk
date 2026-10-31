@@ -2,7 +2,8 @@
 
 // The Announcements tab of requests, problems, changes and releases.
 import { revalidatePath } from "next/cache";
-import { AnnouncementSchema, announcementLookups, readEmailTo, readShares } from "@/lib/announcement-form";
+import { announcementLookups, announcementSchema, readEmailTo, readShares } from "@/lib/announcement-form";
+import { zoneOf } from "@/lib/time";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
 import { oneChangeWhere } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
@@ -36,7 +37,7 @@ export async function addRecordAnnouncementAction(kind: RecordKind, recordId: st
   const user = await requireUser();
   const record = await editableRecord(user, kind, recordId);
   if (!record) return { error: `You cannot add announcements to this ${kind}.` };
-  const parsed = parseForm(AnnouncementSchema, formData);
+  const parsed = parseForm(announcementSchema(zoneOf(user)), formData);
   if (!parsed.ok) return parsed.state;
   const emailTo = readEmailTo(formData.get("emailTo"));
   if (emailTo.error) return { fieldErrors: { emailTo: [emailTo.error] } };

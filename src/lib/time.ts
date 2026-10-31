@@ -1,4 +1,4 @@
-import { currentDateTimeFormat, type DateTimeFormat, isDateTimeFormat } from "@/lib/date-format";
+import { currentDateTimeFormat, type DateTimeFormat, isDateTimeFormat, isTimeZone, personalTimeZone } from "@/lib/date-format";
 import { formatReportDate } from "@/lib/reports/format";
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
@@ -25,7 +25,7 @@ export function formatDuration(totalMinutes: number) {
  * A date and time in the organisation's format (Instance settings), in the given zone; `pattern`
  * uses another format instead (a person's own, for a mail sent to them alone).
  */
-export function formatDateTime(date: Date | null | undefined, timeZone = appTimeZone(), pattern: DateTimeFormat = currentDateTimeFormat()) {
+export function formatDateTime(date: Date | null | undefined, timeZone = viewerTimeZone(), pattern: DateTimeFormat = currentDateTimeFormat()) {
   if (!date) return "—";
   if (pattern !== "default") return formatReportDate(date, pattern, timeZone);
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(date);
@@ -36,13 +36,14 @@ export function formatDateTime(date: Date | null | undefined, timeZone = appTime
  * else the organisation's. For mails and notices sent to that person alone; a mail to several
  * people keeps the organisation's format.
  */
-export function formatDateTimeFor(person: { dateTimeFormat?: string | null } | null | undefined, date: Date | null | undefined, timeZone = appTimeZone()) {
+export function formatDateTimeFor(person: { dateTimeFormat?: string | null; timeZone?: string | null } | null | undefined, date: Date | null | undefined, timeZone?: string) {
   const own = person?.dateTimeFormat;
-  return formatDateTime(date, timeZone, isDateTimeFormat(own) ? own : currentDateTimeFormat());
+  const zone = timeZone ?? (isTimeZone(person?.timeZone) ? person!.timeZone! : viewerTimeZone());
+  return formatDateTime(date, zone, isDateTimeFormat(own) ? own : currentDateTimeFormat());
 }
 
 /** A format as a picker shows it: the given moment in that pattern. */
-export function dateTimeFormatExample(pattern: DateTimeFormat, date: Date, timeZone = appTimeZone()) {
+export function dateTimeFormatExample(pattern: DateTimeFormat, date: Date, timeZone = viewerTimeZone()) {
   if (pattern === "default") return `Standard: ${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(date)}`;
   return formatReportDate(date, pattern, timeZone);
 }
@@ -60,3 +61,15 @@ export function daysAgo(days: number) {
 export function appTimeZone() {
   return process.env.APP_TIME_ZONE || process.env.TZ || "Asia/Kolkata";
 }
+
+/**
+ * The zone the signed-in person reads and types dates in: their own (My account) on their
+ * pages, else the organisation's. Business logic (working days, week starts, schedules) keeps
+ * the organisation's or a site's zone.
+ */
+export function viewerTimeZone() {
+  return personalTimeZone() ?? appTimeZone();
+}
+
+/** The zone a person types dates in: their own (My account) when valid, else the organisation's. For server actions, which pass it. */
+export const zoneOf = (person: { timeZone?: string | null } | null | undefined) => (isTimeZone(person?.timeZone) ? person!.timeZone! : appTimeZone());

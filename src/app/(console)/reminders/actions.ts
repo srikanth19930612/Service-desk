@@ -7,7 +7,8 @@ import { revalidatePath } from "next/cache";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { parseForm, type FormState } from "@/lib/form";
-import { addReminder, deleteReminder, deleteReminders, ReminderEditSchema, ReminderError, ReminderSchema, setRemindersCompleted, updateReminder } from "@/lib/reminders";
+import { addReminder, deleteReminder, deleteReminders, ReminderError, reminderSchemas, setRemindersCompleted, updateReminder } from "@/lib/reminders";
+import { zoneOf } from "@/lib/time";
 import { oneRequestWhere } from "@/lib/requests/scope";
 
 export type ReminderRecordKind = "request" | "problem" | "change" | "release";
@@ -45,7 +46,7 @@ async function visibleRecord(user: CurrentUser, kind: ReminderRecordKind, id: st
 export async function addRecordReminderAction(kind: ReminderRecordKind, recordId: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   if (user.userType !== "TECHNICIAN") return { error: "Reminders are for technicians." };
-  const parsed = parseForm(ReminderSchema, formData);
+  const parsed = parseForm(reminderSchemas(zoneOf(user)).ReminderSchema, formData);
   if (!parsed.ok) return parsed.state;
   const record = await visibleRecord(user, kind, recordId);
   if (!record) return { error: `That ${kind} is not available.` };
@@ -69,7 +70,7 @@ export async function addReminderAction(requestId: string | null, state: FormSta
   if (requestId) return addRecordReminderAction("request", requestId, state, formData);
   const user = await requireUser();
   if (user.userType !== "TECHNICIAN") return { error: "Reminders are for technicians." };
-  const parsed = parseForm(ReminderSchema, formData);
+  const parsed = parseForm(reminderSchemas(zoneOf(user)).ReminderSchema, formData);
   if (!parsed.ok) return parsed.state;
   try {
     await addReminder(user.id, parsed.data);
@@ -87,7 +88,7 @@ export async function addProblemReminderAction(problemId: string, state: FormSta
 /** Edits one of the person's own reminders (technicians and requesters alike). */
 export async function updateReminderAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const parsed = parseForm(ReminderEditSchema, formData);
+  const parsed = parseForm(reminderSchemas(zoneOf(user)).ReminderEditSchema, formData);
   if (!parsed.ok) return parsed.state;
   try {
     if (!(await updateReminder(user.id, id, parsed.data))) return { error: "That reminder is not yours or no longer exists." };

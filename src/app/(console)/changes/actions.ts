@@ -1,5 +1,6 @@
 "use server";
 
+import { zoneOf } from "@/lib/time";
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { fromLocalInput } from "@/lib/local-time";
 import { revalidatePath } from "next/cache";
@@ -49,7 +50,7 @@ const DATE_KEYS = new Set(["scheduledStart", "scheduledEnd", "downtimeStart", "d
 const ROLE_KEYS = ["ownerId", "managerId", "implementerId", "reviewerId", "lineManagerId", "uatOwnerId", "approverId", "groupId"];
 
 /** Fields present in the form; empty strings become null, dates are parsed. */
-function readPatch(formData: FormData, keys: readonly string[]): ChangePatch {
+function readPatch(formData: FormData, keys: readonly string[], zone?: string): ChangePatch {
   const raw = formToObject(formData);
   const out: Record<string, unknown> = {};
   for (const k of keys) {
@@ -59,7 +60,7 @@ function readPatch(formData: FormData, keys: readonly string[]): ChangePatch {
     }
     if (!(k in raw)) continue;
     const v = String(raw[k] ?? "");
-    out[k] = v === "" ? null : DATE_KEYS.has(k) ? fromLocalInput(v) : v;
+    out[k] = v === "" ? null : DATE_KEYS.has(k) ? fromLocalInput(v, zone) : v;
   }
   return out as ChangePatch;
 }
@@ -90,7 +91,7 @@ export async function saveChange(id: string | null, fromRequestId: string | null
   const ruleTemplate = id ? ((await db.change.findUnique({ where: { id }, select: { templateId: true } }))?.templateId ?? null) : templateId;
   const ruleErrors = await checkModuleFormRules("CHANGE", ruleTemplate, !id, formData);
   if (ruleErrors) return { error: "Fill in the required fields.", fieldErrors: ruleErrors };
-  const patch = readPatch(formData, FORM_KEYS);
+  const patch = readPatch(formData, FORM_KEYS, zoneOf(user));
   Object.assign(patch, await readInvolved(formData, user));
   // Custom change roles; giving them is assigning work, like the built-in ones.
   const roles = readRoleHolders(formData);
@@ -136,7 +137,7 @@ export async function savePlan(id: string, _: FormState, formData: FormData): Pr
   const c = await guard(user, id, "edit", "planning");
   if (!c) return { error: "You cannot edit this change." };
   try {
-    await updateChange(id, readPatch(formData, PLAN_KEYS), actorOf(user));
+    await updateChange(id, readPatch(formData, PLAN_KEYS, zoneOf(user)), actorOf(user));
   } catch (err) {
     return fail(err);
   }
@@ -149,7 +150,7 @@ export async function saveClosure(id: string, _: FormState, formData: FormData):
   const c = await guard(user, id, "edit", "close");
   if (!c) return { error: "You cannot edit this change." };
   try {
-    await updateChange(id, readPatch(formData, CLOSURE_KEYS), actorOf(user));
+    await updateChange(id, readPatch(formData, CLOSURE_KEYS, zoneOf(user)), actorOf(user));
   } catch (err) {
     return fail(err);
   }
@@ -272,7 +273,7 @@ export async function assignChangeAction(id: string, _: FormState, formData: For
   // The same rule as the edit form: changing who works on a change needs the assign permission.
   if (!can(user, "changes", "assign")) return { error: "You cannot change who works on this change." };
   try {
-    await updateChange(id, readPatch(formData, ["ownerId", "groupId"]), actorOf(user));
+    await updateChange(id, readPatch(formData, ["ownerId", "groupId"], zoneOf(user)), actorOf(user));
   } catch (err) {
     return fail(err);
   }

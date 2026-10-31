@@ -10,7 +10,8 @@ import { linkRequestAsset } from "@/lib/cmdb/links";
 import { db } from "@/lib/db";
 import { formToObject, parseForm, type FormState } from "@/lib/form";
 import { editorCandidatesWhere, loadPortalProfile, mayEditOwn, peopleInScope, portalRequestWhere, requesterMaySeeSolution, visibleTemplates } from "@/lib/portal";
-import { addReminder, ReminderError, ReminderSchema } from "@/lib/reminders";
+import { addReminder, ReminderError, reminderSchemas } from "@/lib/reminders";
+import { zoneOf } from "@/lib/time";
 import { readAnswers, parseQuestions } from "@/lib/requests/catalog";
 import { readCustomInput } from "@/lib/requests/custom-fields";
 import { readRequesterFields, requesterEditable, requesterLayoutOf, requesterShown } from "@/lib/requests/form-layout";
@@ -203,7 +204,7 @@ export async function portalReminder(id: string, _: FormState, formData: FormDat
   const request = await ownRequest(user.id, id);
   if (!request) return { error: "Request not found." };
   if (!(await getSetting("portal")).requesterReminders) return { error: "Reminders are not available." };
-  const parsed = parseForm(ReminderSchema, formData);
+  const parsed = parseForm(reminderSchemas(zoneOf(user)).ReminderSchema, formData);
   if (!parsed.ok) return parsed.state;
   try {
     await addReminder(user.id, parsed.data, id);

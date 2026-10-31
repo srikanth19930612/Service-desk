@@ -26,12 +26,12 @@ export class ReminderError extends Error {
   }
 }
 
-/** datetime-local input (no zone) read in the service desk's zone. */
-const remindTime = z
+/** datetime-local input (no zone) read in the given zone (the person's own, else the service desk's). */
+const remindTimeIn = (zone: string) => z
   .string()
   .min(1, { error: "Pick a date and time." })
   .transform((v, ctx) => {
-    const d = DateTime.fromISO(v, { zone: appTimeZone() });
+    const d = DateTime.fromISO(v, { zone });
     if (!d.isValid) {
       ctx.addIssue({ code: "custom", message: "Pick a date and time." });
       return z.NEVER;
@@ -59,15 +59,18 @@ const note = z.string().trim().min(1, { error: "Say what to remind you about." }
 
 const isFuture = (d: Date) => d.getTime() >= Date.now() + 60_000;
 
-/** A new reminder: the time must be in the future. */
-export const ReminderSchema = z.object({
-  note,
-  remindAt: remindTime.refine(isFuture, { error: "Pick a time in the future." }),
-  emailBefore,
-});
-
-/** Editing: a past time may stay as it was (checked in updateReminder). */
-export const ReminderEditSchema = z.object({ note, remindAt: remindTime, emailBefore });
+/** The reminder forms' schemas, reading the time in `zone` (a person's own, else the service desk's). */
+export function reminderSchemas(zone: string = appTimeZone()) {
+  const remindTime = remindTimeIn(zone);
+  return {
+    /** A new reminder: the time must be in the future. */
+    ReminderSchema: z.object({ note, remindAt: remindTime.refine(isFuture, { error: "Pick a time in the future." }), emailBefore }),
+    /** Editing: a past time may stay as it was (checked in updateReminder). */
+    ReminderEditSchema: z.object({ note, remindAt: remindTime, emailBefore }),
+  };
+}
+/** The schemas in the service desk's zone. */
+export const { ReminderSchema, ReminderEditSchema } = reminderSchemas();
 
 export type ReminderInput = { note: string; remindAt: Date; emailBefore?: number | null };
 

@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { AnnouncementSchema, announcementLookups, readShares, saveShares } from "@/lib/announcement-form";
+import { announcementLookups, announcementSchema, readShares, saveShares } from "@/lib/announcement-form";
+import { zoneOf } from "@/lib/time";
 import { notifyFollowers } from "@/lib/announcement-discussion";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
@@ -11,7 +12,7 @@ import { parseForm, type FormState } from "@/lib/form";
 
 export async function saveAnnouncement(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin("admin.portal");
-  const parsed = parseForm(AnnouncementSchema, formData);
+  const parsed = parseForm(announcementSchema(zoneOf(admin)), formData);
   if (!parsed.ok) return parsed.state;
   const shared = await readShares(parsed.data.access, formData);
   if (shared.error) return { fieldErrors: { shareWith: [shared.error] } };

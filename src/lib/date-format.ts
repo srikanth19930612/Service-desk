@@ -28,10 +28,30 @@ export const isDateTimeFormat = (v: unknown): v is DateTimeFormat => typeof v ==
 let current: DateTimeFormat = "default";
 
 /**
- * The signed-in person's own format, for this request only (React's per-request cache; set
- * when the session is read). Outside a page render (the worker, mails) it is always empty.
+ * The signed-in person's own format and time zone, for this request only (React's per-request
+ * cache; set when the session is read). Outside a page render (the worker, mails) it is always
+ * empty, and in a server action it may be, so actions pass the zone they parse with.
  */
-const personal = cache((): { pattern: DateTimeFormat | null } => ({ pattern: null }));
+const personal = cache((): { pattern: DateTimeFormat | null; zone: string | null } => ({ pattern: null, zone: null }));
+
+/** The signed-in person's own time zone for the rest of this request (null: the organisation's). */
+export function setPersonalTimeZone(zone: unknown) {
+  personal().zone = isTimeZone(zone) ? zone : null;
+}
+
+/** The person's own zone on their pages, else null. */
+export const personalTimeZone = () => personal().zone;
+
+/** A zone the runtime knows ("UTC" included). */
+export function isTimeZone(zone: unknown): zone is string {
+  if (typeof zone !== "string" || !zone) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** The pattern formatDateTime uses now: the person's own on their pages, else this process's. */
 export const currentDateTimeFormat = () => personal().pattern ?? current;

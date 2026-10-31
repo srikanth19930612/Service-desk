@@ -8,8 +8,9 @@ import { parseApprovalConfig, parseQuestions, parseTaskTemplates, parseVisibilit
 import { parseDefaults, parseFieldConfig, TEMPLATE_FIELDS } from "@/lib/requests/form-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { FORM_ITEMS, formLayoutOf, MAX_FORM_SECTIONS, PINNED_REQUESTER_ITEMS, READ_ONLY_ITEMS, REQUESTER_ITEMS, requesterLayoutOf } from "@/lib/requests/form-layout";
-import { deleteTemplate, saveTemplate } from "../actions";
+import { deleteTemplate, saveTemplate, addDesignerFieldAction } from "../actions";
 import { SortableTable } from "@/components/sortable-table";
+import { NewFieldCard } from "@/components/new-field-card";
 
 const designerInput = "rounded border border-slate-300 px-2 py-1";
 
@@ -327,6 +328,9 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
           {template?.requesterLayout ? <Checkbox name="resetRequesterLayout" label="Back to the usual portal form" /> : null}
         </section>
       </ActionForm>
+      <div className="mt-6 max-w-5xl">
+        <NewFieldCard action={addDesignerFieldAction.bind(null, isNew ? null : id)} portalOption />
+      </div>
     </div>
   );
 }

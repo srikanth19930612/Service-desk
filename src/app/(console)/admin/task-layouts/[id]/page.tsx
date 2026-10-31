@@ -8,7 +8,8 @@ import { db } from "@/lib/db";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { DEFAULT_TASK_LAYOUT, MAX_SECTIONS, parseTaskLayout, TASK_LAYOUT_FIELDS } from "@/lib/tasks/layout";
 import { STANDARD_LAYOUT_NAME } from "@/lib/tasks/layout-store";
-import { deleteTaskLayoutAction, saveTaskLayoutAction } from "../actions";
+import { NewFieldCard } from "@/components/new-field-card";
+import { addTaskFieldAction, deleteTaskLayoutAction, saveTaskLayoutAction } from "../actions";
 
 const cell = "h-8 rounded border border-sd-input bg-white px-2 text-[0.8667rem]";
 
@@ -101,6 +102,7 @@ export default async function TaskLayoutPage({ params }: PageProps<"/admin/task-
           />
         </section>
       </ActionForm>
+      <NewFieldCard action={addTaskFieldAction.bind(null, id)} idPrefix="tf" />
       {row ? (
         <section className="space-y-2">
           <h2 className="font-semibold">Associated task templates</h2>

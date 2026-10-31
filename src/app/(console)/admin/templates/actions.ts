@@ -11,6 +11,7 @@ import { ApprovalConfigSchema, QuestionsSchema, TaskTemplatesSchema } from "@/li
 import { TEMPLATE_FIELDS, type FieldConfig } from "@/lib/requests/form-fields";
 import { Prisma } from "@/generated/prisma/client";
 import { formLayoutToSave, requesterLayoutToSave } from "@/lib/requests/form-layout";
+import { createDesignerField, DesignerFieldError } from "@/lib/designer-field";
 
 const TemplateSchema = z.object({
   name: z.string().trim().min(1, { error: "Required." }).max(200),
@@ -137,3 +138,22 @@ export async function deleteTemplate(id: string): Promise<FormState> {
   revalidatePath("/admin/templates");
   redirect("/admin/templates");
 }
+
+/** A new request additional field from the template page's designers; the page reloads with it as a row. */
+export async function addDesignerFieldAction(templateId: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.templates");
+  try {
+    await createDesignerField(
+      "request",
+      { label: String(formData.get("label") ?? ""), type: String(formData.get("type") ?? "TEXT") as never, options: String(formData.get("options") ?? ""), showInPortal: formData.get("showInPortal") === "on" },
+      admin.id,
+    );
+  } catch (err) {
+    if (err instanceof DesignerFieldError) return { error: err.message, fieldErrors: err.fieldErrors };
+    throw err;
+  }
+  revalidatePath("/admin/custom-fields");
+  revalidatePath("/", "layout");
+  redirect(`/admin/templates/${templateId ?? "new"}`);
+}
+

@@ -2398,6 +2398,16 @@ grid of View, Edit and Approve per stage.
   Assets field sits, or at the top when the view has no Assets field (the hidden asset id
   travels with it either way).
 
+## Phase 117 — New additional fields from the designers
+- Under a template's designers and under a task layout's fields, "New additional field" makes
+  a field without leaving the page, as the reference's "New" tab does: a label, a type (single
+  line, multi line, number, date, pick list, multi-select, checkbox), the options of a pick
+  list one per line, and for request fields whether requesters see it. The key comes from the
+  label, numbered when taken.
+- The field is created in Setup > Additional fields (a request field) or as a task field, the
+  page reloads and the field is listed as a designer row to place; unsaved layout changes are
+  lost, as the card says. A pick list without options, or a blank label, is refused.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -7,6 +7,7 @@ import type { FormState } from "@/lib/form";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { taskLayoutFromForm } from "@/lib/tasks/layout";
 import { copyTaskLayout, deleteTaskLayout, saveTaskLayout, TaskLayoutError } from "@/lib/tasks/layout-store";
+import { createDesignerField, DesignerFieldError } from "@/lib/designer-field";
 
 const PATH = "/admin/task-layouts";
 
@@ -54,3 +55,17 @@ export async function deleteTaskLayoutAction(id: string): Promise<FormState> {
   revalidatePath("/", "layout");
   redirect(PATH);
 }
+
+/** A new task additional field from a layout page; the page reloads with it as a row. */
+export async function addTaskFieldAction(layoutId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.templates");
+  try {
+    await createDesignerField("task", { label: String(formData.get("label") ?? ""), type: String(formData.get("type") ?? "TEXT") as never, options: String(formData.get("options") ?? "") }, admin.id);
+  } catch (err) {
+    if (err instanceof DesignerFieldError) return { error: err.message, fieldErrors: err.fieldErrors };
+    throw err;
+  }
+  revalidatePath("/", "layout");
+  redirect(`${PATH}/${layoutId}`);
+}
+

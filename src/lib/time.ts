@@ -1,4 +1,4 @@
-import { currentDateTimeFormat, type DateTimeFormat } from "@/lib/date-format";
+import { currentDateTimeFormat, type DateTimeFormat, isDateTimeFormat } from "@/lib/date-format";
 import { formatReportDate } from "@/lib/reports/format";
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
@@ -21,12 +21,24 @@ export function formatDuration(totalMinutes: number) {
   return sign + parts.join(" ");
 }
 
-/** A date and time in the organisation's format (Instance settings), in the given zone. */
-export function formatDateTime(date: Date | null | undefined, timeZone = appTimeZone()) {
+/**
+ * A date and time in the organisation's format (Instance settings), in the given zone; `pattern`
+ * uses another format instead (a person's own, for a mail sent to them alone).
+ */
+export function formatDateTime(date: Date | null | undefined, timeZone = appTimeZone(), pattern: DateTimeFormat = currentDateTimeFormat()) {
   if (!date) return "—";
-  const pattern = currentDateTimeFormat();
   if (pattern !== "default") return formatReportDate(date, pattern, timeZone);
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(date);
+}
+
+/**
+ * A date and time as one person reads it: their own format (My account) when they chose one,
+ * else the organisation's. For mails and notices sent to that person alone; a mail to several
+ * people keeps the organisation's format.
+ */
+export function formatDateTimeFor(person: { dateTimeFormat?: string | null } | null | undefined, date: Date | null | undefined, timeZone = appTimeZone()) {
+  const own = person?.dateTimeFormat;
+  return formatDateTime(date, timeZone, isDateTimeFormat(own) ? own : currentDateTimeFormat());
 }
 
 /** A format as a picker shows it: the given moment in that pattern. */

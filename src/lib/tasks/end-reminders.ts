@@ -5,13 +5,13 @@
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTimeFor } from "@/lib/time";
 
 type Due = {
   title: string;
   end: Date;
   minutes: number;
-  owner: { name: string; email: string; isActive: boolean } | null;
+  owner: { name: string; email: string; isActive: boolean; dateTimeFormat: string | null } | null;
   parent: string;
   url: string;
   entity: { entityType: string; entityId: string };
@@ -19,7 +19,7 @@ type Due = {
 };
 
 const OPEN = { notIn: ["COMPLETED", "CANCELED"] as ("COMPLETED" | "CANCELED")[] };
-const ownerSel = { select: { name: true, email: true, isActive: true } };
+const ownerSel = { select: { name: true, email: true, isActive: true, dateTimeFormat: true } };
 const unsent = (end: Date | null, sentFor: Date | null): end is Date => Boolean(end) && sentFor?.getTime() !== end!.getTime();
 
 async function dueTasks(now: Date): Promise<Due[]> {
@@ -93,7 +93,7 @@ export async function sendTaskEndReminders(now = new Date()) {
       await notifyEvent(
         db,
         "task.end.owner",
-        { "task.title": t.title, "task.parent": t.parent, "task.end": formatDateTime(t.end), "user.name": t.owner.name, "task.dueBy": "", "actor.name": "" },
+        { "task.title": t.title, "task.parent": t.parent, "task.end": formatDateTimeFor(t.owner, t.end), "user.name": t.owner.name, "task.dueBy": "", "actor.name": "" },
         [t.owner.email],
         { ...t.entity, link: { label: "Open the task", url: t.url } },
       );

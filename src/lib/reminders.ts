@@ -10,7 +10,7 @@ import { noticeFor } from "@/lib/notifications";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { EMAIL_BEFORE, emailBeforeLabel } from "@/lib/reminder-options";
-import { appTimeZone, formatDateTime } from "@/lib/time";
+import { appTimeZone, formatDateTimeFor } from "@/lib/time";
 
 export { EMAIL_BEFORE, emailBeforeLabel };
 
@@ -154,7 +154,7 @@ export const myReminders = (userId: string, opts: { state?: ReminderState; reque
 export const myReminder = (userId: string, id: string) => db.reminder.findFirst({ where: { id, userId } });
 
 const DUE_INCLUDE = {
-  user: { select: { email: true, isActive: true, userType: true } },
+  user: { select: { email: true, isActive: true, userType: true, dateTimeFormat: true } },
   request: { select: { id: true, number: true, kind: true, subject: true, isDeleted: true } },
   problem: { select: { number: true, title: true, isDeleted: true } },
   change: { select: { number: true, title: true, isDeleted: true } },
@@ -208,7 +208,7 @@ export async function sendDueReminders(now = new Date()) {
       if (claim.count === 0 || !r.user.isActive || !r.user.email) return;
       const { ref, path, about } = describe(r);
       const url = `${appUrl()}${path}`;
-      const lines = [r.note, ...(about ? [about] : []), atTheTime ? `Set for ${formatDateTime(r.remindAt)}.` : `Due ${formatDateTime(r.remindAt)}.`];
+      const lines = [r.note, ...(about ? [about] : []), atTheTime ? `Set for ${formatDateTimeFor(r.user, r.remindAt)}.` : `Due ${formatDateTimeFor(r.user, r.remindAt)}.`];
       await enqueueEmail(
         {
           to: [r.user.email],

@@ -2408,6 +2408,13 @@ grid of View, Edit and Approve per stage.
   page reloads and the field is listed as a designer row to place; unsaved layout changes are
   lost, as the card says. A pick list without options, or a blank label, is refused.
 
+## Phase 118 — Mails to one person in their own date and time format
+- A mail sent to one person alone shows its dates in that person's own format (My account),
+  else the organisation's: personal reminders ("Set for", "Due"), and the task start and end
+  reminders sent to a task's owner. A format no longer offered falls back to the organisation's.
+- Mails to several people (request notifications, announcements, downtimes, scheduled reports)
+  keep the organisation's format, since one mail goes to all of them.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

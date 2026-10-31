@@ -4,14 +4,14 @@
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTimeFor } from "@/lib/time";
 
 type Due = {
   id: string;
   title: string;
   start: Date;
   notifyBeforeMinutes: number;
-  owner: { name: string; email: string; isActive: boolean } | null;
+  owner: { name: string; email: string; isActive: boolean; dateTimeFormat: string | null } | null;
   parent: string;
   url: string;
   entity: { entityType: string; entityId: string };
@@ -21,7 +21,7 @@ type Due = {
 const OPEN = {
   notIn: ["COMPLETED", "CANCELED"] as ("COMPLETED" | "CANCELED")[],
 };
-const ownerSel = { select: { name: true, email: true, isActive: true } };
+const ownerSel = { select: { name: true, email: true, isActive: true, dateTimeFormat: true } };
 
 /** Tasks whose reminder time has come and that were not reminded for this start yet. */
 async function dueTasks(now: Date): Promise<Due[]> {
@@ -173,7 +173,7 @@ export async function sendTaskStartReminders(now = new Date()) {
         {
           "task.title": t.title,
           "task.parent": t.parent,
-          "task.start": formatDateTime(t.start),
+          "task.start": formatDateTimeFor(t.owner, t.start),
           "user.name": t.owner.name,
           "task.dueBy": "",
           "actor.name": "",

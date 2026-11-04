@@ -2867,6 +2867,29 @@ grid of View, Edit and Approve per stage.
   caused, releases it started, releases its milestones started), each linking to the
   Associations tab.
 
+## Phase 149 — A project's tasks as a board
+- The project's Tasks tab switches between List and Board, as the reference opens a Kanban of
+  the project's tasks. The board takes the reference's settings (kept in the address):
+  - View: all tasks, my tasks, my pending tasks, my completed tasks, or one milestone's tasks.
+  - Group by: priority (the default; Unassigned first, then the active priorities in order,
+    with their colour), status (Open, In progress, Completed) or owner (Unassigned, then the
+    project's members). A task whose priority is no longer active, or whose owner left the
+    project, shows in a column of its own ("High (inactive)", "Ravi (not a member)") that is
+    not offered as a place to move to. Overdue on a card is counted as on the Summary tab.
+  - Sort by task order (the default), title, scheduled start or end, % completed, actual start
+    or end, additional cost, created date, owner or priority, ascending or descending; empty
+    values go last.
+- A card names its milestone, title (to the task's page), status, scheduled end (marked when
+  overdue), progress and owner. Those who may edit tasks move a card with its "Move to" choice,
+  as on the other boards (no dragging; it works from the keyboard): moving sets the priority,
+  the owner, or the progress (Open 0 %, Completed 100 %, In progress keeps a progress between,
+  else 1 %, since a project task's status follows its progress). The move goes through the
+  task's own save: the project's rules (Phase 147), closure rules, history and notices apply.
+  A move to an inactive priority or to someone outside the project is refused, and a role that
+  sees only its own tasks cannot hand a card to someone else.
+- It shows what the person sees of the project. The reference's display density and its
+  column filters are not offered.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

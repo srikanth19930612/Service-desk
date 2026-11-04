@@ -24,6 +24,7 @@ import {
   type Actor,
   type ProjectAccess,
 } from "@/lib/projects/service";
+import { moveBoardTask } from "@/lib/projects/board-move";
 import { RULE_KEYS, type RuleKey } from "@/lib/projects/rules";
 import { recordNumber } from "@/lib/record-number";
 import { readTaskFields } from "@/lib/tasks/fields";
@@ -196,6 +197,11 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
     (u) => saveTask(id, taskId, input as Parameters<typeof saveTask>[2], actorOf(u), { custom: readRecordFieldInput(formData) }),
     taskId ? "Task saved." : "Task added.",
   );
+}
+
+/** The task board's "Move to": the priority, owner or progress the chosen column stands for. */
+export async function moveTaskAction(id: string, taskId: string, group: string, _: FormState, formData: FormData): Promise<FormState> {
+  return step(id, (a) => a.tasks.edit, (u) => moveBoardTask(u, id, taskId, group, text(formData, "value")), "Task moved.");
 }
 
 export async function deleteTaskAction(id: string, taskId: string) {

@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import type { FormState } from "@/lib/form";
 
-export type BoardCard = { id: string; ref: string; title: string; href: string; meta?: string; color?: string | null; colorLabel?: string };
-export type BoardColumn = { key: string; label: string; count: number; cards: BoardCard[]; moreHref?: string };
+export type BoardCard = { id: string; ref: string; title: string; href: string; meta?: string; color?: string | null; colorLabel?: string; /** The "Move to" choice's name when the ref is not unique. */ moveLabel?: string };
+export type BoardColumn = { key: string; label: string; count: number; cards: BoardCard[]; moreHref?: string; color?: string | null };
 
 /**
  * A board of cards in columns (problems by status, changes by stage). When `move` is given,
@@ -25,7 +25,10 @@ export function RecordBoard({
         {columns.map((col) => (
           <section key={col.key} className="w-72 shrink-0 rounded-lg border border-slate-200 bg-slate-100/60" aria-label={`${col.label}: ${col.count}`}>
             <header className="flex items-center justify-between gap-2 px-3 py-2 text-sm font-semibold">
-              <span>{col.label}</span>
+              <span className="flex items-center gap-1.5">
+                {col.color ? <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: col.color }} /> : null}
+                {col.label}
+              </span>
               <span className="tabular-nums text-slate-500">{col.count}</span>
             </header>
             <ul className="space-y-2 px-2 pb-2">
@@ -44,7 +47,7 @@ export function RecordBoard({
                   {move ? (
                     <ActionForm action={move.action(c.id)} hideSubmit className="mt-2">
                       <div className="flex gap-1">
-                        <select name="value" defaultValue="" aria-label={`Move ${c.ref} to`} className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1 py-0.5 text-xs">
+                        <select name="value" defaultValue="" aria-label={c.moveLabel ?? `Move ${c.ref} to`} className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1 py-0.5 text-xs">
                           <option value="" disabled>
                             Move to…
                           </option>

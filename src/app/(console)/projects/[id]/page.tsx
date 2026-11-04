@@ -19,6 +19,8 @@ import { SplitBar } from "@/components/charts";
 import { TASK_STATUS_LABEL } from "@/lib/activities";
 import { completedSplit, countBy, dayIn, dueSplit, myTaskCounts, percentOf, progressLabel, scheduleProgress } from "@/lib/projects/summary";
 import { associationCounts } from "@/lib/projects/panel";
+import { RecordBoard } from "@/components/record-board";
+import { BOARD_GROUPS, BOARD_SORTS, BOARD_VIEWS, boardColumns, boardGroup, boardSort, boardView, inView, sortTasks, type BoardGroup, type BoardTask } from "@/lib/projects/board";
 import { UserPicker } from "@/components/user-picker";
 import { HistoryTab, NotesTab, TimeSheetSummary, TimeTab } from "@/components/work-tabs";
 import { ProjectComments } from "@/components/project-comments";
@@ -27,7 +29,7 @@ import { db } from "@/lib/db";
 import { defaultMemberRoleId, projectAccess, projectProgress, projectRoleOptions, seesMilestone, seesTask } from "@/lib/projects/service";
 import { getSetting } from "@/lib/settings";
 import { daysAgo, viewerTimeZone } from "@/lib/time";
-import { deleteTaskAction, memberAction, milestoneAction, milestoneOwnerAction, moveMilestoneAction, projectRuleAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
+import { deleteTaskAction, memberAction, milestoneAction, milestoneOwnerAction, moveMilestoneAction, moveTaskAction, projectRuleAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
 import { RuleSwitch } from "@/components/rule-switch";
 import { EXCLUSIVE, PROJECT_RULES, readRules, ruleLabel, type ProjectRules } from "@/lib/projects/rules";
 import { ProjectTaskFields } from "@/components/project-task-fields";
@@ -54,7 +56,8 @@ const HISTORY = PROJECT_HISTORY_LABELS;
 export default async function ProjectPage({ params, searchParams }: PageProps<"/projects/[id]">) {
   const user = await requireUser();
   const { id } = await params;
-  const tab = String((await searchParams).tab ?? "plan");
+  const sp = await searchParams;
+  const tab = String(sp.tab ?? "plan");
   const access = await projectAccess(user, id);
   const p = access
     ? await db.project.findUnique({
@@ -70,7 +73,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           milestones: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], include: { owner: { select: { name: true } }, status: { select: { name: true, color: true, sortOrder: true } } } },
           tasks: {
             orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }],
-            include: { owner: { select: { name: true } }, milestone: { select: { title: true, ownerId: true } } },
+            include: { owner: { select: { name: true } }, milestone: { select: { title: true, ownerId: true } }, priority: { select: { sortOrder: true, name: true } } },
           },
           members: { include: { user: { select: { id: true, name: true, email: true } }, role: { select: { id: true, name: true } } }, orderBy: [{ role: { sortOrder: "asc" } }, { user: { name: "asc" } }] },
         },
@@ -250,7 +253,40 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
       {tab === "tasks" ? (
         <div className="space-y-4">
-          {tasks.map((t) => (
+          {/* List or board, as the reference opens its task Kanban from the project. */}
+          <nav aria-label="Task layout" className="flex gap-1 text-sm">
+            {(
+              [
+                ["list", "List"],
+                ["board", "Board"],
+              ] as const
+            ).map(([key, label]) => {
+              const current = (sp.layout === "board" ? "board" : "list") === key;
+              return (
+                <Link
+                  key={key}
+                  href={`/projects/${id}?tab=tasks${key === "board" ? "&layout=board" : ""}`}
+                  aria-current={current ? "page" : undefined}
+                  className={current ? "rounded bg-indigo-600 px-3 py-1 text-white" : "rounded border border-slate-300 px-3 py-1 text-slate-700 hover:bg-slate-50"}
+                >
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
+          {sp.layout === "board" ? (
+            <TaskBoard
+              projectId={id}
+              userId={user.id}
+              tasks={tasks}
+              milestones={milestones.map((m) => ({ value: m.id, label: m.title }))}
+              members={memberOpts}
+              canMove={access.tasks.edit}
+              params={{ view: sp.view, group: sp.group, sort: sp.sort, dir: sp.dir }}
+              today={todayDay}
+            />
+          ) : null}
+          {sp.layout !== "board" && tasks.map((t) => (
             <details key={t.id} className="rounded-lg border border-slate-200 bg-white p-3">
               <summary className="flex cursor-pointer flex-wrap items-center gap-3 text-sm">
                 <Link href={`/tasks/project/${t.id}`} className="font-medium text-indigo-700 hover:underline">
@@ -270,8 +306,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               ) : null}
             </details>
           ))}
-          {!tasks.length ? <p className="text-sm text-slate-500">{access.limit ? "No tasks of yours yet." : "No tasks yet."}</p> : null}
-          {access.tasks.add ? (
+          {!tasks.length && sp.layout !== "board" ? <p className="text-sm text-slate-500">{access.limit ? "No tasks of yours yet." : "No tasks yet."}</p> : null}
+          {access.tasks.add && sp.layout !== "board" ? (
             <Card id="add-task" className="scroll-mt-4 p-4">
               <h3 className="mb-2 text-sm font-semibold">Add a task</h3>
               <ProjectTaskFields action={taskAction.bind(null, id, null)} idp="new-" values={null} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} defs={taskDefs} mode="add" submitLabel="Add task" />
@@ -409,6 +445,106 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         </div>
       )}
     </RecordScreen>
+  );
+}
+
+/**
+ * The reference's task Kanban for a project: a view (all, mine, my pending, my completed, one
+ * milestone), a grouping (priority, status, owner) and a sort; each card moves to another
+ * column through the task's own save.
+ */
+async function TaskBoard({
+  projectId,
+  userId,
+  tasks,
+  milestones,
+  members,
+  canMove,
+  params,
+  today,
+}: {
+  projectId: string;
+  userId: string;
+  tasks: (BoardTask & { milestone: { title: string } | null })[];
+  milestones: { value: string; label: string }[];
+  members: { value: string; label: string }[];
+  canMove: boolean;
+  params: { view?: string | string[]; group?: string | string[]; sort?: string | string[]; dir?: string | string[] };
+  /** The viewer's day: overdue as on the Summary tab. */
+  today: string;
+}) {
+  const view = boardView(params.view, milestones.map((m) => m.value));
+  const group: BoardGroup = boardGroup(params.group);
+  const sort = boardSort(params.sort);
+  const desc = params.dir === "desc";
+  const priorities = (await db.priority.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, color: true } })).map((p) => ({
+    value: p.id,
+    label: p.name,
+    color: p.color,
+  }));
+  const shown = sortTasks(inView(tasks, view, userId), sort, desc);
+  const columns = boardColumns(shown, group, { priorities, members });
+  const select = "rounded border border-slate-300 bg-white px-2 py-1 text-sm";
+  return (
+    <div className="space-y-3">
+      <form method="get" aria-label="Board settings" className="flex flex-wrap items-end gap-3 text-sm">
+        <input type="hidden" name="tab" value="tasks" />
+        <input type="hidden" name="layout" value="board" />
+        {(
+          [
+            ["view", "View", view, [...BOARD_VIEWS, ...milestones.map((m) => ({ value: `m:${m.value}`, label: `Milestone: ${m.label}` }))]],
+            ["group", "Group by", group, BOARD_GROUPS],
+            ["sort", "Sort by", sort, BOARD_SORTS],
+            [
+              "dir",
+              "Order",
+              desc ? "desc" : "asc",
+              [
+                { value: "asc", label: "Ascending" },
+                { value: "desc", label: "Descending" },
+              ],
+            ],
+          ] as const
+        ).map(([name, label, value, options]) => (
+          <label key={name} className="flex flex-col gap-1">
+            <span className="text-xs text-slate-500">{label}</span>
+            <select name={name} defaultValue={value} className={select}>
+              {options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+        <button className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-50">Apply</button>
+      </form>
+      <RecordBoard
+        label={`Tasks by ${BOARD_GROUPS.find((g) => g.value === group)!.label.toLowerCase()}`}
+        columns={columns.map((c) => ({
+          key: c.value,
+          label: c.label,
+          color: c.color,
+          count: c.tasks.length,
+          cards: c.tasks.map((t) => {
+            const overdue = dueSplit([{ due: t.dueDate, done: t.status === "COMPLETED" }], today).overdue > 0;
+            return {
+              id: t.id,
+              ref: t.milestone ? `Milestone: ${t.milestone.title}` : "No milestone",
+              title: t.title,
+              href: `/tasks/project/${t.id}`,
+              moveLabel: `Move ${t.title} to`,
+              meta: [TASK_STATUS_LABEL[t.status as keyof typeof TASK_STATUS_LABEL] ?? t.status, t.dueDate ? `Due ${day(t.dueDate)}${overdue ? " (overdue)" : ""}` : null, `${t.percent}%`, t.owner?.name ?? "No owner"]
+                .filter(Boolean)
+                .join(" · "),
+              color: overdue ? CRITICAL : null,
+              colorLabel: overdue ? "Overdue" : undefined,
+            };
+          }),
+        }))}
+        move={canMove ? { action: (taskId) => moveTaskAction.bind(null, projectId, taskId, group), options: columns.filter((c) => !c.extra).map((c) => ({ value: c.value, label: c.label })) } : undefined}
+      />
+    </div>
   );
 }
 

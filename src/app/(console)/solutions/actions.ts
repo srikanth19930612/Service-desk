@@ -16,6 +16,8 @@ import {
   decideSolution,
   restoreSolution,
   restoreVersion,
+  moveSolution,
+  shareSolution,
   sharedWith,
   withdrawRevision,
   SolutionError,
@@ -173,6 +175,66 @@ export async function trash(id: string): Promise<FormState> {
   await trashSolution(id, actorOf(user));
   revalidatePath("/solutions");
   redirect("/solutions");
+}
+
+// Phase 144: the reference's actions on the solution list ------------------------------------
+const BULK_LIMIT = 100;
+
+/**
+ * Share, Approve, Reject, Move and Delete (or Restore, in the trash) on the selected solutions.
+ * Each one is checked as on its own page: Share and Move need the right to edit it, Approve and
+ * Reject the approve permission, Delete and Restore the delete permission; the person must be
+ * able to see it. Those that cannot be changed are counted and skipped.
+ */
+export async function bulkSolutionAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const ids = [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
+  if (!ids.length) return { error: "Select at least one solution." };
+  if (ids.length > BULK_LIMIT) return { error: `Select at most ${BULK_LIMIT} solutions at a time.` };
+  const op = String(formData.get("op") ?? "");
+  const actor = actorOf(user);
+  const canApprove = can(user, "solutions", "approve");
+  const viewer = { id: user.id, groupIds: user.groupIds, canApprove };
+  const rows = await db.solution.findMany({ where: { id: { in: ids } }, select: { id: true, authorId: true, status: true, isDeleted: true, sharedGroupIds: true } });
+  const visible = rows.filter((s) => sharedWith(s, viewer));
+
+  let allowed: typeof visible;
+  let apply: (id: string) => Promise<unknown>;
+  if (op === "share") {
+    const asked = formData.getAll("groupIds").map(String).filter(Boolean);
+    allowed = visible.filter((s) => canEditSolution(user.id, can(user, "solutions", "edit"), s));
+    apply = (id) => shareSolution(id, asked, actor);
+  } else if (op === "move") {
+    const topicId = String(formData.get("topicId") ?? "") || null;
+    allowed = visible.filter((s) => canEditSolution(user.id, can(user, "solutions", "edit"), s));
+    apply = (id) => moveSolution(id, topicId, actor);
+  } else if (op === "approve" || op === "reject") {
+    const comment = String(formData.get("comment") ?? "").trim() || null;
+    if (op === "reject" && !comment) return { error: "Say why the solutions are rejected." };
+    allowed = canApprove ? visible.filter((s) => !s.isDeleted) : [];
+    apply = (id) => decideSolution(id, op === "approve" ? "APPROVED" : "REJECTED", comment, actor);
+  } else if (op === "trash" || op === "restore") {
+    allowed = can(user, "solutions", "delete") ? visible.filter((s) => s.isDeleted === (op === "restore")) : [];
+    apply = (id) => (op === "trash" ? trashSolution(id, actor) : restoreSolution(id, actor));
+  } else {
+    return { error: "Choose an action." };
+  }
+
+  let done = 0;
+  let firstError: string | undefined;
+  for (const { id } of allowed) {
+    try {
+      await apply(id);
+      done++;
+    } catch (err) {
+      if (!(err instanceof SolutionError)) throw err;
+      firstError ??= err.message;
+    }
+  }
+  revalidatePath("/solutions");
+  if (!done) return { error: firstError ?? "You cannot change the selected solutions." };
+  const skipped = ids.length - done;
+  return { ok: true, message: `${done} solution(s) updated.${skipped ? ` ${skipped} could not be changed.` : ""}` };
 }
 
 export async function restore(id: string): Promise<FormState> {

@@ -186,7 +186,7 @@ higher.
 | Topic tree, SOL-n, title, content, keywords, topic, review and expiry dates, trash | Yes | ✅ |
 | Approval flow (unapproved → pending → approved / rejected); revisions of published articles | Yes | ✅ |
 | Views: all, approved, pending, unapproved, due for review, expiring, rejected, expired, trashed | Yes | ✅ |
-| Share with technician groups; publish to portal | Yes | ✅ |
+| Share with technician groups; publish to portal | Yes; the list shares, approves or rejects, moves and deletes the selected solutions, and shows who each is shared with (Phase 144) | ✅ |
 | Restrict to requester user groups; internal comments | Yes (Phase 32) | ✅ |
 | Helpful votes, view counts, create from a request's resolution, portal search, feedback | Yes | ✅ |
 | Solution templates | Yes | ✅ |

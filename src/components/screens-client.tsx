@@ -110,7 +110,13 @@ export function BulkForm({
   const form = useRef<HTMLFormElement>(null);
   const [state, formAction] = useActionState(async (prev: FormState, formData: FormData): Promise<FormState> => {
     const result = await action(prev, formData);
-    if (result?.ok) form.current?.reset();
+    if (result?.ok) {
+      form.current?.reset();
+      // Done: close the toolbar menus that hold this form's controls (Share, Assign, ...).
+      document.querySelectorAll<HTMLDetailsElement>("details[open]").forEach((d) => {
+        if (d.querySelector(`[form="${id}"]`)) d.open = false;
+      });
+    }
     return result;
   }, undefined);
   const onSubmit: SubmitEventHandler<HTMLFormElement> = (e) => {

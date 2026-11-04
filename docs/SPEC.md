@@ -2718,6 +2718,25 @@ grid of View, Edit and Approve per stage.
   one marked, and links to the execution view.
 - The reference's drag-and-drop workflow designer is still not built (see the audit).
 
+## Phase 144 — Actions on the solution list
+- The solution list gets the reference's row checkboxes and toolbar actions on the selected
+  solutions:
+  - Share: the technician groups that see them (none ticked: all technicians).
+  - Approve actions: Approve, or Reject with a reason, for those waiting for approval.
+  - Move: to a topic, or out of any topic.
+  - Delete: to the trash. In the trash view, Restore.
+- Each solution is checked as on its own page. Share and Move need the right to edit it (an
+  author may edit their own until it is published). Approve and Reject need the approve
+  permission, and Delete and Restore the delete permission. The person must be able to see the
+  solution. Those that cannot be changed are skipped and counted.
+- Share and Move apply at once, like the reference, also on published solutions: sharing and
+  the topic only file the article, so they are not sent for approval. A proposal waiting for
+  approval moves with its article. Both write a history entry, and neither touches a solution
+  in the trash.
+- Each row shows who the solution is shared with ("Shared to").
+- On every list with actions on selected rows, a toolbar menu (Share, Assign and the like)
+  closes once its action is done. The solution list's menus open one at a time.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

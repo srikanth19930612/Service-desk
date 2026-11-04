@@ -41,6 +41,8 @@ const HISTORY_LABELS: Record<string, string> = {
   "solution.trashed": "Moved to trash",
   "solution.forwarded": "Forwarded",
   "solution.restored": "Restored from trash",
+  "solution.shared": "Sharing changed",
+  "solution.moved": "Topic changed",
 };
 
 /** Changes other than the text, in words. */

@@ -411,6 +411,37 @@ async function notifyApprovers(solutionId: string, number: number, title: string
   );
 }
 
+/**
+ * Shares the article with these technician groups (none: every technician), at once, as the
+ * reference's Share on the solution list (Phase 144). Unknown groups are left out.
+ */
+export async function shareSolution(id: string, groupIds: string[], actor: Actor) {
+  const groups = groupIds.length ? await db.technicianGroup.findMany({ where: { id: { in: groupIds } }, select: { id: true, name: true } }) : [];
+  const current = await db.solution.findUniqueOrThrow({ where: { id }, select: { isDeleted: true } });
+  if (current.isDeleted) throw new SolutionError("This solution is in the trash.");
+  await db.$transaction(async (tx) => {
+    await tx.solution.update({ where: { id }, data: { sharedGroupIds: groups.map((g) => g.id) } });
+    await audit(tx, actor, "solution.shared", id, { detail: `Shared with ${groups.length ? groups.map((g) => g.name).join(", ") : "all technicians"}` });
+  });
+}
+
+/**
+ * Moves the article to another topic (or none), at once, as the reference's Move: the topic files
+ * the article and is not part of an approval. A proposal waiting for approval moves with it.
+ */
+export async function moveSolution(id: string, topicId: string | null, actor: Actor) {
+  const topic = topicId ? await db.solutionTopic.findUnique({ where: { id: topicId }, select: { id: true, name: true } }) : null;
+  if (topicId && !topic) throw new SolutionError("That topic no longer exists.", { topicId: ["Choose a topic."] });
+  const current = await db.solution.findUniqueOrThrow({ where: { id }, select: { isDeleted: true, topicId: true } });
+  if (current.isDeleted) throw new SolutionError("This solution is in the trash.");
+  if (current.topicId === (topic?.id ?? null)) return;
+  await db.$transaction(async (tx) => {
+    await tx.solution.update({ where: { id }, data: { topicId: topic?.id ?? null } });
+    await tx.solutionRevision.updateMany({ where: { solutionId: id, status: "PENDING" }, data: { topicId: topic?.id ?? null } });
+    await audit(tx, actor, "solution.moved", id, { detail: topic ? `Moved to ${topic.name}` : "Taken out of its topic" });
+  });
+}
+
 export async function trashSolution(id: string, actor: Actor) {
   await db.solution.update({ where: { id }, data: { isDeleted: true, deletedAt: new Date() } });
   await audit(db, actor, "solution.trashed", id);

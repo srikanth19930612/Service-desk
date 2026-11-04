@@ -47,10 +47,10 @@ export async function seedReleases(db: PrismaClient) {
   for (const [i, c] of codes.entries()) await db.releaseClosureCode.upsert({ where: { name: c.name }, update: {}, create: { ...c, sortOrder: i } });
   // Release types, as the reference's defaults; editable under Setup.
   const types = [
-    { name: "Major", description: "A large change to a service, with downtime or wide impact" },
-    { name: "Minor", description: "A small, low-risk change to a service" },
-    { name: "Standard", description: "A pre-approved, routine release" },
-    { name: "Emergency", description: "A release that cannot wait for the usual schedule" },
+    { name: "Major", description: "A large change to a service, with downtime or wide impact", color: "#dc2626" },
+    { name: "Minor", description: "A small, low-risk change to a service", color: "#ca8a04" },
+    { name: "Standard", description: "A pre-approved, routine release", color: "#65a30d" },
+    { name: "Emergency", description: "A release that cannot wait for the usual schedule", color: "#9333ea" },
   ];
   for (const [i, t] of types.entries()) await db.releaseType.upsert({ where: { name: t.name }, update: {}, create: { ...t, sortOrder: i } });
 }

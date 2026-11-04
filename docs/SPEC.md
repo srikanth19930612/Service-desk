@@ -2668,6 +2668,22 @@ grid of View, Edit and Approve per stage.
   then `ChangeLink.toId` becomes unique. Older chains, if any, are left as they are; new ones
   are refused.
 
+## Phase 141 — Release calendar
+- The release list's layout switch gets the reference's calendar (`/releases/calendar`), by
+  month (whole weeks from the instance's first day of the week) or by week. Previous and next
+  buttons, Today and a month picker move it.
+- Each release with a schedule is a bar from its scheduled start to its scheduled end, in the
+  viewer's time zone. A release with only one of the two dates is drawn on that day. Bars that
+  overlap stack, and a bar running on past the week shows « or ». Hovering or focusing a bar
+  shows a card with the template, reference, title, status and stage, schedule, created time
+  and type. The bar opens the release.
+- Bars take their release type's colour, with grey for releases with no type. A legend of the
+  types sits under the calendar. Release types get a colour in Setup, and the four default
+  types take the change types' colours (migration phase141_release_type_colors).
+- The calendar filters by site and by services affected, which matches the release's text,
+  since services affected is free text here. "Reset all filters" clears both.
+- On small screens the period's releases show as a list.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

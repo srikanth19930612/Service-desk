@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronDown, List, Network, Settings, StickyNote } from "lucide-react";
+import { CalendarDays, ChevronDown, List, Network, Settings, StickyNote } from "lucide-react";
 import type { Prisma } from "@/generated/prisma/client";
 import { ListScreen, listToolButton, ModuleIcon, NewSplitButton, Paging, RecordCell, rowIconLink, TaskRing, ViewSelector } from "@/components/screens";
 import { BulkForm, ToolbarSearch } from "@/components/screens-client";
@@ -106,11 +106,15 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
         />
       }
       right={
-        // Releases have no board or calendar, so the list is the only layout.
-        <nav aria-label="Layout" className="inline-flex h-[1.7333rem] overflow-hidden rounded border border-sd-input bg-white">
+        // The list, or the release calendar (Phase 141); releases have no board.
+        <nav aria-label="Layout" className="inline-flex h-[1.7333rem] divide-x divide-sd-input overflow-hidden rounded border border-sd-input bg-white">
           <Link href={`/releases${qs({ page: 1 })}`} aria-current="page" title="List view" className="flex w-[2rem] items-center justify-center bg-indigo-50 text-indigo-700">
             <List className="h-4 w-4" aria-hidden />
             <span className="sr-only">List</span>
+          </Link>
+          <Link href="/releases/calendar" title="Calendar view" className="flex w-[2rem] items-center justify-center text-sd-muted hover:bg-slate-50">
+            <CalendarDays className="h-4 w-4" aria-hidden />
+            <span className="sr-only">Calendar</span>
           </Link>
         </nav>
       }

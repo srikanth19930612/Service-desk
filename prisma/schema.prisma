@@ -5067,6 +5067,8 @@ model ReleaseType {
   id          String    @id @default(cuid())
   name        String    @unique
   description String?
+  /// The release calendar draws releases of this type in this colour (Phase 141).
+  color       String?
   isActive    Boolean   @default(true)
   sortOrder   Int       @default(0)
   releases    Release[]

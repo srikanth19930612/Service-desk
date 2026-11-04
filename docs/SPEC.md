@@ -2845,6 +2845,28 @@ grid of View, Edit and Approve per stage.
 - Projects updated by the import wizard (Phase 146) are written as imported: the rules above
   do not check them.
 
+## Phase 148 — A project's Summary tab and side panel
+- A project opens on its Plan tab as before; a Summary tab comes first, as in the reference,
+  with six cards: tasks and milestones by due date (on track, overdue), tasks and milestones
+  completed (on time, late), tasks by status and milestones by status. They count what the
+  person sees of the project (a role limited to its own milestones or tasks counts those).
+  - Overdue: open, and the day of its scheduled end has passed (due today is on track; no end
+    counts as on track). Late: completed after the day it was due, the actual end read in the
+    viewer's time zone. Completing a task or closing a milestone now records its actual end
+    (now, or its actual start if later) unless one was given, as the reference's closed items
+    all carry one; items completed earlier without one count as on time.
+  - The reference draws pies; each card here is one split bar with a legend naming every part
+    with its count and share, as the dashboard widgets do (the dataviz rules: a two-part whole
+    reads better as a bar, and colour never stands alone). On track and on time are green,
+    overdue red, late orange; task statuses take the first categorical colours; milestones wear
+    their project status's colour.
+- The side panel gains a Progress card under Properties: due date (the scheduled end), the days
+  ahead of it or late past it while the project is open, milestones and tasks completed out of
+  all with their share; My tasks (the person's own tasks in the project: total, pending,
+  completed); and the association counts (requests, the change that started it, changes it
+  caused, releases it started, releases its milestones started), each linking to the
+  Associations tab.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

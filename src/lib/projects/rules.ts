@@ -86,6 +86,9 @@ export function changedFields(before: Record<string, unknown>, after: Record<str
   return Object.keys(after).filter((k) => !skip.includes(k) && after[k] !== undefined && comparable(before[k]) !== comparable(after[k]));
 }
 
+/** The actual end a completion records: now, or the actual start when that is later. Pure. */
+export const endingAt = (now: Date, start: Date | null | undefined) => (start && start > now ? start : now);
+
 /** A date moved by `ms` (null stays null). Pure. */
 export const shifted = (d: Date | null, ms: number) => (d ? new Date(d.getTime() + ms) : null);
 

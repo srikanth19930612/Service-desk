@@ -13,7 +13,7 @@ import { db } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields } from "@/lib/requests/history";
-import { changedFields, childActuals, closeChildren, complete, openChildren, readRules, recomputeEffort, scheduleProblem, scheduleProblems, shiftChildren } from "./rules";
+import { changedFields, childActuals, closeChildren, complete, endingAt, openChildren, readRules, recomputeEffort, scheduleProblem, scheduleProblems, shiftChildren } from "./rules";
 import { defaultProjectStatusId, ProjectError, projectRef, type Actor } from "./service";
 
 type Tx = Prisma.TransactionClient;
@@ -149,9 +149,14 @@ async function write(tx: Tx, projectId: string, milestoneId: string | null, data
       if (a.minutes) fields.actualHours = Math.round(a.minutes / 60);
     }
     if (current.done && !done && rules.clearActualEndOnReopen) fields.actualEnd = null;
-  } else if (rules.strict) {
-    const why = scheduleProblem(project, { startDate: fields.startDate ?? null, dueDate: fields.dueDate ?? null });
-    if (why) throw new ProjectError(why, { dueDate: [why] });
+    // Closing records when, unless an actual end was given (as the reference does).
+    if (closesNow && !(fields.actualEnd ?? current.actualEnd)) fields.actualEnd = endingAt(new Date(), fields.actualStart ?? current.actualStart);
+  } else {
+    if (rules.strict) {
+      const why = scheduleProblem(project, { startDate: fields.startDate ?? null, dueDate: fields.dueDate ?? null });
+      if (why) throw new ProjectError(why, { dueDate: [why] });
+    }
+    if (closes(status) && !fields.actualEnd) fields.actualEnd = endingAt(new Date(), fields.actualStart);
   }
   let m;
   if (!current) {

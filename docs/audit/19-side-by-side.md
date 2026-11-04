@@ -30,7 +30,7 @@ higher.
 | Requests | 46 | 1 | 0 | 0 | 4 |
 | Self-service portal | 11 | 0 | 0 | 0 | 2 |
 | Problems, changes, releases | 17 | 0 | 0 | 0 | 1 |
-| Projects, maintenance, purchases, contracts | 16 | 0 | 0 | 2 | 0 |
+| Projects, maintenance, purchases, contracts | 18 | 0 | 0 | 0 | 0 |
 | Solutions | 7 | 0 | 0 | 0 | 1 |
 | Assets and CMDB | 11 | 1 | 0 | 0 | 4 |
 | Reports | 6 | 0 | 0 | 0 | 2 |
@@ -170,8 +170,8 @@ higher.
 | Project list: Gantt view of every project, milestone and task (scheduled, actual or both; day, week or month; tasks filter; holidays and weekends left out) | Yes (Phase 145); no hours or years zoom, settings kept in the address | ✅ |
 | Project list: select and delete, Import Project(s), Project Feeds panel | Yes (Phase 146); the import takes CSV, adding or updating | ✅ |
 | Project Settings tab: strict schedule, auto-schedule, aggregate effort; restrict completed, auto-close, prevent closure with open items, actual time and cost from the children, clear actual end on reopen | Yes (Phase 147) | ✅ |
-| Project Summary tab: tasks and milestones by due date and status, completed on time (charts) | — | ❌ |
-| Project side panel: due date and days ahead or late, milestone and task counts, my tasks, association counts | Properties only | ❌ |
+| Project Summary tab: tasks and milestones by due date and status, completed on time (charts) | Yes (Phase 148), as split bars with counted legends rather than pies | ✅ |
+| Project side panel: due date and days ahead or late, milestone and task counts, my tasks, association counts | Yes (Phase 148) | ✅ |
 | Project fields: code, priority, requester, department, site, estimated hours/cost, actual start/end | Yes | ✅ |
 | Project fields: % completed, projected end, actual hours and cost | Yes (Phase 32) | ✅ |
 | Project types; project statuses; project roles (admin lists) | All three editable; roles with the reference's access grid and visibility (Phase 38) | ✅ |

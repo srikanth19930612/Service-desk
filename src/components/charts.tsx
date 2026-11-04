@@ -149,3 +149,33 @@ export function MatrixTable({
     </div>
   );
 }
+
+/**
+ * A whole split into its parts (the reference draws these as pies): one bar with a 2px gap
+ * between parts, and a legend naming each part with its count, so colour never stands alone.
+ */
+export function SplitBar({ parts, label, empty = "Nothing to show yet." }: { parts: { label: string; value: number; color: string }[]; label: string; empty?: string }) {
+  const shown = parts.filter((p) => p.value > 0);
+  const total = shown.reduce((s, p) => s + p.value, 0);
+  if (!total) return <p className="text-sm text-slate-500">{empty}</p>;
+  const pct = (v: number) => Math.round((v / total) * 100);
+  return (
+    <div className="space-y-2">
+      <div role="img" aria-label={`${label}: ${shown.map((p) => `${p.label} ${p.value}`).join(", ")}`} className="flex h-4 gap-[2px]">
+        {shown.map((p) => (
+          <div key={p.label} title={`${p.label}: ${p.value} (${pct(p.value)}%)`} className="h-full min-w-1 rounded-[4px]" style={{ flexGrow: p.value, flexBasis: 0, background: p.color }} />
+        ))}
+      </div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {shown.map((p) => (
+          <li key={p.label} className="flex items-center gap-1.5">
+            <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: p.color }} />
+            <span className="text-slate-700">{p.label}</span>{" "}
+            <span className="font-medium tabular-nums text-slate-900">{p.value}</span>{" "}
+            <span className="tabular-nums text-slate-500">({pct(p.value)}%)</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

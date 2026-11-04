@@ -14,7 +14,11 @@ import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Gantt } from "@/components/gantt";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
-import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaChip, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaChip, MetaField, ModuleIcon, PropertiesPanel, PropRow, PropSection, RecordScreen } from "@/components/screens";
+import { SplitBar } from "@/components/charts";
+import { TASK_STATUS_LABEL } from "@/lib/activities";
+import { completedSplit, countBy, dayIn, dueSplit, myTaskCounts, percentOf, progressLabel, scheduleProgress } from "@/lib/projects/summary";
+import { associationCounts } from "@/lib/projects/panel";
 import { UserPicker } from "@/components/user-picker";
 import { HistoryTab, NotesTab, TimeSheetSummary, TimeTab } from "@/components/work-tabs";
 import { ProjectComments } from "@/components/project-comments";
@@ -22,7 +26,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { defaultMemberRoleId, projectAccess, projectProgress, projectRoleOptions, seesMilestone, seesTask } from "@/lib/projects/service";
 import { getSetting } from "@/lib/settings";
-import { daysAgo } from "@/lib/time";
+import { daysAgo, viewerTimeZone } from "@/lib/time";
 import { deleteTaskAction, memberAction, milestoneAction, milestoneOwnerAction, moveMilestoneAction, projectRuleAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
 import { RuleSwitch } from "@/components/rule-switch";
 import { EXCLUSIVE, PROJECT_RULES, readRules, ruleLabel, type ProjectRules } from "@/lib/projects/rules";
@@ -32,6 +36,7 @@ import { recordFieldDefs } from "@/lib/record-fields";
 import { defaultTaskLayout } from "@/lib/tasks/layout-store";
 
 const TABS = [
+  ["summary", "Summary"],
   ["plan", "Plan"],
   ["tasks", "Tasks"],
   ["members", "Members"],
@@ -55,14 +60,14 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     ? await db.project.findUnique({
         where: { id },
         include: {
-          status: { select: { name: true, color: true } },
+          status: { select: { name: true, color: true, statusType: true } },
           owner: { select: { name: true } },
           priority: { select: { name: true, color: true } },
           requester: { select: { name: true } },
           department: { select: { name: true } },
           site: { select: { name: true } },
           // In the project's milestone order (Organize moves them).
-          milestones: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], include: { owner: { select: { name: true } } } },
+          milestones: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], include: { owner: { select: { name: true } }, status: { select: { name: true, color: true, sortOrder: true } } } },
           tasks: {
             orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }],
             include: { owner: { select: { name: true } }, milestone: { select: { title: true, ownerId: true } } },
@@ -81,13 +86,14 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const managesPeople = access.manageMembers;
   // Notes and time go with working on the project or its tasks.
   const canWork = access.projects.edit || access.tasks.edit;
-  const [settings, worklogTypes, money, logged, roleOpts, defaultRole] = await Promise.all([
+  const [settings, worklogTypes, money, logged, roleOpts, defaultRole, links] = await Promise.all([
     getSetting("operations"),
     db.worklogType.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
     moneyFormatter(),
     db.timeEntry.findMany({ where: { projectId: id }, select: { minutes: true, cost: true, otherCharges: true } }),
     managesPeople ? projectRoleOptions(p.members.map((m) => m.roleId)) : Promise.resolve([]),
     managesPeople ? defaultMemberRoleId() : Promise.resolve(null),
+    associationCounts(user, id),
   ]);
   const loggedHours = Math.round((logged.reduce((n, l) => n + l.minutes, 0) / 60) * 10) / 10;
   const canCopy = can(user, "projects", "create");
@@ -112,6 +118,53 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const taskLayout = await defaultTaskLayout();
   const taskDefs = await recordFieldDefs("TASK");
   const today = daysAgo(0);
+  const zone = viewerTimeZone();
+  const todayDay = dayIn(new Date(), zone);
+  const milestonesDone = milestones.filter((m) => m.done).length;
+  const tasksDone = tasks.filter((t) => t.status === "COMPLETED").length;
+  const mine = myTaskCounts(tasks, user.id);
+  const onSchedule = scheduleProgress(p.endDate, p.status.statusType === "COMPLETED", todayDay);
+
+  const progressSections = (
+    <>
+      <PropSection title="My tasks">
+        <dl className="grid grid-cols-3 gap-2 text-center">
+          {(
+            [
+              ["Total", mine.total],
+              ["Pending", mine.pending],
+              ["Completed", mine.completed],
+            ] as const
+          ).map(([label, n]) => (
+            <div key={label} className="flex flex-col-reverse">
+              <dt className="text-xs text-slate-500">{label}</dt>
+              <dd className="text-lg font-semibold tabular-nums text-slate-900">{n}</dd>
+            </div>
+          ))}
+        </dl>
+      </PropSection>
+      <PropSection title="Associations">
+        <ul className="space-y-1 text-sm">
+          {(
+            [
+              ["Requests", links.requests],
+              ["Change that started the project", links.startedBy],
+              ["Changes caused by the project", links.caused],
+              ["Releases started by the project", links.releases],
+              ["Releases started by its milestones", links.milestoneReleases],
+            ] as const
+          ).map(([label, n]) => (
+            <li key={label} className="flex justify-between gap-2">
+              <Link href={`/projects/${id}?tab=associations`} className="text-slate-700 hover:underline">
+                {label}
+              </Link>
+              <span className="tabular-nums text-slate-900">{n}</span>
+            </li>
+          ))}
+        </ul>
+      </PropSection>
+    </>
+  );
 
   return (
     <RecordScreen
@@ -148,35 +201,47 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       tabs={TABS.map(([key, label]) => ({ key, label, href: `/projects/${id}?tab=${key}` }))}
       current={tab}
       aside={
-        <PropertiesPanel>
-          <PropRow label="Code">{p.code}</PropRow>
-          <PropRow label="Status">
-            <Badge color={p.status.color ?? "#64748b"} shape="square">
-              {p.status.name}
-            </Badge>
-          </PropRow>
-          <PropRow label="Priority">
-            {p.priority ? (
-              <Badge color={p.priority.color} shape="square">
-                {p.priority.name}
+        <>
+          <PropertiesPanel>
+            <PropRow label="Code">{p.code}</PropRow>
+            <PropRow label="Status">
+              <Badge color={p.status.color ?? "#64748b"} shape="square">
+                {p.status.name}
               </Badge>
-            ) : null}
-          </PropRow>
-          <PropRow label="Manager">{p.owner?.name}</PropRow>
-          <PropRow label="Requester">{p.requester?.name}</PropRow>
-          <PropRow label="Department">{p.department?.name}</PropRow>
-          <PropRow label="Site">{p.site?.name}</PropRow>
-          <PropRow label="Start">{p.startDate ? day(p.startDate) : null}</PropRow>
-          <PropRow label="End">{p.endDate ? day(p.endDate) : null}</PropRow>
-          <PropRow label="Projected end">{p.projectedEnd ? day(p.projectedEnd) : null}</PropRow>
-          {p.actualStart ? <PropRow label="Actual start">{day(p.actualStart)}</PropRow> : null}
-          {p.actualEnd ? <PropRow label="Actual end">{day(p.actualEnd)}</PropRow> : null}
-          <PropRow label="Estimated cost">{p.estimatedCost != null ? money(p.estimatedCost) : null}</PropRow>
-          {/* Worked out at closure under "Calculate actual cost on closure", else the cost logged. */}
-          <PropRow label="Actual cost">{p.actualCost != null ? money(p.actualCost) : logged.length ? money(totalCost(logged)) : null}</PropRow>
-          <PropRow label="Actual hours">{logged.length ? `${loggedHours} h` : null}</PropRow>
-          <PropRow label="% completed">{p.percentComplete != null ? `${p.percentComplete}%` : null}</PropRow>
-        </PropertiesPanel>
+            </PropRow>
+            <PropRow label="Priority">
+              {p.priority ? (
+                <Badge color={p.priority.color} shape="square">
+                  {p.priority.name}
+                </Badge>
+              ) : null}
+            </PropRow>
+            <PropRow label="Manager">{p.owner?.name}</PropRow>
+            <PropRow label="Requester">{p.requester?.name}</PropRow>
+            <PropRow label="Department">{p.department?.name}</PropRow>
+            <PropRow label="Site">{p.site?.name}</PropRow>
+            <PropRow label="Start">{p.startDate ? day(p.startDate) : null}</PropRow>
+            <PropRow label="End">{p.endDate ? day(p.endDate) : null}</PropRow>
+            <PropRow label="Projected end">{p.projectedEnd ? day(p.projectedEnd) : null}</PropRow>
+            {p.actualStart ? <PropRow label="Actual start">{day(p.actualStart)}</PropRow> : null}
+            {p.actualEnd ? <PropRow label="Actual end">{day(p.actualEnd)}</PropRow> : null}
+            <PropRow label="Estimated cost">{p.estimatedCost != null ? money(p.estimatedCost) : null}</PropRow>
+            {/* Worked out at closure under "Calculate actual cost on closure", else the cost logged. */}
+            <PropRow label="Actual cost">{p.actualCost != null ? money(p.actualCost) : logged.length ? money(totalCost(logged)) : null}</PropRow>
+            <PropRow label="Actual hours">{logged.length ? `${loggedHours} h` : null}</PropRow>
+            <PropRow label="% completed">{p.percentComplete != null ? `${p.percentComplete}%` : null}</PropRow>
+          </PropertiesPanel>
+          <PropertiesPanel title="Progress" sections={progressSections}>
+            <PropRow label="Due date">{p.endDate ? day(p.endDate) : null}</PropRow>
+            <PropRow label="Schedule">{onSchedule ? <span className={onSchedule.late ? "text-red-700" : "text-green-700"}>{progressLabel(onSchedule)}</span> : null}</PropRow>
+            <PropRow label="Milestones">
+              {milestonesDone}/{milestones.length} ({percentOf(milestonesDone, milestones.length)}% completed)
+            </PropRow>
+            <PropRow label="Tasks">
+              {tasksDone}/{tasks.length} ({percentOf(tasksDone, tasks.length)}% completed)
+            </PropRow>
+          </PropertiesPanel>
+        </>
       }
     >
           {p.description ? <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-slate-700">{p.description}</p> : null}
@@ -242,6 +307,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             </Card>
           ) : null}
         </div>
+      ) : tab === "summary" ? (
+        <ProjectSummary tasks={tasks} milestones={milestones} today={todayDay} zone={zone} />
       ) : tab === "resources" ? (
         <ResourceTable rows={await resourceLoad(user, { projectId: id })} showProjects={false} />
       ) : tab === "notes" ? (
@@ -342,6 +409,61 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         </div>
       )}
     </RecordScreen>
+  );
+}
+
+// Colours of the summary: the dataviz status steps for on track / overdue and on time / late,
+// its first categorical slots for the task statuses; milestones wear their project status's colour.
+const GOOD = "#0ca30c";
+const SERIOUS = "#ec835a";
+const CRITICAL = "#d03b3b";
+const TASK_STATUS_COLOR: Record<string, string> = { OPEN: "#2a78d6", IN_PROGRESS: "#eb6834", COMPLETED: "#1baf7a", ON_HOLD: "#eda100", CANCELED: "#6250d6" };
+
+/** The reference's project Summary tab: the tasks and milestones by due date, completion and status. */
+function ProjectSummary({
+  tasks,
+  milestones,
+  today,
+  zone,
+}: {
+  tasks: { dueDate: Date | null; status: string; actualEnd: Date | null }[];
+  milestones: { dueDate: Date | null; done: boolean; actualEnd: Date | null; status: { name: string; color: string | null; sortOrder: number } }[];
+  today: string;
+  zone?: string;
+}) {
+  const t = tasks.map((x) => ({ due: x.dueDate, done: x.status === "COMPLETED", end: x.actualEnd }));
+  const m = milestones.map((x) => ({ due: x.dueDate, done: x.done, end: x.actualEnd }));
+  const [tDue, mDue, tDone, mDone] = [dueSplit(t, today), dueSplit(m, today), completedSplit(t, zone), completedSplit(m, zone)];
+  const byDue = (s: { onTrack: number; overdue: number }) => [
+    { label: "On track", value: s.onTrack, color: GOOD },
+    { label: "Overdue", value: s.overdue, color: CRITICAL },
+  ];
+  const byDone = (s: { onTime: number; late: number }) => [
+    { label: "Completed on time", value: s.onTime, color: GOOD },
+    { label: "Completed late", value: s.late, color: SERIOUS },
+  ];
+  const statusOrder = [...new Map(milestones.map((x) => [x.status.name, x.status])).values()].sort((a, b) => a.sortOrder - b.sortOrder);
+  const cards = [
+    ["Tasks by due date", byDue(tDue), "No open tasks."],
+    ["Milestones by due date", byDue(mDue), "No open milestones."],
+    ["Tasks completed", byDone(tDone), "No completed tasks."],
+    ["Milestones completed", byDone(mDone), "No completed milestones."],
+    ["Tasks by status", countBy(tasks, (x) => x.status, Object.keys(TASK_STATUS_LABEL)).map((c) => ({ label: TASK_STATUS_LABEL[c.key as keyof typeof TASK_STATUS_LABEL], value: c.count, color: TASK_STATUS_COLOR[c.key] })), "No tasks."],
+    [
+      "Milestones by status",
+      countBy(milestones, (x) => x.status.name, statusOrder.map((s) => s.name)).map((c) => ({ label: c.key, value: c.count, color: statusOrder.find((s) => s.name === c.key)?.color ?? "#64748b" })),
+      "No milestones.",
+    ],
+  ] as const;
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      {cards.map(([title, parts, empty]) => (
+        <Card key={title} className="space-y-3 p-4">
+          <h2 className="font-semibold">{title}</h2>
+          <SplitBar label={title} parts={[...parts]} empty={empty} />
+        </Card>
+      ))}
+    </div>
   );
 }
 

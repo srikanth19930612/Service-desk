@@ -22,6 +22,7 @@ import {
   closing,
   closingCost,
   complete,
+  endingAt,
   EXCLUSIVE,
   openChildren,
   readRules,
@@ -527,6 +528,8 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
       if (why) throw new ProjectError(why, { dueDate: [why] });
     }
     if (rules.clearActualEndOnReopen && current?.status === "COMPLETED" && status !== "COMPLETED") data.actualEnd = null;
+    // Completing a task records when, unless an actual end was given (the reference does the same).
+    const stamp = (before: string | null) => (status === "COMPLETED" && before !== "COMPLETED" && !data.actualEnd ? { actualEnd: endingAt(new Date(), data.actualStart) } : {});
     // A new owner (other than the person saving) is told.
     const notifyOwner = async (previousOwnerId: string | null) => {
       if (!data.ownerId || data.ownerId === actor.id || data.ownerId === previousOwnerId) return;
@@ -557,7 +560,7 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
       const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
       if (!t) throw new ProjectError("That task no longer exists.");
       await checkClosable(t);
-      const updated = await tx.projectTask.update({ where: { id: taskId }, data: { ...data, status, ...custom } });
+      const updated = await tx.projectTask.update({ where: { id: taskId }, data: { ...data, status, ...custom, ...stamp(t.status) } });
       await notifyTaskSaved(tx, "project", projectId, shapeOfProjectTask(t), shapeOfProjectTask(updated), actor, updated.id);
       await audit(tx, projectId, actor, "project.task_updated", { detail: `${data.title} (${data.percent}%)` });
       await notifyOwner(t.ownerId);
@@ -566,7 +569,7 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
     }
     await checkClosable(null);
     const n = await tx.projectTask.count({ where: { projectId } });
-    const t = await tx.projectTask.create({ data: { ...data, status, projectId, sortOrder: n, createdById: actor.id, ...custom } });
+    const t = await tx.projectTask.create({ data: { ...data, status, projectId, sortOrder: n, createdById: actor.id, ...custom, ...stamp(null) } });
     await notifyTaskSaved(tx, "project", projectId, null, shapeOfProjectTask(t), actor, t.id);
     await audit(tx, projectId, actor, "project.task_added", { detail: data.title });
     await notifyOwner(null);

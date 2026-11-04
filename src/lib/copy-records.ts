@@ -9,6 +9,7 @@ import { linkedAssetIds } from "@/lib/assets/links";
 import { createAsset, AssetError, type AssetActor } from "@/lib/assets/service";
 import { ChangeSchema, ChangeError, createChange, type ChangeActor } from "@/lib/changes/service";
 import { createProblem, ProblemError, ProblemSchema, type ProblemActor } from "@/lib/problems/service";
+import { readRules, recomputeEffort } from "@/lib/projects/rules";
 import { ProjectError, saveProject, type Actor as ProjectActor } from "@/lib/projects/service";
 import { PurchaseError, savePurchase, type Actor as PurchaseActor } from "@/lib/purchases/service";
 import { recordWork } from "@/lib/work/items";
@@ -101,7 +102,8 @@ export async function copyProject(id: string, actor: ProjectActor, options: { ti
     actor,
   );
   await db.$transaction(async (tx) => {
-    await tx.project.update({ where: { id: copy.id }, data: { customFields: p.customFields as Prisma.InputJsonValue } });
+    // The copy keeps the project's own rules (its Settings tab).
+    await tx.project.update({ where: { id: copy.id }, data: { customFields: p.customFields as Prisma.InputJsonValue, settings: p.settings as Prisma.InputJsonValue } });
     if (options.withPlan) {
       const ids = new Map<string, string>();
       for (const m of p.milestones) {
@@ -133,6 +135,7 @@ export async function copyProject(id: string, actor: ProjectActor, options: { ti
         });
       }
     }
+    if (readRules(p.settings).aggregateEffort) await recomputeEffort(tx, copy.id);
     await tx.auditLog.create({ data: { actorId: actor.id, actorType: "user", action: "project.copied_from", entityType: "Project", entityId: copy.id, changes: { detail: `#${p.number}` } } });
   });
   return copy;

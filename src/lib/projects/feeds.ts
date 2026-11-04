@@ -28,6 +28,7 @@ export const PROJECT_HISTORY_LABELS: Record<string, string> = {
   "project.milestone_release_linked": "Milestone linked to a release",
   "project.milestone_release_unlinked": "Milestone unlinked from a release",
   "project.task_deleted": "Task deleted",
+  "project.settings": "Settings changed",
   "project.deleted": "Deleted",
 };
 const FEED_LABELS: Record<string, string> = {

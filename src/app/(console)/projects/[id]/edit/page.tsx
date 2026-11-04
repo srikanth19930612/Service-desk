@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { FormScreen } from "@/components/screens";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { readRules } from "@/lib/projects/rules";
 import { projectAccess, projectStatusOptions } from "@/lib/projects/service";
 import { saveProjectAction } from "../../actions";
 import { ProjectForm } from "../../project-form";
@@ -34,6 +35,7 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
         action={saveProjectAction.bind(null, id)}
         values={p}
         owner={p.owner}
+        effortFromTasks={readRules(p.settings).aggregateEffort}
         submitLabel="Save changes"
         cancelHref={back}
         additional={<RecordFieldInputs defs={await recordFieldDefs("PROJECT")} values={p.customFields} />}

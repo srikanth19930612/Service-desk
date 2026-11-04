@@ -13,6 +13,7 @@ import { db } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields } from "@/lib/requests/history";
+import { changedFields, childActuals, closeChildren, complete, openChildren, readRules, recomputeEffort, scheduleProblem, scheduleProblems, shiftChildren } from "./rules";
 import { defaultProjectStatusId, ProjectError, projectRef, type Actor } from "./service";
 
 type Tx = Prisma.TransactionClient;
@@ -101,16 +102,57 @@ const audit = (tx: Tx, entityType: "Project" | "ProjectMilestone", id: string, a
 
 type Data = ReturnType<typeof parse>;
 
-/** Creates or updates a milestone, keeping `done` with the status, and sends its rules. */
+/**
+ * Creates or updates a milestone, keeping `done` with the status, and sends its rules. The
+ * project's own rules (rules.ts) apply: restrict, prevent closure, auto-schedule, strict,
+ * auto-close, actual time from the tasks, clearing the actual end, added-up effort.
+ */
 async function write(tx: Tx, projectId: string, milestoneId: string | null, data: Partial<Data>, actor: Actor) {
-  const project = await tx.project.findUnique({ where: { id: projectId }, select: { id: true, number: true, title: true, ownerId: true, isDeleted: true } });
+  const project = await tx.project.findUnique({
+    where: { id: projectId },
+    select: { id: true, number: true, title: true, ownerId: true, isDeleted: true, settings: true, startDate: true, endDate: true, status: { select: { statusType: true, systemKey: true } } },
+  });
   if (!project || project.isDeleted) throw new ProjectError("That project no longer exists.");
+  const rules = readRules(project.settings);
   const current = milestoneId ? await tx.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, include: { status: { select: { statusType: true, systemKey: true } } } }) : null;
   if (milestoneId && !current) throw new ProjectError("That milestone no longer exists.");
+  if (!current && rules.restrictCompleted && complete(project.status)) throw new ProjectError("Milestones cannot be added to a completed project.");
   if (data.ownerId !== undefined) await checkOwner(tx, projectId, data.ownerId);
   const status = await pickStatus(tx, data.statusId ?? current?.statusId ?? (await defaultProjectStatusId(tx)), current?.statusId);
-  const fields = Object.fromEntries(Object.entries({ ...data, statusId: status.id }).filter(([, v]) => v !== undefined)) as Partial<Data> & { statusId: string };
+  // Estimated hours added up from the tasks are not typed in.
+  const typed = rules.aggregateEffort ? { ...data, estimatedHours: undefined } : data;
+  const fields = Object.fromEntries(Object.entries({ ...typed, statusId: status.id }).filter(([, v]) => v !== undefined)) as Partial<Data> & { statusId: string };
   const done = status.statusType === "COMPLETED";
+  if (current) {
+    if (rules.restrictCompleted && (complete(project.status) || current.done) && changedFields(current, fields, ["statusId"], "day").length) {
+      throw new ProjectError("This milestone is complete, or its project is: only its status can change.");
+    }
+    const closesNow = closes(status) && !closes(current.status);
+    if (closesNow && rules.preventOpenClosure) {
+      const open = await openChildren(tx, projectId, current.id);
+      if (open) throw new ProjectError(`Close the milestone's open tasks first (${open} open).`, { statusId: [`${open} open tasks.`] });
+    }
+    // Auto-schedule: a new start moves the milestone's tasks by as much.
+    const moved = rules.autoSchedule && current.startDate && fields.startDate ? fields.startDate.getTime() - current.startDate.getTime() : 0;
+    if (moved) await shiftChildren(tx, projectId, moved, current.id);
+    if (rules.strict) {
+      const why = scheduleProblem(project, { startDate: "startDate" in fields ? (fields.startDate ?? null) : current.startDate, dueDate: "dueDate" in fields ? (fields.dueDate ?? null) : current.dueDate });
+      if (why) throw new ProjectError(why, { dueDate: [why] });
+      const outside = moved ? await scheduleProblems(tx, projectId, project, current.id) : 0;
+      if (outside) throw new ProjectError(`Moving the milestone would take ${outside === 1 ? "1 task" : `${outside} tasks`} outside the project schedule.`, { startDate: ["Tasks would leave the project schedule."] });
+    }
+    if (closesNow && rules.autoClose) await closeChildren(tx, projectId, new Date(), current.id);
+    if (closesNow && rules.actualTimeFromChildren) {
+      const a = await childActuals(tx, projectId, current.id);
+      if (a.start) fields.actualStart = a.start;
+      if (a.end) fields.actualEnd = a.end;
+      if (a.minutes) fields.actualHours = Math.round(a.minutes / 60);
+    }
+    if (current.done && !done && rules.clearActualEndOnReopen) fields.actualEnd = null;
+  } else if (rules.strict) {
+    const why = scheduleProblem(project, { startDate: fields.startDate ?? null, dueDate: fields.dueDate ?? null });
+    if (why) throw new ProjectError(why, { dueDate: [why] });
+  }
   let m;
   if (!current) {
     // Last in the milestone order (after the highest place: deletions leave gaps).
@@ -163,6 +205,7 @@ async function write(tx: Tx, projectId: string, milestoneId: string | null, data
     await tell("project.milestone.rescheduled.owner", m.ownerId);
   }
   if (ev.projected) await tell("project.milestone.projected", project.ownerId);
+  if (rules.aggregateEffort) await recomputeEffort(tx, projectId);
   return m;
 }
 

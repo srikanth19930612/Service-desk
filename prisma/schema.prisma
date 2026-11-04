@@ -3568,6 +3568,11 @@ model Project {
   /// Progress entered by hand (null: computed from the tasks).
   percentComplete Int?
   projectedEnd    DateTime?
+  /// The project's own schedule and closure rules, its Settings tab (lib/projects/rules.ts).
+  settings        Json                 @default("{}")
+  /// Worked out when the project closes under "Calculate actual cost on closure" (else the
+  /// cost logged is shown).
+  actualCost      Decimal?             @db.Decimal(14, 2)
 
   @@index([statusId])
   @@index([isDeleted, createdAt])

@@ -115,8 +115,9 @@ describe("project statuses", () => {
     expect(started.actualStart).not.toBeNull();
     const closed = await saveProject(p.id, { title: `${P}Rollout`, statusId: "pstatus_closed" }, admin);
     expect(closed.actualEnd).not.toBeNull();
+    // Reopened, it keeps its actual end unless its settings clear it (Phase 147).
     const back = await saveProject(p.id, { title: `${P}Rollout`, statusId: "pstatus_on_hold" }, admin);
-    expect(back.actualEnd).toBeNull();
+    expect(back.actualEnd).toEqual(closed.actualEnd);
     // Canceled closes a project without an actual end, and does not start one.
     const never = await saveProject(null, { title: `${P}Never`, statusId: "pstatus_canceled" }, admin);
     expect(never).toMatchObject({ actualStart: null, actualEnd: null });

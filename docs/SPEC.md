@@ -2797,6 +2797,54 @@ grid of View, Edit and Approve per stage.
   milestones and tasks are left out. Project comments are not in the feed (they keep no
   history here); the reference lists comments added and deleted.
 
+## Phase 147 — A project's own schedule and closure rules
+- Each project has a Settings tab, as in the reference, with nine switches (all off for a new
+  project; a copy keeps them). Anyone who may edit the project turns them on or off; each change
+  is in the project's history ("Settings changed") and its feed. The rules are applied by the
+  project, milestone and task saves, not by the forms.
+- Schedule settings:
+  - Strict project management: milestones and tasks need both a scheduled start and end, inside
+    the project's schedule (compared by day). It cannot be turned on while the project has no
+    schedule or anything lies outside it or misses a date (the reference refuses it the same
+    way); while on, the project keeps a start and end and cannot shrink past its milestones and
+    tasks.
+  - Auto-schedule child entities: a new scheduled start of the project moves its milestones and
+    tasks by as much (each task once); a new start of a milestone moves its tasks. With Strict
+    on, a move that would take tasks outside the project is refused and nothing moves. Moved
+    items send no notices.
+  - Aggregate estimated effort: a milestone's estimated hours are the sum of its tasks', the
+    project's the sum of all its tasks' (none given: empty), worked out when it is turned on and
+    after every task or milestone save and task deletion. The project and milestone forms show
+    the field read-only with a note, as the reference greys it out.
+- Closure settings ("closing" is a completed status other than Canceled):
+  - Restrict operations on a completed entity: a completed project or milestone, or a task at
+    100 %, or anything under a completed project or milestone, takes only a status (for tasks,
+    progress) change; nothing new is added under a completed project or milestone. Deleting,
+    comments, members and time logging are not restricted (the reference still offers Delete).
+  - Auto-close child entities: closing a project closes its open milestones (the Closed status)
+    and tasks (100 %); closing a milestone completes its open tasks. Each gets the closing moment
+    as its actual end where it had none (its actual start, if that is later). They are written
+    directly: no notices, no task closure rules, no actual time of their own.
+  - Prevent closure with open child entities: a project cannot close while a milestone or task
+    is open, nor a milestone while one of its tasks is. Turning it on turns auto-close off and
+    the other way round, after a question, as in the reference.
+  - Calculate actual time from child entities: on closing, a project takes the earliest actual
+    start and latest actual end of its milestones and tasks, a milestone those of its tasks and
+    its actual hours from the time logged on them. The project's actual hours stay the time
+    logged on it. Auto-close runs first, so closed children count.
+  - Calculate actual cost on closure: on closing, the project's actual cost becomes its tasks'
+    additional cost plus the cost of the time logged on it, kept on the project (shown in place
+    of the cost logged) until the next closing works it out again.
+  - Clear actual end time on re-open: reopening a project, milestone or task clears its actual
+    end. Otherwise a reopened project keeps its actual end, as in the reference (until now it
+    was always cleared); closing again sets a new one. The details page and the Gantt chart's
+    actual bars show the kept end.
+- With Restrict on, a completed item is reopened from its edit form, saved as shown. To make
+  that work, field history now compares a stored decimal (estimated cost) by value: before, a
+  project with a cost logged an "Estimated cost" change on every save.
+- Projects updated by the import wizard (Phase 146) are written as imported: the rules above
+  do not check them.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

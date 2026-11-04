@@ -19,7 +19,10 @@ export function ProjectForm({
   statuses,
   lists,
   requester,
+  effortFromTasks = false,
 }: {
+  /** The project adds up its estimated hours from its tasks (Settings tab): the field is read-only. */
+  effortFromTasks?: boolean;
   /** Active project types. */
   types?: { value: string; label: string }[];
   /** Project statuses (Setup > Project management > Project statuses). */
@@ -87,9 +90,15 @@ export function ProjectForm({
           <Input name="endDate" type="date" defaultValue={day(values.endDate)} />
           <FieldError name="endDate" />
         </Field>
-        <Field label="Estimated hours" name="estimatedHours">
-          <Input name="estimatedHours" type="number" min={0} defaultValue={v("estimatedHours")} />
-        </Field>
+        {effortFromTasks ? (
+          <Field label="Estimated hours" name="estimatedHours" hint="Added up from the tasks, as the project's settings say.">
+            <Input id="estimatedHours" type="number" readOnly defaultValue={v("estimatedHours")} />
+          </Field>
+        ) : (
+          <Field label="Estimated hours" name="estimatedHours">
+            <Input name="estimatedHours" type="number" min={0} defaultValue={v("estimatedHours")} />
+          </Field>
+        )}
         <Field label="% completed" name="percentComplete" hint="Your own figure; task progress is shown beside it.">
           <Input name="percentComplete" type="number" min={0} max={100} defaultValue={v("percentComplete")} />
           <FieldError name="percentComplete" />

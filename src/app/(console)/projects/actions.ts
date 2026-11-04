@@ -15,6 +15,7 @@ import {
   ProjectError,
   projectAccess,
   saveProject,
+  saveProjectRule,
   saveTask,
   seesMilestone,
   seesTask,
@@ -23,6 +24,7 @@ import {
   type Actor,
   type ProjectAccess,
 } from "@/lib/projects/service";
+import { RULE_KEYS, type RuleKey } from "@/lib/projects/rules";
 import { recordNumber } from "@/lib/record-number";
 import { readTaskFields } from "@/lib/tasks/fields";
 
@@ -101,6 +103,12 @@ async function step(id: string, allowed: (a: ProjectAccess, u: CurrentUser) => b
 const milestoneOf = (projectId: string, milestoneId: string | null) =>
   milestoneId ? db.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, select: { ownerId: true } }) : Promise.resolve(null);
 const taskOf = (projectId: string, taskId: string) => db.projectTask.findFirst({ where: { id: taskId, projectId }, select: { ownerId: true, milestone: { select: { ownerId: true } } } });
+
+/** The Settings tab: turns one of the project's own rules on or off (for those who may edit the project). */
+export async function projectRuleAction(id: string, key: RuleKey, on: boolean): Promise<FormState> {
+  if (!RULE_KEYS.includes(key)) return { error: "Unknown setting." };
+  return step(id, (a) => a.projects.edit, (u) => saveProjectRule(id, key, on, actorOf(u)), on ? "Turned on." : "Turned off.");
+}
 
 export async function memberAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const userId = text(formData, "userId");

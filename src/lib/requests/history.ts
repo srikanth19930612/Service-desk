@@ -68,10 +68,12 @@ export async function diffFields(
   after: Record<string, unknown>,
 ): Promise<FieldChange[]> {
   const changes: FieldChange[] = [];
+  // A stored decimal (a Prisma Decimal) compares by value with the number a form posts.
+  const plain = (v: unknown) => (v != null && typeof v === "object" && !(v instanceof Date) && "toNumber" in v ? Number(v) : v);
   for (const [field, meta] of Object.entries(fields)) {
     if (!(field in after)) continue;
-    const a = before[field];
-    const b = after[field];
+    const a = plain(before[field]);
+    const b = plain(after[field]);
     const same =
       a instanceof Date || b instanceof Date
         ? (a as Date | null)?.getTime?.() === (b as Date | null)?.getTime?.()

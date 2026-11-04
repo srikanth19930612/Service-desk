@@ -47,7 +47,9 @@ describe("projects", () => {
     expect(actualDates({ status: open, actualStart: null, actualEnd: null }, active, now)).toEqual({ actualStart: now, actualEnd: null });
     const started = new Date("2026-10-01T00:00:00Z");
     expect(actualDates({ status: active, actualStart: started, actualEnd: null }, closed, now)).toEqual({ actualStart: started, actualEnd: now });
-    expect(actualDates({ status: closed, actualStart: started, actualEnd: now }, active, now)).toEqual({ actualStart: started, actualEnd: null });
+    // Reopening keeps the actual end unless the project clears it (Phase 147 settings).
+    expect(actualDates({ status: closed, actualStart: started, actualEnd: now }, active, now)).toEqual({ actualStart: started, actualEnd: now });
+    expect(actualDates({ status: closed, actualStart: started, actualEnd: now }, active, now, true)).toEqual({ actualStart: started, actualEnd: null });
 
     const p = await saveProject(null, { title: `${P}Network refresh`, code: "NET-26", estimatedCost: 5000, statusId: "pstatus_in_progress" }, tech);
     expect(p).toMatchObject({ code: "NET-26" });

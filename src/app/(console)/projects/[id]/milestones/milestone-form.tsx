@@ -30,7 +30,10 @@ export function MilestoneForm({
   lists,
   submitLabel,
   cancelHref,
+  effortFromTasks = false,
 }: {
+  /** The project adds up estimated hours from the tasks (its Settings tab): the field is read-only. */
+  effortFromTasks?: boolean;
   action: Parameters<typeof ActionForm>[0]["action"];
   values: Record<string, unknown>;
   lists: { members: Option[]; statuses: Option[]; priorities: Option[] };
@@ -69,10 +72,16 @@ export function MilestoneForm({
           <Select name="statusId" options={lists.statuses} defaultValue={v("statusId") || lists.statuses[0]?.value} />
           <FieldError name="statusId" />
         </Field>
-        <Field label="Estimated hours" name="estimatedHours">
-          <Input name="estimatedHours" type="number" min={0} defaultValue={v("estimatedHours")} />
-          <FieldError name="estimatedHours" />
-        </Field>
+        {effortFromTasks ? (
+          <Field label="Estimated hours" name="estimatedHours" hint="Added up from the milestone's tasks, as the project's settings say.">
+            <Input id="estimatedHours" type="number" readOnly defaultValue={v("estimatedHours")} />
+          </Field>
+        ) : (
+          <Field label="Estimated hours" name="estimatedHours">
+            <Input name="estimatedHours" type="number" min={0} defaultValue={v("estimatedHours")} />
+            <FieldError name="estimatedHours" />
+          </Field>
+        )}
         {date("Projected end", "projectedEnd")}
         <Field label="Actual hours" name="actualHours">
           <Input name="actualHours" type="number" min={0} defaultValue={v("actualHours")} />

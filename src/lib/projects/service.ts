@@ -15,6 +15,23 @@ import { getSetting } from "@/lib/settings";
 import { planDates, projectTemplateDefaults, templateMilestones, templateTasks } from "./templates";
 import { completeMessage, missingToComplete, TaskFieldsSchema } from "@/lib/tasks/fields";
 import { FULL_PERMISSIONS, mergePermissions, NO_PERMISSIONS, type Ops, type RolePermissions } from "./permissions";
+import {
+  changedFields,
+  childActuals,
+  closeChildren,
+  closing,
+  closingCost,
+  complete,
+  EXCLUSIVE,
+  openChildren,
+  readRules,
+  recomputeEffort,
+  ruleLabel,
+  scheduleProblem,
+  scheduleProblems,
+  shiftChildren,
+  type RuleKey,
+} from "./rules";
 
 type Tx = Prisma.TransactionClient;
 export type Actor = { id: string; name: string; type: "user" };
@@ -212,14 +229,15 @@ const finishes = (s: StatusKind) => s.statusType === "COMPLETED" && s.systemKey 
 
 /**
  * Actual start is set the first time the project leaves Open (Canceled does not start it);
- * actual end when it reaches a completed status other than Canceled, cleared when it goes back
- * to a pending one. Pure.
+ * actual end when it reaches a completed status other than Canceled. Going back to another
+ * status keeps the actual end, unless the project's "Clear actual end time on re-open" is on
+ * (`clearOnReopen`). Pure.
  */
-export function actualDates(before: { status: StatusKind; actualStart: Date | null; actualEnd: Date | null } | null, status: StatusKind, now: Date) {
+export function actualDates(before: { status: StatusKind; actualStart: Date | null; actualEnd: Date | null } | null, status: StatusKind, now: Date, clearOnReopen = false) {
   const started = status.systemKey !== "open" && status.systemKey !== "canceled";
   return {
     actualStart: before?.actualStart ?? (started ? now : null),
-    actualEnd: finishes(status) ? (before && finishes(before.status) ? (before.actualEnd ?? now) : now) : null,
+    actualEnd: finishes(status) ? (before && finishes(before.status) ? (before.actualEnd ?? now) : now) : clearOnReopen ? null : (before?.actualEnd ?? null),
   };
 }
 
@@ -299,12 +317,42 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
     }
     const current = await tx.project.findUnique({ where: { id }, include: { status: { select: { systemKey: true, statusType: true } } } });
     if (!current || current.isDeleted) throw new ProjectError("That project no longer exists.");
+    const rules = readRules(current.settings);
     const status = await pickStatus(tx, data.statusId ?? current.statusId, current.statusId);
+    // Estimated hours added up from the tasks are not typed in.
+    if (rules.aggregateEffort) data.estimatedHours = current.estimatedHours;
     const changes = await diffFields(tx, TRACKED, current, { ...data, statusId: status.id });
     const cf = await applyRecordFields(tx, "PROJECT", options.custom, current.customFields);
     if (cf?.errors) throw new ProjectError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
-    const p = await tx.project.update({ where: { id }, data: { ...data, statusId: status.id, ...actualDates(current, status, new Date()), ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
+    const others = changes.filter((c) => c.field !== "statusId");
+    if (rules.restrictCompleted && complete(current.status) && others.length) {
+      throw new ProjectError(`This project is complete: only its status can change, not ${others.map((c) => c.label).join(", ")}.`);
+    }
+    const now = new Date();
+    const closesNow = closing(status) && !closing(current.status);
+    if (closesNow && rules.preventOpenClosure) {
+      const open = await openChildren(tx, id);
+      if (open) throw new ProjectError(`Close the project's open milestones and tasks first (${open} open).`, { statusId: [`${open} open milestones or tasks.`] });
+    }
+    const startDate = data.startDate === undefined ? current.startDate : data.startDate;
+    const endDate = data.endDate === undefined ? current.endDate : data.endDate;
+    // Auto-schedule: a new start moves the milestones and tasks by as much.
+    if (rules.autoSchedule && current.startDate && startDate) await shiftChildren(tx, id, startDate.getTime() - current.startDate.getTime());
+    if (rules.strict) {
+      if (!startDate || !endDate) throw new ProjectError("Strict project management needs a schedule start and end.", { startDate: ["Give the schedule start and end."] });
+      const outside = await scheduleProblems(tx, id, { startDate, endDate });
+      if (outside) throw new ProjectError(`${outsideCount(outside)} outside this schedule.`, { startDate: [`${outsideCount(outside)} outside this schedule.`] });
+    }
+    if (closesNow && rules.autoClose) await closeChildren(tx, id, now);
+    const actual = actualDates(current, status, now, rules.clearActualEndOnReopen);
+    if (closesNow && rules.actualTimeFromChildren) {
+      const span = await childActuals(tx, id);
+      if (span.start) actual.actualStart = span.start;
+      if (span.end) actual.actualEnd = span.end;
+    }
+    const cost = closesNow && rules.actualCostOnClosure ? { actualCost: await closingCost(tx, id) } : {};
+    const p = await tx.project.update({ where: { id }, data: { ...data, statusId: status.id, ...actual, ...cost, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
     if (data.ownerId) {
       const roleId = await managerRoleId(tx);
       await tx.projectMember.upsert({ where: { projectId_userId: { projectId: id, userId: data.ownerId } }, update: { roleId }, create: { projectId: id, userId: data.ownerId, roleId } });
@@ -328,6 +376,35 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
 }
 
 const projectLink = (id: string) => ({ label: "Open the project", url: `${appUrl()}/projects/${id}` });
+const outsideCount = (n: number) => (n === 1 ? "1 milestone or task would be" : `${n} milestones or tasks would be`);
+
+/**
+ * Turns one of the project's own rules on or off (its Settings tab). Strict project management
+ * is refused while a milestone or task lies outside the schedule or misses a scheduled date;
+ * auto-close and "prevent closure" turn each other off; added-up effort is worked out at once.
+ */
+export async function saveProjectRule(projectId: string, key: RuleKey, on: boolean, actor: Actor) {
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${projectId} FOR UPDATE`;
+    const p = await tx.project.findUnique({ where: { id: projectId }, select: { settings: true, isDeleted: true, startDate: true, endDate: true } });
+    if (!p || p.isDeleted) throw new ProjectError("That project no longer exists.");
+    const rules = readRules(p.settings);
+    if (rules[key] === on) return rules;
+    if (on && key === "strict") {
+      if (!p.startDate || !p.endDate) throw new ProjectError("Give the project a schedule start and end first.");
+      const n = await scheduleProblems(tx, projectId, p);
+      if (n) throw new ProjectError(`${n === 1 ? "1 milestone or task is" : `${n} milestones or tasks are`} outside the project schedule or without a scheduled start and end. Fix them first.`);
+    }
+    const next = { ...rules, [key]: on };
+    const other = on ? EXCLUSIVE[key] : undefined;
+    const turnedOff = other && next[other] ? other : null;
+    if (turnedOff) next[turnedOff] = false;
+    await tx.project.update({ where: { id: projectId }, data: { settings: next } });
+    if (on && key === "aggregateEffort") await recomputeEffort(tx, projectId);
+    await audit(tx, projectId, actor, "project.settings", { detail: `${on ? "Turned on" : "Turned off"}: ${ruleLabel(key)}${turnedOff ? `. Turned off: ${ruleLabel(turnedOff)}` : ""}` });
+    return next;
+  });
+}
 
 /**
  * The project rules for a new owner: they hear the project is theirs, and the owner it was taken
@@ -429,14 +506,27 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
     ...input,
   } as TaskInput);
   return db.$transaction(async (tx) => {
-    if (data.milestoneId && !(await tx.projectMilestone.findFirst({ where: { id: data.milestoneId, projectId } }))) {
-      throw new ProjectError("That milestone is not part of this project.");
-    }
+    const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { settings: true, startDate: true, endDate: true, status: { select: { statusType: true, systemKey: true } } } });
+    const rules = readRules(project.settings);
+    const milestone = data.milestoneId ? await tx.projectMilestone.findFirst({ where: { id: data.milestoneId, projectId }, select: { done: true } }) : null;
+    if (data.milestoneId && !milestone) throw new ProjectError("That milestone is not part of this project.");
     // The task module's additional fields, when the form showed them (a form without keeps them).
     const cf = await applyRecordFields(tx, "TASK", options.custom, current?.customFields ?? {});
     if (cf?.errors) throw new ProjectError("Check the highlighted fields.", cf.errors);
     const custom = cf ? { customFields: cf.values } : {};
     const status = data.percent >= 100 ? "COMPLETED" : data.percent > 0 ? "IN_PROGRESS" : "OPEN";
+    if (rules.restrictCompleted) {
+      if (!current && (complete(project.status) || milestone?.done)) throw new ProjectError("Tasks cannot be added to a completed project or milestone.");
+      const parentDone = current?.milestoneId ? Boolean((await tx.projectMilestone.findUnique({ where: { id: current.milestoneId }, select: { done: true } }))?.done) : false;
+      if (current && (complete(project.status) || parentDone || current.status === "COMPLETED") && (changedFields(current, data, ["percent"]).length || cf?.changes.length)) {
+        throw new ProjectError("This task is complete, or its project or milestone is: only its progress can change.");
+      }
+    }
+    if (rules.strict) {
+      const why = scheduleProblem(project, { startDate: data.startDate ?? null, dueDate: data.dueDate ?? null });
+      if (why) throw new ProjectError(why, { dueDate: [why] });
+    }
+    if (rules.clearActualEndOnReopen && current?.status === "COMPLETED" && status !== "COMPLETED") data.actualEnd = null;
     // A new owner (other than the person saving) is told.
     const notifyOwner = async (previousOwnerId: string | null) => {
       if (!data.ownerId || data.ownerId === actor.id || data.ownerId === previousOwnerId) return;
@@ -471,6 +561,7 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
       await notifyTaskSaved(tx, "project", projectId, shapeOfProjectTask(t), shapeOfProjectTask(updated), actor, updated.id);
       await audit(tx, projectId, actor, "project.task_updated", { detail: `${data.title} (${data.percent}%)` });
       await notifyOwner(t.ownerId);
+      if (rules.aggregateEffort) await recomputeEffort(tx, projectId);
       return t;
     }
     await checkClosable(null);
@@ -479,6 +570,7 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
     await notifyTaskSaved(tx, "project", projectId, null, shapeOfProjectTask(t), actor, t.id);
     await audit(tx, projectId, actor, "project.task_added", { detail: data.title });
     await notifyOwner(null);
+    if (rules.aggregateEffort) await recomputeEffort(tx, projectId);
     return t;
   });
 }
@@ -490,6 +582,8 @@ export async function deleteTask(projectId: string, taskId: string, actor: Actor
     await tx.taskTimer.deleteMany({ where: { taskId } });
     await tx.projectTask.delete({ where: { id: taskId } });
     await audit(tx, projectId, actor, "project.task_deleted", { detail: t.title });
+    const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { settings: true } });
+    if (readRules(p.settings).aggregateEffort) await recomputeEffort(tx, projectId);
   });
 }
 

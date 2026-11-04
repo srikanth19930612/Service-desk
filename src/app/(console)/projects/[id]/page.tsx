@@ -23,7 +23,9 @@ import { db } from "@/lib/db";
 import { defaultMemberRoleId, projectAccess, projectProgress, projectRoleOptions, seesMilestone, seesTask } from "@/lib/projects/service";
 import { getSetting } from "@/lib/settings";
 import { daysAgo } from "@/lib/time";
-import { deleteTaskAction, memberAction, milestoneAction, milestoneOwnerAction, moveMilestoneAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
+import { deleteTaskAction, memberAction, milestoneAction, milestoneOwnerAction, moveMilestoneAction, projectRuleAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
+import { RuleSwitch } from "@/components/rule-switch";
+import { EXCLUSIVE, PROJECT_RULES, readRules, ruleLabel, type ProjectRules } from "@/lib/projects/rules";
 import { ProjectTaskFields } from "@/components/project-task-fields";
 import { PROJECT_HISTORY_LABELS } from "@/lib/projects/feeds";
 import { recordFieldDefs } from "@/lib/record-fields";
@@ -38,6 +40,7 @@ const TABS = [
   ["time", "Time spent"],
   ["associations", "Associations"],
   ["comments", "Comments"],
+  ["settings", "Settings"],
   ["history", "History"],
 ] as const;
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
@@ -169,7 +172,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           {p.actualStart ? <PropRow label="Actual start">{day(p.actualStart)}</PropRow> : null}
           {p.actualEnd ? <PropRow label="Actual end">{day(p.actualEnd)}</PropRow> : null}
           <PropRow label="Estimated cost">{p.estimatedCost != null ? money(p.estimatedCost) : null}</PropRow>
-          <PropRow label="Actual cost">{logged.length ? money(totalCost(logged)) : null}</PropRow>
+          {/* Worked out at closure under "Calculate actual cost on closure", else the cost logged. */}
+          <PropRow label="Actual cost">{p.actualCost != null ? money(p.actualCost) : logged.length ? money(totalCost(logged)) : null}</PropRow>
           <PropRow label="Actual hours">{logged.length ? `${loggedHours} h` : null}</PropRow>
           <PropRow label="% completed">{p.percentComplete != null ? `${p.percentComplete}%` : null}</PropRow>
         </PropertiesPanel>
@@ -257,6 +261,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         <ProjectAssociations projectId={p.id} canEdit={canEdit} />
       ) : tab === "comments" ? (
         <ProjectComments projectId={id} milestoneId={null} readerId={user.id} access={access} />
+      ) : tab === "settings" ? (
+        <ProjectSettings id={id} rules={readRules(p.settings)} canEdit={canEdit} />
       ) : tab === "history" ? (
         <HistoryTab entity={{ type: "Project", id }} labels={HISTORY} />
       ) : (
@@ -336,6 +342,56 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         </div>
       )}
     </RecordScreen>
+  );
+}
+
+/** The reference's project Settings tab: the project's own schedule and closure rules. */
+function ProjectSettings({ id, rules, canEdit }: { id: string; rules: ProjectRules; canEdit: boolean }) {
+  return (
+    <div className="max-w-4xl space-y-6">
+      {(
+        [
+          ["schedule", "Schedule settings"],
+          ["closure", "Closure settings"],
+        ] as const
+      ).map(([group, title]) => (
+        <section key={group} aria-labelledby={`rules-${group}`} className="space-y-1">
+          <h2 id={`rules-${group}`} className="font-semibold">
+            {title}
+          </h2>
+          <ul className="divide-y divide-slate-100">
+            {PROJECT_RULES.filter((r) => r.group === group).map((r) => {
+              const other = EXCLUSIVE[r.key];
+              return (
+                <li key={r.key} className="flex items-start justify-between gap-6 py-3">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-sm font-medium text-slate-800">{r.label}</p>
+                    <p className="text-sm text-slate-500">{r.help}</p>
+                    {"limits" in r ? (
+                      <details className="rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-900">
+                        <summary className="cursor-pointer">Read the limitations before turning it on.</summary>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                          {r.limits.map((l) => (
+                            <li key={l}>{l}</li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
+                  </div>
+                  <RuleSwitch
+                    action={projectRuleAction.bind(null, id, r.key, !rules[r.key])}
+                    on={rules[r.key]}
+                    label={r.label}
+                    disabled={!canEdit}
+                    confirm={!rules[r.key] && other && rules[other] ? `Turning this on turns off "${ruleLabel(other)}". Go on?` : undefined}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }
 

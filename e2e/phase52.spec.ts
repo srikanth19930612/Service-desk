@@ -29,7 +29,8 @@ test("a CI has a manager and its own downtimes", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "E2E P52 Mail server" })).toBeVisible();
   await expect(page.getByText("managed by E2E Tech")).toBeVisible();
 
-  await page.goto(`${new URL(page.url()).pathname}?tab=downtimes`);
+  // A 2031 downtime is outside the tab's default period (the last 30 days, Phase 123).
+  await page.goto(`${new URL(page.url()).pathname}?tab=downtimes&period=all`);
   await page.getByLabel("Description").fill("E2E P52 Patch window");
   await page.getByLabel("Scheduled start").fill("2031-03-01T22:00");
   await page.getByLabel("Scheduled end").fill("2031-03-01T21:00");
@@ -43,6 +44,6 @@ test("a CI has a manager and its own downtimes", async ({ page }) => {
   page.once("dialog", (d) => d.accept());
   await row.getByRole("button", { name: "Delete" }).click();
   // The button goes with its row, so the table itself shows the result.
-  await expect(page.getByText("No downtimes.", { exact: true })).toBeVisible();
+  await expect(page.getByText("No downtimes in this period.", { exact: true })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "E2E P52 Patch window" })).toHaveCount(0);
 });

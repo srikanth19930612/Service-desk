@@ -1775,7 +1775,7 @@ grid of View, Edit and Approve per stage.
 - The tab has the reference's views by state: all, scheduled (not started), active (started,
   not ended) and completed (ended), with counts, and a Duration column (the actual time once
   ended, else the planned one).
-- Not built: the reference's "Downtime Summary" and the period filter on the tab.
+- The reference's "Downtime Summary" and the period filter on the tab came in Phase 123.
 
 ## Phase 72 — Milestone order and time sheets
 - Milestones run in the project's milestone order (shown as "Milestone order" on the
@@ -2462,6 +2462,17 @@ grid of View, Edit and Approve per stage.
   checked (an active row, an open status, a technician of the group), required fields and form
   rules apply; the history notes "Edited by the requester".
 - Not done: service questions and attachments are not edited there (replies carry files).
+
+## Phase 123 — The Downtimes tab's period and Downtime Summary
+- A CI's Downtimes tab shows a period, as the reference's time filter: last 7, 30 or 90 days
+  (back from now), last week (starting on the instance's day), last month, quarter or year,
+  all, or a custom range of dates in the viewer's zone. Only the downtimes that touch it are
+  listed and counted in the views, by their actual times once known, else the planned ones;
+  a change's planned downtime follows the same rule.
+- "Downtime summary" adds the period up: total time, uptime and downtime as bars with their
+  share and length. The time down is the union of the downtimes' windows clipped to the
+  period, so an hour two downtimes share counts once; "All" runs from the earliest downtime,
+  and a period that runs on into the future stops now (`src/lib/cmdb/downtime-summary.ts`).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

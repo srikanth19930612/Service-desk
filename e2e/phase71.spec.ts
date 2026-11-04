@@ -25,12 +25,14 @@ test("a downtime for two CIs is entered once and shows on both", async ({ page }
   await page.getByLabel("CIs involved").selectOption([{ label: "E2E P71 App server" }, { label: "E2E P71 Web server" }]);
   await page.getByRole("button", { name: "Add downtime" }).click();
   await expect(page.getByText("Downtime added.")).toBeVisible();
+  // Planned years ahead: outside the tab's default period (last 30 days), so look at all of them.
+  await page.goto(`${app}?tab=downtimes&period=all`);
   const row = page.getByRole("row").filter({ hasText: "E2E P71 Switch swap" });
   await expect(row.getByRole("link", { name: "E2E P71 Web server" })).toBeVisible();
   await expect(row.getByRole("cell", { name: "3 h 30 min" })).toBeVisible();
 
   // The other CI shows the same downtime, under Scheduled and not under Completed.
-  await page.goto(`${web}?tab=downtimes`);
+  await page.goto(`${web}?tab=downtimes&period=all`);
   await expect(page.getByRole("row").filter({ hasText: "E2E P71 Switch swap" })).toBeVisible();
   await page.getByRole("navigation", { name: "Downtime views" }).getByRole("link", { name: "Scheduled (1)" }).click();
   await expect(page.getByRole("row").filter({ hasText: "E2E P71 Switch swap" })).toBeVisible();

@@ -205,7 +205,7 @@ higher.
 | Licence keys (several per licence), licence types, software types and categories, manufacturers | The licence key plus a key per downgrade right; licence types, software types and categories, manufacturers (Phases 33, 83) | ✅ |
 | Consumables: quantity, cost, vendor, site, movements, reorder level | Yes | ✅ |
 | Consumables: batches, barcode, location | Yes (Phase 32) | ✅ |
-| CMDB: CI types, relationship types, relationship map, impact analysis, CIs tied to assets, links from problems and changes | Yes | ✅ |
+| CMDB: CI types, relationship types, relationship map, impact analysis, CIs tied to assets, links from problems and changes | Yes; the Downtimes tab has the reference's period filter and Downtime Summary (Phase 123) | ✅ |
 | CI states as a lookup; sync rules | CI states with Active / End of life (Phase 38); no sync | 🟡 / ⛔ sync rules |
 | Asset auto-assign | — | ⛔ assigns users from the last login seen by consecutive discovery scans, which are left out |
 | Services and service types (asset lookups) | Service types and services (Phase 35), with associated vendors' prices and service periods (Phase 92) | ✅ |

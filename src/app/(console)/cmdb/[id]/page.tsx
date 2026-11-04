@@ -12,7 +12,9 @@ import { ciWhereFor, impactAnalysis, neighbourhood } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 import { addRelationshipAction, deleteDowntimeAction, removeRelationshipAction, retireCiAction, saveDowntimeAction } from "../actions";
 import { toLocalInput } from "@/lib/local-time";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, formatDuration, viewerTimeZone } from "@/lib/time";
+import { firstWeekday } from "@/lib/instance";
+import { DEFAULT_DOWNTIME_PERIOD, DOWNTIME_PERIODS, downtimeSummary, inPeriod, isDowntimePeriod, periodRange } from "@/lib/cmdb/downtime-summary";
 
 const TABS = [
   ["relationships", "Relationships"],
@@ -117,7 +119,13 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
       ) : tab === "impact" ? (
         <ImpactTab ciId={id} user={user} />
       ) : tab === "downtimes" ? (
-        <DowntimesTab ciId={id} canEdit={canEdit} user={user} view={typeof sp.dt === "string" ? sp.dt : "all"} />
+        <DowntimesTab
+          ciId={id}
+          canEdit={canEdit}
+          user={user}
+          view={typeof sp.dt === "string" ? sp.dt : "all"}
+          period={{ key: isDowntimePeriod(sp.period) ? sp.period : DEFAULT_DOWNTIME_PERIOD, from: typeof sp.from === "string" ? sp.from : null, to: typeof sp.to === "string" ? sp.to : null }}
+        />
       ) : tab === "history" ? (
         <HistoryTab entity={{ type: "Ci", id }} labels={HISTORY_LABELS} />
       ) : (
@@ -152,9 +160,15 @@ function duration(d: { scheduledStart: Date; scheduledEnd: Date; actualStart: Da
   return [days && `${days} d`, hours && `${hours} h`, (min % 60 || !(days || hours)) && `${min % 60} min`].filter(Boolean).join(" ");
 }
 
-/** The CI's downtimes (each may cover several CIs), and those planned on its changes (read here, kept on the change). */
-async function DowntimesTab({ ciId, canEdit, user, view }: { ciId: string; canEdit: boolean; user: ScopeUser; view: string }) {
+/**
+ * The CI's downtimes in the period (each may cover several CIs), and those planned on its
+ * changes (read here, kept on the change), with the reference's Downtime Summary: how much of
+ * the period the CI was down.
+ */
+async function DowntimesTab({ ciId, canEdit, user, view, period }: { ciId: string; canEdit: boolean; user: ScopeUser; view: string; period: { key: (typeof DOWNTIME_PERIODS)[number][0]; from: string | null; to: string | null } }) {
   const editable = ciWhereFor(user, "edit");
+  const now = new Date();
+  const range = periodRange(period.key, now, viewerTimeZone(), { weekStart: await firstWeekday(), from: period.from, to: period.to });
   const [all, changeLinks, types, ciChoices, self] = await Promise.all([
     db.ciDowntime.findMany({
       where: { cis: { some: { ciId } } },
@@ -171,10 +185,20 @@ async function DowntimesTab({ ciId, canEdit, user, view }: { ciId: string; canEd
     editable && canEdit ? db.ci.findMany({ where: editable, orderBy: { name: "asc" }, take: 500, select: { id: true, name: true } }) : [],
     db.ci.findUnique({ where: { id: ciId }, select: { id: true, name: true } }),
   ]);
-  const counts = { all: all.length, scheduled: 0, active: 0, completed: 0 } as Record<string, number>;
-  for (const d of all) counts[downtimeState(d)]++;
+  // Only the downtimes that touch the period are listed and counted; the summary adds them up.
+  const inRange = all.filter((d) => inPeriod(d, range, now));
+  const changesInRange = changeLinks.filter((l) => l.change.downtimeStart && l.change.downtimeEnd && inPeriod({ scheduledStart: l.change.downtimeStart, scheduledEnd: l.change.downtimeEnd, actualStart: null, actualEnd: null }, range, now));
+  const summary = downtimeSummary(inRange, range, now);
+  const counts = { all: inRange.length, scheduled: 0, active: 0, completed: 0 } as Record<string, number>;
+  for (const d of inRange) counts[downtimeState(d)]++;
   const current = DOWNTIME_VIEWS.some(([k]) => k === view) ? view : "all";
-  const downtimes = current === "all" ? all : all.filter((d) => downtimeState(d) === current);
+  const downtimes = current === "all" ? inRange : inRange.filter((d) => downtimeState(d) === current);
+  const periodQuery = [period.key !== DEFAULT_DOWNTIME_PERIOD ? `period=${period.key}` : "", period.from ? `from=${encodeURIComponent(period.from)}` : "", period.to ? `to=${encodeURIComponent(period.to)}` : ""].filter(Boolean).map((q) => `&${q}`).join("");
+  const bars: [string, number, string, string][] = [
+    ["Total time", 100, "bg-slate-300", formatDuration(summary.totalMinutes)],
+    ["Uptime", summary.upPercent, "bg-emerald-500", formatDuration(summary.upMinutes)],
+    ["Downtime", summary.downPercent, "bg-red-500", formatDuration(summary.downMinutes)],
+  ];
   const typeOpts = types.map((t) => ({ value: t.id, label: t.name }));
   const fields = (idp: string, d?: (typeof all)[number]) => {
     const involved = d ? d.cis.map((l) => l.ci) : [];
@@ -231,11 +255,50 @@ async function DowntimesTab({ ciId, canEdit, user, view }: { ciId: string; canEd
   };
   return (
     <div className="space-y-4">
+      {/* The period the tab shows (the reference's time filter) and the summary of it. */}
+      <form method="get" aria-label="Downtime period" className="flex flex-wrap items-end gap-3 text-sm">
+        <input type="hidden" name="tab" value="downtimes" />
+        {current !== "all" ? <input type="hidden" name="dt" value={current} /> : null}
+        <Field label="Period" name="period">
+          <Select name="period" options={DOWNTIME_PERIODS.map(([value, label]) => ({ value, label }))} defaultValue={period.key} />
+        </Field>
+        <Field label="From" name="from" hint="For a custom range.">
+          <Input name="from" type="date" defaultValue={period.from ?? ""} />
+        </Field>
+        <Field label="To" name="to">
+          <Input name="to" type="date" defaultValue={period.to ?? ""} />
+        </Field>
+        <button type="submit" className="h-[2rem] rounded border border-sd-input bg-white px-3 text-[0.8667rem] text-sd-text hover:bg-slate-50">
+          Apply
+        </button>
+      </form>
+      <details className="rounded-md border border-sd-border bg-white p-3" data-item="downtime-summary">
+        <summary className="cursor-pointer text-sm font-medium text-sd-title">Downtime summary</summary>
+        <p className="mt-2 text-sm text-sd-muted">
+          Downtime from {formatDateTime(summary.from)} to {formatDateTime(summary.to)}
+          {summary.totalMinutes ? "" : " — nothing to add up yet."}
+        </p>
+        <dl className="mt-3 space-y-2 text-sm">
+          {bars.map(([label, pct, color, time]) => (
+            <div key={label} className="grid grid-cols-[6rem_1fr_9rem] items-center gap-3">
+              <dt className="text-sd-muted">{label}</dt>
+              <dd>
+                <div className="h-3 rounded bg-slate-100">
+                  <div className={`h-3 rounded ${color}`} style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
+                </div>
+              </dd>
+              <dd className="text-right tabular-nums" data-bar={label.toLowerCase().replace(" ", "-")}>
+                {pct}% <span className="text-sd-muted">({time})</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </details>
       <nav aria-label="Downtime views" className="flex flex-wrap gap-2 text-sm">
         {DOWNTIME_VIEWS.map(([key, label]) => (
           <Link
             key={key}
-            href={`/cmdb/${ciId}?tab=downtimes${key === "all" ? "" : `&dt=${key}`}`}
+            href={`/cmdb/${ciId}?tab=downtimes${key === "all" ? "" : `&dt=${key}`}${periodQuery}`}
             aria-current={key === current ? "page" : undefined}
             className={`rounded-md px-2.5 py-1 ${key === current ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}
           >
@@ -243,7 +306,7 @@ async function DowntimesTab({ ciId, canEdit, user, view }: { ciId: string; canEd
           </Link>
         ))}
       </nav>
-      <Table head={["Description", "Type", "Scheduled", "Actual", "Duration", "CIs involved", "From", ""]} empty="No downtimes.">
+      <Table head={["Description", "Type", "Scheduled", "Actual", "Duration", "CIs involved", "From", ""]} empty="No downtimes in this period.">
         {downtimes.map((d) => (
           <tr key={d.id}>
             <Td>{d.description}</Td>
@@ -292,7 +355,7 @@ async function DowntimesTab({ ciId, canEdit, user, view }: { ciId: string; canEd
             </Td>
           </tr>
         ))}
-        {changeLinks.map((l) => (
+        {changesInRange.map((l) => (
           <tr key={`change-${l.changeId}`}>
             <Td>
               <Link href={`/changes/${l.change.number}`} className="text-indigo-700 hover:underline">

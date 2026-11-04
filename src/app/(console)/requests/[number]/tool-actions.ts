@@ -64,6 +64,21 @@ export async function convertAction(id: string): Promise<FormState> {
   return { ok: true, message: "Converted." };
 }
 
+/**
+ * Create service request (the reference's Actions entry on an incident): the new request form
+ * opens with the chosen service template and the incident's requester; the request created
+ * there is linked under the incident (createRequestAction reads `fromRequestId`).
+ */
+export async function createServiceRequestAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "view");
+  if (!request || !can(user, "requests", "create")) return { error: "You cannot create requests." };
+  const templateId = String(formData.get("templateId") ?? "");
+  const template = templateId ? await db.requestTemplate.findFirst({ where: { id: templateId, isActive: true, kind: "SERVICE_REQUEST" }, select: { id: true } }) : null;
+  if (!template) return { fieldErrors: { templateId: ["Choose a service template."] } };
+  const source = await db.request.findUnique({ where: { id }, select: { requesterId: true } });
+  redirect(`/requests/new?template=${encodeURIComponent(template.id)}&from=${encodeURIComponent(id)}&requesterId=${encodeURIComponent(source?.requesterId ?? "")}`);
+}
+
 export async function forwardAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };

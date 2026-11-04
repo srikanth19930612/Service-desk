@@ -102,7 +102,7 @@ higher.
 | Edit, Close, Cancel, Pick up, Assign, Print | Edit, status change (close/cancel), Pick up, Assign, Print | ✅ |
 | Reply, Reply all, Forward | Reply (CC), Forward | ✅ |
 | Add note (public/private), task, task from template, reminder, worklog, checklist | All | ✅ |
-| Share, follow / followers, merge, duplicate, delete, convert incident ↔ service request | All | ✅ |
+| Share, follow / followers, merge, duplicate, delete, convert incident ↔ service request | All; Create service request from an incident (Phase 129) | ✅ |
 | Approve / submit for approval; multi-stage approvals, comments, delegation | Yes | ✅ |
 | Notify: make announcement from request | More actions > Make announcement, prefilled (Phase 33) | ✅ |
 | Notify: email technician | Yes | ✅ |

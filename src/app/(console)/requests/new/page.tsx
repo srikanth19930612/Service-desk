@@ -6,6 +6,8 @@ import { FormFooter, FormScreen } from "@/components/screens";
 import { ButtonLink } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { formatRef } from "@/lib/requests/ref";
+import { oneRequestWhere } from "@/lib/requests/scope";
 import { formLayoutOf } from "@/lib/requests/form-layout";
 import { FormRulesRunner } from "@/components/form-rules-runner";
 import { QuestionFields } from "@/components/question-fields";
@@ -44,6 +46,9 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
   // From Quick incident's "Add more details": what was typed there fills the full form.
   const carried = Object.fromEntries((["subject", "description", "siteId"] as const).flatMap((k) => (typeof sp[k] === "string" && sp[k] ? [[k, String(sp[k]).slice(0, k === "description" ? 50_000 : 250)]] : [])));
   const carriedRequester = typeof sp.requesterId === "string" ? await db.user.findFirst({ where: { id: sp.requesterId, isActive: true }, select: { id: true, name: true, email: true } }) : null;
+  // Created from an incident (Actions > Create service request): linked under it once created.
+  const fromWhere = typeof sp.from === "string" ? oneRequestWhere(user, "view", sp.from) : null;
+  const fromRequest = fromWhere ? await db.request.findFirst({ where: fromWhere, select: { id: true, number: true, kind: true, subject: true } }) : null;
   const kind = template?.kind ?? "INCIDENT";
   const config = parseFieldConfig(template?.fieldConfig);
   const formRules = await formRulesForPage(kind, template?.id ?? null, config, customDefs);
@@ -71,11 +76,21 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
           slaOptions={kind === "SERVICE_REQUEST" ? await serviceSlaOptions() : undefined}
           layout={formLayoutOf(template?.formLayout)}
           additional={
-            asset ? (
-              <p className="text-sm text-slate-600">
-                <input type="hidden" name="fromAssetId" value={asset.id} />
-                The asset {asset.tag} {asset.name} will be linked to the request.
-              </p>
+            asset || fromRequest ? (
+              <div className="space-y-1 text-sm text-slate-600">
+                {asset ? (
+                  <p>
+                    <input type="hidden" name="fromAssetId" value={asset.id} />
+                    The asset {asset.tag} {asset.name} will be linked to the request.
+                  </p>
+                ) : null}
+                {fromRequest ? (
+                  <p>
+                    <input type="hidden" name="fromRequestId" value={fromRequest.id} />
+                    Created from {formatRef(fromRequest, await getSetting("requests"))} {fromRequest.subject}: the new request will be linked under it.
+                  </p>
+                ) : null}
+              </div>
             ) : null
           }
           customFields={{ fields: formFieldProps(formFieldsFor(customDefs, "console", templateOverrides(config))) }}

@@ -251,6 +251,11 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           announceHref={canEdit ? `/requests/${request.number}?tab=announcements` : null}
           canEdit={canEdit}
           canCreate={can(user, "requests", "create")}
+          serviceTemplates={
+            request.kind === "INCIDENT" && can(user, "requests", "create")
+              ? (await db.requestTemplate.findMany({ where: { isActive: true, kind: "SERVICE_REQUEST" }, orderBy: { name: "asc" }, select: { id: true, name: true } })).map((t) => ({ value: t.id, label: t.name }))
+              : undefined
+          }
           canDelete={canDelete}
           following={following}
           reminders={reminders}

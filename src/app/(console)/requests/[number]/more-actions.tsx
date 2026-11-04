@@ -4,13 +4,14 @@ import { ActionsMenu, MenuDisclosure, MenuHeading, MenuItem } from "@/components
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import { follow, mergeInto, trash } from "./actions";
-import { addFollowerAction, convertAction, duplicateAction, emailTechnicianAction, forwardAction, removeFollowerAction, runMenuItemAction, shareAction, unshareAction } from "./tool-actions";
+import { addFollowerAction, convertAction, createServiceRequestAction, duplicateAction, emailTechnicianAction, forwardAction, removeFollowerAction, runMenuItemAction, shareAction, unshareAction } from "./tool-actions";
 
 /** The record's "Actions" drop-down: the less frequent request actions, grouped as on the reference. */
 export function MoreActions({
   request,
   canEdit,
   canCreate,
+  serviceTemplates,
   canDelete,
   following,
   reminders,
@@ -30,6 +31,8 @@ export function MoreActions({
   request: { id: string; number: number; kind: "INCIDENT" | "SERVICE_REQUEST" };
   canEdit: boolean;
   canCreate: boolean;
+  /** The active service templates, for "Create service request" on an incident. */
+  serviceTemplates?: { value: string; label: string }[];
   /** May move this request to the trash. */
   canDelete: boolean;
   /** The viewer follows this request. */
@@ -114,6 +117,17 @@ export function MoreActions({
         </MenuDisclosure>
       ) : null}
       {canCreate ? <ConfirmButton action={duplicateAction.bind(null, request.id)} label="Duplicate" variant="menu" confirm="Create a copy of this request?" /> : null}
+      {canCreate && request.kind === "INCIDENT" && serviceTemplates?.length ? (
+        <MenuDisclosure item="create-service-request" label="Create service request">
+          <ActionForm action={createServiceRequestAction.bind(null, request.id)} submitLabel="Create" className="space-y-2">
+            <p className="text-xs text-slate-500">Opens the service request form for this requester; the new request is linked under this incident.</p>
+            <Field label="Service template" name="templateId" id="create-sr-template">
+              <Select id="create-sr-template" name="templateId" options={serviceTemplates} placeholder="— Select template —" />
+              <FieldError name="templateId" />
+            </Field>
+          </ActionForm>
+        </MenuDisclosure>
+      ) : null}
       {canDelete ? <ConfirmButton action={trash.bind(null, request.id)} label="Delete" variant="menu" confirm="Move this request to the trash?" /> : null}
       {canEdit ? (
         <ConfirmButton

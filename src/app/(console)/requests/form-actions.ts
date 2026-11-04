@@ -12,6 +12,7 @@ import { EDITABLE_DATE_ITEMS } from "@/lib/requests/form-layout";
 import { zoneOf } from "@/lib/time";
 import { readCustomInput } from "@/lib/requests/custom-fields";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
+import { linkChildren } from "@/lib/requests/links";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { createRequest, RequestError, updateRequest, type Actor, type RequestFields } from "@/lib/requests/service";
 import { parseQuestions, readAnswers } from "@/lib/requests/catalog";
@@ -73,6 +74,12 @@ export async function createRequestAction(templateId: string | null, kind: "INCI
     number = created.number;
     // The asset the request was raised from and the ones picked on the form (20 at most):
     // each is linked only when the person can see it.
+    // Created from an incident: linked under it (or under its parent) once it exists.
+    const fromRequestId = String(formData.get("fromRequestId") ?? "");
+    const fromWhere = fromRequestId ? oneRequestWhere(user, "view", fromRequestId) : null;
+    if (fromWhere && (await db.request.findFirst({ where: fromWhere, select: { id: true } }))) {
+      await linkChildren(fromRequestId, [created.id], "Created from this request", actor);
+    }
     const fromAssetId = String(formData.get("fromAssetId") ?? "");
     const picked = formData.getAll("assetIds").map(String);
     const assetIds = [...new Set([fromAssetId, ...picked].filter(Boolean))].slice(0, 20);

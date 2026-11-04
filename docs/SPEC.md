@@ -2519,6 +2519,14 @@ grid of View, Edit and Approve per stage.
   each release listed. Linking the same pair again only changes the relation.
   Migration phase128_release_request_kind: `RequestRelease.kind`.
 
+## Phase 129 — Create a service request from an incident
+- An incident's Actions menu has the reference's "Create service request": pick an active
+  service template and the new request form opens with it, the incident's requester filled
+  in and a note naming the incident. The request created there is linked under the incident
+  (or under the incident's parent, as links go), with the comment "Created from this request".
+- The form accepts `?from=<id>` only for a request the person may see; the link is made only
+  when the request still is.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

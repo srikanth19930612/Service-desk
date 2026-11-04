@@ -22,7 +22,7 @@ test("a technician adds a standalone activity and completes it", async ({ page }
   await page.goto("/activities?view=mine-any");
   const row = page.getByRole("row").filter({ hasText: "E2E Renew the wildcard certificate" });
   await expect(row.getByText("Completed")).toBeVisible();
-  await expect(row.getByText("Standalone activity")).toBeVisible();
+  await expect(row.getByText("Associated Module: General")).toBeVisible();
 });
 
 test("a release template prefills a new release and adds stage tasks", async ({ page }) => {

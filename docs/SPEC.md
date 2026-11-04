@@ -2917,6 +2917,37 @@ grid of View, Edit and Approve per stage.
 - It counts only what the person sees of the project: a role limited to its own tasks sees
   only their load. The reference's drag-and-drop rescheduling is not offered.
 
+## Phase 151 — The Activities queue
+- Activities becomes the reference's queue of a technician's work: the requests they are the
+  technician of and the tasks they own (on requests, problems, changes, releases, projects and
+  standalone activities), in one list. Its views are the reference's: My Pending Activities (the
+  default), All My Activities, My Group Pending Activities (pending work of the person's
+  technician groups, whoever has it) and My Pending & Group Unassigned (theirs, and their groups'
+  pending work nobody has); All Pending Activities is ours, everything pending they may see.
+  Pending means a request in an in-progress status, or a task open, in progress or on hold.
+  Earlier links (`?view=mine-any`) still open.
+- Showing: all activities, only requests or only tasks. The time filter is on the time each was
+  created, with the reference's eleven choices (last 30 days by default; last 24 hours, this or
+  last week, month, quarter or year, the last 90 or 365 days); weeks start on the instance's
+  first weekday and days follow the person's time zone. The reference's tooltips on 3 November
+  2026 are the tests' oracle (last 30 days is 4 October to 3 November).
+- The list shows each activity with its reference (requests), who created it ("System" for a
+  task with no creator), when, the task's Associated Module (Request, Problem, Change, Release,
+  Milestone, Project or General), its status and priority, and the record a task belongs to; the
+  Due By column shows the date as a small calendar leaf with the weekday and time (on the 24-hour
+  clock when the date format chosen uses one), red when late (a request by its SLA, paused
+  clocks included).
+- The board groups the same activities by status, priority, owner or module. Status columns are
+  every status the shown kinds can take, by name; a completed task sits under Closed, as in the
+  reference, while its card keeps "Completed". Cards carry the reference's heading ("Incident
+  Request ID: INC-33", "Milestone Task"), the creator and time, priority and owner, and more in
+  the Comfort density. Both layouts sort by any of the reference's twelve columns, either way.
+- Each kind of record keeps its own module's scoping; archived and deleted requests are left
+  out. Each kind shows its newest 500 in the period, and the page says when one was cut. The
+  reference's drag-and-drop between columns, its Manage Status pinning and its list column
+  chooser are not offered: moving a request card would change its status outside the request's
+  life cycle and closure rules.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

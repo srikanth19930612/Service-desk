@@ -26,7 +26,7 @@ higher.
 
 | Area | ✅ | 🟡 | 🔧 | ❌ | ⛔ |
 | --- | --- | --- | --- | --- | --- |
-| Home and header | 15 | 0 | 0 | 1 | 2 |
+| Home and header | 14 | 1 | 0 | 1 | 2 |
 | Requests | 46 | 1 | 0 | 0 | 4 |
 | Self-service portal | 11 | 0 | 0 | 0 | 2 |
 | Problems, changes, releases | 17 | 0 | 0 | 0 | 1 |
@@ -48,7 +48,7 @@ higher.
 | Widgets: requests by technician, by mode, last week, SLA violations by technician, approaching SLA, violated, unassigned, by priority, received / completed last 20 days | Requests by technician, by mode, last week (this week, this month, last month), SLA violations by technician, approaching SLA (60/120/180 minutes), SLA violated, unassigned and open, by priority, received and completed in the last 20 days, in the reference's order (Phase 91); plus due soon, overdue, reminders, tasks, problems and changes, online technicians | ✅ |
 | Scheduler (calendar) | /scheduler | ✅ |
 | Technician availability chart | Tech Availability Chart: a month per technician with site, group and technician filters, weekends and holidays of each site, leave and non-leave bars, online state, open requests due per day; a day opens "Mark unavailability" and "View details" (Phase 79); the week view stays | ✅ |
-| Tasks (my / all) | /tasks | ✅ |
+| Activities: my pending, all mine, my group's pending, mine and group-unassigned; showing requests or tasks; created-time filter; list and board (group by status, priority, owner or module; sort; density) | Activities (Phase 151), with the requests and tasks of every module, each in its own scope | 🟡 cards are not dragged between columns; no Manage Status pinning or list column chooser |
 | Reminders | /reminders | ✅ |
 | Manage groups | Admin → Technician groups | ✅ |
 | Global search | Header search, `/` shortcut, reference lookups (INC-42) | ✅ |

@@ -9,6 +9,10 @@ import { RecordFieldValues } from "@/components/record-field-inputs";
 import { trackView } from "@/lib/recent";
 import { ResourceTable } from "@/components/resource-table";
 import { resourceLoad } from "@/lib/projects/resources";
+import { ResourceTimeline } from "@/components/resource-timeline";
+import { resourcePlan } from "@/lib/projects/resource-plan-data";
+import { barColour } from "@/lib/projects/resource-plan";
+import { firstWeekday } from "@/lib/instance";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
@@ -346,7 +350,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       ) : tab === "summary" ? (
         <ProjectSummary tasks={tasks} milestones={milestones} today={todayDay} zone={zone} />
       ) : tab === "resources" ? (
-        <ResourceTable rows={await resourceLoad(user, { projectId: id })} showProjects={false} />
+        <ProjectResources user={user} projectId={id} params={sp} zone={zone} />
       ) : tab === "notes" ? (
         <NotesTab owner={owner} userId={user.id} canEdit={canWork} />
       ) : tab === "time" ? (
@@ -453,6 +457,53 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
  * milestone), a grouping (priority, status, owner) and a sort; each card moves to another
  * column through the task's own save.
  */
+/** The Resources tab: the reference's Resource Management timeline, then the open work per person. */
+async function ProjectResources({
+  user,
+  projectId,
+  params,
+  zone,
+}: {
+  user: Awaited<ReturnType<typeof requireUser>>;
+  projectId: string;
+  params: Record<string, string | string[] | undefined>;
+  zone: string;
+}) {
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const unassigned = one(params.unassigned) === "1";
+  const unscheduled = one(params.unscheduled) === "1";
+  const [plan, types, priorities, table] = await Promise.all([
+    firstWeekday().then((first) =>
+      resourcePlan(user, projectId, { zoom: one(params.zoom), on: one(params.on), members: ([] as string[]).concat(params.m ?? []), unassigned }, { zone, first, now: new Date() }),
+    ),
+    db.taskType.findMany({ orderBy: [{ isActive: "desc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    db.priority.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { name: true, color: true } }),
+    resourceLoad(user, { projectId }),
+  ]);
+  if (!plan) return null;
+  return (
+    <div className="space-y-6">
+      <ResourceTimeline
+        base={`/projects/${projectId}?tab=resources`}
+        win={plan.win}
+        rows={plan.rows}
+        colour={barColour(one(params.colour))}
+        unassigned={unassigned}
+        unscheduled={unscheduled}
+        members={plan.members}
+        chosen={plan.chosen}
+        types={types}
+        priorities={priorities}
+        zone={zone}
+      />
+      <section className="space-y-2">
+        <h3 className="text-sm font-medium text-slate-700">Open work by person</h3>
+        <ResourceTable rows={table} showProjects={false} />
+      </section>
+    </div>
+  );
+}
+
 async function TaskBoard({
   projectId,
   userId,

@@ -2890,6 +2890,33 @@ grid of View, Edit and Approve per stage.
 - It shows what the person sees of the project. The reference's display density and its
   column filters are not offered.
 
+## Phase 150 — A project's resource timeline
+- The project's Resources tab opens with the reference's Resource Management: a row per
+  project member (then anyone else owning a task here, as "(not a member)"), each with the
+  open tasks they own as bars on a timeline. Completed and canceled tasks take no time, as in
+  the reference. The settings are kept in the address:
+  - Zoom: Hours (one day by the hour; the default), Days (seven days), Weeks (the four weeks
+    from the start of the week, as the instance's first weekday sets it) or Months (two months
+    by the day), from a chosen day or today; the arrows move a whole window.
+  - Bar colour: priority (the priority's own colour, "Not assigned" grey), status, task type
+    (the five categorical colours in the types' order, the rest as "Other task types") or none.
+    Bar text keeps the ink colour; the colour is on the bar.
+  - Project members: up to ten, else everyone. Unassigned adds a row of the tasks without an
+    owner, headed by their count. Unscheduled lists each row's tasks that lack a scheduled start
+    or a later scheduled end (the reference's demo had none to show).
+- Working time is the project site's calendar (its operational hours, special days and
+  holidays), else the desk's default one, as the SLA clock uses. A row shows "Load – used/
+  available h" for the window. Each day (Days) or week (Weeks) has a flag with the time left
+  free, or the time over when a person's tasks overlap beyond the working time; a fully used
+  day has none. The reference's demo gives the oracle the tests use: a task from Tuesday 11:20
+  to Thursday 11:20 on 09:00–18:00 days is 18 of 45 hours, leaving 2h 20m and 6h 40m free.
+- The cells are shaded as working time, non-working hours, weekends and holidays, with a legend
+  of the flags, the shading and the bar colours. A bar is cut at the window's edge (marked ‹ or
+  ›), opens the task, and its tooltip names the status, priority, scheduled and actual times,
+  owner and milestone. The old per-person table follows as "Open work by person".
+- It counts only what the person sees of the project: a role limited to its own tasks sees
+  only their load. The reference's drag-and-drop rescheduling is not offered.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

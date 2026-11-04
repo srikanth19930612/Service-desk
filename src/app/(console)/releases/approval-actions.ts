@@ -17,13 +17,14 @@ function fail(err: unknown): FormState {
   throw err;
 }
 
-/** The release when the person may edit it and the stage (Setup > Release roles), else null. */
-async function editableStage(user: CurrentUser, id: string, stage: string) {
+/** The release when the person may add (or delete) approval levels on the stage (Setup > Release roles), else null. */
+async function editableStage(user: CurrentUser, id: string, stage: string, what: "add" | "delete" = "add") {
   const where = oneReleaseWhere(user, "edit", id);
   const release = where ? await db.release.findFirst({ where, select: { id: true, number: true } }) : null;
   if (!release) return null;
   const rights = await stageRights(user, "RELEASE", id);
-  return rights && !rights.canEdit(stage) ? null : release;
+  if (!rights) return release;
+  return (what === "add" ? rights.canAddApprovals(stage) : rights.canDeleteApprovals(stage)) ? release : null;
 }
 
 function revalidate(number?: number) {
@@ -36,7 +37,7 @@ function revalidate(number?: number) {
 export async function addReleaseApprovalLevelAction(releaseId: string, stage: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const r = await editableStage(user, releaseId, stage);
-  if (!r) return { error: "You cannot edit this stage." };
+  if (!r) return { error: "You cannot add approvals on this stage." };
   try {
     await addReleaseApprovalLevel(
       releaseId,
@@ -53,8 +54,8 @@ export async function addReleaseApprovalLevelAction(releaseId: string, stage: st
 export async function deleteReleaseApprovalLevelAction(releaseId: string, levelId: string): Promise<FormState> {
   const user = await requireUser();
   const level = await db.releaseApprovalLevel.findFirst({ where: { id: levelId, releaseId }, select: { stage: true } });
-  const r = level ? await editableStage(user, releaseId, level.stage) : null;
-  if (!r) return { error: "You cannot edit this stage." };
+  const r = level ? await editableStage(user, releaseId, level.stage, "delete") : null;
+  if (!r) return { error: "You cannot delete approvals on this stage." };
   try {
     await deleteReleaseApprovalLevel(releaseId, levelId, actorOf(user));
   } catch (err) {

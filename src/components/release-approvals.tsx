@@ -23,6 +23,7 @@ export function ReleaseStageApprovals({
   levels,
   isCurrent,
   canAdd,
+  canDelete,
   actFor,
   technicians,
 }: {
@@ -33,6 +34,8 @@ export function ReleaseStageApprovals({
   /** The release is in this stage (and open): its levels wait and can be decided. */
   isCurrent: boolean;
   canAdd: boolean;
+  /** Setup > Release roles: Allow to delete approvals. */
+  canDelete: boolean;
   /** The viewer and the people who delegated approvals to them. */
   actFor: string[];
   technicians: { id: string; name: string; email: string }[];
@@ -55,7 +58,7 @@ export function ReleaseStageApprovals({
             ) : l.decidedAt ? (
               <span className="text-[0.8rem] text-sd-muted">Decided {formatDateTime(l.decidedAt)}</span>
             ) : null}
-            {canAdd && l.status !== "APPROVED" ? (
+            {canDelete && l.status !== "APPROVED" ? (
               <span className="ml-auto">
                 <ConfirmButton action={deleteReleaseApprovalLevelAction.bind(null, releaseId, l.id)} label="Delete" variant="ghost" ariaLabel={`Delete level ${l.name}`} confirm={`Delete the level "${l.name}"?`} />
               </span>

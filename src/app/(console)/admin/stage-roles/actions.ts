@@ -42,6 +42,7 @@ export async function saveStageRole(module: StageModuleKey, id: string | null, _
     description: parsed.data.description ?? null,
     permissions,
     editEarlier: raw.editEarlier === "on",
+    ...(module === "RELEASE" ? { addApprovals: raw.addApprovals === "on", deleteApprovals: raw.deleteApprovals === "on" } : {}),
     sortOrder: parsed.data.sortOrder,
     // Who may be given the role, built-in ones too (checked when someone is newly given it).
     userFilter: roleFilterFromForm(formData),

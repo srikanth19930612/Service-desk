@@ -1161,9 +1161,8 @@ grid of View, Edit and Approve per stage.
 - Custom role holders count as the record's own people (the change approver now does too),
   get status emails when a status names their role, and change role emails tell them when
   they gain or lose a custom role.
-- Not done: the release role's two approval-list switches (releases have approval levels
-  since Phase 134), and reports or form rules on custom roles. "Filter users by criteria" came
-  in Phase 133.
+- Not done: reports or form rules on custom roles. "Filter users by criteria" came in
+  Phase 133, the release role's two approval switches in Phase 135.
 
 ## Phase 40 — Unread requests, and numbers that cannot fail a page
 - Unread requests: in the request list, a request assigned to the viewer is in bold (with an
@@ -2590,8 +2589,19 @@ grid of View, Edit and Approve per stage.
   (off unless switched on, as before). Each step is in
   the release's history. The rule outcome is shared with problem approvals.
 - Who adds and deletes levels: the people who may edit that stage (Setup > Release roles), on
-  the current stage or a later one. The reference's two role switches for approvals are not
-  built yet. Migration phase134_release_approvals: `ReleaseApprovalLevel`, `ReleaseApproval`.
+  the current stage or a later one; since Phase 135 their role must allow it as well.
+  Migration phase134_release_approvals: `ReleaseApprovalLevel`, `ReleaseApproval`.
+
+## Phase 135 — Release roles: who adds and deletes approvals
+- A release role has the reference's "Allow to add or edit approvals" and "Allow to delete
+  approvals". Someone holding release roles adds approval levels on a stage they edit only
+  when one of those roles allows it, and deletes levels likewise; the stage card offers only
+  what they may do, and the server checks the same.
+- People with full release edit rights, and people holding no role on the release, keep both,
+  as they keep editing every stage. The release manager and engineer allow both (set by the
+  migration, so nobody loses what Phase 134 gave them); other roles start without. Change
+  roles have no such switches (changes have no approval levels).
+  Migration phase135_release_role_approvals: `StageRole.addApprovals`, `deleteApprovals`.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

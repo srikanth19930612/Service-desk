@@ -1905,25 +1905,28 @@ enum StageRolePlayedBy {
 /// { <stage key>: { view, edit, approve } }. Built-ins (systemKey = key) are stored in the
 /// record's own columns (owner, manager...) and the CAB; custom roles in the holder tables.
 model StageRole {
-  id             String              @id @default(cuid())
-  module         StageModule
+  id              String              @id @default(cuid())
+  module          StageModule
   /// Stable key used by status notification lists: the built-in column key or role_<slug>.
-  key            String
-  name           String
-  description    String?
-  playedBy       StageRolePlayedBy   @default(TECHNICIANS)
+  key             String
+  name            String
+  description     String?
+  playedBy        StageRolePlayedBy   @default(TECHNICIANS)
   /// "Filter users based on criteria" (Phase 133): departments, sites, organization roles, VIP.
-  userFilter     Json                @default("{}")
-  permissions    Json                @default("{}")
+  userFilter      Json                @default("{}")
+  permissions     Json                @default("{}")
   /// Holders may edit earlier stages until the change is approved.
-  editEarlier    Boolean             @default(false)
-  systemKey      String?
-  isActive       Boolean             @default(true)
-  sortOrder      Int                 @default(0)
-  changeHolders  ChangeRoleHolder[]
-  releaseHolders ReleaseRoleHolder[]
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  editEarlier     Boolean             @default(false)
+  /// Release roles (Phase 135): holders may add approval levels to the stages they edit, and delete them.
+  addApprovals    Boolean             @default(false)
+  deleteApprovals Boolean             @default(false)
+  systemKey       String?
+  isActive        Boolean             @default(true)
+  sortOrder       Int                 @default(0)
+  changeHolders   ChangeRoleHolder[]
+  releaseHolders  ReleaseRoleHolder[]
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
 
   @@unique([module, key])
   @@unique([module, name])

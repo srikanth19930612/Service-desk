@@ -446,7 +446,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
                     label={RELEASE_STAGE_LABEL[s]}
                     levels={approvalLevels.filter((l) => l.stage === s)}
                     isCurrent={open && i === current}
-                    canAdd={mayEditStage(s) && i >= current}
+                    canAdd={mayEditStage(s) && i >= current && Boolean(rights?.canAddApprovals(s) ?? true)}
+                    canDelete={mayEditStage(s) && i >= current && Boolean(rights?.canDeleteApprovals(s) ?? true)}
                     actFor={actFor}
                     technicians={approverChoices}
                   />

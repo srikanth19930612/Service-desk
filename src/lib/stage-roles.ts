@@ -56,12 +56,12 @@ export function stagePermissionsFromForm(module: StageModuleKey, formData: FormD
   return normalizeStagePermissions(module, raw);
 }
 
-export type StageRoleRow = { id: string; key: string; name: string; systemKey: string | null; playedBy: "ALL_USERS" | "TECHNICIANS"; editEarlier: boolean; isActive: boolean; permissions: StagePermissions };
+export type StageRoleRow = { id: string; key: string; name: string; systemKey: string | null; playedBy: "ALL_USERS" | "TECHNICIANS"; editEarlier: boolean; addApprovals: boolean; deleteApprovals: boolean; isActive: boolean; permissions: StagePermissions };
 
 /** Every role of the module (active or not), in display order. */
 export async function loadStageRoles(module: StageModuleKey, tx: Tx = db): Promise<StageRoleRow[]> {
   const rows = await tx.stageRole.findMany({ where: { module }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
-  return rows.map((r) => ({ id: r.id, key: r.key, name: r.name, systemKey: r.systemKey, playedBy: r.playedBy, editEarlier: r.editEarlier, isActive: r.isActive, permissions: normalizeStagePermissions(module, r.permissions) }));
+  return rows.map((r) => ({ id: r.id, key: r.key, name: r.name, systemKey: r.systemKey, playedBy: r.playedBy, editEarlier: r.editEarlier, addApprovals: r.addApprovals, deleteApprovals: r.deleteApprovals, isActive: r.isActive, permissions: normalizeStagePermissions(module, r.permissions) }));
 }
 
 /** The record with what the role checks need: its stage, its built-in role columns, its CAB and workflow. */
@@ -100,6 +100,9 @@ export type StageRights = {
   roles: string[];
   canView: (stage: string) => boolean;
   canEdit: (stage: string) => boolean;
+  /** Release approval levels: add, and delete (Setup > Release roles). */
+  canAddApprovals: (stage: string) => boolean;
+  canDeleteApprovals: (stage: string) => boolean;
   canApprove: (stage: string) => boolean;
   /** The record's current stage. */
   stage: string;
@@ -120,18 +123,23 @@ export async function stageRights(user: ScopedUser, module: StageModuleKey, id: 
   const any = (stage: string, what: keyof StageGrant) => roles.some((r) => r.permissions[stage]?.[what]);
   const at = (stage: string) => loaded.stages.indexOf(stage);
   const current = at(loaded.stage);
+  const canEdit = (stage: string) => {
+    if (!editScope) return false;
+    if (editAll || !roles.length) return true;
+    if (!any(stage, "edit")) return false;
+    if (at(stage) >= current) return true;
+    return roles.some((r) => r.editEarlier && r.permissions[stage]?.edit) && !loaded.approved;
+  };
   return {
     holder: roles.length > 0,
     roles: held.map((r) => r.name),
     stage: loaded.stage,
     canView: (stage) => !roles.length || editAll || any(stage, "view"),
-    canEdit: (stage) => {
-      if (!editScope) return false;
-      if (editAll || !roles.length) return true;
-      if (!any(stage, "edit")) return false;
-      if (at(stage) >= current) return true;
-      return roles.some((r) => r.editEarlier && r.permissions[stage]?.edit) && !loaded.approved;
-    },
+    canEdit,
+    // Release approval levels (Phase 135): on a stage the person edits, when a role they hold allows it.
+    // People with full edit rights, or holding no role, keep them, as they keep editing.
+    canAddApprovals: (stage) => canEdit(stage) && (editAll || !roles.length || roles.some((r) => r.addApprovals)),
+    canDeleteApprovals: (stage) => canEdit(stage) && (editAll || !roles.length || roles.some((r) => r.deleteApprovals)),
     // The CAB role approves through CAB votes, not a stage sign-off.
     canApprove: (stage) => held.some((r) => r.permissions[stage]?.approve && !(module === "CHANGE" && r.systemKey === "cab")),
   };

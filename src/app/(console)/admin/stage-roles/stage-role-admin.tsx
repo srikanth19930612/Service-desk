@@ -190,6 +190,19 @@ export async function StageRoleForm({ module, id }: { module: StageModuleKey; id
           <p className="text-xs text-sd-muted">Edit and Approve include View. Approve on a stage makes it wait for the holder&apos;s sign-off before it moves on.</p>
         </fieldset>
 
+        {module === "RELEASE" ? (
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="addApprovals" defaultChecked={role?.addApprovals ?? false} />
+              Allow to add or edit approvals (on the stages the role edits)
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="deleteApprovals" defaultChecked={role?.deleteApprovals ?? false} />
+              Allow to delete approvals
+            </label>
+          </div>
+        ) : null}
+
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="editEarlier" defaultChecked={role?.editEarlier ?? false} />
           Allow editing earlier stages until the {t.noun} is approved{module === "CHANGE" ? " by the CAB" : ""}

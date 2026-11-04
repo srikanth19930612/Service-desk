@@ -1,11 +1,9 @@
-// A release stage's Approvals: its levels in order, each with its rule and approvers, the
-// decision form for the viewer's own (or delegated) waiting approvals, and "Add approval level"
-// for the people who may edit the stage (the current stage or a later one).
+// A change or release stage's Approvals: its levels in order, each with its rule and approvers,
+// the decision form for the viewer's own (or delegated) waiting approvals, and "Add approval
+// level" for the people who may add them. The record's own server actions are passed in.
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, Field, Input, Select, Textarea } from "@/components/ui";
-import { addReleaseApprovalLevelAction, decideReleaseApprovalAction, deleteReleaseApprovalLevelAction } from "@/app/(console)/releases/approval-actions";
-import { RULE_LABEL } from "@/lib/approval-rule";
-import type { releaseApprovalLevels } from "@/lib/releases/approvals";
+import { RULE_LABEL, type Decision, type LevelRule } from "@/lib/approval-rule";
 import { formatDateTime } from "@/lib/time";
 
 const DECISION: Record<string, { label: string; color: string }> = {
@@ -14,10 +12,22 @@ const DECISION: Record<string, { label: string; color: string }> = {
   REJECTED: { label: "Rejected", color: "#dc2626" },
 };
 
-type Level = Awaited<ReturnType<typeof releaseApprovalLevels>>[number];
+type FormAction = Parameters<typeof ActionForm>[0]["action"];
+type ButtonAction = Parameters<typeof ConfirmButton>[0]["action"];
+type Level = {
+  id: string;
+  position: number;
+  name: string;
+  rule: LevelRule;
+  status: Decision;
+  isActive: boolean;
+  sentAt: Date | null;
+  decidedAt: Date | null;
+  approvals: { id: string; status: Decision; comment: string | null; actedAt: Date | null; approver: { id: string; name: string } }[];
+};
 
-export function ReleaseStageApprovals({
-  releaseId,
+export function StageApprovals({
+  actions,
   stage,
   label,
   levels,
@@ -27,11 +37,12 @@ export function ReleaseStageApprovals({
   actFor,
   technicians,
 }: {
-  releaseId: string;
+  /** The record's server actions: add a level to this stage, delete a level, decide an approval. */
+  actions: { add: FormAction; remove: (levelId: string) => ButtonAction; decide: (approvalId: string) => FormAction; noun: string };
   stage: string;
   label: string;
   levels: Level[];
-  /** The release is in this stage (and open): its levels wait and can be decided. */
+  /** The record is in this stage (and open): its levels wait and can be decided. */
   isCurrent: boolean;
   canAdd: boolean;
   /** Setup > Release roles: Allow to delete approvals. */
@@ -54,13 +65,13 @@ export function ReleaseStageApprovals({
             <Badge color={DECISION[l.status].color}>{DECISION[l.status].label}</Badge>
             <span className="text-sd-muted">{RULE_LABEL[l.rule]}</span>
             {l.status === "PENDING" ? (
-              <span className="text-[0.8rem] text-amber-700">{l.isActive ? `Sent ${l.sentAt ? formatDateTime(l.sentAt) : ""}` : isCurrent ? "Waits for the level before" : "Sent when the release is in this stage"}</span>
+              <span className="text-[0.8rem] text-amber-700">{l.isActive ? `Sent ${l.sentAt ? formatDateTime(l.sentAt) : ""}` : isCurrent ? "Waits for the level before" : `Sent when the ${actions.noun} is in this stage`}</span>
             ) : l.decidedAt ? (
               <span className="text-[0.8rem] text-sd-muted">Decided {formatDateTime(l.decidedAt)}</span>
             ) : null}
             {canDelete && l.status !== "APPROVED" ? (
               <span className="ml-auto">
-                <ConfirmButton action={deleteReleaseApprovalLevelAction.bind(null, releaseId, l.id)} label="Delete" variant="ghost" ariaLabel={`Delete level ${l.name}`} confirm={`Delete the level "${l.name}"?`} />
+                <ConfirmButton action={actions.remove(l.id)} label="Delete" variant="ghost" ariaLabel={`Delete level ${l.name}`} confirm={`Delete the level "${l.name}"?`} />
               </span>
             ) : null}
           </div>
@@ -74,7 +85,7 @@ export function ReleaseStageApprovals({
                 </div>
                 {a.comment ? <p className="mt-1 whitespace-pre-wrap text-slate-600">{a.comment}</p> : null}
                 {isCurrent && l.isActive && l.status === "PENDING" && a.status === "PENDING" && actFor.includes(a.approver.id) ? (
-                  <ActionForm action={decideReleaseApprovalAction.bind(null, a.id)} submitLabel="Submit decision" className="mt-2 max-w-lg space-y-2">
+                  <ActionForm action={actions.decide(a.id)} submitLabel="Submit decision" className="mt-2 max-w-lg space-y-2">
                     <Field label="Decision" name="decision" id={`rdecision-${a.id}`}>
                       <Select
                         id={`rdecision-${a.id}`}
@@ -103,8 +114,8 @@ export function ReleaseStageApprovals({
         ) : (
           <details data-item={`add-approval-${stage}`}>
             <summary className="cursor-pointer text-[0.8667rem] font-medium text-indigo-700">Add approval level</summary>
-            <p className="mt-2 text-[0.8rem] text-sd-muted">Levels go out one after another while the release is in this stage; it cannot move on until they are approved.</p>
-            <ActionForm action={addReleaseApprovalLevelAction.bind(null, releaseId, stage)} submitLabel="Save and send" className="mt-3 max-w-xl space-y-3">
+            <p className="mt-2 text-[0.8rem] text-sd-muted">Levels go out one after another while the {actions.noun} is in this stage; it cannot move on until they are approved.</p>
+            <ActionForm action={actions.add} submitLabel="Save and send" className="mt-3 max-w-xl space-y-3">
               <Field label="Approval level name" name="name" id={`rlevel-name-${stage}`}>
                 <Input id={`rlevel-name-${stage}`} name="name" maxLength={100} />
                 <FieldError name="name" />

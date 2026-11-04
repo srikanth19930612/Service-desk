@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { approverIdsFor } from "@/lib/delegation";
 import { pendingProblemApprovalWhere } from "@/lib/problems/approvals";
 import { pendingReleaseApprovalWhere } from "@/lib/releases/approvals";
+import { pendingChangeApprovalWhere } from "@/lib/changes/approvals";
 import { pendingSignOffs } from "@/lib/stage-roles";
 
 /**
@@ -35,12 +36,13 @@ export function pendingCabVoteWhere(ids: string[]): Prisma.CabVoteWhereInput {
  */
 export async function pendingApprovalCount(userId: string): Promise<number> {
   const ids = await approverIdsFor(db, userId);
-  const [approvals, problems, releases, votes, signOffs] = await Promise.all([
+  const [approvals, problems, releases, changes, votes, signOffs] = await Promise.all([
     db.approval.count({ where: pendingApprovalWhere(ids) }),
     db.problemApproval.count({ where: pendingProblemApprovalWhere(ids) }),
     db.releaseApproval.count({ where: pendingReleaseApprovalWhere(ids) }),
+    db.changeApproval.count({ where: pendingChangeApprovalWhere(ids) }),
     db.cabVote.count({ where: pendingCabVoteWhere(ids) }),
     pendingSignOffs(userId),
   ]);
-  return approvals + problems + releases + votes + signOffs.length;
+  return approvals + problems + releases + changes + votes + signOffs.length;
 }

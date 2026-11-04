@@ -150,7 +150,7 @@ higher.
 | Problem: CIs involved | Yes | ✅ |
 | Problem tabs: analysis, solution, incidents, changes, tasks, worklogs, notes, history, reminders, approvals | Analysis, solution, incidents, changes, tasks, time, notes, history, reminders, approvals | ✅ |
 | Problem life cycle / workflow | Problem life cycles with transition buttons; no visual workflow (Phase 34) | ✅ |
-| Changes: list, views, stages with statuses, status comments, stage tasks and approvals, CAB voting | Yes | ✅ |
+| Changes: list, views, stages with statuses, status comments, stage tasks and approvals, CAB voting | Yes; approval levels on each stage but CAB evaluation and Close (Phase 137) | ✅ |
 | Change fields: requester, type, retrospective, impact, urgency, priority, risk, site, group, owner, manager, stage, status, category tree, scheduled start/end, services affected, reason, title, description, attachments, plans, downtime, closure code | Yes | ✅ |
 | Change: assets involved; change approver role | Yes (Phase 32) | ✅ |
 | Change roles: implementer, reviewer, line manager, UAT owner | Yes | ✅ |

@@ -2610,6 +2610,20 @@ grid of View, Edit and Approve per stage.
   replaces the changes picked, and a change taken off the release can no longer be picked.
   Migration phase136_release_downtime_changes: `CiDowntime.servicesAffected`, `CiDowntimeChange`.
 
+## Phase 137 — Approvals on a change's stages
+- A change's stages get the reference's Approvals, as release stages did in Phase 134: levels
+  with a rule and approvers, sent one after another while the change is in that stage (levels
+  for a later stage wait until it gets there), holding the stage until approved; a rejection
+  stops it until the rejected level is deleted, and sending the change back keeps decisions.
+- CAB evaluation keeps CAB voting, so it has no levels, and Close has none. The stages the
+  change's workflow skips are not offered.
+- Approvers and their delegates decide on the stage card or under My approvals, which counts
+  them; approvers are emailed when their level is sent, and each decision is told through
+  "Approval action on a change" (as sign-offs and CAB decisions are). The people who may edit
+  the stage add and delete levels (change roles have no approval switches here). The stage
+  card is shared with releases. Migration phase137_change_approvals: `ChangeApprovalLevel`,
+  `ChangeApproval`.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

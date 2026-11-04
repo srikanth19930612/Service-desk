@@ -36,6 +36,10 @@ import { CiLinksPanel } from "@/components/ci-links";
 import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { loadChangeOptions } from "@/lib/changes/options";
+import { CHANGE_APPROVAL_STAGES, changeApprovalLevels } from "@/lib/changes/approvals";
+import { approverIdsFor } from "@/lib/delegation";
+import { StageApprovals } from "@/components/stage-approvals";
+import { addChangeApprovalLevelAction, decideChangeApprovalAction, deleteChangeApprovalLevelAction } from "../approval-actions";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { scheduleConflicts } from "@/lib/changes/service";
 import { CHANGE_ROLES, CHANGE_STAGE_ICON, CHANGE_STAGE_LABEL, earlierStages, nextStage, type ChangeStageKey } from "@/lib/changes/stages";
@@ -217,6 +221,15 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
   const open = !change.completedAt && !change.isDeleted;
   // The person's change roles decide which stages they may edit, see and sign off (Setup > Change roles).
   const [rights, signOff, customRoles] = await Promise.all([stageRights(user, "CHANGE", change.id), stageSignOff("CHANGE", change.id), customRoleHolders("CHANGE", change.id)]);
+  // Each stage's approval levels (Phase 137), the people the viewer decides for, and approvers to pick.
+  const [approvalLevels, actFor, approverChoices] =
+    tab === "stages"
+      ? await Promise.all([
+          changeApprovalLevels(change.id),
+          approverIdsFor(db, user.id),
+          db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 500 }),
+        ])
+      : [[], [], []];
   const mayEditStage = (stage: string) => editable > 0 && open && Boolean(rights?.canEdit(stage));
   const canEdit = mayEditStage(change.stage);
   const canSignOff = open && Boolean(signOff?.needed && !signOff.given && rights?.canApprove(change.stage));
@@ -565,6 +578,24 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                 <div className="mt-3">
                   <TasksTab owner={owner} canEdit={mayEditStage(s) && i >= currentIndex} technicians={options.technician} stage={s} />
                 </div>
+                {CHANGE_APPROVAL_STAGES.includes(s) ? (
+                  <StageApprovals
+                    actions={{
+                      add: addChangeApprovalLevelAction.bind(null, change.id, s),
+                      remove: (levelId) => deleteChangeApprovalLevelAction.bind(null, change.id, levelId),
+                      decide: (approvalId) => decideChangeApprovalAction.bind(null, approvalId),
+                      noun: "change",
+                    }}
+                    stage={s}
+                    label={CHANGE_STAGE_LABEL[s]}
+                    levels={approvalLevels.filter((l) => l.stage === s)}
+                    isCurrent={open && i === currentIndex}
+                    canAdd={mayEditStage(s) && i >= currentIndex}
+                    canDelete={mayEditStage(s) && i >= currentIndex}
+                    actFor={actFor}
+                    technicians={approverChoices}
+                  />
+                ) : null}
               </Card>
             ),
           )}

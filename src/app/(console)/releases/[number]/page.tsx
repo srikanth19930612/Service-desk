@@ -47,7 +47,8 @@ import { problemWhereFor } from "@/lib/problems/scope";
 import { RELEASE_PROBLEM_KINDS } from "@/lib/record-links";
 import { APPROVAL_STAGES, releaseApprovalLevels } from "@/lib/releases/approvals";
 import { approverIdsFor } from "@/lib/delegation";
-import { ReleaseStageApprovals } from "@/components/release-approvals";
+import { StageApprovals } from "@/components/stage-approvals";
+import { addReleaseApprovalLevelAction, decideReleaseApprovalAction, deleteReleaseApprovalLevelAction } from "../approval-actions";
 import { toLocalInput } from "@/lib/local-time";
 import { RELEASE_REQUEST_KINDS } from "@/lib/requests/associations";
 import { projectWhereFor } from "@/lib/projects/service";
@@ -440,8 +441,13 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
                   <TasksTab owner={owner} canEdit={mayEditStage(s) && i >= current} technicians={options.technician} stage={s} />
                 </div>
                 {(APPROVAL_STAGES as readonly string[]).includes(s) ? (
-                  <ReleaseStageApprovals
-                    releaseId={release.id}
+                  <StageApprovals
+                    actions={{
+                      add: addReleaseApprovalLevelAction.bind(null, release.id, s),
+                      remove: (levelId) => deleteReleaseApprovalLevelAction.bind(null, release.id, levelId),
+                      decide: (approvalId) => decideReleaseApprovalAction.bind(null, approvalId),
+                      noun: "release",
+                    }}
                     stage={s}
                     label={RELEASE_STAGE_LABEL[s]}
                     levels={approvalLevels.filter((l) => l.stage === s)}

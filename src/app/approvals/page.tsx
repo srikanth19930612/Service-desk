@@ -19,6 +19,9 @@ import { approveChangeStageAction, castVoteAction } from "../(console)/changes/a
 import { approveReleaseStageAction } from "../(console)/releases/actions";
 import { decideProblemApprovalAction } from "../(console)/problems/approval-actions";
 import { decideReleaseApprovalAction } from "../(console)/releases/approval-actions";
+import { decideChangeApprovalAction } from "../(console)/changes/approval-actions";
+import { pendingChangeApprovalWhere } from "@/lib/changes/approvals";
+import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
 import { pendingReleaseApprovalWhere } from "@/lib/releases/approvals";
 import { RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
 import { decide } from "../(console)/requests/[number]/actions";
@@ -65,7 +68,7 @@ export default async function MyApprovalsPage() {
   ]);
   // Change and release stages waiting for the person's sign-off (Setup > Change / Release roles),
   // and problem approval levels sent to them.
-  const [signOffs, problemApprovals, releaseApprovals] = await Promise.all([
+  const [signOffs, problemApprovals, releaseApprovals, changeApprovals] = await Promise.all([
     pendingSignOffs(user.id),
     db.problemApproval.findMany({
       where: pendingProblemApprovalWhere(approverIds),
@@ -78,8 +81,14 @@ export default async function MyApprovalsPage() {
       orderBy: { createdAt: "asc" },
       include: { level: { include: { release: { select: { number: true, title: true, description: true, priority: { select: { name: true } } } }, createdBy: { select: { name: true } } } } },
     }),
+    // Change stage approval levels sent to them (Phase 137).
+    db.changeApproval.findMany({
+      where: pendingChangeApprovalWhere(approverIds),
+      orderBy: { createdAt: "asc" },
+      include: { level: { include: { change: { select: { number: true, title: true, description: true, priority: { select: { name: true } } } }, createdBy: { select: { name: true } } } } },
+    }),
   ]);
-  const waiting = pending.length + cabVotes.length + signOffs.length + problemApprovals.length + releaseApprovals.length;
+  const waiting = pending.length + cabVotes.length + signOffs.length + problemApprovals.length + releaseApprovals.length + changeApprovals.length;
 
   return (
     <ListScreen selector={<ViewSelector title="My pending approvals" label="Approval views" count={`${waiting} waiting for your decision`} />}>
@@ -167,6 +176,44 @@ export default async function MyApprovalsPage() {
             </ActionForm>
           </Card>
         ))}
+        {changeApprovals.map((a) => {
+          const c = a.level.change;
+          const behalf = onBehalf(a.approverId);
+          return (
+            <Card key={a.id} className="p-4">
+              <CardHead module="change" reference={`${itsm.changePrefix}${c.number}`} title={c.title} href={isTechnician ? `/changes/${c.number}?tab=stages` : null} />
+              <Facts
+                items={[
+                  behalf ? <Fact key="behalf" label="On behalf of" value={behalf} /> : null,
+                  <Fact key="stage" label="Stage" value={CHANGE_STAGE_LABEL[a.level.stage] ?? a.level.stage} />,
+                  <Fact key="level" label="Level" value={`${a.level.position}: ${a.level.name}`} />,
+                  <Fact key="rule" label="Rule" value={RULE_LABEL[a.level.rule]} />,
+                  <Fact key="sent" label="Sent" value={a.level.sentAt ? formatDateTime(a.level.sentAt) : "-"} />,
+                  a.level.createdBy ? <Fact key="by" label="Asked by" value={a.level.createdBy.name} /> : null,
+                  c.priority ? <Fact key="priority" label="Priority" value={c.priority.name} /> : null,
+                ]}
+              />
+              {c.description ? <p className="mt-2 line-clamp-6 whitespace-pre-wrap text-[0.8667rem] text-sd-text">{c.description}</p> : null}
+              <ActionForm action={decideChangeApprovalAction.bind(null, a.id)} submitLabel="Submit decision" className="mt-3 grid gap-3 md:grid-cols-[12rem_minmax(0,1fr)]">
+                <Field label="Decision" name="decision" id={`cdecision-${a.id}`}>
+                  <Select
+                    name="decision"
+                    id={`cdecision-${a.id}`}
+                    options={[
+                      { value: "APPROVED", label: "Approve" },
+                      { value: "REJECTED", label: "Reject" },
+                    ]}
+                    defaultValue="APPROVED"
+                  />
+                </Field>
+                <Field label="Comment" name="comment" id={`ccomment-${a.id}`}>
+                  <Textarea name="comment" id={`ccomment-${a.id}`} rows={2} />
+                  <FieldError name="comment" />
+                </Field>
+              </ActionForm>
+            </Card>
+          );
+        })}
         {releaseApprovals.map((a) => {
           const r = a.level.release;
           const behalf = onBehalf(a.approverId);

@@ -14,6 +14,7 @@ import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
 import { CHANGE_ROLES, CHANGE_STAGE_LABEL, earlierStages, nextStage } from "./stages";
+import { changeApprovalsHoldingStage, settleChangeApprovals } from "./approvals";
 import { parseTemplateDefaults, parseTemplateTasks, templateWorkflowAllowed } from "./templates";
 import { checkSchedule, type Conflicts } from "./windows";
 import { stageExitErrors } from "@/lib/closure-rules";
@@ -266,6 +267,9 @@ async function notifyCiOwners(tx: Tx, changeId: string, scheduled: boolean, acto
 }
 
 /** An approval action (a CAB vote, a stage sign-off): the manager, owner, approver and CAB hear of it. */
+/** An approval decision on the change's stage approvals (Phase 137): told as any approval action on it. */
+export const notifyChangeApprovalActed = (tx: Tx, changeId: string, what: string, comment: string | null, actor: ChangeActor) => notifyApprovalAction(tx, changeId, what, comment, actor);
+
 async function notifyApprovalAction(tx: Tx, changeId: string, what: string, comment: string | null, actor: ChangeActor) {
   await notifyRoles(tx, changeId, ["manager", "owner", "approver", "cab"], "change.approval.acted", { "approval.what": what, "change.comment": comment ? `Comment: ${comment}` : "" }, actor);
 }
@@ -589,7 +593,11 @@ export async function advanceStage(id: string, comment: string | null, actor: Ch
     if (missing) throw new ChangeError(`Fill in ${missing.join(", ")} before leaving ${CHANGE_STAGE_LABEL[current.stage]}.`);
     const waiting = await checkSignOffBeforeLeaving(tx, "CHANGE", id, actor.id);
     if (waiting) throw new ChangeError(waiting);
+    // The stage's approval levels must all be approved (Phase 137).
+    const held = await changeApprovalsHoldingStage(tx, id, current.stage);
+    if (held) throw new ChangeError(held);
     const status = await enterStage(tx, current, target, actor, comment);
+    await settleChangeApprovals(tx, id, actor);
     await recordWork(tx, owner(id), actor, "change.stage", {
       changes: [{ field: "stage", label: "Stage", from: CHANGE_STAGE_LABEL[current.stage], to: CHANGE_STAGE_LABEL[target] }],
       detail: comment ?? undefined,
@@ -607,8 +615,9 @@ export async function sendBack(id: string, target: string, comment: string, acto
     if (current.completedAt) throw new ChangeError("This change is closed.");
     if (!earlierStages(current.workflow.stages, current.stage).includes(target)) throw new ChangeError("Choose an earlier stage.");
     const status = await enterStage(tx, current, target, actor, comment);
-    // The stages it goes back over need signing off again.
+    // The stages it goes back over need signing off again; their approval levels keep their decisions.
     await clearSignOffsFrom(tx, "CHANGE", id, current.workflow.stages, target);
+    await settleChangeApprovals(tx, id, actor);
     // Going back before CAB evaluation means a fresh CAB decision later.
     const stages = current.workflow.stages;
     if (stages.includes("cab") && stages.indexOf(target) < stages.indexOf("cab")) {
@@ -633,6 +642,7 @@ export async function cancelChange(id: string, comment: string, actor: ChangeAct
     await moveGuarded(tx, current, { stage: "close", statusId: status.id, statusComment: comment, completedAt: new Date() });
     if (current.downtimeStart || current.downtimeEnd) await notifyCiOwners(tx, id, false, actor);
     await tx.cabRound.updateMany({ where: { changeId: id, isCurrent: true, status: "PENDING" }, data: { isCurrent: false } });
+    await settleChangeApprovals(tx, id, actor);
     await recordWork(tx, owner(id), actor, "change.cancelled", { detail: comment });
     await enteredStatus(tx, id, status, actor, comment);
   });

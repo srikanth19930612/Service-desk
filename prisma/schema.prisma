@@ -274,6 +274,7 @@ model User {
   announcementFollows        AnnouncementFollower[]
   problemApprovals           ProblemApproval[]
   releaseApprovals           ReleaseApproval[]
+  changeApprovals            ChangeApproval[]
   solutionComments           SolutionComment[]
   solutionTopicsOwned        SolutionTopic[]            @relation("SolutionTopicOwner")
   taskComments               TaskComment[]
@@ -287,6 +288,7 @@ model User {
   ciDowntimesCreated         CiDowntime[]               @relation("CiDowntimeCreatedBy")
   problemApprovalLevelsAdded ProblemApprovalLevel[]     @relation("ProblemApprovalLevelAuthor")
   releaseApprovalLevelsAdded ReleaseApprovalLevel[]     @relation("ReleaseApprovalLevelAuthor")
+  changeApprovalLevelsAdded  ChangeApprovalLevel[]      @relation("ChangeApprovalLevelAuthor")
   solutionsAuthored          Solution[]                 @relation("SolutionAuthor")
   solutionsApproved          Solution[]                 @relation("SolutionApprover")
   solutionFeedback           SolutionFeedback[]
@@ -1664,6 +1666,42 @@ model ReleaseApproval {
   @@index([approverId, status])
 }
 
+/// A change stage's approval level (Phase 137): sent while the change is in that stage.
+model ChangeApprovalLevel {
+  id          String           @id @default(cuid())
+  changeId    String
+  change      Change           @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  stage       String
+  position    Int
+  name        String
+  rule        ApprovalRule     @default(ANYONE)
+  status      ApprovalDecision @default(PENDING)
+  isActive    Boolean          @default(false)
+  sentAt      DateTime?
+  decidedAt   DateTime?
+  createdById String?
+  createdBy   User?            @relation("ChangeApprovalLevelAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  approvals   ChangeApproval[]
+  createdAt   DateTime         @default(now())
+
+  @@unique([changeId, stage, position])
+}
+
+model ChangeApproval {
+  id         String              @id @default(cuid())
+  levelId    String
+  level      ChangeApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  approverId String
+  approver   User                @relation(fields: [approverId], references: [id], onDelete: Cascade)
+  status     ApprovalDecision    @default(PENDING)
+  comment    String?
+  actedAt    DateTime?
+  createdAt  DateTime            @default(now())
+
+  @@unique([levelId, approverId])
+  @@index([approverId, status])
+}
+
 model ProblemApproval {
   id         String               @id @default(cuid())
   levelId    String
@@ -2205,8 +2243,9 @@ model Change {
   downtimeStart    DateTime?
   downtimeEnd      DateTime?
   releaseDowntimes CiDowntimeChange[]
+  approvalLevels   ChangeApprovalLevel[]
   downtimeTypeId   String?
-  downtimeType     DowntimeType?      @relation(fields: [downtimeTypeId], references: [id], onDelete: SetNull)
+  downtimeType     DowntimeType?         @relation(fields: [downtimeTypeId], references: [id], onDelete: SetNull)
 
   closureCodeId   String?
   closureCode     ChangeClosureCode? @relation(fields: [closureCodeId], references: [id], onDelete: SetNull)

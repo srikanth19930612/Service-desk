@@ -140,7 +140,19 @@ export default async function PortalSettingsPage() {
         <ActionForm action={saveSettingsForm.bind(null, "survey")}>
           <Checkbox name="enabled" label="Email a survey when a request is resolved or closed" defaultChecked={survey.enabled} />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Send for every Nth completed request of a requester" name="everyNth" hint="1 = every request.">
+            <Field label="Send a survey" name="schedule">
+              <Select
+                name="schedule"
+                defaultValue={survey.schedule}
+                options={[
+                  { value: "EVERY", label: "Every time a request is completed" },
+                  { value: "NTH_ALL", label: "After every N requests completed" },
+                  { value: "NTH_REQUESTER", label: "After every N requests of a requester completed" },
+                ]}
+              />
+              <FieldError name="schedule" />
+            </Field>
+            <Field label="N (requests)" name="everyNth" hint="For the two counted choices; 1 = every request.">
               <Input name="everyNth" type="number" min={1} max={100} defaultValue={survey.everyNth} />
               <FieldError name="everyNth" />
             </Field>

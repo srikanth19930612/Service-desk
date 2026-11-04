@@ -2537,6 +2537,15 @@ grid of View, Edit and Approve per stage.
   changes and problems.
 - The link is made only for a request the person may still see.
 
+## Phase 131 — When the survey is sent
+- The survey settings offer the reference's three schedules: every time a request is
+  completed, after every N requests completed across the desk, or after every N requests of
+  a requester completed (the only way before, so installations keep it). N is the request
+  count for the two counted ones; completed means resolved or closed, cancelled ones aside.
+- A request still gets one survey at most, and only while the survey is switched on.
+- The reference's survey translations have no survey email, so the survey email stays in the
+  default language, as there.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { getSetting, saveSetting, SETTINGS, type SettingValue } from "@/lib/settings";
 import { createRequest, updateRequest, type Actor } from "./service";
 import { decideApproval } from "./service-extras";
-import { findSurvey, scoreAnswers, shouldSendSurvey } from "./survey";
+import { findSurvey, scoreAnswers, shouldSendSurvey, surveyEvery } from "./survey";
 
 const MARK = "@catalog.int.test";
 let requesterId: string;
@@ -114,6 +114,10 @@ describe("survey helpers", () => {
     expect(shouldSendSurvey(true, 1, 3)).toBe(true);
     expect(shouldSendSurvey(true, 2, 3)).toBe(false);
     expect(shouldSendSurvey(true, 2, 4)).toBe(true);
+    // Phase 131: every request ignores N; the counted schedules use it.
+    expect(surveyEvery("EVERY", 5)).toBe(1);
+    expect(surveyEvery("NTH_ALL", 5)).toBe(5);
+    expect(surveyEvery("NTH_REQUESTER", 3)).toBe(3);
     expect(shouldSendSurvey(false, 1, 1)).toBe(false);
   });
 

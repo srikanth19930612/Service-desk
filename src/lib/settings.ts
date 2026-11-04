@@ -210,7 +210,13 @@ export const SETTINGS = {
   }),
   survey: z.object({
     enabled: z.boolean().default(false),
-    /** Send after every Nth completed request (1 = every request). */
+    /**
+     * When to send (the reference's Survey scheduling): every request completed, every Nth
+     * request completed across the desk, or every Nth completed request of a requester (the
+     * only way before Phase 131, so the default).
+     */
+    schedule: z.enum(["EVERY", "NTH_ALL", "NTH_REQUESTER"]).default("NTH_REQUESTER"),
+    /** The N of the two counted schedules (1 = every request). */
     everyNth: z.number().int().min(1).max(100).default(1),
     /** Days the survey link stays valid. */
     validDays: z.number().int().min(1).max(90).default(14),

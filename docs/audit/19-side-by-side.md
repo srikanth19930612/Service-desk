@@ -322,7 +322,7 @@ higher.
 ### User survey
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
-| Survey settings (when sent, texts) | Yes | ✅ |
+| Survey settings (when sent, texts) | Yes; the three schedules: every request, every N requests, every N of a requester (Phase 131) | ✅ |
 | Questions | Yes | ✅ |
 | Satisfaction levels | Setup > Satisfaction levels: 2 to 10 named levels, worst first, add, rename, move, delete; scores stay on 1–5 (Phase 84) | ✅ |
 | Translations, preview | Setup > Survey translations: one per language (enable, disable, delete; created and updated by and on), a box for each question, satisfaction level and page message beside the default text; requesters get the browser's language and can switch; answers are stored in the default language. Setup > Survey preview shows the survey read-only in any language (Phase 110) | ✅ the language follows the browser, as there is no personal language yet; the survey email is not translated |

@@ -16,6 +16,11 @@ export function shouldSendSurvey(enabled: boolean, everyNth: number, completedCo
   return enabled && completedCount > 0 && completedCount % everyNth === 0;
 }
 
+export type SurveySchedule = "EVERY" | "NTH_ALL" | "NTH_REQUESTER";
+
+/** The N a schedule counts by: every request is every first one. Pure. */
+export const surveyEvery = (schedule: SurveySchedule, everyNth: number) => (schedule === "EVERY" ? 1 : everyNth);
+
 /**
  * Sends a survey for a request that has just been resolved or closed, once per request.
  * Runs inside the transaction that completed the request.
@@ -26,10 +31,14 @@ export async function maybeSendSurvey(tx: Tx, requestId: string, prefixes: Setti
   const existing = await tx.surveyResponse.findUnique({ where: { requestId }, select: { id: true } });
   if (existing) return;
   const request = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
-  const completed = await tx.request.count({
-    where: { requesterId: request.requesterId, isDeleted: false, status: { statusType: "COMPLETED", NOT: { systemKey: "canceled" } } },
-  });
-  if (!shouldSendSurvey(survey.enabled, survey.everyNth, completed)) return;
+  // Every request needs no count; the counted schedules count the desk's completed requests or the requester's.
+  const completed =
+    survey.schedule === "EVERY"
+      ? 1
+      : await tx.request.count({
+          where: { ...(survey.schedule === "NTH_REQUESTER" ? { requesterId: request.requesterId } : {}), isDeleted: false, status: { statusType: "COMPLETED", NOT: { systemKey: "canceled" } } },
+        });
+  if (!shouldSendSurvey(survey.enabled, surveyEvery(survey.schedule, survey.everyNth), completed)) return;
 
   const token = randomBytes(24).toString("base64url");
   await tx.surveyResponse.create({

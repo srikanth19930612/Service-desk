@@ -2737,6 +2737,36 @@ grid of View, Edit and Approve per stage.
 - On every list with actions on selected rows, a toolbar menu (Share, Assign and the like)
   closes once its action is done. The solution list's menus open one at a time.
 
+## Phase 145 — Project Gantt chart
+- The project list has a Gantt view (/projects/gantt), the reference's Project Gantt Chart: every
+  project of the view is a row that opens to its milestones, and each milestone to its tasks.
+  Tasks outside a milestone sit under the project. Columns: Title, Start date, Duration. Expand
+  all and Collapse all open or close every row.
+- Bars: projects in green with their % done (the manager's own figure, else the tasks'
+  progress), milestones in orange with theirs, tasks in blue. A row with a missing start or end
+  says "Not scheduled". Hovering or focusing a bar shows its card: status, priority, scheduled
+  and actual dates, owner and % done; the bar opens the record.
+- The toolbar picks the projects shown (all, open, mine, closed), the projects and milestones to
+  narrow to, and the tasks: all, overdue, pending or completed.
+- Time settings: the chart follows scheduled time, actual time or both (two bars per row,
+  actual below and lighter); a date range; zoom by day, week or month (the reference also has
+  hours and years); "Exclude holidays and weekends" leaves those days out of the timeline, as in
+  the reference, using the default holiday list. Duration stays in calendar days, from the
+  earliest start to the latest end. Weekends are shaded by day.
+- The settings live in the address (the reference keeps them per person).
+- Each row's gear menu adds under it or edits it: a project adds a milestone or a task or is
+  edited, a milestone adds a task or is edited, a task is edited. Deleting stays on the record.
+- Who sees what: the projects of the list's scope, and inside each the milestones and tasks the
+  person's project role shows them (a team leader their own milestones and their tasks, a
+  member limited to tasks only their own), as on the project. A task of theirs under a
+  milestone they are not shown hangs under the project. At most 100 projects are drawn; the
+  page says when there are more.
+- The chart opens scrolled to today's line, as the reference does. A range longer than the zoom
+  draws (400 days by day, about three years by week, ten by month) keeps today in view unless a
+  start date was typed, and says how many earlier and later days are left out.
+- Scheduled dates are calendar days as the project pages show them; actual dates are moments,
+  read in the person's time zone, as is today's line.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

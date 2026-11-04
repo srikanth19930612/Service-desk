@@ -223,7 +223,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           ))}
           {!tasks.length ? <p className="text-sm text-slate-500">{access.limit ? "No tasks of yours yet." : "No tasks yet."}</p> : null}
           {access.tasks.add ? (
-            <Card className="p-4">
+            <Card id="add-task" className="scroll-mt-4 p-4">
               <h3 className="mb-2 text-sm font-semibold">Add a task</h3>
               <ProjectTaskFields action={taskAction.bind(null, id, null)} idp="new-" values={null} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} defs={taskDefs} mode="add" submitLabel="Add task" />
             </Card>

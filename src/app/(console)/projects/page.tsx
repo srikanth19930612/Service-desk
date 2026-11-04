@@ -52,9 +52,14 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
     <ListScreen
       selector={<ViewSelector title={VIEWS[view]} label="Project views" current={view} views={(Object.keys(VIEWS) as View[]).map((v) => ({ key: v, label: VIEWS[v], href: `/projects?view=${v}` }))} />}
       right={
-        <Link href="/projects/resources" className={listToolButton}>
-          Resources
-        </Link>
+        <>
+          <Link href="/projects/gantt" className={listToolButton}>
+            Gantt view
+          </Link>
+          <Link href="/projects/resources" className={listToolButton}>
+            Resources
+          </Link>
+        </>
       }
       toolbar={canCreate ? <NewSplitButton href="/projects/new" label="New project" templates={templates} templateHref={(id) => `/projects/new?template=${encodeURIComponent(id)}`} /> : null}
       paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/projects?view=${view}&page=${n}`} />}

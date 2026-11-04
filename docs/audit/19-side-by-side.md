@@ -30,7 +30,7 @@ higher.
 | Requests | 46 | 1 | 0 | 0 | 4 |
 | Self-service portal | 11 | 0 | 0 | 0 | 2 |
 | Problems, changes, releases | 17 | 0 | 0 | 0 | 1 |
-| Projects, maintenance, purchases, contracts | 13 | 0 | 0 | 0 | 0 |
+| Projects, maintenance, purchases, contracts | 14 | 0 | 0 | 1 | 0 |
 | Solutions | 7 | 0 | 0 | 0 | 1 |
 | Assets and CMDB | 11 | 1 | 0 | 0 | 4 |
 | Reports | 6 | 0 | 0 | 0 | 2 |
@@ -167,6 +167,8 @@ higher.
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
 | Projects: milestones, tasks, members and roles, Gantt, timesheets, templates, ID prefix, resources | Yes; time sheets export as PDF (Phase 125) | ✅ |
+| Project list: Gantt view of every project, milestone and task (scheduled, actual or both; day, week or month; tasks filter; holidays and weekends left out) | Yes (Phase 145); no hours or years zoom, settings kept in the address | ✅ |
+| Project list: select and delete, Import Project(s), Project Feeds panel | — | ❌ |
 | Project fields: code, priority, requester, department, site, estimated hours/cost, actual start/end | Yes | ✅ |
 | Project fields: % completed, projected end, actual hours and cost | Yes (Phase 32) | ✅ |
 | Project types; project statuses; project roles (admin lists) | All three editable; roles with the reference's access grid and visibility (Phase 38) | ✅ |

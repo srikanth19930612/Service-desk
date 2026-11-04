@@ -53,7 +53,8 @@ import { releaseWhereFor } from "@/lib/releases/scope";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, viewerTimeZone } from "@/lib/time";
+import { DateTime } from "luxon";
 import { recordNumber } from "@/lib/record-number";
 import {
   advanceAction,
@@ -348,7 +349,8 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
       }
       menu={
         <>
-          <Link href="/changes/calendar" className={barButton}>
+          {/* The change calendar, on this change's week when it is scheduled. */}
+          <Link href={change.scheduledStart ? `/changes/calendar?view=week&date=${DateTime.fromJSDate(change.scheduledStart, { zone: viewerTimeZone() }).toISODate()}` : "/changes/calendar"} className={barButton}>
             <CalendarDays className="h-4 w-4 text-slate-500" aria-hidden />
             Scheduler
           </Link>

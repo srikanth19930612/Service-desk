@@ -31,13 +31,13 @@ test("scheduled releases show on the release calendar by month and by week", asy
   await page.getByRole("button", { name: "Go" }).click();
   await expect(page.getByRole("heading", { name: "March 2031" })).toBeVisible();
 
-  const grid = page.getByRole("grid", { name: "Releases, March 2031" });
+  const grid = page.getByRole("region", { name: "Releases, March 2031" });
   const payroll = grid.getByRole("link", { name: /E2E P141 Payroll upgrade/ });
   // Two weeks long: drawn in both weeks it covers.
   await expect(payroll).toHaveCount(2);
   await expect(grid.getByRole("link", { name: /E2E P141 Wi-Fi firmware/ })).toHaveCount(1);
   // The bar takes the type's colour; a release with no type is grey and listed as N/A.
-  await expect(payroll.first()).toHaveAttribute("style", /border-left-color:\s*#dc2626/);
+  await expect(payroll.first()).toHaveCSS("border-left-color", "rgb(220, 38, 38)");
   await expect(page.getByRole("list", { name: "Release types" })).toContainText("Major");
   await expect(page.getByRole("list", { name: "Release types" })).toContainText("N/A");
 
@@ -58,12 +58,12 @@ test("scheduled releases show on the release calendar by month and by week", asy
 
   // The week of 11 March holds both; the next week holds neither.
   await page.goto("/releases/calendar?view=week&date=2031-03-11");
-  const week = page.getByRole("grid", { name: /^Releases, / });
+  const week = page.getByRole("region", { name: /^Releases, / });
   await expect(week.getByRole("link", { name: /E2E P141 Payroll upgrade/ })).toHaveCount(1);
   await expect(week.getByRole("link", { name: /E2E P141 Wi-Fi firmware/ })).toHaveCount(1);
   await page.getByRole("link", { name: "Next week" }).click();
   await expect(page).toHaveURL(/date=2031-03-18/);
-  await expect(page.getByRole("grid", { name: /^Releases, / }).getByRole("link", { name: /E2E P141/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: /^Releases, / }).getByRole("link", { name: /E2E P141/ })).toHaveCount(0);
 });
 
 test("release types take a colour in Setup", async ({ page }) => {

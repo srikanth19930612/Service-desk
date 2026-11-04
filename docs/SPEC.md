@@ -2684,6 +2684,24 @@ grid of View, Edit and Approve per stage.
   since services affected is free text here. "Reset all filters" clears both.
 - On small screens the period's releases show as a list.
 
+## Phase 142 — Change calendar by month and week
+- The change calendar becomes the reference's month and week grid, the same as the release
+  calendar (Phase 141). The two now share the grid, the navigation and the period rules.
+  Earlier `?days=` links still open it, on the current month.
+- "Showing" picks the scheduled changes, or the freeze and maintenance windows:
+  - Changes are bars in their change type's colour. The hover card shows the template,
+    reference, title, status and stage, the start of the description, the schedule, the
+    created time, the approval status (CAB's decision, or "Pre-approved" for a standard
+    change that skips CAB) and the change type.
+  - Windows are red (freeze) or green (maintenance) bars for each time they recur. The card
+    says which change types the window applies to, and people who manage Setup can open it.
+- Filters: site and services affected, as on the release calendar. "Release schedule" draws the
+  releases of the period over the changes, with a dashed border.
+- The Approved changes panel lists the approved and pre-approved changes scheduled in a period.
+  The periods are the reference's: today, this week, next week, this month, next month, and the
+  next 7, 15 or 30 days.
+- The change page's Scheduler button opens the calendar on the change's week.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

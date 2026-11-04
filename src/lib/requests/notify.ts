@@ -1,8 +1,9 @@
 // Renders notification templates and queues the emails in the outbox.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { enqueueEmail, renderEmailHtml, requestThreadId } from "@/lib/mail/outbox";
-import { formatDateTime } from "@/lib/time";
+import { renderEmailHtml, requestThreadId } from "@/lib/mail/outbox";
+import { enqueueEmailFor, type MailPerson } from "@/lib/mail/personal";
+import { formatDateTimeFor } from "@/lib/time";
 import { NOTIFICATION_EVENTS, pickedFor, renderTemplate } from "./notification-events";
 import { formatRef } from "./ref";
 import { evaluateCriteria, type CriteriaSubject } from "./criteria";
@@ -28,15 +29,18 @@ export function placeholderValues(
   request: NotifiableRequest,
   prefixes: { incidentPrefix: string; servicePrefix: string },
   extra: Record<string, string | null | undefined> = {},
+  /** The reader's own date format and zone (My account); the site's zone and the organisation's format without. */
+  person: MailPerson | null = null,
 ) {
   const ref = formatRef(request, prefixes);
+  const zone = person?.timeZone ?? request.site?.timeZone ?? undefined;
   return {
     "request.ref": ref,
     "request.subject": request.subject,
     "request.description": request.description ?? "",
     "request.status": request.status.name,
     "request.priority": request.priority?.name ?? "Not set",
-    "request.dueBy": request.resolutionDueAt ? formatDateTime(request.resolutionDueAt, request.site?.timeZone) : "Not set",
+    "request.dueBy": request.resolutionDueAt ? formatDateTimeFor(person, request.resolutionDueAt, zone) : "Not set",
     "request.link": `${appUrl()}/requests/${request.number}`,
     "request.portalLink": `${appUrl()}/portal/requests/${request.number}`,
     "approvals.link": `${appUrl()}/approvals`,
@@ -78,23 +82,24 @@ export async function notifyRequest(
     bodyTpl ??= template.body;
   }
 
-  const values = placeholderValues(request, prefixes, extra);
-  const subject = renderTemplate(subjectTpl, values).replace(/\s+/g, " ").trim();
-  const text = renderTemplate(bodyTpl, values);
   const thread = requestThreadId(request.id);
-  await enqueueEmail(
+  // One mail per date format and zone among the readers (My account), each rendered for them.
+  await enqueueEmailFor(
     {
       to: recipients,
       cc: options.cc,
       attachments: options.attachments,
-      subject,
-      text,
-      html: renderEmailHtml(subject, text.split(/\n{2,}/)),
       entityType: "Request",
       entityId: request.id,
       inReplyTo: thread,
       references: thread,
       autoReply: options.autoReply,
+    },
+    (person) => {
+      const values = placeholderValues(request, prefixes, extra, person);
+      const subject = renderTemplate(subjectTpl, values).replace(/\s+/g, " ").trim();
+      const text = renderTemplate(bodyTpl, values);
+      return { subject, text, html: renderEmailHtml(subject, text.split(/\n{2,}/)) };
     },
     tx,
   );

@@ -2439,6 +2439,17 @@ grid of View, Edit and Approve per stage.
 - Not done: the reference's requester view offers the same fields for the requester's edit
   form, which the portal does not have.
 
+## Phase 121 — Mails to several people, each in their own format and zone
+- A mail to several people goes out once per date format and time zone among its readers
+  (My account): the addresses are grouped by what their people chose, each copy is rendered
+  for its group, and people who chose nothing share the organisation's copy with any
+  addresses of nobody known. The cc and bcc ride with that first copy only
+  (`src/lib/mail/personal.ts`: `groupByPersonal`, `enqueueEmailFor`).
+- Rendered this way: request notifications (the due date, in the person's zone, else the
+  site's), the generic event mails (CI downtimes), record announcements and a request
+  forwarded by mail; a scheduled report, sent to one person, follows them too.
+- Not done: no language choice; a copy's HTML and subject are the same words for everyone.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

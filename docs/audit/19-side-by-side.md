@@ -227,7 +227,7 @@ higher.
 ### Instance configurations
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
-| Instance settings (name, logo, time zone, date format, language) | Setup > Instance settings: name (top bar, sign-in, titles, mail footers), description, logo, start day of the week, time zone and currency shown (Phase 85); date and time format for the whole desk (Phase 98), and each person's own on My account (Phase 104), which the mails sent to that person alone follow too (Phase 118); each person's own time zone on My account, for what they see and the date-and-time fields they fill in (Phase 119) | 🟡 no language choice; mails to several people keep the organisation's format |
+| Instance settings (name, logo, time zone, date format, language) | Setup > Instance settings: name (top bar, sign-in, titles, mail footers), description, logo, start day of the week, time zone and currency shown (Phase 85); date and time format for the whole desk (Phase 98), and each person's own on My account (Phase 104), which the mails sent to that person alone follow too (Phase 118); each person's own time zone on My account, for what they see and the date-and-time fields they fill in (Phase 119); a mail to several people goes out once per format and zone among them, so everyone reads dates their own way (Phase 121) | 🟡 no language choice |
 | Regions | Lookups → Regions | ✅ |
 | Sites (with operational hours, holidays, time zone) | Sites | ✅ |
 | Operational hours; special operational hours | Operational hours with special hours | ✅ |

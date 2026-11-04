@@ -12,7 +12,8 @@ import { db } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { CI_PEOPLE, NOTIFICATION_EVENTS, pickedFor } from "@/lib/requests/notification-events";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTimeFor } from "@/lib/time";
+import type { MailPerson } from "@/lib/mail/personal";
 import { CmdbError, type CmdbActor } from "./service";
 
 type Tx = Prisma.TransactionClient | typeof db;
@@ -60,14 +61,14 @@ async function tell(tx: Tx, event: string, d: Full, actor: { id: string | null; 
   }
   if (actor?.id) ids.delete(actor.id);
   const people = await tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { email: true, userType: true } });
-  const values = {
+  const values = (person: MailPerson | null) => ({
     "ci.names": cis.map((c) => c.name).join(", ") || "—",
     "downtime.description": d.description,
     "downtime.type": d.type?.name ?? "—",
-    "downtime.start": formatDateTime(d.scheduledStart),
-    "downtime.end": formatDateTime(d.scheduledEnd),
+    "downtime.start": formatDateTimeFor(person, d.scheduledStart),
+    "downtime.end": formatDateTimeFor(person, d.scheduledEnd),
     "actor.name": actor?.name ?? "The system",
-  };
+  });
   const ciId = cis[0]?.id;
   // Owners and managers who are not technicians get the mail without a console link.
   const technicians = people.filter((p) => p.userType === "TECHNICIAN").map((p) => p.email);

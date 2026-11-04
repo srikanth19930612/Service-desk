@@ -33,8 +33,8 @@ export function formatDateTime(date: Date | null | undefined, timeZone = viewerT
 
 /**
  * A date and time as one person reads it: their own format (My account) when they chose one,
- * else the organisation's. For mails and notices sent to that person alone; a mail to several
- * people keeps the organisation's format.
+ * else the organisation's. For mails and notices sent to that person; a mail to several people
+ * goes out once per format and zone among them (see mail/personal.ts).
  */
 export function formatDateTimeFor(person: { dateTimeFormat?: string | null; timeZone?: string | null } | null | undefined, date: Date | null | undefined, timeZone?: string) {
   const own = person?.dateTimeFormat;

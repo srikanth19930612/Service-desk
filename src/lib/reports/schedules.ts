@@ -4,7 +4,7 @@ import { loadUserContext } from "@/lib/auth/user-context";
 import { db } from "@/lib/db";
 import { appUrl, enqueueEmail } from "@/lib/mail/outbox";
 import { scopeFor } from "@/lib/permissions";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTimeFor } from "@/lib/time";
 import { ReportConfigSchema } from "./config";
 import { DATASETS } from "./datasets";
 import { cellText, type ReportLook } from "./format";
@@ -89,7 +89,8 @@ export async function runDueSchedules(now = new Date(), batch = 20) {
       const outcome = await runReport(config.data, user);
       if (!outcome.ok) continue;
       const table = summaryTable(outcome.result, { ...(await getSetting("reports")), zone: outcome.zone });
-      const note = `${outcome.dataset.label} · ${outcome.periodLabel} · as of ${formatDateTime(now)}`;
+      const own = await db.user.findUnique({ where: { id }, select: { dateTimeFormat: true, timeZone: true } });
+      const note = `${outcome.dataset.label} · ${outcome.periodLabel} · as of ${formatDateTimeFor(own, now)}`;
       await enqueueEmail({
         to: [user.email],
         subject: `Report: ${s.report.name}`,

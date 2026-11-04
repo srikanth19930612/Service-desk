@@ -1,9 +1,10 @@
 // Request detail actions: duplicate, convert between incident and service request, forward.
 import * as z from "zod";
 import { db } from "@/lib/db";
-import { enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { renderEmailHtml } from "@/lib/mail/outbox";
+import { enqueueEmailFor } from "@/lib/mail/personal";
 import { getSetting } from "@/lib/settings";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTimeFor } from "@/lib/time";
 import { parseValues } from "./custom-fields";
 import { recordHistory } from "./history";
 import { linkChildren } from "./links";
@@ -105,21 +106,17 @@ export async function forwardRequest(id: string, input: z.input<typeof ForwardSc
   if (!r || r.isDeleted) throw new RequestError("That request no longer exists.");
   const settings = await getSetting("requests");
   const ref = formatRef(r, settings);
-  const tz = r.site?.timeZone ?? undefined;
-  const lines = [
-    ...(note ? [`${actor.name} wrote: ${note}`] : [`${actor.name} forwarded this request to you.`]),
-    `${ref}: ${r.subject}`,
-    `Requester: ${r.requester.name}. Status: ${r.status.name}. Raised ${formatDateTime(r.createdAt, tz)}.`,
-    ...(r.description ? [`Description:\n${r.description}`] : []),
-    ...r.comments.map((c) => `${c.author?.name ?? c.authorEmail ?? "Unknown"}, ${formatDateTime(c.createdAt, tz)}:\n${c.body}`),
-  ];
-  await enqueueEmail({
-    to,
-    subject: `Fwd: [${ref}] ${r.subject}`,
-    text: lines.join("\n\n"),
-    html: renderEmailHtml(`Fwd: ${ref} ${r.subject}`, lines),
-    entityType: "Request",
-    entityId: r.id,
+  // Times in each reader's own format and zone (the site's zone without one): one mail per group of readers.
+  await enqueueEmailFor({ to, entityType: "Request", entityId: r.id }, (person) => {
+    const tz = person?.timeZone ?? r.site?.timeZone ?? undefined;
+    const lines = [
+      ...(note ? [`${actor.name} wrote: ${note}`] : [`${actor.name} forwarded this request to you.`]),
+      `${ref}: ${r.subject}`,
+      `Requester: ${r.requester.name}. Status: ${r.status.name}. Raised ${formatDateTimeFor(person, r.createdAt, tz)}.`,
+      ...(r.description ? [`Description:\n${r.description}`] : []),
+      ...r.comments.map((c) => `${c.author?.name ?? c.authorEmail ?? "Unknown"}, ${formatDateTimeFor(person, c.createdAt, tz)}:\n${c.body}`),
+    ];
+    return { subject: `Fwd: [${ref}] ${r.subject}`, text: lines.join("\n\n"), html: renderEmailHtml(`Fwd: ${ref} ${r.subject}`, lines) };
   });
   await addComment(id, { kind: "NOTE", isPublic: false, body: `Forwarded to ${to.join(", ")}${note ? `: ${note}` : "."}` }, actor);
 }

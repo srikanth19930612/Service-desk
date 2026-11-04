@@ -5,12 +5,13 @@ import type * as z from "zod";
 import { saveShares, type AnnouncementSchema, type AnnouncementShares } from "@/lib/announcement-form";
 import { announcementVisibleWhere, type AnnouncementReader } from "@/lib/announcements";
 import { db } from "@/lib/db";
-import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { appUrl, renderEmailHtml } from "@/lib/mail/outbox";
+import { enqueueEmailFor } from "@/lib/mail/personal";
 import { recordHistory } from "@/lib/requests/history";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { recordWork } from "@/lib/work/items";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTimeFor } from "@/lib/time";
 
 export type RecordKind = "request" | "problem" | "change" | "release";
 const FIELD = { request: "requestId", problem: "problemId", change: "changeId", release: "releaseId" } as const;
@@ -76,15 +77,16 @@ export async function addRecordAnnouncement(
     await noteInHistory(tx, kind, record.id, actor, "announcement.added", a.title);
     if (emailTo.length) {
       const ref = await recordRef(kind, record);
-      const lines = [a.body, `From ${formatDateTime(a.startsAt)}${a.endsAt ? ` until ${formatDateTime(a.endsAt)}` : ""}.`, `About ${ref}.`];
-      await enqueueEmail(
-        {
-          to: emailTo,
-          subject: `Announcement: ${a.title.slice(0, 150)}`,
-          text: `${a.title}\n\n${lines.join("\n\n")}`,
-          html: renderEmailHtml(a.title, lines, a.access === "PUBLIC" ? { label: "Open the announcement", url: `${appUrl()}/portal/announcements/${a.id}` } : undefined),
-          entityType: "Announcement",
-          entityId: a.id,
+      // The window in each reader's own format and zone: one mail per group of readers.
+      await enqueueEmailFor(
+        { to: emailTo, entityType: "Announcement", entityId: a.id },
+        (person) => {
+          const lines = [a.body, `From ${formatDateTimeFor(person, a.startsAt)}${a.endsAt ? ` until ${formatDateTimeFor(person, a.endsAt)}` : ""}.`, `About ${ref}.`];
+          return {
+            subject: `Announcement: ${a.title.slice(0, 150)}`,
+            text: `${a.title}\n\n${lines.join("\n\n")}`,
+            html: renderEmailHtml(a.title, lines, a.access === "PUBLIC" ? { label: "Open the announcement", url: `${appUrl()}/portal/announcements/${a.id}` } : undefined),
+          };
         },
         tx,
       );

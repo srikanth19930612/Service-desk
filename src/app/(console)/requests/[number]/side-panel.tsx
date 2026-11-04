@@ -78,6 +78,7 @@ export function SidePanel({
   previous,
   summary,
   prefixes,
+  canCreateRelease,
   associations,
   technicianOnline,
   askAcknowledgement = false,
@@ -95,6 +96,8 @@ export function SidePanel({
   askAcknowledgement?: boolean;
   /** Record prefixes for releases and contracts, as set in Setup. */
   prefixes: { release: string; contract: string; purchase?: string };
+  /** The person may create releases: the Releases row offers New, a release started by this request. */
+  canCreateRelease?: boolean;
   associations: RequestAssociations;
   previous: { id: string; number: number; kind: "INCIDENT" | "SERVICE_REQUEST"; subject: string; createdAt: Date; status: { name: string } }[];
   /** "done/total" for tasks and checklists, and how many reminders. */
@@ -199,6 +202,11 @@ export function SidePanel({
             ) : null
           }
         >
+          {canCreateRelease ? (
+            <Link href={`/releases/new?fromRequest=${request.number}`} className="text-sm text-indigo-700 hover:underline">
+              New release started by this request
+            </Link>
+          ) : null}
           {associations.releases.length === 0 ? <p className="text-sd-muted">None.</p> : null}
           <ul className="space-y-1" aria-label="Associated releases">
             {associations.releases.map((l) => (

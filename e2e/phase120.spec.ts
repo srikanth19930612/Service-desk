@@ -13,6 +13,8 @@ test("a technician sets the due date on the edit form, where the layout places i
   await page.goto("/requests/new");
   await expect(page.getByLabel("Subject *")).toBeVisible();
   await expect(page.getByLabel("Due by date")).toHaveCount(0);
+  // No empty strip where the dates would be: every section drawn holds a field.
+  await expect(page.locator("form section").filter({ hasNot: page.locator("input, select, textarea") })).toHaveCount(0);
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
   await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
   await page.getByLabel("Subject *").fill("E2E P120 Dated request");

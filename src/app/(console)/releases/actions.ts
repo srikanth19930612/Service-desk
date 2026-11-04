@@ -35,7 +35,7 @@ import { problemWhereFor } from "@/lib/problems/scope";
 import { linkReleaseMilestone, linkReleaseProblem, linkReleaseProject, setParentRelease, unlinkReleaseMilestone, unlinkReleaseProblem, unlinkReleaseProject } from "@/lib/record-links";
 import { projectWhereFor } from "@/lib/projects/service";
 import { linkRelease, unlinkRelease } from "@/lib/requests/associations";
-import { requestWhereFor } from "@/lib/requests/scope";
+import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 import { trailingRecordNumber } from "@/lib/record-number";
 
@@ -108,6 +108,10 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
         if (!w || !(await db.change.findFirst({ where: w, select: { id: true } }))) fromChangeId = null;
       }
       const templateId = String(formData.get("templateId") ?? "") || undefined;
+      // Started from a request the person may still see: linked to it as one the request started.
+      const fromRequestId = String(formData.get("fromRequestId") ?? "");
+      const requestWhere = fromRequestId ? oneRequestWhere(user, "view", fromRequestId) : null;
+      const fromRequest = requestWhere ? await db.request.findFirst({ where: requestWhere, select: { id: true } }) : null;
       number = (
         await createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), {
           fromChangeId: fromChangeId ?? undefined,
@@ -116,6 +120,7 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
           roles: can(user, "releases", "assign") ? roles : undefined,
         })
       ).number;
+      if (fromRequest) await linkRelease(fromRequest.id, number, actorOf(user), "INITIATED");
     }
   } catch (err) {
     return fail(err);

@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { customFieldsInBlock, DEFAULT_FORM_LAYOUT, type FormItemKey, type RequesterItemKey } from "@/lib/requests/form-layout";
+import { customFieldsInBlock, DATE_ITEMS, DEFAULT_FORM_LAYOUT, type FormItemKey, type RequesterItemKey } from "@/lib/requests/form-layout";
 import { isCustomProperty, type CustomPropertyKey } from "@/lib/custom-property";
 import { CustomFieldInput, CustomFieldInputs } from "@/components/custom-field-inputs";
 import type { CustomValues, FormFieldDef } from "@/lib/requests/custom-fields";
@@ -314,8 +314,13 @@ export function RequestFields({
     }
   };
   const knownCustom = new Set((customFields?.fields ?? []).map((f) => `cf.${f.key}`));
-  const present = (keys: readonly ItemKey[]) => keys.filter((k) => !isCustomProperty(k) || knownCustom.has(k));
-  const sections = layout.sections.map((s) => ({ ...s, left: present(s.left), right: present(s.right) }));
+  // Additional fields the form no longer has, and the request's dates on a form for a new one, are left out;
+  // an untitled section left with nothing is not drawn at all (no empty strip on the new forms).
+  const present = (keys: readonly ItemKey[]) =>
+    keys.filter((k) => (isCustomProperty(k) ? knownCustom.has(k) : dates || !(DATE_ITEMS as readonly string[]).includes(k)));
+  const sections = layout.sections
+    .map((s) => ({ ...s, left: present(s.left), right: present(s.right) }))
+    .filter((s) => s.title || s.left.length || s.right.length);
   const stack = (keys: readonly ItemKey[]) => (
     <div className={portal ? "space-y-6" : "space-y-3"}>
       {keys.map((k) => (

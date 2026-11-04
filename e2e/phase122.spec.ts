@@ -34,6 +34,7 @@ test("a requester edits a request on the requester view, dates shown and read-on
     await page.goto(`/portal/new/${templateId}`);
     // The new form has no dates to show.
     await expect(page.getByLabel("Created date")).toHaveCount(0);
+    await expect(page.locator("form section").filter({ hasNot: page.locator("input, select, textarea") })).toHaveCount(0);
     await page.getByLabel("Subject *").fill("E2E P122 Edit me");
     await page.getByRole("button", { name: "Submit request" }).click();
     await expect(page).toHaveURL(/\/portal\/requests\/\d+/);

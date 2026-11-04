@@ -416,6 +416,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             previous={previous}
             summary={summary}
             prefixes={prefixes}
+            canCreateRelease={can(user, "releases", "create")}
             associations={associations}
             technicianOnline={Boolean(request.technicianId && online.has(request.technicianId))}
             askAcknowledgement={closureRules.request.confirmAcknowledgement}

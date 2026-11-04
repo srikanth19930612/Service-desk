@@ -2487,8 +2487,9 @@ grid of View, Edit and Approve per stage.
   reference's do: a print page (`/print/projects/<id>/time-sheet`,
   `/print/projects/<id>/milestones/<m>/time-sheet`) with the same summary per member and the
   totals, headed by the project (and milestone), dated, with a Print button. It opens for the
-  people who may see the project or the milestone, and a role that sees only its own tasks
-  gets their time alone, as on the tab.
+  people who may see the project or the milestone and sums the same time as the tab: the
+  project's sheet all of the project's time, the milestone's the time on the tasks the person
+  may see.
 
 ## Phase 126 — The requester's edit form: answers and files
 - The portal's edit form shows the service's questions with the answers given, to answer
@@ -2526,6 +2527,15 @@ grid of View, Edit and Approve per stage.
   (or under the incident's parent, as links go), with the comment "Created from this request".
 - The form accepts `?from=<id>` only for a request the person may see; the link is made only
   when the request still is.
+
+## Phase 130 — A new release from a request
+- A request's Releases row offers "New release started by this request" (the reference's
+  "New" on Releases caused by request) to people who may create releases. The new release
+  form opens with the request's subject and description, says which request it starts from
+  and keeps it when another template is picked; the release created there is linked to the
+  request as one the request started, as "Raise a change" and "New problem" already do for
+  changes and problems.
+- The link is made only for a request the person may still see.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

@@ -2461,7 +2461,7 @@ grid of View, Edit and Approve per stage.
 - The edit is held to the view as a new request is: a hidden field keeps its value, choices are
   checked (an active row, an open status, a technician of the group), required fields and form
   rules apply; the history notes "Edited by the requester".
-- Not done: service questions and attachments are not edited there (replies carry files).
+- Service questions and attachments joined the edit form in Phase 126.
 
 ## Phase 123 — The Downtimes tab's period and Downtime Summary
 - A CI's Downtimes tab shows a period, as the reference's time filter: last 7, 30 or 90 days
@@ -2489,6 +2489,15 @@ grid of View, Edit and Approve per stage.
   totals, headed by the project (and milestone), dated, with a Print button. It opens for the
   people who may see the project or the milestone, and a role that sees only its own tasks
   gets their time alone, as on the tab.
+
+## Phase 126 — The requester's edit form: answers and files
+- The portal's edit form shows the service's questions with the answers given, to answer
+  again (required ones still required, the same checks as on a new request), and the
+  attachment box where the requester view places Attachments; files added join the
+  request's, which the form names.
+- The update records each changed answer in the history under the question's label, and the
+  files added under "Attachments"; an edit that changes nothing writes nothing. Files are
+  removed from storage when the update is refused.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

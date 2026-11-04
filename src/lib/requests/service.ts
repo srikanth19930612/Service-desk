@@ -15,6 +15,7 @@ import { loadCalendar } from "./calendar";
 import type { CriteriaSubject } from "./criteria";
 import { isWithinBusinessHours } from "./business-hours";
 import { diffRequest, recordHistory } from "./history";
+import type { Answer } from "./catalog";
 import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest, pickedTechnicianEmails } from "./notify";
 import { plainMentions, resolveMentions } from "./mentions";
 import { applyCustomValues, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
@@ -664,6 +665,9 @@ export async function updateRequest(
     form?: boolean;
     /** The portal's edit form: the fields the requester view let the requester change; their choices are checked as on a new request. */
     portalFields?: readonly string[];
+    /** The portal's edit form: the service's answers as edited (replacing the stored ones) and files added. */
+    answers?: Answer[];
+    files?: StoredFile[];
     /** A built-in flow (merge, approval, portal close) that is not held to the life cycle. */
     freeMove?: boolean;
     /** The technician confirmed the requester accepted the fix (closure rule "confirm acknowledgement"). */
@@ -902,6 +906,17 @@ export async function updateRequest(
       ...(await diffRequest(tx, before as unknown as Record<string, unknown>, data as Record<string, unknown>)),
       ...diffCustomValues(defs, beforeCustom, afterCustom),
     ];
+    // Answers edited on the portal: each changed one is a history entry of its own; new files too.
+    if (options.answers) {
+      const was = new Map((Array.isArray(before.answers) ? (before.answers as Answer[]) : []).map((a) => [a.id, a]));
+      for (const a of options.answers) if (was.get(a.id)?.value !== a.value) fieldChanges.push({ field: `answer.${a.id}`, label: a.label, from: was.get(a.id)?.value ?? null, to: a.value });
+      for (const [aid, a] of was) if (!options.answers.some((x) => x.id === aid)) fieldChanges.push({ field: `answer.${aid}`, label: a.label, from: a.value, to: null });
+      if (fieldChanges.some((c) => c.field.startsWith("answer."))) data.answers = options.answers as unknown as Prisma.InputJsonValue;
+    }
+    if (options.files?.length) {
+      fieldChanges.push({ field: "attachments", label: "Attachments", from: null, to: options.files.map((f) => f.fileName).join(", ") });
+      data.attachments = { create: options.files.map((f) => ({ ...f, uploadedById: actor.id })) };
+    }
     if (fieldChanges.length === 0) return loadNotifiable(tx, id);
     if (customInput) data.customFields = afterCustom;
     Object.assign(

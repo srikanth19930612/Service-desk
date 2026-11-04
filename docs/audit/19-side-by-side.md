@@ -131,7 +131,7 @@ higher.
 | Service catalog by category; templates with questions (resources), approvals, cost | Yes | ✅ |
 | Raise incident; raise on behalf (department / site / all) | Yes | ✅ |
 | My requests (open, closed, department's), reply, attachments, close resolved, cancel directly or ask | Yes | ✅ |
-| Edit own open requests (off / incidents / service / both); reminders; add people to keep informed | Yes; the edit is the template's requester view, with the request's dates shown (Phase 122) | ✅ |
+| Edit own open requests (off / incidents / service / both); reminders; add people to keep informed | Yes; the edit is the template's requester view, with the request's dates shown (Phase 122), the service's answers and new files (Phase 126) | ✅ |
 | Approvals for requesters; costs to approvers | Yes | ✅ |
 | Knowledge base search and articles; announcements; my assets with acknowledgement; surveys | Yes | ✅ |
 | Portal search scope (announcements, solutions, templates, requests) | Yes | ✅ |

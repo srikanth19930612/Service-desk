@@ -19,6 +19,8 @@ import { loadRequesterOptions } from "@/lib/requests/options";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, viewerTimeZone } from "@/lib/time";
+import { QuestionFields } from "@/components/question-fields";
+import { parseQuestions, type Answer } from "@/lib/requests/catalog";
 import { portalEdit } from "../../../actions";
 
 /** The request's fields the requester view can show, as the form reads them. */
@@ -32,7 +34,7 @@ export default async function PortalEditRequestPage({ params }: PageProps<"/port
   if (!number) notFound();
   const request = await db.request.findFirst({
     where: { AND: [portalRequestWhere(user.id), { number }] },
-    include: { status: true, template: { select: { requesterLayout: true, fieldConfig: true } } },
+    include: { status: true, template: { select: { requesterLayout: true, fieldConfig: true, questions: true } }, attachments: { where: { commentId: null }, select: { fileName: true } } },
   });
   if (!request) notFound();
   const back = `/portal/requests/${number}`;
@@ -51,6 +53,9 @@ export default async function PortalEditRequestPage({ params }: PageProps<"/port
   const ids = Object.fromEntries(Object.entries(current).filter(([k, v]) => k.endsWith("Id") && v));
   const options = await loadRequesterOptions(requesterShown(layout), { editable: requesterEditable(layout), defaults: ids });
   const formRules = await formRulesForPage(request.kind, request.templateId, config, customDefs);
+  // The service's questions with the answers given, to change.
+  const questions = parseQuestions(request.template?.questions);
+  const answered = Object.fromEntries((Array.isArray(request.answers) ? (request.answers as Answer[]) : []).map((a) => [a.id, a.value]));
   const tz = viewerTimeZone();
   const when = (d: Date | null) => (d ? formatDateTime(d, tz) : null);
   const dates = {
@@ -69,12 +74,14 @@ export default async function PortalEditRequestPage({ params }: PageProps<"/port
           values={{ ...current, emailsToNotify: request.emailsToNotify }}
           config={config}
           requester={null}
-          showAttachments={false}
+          showAttachments
           layout={layout}
           readOnly={layout.readOnly}
           audience="portal"
           customFields={{ fields: formFieldProps(formFieldsFor(customDefs, "portal", templateOverrides(config))), values: parseValues(request.customFields) }}
           dates={dates}
+          questions={<QuestionFields questions={questions} values={answered} />}
+          additional={request.attachments.length ? <p className="text-[0.8667rem] text-sd-muted">Already attached: {request.attachments.map((a) => a.fileName).join(", ")}. Files added here join them.</p> : undefined}
         />
         <FormRulesRunner rules={formRules.rules} base={formRules.base} />
         <FormMessages />

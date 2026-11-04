@@ -18,7 +18,7 @@ import { readRequesterFields, requesterEditable, requesterLayoutOf, requesterSho
 import { addComment, createRequest, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
 import { getSetting } from "@/lib/settings";
 import { rateSolution } from "@/lib/solutions/service";
-import { saveFiles, validateFiles } from "@/lib/storage";
+import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
 
 function fail(err: unknown): FormState {
   if (err instanceof RequestError) return { error: err.message, fieldErrors: err.fieldErrors };
@@ -109,7 +109,7 @@ export async function rateArticle(solutionId: string, _: RateState, formData: Fo
 
 /** Loads a request the requester owns, or null. */
 async function ownRequest(userId: string, id: string) {
-  return db.request.findFirst({ where: { AND: [portalRequestWhere(userId), { id }] }, include: { status: true, template: { select: { requesterLayout: true } } } });
+  return db.request.findFirst({ where: { AND: [portalRequestWhere(userId), { id }] }, include: { status: true, template: { select: { requesterLayout: true, questions: true } } } });
 }
 
 export async function portalReply(id: string, _: FormState, formData: FormData): Promise<FormState> {
@@ -194,16 +194,25 @@ export async function portalEdit(id: string, _: FormState, formData: FormData): 
   const layout = requesterLayoutOf(request.template?.requesterLayout);
   const { fields, badEmails } = readRequesterFields(layout, (name) => (typeof formData.get(name) === "string" ? (formData.get(name) as string) : null));
   const subject = String(formData.get("subject") ?? "").trim();
-  if (!subject) return { fieldErrors: { subject: ["Enter a subject."] } };
-  if (badEmails.length) return { fieldErrors: { emailsToNotify: [`Not a valid address: ${badEmails.join(", ")}`] } };
+  // The service's questions are answered again on the form; files are added when the view shows Attachments.
+  const questions = parseQuestions(request.template?.questions);
+  const { answers, errors } = questions.length ? readAnswers(questions, formData) : { answers: undefined, errors: {} as Record<string, string[]> };
+  if (!subject) errors.subject = ["Enter a subject."];
+  if (badEmails.length) errors.emailsToNotify = [`Not a valid address: ${badEmails.join(", ")}`];
+  const files = requesterShown(layout).includes("attachments") ? formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0) : [];
+  const fileError = validateFiles(files);
+  if (fileError) errors.files = [fileError];
+  if (Object.keys(errors).length) return { error: "Check the highlighted fields.", fieldErrors: errors };
+  const stored = files.length ? await saveFiles(files) : [];
   try {
     await updateRequest(
       id,
       { subject, ...fields, customFields: readCustomInput(formToObject(formData)) },
       { id: user.id, name: user.name, type: "user" },
-      { reason: "Edited by the requester", audience: "portal", form: true, portalFields: requesterEditable(layout) },
+      { reason: "Edited by the requester", audience: "portal", form: true, portalFields: requesterEditable(layout), answers, files: stored },
     );
   } catch (err) {
+    if (stored.length) await removeFiles(stored);
     return fail(err);
   }
   revalidatePath(`/portal/requests/${request.number}`);

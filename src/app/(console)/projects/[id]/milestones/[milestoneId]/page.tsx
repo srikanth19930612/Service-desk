@@ -132,7 +132,14 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
         </Table>
       ) : tab === "timesheet" ? (
         // Time logged on the milestone's tasks this person may see.
-        <TimeSheetSummary where={{ projectTaskId: { in: tasks.map((t) => t.id) } }} />
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <Link href={`/print${base}/time-sheet`} className="text-sm text-indigo-700 hover:underline" target="_blank" rel="noopener">
+              Export as PDF
+            </Link>
+          </div>
+          <TimeSheetSummary where={{ projectTaskId: { in: tasks.map((t) => t.id) } }} />
+        </div>
       ) : tab === "comments" ? (
         <ProjectComments projectId={id} milestoneId={m.id} readerId={user.id} access={access} />
       ) : tab === "history" ? (

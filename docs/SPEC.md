@@ -1788,7 +1788,7 @@ grid of View, Edit and Approve per stage.
   milestone's tasks (those the person may see), their own charges, other charges and the
   total, with a total row. The project's time tab opens with the same summary for the
   project's own time and its tasks', above the list of entries.
-- Not built: the time sheet's "Export as PDF".
+- The time sheet's "Export as PDF" came in Phase 125.
 
 ## Phase 73 — Forward and print a solution; mail with attachments and Bcc
 - Outgoing mail can carry files and blind copies. Files are the ones already in storage
@@ -2481,6 +2481,14 @@ grid of View, Edit and Approve per stage.
   task (required ones checked), and a form that did not show them (a layout that hides them)
   keeps what the task had; `ProjectTask.customFields` already held them.
 - Not done: a layout per project task (they have no template).
+
+## Phase 125 — Time sheets exported as PDF
+- A project's Time tab and a milestone's Time sheet tab carry "Export as PDF", as the
+  reference's do: a print page (`/print/projects/<id>/time-sheet`,
+  `/print/projects/<id>/milestones/<m>/time-sheet`) with the same summary per member and the
+  totals, headed by the project (and milestone), dated, with a Print button. It opens for the
+  people who may see the project or the milestone, and a role that sees only its own tasks
+  gets their time alone, as on the tab.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

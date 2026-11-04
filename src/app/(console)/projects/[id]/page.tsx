@@ -260,6 +260,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       ) : tab === "time" ? (
         <div className="space-y-6">
           {/* The reference's Time Sheet: per member, the project's own time and its tasks' (both carry the project). */}
+          <div className="flex justify-end">
+            <Link href={`/print/projects/${id}/time-sheet`} className="text-sm text-indigo-700 hover:underline" target="_blank" rel="noopener">
+              Export as PDF
+            </Link>
+          </div>
           <TimeSheetSummary where={{ projectId: id }} />
           <TimeTab owner={owner} userId={user.id} canEdit={canWork} types={worklogTypes.map((t) => ({ value: t.id, label: t.name }))} />
         </div>

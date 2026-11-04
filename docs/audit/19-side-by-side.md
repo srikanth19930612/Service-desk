@@ -166,7 +166,7 @@ higher.
 ## 5. Projects, maintenance, purchases, contracts
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
-| Projects: milestones, tasks, members and roles, Gantt, timesheets, templates, ID prefix, resources | Yes | ✅ |
+| Projects: milestones, tasks, members and roles, Gantt, timesheets, templates, ID prefix, resources | Yes; time sheets export as PDF (Phase 125) | ✅ |
 | Project fields: code, priority, requester, department, site, estimated hours/cost, actual start/end | Yes | ✅ |
 | Project fields: % completed, projected end, actual hours and cost | Yes (Phase 32) | ✅ |
 | Project types; project statuses; project roles (admin lists) | All three editable; roles with the reference's access grid and visibility (Phase 38) | ✅ |

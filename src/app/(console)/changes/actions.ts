@@ -428,22 +428,51 @@ export async function castVoteAction(voteId: string, _: FormState, formData: For
 
 // Phase 35: linked changes and copying ----------------------------------------------------
 
-export async function linkChangeToChangeAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+// Phase 140: linked changes are a parent and its children. The person edits this change and
+// sees the other one; the comment goes into the history of both.
+export async function linkParentChangeAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const c = await guard(user, id, "edit");
   if (!c) return { error: "You cannot edit this change." };
-  const number = trailingNumber(String(formData.get("change") ?? ""));
-  if (!number) return { fieldErrors: { change: ["Enter a change number, such as CH-4."] } };
+  const number = trailingNumber(String(formData.get("parent") ?? ""));
+  if (!number) return { fieldErrors: { parent: ["Enter a change number, such as CH-4."] } };
   const scope = changeWhereFor(user, "view");
   const other = scope ? await db.change.findFirst({ where: { AND: [scope, { number, isDeleted: false }] }, select: { id: true } }) : null;
-  if (!other) return { fieldErrors: { change: ["No change with that number that you can see."] } };
+  if (!other) return { fieldErrors: { parent: ["No change with that number that you can see."] } };
   try {
-    await linkChanges(id, other.id, actorOf(user));
+    await linkChanges(other.id, id, actorOf(user), { comment: String(formData.get("comment") ?? ""), field: "parent" });
   } catch (err) {
     return fail(err);
   }
   revalidatePath(`/changes/${c.number}`);
-  return { ok: true, message: "Change linked." };
+  return { ok: true, message: "Parent change linked." };
+}
+
+/** One or more child changes, by number ("CH-4, CH-7"). Those linked before a refusal stay linked. */
+export async function linkChildChangesAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c) return { error: "You cannot edit this change." };
+  const raw = String(formData.get("children") ?? "").split(/[\s,;]+/).filter(Boolean);
+  const numbers = [...new Set(raw.map((x) => trailingNumber(x)))];
+  if (!numbers.length || numbers.some((n) => !n)) return { fieldErrors: { children: ["Enter change numbers, such as CH-4, CH-7."] } };
+  const scope = changeWhereFor(user, "view");
+  const found = scope ? await db.change.findMany({ where: { AND: [scope, { number: { in: numbers as number[] }, isDeleted: false }] }, select: { id: true, number: true } }) : [];
+  const missing = numbers.filter((n) => !found.some((f) => f.number === n));
+  if (missing.length) return { fieldErrors: { children: [`No change you can see with the number ${missing.join(", ")}.`] } };
+  let done = 0;
+  try {
+    for (const n of numbers) {
+      await linkChanges(id, found.find((f) => f.number === n)!.id, actorOf(user), { comment: String(formData.get("comment") ?? ""), field: "children" });
+      done++;
+    }
+  } catch (err) {
+    revalidatePath(`/changes/${c.number}`);
+    const result = fail(err);
+    return done && result && "error" in result ? { ...result, error: `${result.error} ${done} change(s) before it were linked.` } : result;
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: done === 1 ? "Child change linked." : `${done} child changes linked.` };
 }
 
 export async function unlinkChangeFromChangeAction(id: string, otherId: string): Promise<FormState> {

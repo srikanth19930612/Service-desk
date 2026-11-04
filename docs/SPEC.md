@@ -2649,6 +2649,25 @@ grid of View, Edit and Approve per stage.
   added or taken off.
 - The side panel's association counts lead to the tab.
 
+## Phase 140 — Parent and child changes
+- Linked changes become the reference's parent and child changes. A change with no links
+  offers "Attach parent change" (one change) and "Attach child changes" (one or more numbers at
+  once). Both take an optional comment, which goes into the history of both changes.
+- A child has one parent, and a change is a parent or a child, never both (one level, as in
+  the reference). Once a change has a parent, it shows that one change with Detach and offers
+  nothing more. Once it has children, it lists them, each with Detach, and takes more. A link
+  that would break these rules is refused with the reason. Either end may detach.
+- The record header shows a "Parent change" or "Child change" badge. The side panel count
+  reads "Linked parent change", "Linked child changes", or "Linked changes" when there are
+  none.
+- The side panel also counts projects apart: "Projects caused by change" (projects the change
+  started) and "Project that initiated the change".
+- Migration phase140_parent_child_changes: a link's from-change is the parent and its
+  to-change the child, so links made before keep their direction (the change they were made
+  from is the parent). A child linked to more than one change keeps only its earliest link,
+  then `ChangeLink.toId` becomes unique. Older chains, if any, are left as they are; new ones
+  are refused.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

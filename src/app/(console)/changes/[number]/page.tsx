@@ -61,7 +61,8 @@ import {
   assignChangeAction,
   cancelAction,
   copyChangeAction,
-  linkChangeToChangeAction,
+  linkChildChangesAction,
+  linkParentChangeAction,
   linkProblemAction,
   linkRequestAction,
   restoreChangeAction,
@@ -109,6 +110,10 @@ const HISTORY_LABELS: Record<string, string> = {
   "change.problem_linked": "Problem linked",
   "change.change_linked": "Change linked",
   "change.change_unlinked": "Change unlinked",
+  "change.parent_linked": "Parent change linked",
+  "change.parent_unlinked": "Parent change detached",
+  "change.child_linked": "Child change linked",
+  "change.child_unlinked": "Child change detached",
   "change.copied": "Copied to a new change",
   "change.copied_from": "Copied from another change",
   "change.problem_unlinked": "Problem unlinked",
@@ -195,7 +200,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
   const pScope = problemWhereFor(user, "view");
   const relScope = releaseWhereFor(user, "view");
   const projScope = projectWhereFor(user, "view");
-  const [settings, options, editable, conflicts, overlapping, taskCounts, requestsCaused, requestsInitiated, linkedChanges, problemCount, projectCount, releaseCount, neighbours] = await Promise.all([
+  const [settings, options, editable, conflicts, overlapping, taskCounts, requestsCaused, requestsInitiated, linkedParent, linkedChildren, problemCount, projectsCaused, projectsInitiated, releaseCount, neighbours] = await Promise.all([
     getSetting("itsm"),
     loadChangeOptions(),
     editScope ? db.change.count({ where: { AND: [editScope, { id: change.id }] } }) : 0,
@@ -212,9 +217,13 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
     db.workTask.groupBy({ by: ["status"], where: { changeId: change.id }, _count: { _all: true } }),
     rScope ? db.changeRequestLink.count({ where: { changeId: change.id, relation: "CAUSED", request: rScope } }) : null,
     rScope ? db.changeRequestLink.count({ where: { changeId: change.id, relation: "INITIATED", request: rScope } }) : null,
-    db.change.count({ where: { AND: [scope, { OR: [{ linksTo: { some: { fromId: change.id } } }, { linksFrom: { some: { toId: change.id } } }] }] } }),
+    // Phase 140: the parent (at most one) and the children, as far as this person can see them.
+    db.change.count({ where: { AND: [scope, { linksFrom: { some: { toId: change.id } } }] } }),
+    db.change.count({ where: { AND: [scope, { linksTo: { some: { fromId: change.id } } }] } }),
     pScope ? db.changeProblemLink.count({ where: { changeId: change.id, problem: pScope } }) : null,
-    projScope ? db.projectChange.count({ where: { changeId: change.id, project: projScope } }) : null,
+    // INITIATED: the change started the project ("Projects caused by change"); CAUSED: the project caused it.
+    projScope ? db.projectChange.count({ where: { changeId: change.id, kind: "INITIATED", project: projScope } }) : null,
+    projScope ? db.projectChange.count({ where: { changeId: change.id, kind: "CAUSED", project: projScope } }) : null,
     relScope ? db.releaseChangeLink.count({ where: { changeId: change.id, release: relScope } }) : null,
     neighbourNumbers(db.change.findFirst, listScope, change.number),
   ]);
@@ -288,11 +297,16 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
         <AssocHeading>Associations</AssocHeading>
       </div>
       <div className="mt-1">
-        <AssocCount label="Linked changes" count={linkedChanges} href={linksHref} />
+        <AssocCount
+          label={linkedParent ? "Linked parent change" : linkedChildren ? "Linked child changes" : "Linked changes"}
+          count={linkedParent || linkedChildren}
+          href={linksHref}
+        />
         {requestsCaused === null ? null : <AssocCount label="Requests caused by change" count={requestsCaused} href={linksHref} />}
         {requestsInitiated === null ? null : <AssocCount label="Requests that initiated change" count={requestsInitiated} href={linksHref} />}
         {problemCount === null ? null : <AssocCount label="Associated problems" count={problemCount} href={linksHref} />}
-        {projectCount === null ? null : <AssocCount label="Projects" count={projectCount} href={linksHref} />}
+        {projectsCaused === null ? null : <AssocCount label="Projects caused by change" count={projectsCaused} href={linksHref} />}
+        {projectsInitiated === null ? null : <AssocCount label="Project that initiated the change" count={projectsInitiated} href={linksHref} />}
         {releaseCount === null ? null : <AssocCount label="Associated releases" count={releaseCount} href={linksHref} />}
       </div>
     </PropertiesPanel>
@@ -423,6 +437,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
           <span>
             Requested by <span className="text-indigo-600">{change.requester?.name ?? "unknown"}</span> on {formatDateTime(change.createdAt)}
           </span>
+          {linkedParent ? <Badge color="#2563eb">Child change</Badge> : linkedChildren ? <Badge color="#9333ea">Parent change</Badge> : null}
         </>
       }
       heading={stageLabel}
@@ -773,9 +788,19 @@ async function LinksTab({
   const pScope = problemWhereFor(user, "view");
   const relScope = releaseWhereFor(user, "view");
   const cScope = changeWhereFor(user, "view");
-  const linkRows = await db.changeLink.findMany({ where: { OR: [{ fromId: changeId }, { toId: changeId }] }, select: { fromId: true, toId: true } });
-  const linkedIds = linkRows.map((r) => (r.fromId === changeId ? r.toId : r.fromId));
-  const linkedChanges = cScope && linkedIds.length ? await db.change.findMany({ where: { AND: [cScope, { id: { in: linkedIds } }] }, include: { status: { select: { name: true, color: true } } }, orderBy: { number: "asc" } }) : [];
+  // Phase 140: a change has one parent or any number of children, never both.
+  const [parentLink, childLinks] = await Promise.all([
+    db.changeLink.findUnique({ where: { toId: changeId }, select: { fromId: true } }),
+    db.changeLink.findMany({ where: { fromId: changeId }, select: { toId: true } }),
+  ]);
+  const linkedIds = [...(parentLink ? [parentLink.fromId] : []), ...childLinks.map((l) => l.toId)];
+  const linkedChanges = cScope && linkedIds.length
+    ? await db.change.findMany({
+        where: { AND: [cScope, { id: { in: linkedIds } }] },
+        include: { status: { select: { name: true, color: true } }, changeType: { select: { name: true } }, priority: { select: { name: true } }, owner: { select: { name: true } } },
+        orderBy: { number: "asc" },
+      })
+    : [];
   const [releases, requests, problems, prefixes] = await Promise.all([
     relScope ? db.releaseChangeLink.findMany({ where: { changeId, release: relScope }, include: { release: { include: { status: { select: { name: true, color: true } } } } } }) : [],
     rScope ? db.changeRequestLink.findMany({ where: { changeId, request: rScope }, include: { request: { include: { status: { select: { name: true, color: true } } } } } }) : [],
@@ -821,9 +846,9 @@ async function LinksTab({
           </ActionForm>
         ) : null}
       </section>
-      <section className="space-y-3">
-        <h2 className="font-semibold">Linked changes</h2>
-        <Table head={["Change", "Title", "Stage / status", ""]} empty="No changes linked.">
+      <section aria-label="Linked changes" className="space-y-3">
+        <h2 className="font-semibold">{parentLink ? "Linked parent change" : childLinks.length ? "Linked child changes" : "Linked changes"}</h2>
+        <Table head={["Change", "Title", "Change type", "Stage", "Status", "Priority", "Change owner", ""]} empty="No changes linked.">
           {linkedChanges.map((c) => (
             <tr key={c.id}>
               <Td className="whitespace-nowrap">
@@ -833,19 +858,37 @@ async function LinksTab({
                 </Link>
               </Td>
               <Td>{c.title}</Td>
+              <Td>{c.changeType?.name ?? "—"}</Td>
+              <Td>{CHANGE_STAGE_LABEL[c.stage] ?? c.stage}</Td>
               <Td>
-                <span className="mr-2 text-xs text-slate-500">{CHANGE_STAGE_LABEL[c.stage]}</span>
                 <Badge color={c.status.color}>{c.status.name}</Badge>
               </Td>
-              <Td className="text-right">{canEdit ? <ConfirmButton action={unlinkChangeFromChangeAction.bind(null, changeId, c.id)} label="Unlink" variant="ghost" /> : null}</Td>
+              <Td>{c.priority?.name ?? "—"}</Td>
+              <Td>{c.owner?.name ?? "—"}</Td>
+              <Td className="text-right">{canEdit ? <ConfirmButton action={unlinkChangeFromChangeAction.bind(null, changeId, c.id)} label="Detach" variant="ghost" /> : null}</Td>
             </tr>
           ))}
         </Table>
-        {canEdit ? (
-          <ActionForm action={linkChangeToChangeAction.bind(null, changeId)} submitLabel="Link change" className="flex flex-wrap items-end gap-3">
-            <Field label="Change number" name="change">
-              <Input name="change" placeholder={`${changePrefix}1`} className="w-40" />
-              <FieldError name="change" />
+        {linkedIds.length > linkedChanges.length ? <p className="text-xs text-slate-500">{linkedIds.length - linkedChanges.length} linked change(s) are outside your access.</p> : null}
+        {canEdit && !parentLink && !childLinks.length ? (
+          <ActionForm action={linkParentChangeAction.bind(null, changeId)} submitLabel="Attach parent change" className="flex flex-wrap items-end gap-3">
+            <Field label="Parent change" name="parent" hint="The change this one is part of.">
+              <Input name="parent" placeholder={`${changePrefix}1`} className="w-40" />
+              <FieldError name="parent" />
+            </Field>
+            <Field label="Comments" name="comment" id="parent-comment">
+              <Input id="parent-comment" name="comment" className="w-72" />
+            </Field>
+          </ActionForm>
+        ) : null}
+        {canEdit && !parentLink ? (
+          <ActionForm action={linkChildChangesAction.bind(null, changeId)} submitLabel="Attach child changes" className="flex flex-wrap items-end gap-3">
+            <Field label="Child changes" name="children" hint="One or more change numbers, such as CH-4, CH-7.">
+              <Input name="children" placeholder={`${changePrefix}2, ${changePrefix}3`} className="w-56" />
+              <FieldError name="children" />
+            </Field>
+            <Field label="Comments" name="comment" id="children-comment">
+              <Input id="children-comment" name="comment" className="w-72" />
             </Field>
           </ActionForm>
         ) : null}

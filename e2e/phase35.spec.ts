@@ -57,8 +57,8 @@ test("changes link to changes and can be copied; releases take sub releases", as
   const secondNumber = second.match(/(\d+)$/)![1];
   const first = await newChange(page, "E2E p35 first change");
   await page.goto(`${first}?tab=links`);
-  await page.getByLabel("Change number").first().fill(secondNumber);
-  await page.getByRole("button", { name: "Link change" }).click();
+  await page.getByLabel("Child changes").fill(secondNumber);
+  await page.getByRole("button", { name: "Attach child changes" }).click();
   await expect(page.getByRole("cell", { name: "E2E p35 second change" })).toBeVisible();
   await page.goto(first);
   await openActions(page);

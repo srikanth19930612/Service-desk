@@ -9,35 +9,51 @@ import { getSetting } from "@/lib/settings";
 import { recordWork } from "@/lib/work/items";
 import { projectRef } from "@/lib/projects/service";
 
-/** Links two changes (either direction counts as the same link). */
-export async function linkChanges(fromId: string, toId: string, actor: ChangeActor) {
-  if (fromId === toId) throw new ChangeError("A change cannot be linked to itself.", { change: ["That is this change."] });
+/**
+ * Links a parent change and a child change (Phase 140, the reference's Linked parent change and
+ * Linked child changes). A child has one parent, and a change is either a parent or a child,
+ * never both. `field` names the form field an error belongs to; the optional comment goes into
+ * the history of both changes.
+ */
+export async function linkChanges(parentId: string, childId: string, actor: ChangeActor, options: { comment?: string | null; field?: string } = {}) {
+  const field = options.field ?? "change";
+  const refuse = (message: string, hint: string) => new ChangeError(message, { [field]: [hint] });
+  if (parentId === childId) throw refuse("A change cannot be linked to itself.", "That is this change.");
   await db.$transaction(async (tx) => {
-    const other = await tx.change.findUnique({ where: { id: toId }, select: { number: true, isDeleted: true } });
-    if (!other || other.isDeleted) throw new ChangeError("That change no longer exists.");
-    const exists = await tx.changeLink.findFirst({ where: { OR: [{ fromId, toId }, { fromId: toId, toId: fromId }] } });
-    if (exists) throw new ChangeError("Those changes are already linked.", { change: ["Already linked."] });
-    await tx.changeLink.create({ data: { fromId, toId } });
+    const [parent, child] = await Promise.all([
+      tx.change.findUnique({ where: { id: parentId }, select: { number: true, isDeleted: true } }),
+      tx.change.findUnique({ where: { id: childId }, select: { number: true, isDeleted: true } }),
+    ]);
+    if (!parent || parent.isDeleted || !child || child.isDeleted) throw new ChangeError("That change no longer exists.");
+    const exists = await tx.changeLink.findFirst({ where: { OR: [{ fromId: parentId, toId: childId }, { fromId: childId, toId: parentId }] } });
+    if (exists) throw refuse("Those changes are already linked.", "Already linked.");
     const { changePrefix } = await getSetting("itsm", tx);
-    const self = await tx.change.findUniqueOrThrow({ where: { id: fromId }, select: { number: true } });
-    await recordWork(tx, { kind: "change", id: fromId }, actor, "change.change_linked", { detail: `${changePrefix}${other.number}` });
-    await recordWork(tx, { kind: "change", id: toId }, actor, "change.change_linked", { detail: `${changePrefix}${self.number}` });
+    const ref = (n: number) => `${changePrefix}${n}`;
+    const [parentsParent, childsParent, childsChildren] = await Promise.all([
+      tx.changeLink.findUnique({ where: { toId: parentId }, select: { from: { select: { number: true } } } }),
+      tx.changeLink.findUnique({ where: { toId: childId }, select: { from: { select: { number: true } } } }),
+      tx.changeLink.count({ where: { fromId: childId } }),
+    ]);
+    if (parentsParent) throw refuse(`${ref(parent.number)} is a child of ${ref(parentsParent.from.number)}, so it cannot have child changes.`, `${ref(parent.number)} is a child change.`);
+    if (childsParent) throw refuse(`${ref(child.number)} already has the parent change ${ref(childsParent.from.number)}; detach it there first.`, `${ref(child.number)} already has a parent change.`);
+    if (childsChildren) throw refuse(`${ref(child.number)} has child changes of its own, so it cannot have a parent.`, `${ref(child.number)} is a parent change.`);
+    await tx.changeLink.create({ data: { fromId: parentId, toId: childId } });
+    const comment = options.comment?.trim() ? ` Comments: ${options.comment.trim()}` : "";
+    await recordWork(tx, { kind: "change", id: childId }, actor, "change.parent_linked", { detail: `${ref(parent.number)} linked as the parent of this change.${comment}` });
+    await recordWork(tx, { kind: "change", id: parentId }, actor, "change.child_linked", { detail: `${ref(child.number)} linked as a child of this change.${comment}` });
   });
 }
 
+/** Takes off the link between two changes, whichever is the parent. */
 export async function unlinkChanges(aId: string, bId: string, actor: ChangeActor) {
   await db.$transaction(async (tx) => {
-    const n = await tx.changeLink.deleteMany({ where: { OR: [{ fromId: aId, toId: bId }, { fromId: bId, toId: aId }] } });
-    if (!n.count) throw new ChangeError("Those changes are not linked.");
-    await recordWork(tx, { kind: "change", id: aId }, actor, "change.change_unlinked");
-    await recordWork(tx, { kind: "change", id: bId }, actor, "change.change_unlinked");
+    const link = await tx.changeLink.findFirst({ where: { OR: [{ fromId: aId, toId: bId }, { fromId: bId, toId: aId }] }, include: { from: { select: { number: true } }, to: { select: { number: true } } } });
+    if (!link) throw new ChangeError("Those changes are not linked.");
+    await tx.changeLink.delete({ where: { fromId_toId: { fromId: link.fromId, toId: link.toId } } });
+    const { changePrefix } = await getSetting("itsm", tx);
+    await recordWork(tx, { kind: "change", id: link.toId }, actor, "change.parent_unlinked", { detail: `${changePrefix}${link.from.number}` });
+    await recordWork(tx, { kind: "change", id: link.fromId }, actor, "change.child_unlinked", { detail: `${changePrefix}${link.to.number}` });
   });
-}
-
-/** The changes linked to this one, in both directions. */
-export async function linkedChangeIds(id: string) {
-  const rows = await db.changeLink.findMany({ where: { OR: [{ fromId: id }, { toId: id }] }, select: { fromId: true, toId: true } });
-  return rows.map((r) => (r.fromId === id ? r.toId : r.fromId));
 }
 
 /** Puts a release under a parent release (or takes it out with null). No cycles. */

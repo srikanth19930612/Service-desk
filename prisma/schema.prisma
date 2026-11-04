@@ -5177,6 +5177,8 @@ model VendorItem {
 }
 
 /// Two changes linked to each other (the change page's Linked changes).
+/// A parent change (from) and one of its child changes (to). A child has one parent, and a
+/// change is either a parent or a child, never both (Phase 140).
 model ChangeLink {
   fromId    String
   from      Change   @relation("ChangeLinkFrom", fields: [fromId], references: [id], onDelete: Cascade)
@@ -5185,7 +5187,7 @@ model ChangeLink {
   createdAt DateTime @default(now())
 
   @@id([fromId, toId])
-  @@index([toId])
+  @@unique([toId])
 }
 
 /// A problem associated with a release (problems caused by or that initiated the release).

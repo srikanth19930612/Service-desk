@@ -157,7 +157,7 @@ higher.
 | Change workflows (which stages apply; standard changes skip CAB) | Yes | ✅ |
 | Visual workflow designer | Stage checklists | ⛔ |
 | Freeze and maintenance windows with conflict detection; change calendar | Yes | ✅ |
-| Change associations: requests, problems, releases, projects, CIs | Yes | ✅ |
+| Change associations: requests, problems, releases, projects, CIs | Yes; linked changes are a parent and its children, one level, with comments (Phase 140); projects caused by the change counted apart from the one that initiated it | ✅ |
 | Change templates with plans, tasks, workflow; pre-approved templates | Yes | ✅ |
 | Releases: stages, statuses, roles (engineer, manager, reviewer, UAT owner, dev head, QA manager), plans, closure codes, templates, linked changes | Yes; projects and milestones that started the release are linked too (Phase 127); the Planning stage's Downtime list (Phase 132), with services affected and associated changes (Phase 136); approval levels on each stage before Closure (Phase 134); requests are attached from the release as ones that started it or that it caused (Phase 128); a request raises a new release it starts (Phase 130) | ✅ |
 | Release fields: type, impact, urgency, category tree, reason for change, assets, CIs | Yes (Phase 32) | ✅ |

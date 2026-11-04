@@ -31,7 +31,7 @@ import {
 } from "@/lib/releases/service";
 import { RELEASE_ROLES } from "@/lib/releases/stages";
 import { checkModuleFormRules } from "@/lib/form-rule-modules";
-import { problemWhereFor } from "@/lib/problems/scope";
+import { oneProblemWhere, problemWhereFor } from "@/lib/problems/scope";
 import { linkReleaseMilestone, linkReleaseProblem, linkReleaseProject, setParentRelease, unlinkReleaseMilestone, unlinkReleaseProblem, unlinkReleaseProject } from "@/lib/record-links";
 import { projectWhereFor } from "@/lib/projects/service";
 import { linkRelease, unlinkRelease } from "@/lib/requests/associations";
@@ -113,15 +113,19 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
       const fromRequestId = String(formData.get("fromRequestId") ?? "");
       const requestWhere = fromRequestId ? oneRequestWhere(user, "view", fromRequestId) : null;
       const fromRequest = requestWhere ? await db.request.findFirst({ where: requestWhere, select: { id: true } }) : null;
-      number = (
-        await createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), {
-          fromChangeId: fromChangeId ?? undefined,
-          templateId,
-          custom: readRecordFieldInput(formData),
-          roles: can(user, "releases", "assign") ? roles : undefined,
-        })
-      ).number;
+      // Or from a problem (Phase 139): the problem started it.
+      const fromProblemId = String(formData.get("fromProblemId") ?? "");
+      const problemWhere = fromProblemId ? oneProblemWhere(user, "view", fromProblemId) : null;
+      const fromProblem = problemWhere ? await db.problem.findFirst({ where: { AND: [problemWhere, { isDeleted: false }] }, select: { id: true } }) : null;
+      const created = await createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), {
+        fromChangeId: fromChangeId ?? undefined,
+        templateId,
+        custom: readRecordFieldInput(formData),
+        roles: can(user, "releases", "assign") ? roles : undefined,
+      });
+      number = created.number;
       if (fromRequest) await linkRelease(fromRequest.id, number, actorOf(user), "INITIATED");
+      if (fromProblem) await linkReleaseProblem(created.id, fromProblem.id, "INITIATED", actorOf(user));
     }
   } catch (err) {
     return fail(err);

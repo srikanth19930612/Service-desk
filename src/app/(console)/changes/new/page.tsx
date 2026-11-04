@@ -14,6 +14,8 @@ import { recordFieldDefs } from "@/lib/record-fields";
 import { ModuleFormRules } from "@/components/module-form-rules";
 import { customRoleHolders } from "@/lib/stage-roles";
 import { recordNumber } from "@/lib/record-number";
+import { problemWhereFor } from "@/lib/problems/scope";
+import { getSetting } from "@/lib/settings";
 
 export default async function NewChangePage({ searchParams }: PageProps<"/changes/new">) {
   const user = await requireUser();
@@ -42,6 +44,11 @@ export default async function NewChangePage({ searchParams }: PageProps<"/change
           },
         })
       : null;
+  // Or from a problem's Associations (Phase 139): a blank form, the new change linked to the problem.
+  const fromProblemNumber = source ? 0 : (recordNumber(sp.fromProblem) ?? 0);
+  const problemScope = fromProblemNumber > 0 ? problemWhereFor(user, "view") : null;
+  const fromProblem = problemScope ? await db.problem.findFirst({ where: { AND: [problemScope, { number: fromProblemNumber, isDeleted: false }] }, select: { id: true, number: true } }) : null;
+  const problemRef = fromProblem ? `${(await getSetting("itsm")).problemPrefix}${fromProblem.number}` : null;
   const [options, templates] = await Promise.all([
     loadChangeOptions(),
     db.changeTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { workflow: true } }),
@@ -55,9 +62,10 @@ export default async function NewChangePage({ searchParams }: PageProps<"/change
   const values = { ...(template?.changeTypeId ? { changeTypeId: template.changeTypeId } : {}), ...defaults, ...Object.fromEntries(Object.entries(base).filter(([, v]) => v !== null && v !== "")) };
   // Under the header: where the change starts from, and what the chosen template does.
   const hint =
-    source || template ? (
+    source || fromProblem || template ? (
       <>
         {source ? <span className="block">Starting from request #{source.number}; it will be linked as the request that started this change.</span> : null}
+        {fromProblem ? <span className="block">Starting from problem {problemRef}; it will be linked to this change.</span> : null}
         {template ? (
           <span role="status" className={cx("block", standard && "text-green-700")}>
             {standard ? `Standard change: "${template.name}" is pre-approved, so this change skips CAB evaluation.` : `Using the template "${template.name}".`}
@@ -75,14 +83,20 @@ export default async function NewChangePage({ searchParams }: PageProps<"/change
       template={{
         options: templates.map((t) => ({ id: t.id, name: t.name })),
         current: template?.id,
-        keep: source ? { fromRequest: String(source.number) } : undefined,
+        keep: source ? { fromRequest: String(source.number) } : fromProblem ? { fromProblem: String(fromProblem.number) } : undefined,
         hint,
         noneLabel: "— No template —",
       }}
     >
       <ChangeForm
         customRoles={await customRoleHolders("CHANGE", null)}
-        additional={<><RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={{}} /><ModuleFormRules module="CHANGE" templateId={template?.id ?? null} isCreate /></>}
+        additional={
+          <>
+            {fromProblem ? <input type="hidden" name="fromProblemId" value={fromProblem.id} /> : null}
+            <RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={{}} />
+            <ModuleFormRules module="CHANGE" templateId={template?.id ?? null} isCreate />
+          </>
+        }
         involved={{ options: await involvedOptions(user), assetIds: [], ciIds: [] }}
         key={template?.id ?? "none"}
         action={saveChange.bind(null, null, source?.id ?? null, template?.id ?? null)}

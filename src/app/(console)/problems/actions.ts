@@ -18,11 +18,16 @@ import { ProblemError, createProblem, linkRequest, restoreProblem, revokeProblem
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { checkModuleFormRules } from "@/lib/form-rule-modules";
 import { trailingRecordNumber } from "@/lib/record-number";
+import { ChangeError, linkProblem, unlinkProblem } from "@/lib/changes/service";
+import { changeWhereFor } from "@/lib/changes/scope";
+import { ReleaseError } from "@/lib/releases/service";
+import { releaseWhereFor } from "@/lib/releases/scope";
+import { linkReleaseProblem, unlinkReleaseProblem } from "@/lib/record-links";
 
 const actorOf = (u: CurrentUser): ProblemActor => ({ id: u.id, name: u.name, type: "user" });
 
 function fail(err: unknown): FormState {
-  if (err instanceof ProblemError) return { error: err.message, fieldErrors: err.fieldErrors };
+  if (err instanceof ProblemError || err instanceof ChangeError || err instanceof ReleaseError) return { error: err.message, fieldErrors: err.fieldErrors };
   throw err;
 }
 
@@ -243,6 +248,72 @@ export async function unlinkRequestFromProblem(problemId: string, requestId: str
   if (!p || !w || !(await db.request.findFirst({ where: w, select: { id: true } }))) return { error: "You cannot change this link." };
   try {
     await unlinkRequest(problemId, requestId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/problems/${p.number}`);
+  return undefined;
+}
+
+// Phase 139: the Associations tab. As on the change and release pages, the person edits this
+// problem and sees the other record; history is written on both ends.
+export async function linkChangeToProblem(problemId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const p = await guard(user, problemId, "edit");
+  if (!p) return { error: "You cannot edit this problem." };
+  const number = trailingRecordNumber(String(formData.get("change") ?? ""));
+  if (!number) return { fieldErrors: { change: ["Enter a change number, such as CH-3."] } };
+  const scope = changeWhereFor(user, "view");
+  const change = scope ? await db.change.findFirst({ where: { AND: [scope, { number, isDeleted: false }] }, select: { id: true } }) : null;
+  if (!change) return { fieldErrors: { change: ["No change with that number that you can see."] } };
+  try {
+    await linkProblem(change.id, problemId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/problems/${p.number}`);
+  return { ok: true, message: "Change attached." };
+}
+
+export async function unlinkChangeFromProblem(problemId: string, changeId: string): Promise<FormState> {
+  const user = await requireUser();
+  const p = await guard(user, problemId, "edit");
+  if (!p) return { error: "You cannot edit this problem." };
+  try {
+    await unlinkProblem(changeId, problemId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/problems/${p.number}`);
+  return undefined;
+}
+
+/** INITIATED: a release this problem started ("Releases caused by problem"); CAUSED: the one release that caused it. */
+export async function linkReleaseToProblem(problemId: string, kind: "INITIATED" | "CAUSED", _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const p = await guard(user, problemId, "edit");
+  if (!p) return { error: "You cannot edit this problem." };
+  const number = trailingRecordNumber(String(formData.get("release") ?? ""));
+  if (!number) return { fieldErrors: { release: ["Enter a release number, such as RL-2."] } };
+  const scope = releaseWhereFor(user, "view");
+  const release = scope ? await db.release.findFirst({ where: { AND: [scope, { number, isDeleted: false }] }, select: { id: true } }) : null;
+  if (!release) return { fieldErrors: { release: ["No release with that number that you can see."] } };
+  try {
+    // "Release that initiated problem" holds one release: setting it here replaces the old one.
+    await linkReleaseProblem(release.id, problemId, kind === "CAUSED" ? "CAUSED" : "INITIATED", actorOf(user), { replaceCause: true });
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/problems/${p.number}`);
+  return { ok: true, message: "Release attached." };
+}
+
+export async function unlinkReleaseFromProblem(problemId: string, releaseId: string): Promise<FormState> {
+  const user = await requireUser();
+  const p = await guard(user, problemId, "edit");
+  if (!p) return { error: "You cannot edit this problem." };
+  try {
+    await unlinkReleaseProblem(releaseId, problemId, actorOf(user));
   } catch (err) {
     return fail(err);
   }

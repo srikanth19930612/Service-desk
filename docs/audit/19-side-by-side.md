@@ -148,7 +148,7 @@ higher.
 | Problem fields: reported by, impact, urgency, priority, site, group, technician, status, category tree, due by, closed date, services affected, title, description, attachments, known error | Yes | ✅ |
 | Problem: assets involved | Yes (Phase 32) | ✅ |
 | Problem: CIs involved | Yes | ✅ |
-| Problem tabs: analysis, solution, incidents, changes, tasks, worklogs, notes, history, reminders, approvals | Analysis, solution, incidents, changes, tasks, time, notes, history, reminders, approvals | ✅ |
+| Problem tabs: analysis, solution, incidents, changes, tasks, worklogs, notes, history, reminders, approvals | Analysis, solution, tasks, time, notes, history, reminders, approvals; an Associations tab with incidents, changes, the releases the problem started and the one release that caused it, each attached, detached or started from the problem (Phase 139) | ✅ |
 | Problem life cycle / workflow | Problem life cycles with transition buttons; no visual workflow (Phase 34) | ✅ |
 | Changes: list, views, stages with statuses, status comments, stage tasks and approvals, CAB voting | Yes; approval levels on each stage but CAB evaluation and Close (Phase 137) | ✅ |
 | Change fields: requester, type, retrospective, impact, urgency, priority, risk, site, group, owner, manager, stage, status, category tree, scheduled start/end, services affected, reason, title, description, attachments, plans, downtime, closure code | Yes | ✅ |

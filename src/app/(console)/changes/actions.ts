@@ -31,7 +31,7 @@ import {
 } from "@/lib/changes/service";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
-import { problemWhereFor } from "@/lib/problems/scope";
+import { oneProblemWhere, problemWhereFor } from "@/lib/problems/scope";
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { checkModuleFormRules } from "@/lib/form-rule-modules";
 import { copyChange } from "@/lib/copy-records";
@@ -115,7 +115,11 @@ export async function saveChange(id: string | null, fromRequestId: string | null
         const w = oneRequestWhere(user, "view", fromRequestId);
         if (!w || !(await db.request.findFirst({ where: w, select: { id: true } }))) fromRequestId = null;
       }
-      number = (
+      // Started from a problem the person may still see (Phase 139): linked to it.
+      const fromProblemId = String(formData.get("fromProblemId") ?? "");
+      const problemWhere = fromProblemId ? oneProblemWhere(user, "view", fromProblemId) : null;
+      const fromProblem = problemWhere ? await db.problem.findFirst({ where: { AND: [problemWhere, { isDeleted: false }] }, select: { id: true } }) : null;
+      const created = (
         await createChange({ ...patch, title: String(patch.title ?? "") }, actorOf(user), {
           fromRequestId: fromRequestId ?? undefined,
           templateId,
@@ -123,7 +127,9 @@ export async function saveChange(id: string | null, fromRequestId: string | null
           custom: readRecordFieldInput(formData),
           roles: can(user, "changes", "assign") ? roles : undefined,
         })
-      ).change.number;
+      ).change;
+      number = created.number;
+      if (fromProblem) await linkProblem(created.id, fromProblem.id, actorOf(user));
     }
   } catch (err) {
     return fail(err);

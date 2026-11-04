@@ -2630,6 +2630,25 @@ grid of View, Edit and Approve per stage.
   technician's own) says so and refuses more when saving, and a layout saved with more keeps
   its first twenty.
 
+## Phase 139 — A problem's Associations tab
+- The problem page gets the reference's Associations tab, which takes the place of the Requests
+  tab (old `?tab=requests` links land on it). It lists, in the reference's order:
+  - Associated incidents: linked and unlinked by number, as before.
+  - Associated changes: attached by number and detached. "New change" opens a blank change form
+    that keeps the problem when the template changes, and the change made there is linked to
+    the problem.
+  - Releases caused by problem (the releases the problem started): attached by number and
+    detached. "New release" opens a blank release form, and the release made there is linked
+    as one the problem started.
+  - Release that initiated problem: one release at most, as the reference's single-choice
+    picker. Setting it from the problem replaces the release named before. A release page that
+    tries to mark the problem as caused by a second release is refused and pointed to the
+    problem, since replacing it there would change another release.
+- The person edits the problem and sees the change or release, as on the change and release
+  pages. History is written on both records, and the release engineer is told when a link is
+  added or taken off.
+- The side panel's association counts lead to the tab.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

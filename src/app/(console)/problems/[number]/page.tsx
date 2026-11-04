@@ -50,7 +50,25 @@ import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { copyProblemAction, linkRequestToProblem, pickUpProblem, problemTransitionAction, restoreProblemAction, revokeLifeCycleAction, saveSection, trashProblemAction, unlinkRequestFromProblem } from "../actions";
+import {
+  copyProblemAction,
+  linkChangeToProblem,
+  linkReleaseToProblem,
+  linkRequestToProblem,
+  pickUpProblem,
+  problemTransitionAction,
+  restoreProblemAction,
+  revokeLifeCycleAction,
+  saveSection,
+  trashProblemAction,
+  unlinkChangeFromProblem,
+  unlinkReleaseFromProblem,
+  unlinkRequestFromProblem,
+} from "../actions";
+import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
+import { RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
+import type { CurrentUser } from "@/lib/auth/session";
+import type { ReactNode } from "react";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import { problemMoveButtons } from "@/lib/problems/life-cycle";
 import { recordNumber } from "@/lib/record-number";
@@ -64,7 +82,7 @@ const TABS = [
   ["approvals", "Approvals"],
   ["time", "Worklogs"],
   ["conversations", "Conversations"],
-  ["requests", "Requests"],
+  ["associations", "Associations"],
   ["assets", "Assets"],
   ["cis", "CIs"],
   ["announcements", "Announcements"],
@@ -80,9 +98,10 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
   const user = await requireUser();
   const number = recordNumber((await params).number) ?? 0;
   const sp = await searchParams;
-  // The Notes tab became Conversations (notes are part of it); old links still land there.
+  // The Notes tab became Conversations (notes are part of it), and the Requests tab became the
+  // Associations tab's incidents (Phase 139); old links still land there.
   const askedTab = String(sp.tab ?? "details");
-  const tab = askedTab === "notes" ? "conversations" : askedTab;
+  const tab = askedTab === "notes" ? "conversations" : askedTab === "requests" ? "associations" : askedTab;
   const scope = problemWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();
   const include = {
@@ -193,10 +212,10 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
         <AssocHeading>Associations</AssocHeading>
       </div>
       <div className="mt-1">
-        {requestCount === null ? null : <AssocCount label="Associated incidents" count={requestCount} href={tabHref("requests")} />}
-        {changeCount === null ? null : <AssocCount label="Associated changes" count={changeCount} />}
-        {releasesInitiated === null ? null : <AssocCount label="Releases caused by problem" count={releasesInitiated} />}
-        {releasesCaused === null ? null : <AssocCount label="Release that initiated problem" count={releasesCaused} />}
+        {requestCount === null ? null : <AssocCount label="Associated incidents" count={requestCount} href={tabHref("associations")} />}
+        {changeCount === null ? null : <AssocCount label="Associated changes" count={changeCount} href={tabHref("associations")} />}
+        {releasesInitiated === null ? null : <AssocCount label="Releases caused by problem" count={releasesInitiated} href={tabHref("associations")} />}
+        {releasesCaused === null ? null : <AssocCount label="Release that initiated problem" count={releasesCaused} href={tabHref("associations")} />}
         {assetCount === null ? null : <AssocCount label="Assets involved" count={assetCount} href={tabHref("assets")} />}
         {ciCount === null ? null : <AssocCount label="CIs involved" count={ciCount} href={tabHref("cis")} />}
       </div>
@@ -358,14 +377,19 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
             </div>
           </ActionForm>
         </Card>
-      ) : tab === "requests" ? (
-        <div className="space-y-4">
-          <RequestsTab problemId={problem.id} canEdit={canEdit} prefixes={requestSettings} userScope={user} />
-        </div>
       ) : tab === "assets" ? (
         <AssetLinksPanel kind="problem" ownerId={problem.id} canEdit={canEdit} user={user} />
       ) : tab === "cis" ? (
         <CiLinksPanel kind="problem" ownerId={problem.id} canEdit={canEdit} user={user} showImpact />
+      ) : tab === "associations" ? (
+        <AssociationsTab
+          problemId={problem.id}
+          problemNumber={problem.number}
+          canEdit={canEdit && !problem.isDeleted}
+          user={user}
+          prefixes={settings}
+          incidents={<RequestsTab problemId={problem.id} canEdit={canEdit} prefixes={requestSettings} userScope={user} />}
+        />
       ) : tab === "tasks" ? (
         <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} />
       ) : tab === "conversations" ? (
@@ -421,6 +445,152 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
         </>
       )}
     </RecordScreen>
+  );
+}
+
+/**
+ * The reference's Associations tab (Phase 139): the problem's incidents (the former Requests tab),
+ * the changes linked to it, the releases it started ("Releases caused by problem") and the one
+ * release that caused it ("Release that initiated problem"), each attached by number, detached,
+ * or started from here.
+ */
+async function AssociationsTab({
+  problemId,
+  problemNumber,
+  canEdit,
+  user,
+  prefixes,
+  incidents,
+}: {
+  problemId: string;
+  problemNumber: number;
+  canEdit: boolean;
+  user: CurrentUser;
+  prefixes: { changePrefix: string; releasePrefix: string };
+  incidents: ReactNode;
+}) {
+  const cScope = changeWhereFor(user, "view");
+  const relScope = releaseWhereFor(user, "view");
+  const [changes, releases] = await Promise.all([
+    cScope
+      ? db.changeProblemLink.findMany({
+          where: { problemId, change: { AND: [cScope, { isDeleted: false }] } },
+          orderBy: { createdAt: "asc" },
+          include: { change: { include: { status: { select: { name: true, color: true } }, owner: { select: { name: true } }, priority: { select: { name: true } } } } },
+        })
+      : null,
+    relScope
+      ? db.releaseProblemLink.findMany({
+          where: { problemId, release: { AND: [relScope, { isDeleted: false }] } },
+          orderBy: { createdAt: "asc" },
+          include: { release: { include: { status: { select: { name: true, color: true } }, engineer: { select: { name: true } }, priority: { select: { name: true } }, type: { select: { name: true } } } } },
+        })
+      : null,
+  ]);
+  const releaseRows = (kind: "INITIATED" | "CAUSED") => (
+    <Table head={["Release", "Title", "Type", "Stage", "Status", "Priority", "Release engineer", ""]} empty="No release attached.">
+      {(releases ?? [])
+        .filter((l) => l.kind === kind)
+        .map((l) => (
+          <tr key={l.releaseId}>
+            <Td className="whitespace-nowrap">
+              <Link href={`/releases/${l.release.number}`} className="text-indigo-700 hover:underline">
+                {prefixes.releasePrefix}
+                {l.release.number}
+              </Link>
+            </Td>
+            <Td>{l.release.title}</Td>
+            <Td>{l.release.type?.name ?? "—"}</Td>
+            <Td>{RELEASE_STAGE_LABEL[l.release.stage] ?? l.release.stage}</Td>
+            <Td>
+              <Badge color={l.release.status.color}>{l.release.status.name}</Badge>
+            </Td>
+            <Td>{l.release.priority?.name ?? "—"}</Td>
+            <Td>{l.release.engineer?.name ?? "—"}</Td>
+            <Td className="text-right">{canEdit ? <ConfirmButton action={unlinkReleaseFromProblem.bind(null, problemId, l.releaseId)} label="Detach" variant="ghost" /> : null}</Td>
+          </tr>
+        ))}
+    </Table>
+  );
+  const attach = (kind: "INITIATED" | "CAUSED", label: string, hint: string) => (
+    <ActionForm action={linkReleaseToProblem.bind(null, problemId, kind)} submitLabel={label} className="flex flex-wrap items-end gap-3">
+      <Field label="Release number" name="release" id={`release-${kind}`} hint={hint}>
+        <Input id={`release-${kind}`} name="release" placeholder={`${prefixes.releasePrefix}1`} className="w-40" />
+        <FieldError name="release" />
+      </Field>
+    </ActionForm>
+  );
+  return (
+    <div className="space-y-6">
+      {requestWhereFor(user, "view") ? (
+        <section aria-label="Associated incidents" className="space-y-3">
+          <h2 className="font-semibold text-slate-900">Associated incidents</h2>
+          {incidents}
+        </section>
+      ) : null}
+      {changes ? (
+        <section aria-label="Associated changes" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold text-slate-900">Associated changes</h2>
+            {canEdit && can(user, "changes", "create") ? (
+              <Link href={`/changes/new?fromProblem=${problemNumber}`} className="text-sm text-indigo-700 hover:underline">
+                New change
+              </Link>
+            ) : null}
+          </div>
+          <Table head={["Change", "Title", "Change owner", "Stage", "Status", "Priority", ""]} empty="No change attached.">
+            {changes.map((l) => (
+              <tr key={l.changeId}>
+                <Td className="whitespace-nowrap">
+                  <Link href={`/changes/${l.change.number}`} className="text-indigo-700 hover:underline">
+                    {prefixes.changePrefix}
+                    {l.change.number}
+                  </Link>
+                </Td>
+                <Td>{l.change.title}</Td>
+                <Td>{l.change.owner?.name ?? "—"}</Td>
+                <Td>{CHANGE_STAGE_LABEL[l.change.stage] ?? l.change.stage}</Td>
+                <Td>
+                  <Badge color={l.change.status.color}>{l.change.status.name}</Badge>
+                </Td>
+                <Td>{l.change.priority?.name ?? "—"}</Td>
+                <Td className="text-right">{canEdit ? <ConfirmButton action={unlinkChangeFromProblem.bind(null, problemId, l.changeId)} label="Detach" variant="ghost" /> : null}</Td>
+              </tr>
+            ))}
+          </Table>
+          {canEdit ? (
+            <ActionForm action={linkChangeToProblem.bind(null, problemId)} submitLabel="Attach change" className="flex flex-wrap items-end gap-3">
+              <Field label="Change number" name="change">
+                <Input name="change" placeholder={`${prefixes.changePrefix}1`} className="w-40" />
+                <FieldError name="change" />
+              </Field>
+            </ActionForm>
+          ) : null}
+        </section>
+      ) : null}
+      {releases ? (
+        <>
+          <section aria-label="Releases caused by problem" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold text-slate-900">Releases caused by problem</h2>
+              {canEdit && can(user, "releases", "create") ? (
+                <Link href={`/releases/new?fromProblem=${problemNumber}`} className="text-sm text-indigo-700 hover:underline">
+                  New release
+                </Link>
+              ) : null}
+            </div>
+            {releaseRows("INITIATED")}
+            {canEdit ? attach("INITIATED", "Attach release", "A release this problem started.") : null}
+          </section>
+          <section aria-label="Release that initiated problem" className="space-y-3">
+            <h2 className="font-semibold text-slate-900">Release that initiated problem</h2>
+            {releaseRows("CAUSED")}
+            {canEdit ? attach("CAUSED", "Set release", "The release that caused this problem; it takes the place of any other.") : null}
+          </section>
+        </>
+      ) : null}
+      {!changes && !releases && !requestWhereFor(user, "view") ? <p className="text-sm text-slate-500">You have no access to requests, changes or releases.</p> : null}
+    </div>
   );
 }
 

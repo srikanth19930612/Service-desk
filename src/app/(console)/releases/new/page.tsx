@@ -16,6 +16,7 @@ import { recordNumber } from "@/lib/record-number";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
+import { problemWhereFor } from "@/lib/problems/scope";
 
 export default async function NewReleasePage({ searchParams }: PageProps<"/releases/new">) {
   const user = await requireUser();
@@ -34,6 +35,11 @@ export default async function NewReleasePage({ searchParams }: PageProps<"/relea
     ? await db.request.findFirst({ where: { AND: [requestScope, { number: fromRequestNumber, isDeleted: false }] }, select: { id: true, number: true, kind: true, subject: true, description: true } })
     : null;
   const fromRequestRef = fromRequest ? formatRef(fromRequest, await getSetting("requests")) : null;
+  // Or from a problem's "Releases caused by problem" (Phase 139): a blank form, the problem linked as one that started it.
+  const fromProblemNumber = source || fromRequest ? 0 : (recordNumber(sp.fromProblem) ?? 0);
+  const problemScope = fromProblemNumber > 0 ? problemWhereFor(user, "view") : null;
+  const fromProblem = problemScope ? await db.problem.findFirst({ where: { AND: [problemScope, { number: fromProblemNumber, isDeleted: false }] }, select: { id: true, number: true } }) : null;
+  const problemRef = fromProblem ? `${(await getSetting("itsm")).problemPrefix}${fromProblem.number}` : null;
   const [options, templates] = await Promise.all([
     loadReleaseOptions(),
     db.releaseTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
@@ -51,14 +57,16 @@ export default async function NewReleasePage({ searchParams }: PageProps<"/relea
           ? `Starting from change #${source.number}; it will be linked to this release.`
           : fromRequest
             ? `Starting from request ${fromRequestRef}; it will be linked as a request that started this release.`
-            : undefined
+            : fromProblem
+              ? `Starting from problem ${problemRef}; it will be linked as a problem that started this release.`
+              : undefined
       }
       back="/releases"
       template={{
         // Starting from a change copies the change instead, so no templates are offered.
         options: source ? [] : templates.map((t) => ({ id: t.id, name: t.name })),
         current: template?.id,
-        keep: fromRequest ? { fromRequest: String(fromRequest.number) } : undefined,
+        keep: fromRequest ? { fromRequest: String(fromRequest.number) } : fromProblem ? { fromProblem: String(fromProblem.number) } : undefined,
         noneLabel: "— No template —",
         hint: hint || undefined,
       }}
@@ -68,6 +76,7 @@ export default async function NewReleasePage({ searchParams }: PageProps<"/relea
         additional={
           <>
             {fromRequest ? <input type="hidden" name="fromRequestId" value={fromRequest.id} /> : null}
+            {fromProblem ? <input type="hidden" name="fromProblemId" value={fromProblem.id} /> : null}
             <RecordFieldInputs defs={await recordFieldDefs("RELEASE")} values={{}} />
             <ModuleFormRules module="RELEASE" templateId={template?.id ?? null} isCreate />
           </>

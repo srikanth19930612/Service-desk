@@ -70,13 +70,33 @@ export async function setParentRelease(id: string, parentId: string | null, acto
 
 export const RELEASE_PROBLEM_KINDS = { INITIATED: "Started this release", CAUSED: "Caused by this release" } as const;
 
-/** Associates a problem with a release. */
-export async function linkReleaseProblem(releaseId: string, problemId: string, kind: keyof typeof RELEASE_PROBLEM_KINDS, actor: ReleaseActor) {
+/**
+ * Associates a problem with a release. A problem has at most one release that caused it
+ * (Phase 139): from the problem's own page (`replaceCause`) the new one takes the old one's
+ * place; from a release page it is refused, since that would change another release.
+ */
+export async function linkReleaseProblem(releaseId: string, problemId: string, kind: keyof typeof RELEASE_PROBLEM_KINDS, actor: ReleaseActor, options: { replaceCause?: boolean } = {}) {
   await db.$transaction(async (tx) => {
     const problem = await tx.problem.findUnique({ where: { id: problemId }, select: { number: true, isDeleted: true, technicianId: true } });
     if (!problem || problem.isDeleted) throw new ReleaseError("That problem no longer exists.");
-    await tx.releaseProblemLink.upsert({ where: { releaseId_problemId: { releaseId, problemId } }, update: { kind }, create: { releaseId, problemId, kind } });
     const itsm = await getSetting("itsm", tx);
+    if (kind === "CAUSED") {
+      const others = await tx.releaseProblemLink.findMany({ where: { problemId, kind: "CAUSED", releaseId: { not: releaseId } }, select: { releaseId: true, release: { select: { number: true } } } });
+      if (others.length && !options.replaceCause) {
+        const ref = `${itsm.problemPrefix}${problem.number}`;
+        throw new ReleaseError(`${ref} already names the release that caused it.`, {
+          problem: [`${ref} is marked as caused by ${itsm.releasePrefix}${others[0].release.number}; change that on the problem.`],
+          release: [`${ref} is marked as caused by ${itsm.releasePrefix}${others[0].release.number}.`],
+        });
+      }
+      for (const o of others) {
+        await tx.releaseProblemLink.delete({ where: { releaseId_problemId: { releaseId: o.releaseId, problemId } } });
+        await notifyReleaseLink(tx, o.releaseId, "problem", false, `problem ${itsm.problemPrefix}${problem.number}`, problem.technicianId, actor);
+        await recordWork(tx, { kind: "release", id: o.releaseId }, actor, "release.problem_unlinked");
+        await recordWork(tx, { kind: "problem", id: problemId }, actor, "problem.release_unlinked");
+      }
+    }
+    await tx.releaseProblemLink.upsert({ where: { releaseId_problemId: { releaseId, problemId } }, update: { kind }, create: { releaseId, problemId, kind } });
     const release = await tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { number: true } });
     await recordWork(tx, { kind: "release", id: releaseId }, actor, "release.problem_linked", { detail: `${itsm.problemPrefix}${problem.number}` });
     await recordWork(tx, { kind: "problem", id: problemId }, actor, "problem.release_linked", { detail: `${itsm.releasePrefix}${release.number}` });

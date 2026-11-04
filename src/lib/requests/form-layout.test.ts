@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customFieldsInBlock, DEFAULT_FORM_LAYOUT, FORM_ITEMS, formLayoutFromForm, formLayoutOf, formLayoutToSave, parseFormLayout, placedCustomKeys } from "./form-layout";
+import { customFieldsInBlock, DATE_ITEMS, DEFAULT_FORM_LAYOUT, EDITABLE_DATE_ITEMS, FORM_ITEMS, formLayoutFromForm, formLayoutOf, formLayoutToSave, parseFormLayout, placedCustomKeys } from "./form-layout";
 
 const all = (l: { sections: { left: string[]; right: string[] }[] }) => l.sections.flatMap((s) => [...s.left, ...s.right]);
 
@@ -8,6 +8,16 @@ describe("request form layouts", () => {
     expect(all(DEFAULT_FORM_LAYOUT).sort()).toEqual(FORM_ITEMS.map(([k]) => k).sort());
     expect(formLayoutOf(null)).toBe(DEFAULT_FORM_LAYOUT);
     expect(DEFAULT_FORM_LAYOUT.sections[1].title).toBe("Requester details");
+    // The request's dates have a section of their own, as on the reference's form (Phase 120).
+    expect(DEFAULT_FORM_LAYOUT.sections[4]).toEqual({ title: "", left: ["createdAt", "resolutionDueAt", "responseDueAt"], right: ["firstRespondedAt", "completedAt"] });
+    expect(DATE_ITEMS.every((k) => FORM_ITEMS.some(([key]) => key === k))).toBe(true);
+    expect(EDITABLE_DATE_ITEMS.every((k) => (DATE_ITEMS as readonly string[]).includes(k))).toBe(true);
+  });
+
+  it("give a layout stored before the date fields those fields too, at the end", () => {
+    const l = parseFormLayout({ sections: [{ title: "", left: ["subject"], right: [] }] })!;
+    const last = l.sections[l.sections.length - 1];
+    for (const k of DATE_ITEMS) expect([...last.left, ...last.right]).toContain(k);
   });
 
   it("never lose a field: stale and repeated keys go, missing ones join the last section", () => {

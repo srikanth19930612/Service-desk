@@ -73,10 +73,20 @@ export const RequestFieldsSchema = z.object({
   closureComments: z.string().max(5000).nullish(),
   /** Service requests: the SLA picked on the form (used when Request settings let people pick). */
   slaId: optId,
+  /** The edit form: the dates a technician sets by hand (the SLA's computed due dates give way to them). */
+  createdAt: z.date().optional(),
+  responseDueAt: z.date().nullish(),
+  resolutionDueAt: z.date().nullish(),
   /** Raw custom field input keyed by CustomField.key; validated by applyCustomValues. */
   customFields: z.record(z.string(), z.unknown()).optional(),
 });
 export type RequestFields = z.infer<typeof RequestFieldsSchema>;
+
+/** The dates typed on the edit form (Phase 120) travel apart from the text and id fields, which a snapshot holds as strings. */
+function splitDates<T extends { createdAt?: Date; responseDueAt?: Date | null; resolutionDueAt?: Date | null }>(o: T) {
+  const { createdAt, responseDueAt, resolutionDueAt, ...rest } = o;
+  return { dates: { createdAt, responseDueAt, resolutionDueAt }, rest };
+}
 
 /** Who is filling the form, which decides which custom fields apply and what is required. */
 function audienceOf(actor: Actor, source?: "console" | "portal" | "email", explicit?: Audience): Audience {
@@ -426,8 +436,8 @@ export async function createRequest(
       const requester = await tx.user.findUnique({ where: { id: data.requesterId } });
       if (!requester || !requester.isActive) throw new RequestError("Choose an active requester.", { requesterId: ["Choose an active requester."] });
 
-      // Template defaults fill anything the form left empty.
-      const { customFields: customInput, ...fields } = data;
+      // Template defaults fill anything the form left empty. A new request's dates are its own.
+      const { customFields: customInput, ...fields } = splitDates(data).rest;
       const f: Snapshot = { ...fields };
       const addresses = (list: string[] = []) => [...new Set(list.map((a) => a.trim().toLowerCase()).filter(Boolean))].slice(0, 50);
       f.emailTo = addresses(options.email?.to);
@@ -677,7 +687,8 @@ export async function updateRequest(
 
     const parsed = RequestFieldsSchema.partial().safeParse(patch);
     if (!parsed.success) throw new RequestError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
-    const { customFields: customInput, ...rest } = parsed.data;
+    const { dates: typed, rest: parsedRest } = splitDates(parsed.data);
+    const { customFields: customInput, ...rest } = parsedRest;
     const changes: Snapshot = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
 
     const next: Snapshot = { ...(before as unknown as Snapshot), ...changes };
@@ -823,6 +834,13 @@ export async function updateRequest(
     }
     if (newStatus.stopTimer && !state.slaPausedAt) state = { ...state, ...pauseClock(state, now, sla, cal) };
     if (!newStatus.stopTimer && state.slaPausedAt) state = { ...state, ...resumeClock(state, now, sla, cal) };
+    // Due dates typed on the edit form win over the SLA's computed ones; a stopped clock keeps
+    // the time left to the new date, so it resumes towards it.
+    const typedDates = (["responseDueAt", "resolutionDueAt"] as const).filter((k) => typed[k] !== undefined);
+    if (typedDates.length) {
+      for (const k of typedDates) state = { ...state, [k]: typed[k] ?? null };
+      if (state.slaPausedAt) state = { ...state, ...pauseClock({ ...state, slaPausedAt: null }, state.slaPausedAt, sla, cal) };
+    }
     if (state.resolutionDueAt && before.resolutionDueAt?.getTime() !== state.resolutionDueAt.getTime() && state.resolutionDueAt > now) {
       slaPatch = { ...slaPatch, isOverdue: false, resolutionEscalationLevel: 0 };
     }
@@ -859,6 +877,7 @@ export async function updateRequest(
       resolution: (next.resolution as string) ?? null,
       closureCodeId: (next.closureCodeId as string) ?? null,
       closureComments: (next.closureComments as string) ?? null,
+      ...(typed.createdAt ? { createdAt: typed.createdAt } : {}),
       ...state,
       ...(slaPatch as Prisma.RequestUncheckedUpdateInput),
       ...(timestamps as Prisma.RequestUncheckedUpdateInput),

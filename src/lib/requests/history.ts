@@ -35,6 +35,7 @@ export const TRACKED_FIELDS: Record<string, { label: string; ref?: string }> = {
   emailsToNotify: { label: "Emails to notify" },
   resolutionDueAt: { label: "Due by" },
   responseDueAt: { label: "Response due by" },
+  createdAt: { label: "Created date" },
 };
 
 const SHORT_TEXT = 300;

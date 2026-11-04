@@ -2427,6 +2427,18 @@ grid of View, Edit and Approve per stage.
   or the site's zone, as the reference's business logic does; mails to several people keep the
   organisation's zone. `User.timeZone` (migration phase119_personal_time_zone).
 
+## Phase 120 — The request's dates on the form
+- The technicians' form layout offers the request's five date fields, as the reference's
+  designer does: Created date, Due by date and Response due date to set by hand, Responded
+  time and Completed time only shown. The standard form has them in a section of their own
+  after the subject, description and attachments; a layout stored earlier gets them at its end.
+- They show on the edit form only (a new request has no dates), as date-and-time fields in
+  the viewer's zone (Phase 119); one posted back as it was shown stays as it was. A typed due
+  date wins over the SLA's computed one and clears the overdue flag; a stopped clock keeps the
+  time left to it. The history records "Due by", "Response due by" and "Created date".
+- Not done: the reference's requester view offers the same fields for the requester's edit
+  form, which the portal does not have.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

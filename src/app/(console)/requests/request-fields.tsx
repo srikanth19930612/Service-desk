@@ -14,6 +14,8 @@ import type { RequestOptions } from "@/lib/requests/options";
 import { FileDrop } from "@/components/file-drop";
 
 type Values = Record<string, string | string[] | null | undefined>;
+/** The request's dates for the edit form: datetime-local values for the ones set by hand, text for the ones only shown. */
+export type RequestDates = { createdAt: string; resolutionDueAt: string; responseDueAt: string; firstRespondedAt: string | null; completedAt: string | null };
 type ItemKey = FormItemKey | RequesterItemKey | CustomPropertyKey;
 type CustomDef = FormFieldDef;
 /** A technicians' form layout or a requester view: sections of two columns of fields. */
@@ -45,6 +47,7 @@ export function RequestFields({
   editor,
   fromAsset,
   readOnly = [],
+  dates,
 }: {
   options: RequestOptions;
   values: Values;
@@ -74,6 +77,8 @@ export function RequestFields({
   audience?: "console" | "portal";
   /** Fields shown with their value but not filled in (a requester view's read-only fields). */
   readOnly?: readonly string[];
+  /** The edit form: the request's dates, in the viewer's zone. A new request has none, so its form leaves the date fields out. */
+  dates?: RequestDates;
 }) {
   const portal = audience === "portal";
   const v = (k: string) => (typeof values[k] === "string" ? (values[k] as string) : "");
@@ -117,6 +122,22 @@ export function RequestFields({
     );
 
   const emails = Array.isArray(values.emailsToNotify) ? values.emailsToNotify.join(", ") : v("emailsToNotify");
+
+  /** A date a technician may set (Created date, Due by date, Response due date): a datetime-local input, in the viewer's zone. */
+  const dateInput = (key: "createdAt" | "resolutionDueAt" | "responseDueAt", text: string) =>
+    dates ? (
+      <Field label={text} name={key}>
+        <Input type="datetime-local" name={key} defaultValue={dates[key]} disabled={readOnly.includes(key)} />
+        <FieldError name={key} />
+      </Field>
+    ) : null;
+  /** A date the system sets (Responded time, Completed time): shown, never filled in. */
+  const dateShown = (key: "firstRespondedAt" | "completedAt", text: string, none: string) =>
+    dates ? (
+      <Field label={text} name={key}>
+        <Input name={key} value={dates[key] ?? none} readOnly disabled />
+      </Field>
+    ) : null;
 
   const fromAssetNote = fromAsset ? (
     <p className="text-[0.8667rem] text-sd-text">
@@ -267,6 +288,16 @@ export function RequestFields({
             <FieldError name="files" />
           </Field>
         ) : null;
+      case "createdAt":
+        return dateInput(k, "Created date");
+      case "resolutionDueAt":
+        return dateInput(k, "Due by date");
+      case "responseDueAt":
+        return dateInput(k, "Response due date");
+      case "firstRespondedAt":
+        return dateShown(k, "Responded time", "Not yet responded");
+      case "completedAt":
+        return dateShown(k, "Completed time", "Not yet completed");
       case "additional":
         return additional || customFields ? (
           <>

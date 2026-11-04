@@ -20,7 +20,7 @@ test("a template's form layout arranges the request form", async ({ page }) => {
   await page.getByLabel("Column of Category", { exact: true }).selectOption("left");
   await page.getByLabel("Order of Category", { exact: true }).fill("1");
   await page.getByLabel("Order of Request type", { exact: true }).fill("2");
-  await page.getByLabel("Section of Priority", { exact: true }).selectOption("5");
+  await page.getByLabel("Section of Priority", { exact: true }).selectOption("6");
   await page.getByLabel("Column of Priority", { exact: true }).selectOption("left");
   await page.getByLabel("Order of Priority", { exact: true }).fill("9");
   await page.getByRole("button", { name: "Save" }).click();

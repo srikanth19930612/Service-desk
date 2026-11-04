@@ -29,9 +29,18 @@ export const FORM_ITEMS = [
   ["subject", "Subject"],
   ["description", "Description"],
   ["attachments", "Attachments (new requests)"],
+  ["createdAt", "Created date (existing requests)"],
+  ["resolutionDueAt", "Due by date (existing requests)"],
+  ["responseDueAt", "Response due date (existing requests)"],
+  ["firstRespondedAt", "Responded time (existing requests, shown)"],
+  ["completedAt", "Completed time (existing requests, shown)"],
   ["additional", "Additional fields (all of them, as one block)"],
 ] as const;
 export type FormItemKey = (typeof FORM_ITEMS)[number][0];
+/** The request's dates: on the edit form only (a new request has none), as the reference shows them. */
+export const DATE_ITEMS = ["createdAt", "resolutionDueAt", "responseDueAt", "firstRespondedAt", "completedAt"] as const satisfies readonly FormItemKey[];
+/** The dates a technician may set by hand on the edit form; the other two only show. */
+export const EDITABLE_DATE_ITEMS = ["createdAt", "resolutionDueAt", "responseDueAt"] as const satisfies readonly FormItemKey[];
 /** A field on the technicians' form: a built-in item or an additional field placed on its own. */
 export type FormField = FormItemKey | CustomPropertyKey;
 
@@ -59,6 +68,7 @@ export const DEFAULT_FORM_LAYOUT: FormLayout = {
     { title: "Requester details", left: ["requesterId", "emailsToNotify"], right: ["assets"] },
     { title: "", left: ["siteId", "groupId", "technicianId"], right: ["categoryId", "subCategoryId", "itemId"] },
     { title: "", left: ["subject", "description", "attachments"], right: [] },
+    { title: "", left: ["createdAt", "resolutionDueAt", "responseDueAt"], right: ["firstRespondedAt", "completedAt"] },
     { title: "", left: ["additional"], right: [] },
   ],
 };

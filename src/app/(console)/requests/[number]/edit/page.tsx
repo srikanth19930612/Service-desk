@@ -19,6 +19,8 @@ import { RequestFields } from "../../request-fields";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
 import { recordNumber } from "@/lib/record-number";
 import { serviceSlaOptions } from "@/lib/requests/options";
+import { toLocalInput } from "@/lib/local-time";
+import { formatDateTime, viewerTimeZone } from "@/lib/time";
 
 export default async function EditRequestPage({ params }: PageProps<"/requests/[number]/edit">) {
   const user = await requireUser();
@@ -42,6 +44,16 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
   const formRules = await formRulesForPage(request.kind, request.templateId, config, customDefs);
   const values = Object.fromEntries(Object.entries(request).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : (v as string | string[] | null)]));
   const back = `/requests/${number}`;
+  // The request's dates, where the form layout puts them: three to set by hand, two only shown.
+  const tz = viewerTimeZone();
+  const completedAt = request.resolvedAt ?? request.closedAt;
+  const dates = {
+    createdAt: toLocalInput(request.createdAt, tz),
+    resolutionDueAt: toLocalInput(request.resolutionDueAt, tz),
+    responseDueAt: toLocalInput(request.responseDueAt, tz),
+    firstRespondedAt: request.firstRespondedAt ? formatDateTime(request.firstRespondedAt, tz) : null,
+    completedAt: completedAt ? formatDateTime(completedAt, tz) : null,
+  };
 
   return (
     <FormScreen title={`Edit ${ref}`} subtitle={request.subject} back={back}>
@@ -55,6 +67,7 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
           slaOptions={request.kind === "SERVICE_REQUEST" ? await serviceSlaOptions(request.siteId) : undefined}
           layout={formLayoutOf(request.template?.formLayout)}
           customFields={{ fields: formFieldProps(formFieldsFor(customDefs, "console", templateOverrides(config))), values: parseValues(request.customFields) }}
+          dates={dates}
         />
         <FormRulesRunner rules={formRules.rules} base={formRules.base} />
         <AcknowledgeBox show={(await getSetting("closureRules")).request.confirmAcknowledgement} id="edit-ack" />

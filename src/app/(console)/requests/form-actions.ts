@@ -7,6 +7,9 @@ import * as z from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
+import { fromLocalInput, toLocalInput } from "@/lib/local-time";
+import { EDITABLE_DATE_ITEMS } from "@/lib/requests/form-layout";
+import { zoneOf } from "@/lib/time";
 import { readCustomInput } from "@/lib/requests/custom-fields";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
 import { oneRequestWhere } from "@/lib/requests/scope";
@@ -118,9 +121,27 @@ export async function updateRequestAction(id: string, _: FormState, formData: Fo
   if (badEmails.length) return { fieldErrors: { emailsToNotify: [`Not a valid address: ${badEmails.join(", ")}`] } };
   // Only fields present in the form are changed.
   const patch: Record<string, unknown> = Object.fromEntries(Object.entries(fields).filter(([k]) => formData.has(k)));
+  const stored = await db.request.findUnique({ where: { id }, select: { requesterId: true, createdAt: true, resolutionDueAt: true, responseDueAt: true } });
   // An unchanged requester stays even if they have since become a technician.
-  const notRequester = await requesterError(patch.requesterId, (await db.request.findUnique({ where: { id }, select: { requesterId: true } }))?.requesterId ?? null);
+  const notRequester = await requesterError(patch.requesterId, stored?.requesterId ?? null);
   if (notRequester) return notRequester;
+  // The dates on the form are read in the person's zone. One posted back as it was shown is
+  // left alone (the input drops the seconds); a cleared due date is none, a cleared created date stays.
+  const zone = zoneOf(user);
+  const dateErrors: Record<string, string[]> = {};
+  for (const k of EDITABLE_DATE_ITEMS) {
+    if (!formData.has(k)) continue;
+    const raw = String(formData.get(k) ?? "").trim();
+    if (raw === toLocalInput(stored?.[k], zone)) continue;
+    if (!raw) {
+      if (k !== "createdAt") patch[k] = null;
+      continue;
+    }
+    const d = fromLocalInput(raw, zone);
+    if (Number.isNaN(d.getTime())) dateErrors[k] = ["Enter a date and time."];
+    else patch[k] = d;
+  }
+  if (Object.keys(dateErrors).length) return { error: "Check the highlighted fields.", fieldErrors: dateErrors };
   // Disabled child selects are not posted: clearing a parent clears its children.
   if (formData.has("categoryId") && !patch.categoryId) Object.assign(patch, { subCategoryId: null, itemId: null });
   if (formData.has("categoryId") && !formData.has("subCategoryId")) Object.assign(patch, { subCategoryId: null, itemId: null });

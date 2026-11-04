@@ -45,28 +45,9 @@ import { formatRef } from "@/lib/requests/ref";
 import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { RELEASE_PROBLEM_KINDS } from "@/lib/record-links";
+import { projectWhereFor } from "@/lib/projects/service";
 import { recordNumber } from "@/lib/record-number";
-import {
-  addSubReleaseAction,
-  advanceReleaseAction,
-  approveReleaseStageAction,
-  assignReleaseAction,
-  cancelReleaseAction,
-  linkChangeAction,
-  linkReleaseProblemAction,
-  removeParentReleaseAction,
-  removeSubReleaseAction,
-  setParentReleaseAction,
-  unlinkReleaseProblemAction,
-  restoreReleaseAction,
-  saveReleaseClosure,
-  saveReleaseNote,
-  saveReleasePlan,
-  sendBackReleaseAction,
-  setReleaseStatusAction,
-  trashReleaseAction,
-  unlinkChangeAction,
-} from "../actions";
+import { addSubReleaseAction, advanceReleaseAction, approveReleaseStageAction, assignReleaseAction, cancelReleaseAction, linkChangeAction, linkReleaseMilestoneAction, linkReleaseProblemAction, linkReleaseProjectAction, removeParentReleaseAction, removeSubReleaseAction, restoreReleaseAction, saveReleaseClosure, saveReleaseNote, saveReleasePlan, sendBackReleaseAction, setParentReleaseAction, setReleaseStatusAction, trashReleaseAction, unlinkChangeAction, unlinkReleaseMilestoneAction, unlinkReleaseProblemAction, unlinkReleaseProjectAction } from "../actions";
 
 /** The record's sections, listed under the stages in the left column. */
 const SECTIONS = [
@@ -76,6 +57,8 @@ const SECTIONS = [
   ["changes", "Changes"],
   ["requests", "Requests"],
   ["problems", "Problems"],
+  ["projects", "Projects"],
+  ["milestones", "Milestones"],
   ["sub", "Sub releases"],
   ["assets", "Assets"],
   ["cis", "CIs"],
@@ -109,6 +92,10 @@ const HISTORY_LABELS: Record<string, string> = {
   "release.sub_removed": "Sub release removed",
   "release.problem_linked": "Problem linked",
   "release.problem_unlinked": "Problem unlinked",
+  "release.project_linked": "Project linked",
+  "release.project_unlinked": "Project unlinked",
+  "release.milestone_linked": "Milestone linked",
+  "release.milestone_unlinked": "Milestone unlinked",
   "release.restored": "Restored from trash",
 };
 
@@ -161,7 +148,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
   const cScope = changeWhereFor(user, "view");
   const rScope = requestWhereFor(user, "view");
   const pScope = problemWhereFor(user, "view");
-  const [settings, options, editable, taskCounts, changeCount, requestCount, problemCount, subCount, neighbours] = await Promise.all([
+  const [settings, options, editable, taskCounts, changeCount, requestCount, problemCount, subCount, neighbours, projectCount, milestoneCount] = await Promise.all([
     getSetting("itsm"),
     loadReleaseOptions(),
     editScope ? db.release.count({ where: { AND: [editScope, { id: release.id }] } }) : 0,
@@ -171,6 +158,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
     pScope ? db.releaseProblemLink.count({ where: { releaseId: release.id, problem: pScope } }) : null,
     db.release.count({ where: { AND: [scope, { parentId: release.id, isDeleted: false }] } }),
     neighbourNumbers(db.release.findFirst, listScope, release.number),
+    db.releaseProjectLink.count({ where: { releaseId: release.id } }),
+    db.releaseMilestoneLink.count({ where: { releaseId: release.id } }),
   ]);
   const open = !release.completedAt && !release.isDeleted;
   // The person's release roles decide which stages they may edit, see and sign off (Setup > Release roles).
@@ -224,6 +213,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
         {changeCount === null ? null : <AssocCount label="Changes in this release" count={changeCount} href={tabHref("changes")} />}
         {requestCount === null ? null : <AssocCount label="Associated requests" count={requestCount} href={tabHref("requests")} />}
         {problemCount === null ? null : <AssocCount label="Associated problems" count={problemCount} href={tabHref("problems")} />}
+        <AssocCount label="Projects that started the release" count={projectCount} href={tabHref("projects")} />
+        <AssocCount label="Milestones that started the release" count={milestoneCount} href={tabHref("milestones")} />
         <AssocCount label="Sub releases" count={subCount} href={tabHref("sub")} />
       </div>
     </PropertiesPanel>
@@ -438,6 +429,10 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
         <RequestsTab releaseId={release.id} user={user} />
       ) : tab === "problems" ? (
         <ProblemsTab releaseId={release.id} canEdit={editable > 0 && !release.isDeleted} user={user} problemPrefix={settings.problemPrefix} />
+      ) : tab === "projects" ? (
+        <ProjectsTab releaseId={release.id} canEdit={editable > 0 && !release.isDeleted} user={user} />
+      ) : tab === "milestones" ? (
+        <MilestonesTab releaseId={release.id} canEdit={editable > 0 && !release.isDeleted} user={user} />
       ) : tab === "sub" ? (
         <SubReleasesTab releaseId={release.id} parentId={release.parentId} canEdit={editable > 0 && !release.isDeleted} user={user} releasePrefix={settings.releasePrefix} />
       ) : tab === "tasks" ? (
@@ -584,6 +579,96 @@ async function ProblemsTab({ releaseId, canEdit, user, problemPrefix }: { releas
           </Field>
           <Field label="Relation" name="kind">
             <Select name="kind" options={Object.entries(RELEASE_PROBLEM_KINDS).map(([value, label]) => ({ value, label }))} />
+          </Field>
+        </ActionForm>
+      ) : null}
+    </div>
+  );
+}
+
+/** Projects that started the release (the reference's "Projects that initiated release"), linked by number. */
+async function ProjectsTab({ releaseId, canEdit, user }: { releaseId: string; canEdit: boolean; user: ScopedUser }) {
+  const scope = projectWhereFor(user, "view");
+  const links = scope
+    ? await db.releaseProjectLink.findMany({ where: { releaseId, project: scope }, include: { project: { include: { owner: { select: { name: true } }, status: { select: { name: true } } } } }, orderBy: { createdAt: "asc" } })
+    : [];
+  const prefix = (await getSetting("operations")).projectPrefix;
+  return (
+    <div className="space-y-3">
+      <Table head={["Project", "Title", "Owner", "Status", ""]} empty="No projects linked.">
+        {links.map((l) => (
+          <tr key={l.projectId}>
+            <Td className="whitespace-nowrap">
+              <Link href={`/projects/${l.project.id}`} className="text-indigo-700 hover:underline">
+                {prefix}
+                {l.project.number}
+              </Link>
+            </Td>
+            <Td>{l.project.title}</Td>
+            <Td>{l.project.owner?.name ?? "—"}</Td>
+            <Td>{l.project.status?.name ?? "—"}</Td>
+            <Td className="text-right">{canEdit ? <ConfirmButton action={unlinkReleaseProjectAction.bind(null, releaseId, l.projectId)} label="Unlink" variant="ghost" /> : null}</Td>
+          </tr>
+        ))}
+      </Table>
+      {canEdit ? (
+        <ActionForm action={linkReleaseProjectAction.bind(null, releaseId)} submitLabel="Link project" className="flex flex-wrap items-end gap-3">
+          <Field label="Project number" name="project" hint="A project that started this release.">
+            <Input name="project" placeholder={`${prefix}1`} className="w-40" />
+            <FieldError name="project" />
+          </Field>
+        </ActionForm>
+      ) : null}
+    </div>
+  );
+}
+
+/** Milestones that started the release, picked among those of the linked projects. */
+async function MilestonesTab({ releaseId, canEdit, user }: { releaseId: string; canEdit: boolean; user: ScopedUser }) {
+  const scope = projectWhereFor(user, "view");
+  const [links, projects] = scope
+    ? await Promise.all([
+        db.releaseMilestoneLink.findMany({
+          where: { releaseId, milestone: { project: scope } },
+          include: { milestone: { include: { owner: { select: { name: true } }, status: { select: { name: true } }, project: { select: { id: true, number: true, title: true } } } } },
+          orderBy: { createdAt: "asc" },
+        }),
+        db.releaseProjectLink.findMany({ where: { releaseId, project: scope }, select: { projectId: true } }),
+      ])
+    : [[], []];
+  const prefix = (await getSetting("operations")).projectPrefix;
+  const choices = projects.length
+    ? await db.projectMilestone.findMany({ where: { projectId: { in: projects.map((p) => p.projectId) } }, orderBy: [{ project: { number: "asc" } }, { sortOrder: "asc" }], select: { id: true, title: true, project: { select: { number: true } } }, take: 200 })
+    : [];
+  const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+  return (
+    <div className="space-y-3">
+      <Table head={["Milestone", "Project", "Owner", "Status", "Schedule", ""]} empty="No milestones linked.">
+        {links.map((l) => (
+          <tr key={l.milestoneId}>
+            <Td>
+              <Link href={`/projects/${l.milestone.project.id}/milestones/${l.milestoneId}`} className="text-indigo-700 hover:underline">
+                {l.milestone.title}
+              </Link>
+            </Td>
+            <Td className="whitespace-nowrap">
+              {prefix}
+              {l.milestone.project.number} · {l.milestone.project.title}
+            </Td>
+            <Td>{l.milestone.owner?.name ?? "—"}</Td>
+            <Td>{l.milestone.status?.name ?? "—"}</Td>
+            <Td className="whitespace-nowrap">
+              {day(l.milestone.startDate)} → {day(l.milestone.dueDate)}
+            </Td>
+            <Td className="text-right">{canEdit ? <ConfirmButton action={unlinkReleaseMilestoneAction.bind(null, releaseId, l.milestoneId)} label="Unlink" variant="ghost" /> : null}</Td>
+          </tr>
+        ))}
+      </Table>
+      {canEdit ? (
+        <ActionForm action={linkReleaseMilestoneAction.bind(null, releaseId)} submitLabel="Link milestone" className="flex flex-wrap items-end gap-3">
+          <Field label="Milestone" name="milestoneId" hint={choices.length ? "One of the linked projects' milestones." : "Link the project first (Projects)."}>
+            <Select name="milestoneId" options={choices.map((c) => ({ value: c.id, label: `${prefix}${c.project.number} · ${c.title}` }))} placeholder="— Pick a milestone —" className="w-80" />
+            <FieldError name="milestoneId" />
           </Field>
         </ActionForm>
       ) : null}

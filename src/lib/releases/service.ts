@@ -195,7 +195,7 @@ async function notifyRoleChanges(
  * A record linked to or detached from the release: the release engineer hears, with the
  * record's own person (the request's or problem's technician, the change owner).
  */
-export async function notifyReleaseLink(tx: Tx, releaseId: string, kind: "request" | "problem" | "change", linked: boolean, what: string, recordPerson: string | null, actor: ReleaseActor) {
+export async function notifyReleaseLink(tx: Tx, releaseId: string, kind: "request" | "problem" | "change" | "project" | "milestone", linked: boolean, what: string, recordPerson: string | null, actor: ReleaseActor) {
   const r = await tx.release.findUnique({ where: { id: releaseId }, select: { engineerId: true } });
   if (!r) return;
   await tellPeople(tx, releaseId, [r.engineerId, recordPerson], `release.${kind}.${linked ? "linked" : "unlinked"}`, { "link.what": what }, actor);

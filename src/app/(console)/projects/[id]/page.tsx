@@ -1,3 +1,4 @@
+import { releaseWhereFor } from "@/lib/releases/scope";
 import { linkProjectAction, unlinkProjectAction } from "../actions";
 import { formatRef } from "@/lib/requests/ref";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -54,6 +55,10 @@ const HISTORY = {
   "project.unlinked": "Association removed",
   "project.task_added": "Task added",
   "project.task_updated": "Task updated",
+  "project.release_linked": "Release linked",
+  "project.release_unlinked": "Release unlinked",
+  "project.milestone_release_linked": "Milestone linked to a release",
+  "project.milestone_release_unlinked": "Milestone unlinked from a release",
   "project.task_deleted": "Task deleted",
   "project.deleted": "Deleted",
 };
@@ -361,11 +366,15 @@ async function ProjectTypeBadge({ id }: { id: string }) {
 
 async function ProjectAssociations({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
   const user = await requireUser();
-  const [requests, changes, settings, itsm] = await Promise.all([
+  const relScope = releaseWhereFor(user, "view");
+  const [requests, changes, settings, itsm, releases, milestoneReleases] = await Promise.all([
     db.projectRequest.findMany({ where: { projectId }, include: { request: { select: { id: true, number: true, kind: true, subject: true, status: { select: { name: true } } } } } }),
     db.projectChange.findMany({ where: { projectId }, include: { change: { select: { id: true, number: true, title: true, status: { select: { name: true } } } } } }),
     getSetting("requests"),
     getSetting("itsm"),
+    // Releases this project started, and those its milestones started (linked from the release's side).
+    relScope ? db.releaseProjectLink.findMany({ where: { projectId, release: relScope }, include: { release: { select: { number: true, title: true, status: { select: { name: true } } } } } }) : [],
+    relScope ? db.releaseMilestoneLink.findMany({ where: { milestone: { projectId }, release: relScope }, include: { milestone: { select: { title: true } }, release: { select: { number: true, title: true, status: { select: { name: true } } } } } }) : [],
   ]);
   // Only what the viewer may open is listed.
   const rScope = requestWhereFor(user, "view");
@@ -441,6 +450,24 @@ async function ProjectAssociations({ projectId, canEdit }: { projectId: string; 
             </Field>
           </ActionForm>
         ) : null}
+      </Card>
+      <Card className="space-y-3 p-4 lg:col-span-2">
+        <h2 className="text-sm font-semibold">Releases</h2>
+        <Table head={["Release", "Started by", "Status"]} empty="No releases were started by this project or its milestones. Link them from the release's Projects and Milestones sections.">
+          {[...releases.map((r) => ({ key: `p-${r.releaseId}`, release: r.release, by: "This project" })), ...milestoneReleases.map((r) => ({ key: `m-${r.releaseId}-${r.milestoneId}`, release: r.release, by: `Milestone ${r.milestone.title}` }))].map((r) => (
+            <tr key={r.key}>
+              <Td>
+                <Link href={`/releases/${r.release.number}`} className="text-indigo-700 hover:underline">
+                  {itsm.releasePrefix}
+                  {r.release.number}
+                </Link>{" "}
+                {r.release.title}
+              </Td>
+              <Td>{r.by}</Td>
+              <Td>{r.release.status?.name ?? "—"}</Td>
+            </tr>
+          ))}
+        </Table>
       </Card>
     </div>
   );

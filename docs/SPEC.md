@@ -1340,8 +1340,8 @@ grid of View, Edit and Approve per stage.
   by a person, to the release roles picked on the rule, custom ones included).
 - As with changes, nobody hears of their own action and people who are not technicians get
   no console link. Roles given when the release is created count too.
-- Not built: rules about projects and milestones associated with a release (releases are not
-  linked to them here) and about a change's downtime being approved in a release.
+- Projects and milestones associated with a release, and their rules, came in Phase 127.
+  Not built: a rule about a change's downtime being approved in a release.
 
 ## Phase 49 — Project notification rules, milestones and project comments
 - The Projects tab of Setup > Notification rules gains the reference's twenty rules, all
@@ -2498,6 +2498,17 @@ grid of View, Edit and Approve per stage.
 - The update records each changed answer in the history under the question's label, and the
   files added under "Attachments"; an edit that changes nothing writes nothing. Files are
   removed from storage when the update is refused.
+
+## Phase 127 — Projects and milestones that started a release
+- A release's Associations gain the reference's "Projects that initiated release" and
+  "Milestones that initiated release": a Projects section links a project by its number
+  (one the person may see), a Milestones section picks a milestone of the linked projects;
+  both list owner, status and schedule, unlink, and count in the properties panel.
+- The project's Associations tab lists the releases it or its milestones started (read-only:
+  the link is made from the release). Linking and unlinking go into the history of both
+  records, and the notification rules "Project / Milestone associated with (detached from) a
+  release" tell the release engineer and the project's or milestone's owner, nobody of their
+  own action. Migration phase127_release_projects: `ReleaseProjectLink`, `ReleaseMilestoneLink`.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

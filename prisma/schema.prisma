@@ -2365,11 +2365,14 @@ model Release {
   isDeleted       Boolean             @default(false)
   deletedAt       DateTime?
 
-  changes     ReleaseChangeLink[]
-  requests    RequestRelease[]
-  notes       WorkNote[]
-  tasks       WorkTask[]
-  timeEntries TimeEntry[]
+  changes        ReleaseChangeLink[]
+  requests       RequestRelease[]
+  /// Projects and milestones that started the release (Phase 127).
+  projectLinks   ReleaseProjectLink[]
+  milestoneLinks ReleaseMilestoneLink[]
+  notes          WorkNote[]
+  tasks          WorkTask[]
+  timeEntries    TimeEntry[]
 
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
@@ -3411,41 +3414,42 @@ model ProjectRole {
 }
 
 model Project {
-  id              String             @id @default(cuid())
+  id              String               @id @default(cuid())
   templateId      String?
-  template        ProjectTemplate?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  template        ProjectTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
   /// From project_number_seq.
-  number          Int                @unique
+  number          Int                  @unique
   title           String
   typeId          String?
-  type            ProjectType?       @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  type            ProjectType?         @relation(fields: [typeId], references: [id], onDelete: SetNull)
   description     String?
   /// Additional field values (RecordField, module PROJECT).
-  customFields    Json               @default("{}")
-  statusId        String             @default("pstatus_open")
-  status          ProjectStatus      @relation(fields: [statusId], references: [id])
+  customFields    Json                 @default("{}")
+  statusId        String               @default("pstatus_open")
+  status          ProjectStatus        @relation(fields: [statusId], references: [id])
   ownerId         String?
-  owner           User?              @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  owner           User?                @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   startDate       DateTime?
   endDate         DateTime?
   estimatedHours  Int?
   /// Details kept like the reference's project form.
   code            String?
   priorityId      String?
-  priority        Priority?          @relation(fields: [priorityId], references: [id], onDelete: SetNull)
+  priority        Priority?            @relation(fields: [priorityId], references: [id], onDelete: SetNull)
   requesterId     String?
-  requester       User?              @relation("ProjectRequester", fields: [requesterId], references: [id], onDelete: SetNull)
+  requester       User?                @relation("ProjectRequester", fields: [requesterId], references: [id], onDelete: SetNull)
   departmentId    String?
-  department      Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  department      Department?          @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   siteId          String?
-  site            Site?              @relation(fields: [siteId], references: [id], onDelete: SetNull)
-  estimatedCost   Decimal?           @db.Decimal(14, 2)
+  site            Site?                @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  estimatedCost   Decimal?             @db.Decimal(14, 2)
   /// Set when the project first becomes active, and when it is completed.
   actualStart     DateTime?
   actualEnd       DateTime?
   requestLinks    ProjectRequest[]
   changeLinks     ProjectChange[]
-  isDeleted       Boolean            @default(false)
+  releaseLinks    ReleaseProjectLink[]
+  isDeleted       Boolean              @default(false)
   createdById     String?
   members         ProjectMember[]
   milestones      ProjectMilestone[]
@@ -3453,8 +3457,8 @@ model Project {
   notes           WorkNote[]
   timeEntries     TimeEntry[]
   comments        ProjectComment[]
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
   /// Progress entered by hand (null: computed from the tasks).
   percentComplete Int?
   projectedEnd    DateTime?
@@ -3476,19 +3480,19 @@ model ProjectMember {
 }
 
 model ProjectMilestone {
-  id             String           @id @default(cuid())
+  id             String                 @id @default(cuid())
   projectId      String
-  project        Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project        Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
   title          String
   description    String?
   /// Who leads the milestone; a role that sees only its milestones goes by this.
   ownerId        String?
-  owner          User?            @relation("ProjectMilestoneOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  owner          User?                  @relation("ProjectMilestoneOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   /// One of the project statuses; `done` follows it (a completed status).
-  statusId       String           @default("pstatus_open")
-  status         ProjectStatus    @relation(fields: [statusId], references: [id])
+  statusId       String                 @default("pstatus_open")
+  status         ProjectStatus          @relation(fields: [statusId], references: [id])
   priorityId     String?
-  priority       Priority?        @relation("ProjectMilestonePriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  priority       Priority?              @relation("ProjectMilestonePriority", fields: [priorityId], references: [id], onDelete: SetNull)
   /// Schedule start; `dueDate` is the schedule end.
   startDate      DateTime?
   dueDate        DateTime?
@@ -3497,12 +3501,13 @@ model ProjectMilestone {
   estimatedHours Int?
   actualHours    Int?
   projectedEnd   DateTime?
-  done           Boolean          @default(false)
-  sortOrder      Int              @default(0)
+  done           Boolean                @default(false)
+  sortOrder      Int                    @default(0)
   tasks          ProjectTask[]
   comments       ProjectComment[]
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  releaseLinks   ReleaseMilestoneLink[]
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
 
   @@index([projectId])
 }
@@ -5089,6 +5094,30 @@ model ReleaseProblemLink {
 
   @@id([releaseId, problemId])
   @@index([problemId])
+}
+
+/// A project that started a release (the reference's "Projects that initiated release").
+model ReleaseProjectLink {
+  releaseId String
+  release   Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([releaseId, projectId])
+  @@index([projectId])
+}
+
+/// A milestone that started a release (the reference's "Milestones that initiated release").
+model ReleaseMilestoneLink {
+  releaseId   String
+  release     Release          @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  milestoneId String
+  milestone   ProjectMilestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  createdAt   DateTime         @default(now())
+
+  @@id([releaseId, milestoneId])
+  @@index([milestoneId])
 }
 
 /// A running timer on a task's own page (one per person per task). Stopping it logs the time

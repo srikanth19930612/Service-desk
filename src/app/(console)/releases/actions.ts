@@ -32,7 +32,8 @@ import {
 import { RELEASE_ROLES } from "@/lib/releases/stages";
 import { checkModuleFormRules } from "@/lib/form-rule-modules";
 import { problemWhereFor } from "@/lib/problems/scope";
-import { linkReleaseProblem, setParentRelease, unlinkReleaseProblem } from "@/lib/record-links";
+import { linkReleaseMilestone, linkReleaseProblem, linkReleaseProject, setParentRelease, unlinkReleaseMilestone, unlinkReleaseProblem, unlinkReleaseProject } from "@/lib/record-links";
+import { projectWhereFor } from "@/lib/projects/service";
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 import { trailingRecordNumber } from "@/lib/record-number";
 
@@ -337,4 +338,33 @@ export async function linkReleaseProblemAction(id: string, _: FormState, formDat
 
 export async function unlinkReleaseProblemAction(id: string, problemId: string): Promise<FormState> {
   return simple(id, (u) => unlinkReleaseProblem(id, problemId, actorOf(u)), "Problem unlinked.");
+}
+
+// Phase 127: projects and milestones that started the release -------------------------------------
+export async function linkReleaseProjectAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const number = trailing(String(formData.get("project") ?? ""));
+  if (!number) return { fieldErrors: { project: ["Enter a project number, such as PJT-3."] } };
+  const user = await requireUser();
+  const scope = projectWhereFor(user, "view");
+  const project = scope ? await db.project.findFirst({ where: { AND: [scope, { number }] }, select: { id: true } }) : null;
+  if (!project) return { fieldErrors: { project: ["No project with that number that you can see."] } };
+  return simple(id, (u) => linkReleaseProject(id, project.id, actorOf(u)), "Project linked.");
+}
+
+export async function unlinkReleaseProjectAction(id: string, projectId: string): Promise<FormState> {
+  return simple(id, (u) => unlinkReleaseProject(id, projectId, actorOf(u)), "Project unlinked.");
+}
+
+export async function linkReleaseMilestoneAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const milestoneId = String(formData.get("milestoneId") ?? "");
+  if (!milestoneId) return { fieldErrors: { milestoneId: ["Pick a milestone."] } };
+  const user = await requireUser();
+  const scope = projectWhereFor(user, "view");
+  const m = scope ? await db.projectMilestone.findFirst({ where: { id: milestoneId, project: scope }, select: { id: true } }) : null;
+  if (!m) return { fieldErrors: { milestoneId: ["Pick one of the milestones."] } };
+  return simple(id, (u) => linkReleaseMilestone(id, m.id, actorOf(u)), "Milestone linked.");
+}
+
+export async function unlinkReleaseMilestoneAction(id: string, milestoneId: string): Promise<FormState> {
+  return simple(id, (u) => unlinkReleaseMilestone(id, milestoneId, actorOf(u)), "Milestone unlinked.");
 }

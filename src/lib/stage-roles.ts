@@ -12,6 +12,7 @@
 // A stage needs a sign-off when the record has someone in a role with Approve on it (the CAB
 // role on the CAB stage keeps CAB voting).
 import type { Prisma } from "@/generated/prisma/client";
+import { parseRoleFilter, roleFilterWhere } from "@/lib/role-filter";
 import { CHANGE_ROLES, CHANGE_STAGE_LABEL, CHANGE_STAGES } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
 import { scopeFor } from "@/lib/permissions";
@@ -266,6 +267,15 @@ export async function syncRoleHolders(tx: Prisma.TransactionClient, module: Stag
     }
   }
   if (Object.keys(errors).length) throw new StageRoleError("Check the highlighted fields.", errors);
+  await checkRoleFilters(
+    tx,
+    module,
+    roles.map((role) => {
+      const before = current.find((c) => c.roleId === role.id)?.userId ?? null;
+      const after = wanted[role.id] || null;
+      return { key: role.key, field: `role:${role.id}`, userId: after !== before ? after : null };
+    }),
+  );
   for (const role of roles) {
     const before = current.find((c) => c.roleId === role.id)?.userId ?? null;
     const after = wanted[role.id] || null;
@@ -280,6 +290,25 @@ export async function syncRoleHolders(tx: Prisma.TransactionClient, module: Stag
     if (before) lost.push({ userId: before, label: role.name });
   }
   return { changes, gained, lost };
+}
+
+/**
+ * People given roles must pass each role's user filter (Setup > roles: Filter users based on
+ * criteria). `picks` names the role by key and the form field an error goes to; only people
+ * newly given a role are checked, so a filter set later does not undo who holds it.
+ */
+export async function checkRoleFilters(tx: Prisma.TransactionClient, module: StageModuleKey, picks: { key: string; field: string; userId: string | null | undefined }[]) {
+  const wanted = picks.filter((p): p is { key: string; field: string; userId: string } => Boolean(p.userId));
+  if (!wanted.length) return;
+  const roles = await tx.stageRole.findMany({ where: { module, key: { in: wanted.map((p) => p.key) } }, select: { key: true, name: true, userFilter: true } });
+  const errors: Record<string, string[]> = {};
+  for (const p of wanted) {
+    const role = roles.find((r) => r.key === p.key);
+    const where = role ? roleFilterWhere(parseRoleFilter(role.userFilter)) : null;
+    if (!where) continue;
+    if (!(await tx.user.count({ where: { AND: [{ id: p.userId }, where] } }))) errors[p.field] = [`${role!.name} is for people who meet the role's criteria (Setup > roles).`];
+  }
+  if (Object.keys(errors).length) throw new StageRoleError("Check the highlighted fields.", errors);
 }
 
 /** The custom role fields a form posted ("role:<id>"), when the form had them ("rolesPresent"). */

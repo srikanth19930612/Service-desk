@@ -15,7 +15,7 @@ import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
 import { RELEASE_ROLES, RELEASE_STAGE_KEYS, RELEASE_STAGE_LABEL } from "./stages";
 import { releaseTemplateDefaults, releaseTemplateTasks } from "./templates";
 import { stageExitErrors } from "@/lib/closure-rules";
-import { approveStage, checkSignOffBeforeLeaving, clearSignOffsFrom, holdersOfKeys, StageRoleError, syncRoleHolders } from "@/lib/stage-roles";
+import { approveStage, checkRoleFilters, checkSignOffBeforeLeaving, clearSignOffsFrom, holdersOfKeys, StageRoleError, syncRoleHolders } from "@/lib/stage-roles";
 
 /** A role problem as the form shows it. */
 function roleFail(err: unknown): never {
@@ -247,6 +247,7 @@ export async function createRelease(input: ReleaseInput, actor: ReleaseActor, op
   const cf = await applyRecordFields(db, "RELEASE", options.custom, {});
   if (cf?.errors) throw new ReleaseError("Check the highlighted fields.", cf.errors);
   return db.$transaction(async (tx) => {
+    await checkRoleFilters(tx, "RELEASE", RELEASE_ROLES.map((r) => ({ key: r.key, field: r.field, userId: (data as unknown as Record<string, string | null | undefined>)[r.field] }))).catch(roleFail);
     const status = await statusFor(tx, "submission.default");
     const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('release_number_seq')`;
     const release = await tx.release.create({
@@ -276,6 +277,12 @@ export async function updateRelease(id: string, patch: Partial<ReleaseInput>, ac
     if (!current || current.isDeleted) throw new ReleaseError("That release no longer exists.");
     if (current.completedAt) throw new ReleaseError("This release is closed and can no longer be edited.");
     checkDates({ ...current, ...data });
+    // Someone newly given a built-in role must meet its criteria.
+    await checkRoleFilters(
+      tx,
+      "RELEASE",
+      RELEASE_ROLES.filter((r) => r.field in data && (data as Record<string, unknown>)[r.field] !== (current as Record<string, unknown>)[r.field]).map((r) => ({ key: r.key, field: r.field, userId: (data as unknown as Record<string, string | null | undefined>)[r.field] })),
+    ).catch(roleFail);
     const changes = await diffFields(tx, TRACKED, current, data);
     const cf = await applyRecordFields(tx, "RELEASE", options.custom, current.customFields);
     if (cf?.errors) throw new ReleaseError("Check the highlighted fields.", cf.errors);

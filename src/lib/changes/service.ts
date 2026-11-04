@@ -17,7 +17,7 @@ import { CHANGE_ROLES, CHANGE_STAGE_LABEL, earlierStages, nextStage } from "./st
 import { parseTemplateDefaults, parseTemplateTasks, templateWorkflowAllowed } from "./templates";
 import { checkSchedule, type Conflicts } from "./windows";
 import { stageExitErrors } from "@/lib/closure-rules";
-import { approveStage, checkSignOffBeforeLeaving, clearSignOffsFrom, holdersOfKeys, StageRoleError, syncRoleHolders } from "@/lib/stage-roles";
+import { approveStage, checkRoleFilters, checkSignOffBeforeLeaving, clearSignOffsFrom, holdersOfKeys, StageRoleError, syncRoleHolders } from "@/lib/stage-roles";
 
 type Tx = Prisma.TransactionClient;
 export type ChangeActor = WorkActor & { name: string };
@@ -359,6 +359,7 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
     const workflow = workflowId ? await tx.changeWorkflow.findUnique({ where: { id: workflowId } }) : null;
     if (!workflow?.isActive) throw new ChangeError("Choose a workflow.", { workflowId: ["Choose a workflow."] });
     const status = await statusFor(tx, `${workflow.stages[0]}.default`);
+    await checkRoleFilters(tx, "CHANGE", CHANGE_ROLES.map((r) => ({ key: r.key, field: r.field, userId: (data as unknown as Record<string, string | null | undefined>)[r.field] }))).catch(roleFail);
     const conflicts = await enforceFreeze(tx, { scheduledStart: data.scheduledStart ?? null, scheduledEnd: data.scheduledEnd ?? null, changeTypeId: data.changeTypeId ?? null });
     const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('change_number_seq')`;
     const change = await tx.change.create({
@@ -443,6 +444,12 @@ export async function updateChange(id: string, patch: ChangePatch, actor: Change
       const c = await syncCis(tx, "change", id, ciIds);
       if (c) changes.push(c);
     }
+    // Someone newly given a built-in role must meet its criteria.
+    await checkRoleFilters(
+      tx,
+      "CHANGE",
+      CHANGE_ROLES.filter((r) => r.field in data && (data as Record<string, unknown>)[r.field] !== (current as Record<string, unknown>)[r.field]).map((r) => ({ key: r.key, field: r.field, userId: (data as unknown as Record<string, string | null | undefined>)[r.field] })),
+    ).catch(roleFail);
     const roleSync = options.roles ? await syncRoleHolders(tx, "CHANGE", id, options.roles).catch(roleFail) : null;
     if (roleSync) changes.push(...roleSync.changes);
     if (!changes.length) return { change: current, conflicts };

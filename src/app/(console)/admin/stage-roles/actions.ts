@@ -9,6 +9,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, formToObject, zOptionalText, zText, type FormState } from "@/lib/form";
 import { stagePermissionsFromForm, type StageModuleKey } from "@/lib/stage-roles";
+import { roleFilterFromForm } from "@/lib/role-filter";
 
 const AREA = "admin.helpdesk";
 const path = (module: StageModuleKey) => (module === "CHANGE" ? "/admin/change-roles" : "/admin/release-roles");
@@ -42,6 +43,8 @@ export async function saveStageRole(module: StageModuleKey, id: string | null, _
     permissions,
     editEarlier: raw.editEarlier === "on",
     sortOrder: parsed.data.sortOrder,
+    // Who may be given the role, built-in ones too (checked when someone is newly given it).
+    userFilter: roleFilterFromForm(formData),
     // Built-in roles keep who may play them (the record's own fields decide that) and stay on.
     ...(existing?.systemKey ? {} : { playedBy: parsed.data.playedBy, isActive: raw.isActive === "on" }),
   };

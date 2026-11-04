@@ -1161,8 +1161,8 @@ grid of View, Edit and Approve per stage.
 - Custom role holders count as the record's own people (the change approver now does too),
   get status emails when a status names their role, and change role emails tell them when
   they gain or lose a custom role.
-- Not done: the release role's "filter users by criteria" and its two approval-list switches
-  (releases have no approval list), and reports or form rules on custom roles.
+- Not done: the release role's two approval-list switches (releases have no approval list),
+  and reports or form rules on custom roles. "Filter users by criteria" came in Phase 133.
 
 ## Phase 40 — Unread requests, and numbers that cannot fail a page
 - Unread requests: in the request list, a request assigned to the viewer is in bold (with an
@@ -2563,6 +2563,17 @@ grid of View, Edit and Approve per stage.
   sign-offs where the reference has an approval list; leaving Planning stands for that approval.
 - Not done: the reference form's "Services affected" and "Associated changes" on a release's
   downtime. Migration phase132_release_downtimes: `CiDowntime.releaseId`.
+
+## Phase 133 — Who may play a change or release role
+- A change or release role, built-in or custom, has the reference's "Filter users based on
+  criteria": departments, sites and organization roles (any of those picked) and VIP users
+  only; every criterion set must hold. Ticked off, the criteria go.
+- They are checked when someone is newly given the role: the built-in role fields when a
+  change or release is created or edited, and the custom roles on the record. Whoever already
+  holds the role keeps it, through any other edit. The pickers still list everyone; a person
+  outside the criteria is refused with the role's name.
+- Not done: the reference's "Login user" and "Request approver" criteria.
+  Migration phase133_role_user_filter: `StageRole.userFilter`.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

@@ -266,7 +266,7 @@ higher.
 | Change management: change type, CAB, risk, reason, closure code, stages and statuses | Yes | ✅ |
 | Change roles (editable list) | Built-in and custom roles with a View / Edit / Approve grid per stage, stage sign-offs (Phase 39) | ✅ |
 | Project management: types, statuses, roles | Types, statuses and roles (Phase 38) | ✅ |
-| Release management: closure codes, stages and statuses, roles | Closure codes, stages and statuses, roles with the stage grid (Phase 39) | ✅ |
+| Release management: closure codes, stages and statuses, roles | Closure codes, stages and statuses, roles with the stage grid (Phase 39); roles filter who may play them by department, site, organization role and VIP (Phase 133) | ✅ |
 | Solution management: configuration | Portal and survey settings | ✅ |
 | Asset management: product type, product, vendor, asset state, acknowledgement, configurations | Yes | ✅ |
 | Asset management: service type, service, software type, software category, licence types, manufacturers | Software type and category, manufacturers (Phase 33); licence types and services (Phase 35); vendors' prices on products and services (Phase 92) | ✅ |

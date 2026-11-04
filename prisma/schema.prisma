@@ -1873,6 +1873,8 @@ model StageRole {
   name           String
   description    String?
   playedBy       StageRolePlayedBy   @default(TECHNICIANS)
+  /// "Filter users based on criteria" (Phase 133): departments, sites, organization roles, VIP.
+  userFilter     Json                @default("{}")
   permissions    Json                @default("{}")
   /// Holders may edit earlier stages until the change is approved.
   editEarlier    Boolean             @default(false)

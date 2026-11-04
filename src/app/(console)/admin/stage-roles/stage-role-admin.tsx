@@ -5,6 +5,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Badge, ButtonLink, Field, Input, PageHeader, Table, Td, Textarea } from "@/components/ui";
 import { db } from "@/lib/db";
 import { loadStageRoles, MODULE_INFO, normalizeStagePermissions, type StageModuleKey } from "@/lib/stage-roles";
+import { hasRoleFilter, parseRoleFilter } from "@/lib/role-filter";
 import { deleteStageRole, saveStageRole } from "./actions";
 
 const TITLES = {
@@ -66,6 +67,30 @@ export async function StageRoleForm({ module, id }: { module: StageModuleKey; id
   if (!isNew && (!role || role.module !== module)) notFound();
   const perms = normalizeStagePermissions(module, role?.permissions ?? Object.fromEntries(MODULE_INFO[module].stages.map((s) => [s.key, { view: true }])));
   const builtin = Boolean(role?.systemKey);
+  const filter = parseRoleFilter(role?.userFilter);
+  const [departments, sites, orgRoles] = await Promise.all([
+    db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.orgRole.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
+  const multi = (name: string, label: string, options: { id: string; name: string }[], picked: string[]) => (
+    <Field label={label} name={name}>
+      <select
+        id={name}
+        name={name}
+        multiple
+        defaultValue={picked}
+        size={Math.min(5, Math.max(3, options.length))}
+        className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
+      >
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
   return (
     <div>
       <PageHeader
@@ -105,6 +130,26 @@ export async function StageRoleForm({ module, id }: { module: StageModuleKey; id
             <p className="text-xs text-sd-muted">People who are not technicians sign off their stages from My approvals.</p>
           </fieldset>
         )}
+
+        <fieldset className="space-y-2">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="useFilter" defaultChecked={hasRoleFilter(filter)} />
+            Filter users based on criteria
+          </label>
+          <p className="text-xs text-sd-muted">
+            Only people who meet every criterion picked may be given the role (on the {t.noun} form and its roles); those already holding it keep it. Hold Ctrl (Cmd on a
+            Mac) to pick several.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {multi("filterDepartmentIds", "Department", departments, filter.departmentIds)}
+            {multi("filterSiteIds", "Site", sites, filter.siteIds)}
+            {multi("filterOrgRoleIds", "Organization role", orgRoles, filter.orgRoleIds)}
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="filterVip" defaultChecked={filter.vipOnly} />
+            VIP users only
+          </label>
+        </fieldset>
 
         <fieldset className="min-w-0 space-y-2">
           <legend className="text-sm font-semibold text-sd-title">Access permissions</legend>

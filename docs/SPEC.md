@@ -1161,8 +1161,9 @@ grid of View, Edit and Approve per stage.
 - Custom role holders count as the record's own people (the change approver now does too),
   get status emails when a status names their role, and change role emails tell them when
   they gain or lose a custom role.
-- Not done: the release role's two approval-list switches (releases have no approval list),
-  and reports or form rules on custom roles. "Filter users by criteria" came in Phase 133.
+- Not done: the release role's two approval-list switches (releases have approval levels
+  since Phase 134), and reports or form rules on custom roles. "Filter users by criteria" came
+  in Phase 133.
 
 ## Phase 40 — Unread requests, and numbers that cannot fail a page
 - Unread requests: in the request list, a request assigned to the viewer is in bold (with an
@@ -2559,8 +2560,8 @@ grid of View, Edit and Approve per stage.
   the release removes them.
 - Notification rule "Downtime planned in a change approved in its release": when the release
   moves on from Planning (after the stage's sign-off, where a release role must give one),
-  the owner of each of its changes with a planned downtime is told. Our releases have stage
-  sign-offs where the reference has an approval list; leaving Planning stands for that approval.
+  the owner of each of its changes with a planned downtime is told. Since Phase 134 the stage
+  cannot be left before its approval levels are approved, so that is the reference's moment.
 - Not done: the reference form's "Services affected" and "Associated changes" on a release's
   downtime. Migration phase132_release_downtimes: `CiDowntime.releaseId`.
 
@@ -2574,6 +2575,23 @@ grid of View, Edit and Approve per stage.
   outside the criteria is refused with the role's name.
 - Not done: the reference's "Login user" and "Request approver" criteria.
   Migration phase133_role_user_filter: `StageRole.userFilter`.
+
+## Phase 134 — Approvals on a release's stages
+- Each release stage before Closure has the reference's Approvals: "Add approval level" takes
+  a name, a rule (Anyone, Everyone, First response, as on problems) and approvers (active
+  technicians), and "Save and send". A stage's levels go out one after another while the
+  release is in that stage; levels added to a later stage wait until the release gets there.
+- The release cannot move on from a stage while any of its levels waits or was rejected; a
+  rejection stops the stage (no new level) until the rejected level is deleted. Sending the
+  release back keeps the levels' decisions (the sign-offs it goes back over are cleared).
+- Approvers and their delegates decide on the stage card or under My approvals, which counts
+  release approvals in its badge. Approvers are emailed when their level is sent; the release
+  manager and engineer hear of every decision through the rule "Approval action on a release"
+  (off unless switched on, as before). Each step is in
+  the release's history. The rule outcome is shared with problem approvals.
+- Who adds and deletes levels: the people who may edit that stage (Setup > Release roles), on
+  the current stage or a later one. The reference's two role switches for approvals are not
+  built yet. Migration phase134_release_approvals: `ReleaseApprovalLevel`, `ReleaseApproval`.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

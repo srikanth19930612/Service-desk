@@ -14,6 +14,7 @@ import { formatDateTime } from "@/lib/time";
 import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
 import { RELEASE_ROLES, RELEASE_STAGE_KEYS, RELEASE_STAGE_LABEL } from "./stages";
 import { releaseTemplateDefaults, releaseTemplateTasks } from "./templates";
+import { approvalsHoldingStage, settleReleaseApprovals } from "./approvals";
 import { stageExitErrors } from "@/lib/closure-rules";
 import { approveStage, checkRoleFilters, checkSignOffBeforeLeaving, clearSignOffsFrom, holdersOfKeys, StageRoleError, syncRoleHolders } from "@/lib/stage-roles";
 
@@ -370,8 +371,12 @@ export async function advanceRelease(id: string, comment: string | null, actor: 
     if (missing) throw new ReleaseError(`Fill in ${missing.join(", ")} before leaving ${RELEASE_STAGE_LABEL[current.stage]}.`);
     const waiting = await checkSignOffBeforeLeaving(tx, "RELEASE", id, actor.id);
     if (waiting) throw new ReleaseError(waiting);
+    // The stage's approval levels must all be approved (Phase 134).
+    const held = await approvalsHoldingStage(tx, id, current.stage);
+    if (held) throw new ReleaseError(held);
     const status = await statusFor(tx, `${target}.default`);
     await moveGuarded(tx, current, { stage: target, statusId: status.id, statusComment: comment });
+    await settleReleaseApprovals(tx, id, actor);
     if (current.stage === "planning") await notifyDowntimesApproved(tx, id, actor);
     if (target === "deployment") await notifyDeployment(tx, id, false, actor);
     if (current.stage === "deployment") await notifyDeployment(tx, id, true, actor);
@@ -392,14 +397,21 @@ export async function sendBackRelease(id: string, target: string, comment: strin
     }
     const status = await statusFor(tx, `${target}.default`);
     await moveGuarded(tx, current, { stage: target, statusId: status.id, statusComment: comment });
-    // The stages it goes back over need signing off again.
+    // The stages it goes back over need signing off again; their approval levels keep their decisions.
     await clearSignOffsFrom(tx, "RELEASE", id, RELEASE_STAGE_KEYS, target);
+    await settleReleaseApprovals(tx, id, actor);
     await recordWork(tx, owner(id), actor, "release.sent_back", {
       changes: [{ field: "stage", label: "Stage", from: RELEASE_STAGE_LABEL[current.stage], to: RELEASE_STAGE_LABEL[target] }],
       detail: comment,
     });
     await notify(tx, id, status, actor, comment);
   });
+}
+
+/** An approval decision on the release (its stage approvals): the release manager and engineer hear of it. */
+export async function notifyReleaseApprovalActed(tx: Tx, releaseId: string, what: string, comment: string | null, actor: ReleaseActor) {
+  const heads = await tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { managerId: true, engineerId: true } });
+  await tellPeople(tx, releaseId, [heads.managerId, heads.engineerId], "release.approval.acted", { "approval.what": what, "release.comment": comment?.trim() ? `Comment: ${comment.trim()}` : "" }, actor);
 }
 
 /** Signs off the release's current stage (Setup > Release roles: Approve). */

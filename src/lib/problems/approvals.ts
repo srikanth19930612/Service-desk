@@ -9,6 +9,7 @@
 // closed or canceled); their delegates may decide for them.
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { levelOutcome, RULE_LABEL, type LevelRule } from "@/lib/approval-rule";
 import { db } from "@/lib/db";
 import { actingFor, delegatesOf } from "@/lib/delegation";
 import { appUrl, enqueueEmail } from "@/lib/mail/outbox";
@@ -18,8 +19,8 @@ import { ProblemError, type ProblemActor } from "./service";
 
 type Tx = Prisma.TransactionClient;
 
-export const RULE_LABEL = { ANYONE: "Anyone to approve", EVERYONE: "Everyone to approve", FIRST_RESPONSE: "First response action" } as const;
-export type ApprovalRuleKey = keyof typeof RULE_LABEL;
+export { RULE_LABEL } from "@/lib/approval-rule";
+export type ApprovalRuleKey = LevelRule;
 
 /** A problem an approval can still be sent or decided on. */
 export const DECIDABLE_PROBLEM: Prisma.ProblemWhereInput = { isDeleted: false, status: { notIn: ["RESOLVED", "CLOSED", "CANCELLED"] } };
@@ -158,14 +159,7 @@ export async function decideProblemApproval(approvalId: string, decision: "APPRO
     });
 
     const all = await tx.problemApproval.findMany({ where: { levelId: level.id }, select: { status: true } });
-    const outcome =
-      level.rule === "FIRST_RESPONSE" || level.rule === "ANYONE"
-        ? decision
-        : all.some((a) => a.status === "REJECTED")
-          ? "REJECTED"
-          : all.every((a) => a.status === "APPROVED")
-            ? "APPROVED"
-            : null;
+    const outcome = levelOutcome(level.rule, decision, all.map((a) => a.status));
     if (outcome) {
       const done = await tx.problemApprovalLevel.updateMany({ where: { id: level.id, status: "PENDING" }, data: { status: outcome, isActive: false, decidedAt: new Date() } });
       if (done.count) await settleProblemApproval(tx, level.problemId, actor);

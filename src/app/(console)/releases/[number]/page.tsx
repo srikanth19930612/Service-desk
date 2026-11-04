@@ -45,6 +45,9 @@ import { formatRef } from "@/lib/requests/ref";
 import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { RELEASE_PROBLEM_KINDS } from "@/lib/record-links";
+import { APPROVAL_STAGES, releaseApprovalLevels } from "@/lib/releases/approvals";
+import { approverIdsFor } from "@/lib/delegation";
+import { ReleaseStageApprovals } from "@/components/release-approvals";
 import { toLocalInput } from "@/lib/local-time";
 import { RELEASE_REQUEST_KINDS } from "@/lib/requests/associations";
 import { projectWhereFor } from "@/lib/projects/service";
@@ -95,6 +98,11 @@ const HISTORY_LABELS: Record<string, string> = {
   "release.downtime_added": "Downtime added",
   "release.downtime_updated": "Downtime changed",
   "release.downtime_deleted": "Downtime deleted",
+  "release.approval_level_added": "Approval level added",
+  "release.approval_level_deleted": "Approval level deleted",
+  "release.approval_sent": "Sent for approval",
+  "release.approval_approved": "Approved",
+  "release.approval_rejected": "Rejected",
   "release.problem_linked": "Problem linked",
   "release.problem_unlinked": "Problem unlinked",
   "release.project_linked": "Project linked",
@@ -169,6 +177,15 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
   const open = !release.completedAt && !release.isDeleted;
   // The person's release roles decide which stages they may edit, see and sign off (Setup > Release roles).
   const [rights, signOff, customRoles] = await Promise.all([stageRights(user, "RELEASE", release.id), stageSignOff("RELEASE", release.id), customRoleHolders("RELEASE", release.id)]);
+  // Each stage's approval levels (Phase 134), the people the viewer decides for, and approvers to pick.
+  const [approvalLevels, actFor, approverChoices] =
+    tab === "stages"
+      ? await Promise.all([
+          releaseApprovalLevels(release.id),
+          approverIdsFor(db, user.id),
+          db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 500 }),
+        ])
+      : [[], [], []];
   const mayEditStage = (stage: string) => editable > 0 && open && Boolean(rights?.canEdit(stage));
   const canEdit = mayEditStage(release.stage);
   const canSignOff = open && Boolean(signOff?.needed && !signOff.given && rights?.canApprove(release.stage));
@@ -422,6 +439,18 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
                 <div className="mt-3">
                   <TasksTab owner={owner} canEdit={mayEditStage(s) && i >= current} technicians={options.technician} stage={s} />
                 </div>
+                {(APPROVAL_STAGES as readonly string[]).includes(s) ? (
+                  <ReleaseStageApprovals
+                    releaseId={release.id}
+                    stage={s}
+                    label={RELEASE_STAGE_LABEL[s]}
+                    levels={approvalLevels.filter((l) => l.stage === s)}
+                    isCurrent={open && i === current}
+                    canAdd={mayEditStage(s) && i >= current}
+                    actFor={actFor}
+                    technicians={approverChoices}
+                  />
+                ) : null}
               </Card>
             ),
           )}

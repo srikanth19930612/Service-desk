@@ -159,7 +159,7 @@ higher.
 | Freeze and maintenance windows with conflict detection; change calendar | Yes | ✅ |
 | Change associations: requests, problems, releases, projects, CIs | Yes | ✅ |
 | Change templates with plans, tasks, workflow; pre-approved templates | Yes | ✅ |
-| Releases: stages, statuses, roles (engineer, manager, reviewer, UAT owner, dev head, QA manager), plans, closure codes, templates, linked changes | Yes; projects and milestones that started the release are linked too (Phase 127); the Planning stage's Downtime list (Phase 132); requests are attached from the release as ones that started it or that it caused (Phase 128); a request raises a new release it starts (Phase 130) | ✅ |
+| Releases: stages, statuses, roles (engineer, manager, reviewer, UAT owner, dev head, QA manager), plans, closure codes, templates, linked changes | Yes; projects and milestones that started the release are linked too (Phase 127); the Planning stage's Downtime list (Phase 132); approval levels on each stage before Closure (Phase 134); requests are attached from the release as ones that started it or that it caused (Phase 128); a request raises a new release it starts (Phase 130) | ✅ |
 | Release fields: type, impact, urgency, category tree, reason for change, assets, CIs | Yes (Phase 32) | ✅ |
 | Problem / change / release form rules | Yes, per module and template (Phase 34) | ✅ |
 

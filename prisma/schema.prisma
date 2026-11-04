@@ -273,6 +273,7 @@ model User {
   announcementComments       AnnouncementComment[]
   announcementFollows        AnnouncementFollower[]
   problemApprovals           ProblemApproval[]
+  releaseApprovals           ReleaseApproval[]
   solutionComments           SolutionComment[]
   solutionTopicsOwned        SolutionTopic[]            @relation("SolutionTopicOwner")
   taskComments               TaskComment[]
@@ -285,6 +286,7 @@ model User {
   cisManaged                 Ci[]                       @relation("CiManager")
   ciDowntimesCreated         CiDowntime[]               @relation("CiDowntimeCreatedBy")
   problemApprovalLevelsAdded ProblemApprovalLevel[]     @relation("ProblemApprovalLevelAuthor")
+  releaseApprovalLevelsAdded ReleaseApprovalLevel[]     @relation("ReleaseApprovalLevelAuthor")
   solutionsAuthored          Solution[]                 @relation("SolutionAuthor")
   solutionsApproved          Solution[]                 @relation("SolutionApprover")
   solutionFeedback           SolutionFeedback[]
@@ -1625,6 +1627,43 @@ model ProblemApprovalLevel {
   @@unique([problemId, position])
 }
 
+/// A release stage's approval level (Phase 134): sent while the release is in that stage.
+model ReleaseApprovalLevel {
+  id          String            @id @default(cuid())
+  releaseId   String
+  release     Release           @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  stage       String
+  position    Int
+  name        String
+  rule        ApprovalRule      @default(ANYONE)
+  status      ApprovalDecision  @default(PENDING)
+  /// Sent: its approvers were asked and may decide.
+  isActive    Boolean           @default(false)
+  sentAt      DateTime?
+  decidedAt   DateTime?
+  createdById String?
+  createdBy   User?             @relation("ReleaseApprovalLevelAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  approvals   ReleaseApproval[]
+  createdAt   DateTime          @default(now())
+
+  @@unique([releaseId, stage, position])
+}
+
+model ReleaseApproval {
+  id         String               @id @default(cuid())
+  levelId    String
+  level      ReleaseApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  approverId String
+  approver   User                 @relation(fields: [approverId], references: [id], onDelete: Cascade)
+  status     ApprovalDecision     @default(PENDING)
+  comment    String?
+  actedAt    DateTime?
+  createdAt  DateTime             @default(now())
+
+  @@unique([levelId, approverId])
+  @@index([approverId, status])
+}
+
 model ProblemApproval {
   id         String               @id @default(cuid())
   levelId    String
@@ -2375,6 +2414,7 @@ model Release {
   projectLinks   ReleaseProjectLink[]
   milestoneLinks ReleaseMilestoneLink[]
   downtimes      CiDowntime[]
+  approvalLevels ReleaseApprovalLevel[]
   notes          WorkNote[]
   tasks          WorkTask[]
   timeEntries    TimeEntry[]

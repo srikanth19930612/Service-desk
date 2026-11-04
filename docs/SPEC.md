@@ -2948,6 +2948,38 @@ grid of View, Edit and Approve per stage.
   chooser are not offered: moving a request card would change its status outside the request's
   life cycle and closure rules.
 
+## Phase 152 — Maintenance as the reference lists and shows it
+- Each maintenance schedule has an ID numbered per kind, as the reference's: RQM- for requests,
+  CHM- for changes and TKM- for tasks (read from the reference by making a task maintenance and
+  deleting it again). Existing schedules are numbered in the order they were made; a schedule
+  moved to another kind takes the next number of that kind.
+- Every run is logged: when, whether scheduled or by Generate now, and the record it raised or
+  why it raised nothing. A schedule whose last run raised nothing shows as Failed until a run
+  succeeds or the schedule is saved again. Earlier runs are taken from the schedules' history
+  when the migration runs: requests and changes by their number, a task by its title among the
+  activities made within two minutes of the run; a task that cannot be matched keeps its run
+  without a link.
+- States, one per schedule: Suspended (turned off), Failed, Completed (no run left), Active.
+  Suspend and Activate turn a schedule off and on from the list or the record; activating works
+  out the next run from now, so a run missed while suspended does not fire at once.
+- The list follows the reference: one module at a time (Requests, Changes, Tasks), filtered by
+  state, by site (the site a request schedule sets, else its group's) and, for requests, by
+  incident or service. Its columns are the reference's for each module (ID, subject, created
+  time, schedule type, next schedule and state; change owner, priority and change type for
+  changes; priority, owner and group for tasks). Each row has a menu (Edit, Suspend or
+  Activate, Delete) and a Generate now button; ticked rows are deleted together. The calendar
+  layout is unchanged.
+- The record has the reference's tabs: Details (the schedule's form for those who may change
+  it, its fields for the others), Generated Requests, Changes or Tasks, and History. The
+  generated records show their ID, subject, requester, technician or owner, due date, status
+  and creation, filtered by All, Today, the last 7 or 30 days, this month or last month; each is
+  shown only to those who may see it in its own module, and the rest are counted. Beside it, a
+  month calendar marks the days a record was raised and the runs still to come, in the viewer's
+  time zone, with the schedule's frequency, next schedule, last run and run count.
+- Not built: the reference's Template View and column chooser on the list, row colours, the
+  custom date range on the Generated tab, the Yearly frequency, and the record's Tasks tab
+  (tasks added to each request raised).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

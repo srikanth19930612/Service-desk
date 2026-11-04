@@ -7,7 +7,7 @@ import { DateTime } from "luxon";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
-import { deleteSchedule, generateNow, MAINTENANCE_REQUEST_FIELDS, MaintenanceError, saveSchedule, type MaintenanceInput } from "@/lib/maintenance/service";
+import { deleteSchedule, generateNow, MAINTENANCE_REQUEST_FIELDS, MaintenanceError, saveSchedule, setScheduleActive, type MaintenanceInput } from "@/lib/maintenance/service";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
 
@@ -95,9 +95,44 @@ export async function generateNowAction(id: string): Promise<FormState> {
     what = await generateNow(id, user.id);
   } catch (err) {
     if (err instanceof MaintenanceError) return { error: err.message };
+    // The failed run is logged on the schedule; say why here too.
+    if (err instanceof Error) {
+      revalidatePath(`/maintenance/${id}`);
+      return { error: `Nothing was raised: ${err.message}` };
+    }
     throw err;
   }
   revalidatePath("/maintenance");
   revalidatePath(`/maintenance/${id}`);
   return { ok: true, message: `Raised ${what}.` };
+}
+
+/** Suspend or Activate, from the list's row menu or the record's Actions. */
+export async function setMaintenanceActiveAction(id: string, active: boolean): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  try {
+    await setScheduleActive(id, active, user.id);
+  } catch (err) {
+    if (err instanceof MaintenanceError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/maintenance");
+  revalidatePath(`/maintenance/${id}`);
+  return { ok: true, message: active ? "Schedule activated." : "Schedule suspended." };
+}
+
+/** Deletes the schedules ticked on the list; the records they raised stay. */
+export async function deleteMaintenancesAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  const ids = [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
+  if (!ids.length) return { error: "Select the schedules to delete." };
+  const found = await db.maintenanceSchedule.findMany({ where: { id: { in: ids } }, select: { id: true } });
+  for (const { id } of found) {
+    await deleteSchedule(id);
+    await db.auditLog.create({ data: { actorId: user.id, action: "maintenance.deleted", entityType: "MaintenanceSchedule", entityId: id } });
+  }
+  revalidatePath("/maintenance");
+  return { ok: true, message: `Deleted ${found.length} schedule${found.length === 1 ? "" : "s"}.` };
 }

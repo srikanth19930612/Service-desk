@@ -3421,6 +3421,8 @@ enum MaintenanceKind {
 /// Creates a request or a change on a schedule (preventive or routine work).
 model MaintenanceSchedule {
   id             String           @id @default(cuid())
+  /// Numbered per kind (RQM-1, CHM-1, TKM-1), from a sequence of each kind.
+  number         Int
   name           String           @unique
   kind           MaintenanceKind  @default(REQUEST)
   /// Subject / title of each record created.
@@ -3459,12 +3461,34 @@ model MaintenanceSchedule {
   nextRunAt      DateTime?
   lastRunAt      DateTime?
   runCount       Int              @default(0)
+  /// The last run raised nothing (the "Failed" state), until a run succeeds or the schedule is saved.
+  lastRunFailed  Boolean          @default(false)
+  runs           MaintenanceRun[]
   isActive       Boolean          @default(true)
   createdById    String?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
+  @@unique([kind, number])
   @@index([isActive, nextRunAt])
+}
+
+/// One run of a maintenance schedule: when, whether by hand, and the record it raised or why not.
+model MaintenanceRun {
+  id           String              @id @default(cuid())
+  scheduleId   String
+  schedule     MaintenanceSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  ranAt        DateTime            @default(now())
+  /// Generate now, outside the schedule.
+  manual       Boolean             @default(false)
+  ok           Boolean
+  error        String?
+  /// REQUEST, CHANGE or TASK (an activity); the record may since be deleted.
+  recordType   MaintenanceKind
+  recordId     String?
+  recordNumber Int?
+
+  @@index([scheduleId, ranAt])
 }
 
 // ---------------------------------------------------------------------------

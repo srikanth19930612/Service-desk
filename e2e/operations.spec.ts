@@ -105,14 +105,14 @@ test("an admin schedules preventive maintenance; technicians can see it", async 
   await admin.getByLabel("Repeats").selectOption("MONTHLY");
   await admin.getByRole("button", { name: "Add schedule" }).click();
   await expect(admin.getByRole("heading", { level: 1, name: "E2E Monthly UPS test" })).toBeVisible();
-  await expect(admin.getByText(/Next run/)).toBeVisible();
+  await expect(admin.getByText(/Next schedule/)).toBeVisible();
   await ctx.close();
 
   await asTech(page);
   await page.goto("/operations");
   await page.getByRole("link", { name: /Preventive maintenance/ }).click();
   await expect(page.getByRole("link", { name: "E2E Monthly UPS test" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "New schedule" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "New maintenance" })).toHaveCount(0);
 });
 
 test("operations admin pages and reports render", async ({ page }) => {

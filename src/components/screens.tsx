@@ -35,6 +35,7 @@ import {
   Ticket,
   UserCog,
   Users,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -321,9 +322,10 @@ const MODULE_ICON: Record<string, { label: string; tile: string | null; Icon: Lu
   asset: { label: "Asset", tile: null, Icon: Monitor },
   announcement: { label: "Announcement", tile: "bg-pink-600", Icon: Megaphone },
   task: { label: "Task", tile: "bg-indigo-600", Icon: ListChecks },
+  maintenance: { label: "Maintenance", tile: "bg-orange-500", Icon: Wrench },
 };
 
-export type ModuleKind = "incident" | "service" | "problem" | "change" | "release" | "project" | "solution" | "purchase" | "contract" | "ci" | "asset" | "announcement" | "task";
+export type ModuleKind = "incident" | "service" | "problem" | "change" | "release" | "project" | "solution" | "purchase" | "contract" | "ci" | "asset" | "announcement" | "task" | "maintenance";
 
 /**
  * A module's icon: a coloured hexagon with a white glyph (18px in lists, 40px on a record),

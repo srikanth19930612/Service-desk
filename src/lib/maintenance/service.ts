@@ -4,7 +4,7 @@
 // missed period, then jumps to its next future run.
 import * as z from "zod";
 import { DateTime } from "luxon";
-import type { Prisma } from "@/generated/prisma/client";
+import type { MaintenanceKind, Prisma } from "@/generated/prisma/client";
 import { createScheduledActivity } from "@/lib/activities";
 import { createChange } from "@/lib/changes/service";
 import { occurrences, type WindowDef } from "@/lib/changes/windows";
@@ -125,6 +125,14 @@ export function runsBetween(t: Timing, from: Date, to: Date): Date[] {
     .filter((d) => d >= from && d < to);
 }
 
+const NUMBER_SEQUENCE: Record<MaintenanceKind, string> = { REQUEST: "maintenance_request_number_seq", CHANGE: "maintenance_change_number_seq", TASK: "maintenance_task_number_seq" };
+
+/** The next number of a kind (RQM-, CHM-, TKM-), from its own sequence. */
+async function nextScheduleNumber(kind: MaintenanceKind) {
+  const [{ nextval }] = await db.$queryRawUnsafe<{ nextval: bigint }[]>(`SELECT nextval('${NUMBER_SEQUENCE[kind]}')`);
+  return Number(nextval);
+}
+
 async function audit(tx: Prisma.TransactionClient | typeof db, id: string, actorId: string | null, action: string, detail?: string) {
   await tx.auditLog.create({ data: { actorId, actorType: actorId ? "user" : "system", action, entityType: "MaintenanceSchedule", entityId: id, changes: detail ? { detail } : undefined } });
 }
@@ -193,8 +201,13 @@ export async function saveSchedule(id: string | null, input: MaintenanceInput, a
   if (!requester?.isActive) throw new MaintenanceError("The requester must be an active person.", { requesterId: ["Choose an active person."] });
   // The first run counts if it is still ahead.
   const nextRunAt = data.startsAt > new Date() ? data.startsAt : nextRunAfter({ ...data, until: data.until ?? null }, new Date());
-  const row = { ...data, assetIds: [...new Set(data.assetIds)], attachments: attachments as unknown as Prisma.InputJsonValue, weekdays: data.recurrence === "WEEKLY" ? data.weekdays : [], nextRunAt };
-  const saved = id ? await db.maintenanceSchedule.update({ where: { id }, data: row }) : await db.maintenanceSchedule.create({ data: { ...row, createdById: actorId } });
+  // Saving clears a failed last run: the schedule has been looked at and fixed.
+  const row = { ...data, assetIds: [...new Set(data.assetIds)], attachments: attachments as unknown as Prisma.InputJsonValue, weekdays: data.recurrence === "WEEKLY" ? data.weekdays : [], nextRunAt, lastRunFailed: false };
+  // A new schedule, or one moved to another kind, takes the next number of its kind.
+  const kindBefore = id ? (await db.maintenanceSchedule.findUnique({ where: { id }, select: { kind: true } }))?.kind : null;
+  const saved = id
+    ? await db.maintenanceSchedule.update({ where: { id }, data: { ...row, ...(kindBefore !== data.kind ? { number: await nextScheduleNumber(data.kind) } : {}) } })
+    : await db.maintenanceSchedule.create({ data: { ...row, number: await nextScheduleNumber(data.kind), createdById: actorId } });
   await audit(db, saved.id, actorId, id ? "maintenance.updated" : "maintenance.created");
   // Files no longer on the schedule go from storage (the requests raised keep their own copies).
   const gone = storedFiles(before?.attachments).filter((f) => !attachments.some((a) => a.storageKey === f.storageKey));
@@ -223,8 +236,10 @@ async function copyFiles(files: StoredFile[]) {
   return copies;
 }
 
+type Raised = { label: string; id: string; number: number | null };
+
 /** Raises the record for one run. Goes through the normal services so SLAs, rules and auto-assign apply. */
-async function raise(s: Prisma.MaintenanceScheduleGetPayload<{ include: { template: true; requester: { select: { name: true } } } }>, now: Date) {
+async function raise(s: Prisma.MaintenanceScheduleGetPayload<{ include: { template: true; requester: { select: { name: true } } } }>, now: Date): Promise<Raised> {
   const subject = expandMaintenanceText(s.subject, now, s.timeZone, s.name).slice(0, 250);
   const description = s.description ? expandMaintenanceText(s.description, now, s.timeZone, s.name) : s.description;
   s = { ...s, subject, description };
@@ -234,7 +249,7 @@ async function raise(s: Prisma.MaintenanceScheduleGetPayload<{ include: { templa
       { title: s.subject, description: s.description, ownerId: s.technicianId, groupId: s.groupId, dueAt: new Date(now.getTime() + 86_400_000) },
       `Maintenance schedule "${s.name}"`,
     );
-    return `task "${a.title}"`;
+    return { label: `task "${a.title}"`, id: a.id, number: null };
   }
   if (s.kind === "CHANGE") {
     const { change } = await createChange(
@@ -242,7 +257,7 @@ async function raise(s: Prisma.MaintenanceScheduleGetPayload<{ include: { templa
       { id: null, name: "Maintenance schedule", type: "system" },
       { canChooseWorkflow: false },
     );
-    return `change #${change.number}`;
+    return { label: `change #${change.number}`, id: change.id, number: change.number };
   }
   const request = await createRequest(
     {
@@ -268,7 +283,7 @@ async function raise(s: Prisma.MaintenanceScheduleGetPayload<{ include: { templa
   // Assets trashed since the schedule was saved are left out.
   const assets = s.assetIds.length ? await db.asset.findMany({ where: { id: { in: s.assetIds }, isDeleted: false }, select: { id: true } }) : [];
   for (const a of assets) await linkRequestAsset(request.id, a.id, SYSTEM_ACTOR, true);
-  return `request #${request.number}`;
+  return { label: `request #${request.number}`, id: request.id, number: request.number };
 }
 
 export async function runDueMaintenance(now = new Date(), batch = 20) {
@@ -288,11 +303,14 @@ export async function runDueMaintenance(now = new Date(), batch = 20) {
     if (claim.count !== 1) continue;
     try {
       const what = await raise(s, now);
-      await audit(db, s.id, null, "maintenance.run", `Raised ${what}`);
+      await audit(db, s.id, null, "maintenance.run", `Raised ${what.label}`);
+      await logRun(s, now, false, what);
       raised++;
     } catch (err) {
       // The run is spent; record why nothing was raised so someone can fix the schedule.
-      await audit(db, s.id, null, "maintenance.failed", err instanceof Error ? err.message.slice(0, 300) : "Unknown error");
+      const reason = err instanceof Error ? err.message.slice(0, 300) : "Unknown error";
+      await audit(db, s.id, null, "maintenance.failed", reason);
+      await logRun(s, now, false, reason);
     }
   }
   return { due: due.length, raised };
@@ -308,7 +326,40 @@ export async function generateNow(id: string, actorId: string, now = new Date())
   if (s.lastRunAt && now.getTime() - s.lastRunAt.getTime() < 10_000) throw new MaintenanceError("This schedule raised a record a moment ago.");
   const claim = await db.maintenanceSchedule.updateMany({ where: { id, lastRunAt: s.lastRunAt }, data: { lastRunAt: now, runCount: { increment: 1 } } });
   if (claim.count !== 1) throw new MaintenanceError("This schedule raised a record a moment ago.");
-  const what = await raise(s, now);
-  await audit(db, s.id, actorId, "maintenance.generated", `Raised ${what}`);
-  return what;
+  let what: Raised;
+  try {
+    what = await raise(s, now);
+  } catch (err) {
+    // Counted as a run above, so it is logged as a failed one too.
+    const reason = err instanceof Error ? err.message.slice(0, 300) : "Unknown error";
+    await audit(db, s.id, actorId, "maintenance.failed", reason);
+    await logRun(s, now, true, reason);
+    throw err;
+  }
+  await audit(db, s.id, actorId, "maintenance.generated", `Raised ${what.label}`);
+  await logRun(s, now, true, what);
+  return what.label;
+}
+
+/** Logs a run (the record raised, or why not) and keeps the schedule's last outcome. */
+async function logRun(s: { id: string; kind: MaintenanceKind }, at: Date, manual: boolean, result: Raised | string) {
+  const ok = typeof result !== "string";
+  await db.$transaction([
+    db.maintenanceRun.create({ data: { scheduleId: s.id, ranAt: at, manual, ok, error: ok ? null : result, recordType: s.kind, recordId: ok ? result.id : null, recordNumber: ok ? result.number : null } }),
+    db.maintenanceSchedule.update({ where: { id: s.id }, data: { lastRunFailed: !ok } }),
+  ]);
+}
+
+/**
+ * Suspends or activates a schedule. Activating works out the next run from now, so one whose
+ * run passed while it was suspended does not fire the moment it is turned back on.
+ */
+export async function setScheduleActive(id: string, active: boolean, actorId: string, now = new Date()) {
+  const s = await db.maintenanceSchedule.findUnique({ where: { id } });
+  if (!s) throw new MaintenanceError("That schedule no longer exists.");
+  if (s.isActive === active) return s;
+  const nextRunAt = active ? (s.startsAt > now ? s.startsAt : nextRunAfter(s, now)) : s.nextRunAt;
+  const saved = await db.maintenanceSchedule.update({ where: { id }, data: { isActive: active, nextRunAt } });
+  await audit(db, id, actorId, active ? "maintenance.activated" : "maintenance.suspended");
+  return saved;
 }

@@ -185,7 +185,7 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
       const milestone = formData.has("milestoneId") ? await milestoneOf(id, text(formData, "milestoneId")) : (t?.milestone ?? null);
       return seesTask(a, u.id, { ownerId, milestone });
     },
-    (u) => saveTask(id, taskId, input as Parameters<typeof saveTask>[2], actorOf(u)),
+    (u) => saveTask(id, taskId, input as Parameters<typeof saveTask>[2], actorOf(u), { custom: readRecordFieldInput(formData) }),
     taskId ? "Task saved." : "Task added.",
   );
 }

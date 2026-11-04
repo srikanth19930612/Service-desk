@@ -343,6 +343,7 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
       layout={await defaultTaskLayout()}
       mode="edit"
       submitLabel="Save task"
+      defs={defs}
     />
   );
 }

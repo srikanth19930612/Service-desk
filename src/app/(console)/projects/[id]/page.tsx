@@ -24,6 +24,7 @@ import { getSetting } from "@/lib/settings";
 import { daysAgo } from "@/lib/time";
 import { deleteTaskAction, memberAction, milestoneAction, milestoneOwnerAction, moveMilestoneAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
 import { ProjectTaskFields } from "@/components/project-task-fields";
+import { recordFieldDefs } from "@/lib/record-fields";
 import { defaultTaskLayout } from "@/lib/tasks/layout-store";
 
 const TABS = [
@@ -121,6 +122,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const milestoneOpts = milestones.map((m) => ({ value: m.id, label: m.title }));
   // Project tasks follow the default task layout (they have no template).
   const taskLayout = await defaultTaskLayout();
+  const taskDefs = await recordFieldDefs("TASK");
   const today = daysAgo(0);
 
   return (
@@ -207,7 +209,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               {access.tasks.edit || access.tasks.delete ? (
                 <div className="mt-3 space-y-2">
                   {access.tasks.edit ? (
-                    <ProjectTaskFields action={taskAction.bind(null, id, t.id)} idp={`t-${t.id}-`} values={t} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} mode="edit" submitLabel="Save task" />
+                    <ProjectTaskFields action={taskAction.bind(null, id, t.id)} idp={`t-${t.id}-`} values={t} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} defs={taskDefs} mode="edit" submitLabel="Save task" />
                   ) : null}
                   {access.tasks.delete ? <ConfirmButton action={deleteTaskAction.bind(null, id, t.id)} label="Delete task" variant="ghost" confirm="Delete this task?" /> : null}
                 </div>
@@ -218,7 +220,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           {access.tasks.add ? (
             <Card className="p-4">
               <h3 className="mb-2 text-sm font-semibold">Add a task</h3>
-              <ProjectTaskFields action={taskAction.bind(null, id, null)} idp="new-" values={null} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} mode="add" submitLabel="Add task" />
+              <ProjectTaskFields action={taskAction.bind(null, id, null)} idp="new-" values={null} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} defs={taskDefs} mode="add" submitLabel="Add task" />
             </Card>
           ) : null}
         </div>

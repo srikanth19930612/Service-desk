@@ -401,7 +401,7 @@ export async function setMember(projectId: string, userId: string, roleId: strin
   });
 }
 
-export async function saveTask(projectId: string, taskId: string | null, input: Partial<TaskInput>, actor: Actor) {
+export async function saveTask(projectId: string, taskId: string | null, input: Partial<TaskInput>, actor: Actor, options: { custom?: Record<string, unknown> } = {}) {
   // An edit starts from the task as it is: a form that left a field out (a task layout hides it) keeps its value.
   const current = taskId ? await db.projectTask.findFirst({ where: { id: taskId, projectId } }) : null;
   if (taskId && !current) throw new ProjectError("That task no longer exists.");
@@ -432,6 +432,10 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
     if (data.milestoneId && !(await tx.projectMilestone.findFirst({ where: { id: data.milestoneId, projectId } }))) {
       throw new ProjectError("That milestone is not part of this project.");
     }
+    // The task module's additional fields, when the form showed them (a form without keeps them).
+    const cf = await applyRecordFields(tx, "TASK", options.custom, current?.customFields ?? {});
+    if (cf?.errors) throw new ProjectError("Check the highlighted fields.", cf.errors);
+    const custom = cf ? { customFields: cf.values } : {};
     const status = data.percent >= 100 ? "COMPLETED" : data.percent > 0 ? "IN_PROGRESS" : "OPEN";
     // A new owner (other than the person saving) is told.
     const notifyOwner = async (previousOwnerId: string | null) => {
@@ -463,7 +467,7 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
       const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
       if (!t) throw new ProjectError("That task no longer exists.");
       await checkClosable(t);
-      const updated = await tx.projectTask.update({ where: { id: taskId }, data: { ...data, status } });
+      const updated = await tx.projectTask.update({ where: { id: taskId }, data: { ...data, status, ...custom } });
       await notifyTaskSaved(tx, "project", projectId, shapeOfProjectTask(t), shapeOfProjectTask(updated), actor, updated.id);
       await audit(tx, projectId, actor, "project.task_updated", { detail: `${data.title} (${data.percent}%)` });
       await notifyOwner(t.ownerId);
@@ -471,7 +475,7 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
     }
     await checkClosable(null);
     const n = await tx.projectTask.count({ where: { projectId } });
-    const t = await tx.projectTask.create({ data: { ...data, status, projectId, sortOrder: n, createdById: actor.id } });
+    const t = await tx.projectTask.create({ data: { ...data, status, projectId, sortOrder: n, createdById: actor.id, ...custom } });
     await notifyTaskSaved(tx, "project", projectId, null, shapeOfProjectTask(t), actor, t.id);
     await audit(tx, projectId, actor, "project.task_added", { detail: data.title });
     await notifyOwner(null);

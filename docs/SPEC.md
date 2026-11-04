@@ -2343,8 +2343,8 @@ grid of View, Edit and Approve per stage.
 - Saving a project task from a form that hides a field keeps that field's value: the edit
   starts from the task as it is and takes only what the form sent. A new task without a
   progress field starts at 0%.
-- Not done: additional fields on project tasks; a layout per project task (they have no
-  template); the reference's "New" tab that adds fields from the layout designer.
+- Not done: a layout per project task (they have no template). Additional fields on project
+  tasks came in Phase 124, new fields from the layout page in Phase 117.
 
 ## Phase 113 — Requester view: status, mode, level, group, technician and assets
 - A template's Requester view (Setup > Templates) also offers Status, Mode, Level, Group,
@@ -2473,6 +2473,14 @@ grid of View, Edit and Approve per stage.
   share and length. The time down is the union of the downtimes' windows clipped to the
   period, so an hour two downtimes share counts once; "All" runs from the earliest downtime,
   and a period that runs on into the future stops now (`src/lib/cmdb/downtime-summary.ts`).
+
+## Phase 124 — Additional fields on project tasks
+- A project task's form (the project's Tasks tab and the task's own page) shows the task
+  module's additional fields as any task form does: placed by the default task layout on
+  their own, the rest in the Additional fields block. What is typed there is saved with the
+  task (required ones checked), and a form that did not show them (a layout that hides them)
+  keeps what the task had; `ProjectTask.customFields` already held them.
+- Not done: a layout per project task (they have no template).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

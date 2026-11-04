@@ -1,7 +1,9 @@
 // A project task's form: on the project's Tasks tab and on the task's own page. It follows the
-// default task layout, with the project task's own fields standing in (see task-layout-fields).
+// default task layout, with the project task's own fields standing in (see task-layout-fields),
+// and takes the task module's additional fields like any task.
 import { ActionForm } from "@/components/action-form";
 import { TaskLayoutFields, type TaskLayoutValues } from "@/components/task-layout-fields";
+import type { CustomFieldDef } from "@/lib/requests/custom-fields";
 import type { TaskLayoutShape } from "@/lib/tasks/layout";
 
 export function ProjectTaskFields({
@@ -14,6 +16,7 @@ export function ProjectTaskFields({
   layout,
   mode,
   submitLabel,
+  defs,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
   idp: string;
@@ -25,6 +28,8 @@ export function ProjectTaskFields({
   /** The add form folds the later sections under "More details". */
   mode: "add" | "edit";
   submitLabel: string;
+  /** The task module's additional fields (recordFieldDefs("TASK")). */
+  defs: CustomFieldDef[];
 }) {
   return (
     <ActionForm action={action} submitLabel={submitLabel} className="grid gap-3 sm:grid-cols-2">
@@ -39,7 +44,7 @@ export function ProjectTaskFields({
         priorities={taskOpts.priorities}
         taskTypes={taskOpts.taskTypes}
         groups={taskOpts.groups}
-        defs={[]}
+        defs={defs}
       />
     </ActionForm>
   );

@@ -25,6 +25,7 @@ import { getSetting } from "@/lib/settings";
 import { daysAgo } from "@/lib/time";
 import { deleteTaskAction, memberAction, milestoneAction, milestoneOwnerAction, moveMilestoneAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
 import { ProjectTaskFields } from "@/components/project-task-fields";
+import { PROJECT_HISTORY_LABELS } from "@/lib/projects/feeds";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { defaultTaskLayout } from "@/lib/tasks/layout-store";
 
@@ -40,28 +41,7 @@ const TABS = [
   ["history", "History"],
 ] as const;
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
-const HISTORY = {
-  "project.created": "Project created",
-  "project.updated": "Updated",
-  "project.member_set": "Member added or changed",
-  "project.member_removed": "Member removed",
-  "project.milestone_added": "Milestone added",
-  "project.milestone_done": "Milestone reached",
-  "project.milestone_reopened": "Milestone reopened",
-  "project.milestone_owner": "Milestone owner changed",
-  "project.milestone_updated": "Milestone updated",
-  "project.milestone_deleted": "Milestone deleted",
-  "project.linked": "Associated",
-  "project.unlinked": "Association removed",
-  "project.task_added": "Task added",
-  "project.task_updated": "Task updated",
-  "project.release_linked": "Release linked",
-  "project.release_unlinked": "Release unlinked",
-  "project.milestone_release_linked": "Milestone linked to a release",
-  "project.milestone_release_unlinked": "Milestone unlinked from a release",
-  "project.task_deleted": "Task deleted",
-  "project.deleted": "Deleted",
-};
+const HISTORY = PROJECT_HISTORY_LABELS;
 
 export default async function ProjectPage({ params, searchParams }: PageProps<"/projects/[id]">) {
   const user = await requireUser();

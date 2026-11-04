@@ -1,10 +1,11 @@
 // Import wizard for go-live data: simple lists (sites, departments, technician groups,
-// categories, vendors) and past requests. Like the user and asset imports, every row is
+// categories, vendors), past requests and projects (Phase 146). Like the user and asset imports, every row is
 // checked first and nothing is written unless all rows are fine; then everything is written
 // in one transaction and the run is recorded in the import history.
 import { csvRecords, CsvError } from "@/lib/assets/csv";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
+import { PROJECT_IMPORT_COLUMNS, PROJECT_IMPORT_SAMPLE, validateProjectRows } from "@/lib/imports/projects";
 import { DateTime } from "luxon";
 import { appTimeZone } from "@/lib/time";
 
@@ -20,6 +21,7 @@ export const WIZARD_MODULES = {
     sample:
       "subject,description,requester email,type,status,priority,category,technician email,group,site,created at,resolved at,resolution\nPrinter offline,Floor 2 printer,someone@example.com,incident,Closed,Medium,Hardware,,,,2026-01-05 10:30,2026-01-05 12:00,Restarted the spooler",
   },
+  projects: { label: "Projects", columns: PROJECT_IMPORT_COLUMNS, sample: PROJECT_IMPORT_SAMPLE },
 } as const;
 export type WizardModule = keyof typeof WIZARD_MODULES;
 export const isWizardModule = (v: string): v is WizardModule => v in WIZARD_MODULES;
@@ -37,7 +39,8 @@ function readWhen(v: string): Date | null {
   return d.isValid ? d.toJSDate() : null;
 }
 
-export async function validateWizard(module: WizardModule, text: string): Promise<{ rows: WizardRow[]; error?: string }> {
+/** `ctx` names who imports and from which file, for what the rows write about themselves. */
+export async function validateWizard(module: WizardModule, text: string, ctx?: { actorId: string; fileName: string }): Promise<{ rows: WizardRow[]; error?: string }> {
   let parsed;
   try {
     parsed = csvRecords(text, MAX_WIZARD_ROWS);
@@ -46,10 +49,14 @@ export async function validateWizard(module: WizardModule, text: string): Promis
     throw err;
   }
   if (!parsed.records.length) return { rows: [], error: "The file has no rows." };
-  const need = module === "categories" ? "category" : module === "requests" ? "subject" : "name";
+  const need = module === "categories" ? "category" : module === "requests" ? "subject" : module === "projects" ? "title" : "name";
   if (!parsed.headers.includes(need)) return { rows: [], error: `The first line must name the columns, including "${need}".` };
   const records = parsed.records;
   const line = (i: number) => i + 2;
+  if (module === "projects") {
+    if (!ctx) throw new Error("Projects are imported on someone's behalf.");
+    return { rows: await validateProjectRows(records, ctx) };
+  }
 
   if (module === "sites") {
     const existing = await db.site.findMany({ select: { id: true, name: true } });

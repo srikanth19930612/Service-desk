@@ -128,7 +128,7 @@ export async function projectRoleOptions(keep: string[] = []) {
 }
 
 /** The role the project manager holds as a member: the built-in Project manager role. */
-async function managerRoleId(tx: Tx) {
+export async function managerRoleId(tx: Tx) {
   const role = await tx.projectRole.findUnique({ where: { systemKey: "manager" }, select: { id: true } });
   if (!role) throw new ProjectError("The Project manager role is missing.");
   return role.id;

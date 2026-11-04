@@ -123,9 +123,10 @@ export function BulkForm({
     e.preventDefault();
     const submitter = (e.nativeEvent as SubmitEvent).submitter;
     const by = submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement ? submitter : undefined;
-    const question = by ? confirm?.[by.value] : undefined;
-    if (question && !window.confirm(question)) return;
     const data = new FormData(e.currentTarget, by);
+    // Nothing selected: no question, the action says to select something (as the reference alerts first).
+    const question = by && data.getAll("ids").length ? confirm?.[by.value] : undefined;
+    if (question && !window.confirm(question)) return;
     startTransition(() => formAction(data));
   };
   return (

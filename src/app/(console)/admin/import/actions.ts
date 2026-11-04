@@ -16,7 +16,7 @@ export async function importWizard(_: WizardState, formData: FormData): Promise<
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) return { error: "Choose a CSV file." };
   if (file.size > 5 * 1024 * 1024) return { error: "The file is larger than 5 MB." };
-  const { rows, error } = await validateWizard(mod, await file.text());
+  const { rows, error } = await validateWizard(mod, await file.text(), { actorId: admin.id, fileName: file.name });
   if (error) return { error };
   const bad = rows.filter((r) => r.errors.length);
   const preview = (list: typeof rows) => list.slice(0, 200).map((r) => ({ line: r.line, label: r.label, existing: r.existing, errors: r.errors }));

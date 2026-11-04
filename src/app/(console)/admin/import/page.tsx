@@ -47,7 +47,9 @@ export default async function ImportWizardPage({ searchParams }: PageProps<"/adm
             ? "Past tickets are always added as new requests with their own dates. Requesters and technicians must already exist (match by email); no emails are sent and no SLA is applied."
             : mod === "categories"
               ? "Each row adds a category, and optionally a sub category and an item under it, when they do not exist yet."
-              : "Records are matched by name: existing ones change only the cells that are filled in."}
+              : mod === "projects"
+                ? "A row whose Project ID is an existing project's number updates it, changing only the cells that are filled in; other rows add projects. People are matched by email or name, the rest by name. The columns are named as in the reference's export; its actual hours and cost, creator and dates of creation and deletion are not read."
+                : "Records are matched by name: existing ones change only the cells that are filled in."}
         </p>
         <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(m.sample)}`} download={`${mod}-sample.csv`} className="text-indigo-700 hover:underline">
           Download a sample file

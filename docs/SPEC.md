@@ -2767,6 +2767,36 @@ grid of View, Edit and Approve per stage.
 - Scheduled dates are calendar days as the project pages show them; actual dates are moments,
   read in the person's time zone, as is today's line.
 
+## Phase 146 — Delete, import and feeds on the project list
+- Rows of the project list can be ticked (one at a time or all) for Delete, as in the reference.
+  Delete with nothing ticked says to select a project; otherwise it asks first, then deletes
+  each selected project the person may delete (as on the project) and counts the others. Any
+  list's bulk actions now ask their question only when something is ticked.
+- Import projects (for those who manage data) opens the import wizard on its new Projects
+  module, as the reference's Import Project(s) opens Setup > Import Data. The columns are the
+  reference's: Project ID, Title, Description, Project Code, Project Requester, Owner, Priority,
+  Status, Project Type, Scheduled Start / End Time, Actual Start / End Time, Estimated Hours,
+  Estimated Cost, Projected End Time, Percentage Completion, Site, Department, Project Template.
+  Its column names are read as the reference writes them; its sample's people, types and
+  Project IDs are its own, so that file only fits a desk that has them.
+  - A row whose Project ID is an existing project's number (with or without its prefix)
+    updates it, changing only the cells filled in; any other row adds a project with the next
+    number. The owner must be a technician and becomes the project manager; with no owner the
+    importer is. People are matched by email or name, statuses, priorities, types, sites,
+    departments and templates by name ("Onhold" finds "On hold"); "N/A" and "-" are empty.
+  - Scheduled and projected dates are calendar days; actual dates are moments in the desk's
+    time zone. Actual hours and cost (from the work logged), Created By, Created Time and
+    Deleted Time are not read. Each row is checked first and nothing is written unless all are
+    fine; the history of each project says which file it came from.
+  - The reference's import modes (update only, delete and add, ignore duplicates) and its xls,
+    xlsx and Microsoft Project files are not offered: CSV, added or updated.
+- Project feeds opens a panel of the latest 50 happenings across the projects the person may
+  see (the projects' and milestones' history): what happened, its detail, the project (or
+  milestone) linked, and who did it when. A search narrows it to projects by title or number.
+  In a project where the person's role shows only some milestones or tasks, entries about
+  milestones and tasks are left out. Project comments are not in the feed (they keep no
+  history here); the reference lists comments added and deleted.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

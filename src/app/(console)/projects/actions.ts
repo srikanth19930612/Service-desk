@@ -209,6 +209,24 @@ export async function trashProjectAction(id: string): Promise<FormState> {
   redirect("/projects");
 }
 
+/** Phase 146: Delete on the project list, for the selected projects the person may delete. */
+export async function bulkDeleteProjectsAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const ids = [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
+  if (!ids.length) return { error: "Select at least one project to delete." };
+  if (ids.length > 100) return { error: "Select at most 100 projects at a time." };
+  let done = 0;
+  for (const id of ids) {
+    if (!(await projectAccess(user, id))?.projects.delete) continue;
+    await trashProject(id, actorOf(user));
+    done++;
+  }
+  revalidatePath("/projects");
+  if (!done) return { error: "You cannot delete the selected projects." };
+  const skipped = ids.length - done;
+  return { ok: true, message: `${done} project(s) deleted.${skipped ? ` ${skipped} could not be deleted.` : ""}` };
+}
+
 export async function linkProjectAction(id: string, kind: "request" | "change", _: FormState, formData: FormData): Promise<FormState> {
   const number = recordNumber(String(formData.get("number") ?? "")) ?? 0;
   const relation = formData.get("relation") === "INITIATED" ? "INITIATED" : "CAUSED";

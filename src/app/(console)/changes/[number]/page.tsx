@@ -373,13 +373,17 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                   );
                 })}
               </ul>
-              {can(user, "admin.helpdesk", "manage") ? (
-                <div className="mt-1 border-t border-sd-border px-3 pt-2 text-[0.8667rem]">
-                  <Link href={`/admin/change-workflows/${change.workflowId}`} className="text-indigo-700 hover:underline">
+              <div className="mt-1 space-y-1 border-t border-sd-border px-3 pt-2 text-[0.8667rem]">
+                {/* Phase 143: the reference's workflow execution view. */}
+                <Link href={`/changes/${change.number}/workflow`} className="block text-indigo-700 hover:underline">
+                  View workflow execution
+                </Link>
+                {can(user, "admin.helpdesk", "manage") ? (
+                  <Link href={`/admin/change-workflows/${change.workflowId}`} className="block text-indigo-700 hover:underline">
                     Open in Setup
                   </Link>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
             </div>
           </details>
           {canCopy || canSendBack || canCancel || canTrash ? (

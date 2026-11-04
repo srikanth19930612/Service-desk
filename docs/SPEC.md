@@ -2702,6 +2702,22 @@ grid of View, Edit and Approve per stage.
   next 7, 15 or 30 days.
 - The change page's Scheduler button opens the calendar on the change's week.
 
+## Phase 143 — Workflow execution view; release Scheduler and Workflow
+- Changes and releases get the reference's read-only workflow execution view
+  (`/changes/N/workflow`, `/releases/N/workflow`), opened from the Workflow menu. It shows
+  Start, then each stage of the record's workflow with its statuses, then End. The current
+  stage and status are marked. Releases run the standard stages, as releases have no workflows
+  of their own here.
+- "Highlight executed path" fades the stages and statuses the record has not been through. The
+  path is read back from the record's history: it starts in the first stage on that stage's
+  default status, follows each status change, and takes each stage's default status on a move
+  or a send-back. Changes made before this phase follow the same history, so their path shows
+  too.
+- The release page gets the Scheduler and Workflow buttons the change page has. Scheduler
+  opens the release calendar on the release's week. Workflow lists the stages, with the current
+  one marked, and links to the execution view.
+- The reference's drag-and-drop workflow designer is still not built (see the audit).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

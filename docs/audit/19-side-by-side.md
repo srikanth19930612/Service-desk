@@ -155,7 +155,7 @@ higher.
 | Change: assets involved; change approver role | Yes (Phase 32) | ✅ |
 | Change roles: implementer, reviewer, line manager, UAT owner | Yes | ✅ |
 | Change workflows (which stages apply; standard changes skip CAB) | Yes | ✅ |
-| Visual workflow designer | Stage checklists | ⛔ |
+| Visual workflow designer | Stage checklists; a read-only workflow execution view of each change and release, with the executed path (Phase 143); no designer | ⛔ |
 | Freeze and maintenance windows with conflict detection; change calendar | Yes; the calendar is a month or week grid of changes or windows, with the release schedule on request and an Approved changes panel (Phase 142) | ✅ |
 | Change associations: requests, problems, releases, projects, CIs | Yes; linked changes are a parent and its children, one level, with comments (Phase 140); projects caused by the change counted apart from the one that initiated it | ✅ |
 | Change templates with plans, tasks, workflow; pre-approved templates | Yes | ✅ |

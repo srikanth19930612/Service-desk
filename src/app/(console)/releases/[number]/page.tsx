@@ -40,7 +40,9 @@ import { releaseWhereFor } from "@/lib/releases/scope";
 import { RELEASE_ROLES, RELEASE_STAGE_ICON, RELEASE_STAGE_KEYS, RELEASE_STAGE_LABEL, type ReleaseStageKey } from "@/lib/releases/stages";
 import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, viewerTimeZone } from "@/lib/time";
+import { DateTime } from "luxon";
+import { CalendarDays, ChevronDown, Workflow } from "lucide-react";
 import { formatRef } from "@/lib/requests/ref";
 import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
@@ -119,6 +121,9 @@ const bandControl = "h-[1.7333rem] rounded border border-sd-input bg-white px-2 
 const bandSubmit = "[&>button]:h-[1.7333rem] [&>button]:px-2.5 [&>button]:text-[0.8rem]";
 // Outline look for Update status; transparent rather than white, as the dark theme only darkens the bg-white class itself.
 const bandSecondary = cx(bandSubmit, "[&>button]:border [&>button]:border-sd-input [&>button]:bg-transparent [&>button]:font-normal [&>button]:text-sd-text [&>button]:hover:bg-sd-bubble");
+
+/** A 26px outline button of the action bar (Scheduler, Workflow), as on the change page. */
+const barButton = "inline-flex h-[1.7333rem] items-center gap-1.5 rounded border border-sd-input bg-white px-2.5 text-[0.8667rem] text-sd-text hover:bg-slate-50";
 
 export default async function ReleasePage({ params, searchParams }: PageProps<"/releases/[number]">) {
   const user = await requireUser();
@@ -280,7 +285,41 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
         </>
       }
       menu={
-        canSendBack || canCancel || canTrash ? (
+        <>
+          {/* Phase 143: the reference's Scheduler and Workflow buttons. Scheduler opens the release calendar on the release's week. */}
+          <Link
+            href={release.scheduledStart ? `/releases/calendar?view=week&date=${DateTime.fromJSDate(release.scheduledStart, { zone: viewerTimeZone() }).toISODate()}` : "/releases/calendar"}
+            className={barButton}
+          >
+            <CalendarDays className="h-4 w-4 text-slate-500" aria-hidden />
+            Scheduler
+          </Link>
+          <details data-menu="workflow" className="relative">
+            <summary className={cx(barButton, "cursor-pointer list-none")}>
+              <Workflow className="h-4 w-4 text-slate-500" aria-hidden />
+              Workflow
+              <ChevronDown className="h-3 w-3" aria-hidden />
+            </summary>
+            <div className="absolute right-0 z-30 mt-1 w-60 rounded border border-sd-border bg-white py-2 shadow-lg">
+              <ul className="text-[0.8667rem]">
+                {RELEASE_STAGE_KEYS.map((s) => {
+                  const Icon = RELEASE_STAGE_ICON[s as ReleaseStageKey] ?? RELEASE_STAGE_ICON.submission;
+                  return (
+                    <li key={s} className={cx("flex h-[1.9333rem] items-center gap-2 px-3", s === release.stage ? "font-medium text-indigo-600" : "text-sd-title")}>
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      {RELEASE_STAGE_LABEL[s]}
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="mt-1 border-t border-sd-border px-3 pt-2 text-[0.8667rem]">
+                <Link href={`/releases/${release.number}/workflow`} className="text-indigo-700 hover:underline">
+                  View workflow execution
+                </Link>
+              </div>
+            </div>
+          </details>
+          {canSendBack || canCancel || canTrash ? (
           <ActionsMenu>
             {canSendBack ? (
               <MenuDisclosure item="send-back" label="Send back">
@@ -307,7 +346,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
             ) : null}
             {canTrash ? <ConfirmButton variant="menu" action={trashReleaseAction.bind(null, release.id)} label="Move to trash" confirm="Move this release to the trash?" /> : null}
           </ActionsMenu>
-        ) : null
+          ) : null}
+        </>
       }
       prevNext={<PrevNext prevHref={neighbours.newer ? `/releases/${neighbours.newer}` : null} nextHref={neighbours.older ? `/releases/${neighbours.older}` : null} noun="release" />}
       nav={

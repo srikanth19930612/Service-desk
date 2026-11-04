@@ -14,6 +14,7 @@ import { addRelationshipAction, deleteDowntimeAction, removeRelationshipAction, 
 import { toLocalInput } from "@/lib/local-time";
 import { formatDateTime, formatDuration, viewerTimeZone } from "@/lib/time";
 import { firstWeekday } from "@/lib/instance";
+import { LIVE_DOWNTIME } from "@/lib/cmdb/downtimes";
 import { DEFAULT_DOWNTIME_PERIOD, DOWNTIME_PERIODS, downtimeSummary, inPeriod, isDowntimePeriod, periodRange } from "@/lib/cmdb/downtime-summary";
 
 const TABS = [
@@ -171,9 +172,9 @@ async function DowntimesTab({ ciId, canEdit, user, view, period }: { ciId: strin
   const range = periodRange(period.key, now, viewerTimeZone(), { weekStart: await firstWeekday(), from: period.from, to: period.to });
   const [all, changeLinks, types, ciChoices, self] = await Promise.all([
     db.ciDowntime.findMany({
-      where: { cis: { some: { ciId } } },
+      where: { AND: [LIVE_DOWNTIME, { cis: { some: { ciId } } }] },
       orderBy: { scheduledStart: "desc" },
-      include: { type: { select: { name: true } }, cis: { include: { ci: { select: { id: true, name: true, isDeleted: true } } } } },
+      include: { type: { select: { name: true } }, release: { select: { number: true } }, cis: { include: { ci: { select: { id: true, name: true, isDeleted: true } } } } },
       take: 200,
     }),
     db.changeCi.findMany({
@@ -334,9 +335,17 @@ async function DowntimesTab({ ciId, canEdit, user, view, period }: { ciId: strin
                   </span>
                 ))}
             </Td>
-            <Td>CMDB</Td>
+            <Td>
+              {d.release ? (
+                <Link href={`/releases/${d.release.number}?tab=planning`} className="text-indigo-700 hover:underline">
+                  Release
+                </Link>
+              ) : (
+                "CMDB"
+              )}
+            </Td>
             <Td className="text-right">
-              {canEdit ? (
+              {canEdit && !d.release ? (
                 <div className="flex justify-end gap-2">
                   <details className="text-left">
                     <summary className="cursor-pointer text-sm text-indigo-700">Edit</summary>

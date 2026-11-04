@@ -1340,8 +1340,8 @@ grid of View, Edit and Approve per stage.
   by a person, to the release roles picked on the rule, custom ones included).
 - As with changes, nobody hears of their own action and people who are not technicians get
   no console link. Roles given when the release is created count too.
-- Projects and milestones associated with a release, and their rules, came in Phase 127.
-  Not built: a rule about a change's downtime being approved in a release.
+- Projects and milestones associated with a release, and their rules, came in Phase 127;
+  the rule about a change's downtime approved in a release in Phase 132.
 
 ## Phase 49 — Project notification rules, milestones and project comments
 - The Projects tab of Setup > Notification rules gains the reference's twenty rules, all
@@ -2545,6 +2545,24 @@ grid of View, Edit and Approve per stage.
 - A request still gets one survey at most, and only while the survey is switched on.
 - The reference's survey translations have no survey email, so the survey email stays in the
   default language, as there.
+
+## Phase 132 — A release's downtimes
+- A release's Planning has the reference's Downtime list: the release's own downtimes
+  (description, type, scheduled start and end, and the CIs involved, picked among the
+  release's CIs or none) and, read-only, the downtimes planned in its changes; an Origin
+  column says Release or Change. The people who may edit the Planning stage add, change and
+  delete them; the history notes it.
+- A release's downtime is kept with the CIs' downtimes, so each CI involved lists it on its
+  Downtimes tab (origin "Release", linked to the release, without Edit or Delete there), counts
+  it in the period and the Downtime summary, and its owner and manager get the usual
+  downtime mails. A trashed release's downtimes leave the CIs' tabs and the reminders; deleting
+  the release removes them.
+- Notification rule "Downtime planned in a change approved in its release": when the release
+  moves on from Planning (after the stage's sign-off, where a release role must give one),
+  the owner of each of its changes with a planned downtime is told. Our releases have stage
+  sign-offs where the reference has an approval list; leaving Planning stands for that approval.
+- Not done: the reference form's "Services affected" and "Associated changes" on a release's
+  downtime. Migration phase132_release_downtimes: `CiDowntime.releaseId`.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

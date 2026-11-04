@@ -10,6 +10,7 @@ import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
+import { formatDateTime } from "@/lib/time";
 import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
 import { RELEASE_ROLES, RELEASE_STAGE_KEYS, RELEASE_STAGE_LABEL } from "./stages";
 import { releaseTemplateDefaults, releaseTemplateTasks } from "./templates";
@@ -201,6 +202,23 @@ export async function notifyReleaseLink(tx: Tx, releaseId: string, kind: "reques
   await tellPeople(tx, releaseId, [r.engineerId, recordPerson], `release.${kind}.${linked ? "linked" : "unlinked"}`, { "link.what": what }, actor);
 }
 
+/**
+ * The release has moved on from Planning (signed off where a sign-off is needed): its plan, the
+ * downtimes planned in its changes included, is approved. Each such change's owner is told.
+ */
+async function notifyDowntimesApproved(tx: Tx, releaseId: string, actor: ReleaseActor) {
+  const links = await tx.releaseChangeLink.findMany({
+    where: { releaseId, change: { isDeleted: false, downtimeStart: { not: null } } },
+    select: { change: { select: { number: true, title: true, ownerId: true, downtimeStart: true, downtimeEnd: true } } },
+  });
+  if (!links.length) return;
+  const itsm = await getSetting("itsm", tx);
+  for (const { change } of links) {
+    const window = `${formatDateTime(change.downtimeStart)}${change.downtimeEnd ? ` – ${formatDateTime(change.downtimeEnd)}` : ""}`;
+    await tellPeople(tx, releaseId, [change.ownerId], "release.change.downtime_approved", { "change.ref": `${itsm.changePrefix}${change.number}`, "change.title": change.title, "change.downtime": window }, actor);
+  }
+}
+
 /** Deployment started or completed: the release engineer and the owners of the release's changes. */
 async function notifyDeployment(tx: Tx, releaseId: string, completed: boolean, actor: ReleaseActor) {
   const r = await tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { engineerId: true, changes: { select: { change: { select: { ownerId: true, isDeleted: true } } } } } });
@@ -347,6 +365,7 @@ export async function advanceRelease(id: string, comment: string | null, actor: 
     if (waiting) throw new ReleaseError(waiting);
     const status = await statusFor(tx, `${target}.default`);
     await moveGuarded(tx, current, { stage: target, statusId: status.id, statusComment: comment });
+    if (current.stage === "planning") await notifyDowntimesApproved(tx, id, actor);
     if (target === "deployment") await notifyDeployment(tx, id, false, actor);
     if (current.stage === "deployment") await notifyDeployment(tx, id, true, actor);
     await recordWork(tx, owner(id), actor, "release.stage", {

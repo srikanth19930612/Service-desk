@@ -2372,6 +2372,7 @@ model Release {
   /// Projects and milestones that started the release (Phase 127).
   projectLinks   ReleaseProjectLink[]
   milestoneLinks ReleaseMilestoneLink[]
+  downtimes      CiDowntime[]
   notes          WorkNote[]
   tasks          WorkTask[]
   timeEntries    TimeEntry[]
@@ -2874,6 +2875,9 @@ model CiDowntime {
   /// The scheduled start / end each "coming up" notice was last sent for (a new time sends it again).
   startNoticeFor DateTime?
   endNoticeFor   DateTime?
+  /// A release's own downtime (Planning > Downtime, Phase 132): kept and edited from the release.
+  releaseId      String?
+  release        Release?       @relation(fields: [releaseId], references: [id], onDelete: Cascade)
   createdById    String?
   createdBy      User?          @relation("CiDowntimeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   cis            CiDowntimeCi[]
@@ -2881,6 +2885,7 @@ model CiDowntime {
   updatedAt      DateTime       @updatedAt
 
   @@index([scheduledStart])
+  @@index([releaseId])
 }
 
 model CiDowntimeCi {

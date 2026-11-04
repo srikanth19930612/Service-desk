@@ -48,6 +48,12 @@ type Full = Prisma.CiDowntimeGetPayload<{ include: { type: { select: { name: tru
 const FULL = { type: { select: { name: true } }, cis: { include: { ci: { select: { id: true, name: true, isDeleted: true, ownerId: true, managedById: true } } } } } as const;
 
 /** Sends one rule for one downtime: picked technicians, and the CIs' owners / managers when picked. */
+/** Downtimes that stand: a CI's own, and those of releases not in the trash. */
+export const LIVE_DOWNTIME: Prisma.CiDowntimeWhereInput = { OR: [{ releaseId: null }, { release: { isDeleted: false } }] };
+
+/** Tells the people of a downtime's CIs (also used for a release's downtimes). */
+export const tellDowntime = (tx: Tx, event: string, d: Full, actor: { id: string | null; name: string } | null) => tell(tx, event, d, actor);
+
 async function tell(tx: Tx, event: string, d: Full, actor: { id: string | null; name: string } | null) {
   const def = NOTIFICATION_EVENTS.find((e) => e.event === event)!;
   const row = await tx.notificationTemplate.findUnique({ where: { event }, select: { enabled: true, recipients: true } });
@@ -99,7 +105,7 @@ export async function saveDowntime(ciId: string, downtimeId: string | null, inpu
     let d: Full;
     let moved = true;
     if (downtimeId) {
-      const current = await tx.ciDowntime.findFirst({ where: { id: downtimeId, cis: { some: { ciId } } } });
+      const current = await tx.ciDowntime.findFirst({ where: { id: downtimeId, releaseId: null, cis: { some: { ciId } } } });
       if (!current) throw new CmdbError("That downtime no longer exists.");
       moved = current.scheduledStart.getTime() !== data.scheduledStart.getTime() || current.scheduledEnd.getTime() !== data.scheduledEnd.getTime();
       const had = (await tx.ciDowntimeCi.findMany({ where: { downtimeId }, select: { ciId: true } })).map((l) => l.ciId);
@@ -124,7 +130,8 @@ export async function saveDowntime(ciId: string, downtimeId: string | null, inpu
 
 export async function deleteDowntime(ciId: string, downtimeId: string, actor: CmdbActor) {
   await db.$transaction(async (tx) => {
-    const d = await tx.ciDowntime.findFirst({ where: { id: downtimeId, cis: { some: { ciId } } } });
+    // A release's downtime is changed from the release only.
+    const d = await tx.ciDowntime.findFirst({ where: { id: downtimeId, releaseId: null, cis: { some: { ciId } } } });
     if (!d) throw new CmdbError("That downtime no longer exists.");
     // One downtime for all its CIs: it goes from each of them.
     const links = await tx.ciDowntimeCi.findMany({ where: { downtimeId: d.id }, select: { ciId: true } });
@@ -149,7 +156,7 @@ export async function sendDowntimeNotices(now = new Date()) {
     const row = await db.notificationTemplate.findUnique({ where: { event: k.event }, select: { leadDays: true } });
     const hours = row?.leadDays || 1;
     const horizon = new Date(now.getTime() + hours * HOUR);
-    const rows = await db.ciDowntime.findMany({ where: { actualEnd: null, [k.field]: { gt: now, lte: horizon } }, include: FULL, take: 1000 });
+    const rows = await db.ciDowntime.findMany({ where: { AND: [LIVE_DOWNTIME, { actualEnd: null, [k.field]: { gt: now, lte: horizon } }] }, include: FULL, take: 1000 });
     for (const d of rows) {
       const when = d[k.field];
       if (d[k.stamp]?.getTime() === when.getTime()) continue;

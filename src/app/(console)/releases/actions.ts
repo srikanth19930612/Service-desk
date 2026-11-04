@@ -36,6 +36,7 @@ import { linkReleaseMilestone, linkReleaseProblem, linkReleaseProject, setParent
 import { projectWhereFor } from "@/lib/projects/service";
 import { linkRelease, unlinkRelease } from "@/lib/requests/associations";
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
+import { deleteReleaseDowntime, saveReleaseDowntime } from "@/lib/releases/downtimes";
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 import { trailingRecordNumber } from "@/lib/record-number";
 
@@ -144,6 +145,29 @@ async function simple(id: string, fn: (user: CurrentUser) => Promise<unknown>, m
 
 export async function saveReleasePlan(id: string, _: FormState, formData: FormData) {
   return simple(id, (u) => updateRelease(id, readPatch(formData, PLAN_KEYS, zoneOf(u)), actorOf(u)), "Plan saved.", "planning");
+}
+
+/** Phase 132: the release's own downtimes, kept by the people who may edit its Planning stage. */
+export async function saveReleaseDowntimeAction(id: string, downtimeId: string | null, _: FormState, formData: FormData) {
+  return simple(
+    id,
+    (u) => {
+      const s = (k: string) => String(formData.get(k) ?? "").trim();
+      const when = (k: string) => (s(k) ? fromLocalInput(s(k), zoneOf(u)) : (undefined as never));
+      return saveReleaseDowntime(
+        id,
+        downtimeId,
+        { description: s("description"), typeId: s("typeId") || null, scheduledStart: when("scheduledStart"), scheduledEnd: when("scheduledEnd"), ciIds: formData.getAll("ciIds").map(String).filter(Boolean) },
+        actorOf(u),
+      );
+    },
+    downtimeId ? "Downtime saved." : "Downtime added.",
+    "planning",
+  );
+}
+
+export async function deleteReleaseDowntimeAction(id: string, downtimeId: string) {
+  return simple(id, (u) => deleteReleaseDowntime(id, downtimeId, actorOf(u)), "Downtime deleted.", "planning");
 }
 
 export async function saveReleaseClosure(id: string, _: FormState, formData: FormData) {

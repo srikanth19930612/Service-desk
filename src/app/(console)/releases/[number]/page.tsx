@@ -45,10 +45,11 @@ import { formatRef } from "@/lib/requests/ref";
 import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { RELEASE_PROBLEM_KINDS } from "@/lib/record-links";
+import { toLocalInput } from "@/lib/local-time";
 import { RELEASE_REQUEST_KINDS } from "@/lib/requests/associations";
 import { projectWhereFor } from "@/lib/projects/service";
 import { recordNumber } from "@/lib/record-number";
-import { addSubReleaseAction, advanceReleaseAction, approveReleaseStageAction, assignReleaseAction, cancelReleaseAction, linkChangeAction, linkReleaseMilestoneAction, linkReleaseProblemAction, linkReleaseProjectAction, linkReleaseRequestAction, removeParentReleaseAction, removeSubReleaseAction, restoreReleaseAction, saveReleaseClosure, saveReleaseNote, saveReleasePlan, sendBackReleaseAction, setParentReleaseAction, setReleaseStatusAction, trashReleaseAction, unlinkChangeAction, unlinkReleaseMilestoneAction, unlinkReleaseProblemAction, unlinkReleaseProjectAction, unlinkReleaseRequestAction } from "../actions";
+import { addSubReleaseAction, advanceReleaseAction, approveReleaseStageAction, assignReleaseAction, cancelReleaseAction, deleteReleaseDowntimeAction, linkChangeAction, linkReleaseMilestoneAction, linkReleaseProblemAction, linkReleaseProjectAction, linkReleaseRequestAction, removeParentReleaseAction, removeSubReleaseAction, restoreReleaseAction, saveReleaseClosure, saveReleaseDowntimeAction, saveReleaseNote, saveReleasePlan, sendBackReleaseAction, setParentReleaseAction, setReleaseStatusAction, trashReleaseAction, unlinkChangeAction, unlinkReleaseMilestoneAction, unlinkReleaseProblemAction, unlinkReleaseProjectAction, unlinkReleaseRequestAction } from "../actions";
 
 /** The record's sections, listed under the stages in the left column. */
 const SECTIONS = [
@@ -91,6 +92,9 @@ const HISTORY_LABELS: Record<string, string> = {
   "release.parent_removed": "Taken out of the parent release",
   "release.sub_added": "Sub release added",
   "release.sub_removed": "Sub release removed",
+  "release.downtime_added": "Downtime added",
+  "release.downtime_updated": "Downtime changed",
+  "release.downtime_deleted": "Downtime deleted",
   "release.problem_linked": "Problem linked",
   "release.problem_unlinked": "Problem unlinked",
   "release.project_linked": "Project linked",
@@ -398,6 +402,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
               <Textarea name="backoutPlan" rows={5} defaultValue={release.backoutPlan ?? ""} disabled={!mayEditStage("planning")} />
             </Field>
           </ActionForm>
+          <ReleaseDowntimes releaseId={release.id} canEdit={mayEditStage("planning") && !release.isDeleted} user={user} changePrefix={settings.changePrefix} />
         </Card>
       ) : tab === "stages" ? (
         <div className="space-y-4">
@@ -745,6 +750,123 @@ async function SubReleasesTab({ releaseId, parentId, canEdit, user, releasePrefi
 }
 
 /** Requests associated with the release (linked from a request's Associations panel). */
+/**
+ * Planning > Downtime (the reference's): the release's own downtimes, over some of its CIs, and
+ * the downtimes planned in its changes (kept on each change). Origin says which.
+ */
+async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { releaseId: string; canEdit: boolean; user: ScopedUser; changePrefix: string }) {
+  const cScope = changeWhereFor(user, "view");
+  const [own, changes, types, cis] = await Promise.all([
+    db.ciDowntime.findMany({ where: { releaseId }, orderBy: { scheduledStart: "asc" }, include: { type: { select: { name: true } }, cis: { include: { ci: { select: { id: true, name: true } } } } } }),
+    cScope
+      ? db.releaseChangeLink.findMany({
+          where: { releaseId, change: { AND: [cScope, { isDeleted: false, downtimeStart: { not: null } }] } },
+          select: { change: { select: { number: true, title: true, downtimeStart: true, downtimeEnd: true, downtimeType: { select: { name: true } } } } },
+        })
+      : [],
+    db.downtimeType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    db.releaseCi.findMany({ where: { releaseId, ci: { isDeleted: false } }, select: { ci: { select: { id: true, name: true } } }, orderBy: { ci: { name: "asc" } } }),
+  ]);
+  const when = (d: Date | null) => (d ? formatDateTime(d) : "—");
+  const typeOpts = types.map((t) => ({ value: t.id, label: t.name }));
+  const fields = (idp: string, d?: (typeof own)[number]) => (
+    <>
+      <Field label="Description" name="description" id={`${idp}description`}>
+        <Input id={`${idp}description`} name="description" defaultValue={d?.description ?? ""} />
+        <FieldError name="description" />
+      </Field>
+      <Field label="Downtime type" name="typeId" id={`${idp}type`}>
+        <Select id={`${idp}type`} name="typeId" options={typeOpts} placeholder="— None —" defaultValue={d?.typeId ?? ""} />
+        <FieldError name="typeId" />
+      </Field>
+      <Field label="Scheduled start" name="scheduledStart" id={`${idp}start`}>
+        <Input id={`${idp}start`} name="scheduledStart" type="datetime-local" defaultValue={toLocalInput(d?.scheduledStart)} />
+        <FieldError name="scheduledStart" />
+      </Field>
+      <Field label="Scheduled end" name="scheduledEnd" id={`${idp}end`}>
+        <Input id={`${idp}end`} name="scheduledEnd" type="datetime-local" defaultValue={toLocalInput(d?.scheduledEnd)} />
+        <FieldError name="scheduledEnd" />
+      </Field>
+      <div className="sm:col-span-2">
+        <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint={cis.length ? "Among the release's CIs. Hold Ctrl (Cmd on a Mac) to pick several." : "The release has no CIs yet (Details > CIs involved)."}>
+          <select
+            id={`${idp}cis`}
+            name="ciIds"
+            multiple
+            defaultValue={d ? d.cis.map((l) => l.ci.id) : []}
+            size={Math.min(5, Math.max(2, cis.length))}
+            className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
+          >
+            {cis.map(({ ci }) => (
+              <option key={ci.id} value={ci.id}>
+                {ci.name}
+              </option>
+            ))}
+          </select>
+          <FieldError name="ciIds" />
+        </Field>
+      </div>
+    </>
+  );
+  return (
+    <section aria-label="Downtime" className="mt-6 space-y-3 border-t border-sd-border pt-4">
+      <h3 className="text-[0.9333rem] font-medium text-sd-title">Downtime</h3>
+      <Table head={["Description", "Type", "Scheduled", "CIs involved", "Origin", ""]} empty="No downtime planned.">
+        {own.map((d) => (
+          <tr key={d.id}>
+            <Td>{d.description}</Td>
+            <Td>{d.type?.name ?? "—"}</Td>
+            <Td className="whitespace-nowrap">
+              {when(d.scheduledStart)} → {when(d.scheduledEnd)}
+            </Td>
+            <Td>{d.cis.map((l) => l.ci.name).join(", ") || "—"}</Td>
+            <Td>Release</Td>
+            <Td className="text-right">
+              {canEdit ? (
+                <div className="flex justify-end gap-2">
+                  <details className="text-left">
+                    <summary className="cursor-pointer text-sm text-indigo-700">Edit</summary>
+                    <ActionForm action={saveReleaseDowntimeAction.bind(null, releaseId, d.id)} submitLabel="Save downtime" className="mt-2 grid w-[min(36rem,80vw)] gap-3 sm:grid-cols-2">
+                      {fields(`rdt-${d.id}-`, d)}
+                    </ActionForm>
+                  </details>
+                  <ConfirmButton action={deleteReleaseDowntimeAction.bind(null, releaseId, d.id)} label="Delete" variant="ghost" confirm="Delete this downtime? It goes from the CIs involved too." />
+                </div>
+              ) : null}
+            </Td>
+          </tr>
+        ))}
+        {changes.map(({ change }) => (
+          <tr key={`change-${change.number}`}>
+            <Td>
+              <Link href={`/changes/${change.number}`} className="text-indigo-700 hover:underline">
+                {changePrefix}
+                {change.number}
+              </Link>{" "}
+              {change.title}
+            </Td>
+            <Td>{change.downtimeType?.name ?? "—"}</Td>
+            <Td className="whitespace-nowrap">
+              {when(change.downtimeStart)} → {when(change.downtimeEnd)}
+            </Td>
+            <Td>—</Td>
+            <Td>Change</Td>
+            <Td />
+          </tr>
+        ))}
+      </Table>
+      {canEdit ? (
+        <details data-item="add-downtime">
+          <summary className="cursor-pointer text-sm text-indigo-700">Add downtime</summary>
+          <ActionForm action={saveReleaseDowntimeAction.bind(null, releaseId, null)} submitLabel="Add downtime" className="mt-2 grid max-w-3xl gap-3 sm:grid-cols-2">
+            {fields("rdt-new-")}
+          </ActionForm>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
 /** Requests that started the release or that it caused, attached here by number or from a request's Associations panel. */
 async function RequestsTab({ releaseId, canEdit, user }: { releaseId: string; canEdit: boolean; user: ScopedUser }) {
   const scope = requestWhereFor(user, "view");

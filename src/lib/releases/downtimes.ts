@@ -19,6 +19,10 @@ export const ReleaseDowntimeSchema = z
     scheduledEnd: z.coerce.date({ error: "Enter the scheduled end." }),
     /** Among the release's CIs; none is allowed. */
     ciIds: z.array(z.string().min(1)).max(50, { error: "At most 50 CIs." }).default([]),
+    /** The reference's "Services affected", as text (Phase 136). */
+    servicesAffected: z.string().trim().max(2000).nullish(),
+    /** Among the release's changes (Phase 136). */
+    changeIds: z.array(z.string().min(1)).max(50, { error: "At most 50 changes." }).default([]),
   })
   .refine((d) => d.scheduledEnd > d.scheduledStart, { path: ["scheduledEnd"], error: "The end is before the start." });
 export type ReleaseDowntimeInput = z.input<typeof ReleaseDowntimeSchema>;
@@ -31,13 +35,20 @@ const ciAudit = (tx: Tx, ciId: string, actor: ReleaseActor, action: string, deta
 export async function saveReleaseDowntime(releaseId: string, downtimeId: string | null, input: ReleaseDowntimeInput, actor: ReleaseActor) {
   const r = ReleaseDowntimeSchema.safeParse(input);
   if (!r.success) throw new ReleaseError("Check the highlighted fields.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
-  const { ciIds: wanted, ...data } = r.data;
+  const { ciIds: wanted, changeIds: wantedChanges, servicesAffected, ...rest } = r.data;
+  const data = { ...rest, servicesAffected: servicesAffected || null };
   return db.$transaction(async (tx) => {
-    const release = await tx.release.findUnique({ where: { id: releaseId }, select: { isDeleted: true, ciLinks: { select: { ciId: true, ci: { select: { isDeleted: true } } } } } });
+    const release = await tx.release.findUnique({
+      where: { id: releaseId },
+      select: { isDeleted: true, ciLinks: { select: { ciId: true, ci: { select: { isDeleted: true } } } }, changes: { select: { changeId: true, change: { select: { isDeleted: true } } } } },
+    });
     if (!release || release.isDeleted) throw new ReleaseError("That release no longer exists.");
     const ciIds = [...new Set(wanted)];
     const own = new Set(release.ciLinks.filter((l) => !l.ci.isDeleted).map((l) => l.ciId));
     if (ciIds.some((id) => !own.has(id))) throw new ReleaseError("Check the highlighted fields.", { ciIds: ["Pick CIs of this release."] });
+    const changeIds = [...new Set(wantedChanges)];
+    const ownChanges = new Set(release.changes.filter((l) => !l.change.isDeleted).map((l) => l.changeId));
+    if (changeIds.some((id) => !ownChanges.has(id))) throw new ReleaseError("Check the highlighted fields.", { changeIds: ["Pick changes of this release."] });
     if (data.typeId && !(await tx.downtimeType.findFirst({ where: { id: data.typeId, isActive: true }, select: { id: true } }))) {
       throw new ReleaseError("Check the highlighted fields.", { typeId: ["Choose an active downtime type."] });
     }
@@ -58,6 +69,9 @@ export async function saveReleaseDowntime(releaseId: string, downtimeId: string 
     const d = downtimeId
       ? await tx.ciDowntime.update({ where: { id: downtimeId }, data: { ...data, typeId: data.typeId ?? null }, include: FULL })
       : await tx.ciDowntime.create({ data: { ...data, typeId: data.typeId ?? null, releaseId, createdById: actor.id, cis: { create: ciIds.map((ciId) => ({ ciId })) } }, include: FULL });
+    // The associated changes are replaced by what the form sent.
+    await tx.ciDowntimeChange.deleteMany({ where: { downtimeId: d.id } });
+    if (changeIds.length) await tx.ciDowntimeChange.createMany({ data: changeIds.map((changeId) => ({ downtimeId: d.id, changeId })) });
     for (const id of ciIds) await ciAudit(tx, id, actor, had.includes(id) ? "ci.downtime_updated" : "ci.downtime_added", data.description);
     await recordWork(tx, { kind: "release", id: releaseId }, actor, downtimeId ? "release.downtime_updated" : "release.downtime_added", { detail: data.description });
     // The CIs' owners and managers hear of it as of any downtime (Notification rules > CMDB).

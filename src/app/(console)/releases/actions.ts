@@ -157,7 +157,15 @@ export async function saveReleaseDowntimeAction(id: string, downtimeId: string |
       return saveReleaseDowntime(
         id,
         downtimeId,
-        { description: s("description"), typeId: s("typeId") || null, scheduledStart: when("scheduledStart"), scheduledEnd: when("scheduledEnd"), ciIds: formData.getAll("ciIds").map(String).filter(Boolean) },
+        {
+          description: s("description"),
+          typeId: s("typeId") || null,
+          scheduledStart: when("scheduledStart"),
+          scheduledEnd: when("scheduledEnd"),
+          ciIds: formData.getAll("ciIds").map(String).filter(Boolean),
+          servicesAffected: s("servicesAffected") || null,
+          changeIds: formData.getAll("changeIds").map(String).filter(Boolean),
+        },
         actorOf(u),
       );
     },

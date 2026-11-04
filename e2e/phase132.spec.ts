@@ -30,9 +30,12 @@ test("a release plans a downtime over one of its CIs", async ({ page }) => {
   await add.getByLabel("Scheduled start").fill("2031-05-01T22:00");
   await add.getByLabel("Scheduled end").fill("2031-05-02T01:00");
   await add.getByLabel("CIs involved").selectOption([{ label: "E2E P132 Payroll server" }]);
+  // Phase 136: the services affected, as text.
+  await add.getByLabel("Services affected").fill("Payroll");
   await add.getByRole("button", { name: "Add downtime" }).click();
   await expect(page.getByText("Downtime added.")).toBeVisible();
   await expect(downtime.getByRole("row").filter({ hasText: "E2E P132 Cut-over" })).toContainText("Release");
+  await expect(downtime.getByRole("row").filter({ hasText: "E2E P132 Cut-over" })).toContainText("Services: Payroll");
 
   // On the CI: listed (all periods, it is years ahead), from the release, not editable there.
   await page.goto(`${ciUrl}?tab=downtimes&period=all`);

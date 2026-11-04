@@ -2561,8 +2561,8 @@ grid of View, Edit and Approve per stage.
   moves on from Planning (after the stage's sign-off, where a release role must give one),
   the owner of each of its changes with a planned downtime is told. Since Phase 134 the stage
   cannot be left before its approval levels are approved, so that is the reference's moment.
-- Not done: the reference form's "Services affected" and "Associated changes" on a release's
-  downtime. Migration phase132_release_downtimes: `CiDowntime.releaseId`.
+- The reference form's "Services affected" and "Associated changes" came in Phase 136.
+  Migration phase132_release_downtimes: `CiDowntime.releaseId`.
 
 ## Phase 133 — Who may play a change or release role
 - A change or release role, built-in or custom, has the reference's "Filter users based on
@@ -2602,6 +2602,13 @@ grid of View, Edit and Approve per stage.
   migration, so nobody loses what Phase 134 gave them); other roles start without. Change
   roles have no such switches (changes have no approval levels).
   Migration phase135_release_role_approvals: `StageRole.addApprovals`, `deleteApprovals`.
+
+## Phase 136 — A release downtime's services and changes
+- A release's downtime takes the reference form's last two fields: "Services affected", as
+  text (as the release's own field is), and "Associated changes", picked among the release's
+  changes the person may see. The Downtime list shows both under the description; an edit
+  replaces the changes picked, and a change taken off the release can no longer be picked.
+  Migration phase136_release_downtime_changes: `CiDowntime.servicesAffected`, `CiDowntimeChange`.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

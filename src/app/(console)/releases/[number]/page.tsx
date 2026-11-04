@@ -787,7 +787,11 @@ async function SubReleasesTab({ releaseId, parentId, canEdit, user, releasePrefi
 async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { releaseId: string; canEdit: boolean; user: ScopedUser; changePrefix: string }) {
   const cScope = changeWhereFor(user, "view");
   const [own, changes, types, cis] = await Promise.all([
-    db.ciDowntime.findMany({ where: { releaseId }, orderBy: { scheduledStart: "asc" }, include: { type: { select: { name: true } }, cis: { include: { ci: { select: { id: true, name: true } } } } } }),
+    db.ciDowntime.findMany({
+      where: { releaseId },
+      orderBy: { scheduledStart: "asc" },
+      include: { type: { select: { name: true } }, cis: { include: { ci: { select: { id: true, name: true } } } }, changes: { include: { change: { select: { id: true, number: true } } } } },
+    }),
     cScope
       ? db.releaseChangeLink.findMany({
           where: { releaseId, change: { AND: [cScope, { isDeleted: false, downtimeStart: { not: null } }] } },
@@ -797,6 +801,8 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
     db.downtimeType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     db.releaseCi.findMany({ where: { releaseId, ci: { isDeleted: false } }, select: { ci: { select: { id: true, name: true } } }, orderBy: { ci: { name: "asc" } } }),
   ]);
+  // The release's changes, for a downtime's "Associated changes" (those the person may see).
+  const ownChanges = cScope ? await db.releaseChangeLink.findMany({ where: { releaseId, change: { AND: [cScope, { isDeleted: false }] } }, select: { change: { select: { id: true, number: true, title: true } } }, orderBy: { change: { number: "asc" } } }) : [];
   const when = (d: Date | null) => (d ? formatDateTime(d) : "—");
   const typeOpts = types.map((t) => ({ value: t.id, label: t.name }));
   const fields = (idp: string, d?: (typeof own)[number]) => (
@@ -817,6 +823,32 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
         <Input id={`${idp}end`} name="scheduledEnd" type="datetime-local" defaultValue={toLocalInput(d?.scheduledEnd)} />
         <FieldError name="scheduledEnd" />
       </Field>
+      <div className="sm:col-span-2">
+        <Field label="Services affected" name="servicesAffected" id={`${idp}services`}>
+          <Input id={`${idp}services`} name="servicesAffected" maxLength={2000} defaultValue={d?.servicesAffected ?? ""} />
+          <FieldError name="servicesAffected" />
+        </Field>
+      </div>
+      <div className="sm:col-span-2">
+        <Field label="Associated changes" name="changeIds" id={`${idp}changes`} hint={ownChanges.length ? "Among the release's changes." : "The release has no changes yet (Changes)."}>
+          <select
+            id={`${idp}changes`}
+            name="changeIds"
+            multiple
+            defaultValue={d ? d.changes.map((l) => l.change.id) : []}
+            size={Math.min(5, Math.max(2, ownChanges.length))}
+            className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
+          >
+            {ownChanges.map(({ change }) => (
+              <option key={change.id} value={change.id}>
+                {changePrefix}
+                {change.number} {change.title}
+              </option>
+            ))}
+          </select>
+          <FieldError name="changeIds" />
+        </Field>
+      </div>
       <div className="sm:col-span-2">
         <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint={cis.length ? "Among the release's CIs. Hold Ctrl (Cmd on a Mac) to pick several." : "The release has no CIs yet (Details > CIs involved)."}>
           <select
@@ -844,7 +876,14 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
       <Table head={["Description", "Type", "Scheduled", "CIs involved", "Origin", ""]} empty="No downtime planned.">
         {own.map((d) => (
           <tr key={d.id}>
-            <Td>{d.description}</Td>
+            <Td>
+              {d.description}
+              {d.servicesAffected || d.changes.length ? (
+                <span className="block text-xs text-sd-muted">
+                  {[d.servicesAffected ? `Services: ${d.servicesAffected}` : null, d.changes.length ? `Changes: ${d.changes.map((l) => `${changePrefix}${l.change.number}`).join(", ")}` : null].filter(Boolean).join(" · ")}
+                </span>
+              ) : null}
+            </Td>
             <Td>{d.type?.name ?? "—"}</Td>
             <Td className="whitespace-nowrap">
               {when(d.scheduledStart)} → {when(d.scheduledEnd)}

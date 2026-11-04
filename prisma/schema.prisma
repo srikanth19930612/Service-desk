@@ -2200,12 +2200,13 @@ model Change {
   stageNotes    Json?
 
   // Schedule
-  scheduledStart DateTime?
-  scheduledEnd   DateTime?
-  downtimeStart  DateTime?
-  downtimeEnd    DateTime?
-  downtimeTypeId String?
-  downtimeType   DowntimeType? @relation(fields: [downtimeTypeId], references: [id], onDelete: SetNull)
+  scheduledStart   DateTime?
+  scheduledEnd     DateTime?
+  downtimeStart    DateTime?
+  downtimeEnd      DateTime?
+  releaseDowntimes CiDowntimeChange[]
+  downtimeTypeId   String?
+  downtimeType     DowntimeType?      @relation(fields: [downtimeTypeId], references: [id], onDelete: SetNull)
 
   closureCodeId   String?
   closureCode     ChangeClosureCode? @relation(fields: [closureCodeId], references: [id], onDelete: SetNull)
@@ -2909,28 +2910,42 @@ model Ci {
 /// A planned outage of CIs (the CI's Downtimes tab). Downtimes planned on a change stay on
 /// the change; the CI tab lists both.
 model CiDowntime {
-  id             String         @id @default(cuid())
-  description    String
-  typeId         String?
-  type           DowntimeType?  @relation(fields: [typeId], references: [id], onDelete: SetNull)
-  scheduledStart DateTime
-  scheduledEnd   DateTime
-  actualStart    DateTime?
-  actualEnd      DateTime?
+  id               String             @id @default(cuid())
+  description      String
+  typeId           String?
+  type             DowntimeType?      @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  scheduledStart   DateTime
+  scheduledEnd     DateTime
+  actualStart      DateTime?
+  actualEnd        DateTime?
   /// The scheduled start / end each "coming up" notice was last sent for (a new time sends it again).
-  startNoticeFor DateTime?
-  endNoticeFor   DateTime?
+  startNoticeFor   DateTime?
+  endNoticeFor     DateTime?
   /// A release's own downtime (Planning > Downtime, Phase 132): kept and edited from the release.
-  releaseId      String?
-  release        Release?       @relation(fields: [releaseId], references: [id], onDelete: Cascade)
-  createdById    String?
-  createdBy      User?          @relation("CiDowntimeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  cis            CiDowntimeCi[]
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  /// Release downtimes (Phase 136): the services affected, as text, and the release's changes it belongs to.
+  servicesAffected String?
+  changes          CiDowntimeChange[]
+  releaseId        String?
+  release          Release?           @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  createdById      String?
+  createdBy        User?              @relation("CiDowntimeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  cis              CiDowntimeCi[]
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
 
   @@index([scheduledStart])
   @@index([releaseId])
+}
+
+/// A release downtime's associated changes (among the release's own).
+model CiDowntimeChange {
+  downtimeId String
+  downtime   CiDowntime @relation(fields: [downtimeId], references: [id], onDelete: Cascade)
+  changeId   String
+  change     Change     @relation(fields: [changeId], references: [id], onDelete: Cascade)
+
+  @@id([downtimeId, changeId])
+  @@index([changeId])
 }
 
 model CiDowntimeCi {

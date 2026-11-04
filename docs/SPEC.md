@@ -2253,7 +2253,7 @@ grid of View, Edit and Approve per stage.
   spot edit is on); a property left out is not sent, so saving never clears it. Paused
   since, Resolved and Closed show only when they apply.
 - A layout saved before this shows today's properties.
-- Not done: additional fields as properties; no limit on how many (the reference's is 20).
+- Additional fields as properties came in Phase 107, the reference's limit of 20 in Phase 138.
 
 ## Phase 107 — Additional fields as panel properties
 - Both side panel layouts offer the additional fields as properties, as the reference's
@@ -2623,6 +2623,12 @@ grid of View, Edit and Approve per stage.
   the stage add and delete levels (change roles have no approval switches here). The stage
   card is shared with releases. Migration phase137_change_approvals: `ChangeApprovalLevel`,
   `ChangeApproval`.
+
+## Phase 138 — At most twenty properties in the technicians' panel
+- The technicians' side panel shows at most 20 properties, as the reference's Manage Fields
+  allows (the requester layout already had its twenty): the layout page (Setup, and a
+  technician's own) says so and refuses more when saving, and a layout saved with more keeps
+  its first twenty.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

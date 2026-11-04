@@ -76,6 +76,8 @@ export const PANEL_PROPERTIES = [
   ["template", "Template"],
 ] as const;
 export type PanelPropertyKey = (typeof PANEL_PROPERTIES)[number][0];
+/** The most properties the technicians' side panel shows (the reference's Manage Fields allows 20; Phase 138). */
+export const MAX_PANEL_PROPERTIES = 20;
 
 /** A property in the panel: a built-in one, or an additional field ("cf.<key>"). */
 export type PanelProperty = PanelPropertyKey | CustomPropertyKey;
@@ -120,7 +122,8 @@ export function parseRequestLayout(json: unknown): RequestLayout | null {
     details: order(j.details, keysOf(DETAIL_BLOCKS)),
     pane: order(j.pane, keysOf(PANE_BLOCKS)),
     // The properties shown, in order; a layout saved before they could be chosen shows today's.
-    properties: Array.isArray(j.properties) ? shownIn<PanelProperty>(j.properties, keysOf(PANEL_PROPERTIES), isCustomProperty) : DEFAULT_PANEL_PROPERTIES,
+    // A layout saved before the limit keeps its first twenty.
+    properties: Array.isArray(j.properties) ? shownIn<PanelProperty>(j.properties, keysOf(PANEL_PROPERTIES), isCustomProperty).slice(0, MAX_PANEL_PROPERTIES) : DEFAULT_PANEL_PROPERTIES,
   };
 }
 
@@ -133,6 +136,9 @@ export function requestLayoutFor(personal: unknown, org: { layout: unknown; allo
 export function splitTabs(layout: RequestLayout) {
   return { shown: layout.tabs.filter((k) => !layout.more.includes(k)), more: layout.tabs.filter((k) => layout.more.includes(k)) };
 }
+
+/** How many properties the layout form ticked (more than MAX_PANEL_PROPERTIES is refused). */
+export const tickedPanelProperties = (keys: Iterable<string>) => [...keys].filter((k) => k.startsWith("propshow_")).length;
 
 /**
  * The layout from the form: "tab_<key>", "detail_<key>" and "pane_<key>" are order numbers,

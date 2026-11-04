@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PANEL_PROPERTIES, DEFAULT_REQUEST_LAYOUT, PANEL_PROPERTIES, parseRequestLayout, requestLayoutFor, requestLayoutFromForm, splitTabs } from "./request-layout";
+import { DEFAULT_PANEL_PROPERTIES, DEFAULT_REQUEST_LAYOUT, MAX_PANEL_PROPERTIES, PANEL_PROPERTIES, parseRequestLayout, requestLayoutFor, requestLayoutFromForm, splitTabs, tickedPanelProperties } from "./request-layout";
 
 describe("request details page layout", () => {
   it("is today's page by default: every tab in view, in the reference's order", () => {
@@ -66,5 +66,12 @@ describe("request details page layout", () => {
     const form: Record<string, string> = { prop_requestId: "1", propshow_requestId: "on", "prop_cf.room": "0", "propshow_cf.room": "on", "propshow_cf.gone": "on" };
     // Only the fields offered (active ones) are read from the form.
     expect(requestLayoutFromForm((n) => form[n] ?? null, ["room"]).properties).toEqual(["cf.room", "requestId"]);
+  });
+
+  it("shows at most twenty properties (Phase 138)", () => {
+    const many = [...PANEL_PROPERTIES.map(([k]) => k), "cf.a", "cf.b", "cf.c"];
+    expect(many.length).toBeGreaterThan(MAX_PANEL_PROPERTIES);
+    expect(parseRequestLayout({ properties: many })!.properties).toHaveLength(MAX_PANEL_PROPERTIES);
+    expect(tickedPanelProperties(["propshow_a", "prop_a", "propshow_b", "tab_x"])).toBe(2);
   });
 });

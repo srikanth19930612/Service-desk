@@ -3,7 +3,7 @@ import { ActionForm } from "@/components/action-form";
 import { SortableTable } from "@/components/sortable-table";
 import { customProperty } from "@/lib/custom-property";
 import type { FormState } from "@/lib/form";
-import { DETAIL_BLOCKS, LOCKED_TABS, PANE_BLOCKS, PANEL_PROPERTIES, REQUEST_TABS, type RequestLayout } from "@/lib/request-layout";
+import { DETAIL_BLOCKS, LOCKED_TABS, PANE_BLOCKS, PANEL_PROPERTIES, REQUEST_TABS, type RequestLayout, MAX_PANEL_PROPERTIES } from "@/lib/request-layout";
 
 const TAB_LABEL = Object.fromEntries(REQUEST_TABS) as Record<string, string>;
 const DETAIL_LABEL = Object.fromEntries(DETAIL_BLOCKS) as Record<string, string>;
@@ -80,7 +80,7 @@ export function RequestLayoutForm({
       <section className="space-y-2">
         <h2 className="font-semibold">Properties</h2>
         <p className="text-sm text-slate-600">
-          The fields in the panel&apos;s Properties card, additional fields included: ticked ones show, in this order. Status, Priority, Technician and Group stay editable wherever they are put;
+          The fields in the panel&apos;s Properties card, additional fields included: ticked ones show (at most {MAX_PANEL_PROPERTIES}), in this order. Status, Priority, Technician and Group stay editable wherever they are put;
           Paused since, Resolved and Closed show only when they apply.
         </p>
         <SortableTable

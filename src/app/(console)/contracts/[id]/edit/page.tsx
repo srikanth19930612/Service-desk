@@ -36,7 +36,8 @@ export default async function EditContractPage({ params }: PageProps<"/contracts
         technicians={opt(techs)}
         values={contract}
         owner={contract.owner}
-        submitLabel="Save changes"
+        submitLabel={contract.isDraft ? "Save and mark active" : "Save changes"}
+        draftButton={contract.isDraft}
         cancelHref={back}
         additional={<RecordFieldInputs defs={await recordFieldDefs("CONTRACT")} values={contract.customFields} />}
       />

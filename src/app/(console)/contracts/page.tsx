@@ -1,70 +1,124 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ListScreen, NewSplitButton, Paging, rowTitleLink, ViewSelector } from "@/components/screens";
+import { SelectAll } from "@/components/select-all";
+import { ListScreen, listToolButton, NewSplitButton, Paging, rowTitleLink, ViewSelector } from "@/components/screens";
+import { BulkForm } from "@/components/screens-client";
 import { Badge, Table, Td } from "@/components/ui";
+import type { Prisma } from "@/generated/prisma/client";
 import { can, requireUser } from "@/lib/auth/session";
-import { CONTRACT_STATE_LABEL, contractState, contractWhereFor, type ContractState } from "@/lib/contracts/service";
+import { CONTRACT_STATE_LABEL, contractState, contractTrashWhereFor, contractWhereFor, TRASH_DAYS } from "@/lib/contracts/service";
+import { CONTRACT_VIEWS, contractViewOf, contractViewWhere } from "@/lib/contracts/views";
 import { db } from "@/lib/db";
-import { getSetting } from "@/lib/settings";
 import { pageNumber } from "@/lib/record-number";
+import { getSetting } from "@/lib/settings";
+import { formatDateTime } from "@/lib/time";
+import { bulkTrashContractsAction, trashedContractsAction } from "./actions";
 
-const VIEWS = { current: "Current", ending: "Ending soon", ended: "Ended", canceled: "Canceled", all: "All" } as const;
-type View = keyof typeof VIEWS;
 const PAGE_SIZE = 25;
+const FORM = "contract-bulk";
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
+/** The reference's contract list: its views, newest contract first, and the trash. */
 export default async function ContractsPage({ searchParams }: PageProps<"/contracts">) {
   const user = await requireUser();
   const scope = contractWhereFor(user, "view");
   if (!scope) redirect("/forbidden");
   const sp = await searchParams;
-  const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "current") as View;
+  const trashScope = contractTrashWhereFor(user);
+  let view = contractViewOf(sp.view);
+  if (view === "trash" && !trashScope) view = "all";
   const page = pageNumber(sp.page);
   const canCreate = can(user, "contracts", "create");
-  const [rows, settings, templates] = await Promise.all([
-    db.contract.findMany({ where: scope, orderBy: [{ endDate: "asc" }, { id: "asc" }], include: { vendor: { select: { name: true } }, contractType: { select: { name: true } }, owner: { select: { name: true } } }, take: 1000 }),
+  const canDelete = can(user, "contracts", "delete");
+  const now = new Date();
+  const where: Prisma.ContractWhereInput = view === "trash" ? trashScope! : { AND: [scope, contractViewWhere(view, now)] };
+  const named = { select: { name: true } };
+  const [rows, total, settings, templates] = await Promise.all([
+    db.contract.findMany({ where, orderBy: view === "trash" ? [{ deletedAt: "desc" }] : [{ number: "desc" }], include: { vendor: named, owner: named }, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE }),
+    db.contract.count({ where }),
     getSetting("operations"),
     canCreate ? db.contractTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
   ]);
-  const now = new Date();
-  const keep: Record<View, (s: ContractState) => boolean> = {
-    current: (s) => s !== "EXPIRED" && s !== "CANCELED",
-    ending: (s) => s === "EXPIRING",
-    ended: (s) => s === "EXPIRED",
-    canceled: (s) => s === "CANCELED",
-    all: () => true,
-  };
-  // The views follow each contract's own reminder period, so they are filtered here and paged in memory.
-  const shown = rows.map((c) => ({ c, state: contractState(c, now) })).filter((x) => keep[view](x.state));
-  const pageRows = shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const ref = (n: number) => `${settings.contractPrefix}${n}`;
+  const views = [
+    ...Object.entries(CONTRACT_VIEWS).map(([key, label]) => ({ key, label, href: `/contracts?view=${key}` })),
+    ...(trashScope ? [{ key: "trash", label: "Trashed Contracts", href: "/contracts?view=trash" }] : []),
+  ];
+  const tick = (id: string, number: number) => <input type="checkbox" form={FORM} name="ids" value={id} aria-label={`Select ${ref(number)}`} className="h-4 w-4 accent-indigo-600" />;
+
+  if (view === "trash") {
+    return (
+      <ListScreen
+        selector={<ViewSelector title="Trashed Contracts" count={String(total)} label="Contract views" current={view} views={views} />}
+        toolbar={
+          <>
+            <button type="submit" form={FORM} name="op" value="restore" className={listToolButton}>
+              Restore
+            </button>
+            <button type="submit" form={FORM} name="op" value="purge" className={listToolButton}>
+              Delete
+            </button>
+            <span className="rounded bg-amber-50 px-2 py-0.5 text-[0.8rem] text-amber-800">Contracts in the trash are deleted for good after {TRASH_DAYS} days.</span>
+          </>
+        }
+        paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/contracts?view=trash&page=${n}`} />}
+      >
+        <BulkForm id={FORM} action={trashedContractsAction} confirm={{ purge: "Delete the selected contracts for good? This cannot be undone." }} />
+        <Table flush head={[<SelectAll key="all" name="ids" form={FORM} label="Select all contracts" />, "ID", "Contracts", "Active From", "Active Till", "Owner", "Vendor", "Deleted Time"]} empty="No contracts in the trash.">
+          {rows.map((c) => (
+            <tr key={c.id}>
+              <Td>{tick(c.id, c.number)}</Td>
+              <Td className="whitespace-nowrap text-sd-label">{ref(c.number)}</Td>
+              <Td>{c.name}</Td>
+              <Td className="whitespace-nowrap">{day(c.startDate)}</Td>
+              <Td className="whitespace-nowrap">{c.endDate ? day(c.endDate) : "Indefinite"}</Td>
+              <Td>{c.owner?.name ?? "—"}</Td>
+              <Td>{c.vendor?.name ?? "—"}</Td>
+              <Td className="whitespace-nowrap">{c.deletedAt ? formatDateTime(c.deletedAt) : "—"}</Td>
+            </tr>
+          ))}
+        </Table>
+      </ListScreen>
+    );
+  }
 
   return (
     <ListScreen
-      selector={<ViewSelector title={VIEWS[view]} label="Contract views" current={view} views={(Object.keys(VIEWS) as View[]).map((v) => ({ key: v, label: VIEWS[v], href: `/contracts?view=${v}` }))} />}
-      toolbar={canCreate ? <NewSplitButton href="/contracts/new" label="New contract" templates={templates} templateHref={(id) => `/contracts/new?template=${encodeURIComponent(id)}`} /> : null}
-      paging={<Paging total={shown.length} page={page} size={PAGE_SIZE} hrefFor={(n) => `/contracts?view=${view}&page=${n}`} />}
+      selector={<ViewSelector title={CONTRACT_VIEWS[view]} count={String(total)} label="Contract views" current={view} views={views} />}
+      toolbar={
+        <>
+          {canCreate ? <NewSplitButton href="/contracts/new" label="New contract" templates={templates} templateHref={(id) => `/contracts/new?template=${encodeURIComponent(id)}`} /> : null}
+          {canDelete ? (
+            <button type="submit" form={FORM} name="op" value="trash" className={listToolButton}>
+              Delete
+            </button>
+          ) : null}
+        </>
+      }
+      paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/contracts?view=${view}&page=${n}`} />}
     >
-      <Table flush head={["Number", "Name", "Vendor", "Type", "Ends", "Status", "Owner"]} empty="No contracts here.">
-        {pageRows.map(({ c, state }) => (
-          <tr key={c.id}>
-            <Td className="whitespace-nowrap text-sd-label">
-              {settings.contractPrefix}
-              {c.number}
-            </Td>
-            <Td>
-              <Link href={`/contracts/${c.id}`} className={rowTitleLink}>
-                {c.name}
-              </Link>
-            </Td>
-            <Td>{c.vendor?.name ?? "—"}</Td>
-            <Td>{c.contractType?.name ?? "—"}</Td>
-            <Td className="whitespace-nowrap">{c.endDate ? day(c.endDate) : "No end date"}</Td>
-            <Td>
-              <Badge color={CONTRACT_STATE_LABEL[state].color}>{CONTRACT_STATE_LABEL[state].label}</Badge>
-            </Td>
-            <Td>{c.owner?.name ?? "—"}</Td>
-          </tr>
-        ))}
+      {canDelete ? <BulkForm id={FORM} action={bulkTrashContractsAction} confirm={{ trash: "Move the selected contracts to the trash?" }} /> : null}
+      <Table flush head={[...(canDelete ? [<SelectAll key="all" name="ids" form={FORM} label="Select all contracts" />] : []), "Contract ID", "Name", "Active From", "Active Till", "Status", "Contract Vendor"]} empty="No contracts here.">
+        {rows.map((c) => {
+          const state = CONTRACT_STATE_LABEL[contractState(c, now)];
+          return (
+            <tr key={c.id}>
+              {canDelete ? <Td>{tick(c.id, c.number)}</Td> : null}
+              <Td className="whitespace-nowrap text-sd-label">{ref(c.number)}</Td>
+              <Td>
+                <Link href={`/contracts/${c.id}`} className={rowTitleLink}>
+                  {c.name}
+                </Link>
+              </Td>
+              <Td className="whitespace-nowrap">{day(c.startDate)}</Td>
+              <Td className="whitespace-nowrap">{c.endDate ? day(c.endDate) : "Indefinite"}</Td>
+              <Td>
+                <Badge color={state.color}>{state.label}</Badge>
+              </Td>
+              <Td>{c.vendor?.name ?? "—"}</Td>
+            </tr>
+          );
+        })}
       </Table>
     </ListScreen>
   );

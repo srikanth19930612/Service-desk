@@ -2980,6 +2980,29 @@ grid of View, Edit and Approve per stage.
   custom date range on the Generated tab, the Yearly frequency, and the record's Tasks tab
   (tasks added to each request raised).
 
+## Phase 153 — Draft contracts, the reference's contract views and the trash
+- The new contract form has the reference's Save Draft beside the save button. A draft shows a
+  DRAFT tag and the Draft status, and triggers nothing: no expiry reminder, no request before
+  expiry, no auto-renewal; it cannot be renewed or canceled (delete it instead). Mark as Active
+  (on the record) or a plain save of the draft's form makes it an ordinary contract. A draft
+  whose end date has already passed is refused until its end date is moved ahead, so its
+  renewal and request do not fire the moment it becomes active.
+- Statuses read as the reference's: Draft, Yet to be Active, Active, Expired, Canceled; our
+  "Ending soon" stays for a contract inside its own reminder period.
+- The list has the reference's views, read from its own sample contracts on 4 November 2026:
+  All Contracts (the default; contracts since renewed are left out), Open Contracts (active ones
+  only), Expired Contracts, All Contracts (Including Renewed), contracts expired in the last 7
+  days, expiring in the next 7 or 30 days, Yet To Be Active, Draft and Canceled. Earlier links
+  (`current`, `ending`, `ended`) still open. Every view is a database filter, so the list pages
+  and counts correctly; contracts are listed newest first with the reference's columns
+  (Contract ID, Name, Active From, Active Till or Indefinite, Status, Contract Vendor).
+- Ticked contracts are deleted to the trash together. Trashed Contracts (for those who may
+  delete contracts, within their own scope) lists them with when each was deleted; Restore puts
+  them back and Delete removes them for good. As the reference's trash says, a contract left
+  there for 30 days is deleted for good by a daily job; those already in the trash count from
+  their last change.
+- Not built: the reference's list column chooser.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

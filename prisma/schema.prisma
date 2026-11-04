@@ -3223,6 +3223,10 @@ model Contract {
   renewedFrom        Contract?               @relation("ContractRenewal", fields: [renewedFromId], references: [id], onDelete: SetNull)
   renewedBy          Contract?               @relation("ContractRenewal")
   isDeleted          Boolean                 @default(false)
+  /// When it went to the trash; trashed contracts are deleted for good 30 days later.
+  deletedAt          DateTime?
+  /// Saved as a draft (the reference's Save Draft): no reminders, requests or renewals until marked active.
+  isDraft            Boolean                 @default(false)
   createdById        String?
   assets             ContractAsset[]
   requests           RequestContract[]

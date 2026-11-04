@@ -44,6 +44,7 @@ export default async function NewContractPage({ searchParams }: PageProps<"/cont
         values={template ? contractFormValues(template, appTimeZone()) : {}}
         owner={{ id: user.id, name: user.name, email: user.email }}
         submitLabel="Add contract"
+        draftButton
         cancelHref="/contracts"
         additional={<RecordFieldInputs defs={await recordFieldDefs("CONTRACT")} values={{}} />}
       />

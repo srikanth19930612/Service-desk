@@ -5,7 +5,7 @@ import { pollMailbox } from "@/lib/mail/inbound";
 import { processInboundEmails } from "@/lib/requests/inbound";
 import { sendAcknowledgementReminders, sendLoanDueNotices, sendDepartmentLoanDueNotices } from "@/lib/assets/follow-ups";
 import { sendExpiryReminders } from "@/lib/assets/reminders";
-import { autoRenewContracts, raiseContractRequests, sendContractReminders } from "@/lib/contracts/service";
+import { autoRenewContracts, purgeTrashedContracts, raiseContractRequests, sendContractReminders } from "@/lib/contracts/service";
 import { runDueMaintenance } from "@/lib/maintenance/service";
 import { sendDueReminders } from "@/lib/reminders";
 import { runDueSchedules } from "@/lib/reports/schedules";
@@ -95,6 +95,12 @@ export const JOBS: ScheduledJob[] = [
     name: "contracts.renewals",
     cron: "20 3 * * *",
     run: () => autoRenewContracts(),
+  },
+  {
+    // Contracts in the trash for more than 30 days go for good, as the reference's trash says.
+    name: "contracts.purge-trash",
+    cron: "30 3 * * *",
+    run: () => purgeTrashedContracts(),
   },
   {
     name: "assets.expiry-reminders",

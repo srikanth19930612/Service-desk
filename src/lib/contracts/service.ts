@@ -32,13 +32,21 @@ export function contractWhereFor(user: ScopedUser, action: string): Prisma.Contr
   return scope === "ALL" ? { isDeleted: false } : { isDeleted: false, OR: [{ ownerId: user.id }, { createdById: user.id }] };
 }
 
-export type ContractState = "UPCOMING" | "ACTIVE" | "EXPIRING" | "EXPIRED" | "CANCELED";
+/** Trashed contracts the person may restore or delete for good: as their delete scope, in the trash. */
+export function contractTrashWhereFor(user: ScopedUser): Prisma.ContractWhereInput | null {
+  const scope = scopeFor(user.grants, "contracts", "delete");
+  if (!scope) return null;
+  return scope === "ALL" ? { isDeleted: true } : { isDeleted: true, OR: [{ ownerId: user.id }, { createdById: user.id }] };
+}
+
+export type ContractState = "DRAFT" | "UPCOMING" | "ACTIVE" | "EXPIRING" | "EXPIRED" | "CANCELED";
 
 /**
- * Status from the dates, unless the contract was canceled. "Expiring" means inside the
- * reminder period. No end date: an indefinite term. Pure.
+ * Status from the dates, unless the contract is a draft or was canceled. "Expiring" means
+ * inside the reminder period. No end date: an indefinite term. Pure.
  */
-export function contractState(c: { startDate: Date; endDate: Date | null; notifyDaysBefore: number; canceledAt: Date | null }, now = new Date()): ContractState {
+export function contractState(c: { isDraft: boolean; startDate: Date; endDate: Date | null; notifyDaysBefore: number; canceledAt: Date | null }, now = new Date()): ContractState {
+  if (c.isDraft) return "DRAFT";
   if (c.canceledAt) return "CANCELED";
   if (now < c.startDate) return "UPCOMING";
   if (!c.endDate) return "ACTIVE";
@@ -49,10 +57,11 @@ export function contractState(c: { startDate: Date; endDate: Date | null; notify
 }
 
 export const CONTRACT_STATE_LABEL: Record<ContractState, { label: string; color: string }> = {
-  UPCOMING: { label: "Not started", color: "#2563eb" },
+  DRAFT: { label: "Draft", color: "#64748b" },
+  UPCOMING: { label: "Yet to be Active", color: "#2563eb" },
   ACTIVE: { label: "Active", color: "#16a34a" },
   EXPIRING: { label: "Ending soon", color: "#d97706" },
-  EXPIRED: { label: "Ended", color: "#94a3b8" },
+  EXPIRED: { label: "Expired", color: "#94a3b8" },
   CANCELED: { label: "Canceled", color: "#dc2626" },
 };
 
@@ -145,7 +154,11 @@ export async function checkParent(id: string | null, parentId: string) {
   }
 }
 
-export async function saveContract(id: string | null, input: ContractInput, actor: Actor, options: { custom?: Record<string, unknown>; siteIds?: string[] } = {}) {
+/**
+ * Saves a contract. `draft` (the reference's Save Draft) keeps a new or draft contract as a
+ * draft; saving a draft without it marks it active, as Mark as Active does.
+ */
+export async function saveContract(id: string | null, input: ContractInput, actor: Actor, options: { custom?: Record<string, unknown>; siteIds?: string[]; draft?: boolean } = {}) {
   const data = parse(input);
   if (data.parentId) await checkParent(id, data.parentId);
   const siteIds = options.siteIds ? (await db.site.findMany({ where: { id: { in: options.siteIds } }, select: { id: true } })).map((s) => s.id) : null;
@@ -154,7 +167,7 @@ export async function saveContract(id: string | null, input: ContractInput, acto
       const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('contract_number_seq')`;
       const cf = await applyRecordFields(tx, "CONTRACT", options.custom, {});
       if (cf?.errors) throw new ContractError("Check the highlighted fields.", cf.errors);
-      const c = await tx.contract.create({ data: { ...data, customFields: cf?.values ?? {}, number: Number(nextval), createdById: actor.id, ownerId: data.ownerId ?? actor.id } });
+      const c = await tx.contract.create({ data: { ...data, isDraft: Boolean(options.draft), customFields: cf?.values ?? {}, number: Number(nextval), createdById: actor.id, ownerId: data.ownerId ?? actor.id } });
       if (siteIds) await tx.contractSite.createMany({ data: siteIds.map((siteId) => ({ contractId: c.id, siteId })) });
       await audit(tx, c.id, actor, "contract.created");
       return c;
@@ -165,7 +178,11 @@ export async function saveContract(id: string | null, input: ContractInput, acto
     const cf = await applyRecordFields(tx, "CONTRACT", options.custom, current.customFields);
     if (cf?.errors) throw new ContractError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
-    const c = await tx.contract.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
+    // A draft saved without Save Draft becomes active, on the same terms as Mark as Active.
+    const activate = current.isDraft && !options.draft;
+    if (activate) activationCheck(data.endDate ?? null);
+    const c = await tx.contract.update({ where: { id }, data: { ...data, ...(activate ? { isDraft: false } : {}), ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
+    if (activate) await audit(tx, id, actor, "contract.activated");
     if (siteIds) {
       await tx.contractSite.deleteMany({ where: { contractId: id } });
       await tx.contractSite.createMany({ data: siteIds.map((siteId) => ({ contractId: id, siteId })) });
@@ -183,6 +200,7 @@ export async function renewContract(id: string, endDate: Date, actor: Actor) {
     if (old.renewedBy) throw new ContractError("This contract has already been renewed.");
     if (!old.endDate) throw new ContractError("A contract with no end date does not need renewing.");
     if (old.canceledAt) throw new ContractError("A canceled contract cannot be renewed.");
+    if (old.isDraft) throw new ContractError("A draft contract cannot be renewed. Mark it as active first.");
     const startDate = new Date(old.endDate.getTime() + 86_400_000);
     if (endDate < startDate) throw new ContractError("The new end date must be after the current end date.", { endDate: ["After the current end date."] });
     const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('contract_number_seq')`;
@@ -218,8 +236,57 @@ export async function renewContract(id: string, endDate: Date, actor: Actor) {
 
 export async function trashContract(id: string, actor: Actor) {
   await db.$transaction(async (tx) => {
-    await tx.contract.update({ where: { id }, data: { isDeleted: true } });
+    await tx.contract.update({ where: { id }, data: { isDeleted: true, deletedAt: new Date() } });
     await audit(tx, id, actor, "contract.deleted");
+  });
+}
+
+/** Days a contract stays in the trash before it is deleted for good. */
+export const TRASH_DAYS = 30;
+
+/** Takes a contract out of the trash. */
+export async function restoreContract(id: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const claim = await tx.contract.updateMany({ where: { id, isDeleted: true }, data: { isDeleted: false, deletedAt: null } });
+    if (claim.count !== 1) throw new ContractError("That contract is not in the trash.");
+    await audit(tx, id, actor, "contract.restored");
+  });
+}
+
+/** Deletes a trashed contract for good; its children and renewals stay, unlinked. */
+export async function deleteContractForever(id: string, actor: Actor) {
+  const c = await db.contract.findFirst({ where: { id, isDeleted: true }, select: { number: true } });
+  if (!c) throw new ContractError("Only a contract in the trash can be deleted for good.");
+  await db.$transaction(async (tx) => {
+    await tx.contract.delete({ where: { id } });
+    await tx.auditLog.create({ data: { actorId: actor.id, actorType: actor.type, action: "contract.purged", entityType: "Contract", entityId: id, changes: { detail: await contractRef(c.number) } } });
+  });
+}
+
+/** Deletes for good the contracts trashed more than TRASH_DAYS ago (the worker runs it daily). */
+export async function purgeTrashedContracts(now = new Date()) {
+  const old = await db.contract.findMany({ where: { isDeleted: true, deletedAt: { lt: new Date(now.getTime() - TRASH_DAYS * 86_400_000) } }, select: { id: true } });
+  for (const c of old) await deleteContractForever(c.id, { id: null, name: "System", type: "system" });
+  return old.length;
+}
+
+/** A draft whose end date has passed cannot be made active: its renewal and requests would fire at once. */
+function activationCheck(endDate: Date | null, now = new Date()) {
+  if (endDate && endDate.getTime() + 86_400_000 <= now.getTime()) {
+    throw new ContractError("The end date has passed. Change it before marking the contract active.", { endDate: ["Pick an end date that is still ahead."] });
+  }
+}
+
+/** The reference's Mark as Active: a draft becomes a contract like any other. */
+export async function markContractActive(id: string, actor: Actor, now = new Date()) {
+  const c = await db.contract.findFirst({ where: { id, isDeleted: false }, select: { isDraft: true, endDate: true } });
+  if (!c) throw new ContractError("That contract no longer exists.");
+  if (!c.isDraft) throw new ContractError("This contract is already active.");
+  activationCheck(c.endDate, now);
+  await db.$transaction(async (tx) => {
+    const claim = await tx.contract.updateMany({ where: { id, isDraft: true }, data: { isDraft: false } });
+    if (claim.count !== 1) throw new ContractError("This contract is already active.");
+    await audit(tx, id, actor, "contract.activated");
   });
 }
 
@@ -239,7 +306,7 @@ export async function linkAsset(contractId: string, assetId: string, actor: Acto
 export async function sendContractReminders(now = new Date()) {
   const candidates = await db.contract.findMany({
     // Contracts with no end date never need a reminder.
-    where: { isDeleted: false, canceledAt: null, endDate: { not: null, gte: new Date(now.getTime() - 86_400_000) }, renewedBy: null },
+    where: { isDeleted: false, isDraft: false, canceledAt: null, endDate: { not: null, gte: new Date(now.getTime() - 86_400_000) }, renewedBy: null },
     include: { owner: { select: { id: true } }, vendor: { select: { name: true } } },
   });
   let sent = 0;
@@ -272,7 +339,7 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10);
  */
 export async function raiseContractRequests(now = new Date()) {
   const candidates = await db.contract.findMany({
-    where: { isDeleted: false, canceledAt: null, requestBeforeDays: { not: null }, endDate: { not: null, gte: new Date(now.getTime() - 86_400_000) }, renewedBy: null },
+    where: { isDeleted: false, isDraft: false, canceledAt: null, requestBeforeDays: { not: null }, endDate: { not: null, gte: new Date(now.getTime() - 86_400_000) }, renewedBy: null },
     include: { vendor: { select: { name: true } }, owner: { select: { id: true, isActive: true } } },
   });
   let raised = 0;
@@ -348,7 +415,7 @@ async function notifyAutoRenewed(oldId: string, renewal: { id: string; number: n
 /** Renews contracts marked for auto-renewal once they have ended, by their prolongation period. */
 export async function autoRenewContracts(now = new Date()) {
   const due = await db.contract.findMany({
-    where: { isDeleted: false, canceledAt: null, autoRenew: true, prolongationMonths: { not: null }, endDate: { not: null, lt: now }, renewedBy: null },
+    where: { isDeleted: false, isDraft: false, canceledAt: null, autoRenew: true, prolongationMonths: { not: null }, endDate: { not: null, lt: now }, renewedBy: null },
     select: { id: true, endDate: true, prolongationMonths: true },
   });
   let renewed = 0;

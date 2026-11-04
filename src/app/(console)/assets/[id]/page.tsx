@@ -341,7 +341,7 @@ async function ContractsTab({ assetId, scopeUser, prefix }: { assetId: string; s
   const links = scope
     ? await db.contractAsset.findMany({
         where: { assetId, contract: scope },
-        include: { contract: { select: { id: true, number: true, name: true, startDate: true, endDate: true, notifyDaysBefore: true, canceledAt: true, vendor: { select: { name: true } } } } },
+        include: { contract: { select: { id: true, number: true, name: true, startDate: true, endDate: true, notifyDaysBefore: true, isDraft: true, canceledAt: true, vendor: { select: { name: true } } } } },
         orderBy: { createdAt: "asc" },
       })
     : [];

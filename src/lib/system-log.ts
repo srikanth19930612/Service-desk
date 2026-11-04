@@ -49,6 +49,7 @@ export const JOB_LABELS: Record<string, { module: string; subModule: string; lab
   "contracts.reminders": { module: "Contracts", subModule: "Notifications", label: "Contract expiry reminders" },
   "contracts.requests": { module: "Contracts", subModule: "Requests", label: "Contract renewal requests" },
   "contracts.renewals": { module: "Contracts", subModule: "Renewals", label: "Contract auto renewal" },
+  "contracts.purge-trash": { module: "Contracts", subModule: "Trash", label: "Trashed contracts deleted after 30 days" },
   "assets.expiry-reminders": { module: "Assets", subModule: "Notifications", label: "Warranty and licence expiry reminders" },
   "assets.loan-due": { module: "Assets", subModule: "Loans", label: "Loan due notices" },
   "assets.department-loan-due": { module: "Assets", subModule: "Loans", label: "Department loan due notices" },

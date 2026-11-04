@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
-import { ContractError, contractWhereFor, linkAsset, renewContract, saveContract, trashContract, type Actor } from "@/lib/contracts/service";
+import { ContractError, contractTrashWhereFor, contractWhereFor, deleteContractForever, linkAsset, markContractActive, renewContract, restoreContract, saveContract, trashContract, type Actor } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
 import { linkPurchaseOrder, setParent } from "@/lib/contracts/relations";
 import { purchaseWhereFor } from "@/lib/purchases/service";
@@ -54,7 +54,8 @@ export async function saveContractAction(id: string | null, _: FormState, formDa
           parentId: s("parentId"),
         },
         actorOf(user),
-        { custom: readRecordFieldInput(formData), siteIds: formData.getAll("siteIds").map(String).filter(Boolean) },
+        // Save Draft keeps it a draft; Save makes a draft active.
+        { custom: readRecordFieldInput(formData), siteIds: formData.getAll("siteIds").map(String).filter(Boolean), draft: formData.get("draft") === "1" },
       )
     ).id;
   } catch (err) {
@@ -77,6 +78,56 @@ export async function renewAction(id: string, _: FormState, formData: FormData):
   }
   revalidatePath("/contracts");
   redirect(`/contracts/${renewedId}`);
+}
+
+/** The reference's Mark as Active, on a draft. */
+export async function markActiveAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await guard(user, id, "edit"))) return { error: "You cannot change this contract." };
+  try {
+    await markContractActive(id, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/contracts");
+  revalidatePath(`/contracts/${id}`);
+  return { ok: true, message: "The contract is active." };
+}
+
+/** The list's Delete: the ticked contracts the person may delete go to the trash. */
+export async function bulkTrashContractsAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const ids = [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
+  if (!ids.length) return { error: "Select the contracts to delete." };
+  if (ids.length > 100) return { error: "Select at most 100 contracts at a time." };
+  let done = 0;
+  for (const id of ids) {
+    if (!(await guard(user, id, "delete"))) continue;
+    await trashContract(id, actorOf(user));
+    done++;
+  }
+  revalidatePath("/contracts");
+  if (!done) return { error: "You cannot delete the selected contracts." };
+  return { ok: true, message: `Moved ${done} contract${done === 1 ? "" : "s"} to the trash.` };
+}
+
+/** The trash's Restore and Delete (for good), on the ticked contracts. */
+export async function trashedContractsAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const scope = contractTrashWhereFor(user);
+  if (!scope) return { error: "You cannot change the trash." };
+  const ids = [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
+  if (!ids.length) return { error: "Select the contracts first." };
+  const forever = formData.get("op") === "purge";
+  const mine = await db.contract.findMany({ where: { AND: [scope, { id: { in: ids } }] }, select: { id: true } });
+  try {
+    for (const { id } of mine) await (forever ? deleteContractForever(id, actorOf(user)) : restoreContract(id, actorOf(user)));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/contracts");
+  if (!mine.length) return { error: "You cannot change the selected contracts." };
+  return { ok: true, message: `${forever ? "Deleted" : "Restored"} ${mine.length} contract${mine.length === 1 ? "" : "s"}.` };
 }
 
 export async function trashContractAction(id: string): Promise<FormState> {

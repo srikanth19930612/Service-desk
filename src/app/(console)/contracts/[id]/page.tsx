@@ -21,6 +21,7 @@ import {
   cancelContractAction,
   contractAssetAction,
   contractPurchaseAction,
+  markActiveAction,
   removeChildAction,
   renewAction,
   sendContractEmailAction,
@@ -86,7 +87,7 @@ export default async function ContractPage({ params, searchParams }: PageProps<"
           renewedFrom: { select: { id: true, number: true } },
           renewedBy: { select: { id: true, number: true } },
           parent: { select: { id: true, number: true, name: true } },
-          children: { where: { isDeleted: false }, select: { id: true, number: true, name: true, startDate: true, endDate: true, notifyDaysBefore: true, canceledAt: true }, orderBy: { number: "asc" } },
+          children: { where: { isDeleted: false }, select: { id: true, number: true, name: true, startDate: true, endDate: true, notifyDaysBefore: true, isDraft: true, canceledAt: true }, orderBy: { number: "asc" } },
           sites: { include: { site: { select: { name: true } } } },
           licenses: { include: { software: { select: { name: true } } }, orderBy: { name: "asc" } },
         },
@@ -138,6 +139,7 @@ export default async function ContractPage({ params, searchParams }: PageProps<"
               <Link href={`/contracts/${id}/edit`} className={groupItem}>
                 Edit
               </Link>
+              {c.isDraft ? <ConfirmButton action={markActiveAction.bind(null, id)} label="Mark as Active" variant="group" /> : null}
             </ActionGroup>
           ) : null}
         </>
@@ -145,7 +147,7 @@ export default async function ContractPage({ params, searchParams }: PageProps<"
       menu={
         canDelete || canEdit ? (
           <ActionsMenu>
-            {canEdit && !canceled ? (
+            {canEdit && !canceled && !c.isDraft ? (
               <MenuDisclosure item="cancel" label="Cancel Contract">
                 <ActionForm action={cancelContractAction.bind(null, id)} submitLabel="Cancel contract" className="space-y-2">
                   <Field label="Reason" name="reason" id="cancel-reason">
@@ -168,6 +170,13 @@ export default async function ContractPage({ params, searchParams }: PageProps<"
       icon={<ModuleIcon module="contract" size="lg" />}
       reference={ref(c.number)}
       title={c.name}
+      titleRight={
+        c.isDraft ? (
+          <Badge color="#ec835a" shape="square">
+            DRAFT
+          </Badge>
+        ) : null
+      }
       tabs={TABS.map(([key, label]) => ({ key, label, href: `${base}?tab=${key}` }))}
       current={tab}
       aside={
@@ -344,7 +353,7 @@ export default async function ContractPage({ params, searchParams }: PageProps<"
         </div>
       ) : tab === "renewals" ? (
         <Renewals id={id} prefix={settings.contractPrefix} money={money}>
-          {canEdit && !canceled && !c.renewedBy && c.endDate && can(user, "contracts", "create") ? (
+          {canEdit && !canceled && !c.isDraft && !c.renewedBy && c.endDate && can(user, "contracts", "create") ? (
             <Card className="p-4">
               <h2 className="mb-2 text-sm font-semibold">Renew Contract</h2>
               <ActionForm action={renewAction.bind(null, id)} submitLabel="Renew" className="flex flex-wrap items-end gap-3">

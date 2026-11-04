@@ -42,6 +42,7 @@ export async function cancelContract(id: string, reason: string, actor: Actor) {
   if (!r.success) throw new ContractError("Say why it is canceled.", { reason: ["Say why it is canceled."] });
   const c = await load(id);
   if (c.canceledAt) throw new ContractError("This contract is already canceled.");
+  if (c.isDraft) throw new ContractError("A draft contract cannot be canceled. Delete it instead.");
   const v = { ...(await values(c, actor)), "contract.reason": r.data.reason };
   await db.$transaction(async (tx) => {
     const claim = await tx.contract.updateMany({ where: { id, canceledAt: null, isDeleted: false }, data: { canceledAt: new Date(), cancelReason: r.data.reason } });

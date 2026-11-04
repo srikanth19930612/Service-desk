@@ -30,7 +30,7 @@ higher.
 | Requests | 46 | 1 | 0 | 0 | 4 |
 | Self-service portal | 11 | 0 | 0 | 0 | 2 |
 | Problems, changes, releases | 17 | 0 | 0 | 0 | 1 |
-| Projects, maintenance, purchases, contracts | 20 | 2 | 0 | 0 | 0 |
+| Projects, maintenance, purchases, contracts | 20 | 3 | 0 | 0 | 0 |
 | Solutions | 7 | 0 | 0 | 0 | 1 |
 | Assets and CMDB | 11 | 1 | 0 | 0 | 4 |
 | Reports | 6 | 0 | 0 | 0 | 2 |
@@ -186,6 +186,7 @@ higher.
 | PO closure rules | Closed status with required fields (Phase 34) | ✅ |
 | Contracts: types, vendor, owner, term (definite / indefinite), parent, sites, support details, assets, renewal with history, expiry reminders to users | Yes | ✅ |
 | Contract: emails to notify, create request before expiry, auto-renewal, licences | Yes (Phase 32) | ✅ |
+| Contract list: the reference's ten views (all, open, expired, including renewed, expired in 7 days, expiring in 7 or 30 days, yet to be active, draft, canceled), its columns, select and delete, Trashed Contracts with Restore and Delete (30 days); Save Draft and Mark as Active | Yes (Phase 153) | 🟡 no column chooser |
 | Contract, purchase order, project templates | Yes | ✅ |
 | Currency and exchange rates | Base currency plus listed currencies with exchange rates; purchase orders pick one, show the base total, and approval limits convert (Phase 82) | ✅ |
 

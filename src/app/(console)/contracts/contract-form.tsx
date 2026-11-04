@@ -1,6 +1,6 @@
 import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
 import { FormFooter } from "@/components/screens";
-import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
+import { Button, ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 
 type Opt = { value: string; label: string };
@@ -21,7 +21,10 @@ export function ContractForm({
   submitLabel,
   cancelHref,
   additional,
+  draftButton = false,
 }: {
+  /** The reference's Save Draft beside Save (a new contract, or one still a draft). */
+  draftButton?: boolean;
   /** Additional fields (RecordFieldInputs), shown at the end of the form. */
   additional?: React.ReactNode;
   action: Parameters<typeof ActionForm>[0]["action"];
@@ -133,6 +136,11 @@ export function ContractForm({
       <FormMessages />
       <FormFooter>
         <SubmitButton label={submitLabel} />
+        {draftButton ? (
+          <Button type="submit" name="draft" value="1" variant="secondary">
+            Save Draft
+          </Button>
+        ) : null}
         <ButtonLink href={cancelHref} variant="secondary">
           Cancel
         </ButtonLink>

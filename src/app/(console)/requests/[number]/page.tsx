@@ -103,7 +103,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
     releaseScope
       ? db.requestRelease.findMany({
           where: { requestId: request.id, release: releaseScope },
-          select: { releaseId: true, release: { select: { number: true, title: true, status: { select: { name: true } } } } },
+          select: { releaseId: true, kind: true, release: { select: { number: true, title: true, status: { select: { name: true } } } } },
           orderBy: { createdAt: "asc" },
         })
       : null,

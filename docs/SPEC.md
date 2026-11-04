@@ -2510,6 +2510,15 @@ grid of View, Edit and Approve per stage.
   release" tell the release engineer and the project's or milestone's owner, nobody of their
   own action. Migration phase127_release_projects: `ReleaseProjectLink`, `ReleaseMilestoneLink`.
 
+## Phase 128 — Requests on a release: started it, or caused by it
+- A request's link to a release carries the reference's relation: "Started this release"
+  (the default) or "Caused by this release". The release's Requests section attaches a
+  request by its number with the relation, lists it and unlinks it; the panel counts the two
+  kinds apart, as the reference's "Requests that initiated" and "Requests caused by" rows.
+- The request's Associations panel picks the relation when it adds a release and shows it on
+  each release listed. Linking the same pair again only changes the relation.
+  Migration phase128_release_request_kind: `RequestRelease.kind`.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

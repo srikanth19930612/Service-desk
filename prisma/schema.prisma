@@ -1154,6 +1154,8 @@ model RequestRelease {
   request   Request  @relation(fields: [requestId], references: [id], onDelete: Cascade)
   releaseId String
   release   Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  /// INITIATED: the request started the release; CAUSED: the release caused the request (Phase 128).
+  kind      String   @default("INITIATED")
   createdAt DateTime @default(now())
 
   @@id([requestId, releaseId])

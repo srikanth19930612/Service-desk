@@ -45,9 +45,10 @@ import { formatRef } from "@/lib/requests/ref";
 import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { RELEASE_PROBLEM_KINDS } from "@/lib/record-links";
+import { RELEASE_REQUEST_KINDS } from "@/lib/requests/associations";
 import { projectWhereFor } from "@/lib/projects/service";
 import { recordNumber } from "@/lib/record-number";
-import { addSubReleaseAction, advanceReleaseAction, approveReleaseStageAction, assignReleaseAction, cancelReleaseAction, linkChangeAction, linkReleaseMilestoneAction, linkReleaseProblemAction, linkReleaseProjectAction, removeParentReleaseAction, removeSubReleaseAction, restoreReleaseAction, saveReleaseClosure, saveReleaseNote, saveReleasePlan, sendBackReleaseAction, setParentReleaseAction, setReleaseStatusAction, trashReleaseAction, unlinkChangeAction, unlinkReleaseMilestoneAction, unlinkReleaseProblemAction, unlinkReleaseProjectAction } from "../actions";
+import { addSubReleaseAction, advanceReleaseAction, approveReleaseStageAction, assignReleaseAction, cancelReleaseAction, linkChangeAction, linkReleaseMilestoneAction, linkReleaseProblemAction, linkReleaseProjectAction, linkReleaseRequestAction, removeParentReleaseAction, removeSubReleaseAction, restoreReleaseAction, saveReleaseClosure, saveReleaseNote, saveReleasePlan, sendBackReleaseAction, setParentReleaseAction, setReleaseStatusAction, trashReleaseAction, unlinkChangeAction, unlinkReleaseMilestoneAction, unlinkReleaseProblemAction, unlinkReleaseProjectAction, unlinkReleaseRequestAction } from "../actions";
 
 /** The record's sections, listed under the stages in the left column. */
 const SECTIONS = [
@@ -154,7 +155,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
     editScope ? db.release.count({ where: { AND: [editScope, { id: release.id }] } }) : 0,
     db.workTask.groupBy({ by: ["status"], where: { releaseId: release.id }, _count: { _all: true } }),
     cScope ? db.releaseChangeLink.count({ where: { releaseId: release.id, change: cScope } }) : null,
-    rScope ? db.requestRelease.count({ where: { releaseId: release.id, request: rScope } }) : null,
+    rScope ? db.requestRelease.groupBy({ by: ["kind"], where: { releaseId: release.id, request: rScope }, _count: { _all: true } }) : null,
     pScope ? db.releaseProblemLink.count({ where: { releaseId: release.id, problem: pScope } }) : null,
     db.release.count({ where: { AND: [scope, { parentId: release.id, isDeleted: false }] } }),
     neighbourNumbers(db.release.findFirst, listScope, release.number),
@@ -211,7 +212,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
       </div>
       <div className="mt-1">
         {changeCount === null ? null : <AssocCount label="Changes in this release" count={changeCount} href={tabHref("changes")} />}
-        {requestCount === null ? null : <AssocCount label="Associated requests" count={requestCount} href={tabHref("requests")} />}
+        {requestCount === null ? null : <AssocCount label="Requests that started the release" count={requestCount.find((c) => c.kind === "INITIATED")?._count._all ?? 0} href={tabHref("requests")} />}
+        {requestCount === null ? null : <AssocCount label="Requests caused by the release" count={requestCount.find((c) => c.kind === "CAUSED")?._count._all ?? 0} href={tabHref("requests")} />}
         {problemCount === null ? null : <AssocCount label="Associated problems" count={problemCount} href={tabHref("problems")} />}
         <AssocCount label="Projects that started the release" count={projectCount} href={tabHref("projects")} />
         <AssocCount label="Milestones that started the release" count={milestoneCount} href={tabHref("milestones")} />
@@ -426,7 +428,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
       ) : tab === "changes" ? (
         <ChangesTab releaseId={release.id} canEdit={editable > 0 && !release.isDeleted} user={user} changePrefix={settings.changePrefix} />
       ) : tab === "requests" ? (
-        <RequestsTab releaseId={release.id} user={user} />
+        <RequestsTab releaseId={release.id} canEdit={editable > 0 && !release.isDeleted} user={user} />
       ) : tab === "problems" ? (
         <ProblemsTab releaseId={release.id} canEdit={editable > 0 && !release.isDeleted} user={user} problemPrefix={settings.problemPrefix} />
       ) : tab === "projects" ? (
@@ -743,7 +745,8 @@ async function SubReleasesTab({ releaseId, parentId, canEdit, user, releasePrefi
 }
 
 /** Requests associated with the release (linked from a request's Associations panel). */
-async function RequestsTab({ releaseId, user }: { releaseId: string; user: ScopedUser }) {
+/** Requests that started the release or that it caused, attached here by number or from a request's Associations panel. */
+async function RequestsTab({ releaseId, canEdit, user }: { releaseId: string; canEdit: boolean; user: ScopedUser }) {
   const scope = requestWhereFor(user, "view");
   const [links, settings] = await Promise.all([
     scope
@@ -756,20 +759,35 @@ async function RequestsTab({ releaseId, user }: { releaseId: string; user: Scope
     getSetting("requests"),
   ]);
   return (
-    <Table head={["Request", "Subject", "Status"]} empty="No requests are associated with this release. Add one from a request's Associations panel.">
-      {links.map((l) => (
-        <tr key={l.requestId}>
-          <Td className="whitespace-nowrap">
-            <Link href={`/requests/${l.request.number}`} className="text-indigo-700 hover:underline">
-              {formatRef(l.request, settings)}
-            </Link>
-          </Td>
-          <Td>{l.request.subject}</Td>
-          <Td>
-            <Badge color={l.request.status.color}>{l.request.status.name}</Badge>
-          </Td>
-        </tr>
-      ))}
-    </Table>
+    <div className="space-y-3">
+      <Table head={["Request", "Subject", "Relation", "Status", ""]} empty="No requests are associated with this release.">
+        {links.map((l) => (
+          <tr key={l.requestId}>
+            <Td className="whitespace-nowrap">
+              <Link href={`/requests/${l.request.number}`} className="text-indigo-700 hover:underline">
+                {formatRef(l.request, settings)}
+              </Link>
+            </Td>
+            <Td>{l.request.subject}</Td>
+            <Td>{RELEASE_REQUEST_KINDS[l.kind as keyof typeof RELEASE_REQUEST_KINDS] ?? l.kind}</Td>
+            <Td>
+              <Badge color={l.request.status.color}>{l.request.status.name}</Badge>
+            </Td>
+            <Td className="text-right">{canEdit ? <ConfirmButton action={unlinkReleaseRequestAction.bind(null, releaseId, l.requestId)} label="Unlink" variant="ghost" /> : null}</Td>
+          </tr>
+        ))}
+      </Table>
+      {canEdit ? (
+        <ActionForm action={linkReleaseRequestAction.bind(null, releaseId)} submitLabel="Link request" className="flex flex-wrap items-end gap-3">
+          <Field label="Request number" name="request">
+            <Input name="request" placeholder="e.g. 42" className="w-40" />
+            <FieldError name="request" />
+          </Field>
+          <Field label="Relation" name="kind">
+            <Select name="kind" options={Object.entries(RELEASE_REQUEST_KINDS).map(([value, label]) => ({ value, label }))} />
+          </Field>
+        </ActionForm>
+      ) : null}
+    </div>
   );
 }

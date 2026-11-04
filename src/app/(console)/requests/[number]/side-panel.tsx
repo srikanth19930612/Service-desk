@@ -9,7 +9,7 @@ const PROPERTY_LABEL = Object.fromEntries(PANEL_PROPERTIES) as Record<PanelPrope
 import { ActionForm, ConfirmButton, FieldError, SubmitButton } from "@/components/action-form";
 import { AssocRow, assocPopover, CountBox, PropertiesPanel, PropRow, PropSection } from "@/components/screens";
 import { CopyButton, RevealOnChange } from "@/components/screens-client";
-import { Card, cx, Field, Input } from "@/components/ui";
+import { Card, Field, Input, Select, cx } from "@/components/ui";
 import type { RequestOptions } from "@/lib/requests/options";
 import { isOverdueNow } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
@@ -183,6 +183,17 @@ export function SidePanel({
                     <Input id="assoc-release" name="release" placeholder={`e.g. ${prefixes.release}4`} />
                     <FieldError name="release" />
                   </Field>
+                  <Field label="Relation" name="kind" id="assoc-release-kind">
+                    <Select
+                      id="assoc-release-kind"
+                      name="kind"
+                      options={[
+                        { value: "INITIATED", label: "This request started the release" },
+                        { value: "CAUSED", label: "The release caused this request" },
+                      ]}
+                      defaultValue="INITIATED"
+                    />
+                  </Field>
                 </ActionForm>
               </AssocPopover>
             ) : null
@@ -197,7 +208,10 @@ export function SidePanel({
                     {prefixes.release}
                     {l.release.number}
                   </Link>{" "}
-                  {l.release.title} <span className="text-xs text-slate-400">({l.release.status.name})</span>
+                  {l.release.title}{" "}
+                  <span className="text-xs text-slate-400">
+                    ({l.release.status.name} · {l.kind === "CAUSED" ? "caused this request" : "started by this request"})
+                  </span>
                 </span>
                 {canEdit ? <ConfirmButton action={unlinkReleaseAction.bind(null, request.id, l.releaseId)} label="✕" variant="ghost" ariaLabel={`Unlink release ${prefixes.release}${l.release.number}`} className="h-6! px-1.5!" /> : null}
               </li>

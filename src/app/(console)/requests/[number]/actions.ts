@@ -404,7 +404,7 @@ export async function linkReleaseAction(id: string, _: FormState, formData: Form
   const release = scope ? await db.release.findFirst({ where: { AND: [scope, { number: releaseNumber }] }, select: { number: true } }) : null;
   if (!release) return { fieldErrors: { release: ["No release with that number that you can see."] } };
   try {
-    await linkRelease(id, release.number, actorOf(user));
+    await linkRelease(id, release.number, actorOf(user), formData.get("kind") === "CAUSED" ? "CAUSED" : "INITIATED");
   } catch (err) {
     return fail(err);
   }

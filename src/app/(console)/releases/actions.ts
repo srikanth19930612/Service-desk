@@ -34,6 +34,8 @@ import { checkModuleFormRules } from "@/lib/form-rule-modules";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { linkReleaseMilestone, linkReleaseProblem, linkReleaseProject, setParentRelease, unlinkReleaseMilestone, unlinkReleaseProblem, unlinkReleaseProject } from "@/lib/record-links";
 import { projectWhereFor } from "@/lib/projects/service";
+import { linkRelease, unlinkRelease } from "@/lib/requests/associations";
+import { requestWhereFor } from "@/lib/requests/scope";
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 import { trailingRecordNumber } from "@/lib/record-number";
 
@@ -338,6 +340,24 @@ export async function linkReleaseProblemAction(id: string, _: FormState, formDat
 
 export async function unlinkReleaseProblemAction(id: string, problemId: string): Promise<FormState> {
   return simple(id, (u) => unlinkReleaseProblem(id, problemId, actorOf(u)), "Problem unlinked.");
+}
+
+// Phase 128: requests attached from the release, as those that started it or those it caused -------
+export async function linkReleaseRequestAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const number = trailing(String(formData.get("request") ?? ""));
+  if (!number) return { fieldErrors: { request: ["Enter a request number, such as 42."] } };
+  const kind = formData.get("kind") === "CAUSED" ? "CAUSED" : "INITIATED";
+  const user = await requireUser();
+  const scope = requestWhereFor(user, "view");
+  const request = scope ? await db.request.findFirst({ where: { AND: [scope, { number, isDeleted: false }] }, select: { id: true } }) : null;
+  if (!request) return { fieldErrors: { request: ["No request with that number that you can see."] } };
+  const release = await db.release.findUnique({ where: { id }, select: { number: true } });
+  if (!release) return { error: "That release no longer exists." };
+  return simple(id, (u) => linkRelease(request.id, release.number, actorOf(u), kind), "Request linked.");
+}
+
+export async function unlinkReleaseRequestAction(id: string, requestId: string): Promise<FormState> {
+  return simple(id, (u) => unlinkRelease(requestId, id, actorOf(u)), "Request unlinked.");
 }
 
 // Phase 127: projects and milestones that started the release -------------------------------------

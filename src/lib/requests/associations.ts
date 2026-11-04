@@ -24,14 +24,21 @@ async function contractAudit(tx: Tx, contractId: string, actor: Actor, action: s
   await tx.auditLog.create({ data: { actorId: actor.id, actorType: actor.type, action, entityType: "Contract", entityId: contractId, changes: { detail } } });
 }
 
-/** Associates a release, by number, with a request. Linking the same release twice changes nothing. */
-export async function linkRelease(requestId: string, releaseNumber: number, actor: Actor) {
+/** How a request and a release relate (the reference's two request lists on a release). */
+export const RELEASE_REQUEST_KINDS = { INITIATED: "Started this release", CAUSED: "Caused by this release" } as const;
+export type ReleaseRequestKind = keyof typeof RELEASE_REQUEST_KINDS;
+
+/** Associates a release, by number, with a request. Linking the same release twice only changes the relation. */
+export async function linkRelease(requestId: string, releaseNumber: number, actor: Actor, kind: ReleaseRequestKind = "INITIATED") {
   return db.$transaction(async (tx) => {
     const release = await tx.release.findFirst({ where: { number: releaseNumber, isDeleted: false }, select: { id: true, number: true, title: true } });
     if (!release) throw new RequestError("No release with that number.", { release: ["No release with that number."] });
     const existing = await tx.requestRelease.findUnique({ where: { requestId_releaseId: { requestId, releaseId: release.id } } });
-    if (existing) return release;
-    await tx.requestRelease.create({ data: { requestId, releaseId: release.id } });
+    if (existing) {
+      if (existing.kind !== kind) await tx.requestRelease.update({ where: { requestId_releaseId: { requestId, releaseId: release.id } }, data: { kind } });
+      return release;
+    }
+    await tx.requestRelease.create({ data: { requestId, releaseId: release.id, kind } });
     const itsm = await getSetting("itsm", tx);
     await recordHistory(tx, requestId, actor, "request.release_linked", { title: `${itsm.releasePrefix}${release.number}` });
     const ref = await requestRef(tx, requestId);

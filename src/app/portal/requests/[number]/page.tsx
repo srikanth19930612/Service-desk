@@ -1,6 +1,7 @@
 import { plainMentions } from "@/lib/requests/mentions";
 import { openInfoQuestions } from "@/lib/requests/need-info";
 import { Mail, StickyNote } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { CustomFieldValues } from "@/components/custom-field-inputs";
@@ -37,7 +38,7 @@ import { PORTAL_PROPERTIES, PORTAL_TABS, portalRequestPageOf, portalTabsInView, 
 import { customProperty, isCustomProperty } from "@/lib/custom-property";
 import type { ReactNode } from "react";
 import { recordNumber } from "@/lib/record-number";
-import { portalAnswerInfo, portalEditorUpdate, portalCloseOrCancel, portalEdit, portalReply } from "../../actions";
+import { portalAnswerInfo, portalEditorUpdate, portalCloseOrCancel, portalReply } from "../../actions";
 import { PortalAnnouncementsTab, PortalChecklistsTab, PortalHistoryTab, PortalReminders, PortalTasksTab } from "./portal-tabs";
 import { FileDrop } from "@/components/file-drop";
 
@@ -222,20 +223,9 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
           {canEditOwn || canCancel || reopenable ? (
             <ActionGroup>
               {canEditOwn ? (
-                <details className="relative">
-                  <summary className={groupItem}>Edit</summary>
-                  <div className={groupPopover}>
-                    <ActionForm action={portalEdit.bind(null, request.id)} submitLabel="Save" className="space-y-3">
-                      <Field label="Subject" name="subject" id="edit-subject">
-                        <Input id="edit-subject" name="subject" defaultValue={request.subject} maxLength={250} />
-                        <FieldError name="subject" />
-                      </Field>
-                      <Field label="Description" name="description" id="edit-description">
-                        <Textarea id="edit-description" name="description" rows={4} defaultValue={request.description ?? ""} />
-                      </Field>
-                    </ActionForm>
-                  </div>
-                </details>
+                <Link href={`/portal/requests/${request.number}/edit`} className={groupItem}>
+                  Edit
+                </Link>
               ) : null}
               {canCancel ? (
                 <details className="relative">

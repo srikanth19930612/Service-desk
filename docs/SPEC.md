@@ -2450,6 +2450,19 @@ grid of View, Edit and Approve per stage.
   forwarded by mail; a scheduled report, sent to one person, follows them too.
 - Not done: no language choice; a copy's HTML and subject are the same words for everyone.
 
+## Phase 122 — Requesters edit on the requester view
+- "Edit" on a requester's own open request (when Portal settings allow it for its kind) opens
+  `/portal/requests/<n>/edit`: the template's requester view, as the reference's requester
+  edit form. The fields the view lets the requester change are read, a read-only field shows
+  the request's own value and keeps it, additional fields shown in the portal are edited,
+  and the request's dates (Created, Due by, Response due, Responded, Completed) only show.
+- The requester view offers those five date fields like any other; the usual portal form has
+  them in a section of their own, which the new-request form skips.
+- The edit is held to the view as a new request is: a hidden field keeps its value, choices are
+  checked (an active row, an open status, a technician of the group), required fields and form
+  rules apply; the history notes "Edited by the requester".
+- Not done: service questions and attachments are not edited there (replies carry files).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

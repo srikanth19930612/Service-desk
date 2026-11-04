@@ -77,7 +77,7 @@ export function RequestFields({
   audience?: "console" | "portal";
   /** Fields shown with their value but not filled in (a requester view's read-only fields). */
   readOnly?: readonly string[];
-  /** The edit form: the request's dates, in the viewer's zone. A new request has none, so its form leaves the date fields out. */
+  /** The edit form: the request's dates, in the viewer's zone (text when they only show). A new request has none, so its form leaves the date fields out. */
   dates?: RequestDates;
 }) {
   const portal = audience === "portal";
@@ -123,14 +123,18 @@ export function RequestFields({
 
   const emails = Array.isArray(values.emailsToNotify) ? values.emailsToNotify.join(", ") : v("emailsToNotify");
 
-  /** A date a technician may set (Created date, Due by date, Response due date): a datetime-local input, in the viewer's zone. */
+  /** A date a technician may set (Created date, Due by date, Response due date): a datetime-local input, in the viewer's zone. Requesters only see it. */
   const dateInput = (key: "createdAt" | "resolutionDueAt" | "responseDueAt", text: string) =>
-    dates ? (
+    !dates ? null : portal ? (
+      <Field label={text} name={key}>
+        <Input name={key} value={dates[key] || "Not set"} readOnly disabled />
+      </Field>
+    ) : (
       <Field label={text} name={key}>
         <Input type="datetime-local" name={key} defaultValue={dates[key]} disabled={readOnly.includes(key)} />
         <FieldError name={key} />
       </Field>
-    ) : null;
+    );
   /** A date the system sets (Responded time, Completed time): shown, never filled in. */
   const dateShown = (key: "firstRespondedAt" | "completedAt", text: string, none: string) =>
     dates ? (

@@ -109,7 +109,7 @@ export async function rateArticle(solutionId: string, _: RateState, formData: Fo
 
 /** Loads a request the requester owns, or null. */
 async function ownRequest(userId: string, id: string) {
-  return db.request.findFirst({ where: { AND: [portalRequestWhere(userId), { id }] }, include: { status: true } });
+  return db.request.findFirst({ where: { AND: [portalRequestWhere(userId), { id }] }, include: { status: true, template: { select: { requesterLayout: true } } } });
 }
 
 export async function portalReply(id: string, _: FormState, formData: FormData): Promise<FormState> {
@@ -180,22 +180,34 @@ export async function portalCloseOrCancel(id: string, action: "close" | "cancel"
   return { ok: true, message: action === "close" ? "Thanks for confirming. The request is closed." : "Your request has been cancelled." };
 }
 
-/** A requester edits the subject and description of their own open request, when allowed. */
+/**
+ * A requester edits their own open request on the template's requester view, when allowed:
+ * only the fields the view lets them change are read, and their choices are checked as on a
+ * new request; the rest keeps its values.
+ */
 export async function portalEdit(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const request = await ownRequest(user.id, id);
   if (!request) return { error: "Request not found." };
   const portal = await getSetting("portal");
   if (!mayEditOwn(portal.editOwn, request.kind) || request.status.statusType === "COMPLETED") return { error: "This request cannot be edited now." };
+  const layout = requesterLayoutOf(request.template?.requesterLayout);
+  const { fields, badEmails } = readRequesterFields(layout, (name) => (typeof formData.get(name) === "string" ? (formData.get(name) as string) : null));
   const subject = String(formData.get("subject") ?? "").trim();
   if (!subject) return { fieldErrors: { subject: ["Enter a subject."] } };
+  if (badEmails.length) return { fieldErrors: { emailsToNotify: [`Not a valid address: ${badEmails.join(", ")}`] } };
   try {
-    await updateRequest(id, { subject, description: String(formData.get("description") ?? "").trim() || null }, { id: user.id, name: user.name, type: "user" }, { reason: "Edited by the requester", audience: "portal" });
+    await updateRequest(
+      id,
+      { subject, ...fields, customFields: readCustomInput(formToObject(formData)) },
+      { id: user.id, name: user.name, type: "user" },
+      { reason: "Edited by the requester", audience: "portal", form: true, portalFields: requesterEditable(layout) },
+    );
   } catch (err) {
     return fail(err);
   }
   revalidatePath(`/portal/requests/${request.number}`);
-  return { ok: true, message: "Saved." };
+  redirect(`/portal/requests/${request.number}`);
 }
 
 /** A reminder on the requester's own request (when the portal allows it). */

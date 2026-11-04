@@ -662,6 +662,8 @@ export async function updateRequest(
     audience?: Audience;
     /** A full edit-form submission: run form rules and required checks. */
     form?: boolean;
+    /** The portal's edit form: the fields the requester view let the requester change; their choices are checked as on a new request. */
+    portalFields?: readonly string[];
     /** A built-in flow (merge, approval, portal close) that is not held to the life cycle. */
     freeMove?: boolean;
     /** The technician confirmed the requester accepted the fix (closure rule "confirm acknowledgement"). */
@@ -711,8 +713,18 @@ export async function updateRequest(
       for (const k of Object.keys(next)) if (next[k] !== pre[k] && next[k] !== (before as unknown as Snapshot)[k]) changes[k] = next[k];
       config = form.config;
       customRaw = form.custom;
-      const missing = requiredErrors(audience, config, next);
+      // The portal: a field the template hides (and no rule shows) keeps its value, whatever was posted.
+      if (audience === "portal") {
+        for (const k of options.portalFields ?? []) {
+          if (config[k]?.hidden && k in changes) {
+            delete changes[k];
+            next[k] = (before as unknown as Snapshot)[k];
+          }
+        }
+      }
+      const missing = requiredErrors(audience, config, next, options.portalFields);
       if (Object.keys(missing).length) throw new RequestError("Fill in the required fields.", missing);
+      if (audience === "portal" && options.portalFields) await checkPortalChoices(tx, new Set(Object.keys(changes)), next);
     }
     if (customRaw) {
       const custom = applyCustomValues(defs, customRaw, { audience, existing: beforeCustom, overrides: templateOverrides(config) });

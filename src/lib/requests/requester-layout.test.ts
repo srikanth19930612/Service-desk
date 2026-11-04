@@ -27,7 +27,9 @@ function pageFor(layout = DEFAULT_REQUESTER_LAYOUT) {
 describe("requester views", () => {
   it("are the usual portal form by default", () => {
     expect(requesterLayoutOf(null)).toBe(DEFAULT_REQUESTER_LAYOUT);
-    expect(requesterShown(DEFAULT_REQUESTER_LAYOUT)).toEqual(["requestFor", "editor", "subject", "description", "additional", "questions", "attachments"]);
+    expect(requesterShown(DEFAULT_REQUESTER_LAYOUT)).toEqual(["requestFor", "editor", "subject", "description", "additional", "questions", "attachments", "createdAt", "resolutionDueAt", "responseDueAt", "firstRespondedAt", "completedAt"]);
+    // The request's dates only show on the requester's edit form: never theirs to fill in.
+    expect(requesterEditable(DEFAULT_REQUESTER_LAYOUT)).toEqual(["requestFor", "editor", "subject", "description", "additional", "questions", "attachments"]);
     expect(parseRequesterLayout("junk")).toBeNull();
   });
 
@@ -45,14 +47,14 @@ describe("requester views", () => {
     expect(requesterLayoutFromForm(get(pageFor()))).toEqual(DEFAULT_REQUESTER_LAYOUT);
     expect(requesterLayoutToSave(get(pageFor()))).toBeNull();
     expect(requesterLayoutToSave(get({}))).toBeUndefined();
-    const form = { ...pageFor(), rsection_description: "", rsection_categoryId: "1", rorder_categoryId: "0", rsection_priorityId: "2", rreadonly_priorityId: "on", rtitle_2: "Urgency" };
+    const form = { ...pageFor(), rsection_description: "", rsection_categoryId: "1", rorder_categoryId: "0", rsection_priorityId: "3", rreadonly_priorityId: "on", rtitle_3: "Urgency" };
     const l = requesterLayoutToSave(get(form))!;
     expect(l.sections[0].left).toEqual(["categoryId", "requestFor", "editor", "subject", "additional", "questions", "attachments"]);
-    expect(l.sections[1]).toEqual({ title: "Urgency", left: ["priorityId"], right: [] });
+    expect(l.sections[2]).toEqual({ title: "Urgency", left: ["priorityId"], right: [] });
     expect(l.readOnly).toEqual(["priorityId"]);
     // A pinned field with no section still shows, in the last section used.
     const unpinned = requesterLayoutFromForm(get({ ...form, rsection_questions: "" }));
-    expect(unpinned.sections[1].left).toContain("questions");
+    expect(unpinned.sections[2].left).toContain("questions");
     expect(requesterLayoutToSave(get({ ...form, resetRequesterLayout: "on" }))).toBeNull();
   });
 

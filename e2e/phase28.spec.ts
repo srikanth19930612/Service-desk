@@ -34,10 +34,11 @@ test("requesters edit their request, set a reminder and change their details whe
     await page.getByRole("button", { name: "Submit request" }).click();
     await expect(page.getByText(/your request .* has been received/)).toBeVisible();
 
-    // Edit the subject.
-    await page.getByRole("group", { name: "Record actions" }).getByText("Edit", { exact: true }).click();
-    await page.locator("#edit-subject").fill("E2E portal edited");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    // Edit the subject on the requester-view form (Phase 122).
+    await page.getByRole("group", { name: "Record actions" }).getByRole("link", { name: "Edit", exact: true }).click();
+    await expect(page).toHaveURL(/\/portal\/requests\/\d+\/edit$/);
+    await page.getByLabel("Subject *").fill("E2E portal edited");
+    await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByRole("heading", { level: 1, name: /E2E portal edited/ })).toBeVisible();
 
     // A reminder for tomorrow, listed on the request and under My reminders.

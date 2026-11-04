@@ -164,6 +164,11 @@ export const REQUESTER_ITEMS = [
   ["additional", "Additional fields (all of them, as one block)"],
   ["questions", "Service questions"],
   ["attachments", "Attachments"],
+  ["createdAt", "Created date (existing requests, shown)"],
+  ["resolutionDueAt", "Due by date (existing requests, shown)"],
+  ["responseDueAt", "Response due date (existing requests, shown)"],
+  ["firstRespondedAt", "Responded time (existing requests, shown)"],
+  ["completedAt", "Completed time (existing requests, shown)"],
 ] as const;
 export type RequesterItemKey = (typeof REQUESTER_ITEMS)[number][0];
 
@@ -186,9 +191,12 @@ export type RequesterLayout = { sections: RequesterSection[]; readOnly: Requeste
 
 const REQUESTER_KEYS = REQUESTER_ITEMS.map(([k]) => k) as RequesterItemKey[];
 
-/** The portal form as it always was. */
+/** The portal form as it always was, with the request's dates after it when the request exists. */
 export const DEFAULT_REQUESTER_LAYOUT: RequesterLayout = {
-  sections: [{ title: "", left: ["requestFor", "editor", "subject", "description", "additional", "questions", "attachments"], right: [] }],
+  sections: [
+    { title: "", left: ["requestFor", "editor", "subject", "description", "additional", "questions", "attachments"], right: [] },
+    { title: "", left: ["createdAt", "resolutionDueAt", "responseDueAt"], right: ["firstRespondedAt", "completedAt"] },
+  ],
   readOnly: [],
 };
 
@@ -224,8 +232,9 @@ export const requesterLayoutOf = (json: unknown): RequesterLayout => parseReques
 /** The fields a requester view shows. */
 export const requesterShown = (l: RequesterLayout): RequesterField[] => l.sections.flatMap((s) => [...s.left, ...s.right]);
 
-/** The fields a requester fills in: shown and not read-only. */
-export const requesterEditable = (l: RequesterLayout): RequesterField[] => requesterShown(l).filter((k) => !(l.readOnly as readonly string[]).includes(k));
+/** The fields a requester fills in: shown, not read-only, and never the request's dates (those only show). */
+export const requesterEditable = (l: RequesterLayout): RequesterField[] =>
+  requesterShown(l).filter((k) => !(l.readOnly as readonly string[]).includes(k) && !(DATE_ITEMS as readonly string[]).includes(k));
 
 /**
  * The requester view from the template page: "rsection_<key>" (1 to 6, empty: not shown),

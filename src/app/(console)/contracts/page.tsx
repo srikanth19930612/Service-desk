@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Fragment, type ReactNode } from "react";
+import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { SelectAll } from "@/components/select-all";
 import { ListScreen, listToolButton, NewSplitButton, Paging, rowTitleLink, ViewSelector } from "@/components/screens";
 import { BulkForm } from "@/components/screens-client";
@@ -9,6 +11,8 @@ import { can, requireUser } from "@/lib/auth/session";
 import { CONTRACT_STATE_LABEL, contractState, contractTrashWhereFor, contractWhereFor, TRASH_DAYS } from "@/lib/contracts/service";
 import { CONTRACT_VIEWS, contractViewOf, contractViewWhere } from "@/lib/contracts/views";
 import { db } from "@/lib/db";
+import { listColumnsFor } from "@/lib/list-columns-store";
+import { moneyFormatter } from "@/lib/money";
 import { pageNumber } from "@/lib/record-number";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -34,12 +38,13 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
   const where: Prisma.ContractWhereInput = view === "trash" ? trashScope! : { AND: [scope, contractViewWhere(view, now)] };
   const named = { select: { name: true } };
   const [rows, total, settings, templates] = await Promise.all([
-    db.contract.findMany({ where, orderBy: view === "trash" ? [{ deletedAt: "desc" }] : [{ number: "desc" }], include: { vendor: named, owner: named }, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE }),
+    db.contract.findMany({ where, orderBy: view === "trash" ? [{ deletedAt: "desc" }] : [{ number: "desc" }], include: { vendor: named, owner: named, contractType: named }, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE }),
     db.contract.count({ where }),
     getSetting("operations"),
     canCreate ? db.contractTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
   ]);
   const ref = (n: number) => `${settings.contractPrefix}${n}`;
+  const [columns, money] = await Promise.all([listColumnsFor(user.id, "contracts"), moneyFormatter()]);
   const views = [
     ...Object.entries(CONTRACT_VIEWS).map(([key, label]) => ({ key, label, href: `/contracts?view=${key}` })),
     ...(trashScope ? [{ key: "trash", label: "Trashed Contracts", href: "/contracts?view=trash" }] : []),
@@ -87,6 +92,7 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
       selector={<ViewSelector title={CONTRACT_VIEWS[view]} count={String(total)} label="Contract views" current={view} views={views} />}
       toolbar={
         <>
+          <ListColumnsMenu list="contracts" shown={columns} />
           {canCreate ? <NewSplitButton href="/contracts/new" label="New contract" templates={templates} templateHref={(id) => `/contracts/new?template=${encodeURIComponent(id)}`} /> : null}
           {canDelete ? (
             <button type="submit" form={FORM} name="op" value="trash" className={listToolButton}>
@@ -98,9 +104,23 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
       paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/contracts?view=${view}&page=${n}`} />}
     >
       {canDelete ? <BulkForm id={FORM} action={bulkTrashContractsAction} confirm={{ trash: "Move the selected contracts to the trash?" }} /> : null}
-      <Table flush head={[...(canDelete ? [<SelectAll key="all" name="ids" form={FORM} label="Select all contracts" />] : []), "Contract ID", "Name", "Active From", "Active Till", "Status", "Contract Vendor"]} empty="No contracts here.">
+      <Table flush head={[...(canDelete ? [<SelectAll key="all" name="ids" form={FORM} label="Select all contracts" />] : []), "Contract ID", "Name", ...columns.map((c) => c.label)]} empty="No contracts here.">
         {rows.map((c) => {
           const state = CONTRACT_STATE_LABEL[contractState(c, now)];
+          const cells: Record<string, ReactNode> = {
+            activeFrom: <Td className="whitespace-nowrap">{day(c.startDate)}</Td>,
+            activeTill: <Td className="whitespace-nowrap">{c.endDate ? day(c.endDate) : "Indefinite"}</Td>,
+            status: (
+              <Td>
+                <Badge color={state.color}>{state.label}</Badge>
+              </Td>
+            ),
+            vendor: <Td>{c.vendor?.name ?? "—"}</Td>,
+            owner: <Td>{c.owner?.name ?? "—"}</Td>,
+            type: <Td>{c.contractType?.name ?? "—"}</Td>,
+            value: <Td className="whitespace-nowrap">{c.value !== null ? money(c.value) : "—"}</Td>,
+            created: <Td className="whitespace-nowrap">{formatDateTime(c.createdAt)}</Td>,
+          };
           return (
             <tr key={c.id}>
               {canDelete ? <Td>{tick(c.id, c.number)}</Td> : null}
@@ -110,12 +130,9 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
                   {c.name}
                 </Link>
               </Td>
-              <Td className="whitespace-nowrap">{day(c.startDate)}</Td>
-              <Td className="whitespace-nowrap">{c.endDate ? day(c.endDate) : "Indefinite"}</Td>
-              <Td>
-                <Badge color={state.color}>{state.label}</Badge>
-              </Td>
-              <Td>{c.vendor?.name ?? "—"}</Td>
+              {columns.map((col) => (
+                <Fragment key={col.key}>{cells[col.key]}</Fragment>
+              ))}
             </tr>
           );
         })}

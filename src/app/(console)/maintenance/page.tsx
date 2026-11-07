@@ -1,7 +1,9 @@
 import { CalendarDays, List, Settings } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Fragment, type ReactNode } from "react";
 import { ConfirmButton } from "@/components/action-form";
+import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { SelectAll } from "@/components/select-all";
 import { ListScreen, listToolButton, menuItem, ModuleIcon, NewSplitButton, Paging, rowTitleLink, ViewSelector } from "@/components/screens";
 import { BulkForm } from "@/components/screens-client";
@@ -9,6 +11,7 @@ import { Badge, Card, Table, Td } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { listColumnsFor } from "@/lib/list-columns-store";
 import {
   MAINTENANCE_MODULES,
   MAINTENANCE_STATES,
@@ -70,12 +73,9 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
     db.maintenanceSchedule.count({ where }),
     db.site.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
-  const head =
-    mod === "requests"
-      ? ["ID", "Subject", "Created Time", "Schedule Type", "Next schedule", "Maintenance State"]
-      : mod === "changes"
-        ? ["Maintenance ID", "Title", "Schedule Type", "Next schedule", "Maintenance State", "Created Time", "Change Owner", "Priority", "Change Type"]
-        : ["Maintenance ID", "Title", "Schedule Type", "Next schedule", "Maintenance State", "Priority", "Owner", "Group"];
+  const list = `maintenance.${mod}` as const;
+  const columns = await listColumnsFor(user.id, list);
+  const head = [...(mod === "requests" ? ["ID", "Subject"] : ["Maintenance ID", "Title"]), ...columns.map((c) => c.label)];
 
   return (
     <ListScreen
@@ -132,14 +132,19 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
         </>
       }
       toolbar={
-        canEdit && !adding ? (
+        adding ? null : (
           <>
-            <NewSplitButton href="/maintenance?new=1" label="New maintenance" />
-            <button type="submit" form={FORM} name="op" value="delete" className={listToolButton}>
-              Delete
-            </button>
+            <ListColumnsMenu list={list} shown={columns} />
+            {canEdit ? (
+              <>
+                <NewSplitButton href="/maintenance?new=1" label="New maintenance" />
+                <button type="submit" form={FORM} name="op" value="delete" className={listToolButton}>
+                  Delete
+                </button>
+              </>
+            ) : null}
           </>
-        ) : null
+        )
       }
       paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => href({ page: n })} />}
     >
@@ -167,6 +172,20 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
               </span>
             </span>
           );
+          const owner = m.technician?.name ?? "Unassigned";
+          const cells: Record<string, ReactNode> = {
+            created: <Td className="whitespace-nowrap">{formatDateTime(m.createdAt)}</Td>,
+            schedule: <Td>{SCHEDULE_TYPE[m.recurrence]}</Td>,
+            next: <Td>{next}</Td>,
+            state: <Td>{stateCell}</Td>,
+            requester: <Td>{m.requester.name}</Td>,
+            technician: <Td>{owner}</Td>,
+            group: <Td>{m.group?.name ?? "—"}</Td>,
+            priority: <Td>{m.priority?.name ?? "—"}</Td>,
+            changeType: <Td>{m.changeType?.name ?? "—"}</Td>,
+            lastRun: <Td className="whitespace-nowrap">{m.lastRunAt ? formatDateTime(m.lastRunAt) : "Never"}</Td>,
+            runs: <Td>{m.runCount}</Td>,
+          };
           return (
             <tr key={m.id}>
               {canEdit ? (
@@ -203,34 +222,9 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
               ) : null}
               <Td className="whitespace-nowrap text-sd-label">{ref}</Td>
               <Td>{title}</Td>
-              {mod === "requests" ? (
-                <>
-                  <Td className="whitespace-nowrap">{formatDateTime(m.createdAt)}</Td>
-                  <Td>{SCHEDULE_TYPE[m.recurrence]}</Td>
-                  <Td>{next}</Td>
-                  <Td>{stateCell}</Td>
-                </>
-              ) : (
-                <>
-                  <Td>{SCHEDULE_TYPE[m.recurrence]}</Td>
-                  <Td>{next}</Td>
-                  <Td>{stateCell}</Td>
-                  {mod === "changes" ? (
-                    <>
-                      <Td className="whitespace-nowrap">{formatDateTime(m.createdAt)}</Td>
-                      <Td>{m.technician?.name ?? "Unassigned"}</Td>
-                      <Td>{m.priority?.name ?? "—"}</Td>
-                      <Td>{m.changeType?.name ?? "—"}</Td>
-                    </>
-                  ) : (
-                    <>
-                      <Td>{m.priority?.name ?? "—"}</Td>
-                      <Td>{m.technician?.name ?? "Unassigned"}</Td>
-                      <Td>{m.group?.name ?? "—"}</Td>
-                    </>
-                  )}
-                </>
-              )}
+              {columns.map((col) => (
+                <Fragment key={col.key}>{cells[col.key]}</Fragment>
+              ))}
             </tr>
           );
         })}

@@ -186,6 +186,8 @@ model User {
   navTabs                    Json?
   /// Personal request details page layout (tabs, More, blocks); null follows the organisation.
   requestLayout              Json?
+  /// Columns chosen per list ({ list: column keys }); a list not named shows its defaults.
+  listColumns                Json?
   /// "Do not disturb": no bell notices (emails still arrive).
   notificationsPaused        Boolean                    @default(false)
   delegationsGiven           ApprovalDelegation[]       @relation("DelegationFrom")

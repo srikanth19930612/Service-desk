@@ -3026,6 +3026,23 @@ below are ours where the reference was not read.
   be reloaded and shared.
 - Not built: the reference's Template View, column chooser and row colours on the list.
 
+## Phase 155 — Column chooser on the contract and maintenance lists
+Built from the gaps Phases 152 and 153 left; the reference could not be opened this time, so which
+extra columns are offered is our choice, from each record's own fields.
+- The contract list and each of the maintenance modules have a Columns menu on the toolbar. It
+  is open to everyone who can see the list, as it changes only what they see.
+- The record's ID and name are always shown. Contracts also offer Owner, Contract Type, Value and
+  Created Time. Maintenance also offers Technician (Change Owner on changes, Owner on tasks), Group,
+  Priority, Created Time, Last run and Runs, Requester on requests and changes, and Change Type on
+  changes; whichever of these a module did not show before starts switched off. A list nobody has
+  chosen for looks as it did.
+- The choice is the person's own and is kept on their user record, per list, so it stays on every
+  view of that list and on later visits; each maintenance module keeps its own. Reset puts one
+  list back to its standard columns. Columns keep a fixed order. Trashed Contracts keeps its own
+  fixed columns.
+- Not built: dragging columns into another order, Template View and row colours on the
+  maintenance list, and a chooser on Activities, whose list is one Activity column and Due By.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

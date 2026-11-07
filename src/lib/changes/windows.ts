@@ -9,7 +9,7 @@ export type WindowDef = {
   kind: "FREEZE" | "MAINTENANCE";
   startsAt: Date;
   durationMinutes: number;
-  recurrence: "NONE" | "DAILY" | "WEEKLY" | "MONTHLY";
+  recurrence: "NONE" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
   interval: number;
   weekdays: number[];
   until: Date | null;
@@ -57,10 +57,13 @@ export function occurrences(w: WindowDef, from: Date, to: Date): Occurrence[] {
     } else if (w.recurrence === "WEEKLY") {
       const weeks = Math.round(day.startOf("week").diff(firstWeek, "weeks").weeks);
       match = weeks % interval === 0 && weekdays.includes(day.weekday);
-    } else {
+    } else if (w.recurrence === "MONTHLY") {
       const months = (day.year - first.year) * 12 + (day.month - first.month);
       // Months without that day (for example the 31st) are skipped.
       match = months % interval === 0 && day.day === first.day;
+    } else {
+      // Yearly: the same day of the same month; 29 February comes round in leap years only.
+      match = (day.year - first.year) % interval === 0 && day.month === first.month && day.day === first.day;
     }
     if (!match) continue;
     const start = day.set({ hour: first.hour, minute: first.minute, second: 0, millisecond: 0 });

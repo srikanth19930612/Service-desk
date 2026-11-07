@@ -74,3 +74,29 @@ describe("the Generated tab's periods", () => {
     ]);
   });
 });
+
+describe("custom generated period (Phase 154)", () => {
+  const now = DateTime.fromISO("2026-11-03T15:00:00", { zone: "Asia/Kolkata" });
+  const iso = (d: Date) => DateTime.fromJSDate(d, { zone: "Asia/Kolkata" }).toISO();
+
+  it("runs from the start of the first day to the end of the last, in the viewer zone", () => {
+    const r = generatedRange("custom", now, { from: "2026-10-05", to: "2026-10-07" })!;
+    expect([iso(r.from), iso(r.to)]).toEqual(["2026-10-05T00:00:00.000+05:30", "2026-10-08T00:00:00.000+05:30"]);
+  });
+
+  it("swaps days given the wrong way round", () => {
+    const r = generatedRange("custom", now, { from: "2026-10-07", to: "2026-10-05" })!;
+    expect([iso(r.from), iso(r.to)]).toEqual(["2026-10-05T00:00:00.000+05:30", "2026-10-08T00:00:00.000+05:30"]);
+  });
+
+  it("leaves an empty side open, and shows all with neither day or with nonsense", () => {
+    const after = generatedRange("custom", now, { from: "2026-10-05" })!;
+    expect(iso(after.from)).toBe("2026-10-05T00:00:00.000+05:30");
+    expect(after.to.getUTCFullYear()).toBeGreaterThan(9000);
+    const before = generatedRange("custom", now, { to: "2026-10-05" })!;
+    expect(before.from.getTime()).toBe(0);
+    expect(iso(before.to)).toBe("2026-10-06T00:00:00.000+05:30");
+    expect(generatedRange("custom", now, {})).toBeNull();
+    expect(generatedRange("custom", now, { from: "5 Oct", to: "2026-13-40" })).toBeNull();
+  });
+});

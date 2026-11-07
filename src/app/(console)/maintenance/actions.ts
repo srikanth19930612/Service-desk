@@ -7,7 +7,19 @@ import { DateTime } from "luxon";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
-import { deleteSchedule, generateNow, MAINTENANCE_REQUEST_FIELDS, MaintenanceError, saveSchedule, setScheduleActive, type MaintenanceInput } from "@/lib/maintenance/service";
+import {
+  addMaintenanceTaskFromTemplate,
+  deleteMaintenanceTask,
+  deleteSchedule,
+  generateNow,
+  MAINTENANCE_REQUEST_FIELDS,
+  MaintenanceError,
+  moveMaintenanceTask,
+  saveMaintenanceTask,
+  saveSchedule,
+  setScheduleActive,
+  type MaintenanceInput,
+} from "@/lib/maintenance/service";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
 
@@ -135,4 +147,69 @@ export async function deleteMaintenancesAction(_: FormState, formData: FormData)
   }
   revalidatePath("/maintenance");
   return { ok: true, message: `Deleted ${found.length} schedule${found.length === 1 ? "" : "s"}.` };
+}
+
+/** Adds or changes a task the schedule adds to each request it raises. */
+export async function saveMaintenanceTaskAction(scheduleId: string, taskId: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  const raw = formToObject(formData);
+  const s = (k: string) => (String(raw[k] ?? "").trim() === "" ? null : String(raw[k]).trim());
+  try {
+    await saveMaintenanceTask(
+      scheduleId,
+      taskId,
+      {
+        title: s("title") ?? "",
+        description: s("description"),
+        ownerId: s("ownerId"),
+        groupId: s("groupId"),
+        priorityId: s("priorityId"),
+        taskTypeId: s("taskTypeId"),
+        estimatedMinutes: s("estimatedMinutes"),
+        dueInHours: s("dueInHours"),
+        templateId: s("templateId"),
+      },
+      user.id,
+    );
+  } catch (err) {
+    if (err instanceof MaintenanceError) return { error: err.message, fieldErrors: err.fieldErrors };
+    throw err;
+  }
+  revalidatePath(`/maintenance/${scheduleId}`);
+  if (taskId) redirect(`/maintenance/${scheduleId}?tab=tasks`);
+  return { ok: true, message: "Task added." };
+}
+
+/** Copies a task template into the schedule's tasks. */
+export async function addMaintenanceTaskFromTemplateAction(scheduleId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  const templateId = String(formData.get("taskTemplateId") ?? "");
+  if (!templateId) return { fieldErrors: { taskTemplateId: ["Choose a task template."] } };
+  try {
+    await addMaintenanceTaskFromTemplate(scheduleId, templateId, user.id);
+  } catch (err) {
+    if (err instanceof MaintenanceError) return { error: err.message, fieldErrors: err.fieldErrors };
+    throw err;
+  }
+  revalidatePath(`/maintenance/${scheduleId}`);
+  return { ok: true, message: "Task added from the template." };
+}
+
+export async function deleteMaintenanceTaskAction(scheduleId: string, taskId: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  await deleteMaintenanceTask(scheduleId, taskId, user.id);
+  revalidatePath(`/maintenance/${scheduleId}`);
+  return { ok: true, message: "Task removed." };
+}
+
+/** Moves a task one place up or down the order the tasks are added in. */
+export async function moveMaintenanceTaskAction(scheduleId: string, taskId: string, direction: "up" | "down"): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  await moveMaintenanceTask(scheduleId, taskId, direction);
+  revalidatePath(`/maintenance/${scheduleId}`);
+  return { ok: true };
 }

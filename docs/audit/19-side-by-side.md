@@ -30,7 +30,7 @@ higher.
 | Requests | 46 | 1 | 0 | 0 | 4 |
 | Self-service portal | 11 | 0 | 0 | 0 | 2 |
 | Problems, changes, releases | 17 | 0 | 0 | 0 | 1 |
-| Projects, maintenance, purchases, contracts | 20 | 3 | 0 | 0 | 0 |
+| Projects, maintenance, purchases, contracts | 21 | 2 | 0 | 0 | 0 |
 | Solutions | 7 | 0 | 0 | 0 | 1 |
 | Assets and CMDB | 11 | 1 | 0 | 0 | 4 |
 | Reports | 6 | 0 | 0 | 0 | 2 |
@@ -180,7 +180,7 @@ higher.
 | Maintenance: scheduled requests and changes (daily / weekly / monthly / once), calendar, "generate now" | Yes | ✅ |
 | Maintenance for tasks | Scheduled standalone tasks (built before Phase 34, found in the deep review) | ✅ |
 | Maintenance list: Requests / Changes / Tasks, IDs (RQM-, CHM-, TKM-), states (active, suspended, completed, failed), site and request type filters, each module's columns, row Edit / Delete / Suspend and Generate Now, bulk delete | Yes (Phase 152) | 🟡 no Template View, column chooser or row colours |
-| Maintenance record: Details, Generated Requests (changes, tasks) with a period filter, History, month calendar of generated and scheduled runs, schedule details, Generate Now / Suspend / Delete | Yes (Phase 152), every run logged | 🟡 no Tasks tab, custom date range or Yearly frequency |
+| Maintenance record: Details, Generated Requests (changes, tasks) with a period filter, History, month calendar of generated and scheduled runs, schedule details, Generate Now / Suspend / Delete | Yes (Phase 152), every run logged; Yearly frequency, a Tasks tab for request maintenance (tasks added to each request raised, in order, also from task templates) and a custom period on the Generated tab (Phase 154) | ✅ |
 | Purchase orders: vendors, lines, cost centres, GL codes, approval levels, receiving into assets, invoices, payments, totals with tax and shipping | Yes | ✅ |
 | PO fields: owner, currency per order, cost centre and GL code per line | Yes (Phase 32) | ✅ |
 | PO closure rules | Closed status with required fields (Phase 34) | ✅ |

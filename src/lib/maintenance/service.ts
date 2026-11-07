@@ -1,4 +1,4 @@
-// Preventive maintenance: schedules that raise a request or a change on a recurrence.
+// Preventive maintenance: schedules that raise a request, a change or a task on a recurrence.
 // Recurrence reuses the tested window maths (time zones and daylight saving). Each run is
 // claimed with a guarded update, and after downtime a schedule raises one record for the
 // missed period, then jumps to its next future run.
@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import { parseDefaults } from "@/lib/requests/form-fields";
 import { recordHistory } from "@/lib/requests/history";
 import { createRequest, SYSTEM_ACTOR } from "@/lib/requests/service";
+import { saveTask } from "@/lib/requests/service-extras";
 import { linkRequestAsset } from "@/lib/cmdb/links";
 import { MAX_FILES, MAX_TOTAL_BYTES, readStoredFile, removeFiles, saveBuffer, storedFiles, type StoredFile } from "@/lib/storage";
 export { storedFiles } from "@/lib/storage";
@@ -24,6 +25,8 @@ export class MaintenanceError extends Error {
     super(message);
   }
 }
+
+export const MAX_YEARLY_INTERVAL = 10;
 
 export const MaintenanceSchema = z
   .object({
@@ -38,7 +41,7 @@ export const MaintenanceSchema = z
     priorityId: z.string().min(1).nullish(),
     changeTypeId: z.string().min(1).nullish(),
     startsAt: z.coerce.date({ error: "Pick the first run." }),
-    recurrence: z.enum(["NONE", "DAILY", "WEEKLY", "MONTHLY"]),
+    recurrence: z.enum(["NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY"]),
     interval: z.coerce.number().int().min(1).max(52).default(1),
     weekdays: z.array(z.coerce.number().int().min(1).max(7)).max(7).default([]),
     until: z.coerce.date().nullish(),
@@ -54,8 +57,30 @@ export const MaintenanceSchema = z
     /** Requests: the resolution each request starts with. */
     resolution: z.string().trim().max(50_000).nullish(),
   })
-  .refine((m) => !m.until || m.until >= m.startsAt, { path: ["until"], error: "The end is before the first run." });
+  .refine((m) => !m.until || m.until >= m.startsAt, { path: ["until"], error: "The end is before the first run." })
+  // Runs are looked for up to ten years ahead.
+  .refine((m) => m.recurrence !== "YEARLY" || m.interval <= MAX_YEARLY_INTERVAL, { path: ["interval"], error: `A yearly schedule repeats every ${MAX_YEARLY_INTERVAL} years at most.` });
 export type MaintenanceInput = z.input<typeof MaintenanceSchema>;
+
+/** At most this many tasks are added to each request raised. */
+export const MAX_MAINTENANCE_TASKS = 20;
+
+const optId = z.preprocess((v) => (v === "" ? null : v), z.string().min(1).nullish());
+const optInt = (max: number, error: string) => z.preprocess((v) => (v === "" ? null : v), z.coerce.number({ error }).int({ error }).min(0, { error }).max(max, { error }).nullish());
+
+/** A task the schedule adds to each request it raises (the record's Tasks tab). */
+export const MaintenanceTaskSchema = z.object({
+  title: z.string().trim().min(1, { error: "Enter a title." }).max(250),
+  description: z.string().trim().max(5000).nullish(),
+  ownerId: optId,
+  groupId: optId,
+  priorityId: optId,
+  taskTypeId: optId,
+  templateId: optId,
+  estimatedMinutes: optInt(60 * 24 * 365, "Enter the minutes as a whole number."),
+  dueInHours: optInt(24 * 365, "Enter the hours as a whole number, up to a year."),
+});
+export type MaintenanceTaskInput = z.input<typeof MaintenanceTaskSchema>;
 
 /** The request fields a schedule can set, with the table each id must exist in. */
 export const MAINTENANCE_REQUEST_FIELDS = [
@@ -108,7 +133,7 @@ type Timing = { startsAt: Date; recurrence: WindowDef["recurrence"]; interval: n
 export function nextRunAfter(t: Timing, after: Date): Date | null {
   const def: WindowDef = { id: "m", name: "m", kind: "FREEZE", durationMinutes: 1, changeTypeIds: [], isActive: true, ...t };
   if (t.recurrence === "NONE") return t.startsAt > after ? t.startsAt : null;
-  // Look ahead in steps so a monthly or yearly-ish schedule is still found.
+  // Look ahead in steps so monthly and yearly schedules (every ten years at most) are found.
   for (const days of [40, 400, 3700]) {
     const hit = occurrences(def, after, new Date(after.getTime() + days * 86_400_000)).find((o) => o.start > after);
     if (hit) return hit.start;
@@ -208,6 +233,7 @@ export async function saveSchedule(id: string | null, input: MaintenanceInput, a
   const saved = id
     ? await db.maintenanceSchedule.update({ where: { id }, data: { ...row, ...(kindBefore !== data.kind ? { number: await nextScheduleNumber(data.kind) } : {}) } })
     : await db.maintenanceSchedule.create({ data: { ...row, number: await nextScheduleNumber(data.kind), createdById: actorId } });
+  if (data.kind !== "REQUEST") await db.maintenanceTask.deleteMany({ where: { scheduleId: saved.id } });
   await audit(db, saved.id, actorId, id ? "maintenance.updated" : "maintenance.created");
   // Files no longer on the schedule go from storage (the requests raised keep their own copies).
   const gone = storedFiles(before?.attachments).filter((f) => !attachments.some((a) => a.storageKey === f.storageKey));
@@ -219,6 +245,108 @@ export async function saveSchedule(id: string | null, input: MaintenanceInput, a
 export async function deleteSchedule(id: string) {
   const s = await db.maintenanceSchedule.delete({ where: { id } });
   await removeFiles(storedFiles(s.attachments));
+}
+
+/**
+ * Adds or changes one of a request schedule's tasks. Its owner must be an active technician
+ * and, with a group, one of that group; references are checked here as the form posts ids.
+ */
+export async function saveMaintenanceTask(scheduleId: string, taskId: string | null, input: MaintenanceTaskInput, actorId: string) {
+  const r = MaintenanceTaskSchema.safeParse(input);
+  if (!r.success) throw new MaintenanceError("Check the task fields.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
+  const data = r.data;
+  const schedule = await db.maintenanceSchedule.findUnique({ where: { id: scheduleId }, select: { kind: true, _count: { select: { tasks: true } } } });
+  if (!schedule) throw new MaintenanceError("That schedule no longer exists.");
+  if (schedule.kind !== "REQUEST") throw new MaintenanceError("Only request maintenance adds tasks to what it raises.");
+  const before = taskId ? await db.maintenanceTask.findFirst({ where: { id: taskId, scheduleId } }) : null;
+  if (taskId && !before) throw new MaintenanceError("That task is no longer on this schedule.");
+  if (!taskId && schedule._count.tasks >= MAX_MAINTENANCE_TASKS) throw new MaintenanceError(`A schedule adds ${MAX_MAINTENANCE_TASKS} tasks at most.`);
+  if (data.ownerId) {
+    const owner = await db.user.findUnique({ where: { id: data.ownerId }, select: { isActive: true, userType: true } });
+    if (!owner?.isActive || owner.userType !== "TECHNICIAN") throw new MaintenanceError("Choose an active technician.", { ownerId: ["Choose an active technician."] });
+    if (data.groupId) {
+      const member = await db.technicianGroup.count({ where: { id: data.groupId, members: { some: { userId: data.ownerId } } } });
+      if (!member) throw new MaintenanceError("The owner is not in that group.", { ownerId: ["Choose a technician of the group, or no group."] });
+    }
+  }
+  const refs = [
+    ["groupId", "group", db.technicianGroup],
+    ["priorityId", "priority", db.priority],
+    ["taskTypeId", "task type", db.taskType],
+    ["templateId", "task template", db.taskTemplate],
+  ] as const;
+  for (const [key, label, table] of refs) {
+    const value = data[key];
+    if (value && !(await (table as unknown as { findUnique: (a: object) => Promise<object | null> }).findUnique({ where: { id: value }, select: { id: true } }))) {
+      throw new MaintenanceError(`Choose a ${label}.`, { [key]: [`Choose a ${label}.`] });
+    }
+  }
+  const row = { ...data, description: data.description ?? null };
+  const saved = before
+    ? await db.maintenanceTask.update({ where: { id: before.id }, data: row })
+    : await db.maintenanceTask.create({ data: { ...row, scheduleId, sortOrder: ((await db.maintenanceTask.aggregate({ where: { scheduleId }, _max: { sortOrder: true } }))._max.sortOrder ?? -1) + 1 } });
+  await audit(db, scheduleId, actorId, before ? "maintenance.task_updated" : "maintenance.task_added", saved.title);
+  return saved;
+}
+
+/** Copies a task template into a request schedule's tasks (its title, group, priority, type, effort and due time). */
+export async function addMaintenanceTaskFromTemplate(scheduleId: string, templateId: string, actorId: string) {
+  const t = await db.taskTemplate.findUnique({ where: { id: templateId } });
+  if (!t?.isActive) throw new MaintenanceError("That task template is no longer available.");
+  return saveMaintenanceTask(
+    scheduleId,
+    null,
+    { title: t.title, description: t.description, groupId: t.groupId, priorityId: t.priorityId, taskTypeId: t.taskTypeId, estimatedMinutes: t.estimatedMinutes, dueInHours: t.dueInHours, templateId: t.id },
+    actorId,
+  );
+}
+
+export async function deleteMaintenanceTask(scheduleId: string, taskId: string, actorId: string) {
+  const t = await db.maintenanceTask.findFirst({ where: { id: taskId, scheduleId } });
+  if (!t) return;
+  await db.maintenanceTask.delete({ where: { id: t.id } });
+  await audit(db, scheduleId, actorId, "maintenance.task_deleted", t.title);
+}
+
+/** Moves a task one place up or down the order it is added in. */
+export async function moveMaintenanceTask(scheduleId: string, taskId: string, direction: "up" | "down") {
+  const tasks = await db.maintenanceTask.findMany({ where: { scheduleId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true } });
+  const i = tasks.findIndex((t) => t.id === taskId);
+  const j = direction === "up" ? i - 1 : i + 1;
+  if (i < 0 || j < 0 || j >= tasks.length) return;
+  [tasks[i], tasks[j]] = [tasks[j], tasks[i]];
+  await db.$transaction(tasks.map((t, k) => db.maintenanceTask.update({ where: { id: t.id }, data: { sortOrder: k } })));
+}
+
+/**
+ * Adds the schedule's tasks to a request it raised, in order, due the set hours after the run.
+ * The request stands either way: a task that cannot be added (an owner since deactivated is
+ * left out, the task goes to the group) is noted on the schedule's history instead.
+ */
+async function addScheduleTasks(scheduleId: string, requestId: string, now: Date) {
+  const tasks = await db.maintenanceTask.findMany({ where: { scheduleId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], include: { owner: { select: { isActive: true } } } });
+  for (const t of tasks) {
+    try {
+      await saveTask(
+        requestId,
+        null,
+        {
+          title: t.title,
+          description: t.description,
+          ownerId: t.owner?.isActive ? t.ownerId : null,
+          groupId: t.groupId,
+          priorityId: t.priorityId,
+          taskTypeId: t.taskTypeId,
+          estimatedMinutes: t.estimatedMinutes,
+          dueAt: t.dueInHours ? new Date(now.getTime() + t.dueInHours * 3_600_000) : null,
+          templateId: t.templateId,
+        },
+        SYSTEM_ACTOR,
+      );
+    } catch (err) {
+      await audit(db, scheduleId, null, "maintenance.task_failed", `${t.title}: ${err instanceof Error ? err.message.slice(0, 200) : "Unknown error"}`);
+    }
+  }
 }
 
 /** Copies the schedule's files for one request, so deleting a request's file never touches another. */
@@ -283,6 +411,7 @@ async function raise(s: Prisma.MaintenanceScheduleGetPayload<{ include: { templa
   // Assets trashed since the schedule was saved are left out.
   const assets = s.assetIds.length ? await db.asset.findMany({ where: { id: { in: s.assetIds }, isDeleted: false }, select: { id: true } }) : [];
   for (const a of assets) await linkRequestAsset(request.id, a.id, SYSTEM_ACTOR, true);
+  await addScheduleTasks(s.id, request.id, now);
   return { label: `request #${request.number}`, id: request.id, number: request.number };
 }
 

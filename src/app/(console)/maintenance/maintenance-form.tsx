@@ -160,12 +160,14 @@ export function MaintenanceForm({
                 { value: "DAILY", label: "Daily" },
                 { value: "WEEKLY", label: "Weekly" },
                 { value: "MONTHLY", label: "Monthly (same day)" },
+                { value: "YEARLY", label: "Yearly (same date)" },
               ]}
               defaultValue={v("recurrence") || "WEEKLY"}
             />
           </Field>
-          <Field label="Every" name="interval" hint="1 = every day / week / month">
+          <Field label="Every" name="interval" hint="1 = every day / week / month / year (10 years at most)">
             <Input name="interval" type="number" min={1} max={52} defaultValue={v("interval") || "1"} />
+            <FieldError name="interval" />
           </Field>
           <Field label="Stop after (optional)" name="until">
             <Input name="until" type="date" defaultValue={local(values.until, "yyyy-LL-dd")} />

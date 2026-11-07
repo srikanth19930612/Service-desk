@@ -11,6 +11,7 @@ import { changeWhereFor } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
 import { firstWeekday } from "@/lib/instance";
 import {
+  type CustomDays,
   GENERATED_PERIODS,
   generatedPeriodOf,
   generatedRange,
@@ -30,6 +31,7 @@ import { formatDateTime, viewerTimeZone } from "@/lib/time";
 import { deleteMaintenanceAction, generateNowAction, saveMaintenanceAction, setMaintenanceActiveAction } from "../actions";
 import { MaintenanceForm } from "../maintenance-form";
 import { loadMaintenanceOptions } from "../options";
+import { MaintenanceTasksTab } from "./tasks-tab";
 
 const HISTORY = {
   "maintenance.created": "Schedule added",
@@ -39,6 +41,10 @@ const HISTORY = {
   "maintenance.generated": "Raised now (outside the schedule)",
   "maintenance.suspended": "Suspended",
   "maintenance.activated": "Activated",
+  "maintenance.task_added": "Task added",
+  "maintenance.task_updated": "Task changed",
+  "maintenance.task_deleted": "Task removed",
+  "maintenance.task_failed": "Task not added to the request raised",
 };
 
 const KIND_LABEL = { REQUEST: "Request", CHANGE: "Change", TASK: "Task" } as const;
@@ -58,13 +64,16 @@ export default async function MaintenanceSchedulePage({ params, searchParams }: 
   const canEdit = can(user, "maintenance", "edit");
   const ref = maintenanceRef(m);
   const state = maintenanceState(m);
-  const tab = sp.tab === "generated" || sp.tab === "history" ? sp.tab : "details";
+  const tab = sp.tab === "generated" || sp.tab === "history" || (sp.tab === "tasks" && m.kind === "REQUEST") ? sp.tab : "details";
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
   const zone = viewerTimeZone();
   const now = DateTime.now().setZone(zone);
   const asked = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? DateTime.fromFormat(sp.month, "yyyy-MM", { zone }) : null;
   const month = (asked?.isValid ? asked : now).startOf("month");
   const first = await firstWeekday();
-  const here = (over: Record<string, string>) => `/maintenance/${id}?${new URLSearchParams({ ...(tab === "details" ? {} : { tab }), ...(sp.month ? { month: String(sp.month) } : {}), ...(sp.period ? { period: String(sp.period) } : {}), ...over })}`;
+  const keep = { month: str(sp.month), period: str(sp.period), from: str(sp.from), to: str(sp.to) };
+  const here = (over: Record<string, string>) =>
+    `/maintenance/${id}?${new URLSearchParams(Object.entries({ ...(tab === "details" ? {} : { tab }), ...keep, ...over }).filter(([, v]) => v !== ""))}`;
 
   // The month around the record: days a record was raised, and runs still to come.
   const gridFrom = month.minus({ days: 7 }).toJSDate();
@@ -76,6 +85,7 @@ export default async function MaintenanceSchedulePage({ params, searchParams }: 
 
   const tabs = [
     { key: "details", label: "Details", href: `/maintenance/${id}` },
+    ...(m.kind === "REQUEST" ? [{ key: "tasks", label: "Tasks", href: `/maintenance/${id}?tab=tasks` }] : []),
     { key: "generated", label: GENERATED_TAB[m.kind], href: `/maintenance/${id}?tab=generated` },
     { key: "history", label: "History", href: `/maintenance/${id}?tab=history` },
   ];
@@ -163,7 +173,7 @@ export default async function MaintenanceSchedulePage({ params, searchParams }: 
           <PropSection title="Schedule details">
             <PropRow label="Frequency">
               {SCHEDULE_TYPE[m.recurrence]}
-              {m.recurrence !== "NONE" && m.interval > 1 ? `, every ${m.interval}` : ""}
+              {m.recurrence !== "NONE" && m.interval > 1 ? `, every ${m.interval} ${{ DAILY: "days", WEEKLY: "weeks", MONTHLY: "months", YEARLY: "years" }[m.recurrence]}` : ""}
             </PropRow>
             <PropRow label="Next schedule">{m.isActive && m.nextRunAt ? formatDateTime(m.nextRunAt, zone) : "—"}</PropRow>
             <PropRow label="Last run">{m.lastRunAt ? formatDateTime(m.lastRunAt, zone) : "Never"}</PropRow>
@@ -173,7 +183,17 @@ export default async function MaintenanceSchedulePage({ params, searchParams }: 
       }
     >
       {tab === "generated" ? (
-        <GeneratedTab user={user} schedule={m} period={generatedPeriodOf(sp.period)} zone={zone} hrefFor={(period) => here({ tab: "generated", period })} />
+        <GeneratedTab
+          user={user}
+          schedule={m}
+          period={generatedPeriodOf(sp.period)}
+          custom={{ from: keep.from, to: keep.to }}
+          zone={zone}
+          hrefFor={(period) => here({ tab: "generated", period, from: "", to: "" })}
+          month={keep.month}
+        />
+      ) : tab === "tasks" ? (
+        <MaintenanceTasksTab scheduleId={id} canEdit={canEdit} editing={str(sp.task) || null} />
       ) : tab === "history" ? (
         <HistoryTab entity={{ type: "MaintenanceSchedule", id }} labels={HISTORY} />
       ) : canEdit ? (
@@ -200,16 +220,21 @@ async function GeneratedTab({
   user,
   schedule,
   period,
+  custom,
   zone,
   hrefFor,
+  month,
 }: {
   user: Awaited<ReturnType<typeof requireUser>>;
   schedule: { id: string; kind: "REQUEST" | "CHANGE" | "TASK" };
   period: ReturnType<typeof generatedPeriodOf>;
+  custom: CustomDays;
   zone: string;
   hrefFor: (period: string) => string;
+  /** The calendar's month, kept when the custom period is applied. */
+  month: string;
 }) {
-  const range = generatedRange(period, DateTime.now().setZone(zone));
+  const range = generatedRange(period, DateTime.now().setZone(zone), custom);
   const runs = await db.maintenanceRun.findMany({ where: { scheduleId: schedule.id, ok: true, recordId: { not: null }, ...(range ? { ranAt: { gte: range.from, lt: range.to } } : {}) }, select: { recordId: true } });
   const ids = runs.map((r) => r.recordId!);
   const rows: Generated[] = [];
@@ -243,7 +268,26 @@ async function GeneratedTab({
           </Link>
         ))}
       </nav>
-      <Table head={["ID", schedule.kind === "REQUEST" ? "Subject" : "Title", "Requester Name", schedule.kind === "TASK" ? "Owner" : "Technician", "Due by date", "Status", "Created Date"]} empty={`No ${noun} raised${period === "all" ? " yet" : " in this period"}.`}>
+      {period === "custom" ? (
+        // A plain GET form: the period lives in the address, so it can be shared and reloaded.
+        <form method="get" aria-label="Custom period" className="flex flex-wrap items-end gap-2 text-[0.8rem]">
+          <input type="hidden" name="tab" value="generated" />
+          <input type="hidden" name="period" value="custom" />
+          {month ? <input type="hidden" name="month" value={month} /> : null}
+          <label className="flex flex-col gap-0.5">
+            From
+            <input type="date" name="from" defaultValue={custom.from ?? ""} className="h-[2rem] rounded border border-slate-300 px-2" />
+          </label>
+          <label className="flex flex-col gap-0.5">
+            To
+            <input type="date" name="to" defaultValue={custom.to ?? ""} className="h-[2rem] rounded border border-slate-300 px-2" />
+          </label>
+          <button type="submit" className="h-[2rem] rounded border border-slate-300 px-3 hover:bg-slate-50">
+            Apply
+          </button>
+        </form>
+      ) : null}
+      <Table head={["ID", schedule.kind === "REQUEST" ? "Subject" : "Title", "Requester Name", schedule.kind === "TASK" ? "Owner" : "Technician", "Due by date", "Status", "Created Date"]} empty={`No ${noun} raised${!range ? " yet" : " in this period"}.`}>
         {rows.map((r) => (
           <tr key={r.key}>
             <Td className="whitespace-nowrap text-sd-label">{r.ref || "—"}</Td>

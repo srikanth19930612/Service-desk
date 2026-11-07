@@ -3003,6 +3003,29 @@ grid of View, Edit and Approve per stage.
   their last change.
 - Not built: the reference's list column chooser.
 
+## Phase 154 — Yearly maintenance, the record's Tasks tab and a custom period
+Built from the gaps Phase 152 left; the reference could not be opened this time, so the details
+below are ours where the reference was not read.
+- Repeats: Yearly (same date) joins Once, Daily, Weekly and Monthly, every 1 to 10 years. A run
+  keeps the first run's time in the schedule's zone; a schedule started on 29 February runs in
+  leap years only, as a monthly one skips months without its day. The list's Schedule Type and
+  the record's Frequency read Yearly; the frequency says "every 2 years" and so on.
+- A request maintenance has a Tasks tab: the tasks added to each request it raises, in order
+  (up to 20). Each has a title, description, group, owner (an active technician, of the group
+  when one is set), priority, task type, estimated effort and a due time counted in hours from
+  the run. Tasks are added, edited, moved up or down and removed there, or copied from a task
+  template offered for requests (its title, group, priority, type, effort and due time; the
+  request's task then keeps the template, for its task layout). Adding, changing and removing a
+  task are on the schedule's History.
+- Each request raised gets the tasks through the normal task service, so owners are told and
+  the request's history lists them. An owner no longer active is left out and the task goes to
+  its group; a task that still cannot be added is noted on the schedule's History, and the
+  request stands. A schedule moved from requests to changes or tasks drops its task list.
+- The Generated tab has a Custom period with From and To days (the viewer's days, either one
+  may be left open; days the wrong way round are swapped). It lives in the address, so it can
+  be reloaded and shared.
+- Not built: the reference's Template View, column chooser and row colours on the list.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

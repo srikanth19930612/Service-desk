@@ -53,15 +53,28 @@ export type RequestTypeFilter = keyof typeof REQUEST_TYPES;
 export const requestTypeOf = (v: unknown): RequestTypeFilter => (v === "incident" || v === "service" ? v : "both");
 
 /** The reference's Schedule Type. */
-export const SCHEDULE_TYPE: Record<WindowRecurrence, string> = { NONE: "Once", DAILY: "Daily", WEEKLY: "Weekly", MONTHLY: "Monthly" };
+export const SCHEDULE_TYPE: Record<WindowRecurrence, string> = { NONE: "Once", DAILY: "Daily", WEEKLY: "Weekly", MONTHLY: "Monthly", YEARLY: "Yearly" };
 
 /** The Generated tab's period, on when each record was raised. */
-export const GENERATED_PERIODS = { all: "All", today: "Today", last7: "Last 7 days", last30: "Last 30 days", this_month: "This month", last_month: "Last month" } as const;
+export const GENERATED_PERIODS = { all: "All", today: "Today", last7: "Last 7 days", last30: "Last 30 days", this_month: "This month", last_month: "Last month", custom: "Custom" } as const;
 export type GeneratedPeriod = keyof typeof GENERATED_PERIODS;
 export const generatedPeriodOf = (v: unknown): GeneratedPeriod => (typeof v === "string" && v in GENERATED_PERIODS ? (v as GeneratedPeriod) : "all");
 
-/** From and to (exclusive) of a Generated period, or null for all. */
-export function generatedRange(p: GeneratedPeriod, now: DateTime): { from: Date; to: Date } | null {
+/** A custom period's two days (yyyy-mm-dd, either may be left out), as the Generated tab's form posts them. */
+export type CustomDays = { from?: string | null; to?: string | null };
+
+const dayOf = (v: string | null | undefined, zone: string) => {
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const d = DateTime.fromISO(v, { zone });
+  return d.isValid ? d.startOf("day") : null;
+};
+
+/**
+ * From and to (exclusive) of a Generated period, or null for all. A custom period runs from the
+ * start of its first day to the end of its last, in the viewer's zone; days given the wrong way
+ * round are swapped, and a side left empty is open.
+ */
+export function generatedRange(p: GeneratedPeriod, now: DateTime, custom: CustomDays = {}): { from: Date; to: Date } | null {
   const today = now.startOf("day");
   const tomorrow = today.plus({ days: 1 });
   const span = (from: DateTime, to: DateTime) => ({ from: from.toJSDate(), to: to.toJSDate() });
@@ -78,6 +91,14 @@ export function generatedRange(p: GeneratedPeriod, now: DateTime): { from: Date;
       return span(today.startOf("month"), today.startOf("month").plus({ months: 1 }));
     case "last_month":
       return span(today.startOf("month").minus({ months: 1 }), today.startOf("month"));
+    case "custom": {
+      const zone = now.zoneName ?? "UTC";
+      let a = dayOf(custom.from, zone);
+      let b = dayOf(custom.to, zone);
+      if (!a && !b) return null;
+      if (a && b && b < a) [a, b] = [b, a];
+      return { from: (a ?? DateTime.fromMillis(0, { zone })).toJSDate(), to: (b ? b.plus({ days: 1 }) : DateTime.fromISO("9999-12-31", { zone })).toJSDate() };
+    }
   }
 }
 

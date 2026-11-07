@@ -313,6 +313,8 @@ model User {
   surveyTranslationsCreated  SurveyTranslation[]        @relation("SurveyTranslationCreator")
   surveyTranslationsUpdated  SurveyTranslation[]        @relation("SurveyTranslationUpdater")
 
+  maintenanceTasksOwned MaintenanceTask[] @relation("MaintenanceTaskOwner")
+
   @@index([userType, isActive])
 }
 
@@ -396,6 +398,8 @@ model TechnicianGroup {
   unpickedAfterMinutes Int                     @default(60)
   createdAt            DateTime                @default(now())
   updatedAt            DateTime                @updatedAt
+
+  maintenanceTasks MaintenanceTask[]
 
   @@unique([name, siteId])
 }
@@ -599,6 +603,7 @@ model Priority {
   matrix               PriorityMatrix[]
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
+  maintenanceTasks     MaintenanceTask[]     @relation("MaintenanceTaskPriority")
 }
 
 model Impact {
@@ -691,18 +696,19 @@ model ClosureCode {
 }
 
 model TaskType {
-  workTasksT    WorkTask[]     @relation("WorkTaskType")
-  activitiesT   Activity[]     @relation("ActivityType")
-  projectTasksT ProjectTask[]  @relation("ProjectTaskType")
-  taskTemplates TaskTemplate[]
-  id            String         @id @default(cuid())
-  name          String         @unique
-  description   String?
-  isActive      Boolean        @default(true)
-  sortOrder     Int            @default(0)
-  tasks         RequestTask[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  workTasksT       WorkTask[]        @relation("WorkTaskType")
+  activitiesT      Activity[]        @relation("ActivityType")
+  projectTasksT    ProjectTask[]     @relation("ProjectTaskType")
+  taskTemplates    TaskTemplate[]
+  id               String            @id @default(cuid())
+  name             String            @unique
+  description      String?
+  isActive         Boolean           @default(true)
+  sortOrder        Int               @default(0)
+  tasks            RequestTask[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  maintenanceTasks MaintenanceTask[]
 }
 
 model WorklogType {
@@ -2346,6 +2352,8 @@ enum WindowRecurrence {
   DAILY
   WEEKLY
   MONTHLY
+  /// Same day of the same month (maintenance schedules, Phase 154).
+  YEARLY
 }
 
 /// Freeze windows (no changes) and maintenance windows (preferred change slots).
@@ -3424,57 +3432,88 @@ enum MaintenanceKind {
 
 /// Creates a request or a change on a schedule (preventive or routine work).
 model MaintenanceSchedule {
-  id             String           @id @default(cuid())
+  id             String            @id @default(cuid())
   /// Numbered per kind (RQM-1, CHM-1, TKM-1), from a sequence of each kind.
   number         Int
-  name           String           @unique
-  kind           MaintenanceKind  @default(REQUEST)
+  name           String            @unique
+  kind           MaintenanceKind   @default(REQUEST)
   /// Subject / title of each record created.
   subject        String
   description    String?
   requesterId    String
-  requester      User             @relation("MaintenanceRequester", fields: [requesterId], references: [id])
+  requester      User              @relation("MaintenanceRequester", fields: [requesterId], references: [id])
   templateId     String?
-  template       RequestTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  template       RequestTemplate?  @relation(fields: [templateId], references: [id], onDelete: SetNull)
   groupId        String?
-  group          TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  group          TechnicianGroup?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
   technicianId   String?
-  technician     User?            @relation("MaintenanceTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  technician     User?             @relation("MaintenanceTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
   priorityId     String?
-  priority       Priority?        @relation(fields: [priorityId], references: [id], onDelete: SetNull)
+  priority       Priority?         @relation(fields: [priorityId], references: [id], onDelete: SetNull)
   changeTypeId   String?
-  changeType     ChangeType?      @relation(fields: [changeTypeId], references: [id], onDelete: SetNull)
+  changeType     ChangeType?       @relation(fields: [changeTypeId], references: [id], onDelete: SetNull)
   /// First run; later runs keep its wall-clock time in `timeZone`.
   startsAt       DateTime
-  recurrence     WindowRecurrence @default(WEEKLY)
-  interval       Int              @default(1)
-  weekdays       Int[]            @default([])
+  recurrence     WindowRecurrence  @default(WEEKLY)
+  interval       Int               @default(1)
+  weekdays       Int[]             @default([])
   until          DateTime?
-  timeZone       String           @default("Asia/Kolkata")
+  timeZone       String            @default("Asia/Kolkata")
   /// Request fields for request maintenance (ids; checked when the schedule is saved).
-  requestFields  Json             @default("{}")
+  requestFields  Json              @default("{}")
   /// Extra addresses told about each request raised.
-  emailsToNotify String[]         @default([])
+  emailsToNotify String[]          @default([])
   /// Requests: assets linked to each request raised (checked when the schedule is saved).
-  assetIds       String[]         @default([])
+  assetIds       String[]          @default([])
   impactDetails  String?
   /// Requests: the resolution each request starts with.
   resolution     String?
   /// Requests: files copied onto each request raised (StoredFile[]; the schedule keeps its own copies).
-  attachments    Json             @default("[]")
+  attachments    Json              @default("[]")
   nextRunAt      DateTime?
   lastRunAt      DateTime?
-  runCount       Int              @default(0)
+  runCount       Int               @default(0)
   /// The last run raised nothing (the "Failed" state), until a run succeeds or the schedule is saved.
-  lastRunFailed  Boolean          @default(false)
+  lastRunFailed  Boolean           @default(false)
   runs           MaintenanceRun[]
-  isActive       Boolean          @default(true)
+  /// Requests: tasks added to each request raised (the record's Tasks tab).
+  tasks          MaintenanceTask[]
+  isActive       Boolean           @default(true)
   createdById    String?
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 
   @@unique([kind, number])
   @@index([isActive, nextRunAt])
+}
+
+/// A task a request maintenance adds to each request it raises, in order.
+model MaintenanceTask {
+  id               String              @id @default(cuid())
+  scheduleId       String
+  schedule         MaintenanceSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  sortOrder        Int                 @default(0)
+  title            String
+  description      String?
+  ownerId          String?
+  owner            User?               @relation("MaintenanceTaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  groupId          String?
+  group            TechnicianGroup?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  priorityId       String?
+  priority         Priority?           @relation("MaintenanceTaskPriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  taskTypeId       String?
+  taskType         TaskType?           @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
+  /// The task template it was copied from; each task raised keeps it, for the template's layout.
+  templateId       String?
+  template         TaskTemplate?       @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  /// Estimated effort in minutes.
+  estimatedMinutes Int?
+  /// Due this many hours after the run (none: no due date).
+  dueInHours       Int?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([scheduleId, sortOrder])
 }
 
 /// One run of a maintenance schedule: when, whether by hand, and the record it raised or why not.
@@ -3994,31 +4033,32 @@ model RequestChecklist {
 
 /// A ready-made request task ("Add task from template").
 model TaskTemplate {
-  id                  String           @id @default(cuid())
-  name                String           @unique
+  id                  String            @id @default(cuid())
+  name                String            @unique
   title               String
   description         String?
   taskTypeId          String?
-  taskType            TaskType?        @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
+  taskType            TaskType?         @relation(fields: [taskTypeId], references: [id], onDelete: SetNull)
   groupId             String?
-  group               TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  group               TechnicianGroup?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
   /// Due this many hours after the task is added (none: no due date).
   dueInHours          Int?
   priorityId          String?
-  priority            Priority?        @relation("TaskTemplatePriority", fields: [priorityId], references: [id], onDelete: SetNull)
+  priority            Priority?         @relation("TaskTemplatePriority", fields: [priorityId], references: [id], onDelete: SetNull)
   estimatedMinutes    Int?
-  additionalCost      Decimal?         @db.Decimal(12, 2)
+  additionalCost      Decimal?          @db.Decimal(12, 2)
   notifyBeforeMinutes Int?
   /// The task layout its tasks' forms use (none: the default layout).
   layoutId            String?
-  layout              TaskLayout?      @relation(fields: [layoutId], references: [id], onDelete: SetNull)
+  layout              TaskLayout?       @relation(fields: [layoutId], references: [id], onDelete: SetNull)
   requestTasks        RequestTask[]
   /// Modules the template is offered in: REQUEST, PROBLEM, CHANGE, RELEASE, PROJECT, GENERAL (empty: all).
-  modules             String[]         @default([])
-  isActive            Boolean          @default(true)
-  sortOrder           Int              @default(0)
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+  modules             String[]          @default([])
+  isActive            Boolean           @default(true)
+  sortOrder           Int               @default(0)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  maintenanceTasks    MaintenanceTask[]
 }
 
 /// A personal reminder, delivered to the bell (and by email) at remindAt.

@@ -88,3 +88,22 @@ describe("change windows", () => {
     expect(occurrences(ended, at("2026-10-20T00:00:00Z"), at("2026-12-01T00:00:00Z"))).toHaveLength(0);
   });
 });
+
+describe("yearly recurrence (Phase 154)", () => {
+  const yearly = (startsAt: string, interval = 1): WindowDef => ({ ...base, recurrence: "YEARLY", interval, weekdays: [], startsAt: new Date(startsAt), durationMinutes: 1, timeZone: "UTC" });
+
+  it("comes round on the same date each year at the same time", () => {
+    const occ = occurrences(yearly("2026-03-15T09:30:00Z"), at("2026-01-01T00:00:00Z"), at("2029-12-31T00:00:00Z"));
+    expect(occ.map((o) => o.start.toISOString())).toEqual(["2026-03-15T09:30:00.000Z", "2027-03-15T09:30:00.000Z", "2028-03-15T09:30:00.000Z", "2029-03-15T09:30:00.000Z"]);
+  });
+
+  it("skips years by the interval", () => {
+    const occ = occurrences(yearly("2026-03-15T09:30:00Z", 2), at("2026-01-01T00:00:00Z"), at("2031-12-31T00:00:00Z"));
+    expect(occ.map((o) => o.start.toISOString().slice(0, 10))).toEqual(["2026-03-15", "2028-03-15", "2030-03-15"]);
+  });
+
+  it("brings 29 February round in leap years only", () => {
+    const occ = occurrences(yearly("2028-02-29T08:00:00Z"), at("2028-01-01T00:00:00Z"), at("2033-01-01T00:00:00Z"));
+    expect(occ.map((o) => o.start.toISOString().slice(0, 10))).toEqual(["2028-02-29", "2032-02-29"]);
+  });
+});

@@ -5,8 +5,9 @@ import { redirect } from "next/navigation";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
-import { ACTION_KIND_LIST, CONFIG_SCHEMAS, webhookUrlError, type ActionKind } from "@/lib/automation/actions";
-import { testWebhook } from "@/lib/automation/webhooks";
+import { ACTION_KIND_LIST, CONFIG_SCHEMAS, type ActionKind } from "@/lib/automation/actions";
+import { webhookUrlError } from "@/lib/automation/webhook-url";
+import { sealConfigHeaders, testWebhook } from "@/lib/automation/webhooks";
 import { db } from "@/lib/db";
 import { dbErrorToState, formToObject, type FormState } from "@/lib/form";
 
@@ -52,7 +53,9 @@ export async function saveAction(id: string | null, _: FormState, formData: Form
     if (bad) return { fieldErrors: { config: [bad] } };
   }
   try {
-    const data = { ...base.data, config: parsed.data };
+    // Webhook header values (often API keys) are sealed in the database and its audit trail (SEC-14).
+    const config = kind === "WEBHOOK" ? sealConfigHeaders(parsed.data as { headers: { name: string; value: string }[] }) : parsed.data;
+    const data = { ...base.data, config };
     const row = id ? await db.customAction.update({ where: { id }, data }) : await db.customAction.create({ data });
     await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "CustomAction", entityId: row.id, changes: data });
   } catch (err) {

@@ -26,6 +26,8 @@ export async function saveMailServerAction(_: FormState, formData: FormData): Pr
         replyTo: String(formData.get("replyTo") ?? ""),
         acceptUnknownSenders: formData.get("acceptUnknownSenders") === "on",
         disableEmailRequests: formData.get("disableEmailRequests") === "on",
+        senderCheck: String(formData.get("senderCheck") ?? "failed") as "failed",
+        trustedAuthServer: String(formData.get("trustedAuthServer") ?? ""),
       },
       admin.id,
     );

@@ -16,6 +16,7 @@ import { addComment, createRequest, type Actor } from "./service";
 import { replyOutcome } from "./reopen";
 import { linkRequestAsset } from "@/lib/cmdb/links";
 import { ownAddresses } from "@/lib/mail/server";
+import { senderRefusal, type SenderAuth } from "@/lib/mail/sender-auth";
 
 /**
  * Finds the request an email replies to, trying in order:
@@ -146,6 +147,12 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
   const own = await ownAddresses();
   const loop = loopReason(msg, own);
   if (loop) return { ignored: loop };
+
+  // Phase 161 (SEC-02): a forged From line must not post as a requester or a technician. The
+  // receiving server's DMARC, DKIM and SPF results, kept when the mail was stored, decide.
+  const auth = ((msg.headers ?? {}) as { senderAuth?: SenderAuth }).senderAuth ?? "none";
+  const refused = senderRefusal(auth, (await getSetting("mail")).senderCheck);
+  if (refused) return { ignored: refused };
 
   // Replies to problem, change, release or knowledge-base emails are not new requests.
   const other = await otherEntityReply(msg);

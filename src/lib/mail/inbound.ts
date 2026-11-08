@@ -1,8 +1,10 @@
 import { ImapFlow } from "imapflow";
 import { simpleParser, type AddressObject } from "mailparser";
 import { db } from "@/lib/db";
+import { getSetting } from "@/lib/settings";
 import { MAX_FILE_BYTES, saveBuffer, validateFiles, type StoredFile } from "@/lib/storage";
 import { imapOptions, incomingConfig } from "./config";
+import { authResultsHeaders, senderAuthOf } from "./sender-auth";
 import { fetchUnreadMime, GraphThrottledError } from "./graph";
 
 const addresses = (a: AddressObject | AddressObject[] | undefined) =>
@@ -62,6 +64,11 @@ export async function storeInbound(source: Buffer, fallbackKey: string): Promise
   const messageId = parsed.messageId ?? `<${fallbackKey}@inbound>`;
   if (await db.emailMessage.findUnique({ where: { messageId } })) return false;
   const headers: Record<string, unknown> = {};
+  // The receiving server's verdict on the sender (Phase 161), and the header it came from.
+  const results = authResultsHeaders(parsed.headerLines ?? []);
+  const mail = await getSetting("mail");
+  headers.senderAuth = senderAuthOf(results, mail.trustedAuthServer);
+  if (results.length) headers.authResults = results[0].slice(0, 1000);
   for (const h of KEPT_HEADERS) {
     const v = parsed.headers.get(h);
     if (v !== undefined) headers[h] = typeof v === "string" ? v : JSON.stringify(v);

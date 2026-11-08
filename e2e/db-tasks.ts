@@ -284,8 +284,19 @@ async function setup() {
   });
 }
 
+/**
+ * A throwaway requester only one spec signs in as (security.spec.ts locks its sign-in), with the
+ * password in E2E_TMP_PASSWORD. The run's cleanup removes it with the other e2e users.
+ */
+async function throwawayUser(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const role = await db.role.findUniqueOrThrow({ where: { name: "Requester" } });
+  await db.user.deleteMany({ where: { email } });
+  await db.user.create({ data: { email, name: "E2E Throwaway", userType: "REQUESTER", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+}
+
 const task = process.argv[2];
-(task === "setup" ? setup() : cleanup())
+(task === "setup" ? setup() : task === "user" ? throwawayUser(process.argv[3]) : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

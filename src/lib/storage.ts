@@ -8,9 +8,14 @@ export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
 export const MAX_FILES = 10;
 
-// Executable and script types are refused outright.
-const BLOCKED_EXTENSIONS = new Set([
+// Executable and script types are refused outright, and so are web pages a browser would run
+// once downloaded and opened, and disk images and installers that carry programs (Phase 161,
+// SEC-12). Office files with macros stay allowed: many desks need them.
+export const BLOCKED_EXTENSIONS = new Set([
   ".exe", ".bat", ".cmd", ".com", ".msi", ".scr", ".ps1", ".vbs", ".js", ".jse", ".wsf", ".sh", ".dll", ".jar", ".app", ".hta", ".lnk",
+  ".html", ".htm", ".xhtml", ".shtml", ".mht", ".mhtml",
+  ".vbe", ".wsh", ".ws", ".psm1", ".psd1", ".ps1xml", ".msp", ".mst", ".pif", ".cpl", ".reg", ".inf", ".scf", ".url", ".gadget", ".chm", ".jnlp", ".xll", ".application",
+  ".iso", ".img", ".vhd", ".vhdx", ".msix", ".msixbundle", ".appx", ".appxbundle",
 ]);
 
 export function storageRoot() {

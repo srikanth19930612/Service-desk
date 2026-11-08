@@ -3,6 +3,7 @@ import { ActionForm, FieldError } from "@/components/action-form";
 import { Badge, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { SECURITY_LABELS, type MailSecurity } from "@/lib/mail/config";
+import { SENDER_CHECK_LABELS, SENDER_CHECKS } from "@/lib/mail/sender-auth";
 import { mailAddresses, mailServerInfo } from "@/lib/mail/server";
 import { getSetting } from "@/lib/settings";
 import { checkMailServersAction, incomingServerAction, outgoingServerAction, saveMailServerAction } from "./actions";
@@ -183,6 +184,17 @@ export default async function MailServerPage() {
           <Checkbox name="acceptUnknownSenders" label="Accept emails from unknown users" defaultChecked={requests.acceptUnknownSenders} />
           <Checkbox name="disableEmailRequests" label="Disable new request creation through email" defaultChecked={!requests.createFromEmail} />
           <p className="text-xs text-slate-500">Replies to existing requests are always added to them. Unknown senders get a requester account without sign-in.</p>
+        </fieldset>
+        <fieldset className="mt-3 grid gap-4 rounded-md border border-slate-200 p-3 sm:grid-cols-2">
+          <legend className="px-1 text-sm font-medium text-slate-700">Sender check</legend>
+          <Field label="Check senders" name="senderCheck" hint="Uses the DMARC, DKIM and SPF results the receiving mail server adds (Authentication-Results); a server that adds none is not checked. Refused mail never becomes a request or a reply; Setup > Mailbox lists it with the reason. The strict choice can refuse mail from your own organisation when it is not signed.">
+            <Select name="senderCheck" defaultValue={mail.senderCheck} options={SENDER_CHECKS.map((c) => ({ value: c, label: SENDER_CHECK_LABELS[c] }))} />
+            <FieldError name="senderCheck" />
+          </Field>
+          <Field label="Trusted mail server" name="trustedAuthServer" hint="Optional: the server name that starts its Authentication-Results header (its authserv-id). Empty: the top header counts. Microsoft 365 names none; leave it empty there.">
+            <Input name="trustedAuthServer" defaultValue={mail.trustedAuthServer} maxLength={200} placeholder="mx.example.com" />
+            <FieldError name="trustedAuthServer" />
+          </Field>
         </fieldset>
       </ActionForm>
     </div>

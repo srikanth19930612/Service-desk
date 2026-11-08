@@ -3213,6 +3213,58 @@ outgoing mail, signing in as an app (application access) by default; this follow
   delegated (a person's) sign-in, mail over 4 MB through Graph's upload sessions, Exchange Web
   Services, and Gmail.
 
+## Phase 161 — Security hardening
+From the security review and local penetration test of 2026-11-08
+(docs/security/2026-11-08-review.md, kept inside the team). Each line names its finding.
+- Webhooks (SEC-01): a custom action's URL may not point at this server or the internal network
+  (loopback, private, link-local, carrier-grade NAT, unique-local, multicast, and the IPv4-mapped
+  and numeric forms of them). Host names are checked by the addresses they resolve to as the
+  connection is made, so a public name pointing inside, or a DNS answer that changes after the
+  check, is refused too. Credentials in the URL are refused (they belong in a header). Whoever runs
+  the server may allow internal hosts and ranges with WEBHOOK_ALLOWED_HOSTS (names and CIDR
+  ranges); Setup cannot. The mail server tests still reach internal hosts, as mail servers often
+  are (SEC-16 stays as it is). Each call is capped at 10 seconds in all and ends at the answer's
+  status, so a slow or endless endpoint cannot hold up the calls queued behind it.
+- Webhook header values (SEC-14) are sealed with SETTINGS_SECRET_KEY in the action, its audit
+  entry and each logged call, and opened only to make the call or for the admin editing the
+  action. Without the key they are kept as before. Rows written before Phase 161 (actions not
+  saved since, earlier logged calls and audit entries) stay as they were; an action is sealed
+  when next saved. A header that can no longer be opened fails that call with its reason and
+  never stops a request from saving.
+- Received mail (SEC-02): when a mail is stored, the verdict of the receiving server's top
+  Authentication-Results header is kept with it: Microsoft 365's composite verdict (compauth)
+  when there is one, which passes forwarded mail it trusts; else DMARC; else DKIM or SPF. Setup > Mail
+  server settings > Sender check: "Refuse mail that failed the sender checks" (the default),
+  "Accept only mail that passed", or "Off". A refused mail is listed as ignored with its reason
+  and never becomes a request, a reply or a technician's note; Setup > Mailbox lists it with the
+  reason. The strict choice can refuse unsigned mail from the desk's own organisation. "Trusted
+  mail server" names the
+  authserv-id whose header counts, so one a sender adds lower down is never read. Mail servers
+  that add no results (such as the local test server, or a bare IMAP host) are not checked at
+  all: the protection needs a receiving server that writes Authentication-Results.
+- Mail libraries (SEC-03): nodemailer 10.2.1 and mailparser 3.12.4 (the address parser
+  advisories), and fast-uri 3.1.9 through an override; npm audit of what ships finds nothing.
+- Sign-in (SEC-08): five failures from one address hold sign-in to that account back from that
+  address for 15 minutes; the account itself is locked only after twenty failures from anywhere
+  in 15 minutes, and its owner is told by mail. Every failed sign-in, whatever the reason, gets
+  one answer, so the page no longer tells which accounts exist. A successful sign-in or a new
+  password forgets the failures. Audit entries: login.failed, login.held_back, login.locked.
+  Holding back by address needs the real client address behind the proxy: on go-live, after one
+  failed sign-in through Caddy, check the address on the audit entry.
+- Client address (SEC-10, SEC-11): sessions record the address our proxy saw, not the first
+  X-Forwarded-For entry. With TRUSTED_PROXY_COUNT empty the app trusts one proxy in production
+  and none elsewhere, so a client of `next dev` can no longer choose the address it is throttled
+  by.
+- The console's request export (SEC-09) answers technicians only.
+- Uploads and mail attachments (SEC-12) also refuse web pages (.html, .htm, .mht...), more
+  script and installer types (.vbe, .reg, .url, .msix...) and disk images (.iso, .img, .vhd).
+- The development database (SEC-05) is published on 127.0.0.1 only. Its default password
+  stays, now reachable from this machine alone.
+- Deferred to the go-live configuration: per-container secrets (SEC-13, it changes the deploy
+  commands), HTTPS with HSTS (SEC-06), SETTINGS_SECRET_KEY in .env.deploy (SEC-07). Two-factor
+  sign-in (SEC-04) is its own phase.
+- e2e/security.spec.ts holds the review's signed-in checks as regression tests.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

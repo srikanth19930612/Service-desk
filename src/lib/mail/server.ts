@@ -79,6 +79,9 @@ const ServerForm = z.object({
   replyTo: z.preprocess((v) => (v === "" || v === undefined ? null : String(v).trim().toLowerCase()), z.email("Choose one of the mail addresses.").nullable()),
   acceptUnknownSenders: z.boolean(),
   disableEmailRequests: z.boolean(),
+  // Phase 161: forms saved before keep the safe default.
+  senderCheck: SETTINGS.mail.shape.senderCheck,
+  trustedAuthServer: SETTINGS.mail.shape.trustedAuthServer,
 });
 export type MailServerInput = z.input<typeof ServerForm>;
 
@@ -89,15 +92,15 @@ export type MailServerInput = z.input<typeof ServerForm>;
 export async function saveMailServer(input: MailServerInput, actorId: string) {
   const parsed = ServerForm.safeParse(input);
   if (!parsed.success) throw new MailServerError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors as Record<string, string[]>);
-  const { replyBackName, replyTo, acceptUnknownSenders, disableEmailRequests } = parsed.data;
+  const { replyBackName, replyTo, acceptUnknownSenders, disableEmailRequests, senderCheck, trustedAuthServer } = parsed.data;
   const mail = await getSetting("mail");
   if (replyTo && !mailAddresses(mail, await supportAddress()).includes(replyTo)) throw new MailServerError("Choose one of the mail addresses.", { replyTo: ["Choose one of the mail addresses."] });
   await db.$transaction(async (tx) => {
-    await saveSetting("mail", { ...mail, replyBackName, replyTo }, tx);
+    await saveSetting("mail", { ...mail, replyBackName, replyTo, senderCheck, trustedAuthServer }, tx);
     const requests = await getSetting("requests", tx);
     await saveSetting("requests", { ...requests, acceptUnknownSenders, createFromEmail: !disableEmailRequests }, tx);
   });
-  await audit({ actorId, action: "update", entityType: "Setting.mail", changes: { replyBackName, replyTo, acceptUnknownSenders, createFromEmail: !disableEmailRequests } });
+  await audit({ actorId, action: "update", entityType: "Setting.mail", changes: { replyBackName, replyTo, acceptUnknownSenders, createFromEmail: !disableEmailRequests, senderCheck, trustedAuthServer } });
 }
 
 /** Adds a support address; mail sent to it must reach the support mailbox (an alias or a forward). */

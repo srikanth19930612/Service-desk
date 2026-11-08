@@ -312,6 +312,14 @@ export const SETTINGS = {
     replyTo: z.email().nullable().default(null),
     /** More addresses that deliver to the support mailbox (forwarded or aliased to it). */
     addresses: z.array(z.email()).max(20).default([]),
+    /**
+     * Phase 161: received mail is checked against the receiving server's Authentication-Results
+     * (DMARC, DKIM, SPF). "failed" refuses mail found forged, "unverified" accepts only mail that
+     * passed, "off" trusts the From line as before.
+     */
+    senderCheck: z.enum(["failed", "unverified", "off"]).default("failed"),
+    /** The authserv-id of the receiving server whose results count (empty: the top header). */
+    trustedAuthServer: z.string().trim().max(200).regex(/^[^\s;]*$/, "One server name, without spaces.").default(""),
   }),
   /**
    * The mail servers set in Setup > Mail server settings; null keeps the server configuration's

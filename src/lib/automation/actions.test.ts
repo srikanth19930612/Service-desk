@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fillPlaceholders, parseAction, timerMinutes, TimerConfig, webhookUrlError } from "./actions";
+import { fillPlaceholders, parseAction, timerMinutes, TimerConfig } from "./actions";
+import { webhookUrlError } from "./webhook-url";
 import { renderWebhook } from "./webhooks";
 
 describe("custom action definitions", () => {
@@ -19,6 +20,13 @@ describe("custom action definitions", () => {
     expect(webhookUrlError("http://127.0.0.1/x")).toMatch(/own address/);
     expect(webhookUrlError("ftp://example.com/x")).toMatch(/http/);
     expect(webhookUrlError("not a url")).toMatch(/full http/);
+  });
+
+  it("keep webhooks off the internal network and its disguises (Phase 161, SEC-01)", () => {
+    for (const url of ["http://[::ffff:127.0.0.1]/", "http://[::]/", "http://0x7f.1/", "http://2130706433/"]) expect(webhookUrlError(url), url).toMatch(/own address/);
+    for (const url of ["http://10.0.0.5/", "http://192.168.1.1/", "http://172.17.0.1/", "http://[fd00::1]/", "http://169.254.169.254/latest/"]) expect(webhookUrlError(url, {}), url).toMatch(/internal network/);
+    expect(webhookUrlError("http://10.0.0.5/", { WEBHOOK_ALLOWED_HOSTS: "10.0.0.0/8" })).toBeNull();
+    expect(webhookUrlError("https://user:secret@hooks.example.com/x")).toMatch(/header/);
   });
 
   it("render a call with placeholders in the URL, headers and parameters", () => {

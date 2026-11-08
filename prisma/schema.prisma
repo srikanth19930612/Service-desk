@@ -188,6 +188,8 @@ model User {
   requestLayout              Json?
   /// Columns chosen per list ({ list: column keys }); a list not named shows its defaults.
   listColumns                Json?
+  /// Row colours per list (the maintenance lists' Row Color Settings), each person's own.
+  rowColours                 Json?
   /// The Activities board's columns per grouping ({ status: { order, pinned, hidden } }); none: the standard columns.
   boardColumns               Json?
   /// "Do not disturb": no bell notices (emails still arrive).

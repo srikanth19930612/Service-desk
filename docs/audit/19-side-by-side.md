@@ -30,7 +30,7 @@ higher.
 | Requests | 47 | 1 | 0 | 0 | 4 |
 | Self-service portal | 11 | 0 | 0 | 0 | 2 |
 | Problems, changes, releases | 17 | 0 | 0 | 0 | 1 |
-| Projects, maintenance, purchases, contracts | 22 | 1 | 0 | 0 | 0 |
+| Projects, maintenance, purchases, contracts | 23 | 0 | 0 | 0 | 0 |
 | Solutions | 7 | 0 | 0 | 0 | 1 |
 | Assets and CMDB | 11 | 1 | 0 | 0 | 4 |
 | Reports | 6 | 0 | 0 | 0 | 2 |
@@ -180,7 +180,7 @@ higher.
 | Project types; project statuses; project roles (admin lists) | All three editable; roles with the reference's access grid and visibility (Phase 38) | ✅ |
 | Maintenance: scheduled requests and changes (daily / weekly / monthly / once), calendar, "generate now" | Yes | ✅ |
 | Maintenance for tasks | Scheduled standalone tasks (built before Phase 34, found in the deep review) | ✅ |
-| Maintenance list: Requests / Changes / Tasks, IDs (RQM-, CHM-, TKM-), states (active, suspended, completed, failed), site and request type filters, each module's columns, row Edit / Delete / Suspend and Generate Now, bulk delete | Yes (Phase 152); column chooser per module, kept per person (Phase 155), in the person's order (Phase 156) | 🟡 no Template View or row colours |
+| Maintenance list: Requests / Changes / Tasks, IDs (RQM-, CHM-, TKM-), states (active, suspended, completed, failed), site and request type filters, each module's columns, row Edit / Delete / Suspend and Generate Now, bulk delete | Yes (Phase 152); column chooser per module, kept per person (Phase 155), in the person's order (Phase 156); Template View and each person's row colours by the schedule's status, priority, category, level or change type (Phase 158) | ✅ |
 | Maintenance record: Details, Generated Requests (changes, tasks) with a period filter, History, month calendar of generated and scheduled runs, schedule details, Generate Now / Suspend / Delete | Yes (Phase 152), every run logged; Yearly frequency, a Tasks tab for request maintenance (tasks added to each request raised, in order, also from task templates) and a custom period on the Generated tab (Phase 154) | ✅ |
 | Purchase orders: vendors, lines, cost centres, GL codes, approval levels, receiving into assets, invoices, payments, totals with tax and shipping | Yes | ✅ |
 | PO fields: owner, currency per order, cost centre and GL code per line | Yes (Phase 32) | ✅ |

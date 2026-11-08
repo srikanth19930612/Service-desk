@@ -2979,7 +2979,7 @@ grid of View, Edit and Approve per stage.
   time zone, with the schedule's frequency, next schedule, last run and run count.
 - Not built: the reference's Template View and column chooser on the list, row colours, the
   custom date range on the Generated tab, the Yearly frequency, and the record's Tasks tab
-  (tasks added to each request raised).
+  (tasks added to each request raised). (All built since: Phases 154, 155 and 158.)
 
 ## Phase 153 — Draft contracts, the reference's contract views and the trash
 - The new contract form has the reference's Save Draft beside the save button. A draft shows a
@@ -3026,6 +3026,7 @@ below are ours where the reference was not read.
   may be left open; days the wrong way round are swapped). It lives in the address, so it can
   be reloaded and shared.
 - Not built: the reference's Template View, column chooser and row colours on the list.
+  (The chooser came in Phase 155, the Template View and row colours in Phase 158.)
 
 ## Phase 155 — Column chooser on the contract and maintenance lists
 Built from the gaps Phases 152 and 153 left; the reference could not be opened this time, so which
@@ -3043,7 +3044,8 @@ extra columns are offered is our choice, from each record's own fields.
   fixed columns.
 - Not built: dragging columns into another order, Template View and row colours on the
   maintenance list, and a chooser on Activities, whose list is one Activity column and Due By.
-  (Column order and the Activities chooser came in Phase 156.)
+  (Column order and the Activities chooser came in Phase 156, the Template View and row colours
+  in Phase 158.)
 
 ## Phase 156 — Moving cards on the Activities board, its columns and the list's details
 Seen in the reference on 7 November 2026 (its board, Manage panel and list column chooser were
@@ -3109,6 +3111,35 @@ Call Resolution (FCR) box. Nothing was saved there.
   and the system's own closes keep working it out.
 - Not built: the reference's free "Comments" on a status change beyond the reason that the
   request settings ask for.
+
+## Phase 158 — The maintenance list's Template View and row colours
+Seen in the reference on 7 November 2026: its maintenance list's Template View, and its Row Color
+Settings menu and editor on each module (a default colour was tried in the editor's preview and
+cancelled; nothing was saved there).
+- The list has the reference's three layouts: List View, Template View and the calendar. In the
+  Template View each schedule takes two lines: its ID and name, then what the module's record
+  says first (requests: Created Time and Requester Name; changes: Created Time, Priority and
+  Change Type; tasks: Created Time, Priority and Owner), with the fixed columns Schedule Type,
+  Next Schedule and Maintenance State (State on changes and tasks). The column chooser is for the
+  List View; the Template View keeps its own columns. The layout is in the address and is kept
+  when switching modules, filtering and paging. (This is not the requests list's "By template" grouping of Phase 14.)
+- Row colours, as the reference's Row Color Settings: a menu on the toolbar with two switches
+  (row colours in the list, and in the Template View too, which only turns on while the first is
+  on) and a summary of what is set, and an editor with a preview. The rows are coloured by one
+  field: requests by Status, Priority, Category or Level; changes by Change Type; tasks by
+  Priority. Each value may have its own colour; the default colour goes on every other row. The
+  colour fills the background of the columns picked under Applies to (none picked: every column,
+  the box and the actions included) at the chosen opacity; the text keeps its colour unless the
+  colour is strong (60% or more), when it turns dark or white, whichever reads better.
+- A schedule is coloured by the value it sets itself, as its cells show: a status, category or
+  level left to its template counts as none and takes the default colour. A value turned off since
+  keeps its colour and is offered in the editor marked inactive; one deleted is ignored.
+- The colours are each person's own, per module, kept on their user record (our choice: the
+  reference does not say). Saving the editor turns row colours on; Reset forgets the module's
+  colours. Anyone who can open the list may set them, as they change only what that person sees.
+- Not built: the reference's other colour fields on changes (Workflow, Template and Change Risk)
+  and tasks (Status and Task Type), which our maintenance schedules do not set; and its separate
+  colours for the light and dark display modes (ours show the same in both).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

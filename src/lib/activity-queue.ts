@@ -101,8 +101,14 @@ export const sortOf = (v: unknown): SortKey => (typeof v === "string" && v in SO
 /** Newest first by default, as the reference lists them. */
 export const sortDirOf = (v: unknown): "asc" | "desc" => (v === "asc" ? "asc" : "desc");
 
+/** Where a card comes from: a request, or a task of a request, problem / change / release, project, or a standalone activity. */
+export type QueueSource = "request" | "request-task" | "work" | "project" | "activity";
+
 export type QueueItem = {
   key: string;
+  /** The record's own id, and where it comes from (to move it). */
+  id: string;
+  source: QueueSource;
   kind: "request" | "task";
   /** The request number; tasks have none. */
   number: number | null;
@@ -126,8 +132,9 @@ export type QueueItem = {
   statusLabel: string;
   statusColor: string | null;
   done: boolean;
-  priority: { name: string; color: string | null; sortOrder: number } | null;
+  priority: { id: string; name: string; color: string | null; sortOrder: number } | null;
   owner: string | null;
+  ownerId: string | null;
   group: string | null;
   site: string | null;
   scheduledStart: Date | null;
@@ -186,34 +193,73 @@ export function sortQueue(items: QueueItem[], key: SortKey, dir: "asc" | "desc")
 
 export type QueueColumn = { key: string; label: string; color: string | null; items: QueueItem[] };
 
+/** The key of the column for no priority or no owner. */
+export const UNASSIGNED = "unassigned";
+
+/** The column an activity sits in: a status by name, a priority or owner by id, or its module. */
+export function columnKeyOf(item: QueueItem, by: GroupBy): string {
+  if (by === "status") return item.status.toLocaleLowerCase();
+  if (by === "priority") return item.priority?.id ?? UNASSIGNED;
+  if (by === "owner") return item.ownerId ?? UNASSIGNED;
+  return item.kind === "request" ? "requests" : "tasks";
+}
+
 /**
- * The board's columns. Statuses are listed by name, as the reference does, with every status
- * the shown kinds can take even when empty; priorities in their order, then "Unassigned";
- * owners by name, then "Unassigned"; modules by name.
+ * The board's columns, as the reference lists them: every status the shown kinds can take, by
+ * name; "Unassigned" first, then every priority by name, or every technician by name (empty
+ * ones too); and by module just Requests and Tasks. Priorities and owners are keyed by id, so
+ * two of the same name stay apart.
  */
 export function queueColumns(
   items: QueueItem[],
   by: GroupBy,
-  lists: { statuses: { name: string; color: string | null }[]; priorities: { name: string; color: string | null }[] },
+  lists: { statuses: { name: string; color: string | null }[]; priorities: { id: string; name: string; color: string | null }[]; owners?: { id: string; name: string }[] },
 ): QueueColumn[] {
   const columns = new Map<string, QueueColumn>();
-  const add = (label: string, color: string | null = null) => {
-    const key = label.toLocaleLowerCase();
+  const add = (key: string, label: string, color: string | null = null) => {
     if (!columns.has(key)) columns.set(key, { key, label, color, items: [] });
     return columns.get(key)!;
   };
-  if (by === "status") for (const s of lists.statuses) add(s.name, s.color);
-  if (by === "priority") for (const p of lists.priorities) add(p.name, p.color);
-  for (const item of items) {
-    const label =
-      by === "status" ? item.status : by === "priority" ? (item.priority?.name ?? "Unassigned") : by === "owner" ? (item.owner ?? "Unassigned") : item.kind === "request" ? "Request" : `${item.module} Task`;
-    add(label, by === "status" ? item.statusColor : by === "priority" ? (item.priority?.color ?? null) : null).items.push(item);
-  }
-  const all = [...columns.values()];
+  if (by === "status") for (const s of lists.statuses) add(s.name.toLocaleLowerCase(), s.name, s.color);
   if (by === "priority") {
-    const order = new Map(lists.priorities.map((p, i) => [p.name.toLocaleLowerCase(), i]));
-    return all.sort((a, b) => (order.get(a.key) ?? order.size) - (order.get(b.key) ?? order.size));
+    add(UNASSIGNED, "Unassigned");
+    for (const p of lists.priorities) add(p.id, p.name, p.color);
   }
-  const last = (c: QueueColumn) => (c.key === "unassigned" ? 1 : 0);
-  return all.sort((a, b) => last(a) - last(b) || a.label.localeCompare(b.label));
+  if (by === "owner") {
+    add(UNASSIGNED, "Unassigned");
+    for (const o of lists.owners ?? []) add(o.id, o.name);
+  }
+  if (by === "module") {
+    add("requests", "Requests");
+    add("tasks", "Tasks");
+  }
+  for (const item of items) {
+    const key = columnKeyOf(item, by);
+    const label = by === "status" ? item.status : by === "priority" ? (item.priority?.name ?? "Unassigned") : by === "owner" ? (item.owner ?? "Unassigned") : key;
+    add(key, label, by === "status" ? item.statusColor : by === "priority" ? (item.priority?.color ?? null) : null).items.push(item);
+  }
+  const first = (c: QueueColumn) => (c.key === UNASSIGNED || c.key === "requests" ? 0 : 1);
+  return [...columns.values()].sort((a, b) => first(a) - first(b) || a.label.localeCompare(b.label));
+}
+
+/** One of the details the list's column chooser offers, as the row shows it ("-" when blank). */
+export function listDetail(item: QueueItem, key: string, at: (d: Date) => string): string {
+  switch (key) {
+    case "status":
+      return item.statusLabel;
+    case "priority":
+      return item.priority?.name ?? "Unassigned";
+    case "group":
+      return item.group ?? "-";
+    case "owner":
+      return item.owner ?? "-";
+    case "scheduledEnd":
+      return item.scheduledEnd ? at(item.scheduledEnd) : "-";
+    case "scheduledStart":
+      return item.scheduledStart ? at(item.scheduledStart) : "-";
+    case "site":
+      return item.site ?? "-";
+    default:
+      return "-";
+  }
 }

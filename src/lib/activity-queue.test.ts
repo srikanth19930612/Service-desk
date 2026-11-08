@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { describe, expect, it } from "vitest";
-import { activityView, createdRange, queueColumns, sortQueue, TIME_RANGES, type QueueItem, type TimeRange } from "./activity-queue";
+import { activityView, columnKeyOf, createdRange, listDetail, queueColumns, sortQueue, TIME_RANGES, type QueueItem, type TimeRange } from "./activity-queue";
 
 const zone = "Asia/Kolkata";
 // The reference read on Tuesday 3 November 2026 at 19:51, weeks starting on Sunday.
@@ -46,6 +46,8 @@ describe("views", () => {
 
 const item = (over: Partial<QueueItem>): QueueItem => ({
   key: over.title ?? "x",
+  id: over.title ?? "x",
+  source: "activity",
   kind: "task",
   number: null,
   ref: "",
@@ -64,6 +66,7 @@ const item = (over: Partial<QueueItem>): QueueItem => ({
   done: false,
   priority: null,
   owner: null,
+  ownerId: null,
   group: null,
   site: null,
   scheduledStart: null,
@@ -72,8 +75,8 @@ const item = (over: Partial<QueueItem>): QueueItem => ({
 });
 
 describe("sorting", () => {
-  const high = { name: "High", color: "#d03b3b", sortOrder: 3 };
-  const low = { name: "Low", color: "#0ca30c", sortOrder: 1 };
+  const high = { id: "p-high", name: "High", color: "#d03b3b", sortOrder: 3 };
+  const low = { id: "p-low", name: "Low", color: "#0ca30c", sortOrder: 1 };
   const rows = [
     item({ title: "b", priority: low, createdAt: new Date("2026-11-02T00:00:00Z"), dueAt: new Date("2026-11-05T00:00:00Z") }),
     item({ title: "A", priority: high, createdAt: new Date("2026-11-03T00:00:00Z") }),
@@ -98,13 +101,19 @@ describe("board columns", () => {
       { name: "In Progress", color: null },
     ],
     priorities: [
-      { name: "Low", color: "#0ca30c" },
-      { name: "High", color: "#d03b3b" },
+      { id: "p-low", name: "Low", color: "#0ca30c" },
+      { id: "p-high", name: "High", color: "#d03b3b" },
+      { id: "p-crit", name: "Critical", color: "#7a0000" },
+    ],
+    owners: [
+      { id: "u-zoe", name: "Zoe" },
+      { id: "u-amir", name: "Amir" },
+      { id: "u-bea", name: "Bea" },
     ],
   };
   const rows = [
-    item({ title: "req", kind: "request", module: "Request", status: "Open", owner: "Zoe", priority: { name: "High", color: "#d03b3b", sortOrder: 3 } }),
-    item({ title: "done", status: "Closed", statusLabel: "Completed", owner: "Amir" }),
+    item({ title: "req", kind: "request", source: "request", module: "Request", status: "Open", owner: "Zoe", ownerId: "u-zoe", priority: { id: "p-high", name: "High", color: "#d03b3b", sortOrder: 3 } }),
+    item({ title: "done", status: "Closed", statusLabel: "Completed", owner: "Amir", ownerId: "u-amir" }),
     item({ title: "ms", module: "Milestone", status: "Open" }),
   ];
   const shape = (by: Parameters<typeof queueColumns>[1]) => queueColumns(rows, by, lists).map((c) => [c.label, c.items.map((i) => i.title)]);
@@ -117,21 +126,45 @@ describe("board columns", () => {
     ]);
   });
 
-  it("groups by priority, owner and module, the unassigned last", () => {
+  it("groups by priority and owner as the reference lists them: Unassigned first, then by name, empty ones too", () => {
     expect(shape("priority")).toEqual([
-      ["Low", []],
-      ["High", ["req"]],
       ["Unassigned", ["done", "ms"]],
+      ["Critical", []],
+      ["High", ["req"]],
+      ["Low", []],
     ]);
     expect(shape("owner")).toEqual([
-      ["Amir", ["done"]],
-      ["Zoe", ["req"]],
       ["Unassigned", ["ms"]],
+      ["Amir", ["done"]],
+      ["Bea", []],
+      ["Zoe", ["req"]],
     ]);
+  });
+
+  it("has just Requests and Tasks by module", () => {
     expect(shape("module")).toEqual([
-      ["General Task", ["done"]],
-      ["Milestone Task", ["ms"]],
-      ["Request", ["req"]],
+      ["Requests", ["req"]],
+      ["Tasks", ["done", "ms"]],
     ]);
+  });
+
+  it("keys priority and owner columns by id, so two of a name stay apart", () => {
+    const twins = [item({ title: "a", owner: "Sam", ownerId: "u-1" }), item({ title: "b", owner: "Sam", ownerId: "u-2" })];
+    const cols = queueColumns(twins, "owner", { statuses: [], priorities: [] });
+    expect(cols.map((c) => [c.key, c.label, c.items.length])).toEqual([
+      ["unassigned", "Unassigned", 0],
+      ["u-1", "Sam", 1],
+      ["u-2", "Sam", 1],
+    ]);
+    expect([columnKeyOf(twins[0], "owner"), columnKeyOf(rows[0], "priority"), columnKeyOf(rows[1], "status"), columnKeyOf(rows[0], "module")]).toEqual(["u-1", "p-high", "closed", "requests"]);
+  });
+});
+
+describe("list details", () => {
+  const at = (d: Date) => d.toISOString().slice(0, 10);
+  it("shows each chosen detail, a dash when blank and Unassigned for no priority", () => {
+    const full = item({ statusLabel: "Completed", group: "Network", owner: "Zoe", site: "Pune", scheduledStart: new Date("2026-11-02T00:00:00Z"), scheduledEnd: new Date("2026-11-03T00:00:00Z") });
+    expect(["status", "priority", "group", "owner", "scheduledStart", "scheduledEnd", "site"].map((k) => listDetail(full, k, at))).toEqual(["Completed", "Unassigned", "Network", "Zoe", "2026-11-02", "2026-11-03", "Pune"]);
+    expect(["group", "owner", "scheduledStart", "scheduledEnd", "site"].map((k) => listDetail(item({}), k, at))).toEqual(["-", "-", "-", "-", "-"]);
   });
 });

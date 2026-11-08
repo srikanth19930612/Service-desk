@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chosenColumns, columnsOf, isColumnList, LIST_COLUMN_SETS, withColumns } from "./list-columns";
+import { chooserColumns, chosenColumns, columnsOf, isColumnList, LIST_COLUMN_SETS, withColumns } from "./list-columns";
 
 const keys = (l: { key: string }[]) => l.map((c) => c.key);
 
@@ -11,8 +11,18 @@ describe("list columns", () => {
     expect(keys(chosenColumns("maintenance.tasks", "nonsense"))).toEqual(["schedule", "next", "state", "priority", "technician", "group"]);
   });
 
-  it("keeps the list's order whatever order the choice is in, and ignores keys no longer offered", () => {
-    expect(keys(chosenColumns("contracts", { contracts: ["value", "gone", "activeFrom"] }))).toEqual(["activeFrom", "value"]);
+  it("keeps the order the person put the columns in, and ignores keys no longer offered or given twice", () => {
+    expect(keys(chosenColumns("contracts", { contracts: ["value", "gone", "activeFrom", "value"] }))).toEqual(["value", "activeFrom"]);
+  });
+
+  it("offers Activities the reference's details, Status and Priority shown at first", () => {
+    expect(columnsOf("activities").map((c) => c.label)).toEqual(["Status", "Priority", "Group", "Owner/Technician", "Scheduled End Time", "Scheduled Start Time", "Site"]);
+    expect(keys(chosenColumns("activities", null))).toEqual(["status", "priority"]);
+  });
+
+  it("lists the chosen columns first in the chooser, in their order, then the rest", () => {
+    const shown = chosenColumns("activities", { activities: ["owner", "status"] });
+    expect(keys(chooserColumns("activities", shown))).toEqual(["owner", "status", "priority", "group", "scheduledEnd", "scheduledStart", "site"]);
   });
 
   it("allows choosing no column at all", () => {
@@ -27,6 +37,7 @@ describe("list columns", () => {
   it("changes one list only, keeping the others, and forgets a list on reset", () => {
     const saved = { contracts: ["value"], "maintenance.tasks": ["runs"] };
     expect(withColumns(saved, "contracts", ["owner", "not a column"])).toEqual({ contracts: ["owner"], "maintenance.tasks": ["runs"] });
+    expect(withColumns(saved, "contracts", ["value", "owner", "value"])).toEqual({ contracts: ["value", "owner"], "maintenance.tasks": ["runs"] });
     expect(withColumns(saved, "contracts", null)).toEqual({ "maintenance.tasks": ["runs"] });
     expect(withColumns(null, "contracts", [])).toEqual({ contracts: [] });
   });

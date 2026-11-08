@@ -3,6 +3,7 @@
 // the record's history, the task rules) after the same checks the record's Tasks tab makes:
 // request tasks need the request's edit right; problem, change and release tasks the
 // record's edit right (and its stage rights); project tasks the project role's task rights.
+import type { TaskStatus } from "@/generated/prisma/client";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { db } from "@/lib/db";
 import { deleteTask as deleteProjectTask, projectAccess, saveTask as saveProjectTask, seesTask } from "@/lib/projects/service";
@@ -45,7 +46,7 @@ async function editable(user: CurrentUser, kind: TaskPageKind, id: string, need:
 type ProjectRow = { title: string; description: string | null; milestoneId: string | null; ownerId: string | null; startDate: Date | null; dueDate: Date | null; percent: number; estimatedHours: number | null; priorityId: string | null; taskTypeId: string | null; groupId: string | null; actualStart: Date | null; actualEnd: Date | null; additionalCost: unknown; notifyBeforeMinutes: number | null; notifyBeforeEndMinutes: number | null };
 
 /** The project task form's full input from the row, with a change: the form resets what it leaves out. */
-const projectInput = (t: ProjectRow, change: { ownerId?: string; percent?: number }) => ({
+const projectInput = (t: ProjectRow, change: { ownerId?: string | null; percent?: number; priorityId?: string | null }) => ({
   title: t.title,
   description: t.description,
   milestoneId: t.milestoneId,
@@ -79,6 +80,34 @@ export async function pickUpTask(user: CurrentUser, kind: TaskPageKind, id: stri
   if (kind === "request") await saveRequestTask(ctx.parentId, id, { title: ctx.row.title, ownerId: user.id }, actorOf(user));
   else if (kind === "work") await updateTask(workOwner(ctx), id, { title: ctx.row.title, ownerId: user.id }, actorOf(user));
   else await saveProjectTask(ctx.parentId, id, projectInput(ctx.row as ProjectRow, { ownerId: user.id }), actorOf(user));
+}
+
+/**
+ * A change made by moving the task's card on the Activities board: its status, priority or
+ * owner, through the record's own task code (closure rules and the record's history apply).
+ * A project task's status follows its % complete, so it can only be moved to Open (0%) or
+ * Closed (100%).
+ */
+export async function changeTask(user: CurrentUser, kind: TaskPageKind, id: string, change: { status?: TaskStatus; priorityId?: string | null; ownerId?: string | null }) {
+  const ctx = await editable(user, kind, id);
+  if (kind === "request") {
+    await saveRequestTask(ctx.parentId, id, { title: ctx.row.title, ...change }, actorOf(user));
+    return;
+  }
+  if (kind === "work") {
+    if (change.status) await setTaskStatus(workOwner(ctx), id, change.status, actorOf(user));
+    else await updateTask(workOwner(ctx), id, { title: ctx.row.title, ...change }, actorOf(user));
+    return;
+  }
+  const row = ctx.row as ProjectRow & { status: TaskStatus };
+  if (change.status) {
+    if (change.status === row.status) return;
+    const percent = change.status === "COMPLETED" ? 100 : change.status === "OPEN" ? 0 : null;
+    if (percent === null) throw new TaskActionError("A project task's status follows its % complete: set it on the task.");
+    await saveProjectTask(ctx.parentId, id, projectInput(row, { percent }), actorOf(user));
+    return;
+  }
+  await saveProjectTask(ctx.parentId, id, projectInput(row, change), actorOf(user));
 }
 
 /** Delete: comments and links go with it; time logged on it stays on the record. Returns where to go. */

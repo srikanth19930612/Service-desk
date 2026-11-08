@@ -2946,7 +2946,8 @@ grid of View, Edit and Approve per stage.
   out. Each kind shows its newest 500 in the period, and the page says when one was cut. The
   reference's drag-and-drop between columns, its Manage Status pinning and its list column
   chooser are not offered: moving a request card would change its status outside the request's
-  life cycle and closure rules.
+  life cycle and closure rules. (All three came in Phase 156, each move through the record's own
+  checks.)
 
 ## Phase 152 — Maintenance as the reference lists and shows it
 - Each maintenance schedule has an ID numbered per kind, as the reference's: RQM- for requests,
@@ -3042,6 +3043,45 @@ extra columns are offered is our choice, from each record's own fields.
   fixed columns.
 - Not built: dragging columns into another order, Template View and row colours on the
   maintenance list, and a chooser on Activities, whose list is one Activity column and Due By.
+  (Column order and the Activities chooser came in Phase 156.)
+
+## Phase 156 — Moving cards on the Activities board, its columns and the list's details
+Seen in the reference on 7 November 2026 (its board, Manage panel and list column chooser were
+tried and put back as they were).
+- Board cards are dragged to another column, or moved with each card's "Move to" choice (the
+  keyboard way). By status a card takes that status; by priority, that priority (Unassigned
+  clears it); by owner, that technician (Unassigned clears it). By module nothing moves, and the
+  board says so. Each move says what changed ("Status updated to In Progress") or why it could
+  not be made, and the card stays where it was.
+- Phase 151 left drag out because a move could bypass a request's life cycle and closure rules.
+  It cannot: every move goes through the record's own code with the checks its page makes. A
+  request needs its edit right, the assign right to change the technician and the close right to
+  complete it; the life cycle, the closure rules and the status reason apply as on the request;
+  a request with a group goes only to a technician of that group (the reference refuses the
+  same). A task needs its record's task rights, and the task closure rules apply.
+- A request moved to a status that completes it, or that asks for a reason in the request
+  settings, opens that status's dialog first ("Status - Closed"): resolution (used when the
+  request has none yet), closure code and comments, the requester's acknowledgement when the
+  closure rules ask for it, and the reason. Cancel leaves the request as it was.
+- Tasks keep their own five statuses: one moved to a status only requests have (Resolved,
+  Pending Verification and the like) is refused, where the reference's shared statuses take it.
+  A project task's status follows its % complete, so it moves only to Open (0%) or Closed (100%).
+- The columns follow the reference: by priority, Unassigned first and then the priorities by
+  name; by owner, Unassigned first and then every active technician by name, empty ones too; by
+  module just Requests and Tasks. Priority and owner columns are keyed by id.
+- Each person arranges the board's columns, per grouping, kept on their user record: a column is
+  pinned from its header or the Manage panel ("Manage Status", "Manage Priority" and so on),
+  which also searches, puts the columns in order (drag or the arrow keys) and, for owners,
+  removes a column and adds it back (also from the column's own Remove). Pinned columns come
+  first and stay in view while the others scroll; an unpinned column keeps its place, as in the
+  reference, until "Sort by name" or Reset.
+- The list has the reference's column chooser for the details under each activity: Status and
+  Priority at first, and Group, Owner/Technician, Scheduled End Time, Scheduled Start Time and
+  Site to add, each shown as "Label : value" ("-" when blank), in the order the person puts them.
+  The column choosers of contracts and maintenance now keep that order too.
+- Not built: the reference's First Call Resolution box and "Schedule status change" in the status
+  dialog (requests have neither), the Online Technicians filter when adding an owner column, a
+  time filter of the board's own, and a page size and refresh setting for the list.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

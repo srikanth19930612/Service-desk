@@ -26,8 +26,8 @@ higher.
 
 | Area | ✅ | 🟡 | 🔧 | ❌ | ⛔ |
 | --- | --- | --- | --- | --- | --- |
-| Home and header | 14 | 1 | 0 | 1 | 2 |
-| Requests | 46 | 1 | 0 | 0 | 4 |
+| Home and header | 15 | 0 | 0 | 1 | 2 |
+| Requests | 46 | 1 | 0 | 1 | 4 |
 | Self-service portal | 11 | 0 | 0 | 0 | 2 |
 | Problems, changes, releases | 17 | 0 | 0 | 0 | 1 |
 | Projects, maintenance, purchases, contracts | 22 | 1 | 0 | 0 | 0 |
@@ -48,7 +48,7 @@ higher.
 | Widgets: requests by technician, by mode, last week, SLA violations by technician, approaching SLA, violated, unassigned, by priority, received / completed last 20 days | Requests by technician, by mode, last week (this week, this month, last month), SLA violations by technician, approaching SLA (60/120/180 minutes), SLA violated, unassigned and open, by priority, received and completed in the last 20 days, in the reference's order (Phase 91); plus due soon, overdue, reminders, tasks, problems and changes, online technicians | ✅ |
 | Scheduler (calendar) | /scheduler | ✅ |
 | Technician availability chart | Tech Availability Chart: a month per technician with site, group and technician filters, weekends and holidays of each site, leave and non-leave bars, online state, open requests due per day; a day opens "Mark unavailability" and "View details" (Phase 79); the week view stays | ✅ |
-| Activities: my pending, all mine, my group's pending, mine and group-unassigned; showing requests or tasks; created-time filter; list and board (group by status, priority, owner or module; sort; density) | Activities (Phase 151), with the requests and tasks of every module, each in its own scope | 🟡 cards are not dragged between columns; no Manage Status pinning or list column chooser |
+| Activities: my pending, all mine, my group's pending, mine and group-unassigned; showing requests or tasks; created-time filter; list and board (group by status, priority, owner or module; sort; density) | Activities (Phase 151), with the requests and tasks of every module, each in its own scope; cards dragged or moved between columns through each record's own checks, a request's status dialog, each person's pinned, ordered and removed columns, and the list's column chooser (Phase 156) | ✅ tasks keep their own statuses; no FCR or scheduled status change in the dialog |
 | Reminders | /reminders | ✅ |
 | Manage groups | Admin → Technician groups | ✅ |
 | Global search | Header search, `/` shortcut, reference lookups (INC-42) | ✅ |
@@ -123,6 +123,7 @@ higher.
 | Survey after closure | Yes | ✅ |
 | Email in (new requests, replies threaded), email commands, mail filter | Yes | ✅ |
 | Request metrics (reopen, on-hold, reassign counts, FCR) | Yes | ✅ |
+| Status change dialog: First Call Resolution box, "Schedule status change" to another status at a set time | Reason and closure details only (Phase 156 on the Activities board) | ❌ |
 
 ## 3. Self-service portal
 | ManageEngine | Ours | Status |
@@ -179,14 +180,14 @@ higher.
 | Project types; project statuses; project roles (admin lists) | All three editable; roles with the reference's access grid and visibility (Phase 38) | ✅ |
 | Maintenance: scheduled requests and changes (daily / weekly / monthly / once), calendar, "generate now" | Yes | ✅ |
 | Maintenance for tasks | Scheduled standalone tasks (built before Phase 34, found in the deep review) | ✅ |
-| Maintenance list: Requests / Changes / Tasks, IDs (RQM-, CHM-, TKM-), states (active, suspended, completed, failed), site and request type filters, each module's columns, row Edit / Delete / Suspend and Generate Now, bulk delete | Yes (Phase 152); column chooser per module, kept per person (Phase 155) | 🟡 no Template View or row colours |
+| Maintenance list: Requests / Changes / Tasks, IDs (RQM-, CHM-, TKM-), states (active, suspended, completed, failed), site and request type filters, each module's columns, row Edit / Delete / Suspend and Generate Now, bulk delete | Yes (Phase 152); column chooser per module, kept per person (Phase 155), in the person's order (Phase 156) | 🟡 no Template View or row colours |
 | Maintenance record: Details, Generated Requests (changes, tasks) with a period filter, History, month calendar of generated and scheduled runs, schedule details, Generate Now / Suspend / Delete | Yes (Phase 152), every run logged; Yearly frequency, a Tasks tab for request maintenance (tasks added to each request raised, in order, also from task templates) and a custom period on the Generated tab (Phase 154) | ✅ |
 | Purchase orders: vendors, lines, cost centres, GL codes, approval levels, receiving into assets, invoices, payments, totals with tax and shipping | Yes | ✅ |
 | PO fields: owner, currency per order, cost centre and GL code per line | Yes (Phase 32) | ✅ |
 | PO closure rules | Closed status with required fields (Phase 34) | ✅ |
 | Contracts: types, vendor, owner, term (definite / indefinite), parent, sites, support details, assets, renewal with history, expiry reminders to users | Yes | ✅ |
 | Contract: emails to notify, create request before expiry, auto-renewal, licences | Yes (Phase 32) | ✅ |
-| Contract list: the reference's ten views (all, open, expired, including renewed, expired in 7 days, expiring in 7 or 30 days, yet to be active, draft, canceled), its columns, select and delete, Trashed Contracts with Restore and Delete (30 days); Save Draft and Mark as Active; column chooser | Yes (Phase 153), the chooser kept per person (Phase 155), columns in a fixed order | ✅ |
+| Contract list: the reference's ten views (all, open, expired, including renewed, expired in 7 days, expiring in 7 or 30 days, yet to be active, draft, canceled), its columns, select and delete, Trashed Contracts with Restore and Delete (30 days); Save Draft and Mark as Active; column chooser | Yes (Phase 153), the chooser kept per person (Phase 155), columns in the person's order (Phase 156) | ✅ |
 | Contract, purchase order, project templates | Yes | ✅ |
 | Currency and exchange rates | Base currency plus listed currencies with exchange rates; purchase orders pick one, show the base total, and approval limits convert (Phase 82) | ✅ |
 

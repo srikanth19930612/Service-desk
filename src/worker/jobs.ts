@@ -23,6 +23,7 @@ import { sendPaymentOverdueNotices } from "@/lib/purchases/mails";
 import { sendTaskOverdueNotices } from "@/lib/tasks/notices";
 import { purgeSystemLog } from "@/lib/system-log";
 import { runDueStatusSchedules } from "@/lib/requests/status-schedule";
+import { dailyEntraSync } from "@/lib/auth/entra-sync";
 
 export type ScheduledJob = {
   name: string;
@@ -191,5 +192,11 @@ export const JOBS: ScheduledJob[] = [
     name: "automation.webhooks",
     cron: "* * * * *",
     run: () => deliverWebhooks(),
+  },
+  {
+    // Phase 163: people from Microsoft Entra ID, when Setup turned the nightly sync on.
+    name: "users.entra-sync",
+    cron: "45 2 * * *",
+    run: () => dailyEntraSync(),
   },
 ];

@@ -45,6 +45,32 @@ Setup > Users & permissions > Sign in with Microsoft:
   - "Only administrators (Setup rights)". Administrators always keep their password, so Setup stays reachable if Microsoft or the app registration has a problem.
 - Tick **Offer "Sign in with Microsoft"** and save. The sign-in page then shows the button.
 
+## 4. Sync users from Entra (optional)
+
+The same page can keep the desk's people in step with Entra. It uses the same app, with
+**application** permissions (no user signs in):
+
+1. In Entra, open the app, then API permissions > Add a permission > Microsoft Graph > **Application permissions**. Add **User.Read.All**. To sync only one group, also add **GroupMember.Read.All**.
+2. Choose **Grant admin consent**.
+3. In the desk, under "Sync users from Entra":
+   - **Group (object ID):** sync only this group's members, nested groups included, or leave it empty to sync everyone in the organisation. A group named for the desk's users is a good fit; it keeps service accounts and rooms out.
+   - **Add Entra users who have no desk account:** they become requesters, with the Requester role and no password, so they sign in with Microsoft. It is off at first: without a group, the first run would add every member of the organisation, service accounts included.
+   - **Update names, job titles, phones, employee IDs and departments:** a department is set only when the desk already has one with that name.
+   - **Turn off linked accounts…:** a linked account whose Entra user is disabled is turned off at once, and its sessions end. One whose Entra user is deleted or out of the group is turned off only when two runs in a row miss it, because Microsoft's group index can lag behind recent changes.
+   - **Sync every night:** runs at 02:45 UTC.
+
+   Press **Sync now** to run it at once. The page shows the outcome of the last run, or Microsoft's reason when it was refused.
+
+Accounts are matched as at sign-in: by the Entra user once linked, otherwise by user name (UPN)
+equal to the desk email. A desk account linked to another Entra user is left alone and listed.
+Guests are never added.
+
+Two safeguards protect against a wrong group:
+- Accounts with Setup rights are never turned off by a sync.
+- A run that would turn off more than a quarter of the linked accounts (at least 5) turns off none, and says so.
+
+Email addresses are never changed, and nobody is turned back on by a sync.
+
 ## How it works
 
 - **The flow:** the authorization code flow with the client secret and PKCE, with `state` and `nonce`. A short sealed cookie, valid 10 minutes, holds the sign-in's state, nonce and PKCE verifier. Only `/auth/entra` reads it, and only once.
@@ -63,3 +89,6 @@ Setup > Users & permissions > Sign in with Microsoft:
 - Validating tokens and the signing keys (`discovery/v2.0/keys`, `appid`): https://learn.microsoft.com/entra/identity-platform/access-tokens#validate-tokens
 - Not using the email claim for authorization: https://learn.microsoft.com/graph/applications-authenticationbehaviors#prevent-the-issuance-of-email-claims-with-unverified-domain-owners
 - Optional claims, including `xms_edov`: https://learn.microsoft.com/entra/identity-platform/optional-claims-reference
+- List users (User.Read.All, `$select`, pages of up to 999): https://learn.microsoft.com/graph/api/user-list?view=graph-rest-1.0
+- List group transitive members (GroupMember.Read.All, `ConsistencyLevel: eventual`): https://learn.microsoft.com/graph/api/group-list-transitivemembers?view=graph-rest-1.0
+- Paging with `@odata.nextLink`: https://learn.microsoft.com/graph/paging

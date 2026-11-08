@@ -24,10 +24,13 @@ export async function entraOffered() {
   return s.enabled && GUID.test(s.tenant) && GUID.test(s.clientId) && Boolean(s.secret);
 }
 
-/** The settings to sign in with, the secret opened; null when sign-in with Microsoft is off. */
-export async function entraConfig(): Promise<(EntraConfig & { createUsers: boolean }) | null> {
+/**
+ * The settings to sign in with, the secret opened; null when sign-in with Microsoft is off. The
+ * user sync (Phase 163) uses the same app even while sign-in is off: `evenWhenOff`.
+ */
+export async function entraConfig(options: { evenWhenOff?: boolean } = {}): Promise<(EntraConfig & { createUsers: boolean }) | null> {
   const s = await getSetting("entraSignIn");
-  if (!s.enabled || !GUID.test(s.tenant) || !GUID.test(s.clientId) || !s.secret) return null;
+  if ((!s.enabled && !options.evenWhenOff) || !GUID.test(s.tenant) || !GUID.test(s.clientId) || !s.secret) return null;
   return { tenant: s.tenant.toLowerCase(), clientId: s.clientId.toLowerCase(), secret: openSecret(s.secret), redirectUri: entraRedirectUri(), createUsers: s.createUsers };
 }
 

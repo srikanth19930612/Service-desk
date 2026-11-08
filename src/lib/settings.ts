@@ -336,6 +336,42 @@ export const SETTINGS = {
     passwordSignIn: z.enum(["everyone", "admins"]).default("everyone"),
   }),
   /**
+   * Phase 163: people synced from Microsoft Entra ID with the sign-in app's credentials. groupId
+   * limits the sync to one group's members (nested groups too); empty means the whole tenant.
+   */
+  entraSync: z.object({
+    daily: z.boolean().default(false),
+    groupId: z.string().default(""),
+    // Off at first: a first run with no group would add every member of the tenant.
+    createUsers: z.boolean().default(false),
+    updateProfiles: z.boolean().default(true),
+    turnOffLeavers: z.boolean().default(false),
+  }),
+  /** The outcome of the last Entra sync (Setup shows it). */
+  entraSyncState: z.object({
+    at: z.string().nullable().default(null),
+    ok: z.boolean().default(false),
+    error: z.string().nullable().default(null),
+    /** Object IDs the last run missed; missed again next run, their accounts are turned off. */
+    missing: z.array(z.string()).default([]),
+    result: z
+      .object({
+        created: z.number(),
+        linked: z.number(),
+        updated: z.number(),
+        turnedOff: z.number(),
+        kept: z.number(),
+        conflicts: z.number(),
+        skipped: z.number(),
+        fetched: z.number(),
+        note: z.string().nullable(),
+        conflictEmails: z.array(z.string()).default([]),
+        missingNow: z.number().default(0),
+      })
+      .nullable()
+      .default(null),
+  }),
+  /**
    * The mail servers set in Setup > Mail server settings; null keeps the server configuration's
    * (SMTP_* and IMAP_*). Passwords are sealed with SETTINGS_SECRET_KEY and never leave the server.
    */

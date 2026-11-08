@@ -3289,6 +3289,23 @@ tenant; user sync from Entra is Phase 163.
 - Tested against a stand-in for Microsoft's token and key endpoints only; not yet against a real tenant.
 - Not built: user sync from Entra (Phase 163), sign-in to several tenants, certificate credentials instead of a secret, single sign-out, SAML.
 
+## Phase 163 — Sync users from Microsoft Entra ID
+Second half of the Entra work (Phase 162 was sign-in).
+- Setup > Sign in with Microsoft > Sync users from Entra. It uses the same app (tenant, client ID, sealed secret), even while sign-in is off, through Microsoft Graph with application permissions: User.Read.All, and GroupMember.Read.All for one group. The options:
+  - a group by its object ID (members of nested groups too; empty is the whole tenant);
+  - add Entra users without an account, as requesters with the Requester role and no password (off at first: a first run with no group would add every member of the tenant);
+  - update profiles;
+  - turn off leavers;
+  - a nightly run (job users.entra-sync, 02:45 UTC).
+
+  "Sync now" runs it at once. The page shows the last run: when, what it did, the accounts it could not match, and Microsoft's reason when refused (a 403 names the permissions to grant).
+- Graph is read page by page (999 a page; the next link is followed only on Graph's own address). The group's members are read with `ConsistencyLevel: eventual` and `$count`. Everything is read before anything changes, so a refused, unreachable or throttled fetch changes nothing. A failure while the changes are written leaves that run partly applied; the next run finishes it. When most users come back without a user name (the app may read the group but not users), the run stops and names User.Read.All.
+- Matching is as at sign-in: by the Entra object ID once linked, else once by user name (UPN) equal to the desk email. A desk account linked to another Entra user is left alone and listed. Guests (userType Guest, #EXT# names) and users without a name are skipped. Disabled Entra users are not added.
+- Profiles: the name, job title, first business phone, mobile and employee ID are copied, and a department the desk already has, matched by name (a name used in more than one site matches none). An empty Entra value clears nothing. Email addresses are never changed.
+- Leavers: a linked, active account whose Entra user is disabled is turned off at once. One that is deleted or out of the group is turned off only when two runs in a row miss it, because a group read through Graph's advanced queries can lag behind recent changes. The misses are kept between runs. A turned-off account's sessions end, and an audit entry is written (user.entra_turned_off). A user Graph returned is never read as missing, even one the sync skips. Accounts with Setup rights are never turned off by a sync. A run that would turn off more than a quarter of the linked active accounts (at least 5) turns off none and says so. Nobody is turned back on by a sync.
+- The plan (planSync) is pure and unit-tested; the run is tested against a stand-in for Microsoft's sign-in and Graph, not yet against a real tenant.
+- Not built: turning accounts back on, technicians or roles from Entra groups, managers (reporting to), photos, delta queries.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

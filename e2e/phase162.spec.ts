@@ -10,8 +10,11 @@ import { signIn } from "./helpers";
 const TENANT = "0e0e0e0e-1111-2222-3333-444444444444";
 const CLIENT = "c2c2c2c2-aaaa-bbbb-cccc-dddddddddddd";
 
+// The page has two forms since Phase 163 (sign-in, and the user sync): this one's Save.
+const signInForm = (page: Page) => page.locator("form").filter({ has: page.getByLabel("Directory (tenant) ID") });
+
 async function save(page: Page) {
-  await page.getByRole("button", { name: "Save" }).click();
+  await signInForm(page).getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Sign-in settings saved.")).toBeVisible();
 }
 
@@ -31,7 +34,7 @@ test("an admin turns on sign-in with Microsoft, and the sign-in page offers it",
     await page.getByLabel(/Offer .Sign in with Microsoft./).check();
     await page.getByLabel("Directory (tenant) ID").fill("contoso.onmicrosoft.com");
     await page.getByLabel("Application (client) ID").fill(CLIENT);
-    await page.getByRole("button", { name: "Save" }).click();
+    await signInForm(page).getByRole("button", { name: "Save" }).click();
     await expect(page.getByText(/Enter the directory \(tenant\) ID as Entra shows it/)).toBeVisible();
 
     await page.getByLabel("Directory (tenant) ID").fill(TENANT);
@@ -51,10 +54,11 @@ test("an admin turns on sign-in with Microsoft, and the sign-in page offers it",
     // Microsoft's answer to a sign-in that did not start in this browser is refused.
     await visitor.goto("/auth/entra/callback?state=forged&code=x");
     await expect(visitor).toHaveURL(/\/login\?sso=state/);
-    await expect(visitor.getByRole("alert")).toHaveText("That sign-in link has expired or was not started here. Try again.");
+    // In main: Next.js adds its own (hidden) route announcer as an alert after a redirect.
+    await expect(visitor.locator("main").getByRole("alert")).toHaveText("That sign-in link has expired or was not started here. Try again.");
     // Only the desk's own messages: an unknown code in the address shows nothing.
     await visitor.goto("/login?sso=%3Cb%3Ehello%3C%2Fb%3E");
-    await expect(visitor.getByRole("alert")).toHaveCount(0);
+    await expect(visitor.locator("main").getByRole("alert")).toHaveCount(0);
     await visitor.context().close();
   } finally {
     await page.goto("/admin/sign-in");

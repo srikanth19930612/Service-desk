@@ -45,6 +45,7 @@ export const JOB_LABELS: Record<string, { module: string; subModule: string; lab
   "requests.unpicked": { module: "Requests", subModule: "Notifications", label: "Unpicked requests notice" },
   "requests.auto-close": { module: "Requests", subModule: "Closure", label: "Resolved requests auto close" },
   "requests.status-schedules": { module: "Requests", subModule: "Status", label: "Scheduled status changes" },
+  "users.entra-sync": { module: "Admin", subModule: "Users", label: "User sync from Microsoft Entra ID" },
   "requests.archive": { module: "Admin", subModule: "Data archiving", label: "Scheduled data archiving" },
   "reports.scheduled": { module: "Reports", subModule: "Schedules", label: "Scheduled reports" },
   "contracts.reminders": { module: "Contracts", subModule: "Notifications", label: "Contract expiry reminders" },

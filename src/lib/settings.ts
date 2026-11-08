@@ -322,6 +322,20 @@ export const SETTINGS = {
     trustedAuthServer: z.string().trim().max(200).regex(/^[^\s;]*$/, "One server name, without spaces.").default(""),
   }),
   /**
+   * Phase 162: signing in with Microsoft Entra ID (Setup > Sign in with Microsoft). One tenant,
+   * by its GUID; the client secret is sealed with SETTINGS_SECRET_KEY and never leaves the server.
+   */
+  entraSignIn: z.object({
+    enabled: z.boolean().default(false),
+    tenant: z.string().default(""),
+    clientId: z.string().default(""),
+    secret: z.string().nullable().default(null),
+    /** Make a requester account for someone of the tenant who has none (never a technician). */
+    createUsers: z.boolean().default(false),
+    /** Who may still sign in with a password: everyone, or only those with Setup rights. */
+    passwordSignIn: z.enum(["everyone", "admins"]).default("everyone"),
+  }),
+  /**
    * The mail servers set in Setup > Mail server settings; null keeps the server configuration's
    * (SMTP_* and IMAP_*). Passwords are sealed with SETTINGS_SECRET_KEY and never leave the server.
    */

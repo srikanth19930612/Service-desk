@@ -8,7 +8,9 @@ import { audit } from "@/lib/audit";
 import { createSession, destroySession } from "@/lib/auth/session";
 import { ACCOUNT_LIMITS, clearAccountFailures, clientIp, isAccountThrottled, isThrottled, recordAccountFailure, recordAttempt } from "@/lib/auth/throttle";
 import { db } from "@/lib/db";
+import { loadUserContext } from "@/lib/auth/user-context";
 import { enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { getSetting } from "@/lib/settings";
 import { safeLocalPath } from "@/lib/safe-redirect";
 
 const LoginSchema = z.object({
@@ -75,6 +77,18 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
       await audit({ actorId: user.id, action: "login.held_back", entityType: "User", entityId: user.id, ipAddress: ip });
     }
     return { error: FAILED };
+  }
+
+  // Phase 162: with sign-in with Microsoft on, passwords may be kept for administrators only (so
+  // Setup stays reachable if Microsoft does not). Said only once the password was right.
+  const entra = await getSetting("entraSignIn");
+  if (entra.enabled && entra.passwordSignIn === "admins") {
+    const context = await loadUserContext(user.id);
+    const admin = context?.grants.some((g) => g.module.startsWith("admin.") && g.action === "manage");
+    if (!admin) {
+      await audit({ actorId: user.id, action: "login.password_refused", entityType: "User", entityId: user.id, ipAddress: ip });
+      return { error: "Sign in with Microsoft: passwords are kept for administrators here." };
+    }
   }
 
   await db.user.update({

@@ -3265,6 +3265,30 @@ From the security review and local penetration test of 2026-11-08
   sign-in (SEC-04) is its own phase.
 - e2e/security.spec.ts holds the review's signed-in checks as regression tests.
 
+## Phase 162 — Sign in with Microsoft (Microsoft Entra ID)
+Asked for by the owner for go-live: the organisation uses Microsoft 365. Single sign-on, one
+tenant; user sync from Entra is Phase 163.
+- Setup > Users & permissions > Sign in with Microsoft:
+  - the directory (tenant) ID and the application (client) ID, both GUIDs (a domain name, `common` or `organizations` is refused, so the issuer and tenant can be checked exactly);
+  - the client secret, sealed with SETTINGS_SECRET_KEY, never shown again, and kept when left empty only for the same tenant and application;
+  - "Offer Sign in with Microsoft";
+  - "Create a requester account for someone of the organisation who has none" (off by default);
+  - Password sign-in: everyone (the default), or only administrators (Setup rights). Administrators always keep their password, so Setup stays reachable.
+
+  The page shows the redirect URI to register, built from APP_URL. Saving needs every field when the feature is turned on; a secret is required again when the tenant or application changes.
+- The sign-in page shows "Sign in with Microsoft" when the feature is on and complete. It is a plain link to /auth/entra/start, which redirects to Microsoft (a form post would meet the CSP's form-action rule). The flow is the authorization code flow with the client secret and PKCE (S256), with state and nonce. A short sealed cookie (10 minutes, path /auth/entra, HttpOnly, SameSite=Lax) carries them, and is read once by /auth/entra/callback. The default query response mode is used, since form_post would arrive as a cross-site POST without the cookie.
+- The ID token is checked:
+  - RS256 only, against the tenant's published keys (fetched again once for an unknown key, and daily);
+  - the exact v2.0 issuer, the application as audience, the tenant, the expiry and not-before times (with five minutes of clock leeway), and the nonce;
+  - an object ID present.
+
+  Guests (an idp other than the issuer) are refused.
+- Accounts are linked by the Entra object ID (User.entraOid, unique). The first sign-in links an account whose email equals the token's user name (preferred_username, the UPN the tenant's administrators set). The email claim is never used, as Microsoft advises. An account already linked to another Entra user, or turned off, is refused. Created accounts are requesters with the Requester role and no password.
+- Any failure returns to /login?sso=<code> with one of the desk's own messages (cancelled, state, config, token, guest, no_account, disabled, linked_elsewhere, unavailable). Microsoft's own text never reaches the page. It goes to the audit log, with entries login.entra, user.entra_linked, user.entra_created, login.entra_refused, login.entra_failed and login.password_refused.
+- Signing out ends the desk's session only. docs/MICROSOFT-ENTRA-SIGN-IN.md gives the Entra steps (including "Assignment required"), with Microsoft's pages as sources.
+- Tested against a stand-in for Microsoft's token and key endpoints only; not yet against a real tenant.
+- Not built: user sync from Entra (Phase 163), sign-in to several tenants, certificate credentials instead of a secret, single sign-out, SAML.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

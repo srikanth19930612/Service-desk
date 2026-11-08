@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 // Optimistic check only: real session validation happens in getCurrentUser().
-const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/survey", "/instance-logo"];
+const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/survey", "/instance-logo", "/auth/entra"];
 
 /**
  * Content Security Policy with a fresh nonce per request. Next.js adds the nonce to its own

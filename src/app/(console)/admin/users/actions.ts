@@ -7,6 +7,9 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { sendPasswordLink } from "@/lib/auth/reset";
 import { requireAdmin } from "@/lib/auth/session";
+import { clientIp } from "@/lib/auth/throttle";
+import { turnOff } from "@/lib/auth/two-factor";
+import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { dbErrorToState, parseForm, zCheckbox, zIdList, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
 
@@ -128,4 +131,18 @@ export async function sendInvite(id: string): Promise<FormState> {
     await audit({ actorId: admin.id, action: "password.link_sent", entityType: "User", entityId: id }, tx);
   });
   return { ok: true, message: "Email queued." };
+}
+
+/**
+ * Phase 164: turns two-factor sign-in off for someone who lost their phone and recovery codes.
+ * They are signed out everywhere and told by mail; if a rule requires it, they set it up again
+ * at their next sign-in.
+ */
+export async function resetTwoFactor(id: string): Promise<FormState> {
+  const admin = await requireAdmin("admin.users");
+  const user = await db.user.findUniqueOrThrow({ where: { id }, select: { totpSecret: true } });
+  if (!user.totpSecret) return { error: "Two-factor sign-in is not on for this user." };
+  await turnOff(id, { actorId: admin.id, ip: clientIp((await headers()).get("x-forwarded-for")) });
+  revalidatePath(`/admin/users/${id}`);
+  return { ok: true, message: "Two-factor sign-in was reset, and the user was signed out." };
 }

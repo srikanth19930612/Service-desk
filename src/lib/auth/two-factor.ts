@@ -1,0 +1,235 @@
+// Phase 164: two-factor sign-in. After the right password, a person who uses it (or must) is
+// not signed in yet: a sealed cookie holds the half-finished sign-in for 10 minutes while they
+// type the code from their authenticator app, or one of their recovery codes.
+import { createHash } from "node:crypto";
+import { audit } from "@/lib/audit";
+import { db } from "@/lib/db";
+import { qrMatrix } from "@/lib/labels/qr";
+import { enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
+import { openSecret, sealSecret } from "@/lib/secret-box";
+import { getSetting } from "@/lib/settings";
+import { CODE_LIMITS, clearCodeFailures, isCodeThrottled, recordCodeFailure } from "./throttle";
+import { hashRecoveryCode, looksLikeRecoveryCode, matchTotp, newRecoveryCodes, OTPAUTH_QR_MAX, otpauthUri } from "./totp";
+import { twoFactorRequired, twoFactorStage, type TwoFactorStage } from "./two-factor-rule";
+import { hasSetupRights } from "./setup-rights";
+import { loadUserContext } from "./user-context";
+
+/** The half-finished sign-in, only ever sent to the sign-in pages. */
+export const PENDING_COOKIE = "sd_2fa";
+export const PENDING_PATH = "/login";
+export const PENDING_MINUTES = 10;
+/** A secret being set up in My account, before its first code was accepted. */
+export const SETUP_COOKIE = "sd_2fa_setup";
+export const SETUP_PATH = "/account";
+export const SETUP_MINUTES = 15;
+
+type TwoFactorUser = { id: string; passwordHash: string | null; totpSecret: string | null; totpEnabledAt: Date | null };
+
+/**
+ * Ties a half-finished sign-in to the account as it was: a new password, or two-factor turned on,
+ * off or reset since, and the cookie no longer works.
+ */
+export function accountFingerprint(u: Pick<TwoFactorUser, "passwordHash" | "totpSecret" | "totpEnabledAt">) {
+  return createHash("sha256").update(`${u.passwordHash ?? ""}|${u.totpSecret ?? ""}|${u.totpEnabledAt?.getTime() ?? ""}`).digest("hex").slice(0, 24);
+}
+
+export type PendingSignIn = {
+  /** The account. */
+  u: string;
+  /** When the password was accepted. */
+  at: number;
+  /** Where to go once signed in (already checked to be a path of this site). */
+  next: string | null;
+  fp: string;
+  /** The secret offered for setting the app up, when the account must use two-factor and has not. */
+  cand?: string;
+};
+
+export function sealPending(p: PendingSignIn): string {
+  return sealSecret(JSON.stringify(p));
+}
+
+/** The half-finished sign-in from its cookie; null when missing, forged or older than 10 minutes. */
+export function openPending(cookie: string | undefined, now = Date.now()): PendingSignIn | null {
+  if (!cookie) return null;
+  try {
+    const p = JSON.parse(openSecret(cookie)) as PendingSignIn;
+    if (typeof p.u !== "string" || typeof p.at !== "number" || typeof p.fp !== "string") return null;
+    if (now - p.at > PENDING_MINUTES * 60_000 || p.at > now + 60_000) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
+
+/** A secret being set up in My account, for its owner only. */
+export type SetupInProgress = { u: string; at: number; secret: string };
+
+export function sealSetup(s: SetupInProgress): string {
+  return sealSecret(JSON.stringify(s));
+}
+
+/** The secret being set up, from its cookie; null unless it is this person's and under 15 minutes old. */
+export function openSetup(cookie: string | undefined, userId: string, now = Date.now()): string | null {
+  if (!cookie) return null;
+  try {
+    const s = JSON.parse(openSecret(cookie)) as SetupInProgress;
+    if (s.u !== userId || typeof s.secret !== "string" || typeof s.at !== "number" || now - s.at > SETUP_MINUTES * 60_000 || s.at > now + 60_000) return null;
+    return s.secret;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the rule in Setup asks this account for a code. */
+export async function requiredForUser(userId: string, userType: string) {
+  const { required } = await getSetting("twoFactor");
+  if (required === "none") return false;
+  const context = await loadUserContext(userId);
+  return twoFactorRequired(required, { userType, admin: hasSetupRights(context?.grants ?? []) });
+}
+
+export async function stageFor(user: { id: string; userType: string; totpSecret: string | null }): Promise<TwoFactorStage> {
+  return twoFactorStage(Boolean(user.totpSecret), await requiredForUser(user.id, user.userType));
+}
+
+/** The QR code for an authenticator app, as an image address (the page's CSP allows data: images). */
+export async function qrDataUrl(secret: string, account: string, issuer: string): Promise<string | null> {
+  // The asset labels' QR helper; one path per row of dark modules, with a quiet zone of four.
+  // Should the link still not fit, the page offers only the key to type.
+  let rows: boolean[][];
+  try {
+    rows = qrMatrix(otpauthUri(secret, account, issuer), OTPAUTH_QR_MAX);
+  } catch {
+    return null;
+  }
+  const size = rows.length + 8;
+  const path = rows.map((row, y) => row.map((dark, x) => (dark ? `M${x + 4} ${y + 4}h1v1h-1z` : "")).join("")).join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+}
+
+export type CodeCheck = { ok: true; method: "app" | "recovery"; left: number } | { ok: false; error: string };
+
+export const CODE_TEXT = {
+  throttled: `Too many wrong codes. Wait ${CODE_LIMITS.minutes} minutes, then try again.`,
+  wrong: "That code is not right. Check that the time on your phone is set automatically, or use one of your recovery codes.",
+  unreadable: "Codes from your app cannot be checked at the moment. Use one of your recovery codes, or ask an administrator to reset two-factor sign-in for you.",
+} as const;
+
+/**
+ * Checks a code typed by the account's owner: one from the app (each 30-second code works once)
+ * or a recovery code (each works once, then is gone). Wrong codes count towards the account's
+ * limit wherever they were typed.
+ */
+export async function checkCode(userId: string, typed: string, ip: string | null): Promise<CodeCheck> {
+  if (await isCodeThrottled(userId)) return { ok: false, error: CODE_TEXT.throttled };
+  const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { totpSecret: true, recoveryCodes: true } });
+  if (!user.totpSecret) return { ok: false, error: CODE_TEXT.wrong };
+
+  if (looksLikeRecoveryCode(typed)) {
+    const hash = hashRecoveryCode(typed);
+    if (user.recoveryCodes.includes(hash)) {
+      const left = user.recoveryCodes.filter((h) => h !== hash);
+      // Only while the code is still there: two sign-ins with the same code cannot both pass.
+      const { count } = await db.user.updateMany({ where: { id: userId, recoveryCodes: { has: hash } }, data: { recoveryCodes: left } });
+      if (count === 1) {
+        await clearCodeFailures(userId);
+        return { ok: true, method: "recovery", left: left.length };
+      }
+    }
+  } else {
+    let secret: string;
+    try {
+      secret = openSecret(user.totpSecret);
+    } catch {
+      return { ok: false, error: CODE_TEXT.unreadable };
+    }
+    const step = matchTotp(secret, typed);
+    if (step !== null) {
+      // Only a step later than the last one accepted: a code seen over someone's shoulder, or
+      // sent twice at once, does not sign in again.
+      const { count } = await db.user.updateMany({ where: { id: userId, OR: [{ totpLastStep: null }, { totpLastStep: { lt: step } }] }, data: { totpLastStep: step } });
+      if (count === 1) {
+        await clearCodeFailures(userId);
+        return { ok: true, method: "app", left: user.recoveryCodes.length };
+      }
+    }
+  }
+  await recordCodeFailure(userId);
+  await audit({ actorId: userId, action: "two_factor.code_failed", entityType: "User", entityId: userId, ipAddress: ip });
+  return { ok: false, error: CODE_TEXT.wrong };
+}
+
+/** Checks the first code from an app being set up, against the secret it was just given. */
+export async function checkSetupCode(userId: string, secret: string, typed: string, ip: string | null): Promise<{ ok: true; step: number } | { ok: false; error: string }> {
+  if (await isCodeThrottled(userId)) return { ok: false, error: CODE_TEXT.throttled };
+  const step = matchTotp(secret, typed);
+  if (step !== null) return { ok: true, step };
+  await recordCodeFailure(userId);
+  await audit({ actorId: userId, action: "two_factor.code_failed", entityType: "User", entityId: userId, ipAddress: ip });
+  return { ok: false, error: "That code is not right. Scan the QR code again (or type the key), then enter the code the app shows now." };
+}
+
+/**
+ * Turns two-factor sign-in on with a secret the app has just proved it holds (a code for `step`
+ * was accepted), and returns the new recovery codes, shown once and never again.
+ */
+export async function turnOn(userId: string, secret: string, step: number, ip: string | null) {
+  const codes = newRecoveryCodes();
+  // Only while it is still off: a second submit (another tab, a double click) changes nothing,
+  // so the codes shown first stay the ones that work.
+  const { count } = await db.user.updateMany({
+    where: { id: userId, totpSecret: null },
+    data: { totpSecret: sealSecret(secret), totpEnabledAt: new Date(), totpLastStep: step, recoveryCodes: codes.map(hashRecoveryCode) },
+  });
+  if (count !== 1) return null;
+  await audit({ actorId: userId, action: "two_factor.enabled", entityType: "User", entityId: userId, ipAddress: ip });
+  await mailOwner(userId, "Two-factor sign-in is on", [
+    "Two-factor sign-in was turned on for your Service Desk account. From now on, signing in with your password also asks for a code from your authenticator app.",
+    "If this was not you, tell your administrator at once.",
+  ]);
+  return codes;
+}
+
+/** New recovery codes in place of the old ones, which stop working. */
+export async function replaceRecoveryCodes(userId: string, ip: string | null) {
+  const codes = newRecoveryCodes();
+  await db.user.update({ where: { id: userId }, data: { recoveryCodes: codes.map(hashRecoveryCode) } });
+  await audit({ actorId: userId, action: "two_factor.codes_replaced", entityType: "User", entityId: userId, ipAddress: ip });
+  return codes;
+}
+
+/**
+ * Turns two-factor sign-in off: by its owner (My account), or by an administrator for someone who
+ * lost their phone and codes, which also signs that person out everywhere.
+ */
+export async function turnOff(userId: string, by: { actorId: string; ip: string | null }) {
+  const reset = by.actorId !== userId;
+  await db.user.update({ where: { id: userId }, data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null, recoveryCodes: [] } });
+  if (reset) await db.session.deleteMany({ where: { userId } });
+  await clearCodeFailures(userId);
+  await audit({ actorId: by.actorId, action: reset ? "two_factor.reset" : "two_factor.disabled", entityType: "User", entityId: userId, ipAddress: by.ip });
+  await mailOwner(userId, reset ? "Two-factor sign-in was reset" : "Two-factor sign-in is off", [
+    reset
+      ? "An administrator reset two-factor sign-in for your Service Desk account, and you were signed out. Sign in again; if your organisation requires it, you will be asked to set up your authenticator app again."
+      : "Two-factor sign-in was turned off for your Service Desk account. Signing in now needs only your password.",
+    "If you did not ask for this, tell your administrator at once.",
+  ]);
+}
+
+/** Tells the owner a recovery code was used, and how many are left. */
+export async function mailRecoveryUsed(userId: string, left: number) {
+  await mailOwner(userId, "A recovery code was used", [
+    `One of your recovery codes was used to sign in to your Service Desk account. ${left} ${left === 1 ? "is" : "are"} left.`,
+    left <= 3 ? "Make new recovery codes in My account before you run out." : "Each code works once.",
+    "If this was not you, tell your administrator at once.",
+  ]);
+}
+
+async function mailOwner(userId: string, subject: string, paragraphs: string[]) {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { email: true, name: true } });
+  if (!user) return;
+  const lines = [`Hello ${user.name},`, ...paragraphs];
+  await enqueueEmail({ to: [user.email], subject, text: lines.join("\n\n"), html: renderEmailHtml(subject, lines), entityType: "User", entityId: userId });
+}

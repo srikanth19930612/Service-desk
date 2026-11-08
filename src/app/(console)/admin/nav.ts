@@ -32,6 +32,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/technician-groups", label: "Technician groups" },
       { href: "/admin/user-groups", label: "User groups" },
       { href: "/admin/sign-in", label: "Sign in with Microsoft" },
+      { href: "/admin/two-factor", label: "Two-factor sign-in" },
     ],
   },
   {

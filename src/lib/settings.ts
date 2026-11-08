@@ -347,6 +347,13 @@ export const SETTINGS = {
     updateProfiles: z.boolean().default(true),
     turnOffLeavers: z.boolean().default(false),
   }),
+  /**
+   * Phase 164: who must use two-factor sign-in (a code from an authenticator app after the
+   * password). Sign-in with Microsoft is not asked: Microsoft's own multifactor rules apply there.
+   */
+  twoFactor: z.object({
+    required: z.enum(["none", "admins", "technicians", "everyone"]).default("none"),
+  }),
   /** The outcome of the last Entra sync (Setup shows it). */
   entraSyncState: z.object({
     at: z.string().nullable().default(null),

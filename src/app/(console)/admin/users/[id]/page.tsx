@@ -5,7 +5,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { saveUser, sendInvite } from "../actions";
+import { resetTwoFactor, saveUser, sendInvite } from "../actions";
 
 export default async function UserEdit({ params, searchParams }: PageProps<"/admin/users/[id]">) {
   await requireAdmin("admin.users");
@@ -32,13 +32,23 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
     <div>
       <PageHeader back={{ href: back, label: userType === "TECHNICIAN" ? "Technicians" : "Requesters" }}
         title={isNew ? `New ${userType === "TECHNICIAN" ? "technician" : "requester"}` : user!.name}
-        description={user ? user.email : undefined}
+        description={user ? (user.totpSecret ? `${user.email} · Two-factor sign-in is on` : user.email) : undefined}
         actions={
           user ? (
-            <ConfirmButton
-              action={sendInvite.bind(null, user.id)}
-              label={user.passwordHash ? "Send password reset" : "Resend invite"}
-            />
+            <>
+              <ConfirmButton
+                action={sendInvite.bind(null, user.id)}
+                label={user.passwordHash ? "Send password reset" : "Resend invite"}
+              />
+              {/* Phase 164: for someone who lost their phone and their recovery codes. */}
+              {user.totpSecret ? (
+                <ConfirmButton
+                  action={resetTwoFactor.bind(null, user.id)}
+                  label="Reset two-factor sign-in"
+                  confirm={`Turn off two-factor sign-in for ${user.name} and sign them out everywhere? Do this only once you are sure who asked.`}
+                />
+              ) : null}
+            </>
           ) : null
         }
       />

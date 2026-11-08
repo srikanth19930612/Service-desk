@@ -3,8 +3,8 @@
 import qrcode from "qrcode-generator";
 
 /** Rows of modules, true for dark, for ASCII text such as a link (error correction M). */
-export function qrMatrix(text: string): boolean[][] {
-  if (!/^[\x20-\x7e]{1,500}$/.test(text)) throw new Error("QR text must be 1 to 500 printable ASCII characters.");
+export function qrMatrix(text: string, maxLength = 500): boolean[][] {
+  if (!/^[\x20-\x7e]+$/.test(text) || text.length > maxLength) throw new Error(`QR text must be 1 to ${maxLength} printable ASCII characters.`);
   const qr = qrcode(0, "M");
   qr.addData(text, "Byte");
   qr.make();

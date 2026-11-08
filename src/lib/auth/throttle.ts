@@ -53,6 +53,27 @@ export async function clearAccountFailures(userId: string) {
   await db.authAttempt.deleteMany({ where: { kind: ACCOUNT_KIND, ip: { startsWith: `${userId}|` } } });
 }
 
+/**
+ * Phase 164: wrong two-factor codes (app or recovery) for one account, from anywhere. Five in 15
+ * minutes stop code checks for that account until the window passes; a million six-digit codes
+ * cannot be walked through five at a time.
+ */
+export const CODE_LIMITS = { perAccount: 5, minutes: 15 } as const;
+const CODE_KIND = "login-code";
+
+export async function isCodeThrottled(userId: string) {
+  const count = await db.authAttempt.count({ where: { kind: CODE_KIND, ip: userId, createdAt: { gt: new Date(Date.now() - CODE_LIMITS.minutes * 60_000) } } });
+  return count >= CODE_LIMITS.perAccount;
+}
+
+export async function recordCodeFailure(userId: string) {
+  await db.authAttempt.create({ data: { kind: CODE_KIND, ip: userId } });
+}
+
+export async function clearCodeFailures(userId: string) {
+  await db.authAttempt.deleteMany({ where: { kind: CODE_KIND, ip: userId } });
+}
+
 /** Worker housekeeping: attempts older than a day no longer matter. */
 export async function purgeAttempts(now = new Date()) {
   const { count } = await db.authAttempt.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 24 * 3600_000) } } });

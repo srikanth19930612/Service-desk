@@ -14,6 +14,11 @@ import { addDelegationAction, addMyLeave, endDelegationAction, removeMyLeave, sa
 import { DATE_TIME_FORMATS } from "@/lib/date-format";
 import { instanceSettings } from "@/lib/instance";
 import { ChangePasswordForm } from "./change-password-form";
+import { cookies } from "next/headers";
+import { groupSecret } from "@/lib/auth/totp";
+import { openSetup, qrDataUrl, requiredForUser, SETUP_COOKIE } from "@/lib/auth/two-factor";
+import { canSealSecrets } from "@/lib/secret-box";
+import { TwoFactorPanel } from "./two-factor-panel";
 
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
   const user = await requireUser();
@@ -33,6 +38,13 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
     db.user.findUnique({ where: { id: user.id }, select: { phone: true, mobile: true, jobTitle: true, dateTimeFormat: true, timeZone: true } }),
   ]);
   const instance = await instanceSettings();
+  // Phase 164: two-factor sign-in, and the secret being set up if the person started that.
+  const [twoFactor, twoFactorRequired] = await Promise.all([
+    db.user.findUniqueOrThrow({ where: { id: user.id }, select: { totpEnabledAt: true, recoveryCodes: true, passwordHash: true } }),
+    requiredForUser(user.id, user.userType),
+  ]);
+  const setupSecret = twoFactor.totpEnabledAt ? null : openSetup((await cookies()).get(SETUP_COOKIE)?.value, user.id);
+  const setup = setupSecret ? { qr: await qrDataUrl(setupSecret, user.email, instance.name), key: groupSecret(setupSecret) } : null;
   const orgDefault = (label: string) => ({ value: "", label: `Organisation default (${label})` });
   return (
     <>
@@ -222,6 +234,18 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
 
         <h2 className="mt-8 mb-4 text-lg font-semibold">Change password</h2>
         <ChangePasswordForm />
+
+        <h2 id="two-factor" className="mt-8 mb-4 text-lg font-semibold">
+          Two-factor sign-in
+        </h2>
+        <TwoFactorPanel
+          enabledAt={twoFactor.totpEnabledAt ? formatDateTime(twoFactor.totpEnabledAt) : null}
+          codesLeft={twoFactor.recoveryCodes.length}
+          required={twoFactorRequired}
+          setup={setup}
+          canSeal={canSealSecrets()}
+          hasPassword={Boolean(twoFactor.passwordHash)}
+        />
       </div>
     </>
   );

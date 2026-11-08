@@ -305,6 +305,15 @@ model User {
   /// Phase 162: the Microsoft Entra object ID (the token's oid) this account signs in as. Set on
   /// the first sign-in with Microsoft; from then on only that Entra user may sign in to it.
   entraOid                   String?                    @unique
+  /// Phase 164: two-factor sign-in. The authenticator app's secret, sealed with SETTINGS_SECRET_KEY;
+  /// set only once a code from the app was accepted. Null: two-factor sign-in is off for this person.
+  totpSecret                 String?
+  totpEnabledAt              DateTime?
+  /// The last 30-second step a code was accepted for, so no code works twice.
+  totpLastStep               Int?
+  /// SHA-256 hashes of the unused recovery codes (each works once). Hashes rather than sealed,
+  /// so they still work if the server's key is lost.
+  recoveryCodes              String[]                   @default([])
   createdAt                  DateTime                   @default(now())
   updatedAt                  DateTime                   @updatedAt
   firstName                  String?

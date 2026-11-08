@@ -9,6 +9,7 @@ import { GraphError, GraphThrottledError, graphEndpoints, graphToken } from "@/l
 import { getSetting, saveSetting, type SettingValue } from "@/lib/settings";
 import { GUID } from "./entra";
 import { entraConfig } from "./entra-settings";
+import { hasSetupRights } from "./setup-rights";
 
 const TIMEOUT_MS = 30_000;
 /** A sync never turns off more than this share of the linked accounts at once (a wrong group). */
@@ -200,7 +201,7 @@ async function deskUsers(): Promise<DeskUser[]> {
   const rows = await db.user.findMany({
     select: { id: true, email: true, entraOid: true, name: true, isActive: true, jobTitle: true, phone: true, mobile: true, employeeId: true, departmentId: true, roles: { select: { role: { select: { permissions: { select: { module: true, action: true } } } } } } },
   });
-  return rows.map(({ roles, ...u }) => ({ ...u, admin: roles.some((r) => r.role.permissions.some((p) => p.module.startsWith("admin.") && p.action === "manage")) }));
+  return rows.map(({ roles, ...u }) => ({ ...u, admin: hasSetupRights(roles.flatMap((r) => r.role.permissions)) }));
 }
 
 export type SyncResult = { created: number; linked: number; updated: number; turnedOff: number; kept: number; conflicts: number; skipped: number; fetched: number; note: string | null };

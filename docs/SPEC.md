@@ -3306,6 +3306,26 @@ Second half of the Entra work (Phase 162 was sign-in).
 - The plan (planSync) is pure and unit-tested; the run is tested against a stand-in for Microsoft's sign-in and Graph, not yet against a real tenant.
 - Not built: turning accounts back on, technicians or roles from Entra groups, managers (reporting to), photos, delta queries.
 
+## Phase 164 — Two-factor sign-in
+After the right password, a person who uses two-factor sign-in types a six-digit code from an authenticator app (Microsoft Authenticator, Google Authenticator and others), so a stolen password alone does not open the account.
+- Codes follow RFC 6238 as the apps make them: HMAC-SHA1, six digits, a new code every 30 seconds. One step either side is accepted, for a phone clock a little off. Each code works once: the last accepted step is kept, and only a later step passes. Two sign-ins sent at once with the same code cannot both pass. Tested against the RFC's own test vectors.
+- The secret is 160 random bits, sealed with SETTINGS_SECRET_KEY. Without that key, two-factor sign-in cannot be set up.
+- Recovery codes: ten one-time codes (10 characters each), shown once when it is turned on, to copy or save as a file. Only their SHA-256 hashes are kept, so they still work if the server's key is lost. Using one mails the owner with how many are left. New ones can be made in My account; the old set then stops working.
+- Sign-in: with the right password and two-factor on, the person is not signed in yet. A sealed cookie, sent only to the sign-in pages (path /login), holds the half-finished sign-in for 10 minutes. It is tied to the account as it was: a new password, or two-factor turned on, off or reset since, and it no longer works. The code page (/login/two-factor) asks for a code from the app or a recovery code. The session starts, and the sign-in is recorded, only after the code. What to ask is read from the account each time, never from the cookie.
+- Wrong codes: five for one account in 15 minutes, from anywhere, stop code checks for that account until the window passes. App codes and recovery codes count together, at sign-in and in My account. Each wrong code also counts towards the address's sign-in limit and writes an audit entry (two_factor.code_failed).
+- My account > Two-factor sign-in:
+  - set it up: a QR code and the key to type by hand, then the current password (when the account has one, so an open session alone cannot bind another phone) and the first code from the app. A second submit of the same setup changes nothing. The desk's name is cut to 30 characters in the app, so the link always fits a QR code; should it not, only the key is shown;
+  - turning it on signs out the person's other sessions;
+  - make new recovery codes, with a code from the app or a recovery code;
+  - turn it off, with a code (not while a Setup rule requires it for that person).
+
+  The owner is mailed when it is turned on or off.
+- Setup > Two-factor sign-in (Users & permissions): who must use it. The choices are nobody (the default), people with Setup rights, all technicians, or everyone. The page shows how many use it and how many the rule covers who have not set it up. Someone covered who has not set it up is asked to set the app up right after the password, at their next sign-in, and is signed in once the first code is accepted; the recovery codes are shown then. Whoever first signs in with the password then binds the app, so administrators should set up their own app in My account before choosing a rule. A rule is refused while SETTINGS_SECRET_KEY is missing. If the key goes missing later, people still to set up are let in with an audit entry (login.two_factor_unavailable) rather than locked out.
+- "Setup rights" means a role that manages any part of Setup. One shared test now serves three places: passwords kept for administrators beside Microsoft sign-in, the Entra sync never turning them off, and this rule.
+- Reset: on a technician's or requester's page in Setup, "Reset two-factor sign-in" turns it off for someone who lost their phone and recovery codes. It signs them out everywhere, mails them and writes an audit entry (two_factor.reset). The page says when two-factor sign-in is on.
+- Sign in with Microsoft does not ask for this code: Microsoft's own multi-factor rules (Conditional Access) apply there.
+- Not built: passkeys (WebAuthn), codes by mail or text message, remembering a device, a code for API keys.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

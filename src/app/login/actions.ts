@@ -1,12 +1,17 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
-import { createSession, destroySession } from "@/lib/auth/session";
+import { destroySession } from "@/lib/auth/session";
+import { hasSetupRights } from "@/lib/auth/setup-rights";
+import { finishSignIn, homeFor } from "@/lib/auth/sign-in";
 import { ACCOUNT_LIMITS, clearAccountFailures, clientIp, isAccountThrottled, isThrottled, recordAccountFailure, recordAttempt } from "@/lib/auth/throttle";
+import { newTotpSecret } from "@/lib/auth/totp";
+import { accountFingerprint, PENDING_COOKIE, PENDING_MINUTES, PENDING_PATH, sealPending, stageFor } from "@/lib/auth/two-factor";
+import { canSealSecrets } from "@/lib/secret-box";
 import { db } from "@/lib/db";
 import { loadUserContext } from "@/lib/auth/user-context";
 import { enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
@@ -84,24 +89,38 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
   const entra = await getSetting("entraSignIn");
   if (entra.enabled && entra.passwordSignIn === "admins") {
     const context = await loadUserContext(user.id);
-    const admin = context?.grants.some((g) => g.module.startsWith("admin.") && g.action === "manage");
-    if (!admin) {
+    if (!hasSetupRights(context?.grants ?? [])) {
       await audit({ actorId: user.id, action: "login.password_refused", entityType: "User", entityId: user.id, ipAddress: ip });
       return { error: "Sign in with Microsoft: passwords are kept for administrators here." };
     }
   }
 
-  await db.user.update({
-    where: { id: user.id },
-    data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() },
-  });
-  await clearAccountFailures(user.id);
-  await createSession(user.id);
-  await audit({ actorId: user.id, action: "login", entityType: "User", entityId: user.id, ipAddress: ip });
-
   // Only same-site paths: "//host", "/\host" and similar tricks would leave the site.
   const target = safeLocalPath(next);
-  redirect(target ?? (user.userType === "TECHNICIAN" ? "/" : "/portal"));
+
+  // Phase 164: the right password, but the account uses two-factor sign-in (or must): not signed
+  // in yet. A sealed cookie, sent only to the sign-in pages, holds the sign-in for 10 minutes.
+  const stage = await stageFor(user);
+  if (stage === "enrol" && !canSealSecrets()) {
+    // Without the server's key no secret can be kept; Setup refuses the rule then, but the key
+    // may have gone since. Let the person in rather than lock everyone out, and say so.
+    await audit({ actorId: user.id, action: "login.two_factor_unavailable", entityType: "User", entityId: user.id, ipAddress: ip });
+  } else if (stage !== "none") {
+    await db.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
+    await clearAccountFailures(user.id);
+    (await cookies()).set(PENDING_COOKIE, sealPending({ u: user.id, at: Date.now(), next: target, fp: accountFingerprint(user), ...(stage === "enrol" ? { cand: newTotpSecret() } : {}) }), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: PENDING_PATH,
+      maxAge: PENDING_MINUTES * 60,
+    });
+    await audit({ actorId: user.id, action: "login.code_asked", entityType: "User", entityId: user.id, ipAddress: ip, changes: { stage } });
+    redirect("/login/two-factor");
+  }
+
+  await finishSignIn(user.id, ip);
+  redirect(target ?? homeFor(user.userType));
 }
 
 export async function logout() {

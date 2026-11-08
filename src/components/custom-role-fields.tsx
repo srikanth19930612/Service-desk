@@ -20,7 +20,7 @@ export function CustomRoleFields({ roles, technicians, canAssign }: { roles: Awa
         if (r.playedBy === "ALL_USERS") {
           return (
             <div key={r.id} className="field">
-              <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">{r.name}</span>
+              <span className="field-label block text-[0.8125rem] font-semibold text-sd-text">{r.name}</span>
               <div className="field-control min-w-0">
                 <UserPicker name={name} initial={r.holder} label={r.name} />
                 <FieldError name={name} />

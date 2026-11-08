@@ -180,23 +180,22 @@ function TreeList({ items, depth, currentStyle }: { items: Shown[]; depth: numbe
 
 function TreeItem({ item, depth, currentStyle }: { item: Shown; depth: number; currentStyle: "bold" | "bar" }) {
   const { node } = item;
-  const bar = Boolean(node.current) && currentStyle === "bar";
   const row = cx(
-    "flex h-8 items-center gap-1.5 pr-2 text-[0.8667rem]",
+    "mx-2 flex h-9 items-center gap-1.5 rounded-[0.75rem] pr-2 text-[0.8125rem] font-medium",
     !node.current
-      ? "text-slate-600 hover:bg-slate-100"
+      ? "text-sd-text hover:bg-indigo-50/60"
       : currentStyle === "bold"
-        ? "font-bold text-sd-text hover:bg-slate-100"
-        : "border-l-[3px] border-indigo-600 bg-indigo-50 text-indigo-700",
+        ? "font-bold text-sd-title hover:bg-indigo-50/60"
+        : "bg-indigo-50 font-bold text-indigo-700",
   );
-  // 16px per level; the current row's 3px bar comes out of the indent so the label stays put.
-  const indent = { paddingLeft: 8 + depth * 16 - (bar ? 3 : 0) };
+  // 16px per level.
+  const indent = { paddingLeft: 8 + depth * 16 };
   const Icon = node.icon ? TREE_ICON[node.icon] : undefined;
   const content = (
     <>
       {Icon ? <Icon className="h-4 w-4 shrink-0 text-slate-500" aria-hidden /> : null}
       <span className="min-w-0 flex-1 truncate">{node.label}</span>
-      {node.count !== undefined && node.count !== "" ? <span className="shrink-0 text-[0.8rem] font-normal tabular-nums text-slate-500">{node.count}</span> : null}
+      {node.count !== undefined && node.count !== "" ? <span className="shrink-0 text-[0.75rem] font-normal tabular-nums text-sd-muted">{node.count}</span> : null}
     </>
   );
   const label = node.href ? (
@@ -251,7 +250,7 @@ export function TreePanel({
   searchLabel?: string;
   /** The phone fold-out's summary, for example "Browse by type". */
   phoneSummary: string;
-  /** "bold" marks the current row in bold; "bar" tints it with a bar on the left. */
+  /** "bold" marks the current row in bold; "bar" lifts it onto a white chip. */
   currentStyle: "bold" | "bar";
 }) {
   const [query, setQuery] = useState("");
@@ -270,7 +269,7 @@ export function TreePanel({
         </div>
       </details>
       <div className="hidden py-2 md:block">
-        {title ? <p className="px-4 pb-2 pt-1 text-[1.2rem] font-semibold text-indigo-600">{title}</p> : null}
+        {title ? <p className="px-4 pb-2 pt-2 text-[1.0625rem] font-extrabold tracking-[-0.015em] text-sd-title">{title}</p> : null}
         {searchLabel ? (
           <div className="px-3 pb-2">
             <div className="relative">
@@ -283,7 +282,7 @@ export function TreePanel({
                 }}
                 aria-label={searchLabel}
                 placeholder="Search"
-                className="h-[2rem] w-full rounded border border-sd-input bg-white pl-2.5 pr-8 text-[0.8667rem] text-sd-text placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                className="h-9 w-full rounded-[0.75rem] border border-sd-input bg-white pl-3 pr-8 text-[0.8125rem] text-sd-title placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-3 focus:ring-indigo-500/15"
               />
               <Search className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
             </div>

@@ -1,4 +1,4 @@
-import { ChevronDown, Flag, Paperclip } from "lucide-react";
+import { ChevronDown, Paperclip } from "lucide-react";
 import Link from "next/link";
 import { Fragment, type ComponentProps, type ReactNode } from "react";
 import { DEFAULT_REQUEST_LAYOUT, PANEL_PROPERTIES, type PaneBlockKey, type PanelProperty, type PanelPropertyKey } from "@/lib/request-layout";
@@ -37,7 +37,7 @@ function InlineSelect({ marker, children, ...props }: ComponentProps<"select"> &
       {marker}
       <select
         {...props}
-        className="max-w-full min-w-0 cursor-pointer appearance-none rounded border border-transparent bg-transparent py-0.5 pr-5 text-[0.9333rem] font-semibold text-sd-text focus:outline-none focus-visible:border-indigo-500"
+        className="max-w-full min-w-0 cursor-pointer appearance-none rounded-md border border-transparent bg-transparent py-1 pl-1.5 pr-6 -ml-1.5 text-[0.8125rem] font-medium text-sd-title hover:bg-white hover:border-sd-border focus:outline-none focus-visible:border-indigo-500"
       >
         {children}
       </select>
@@ -48,9 +48,9 @@ function InlineSelect({ marker, children, ...props }: ComponentProps<"select"> &
 
 const square = (color: string | null | undefined, className = "bg-slate-300") =>
   color ? (
-    <span aria-hidden className="h-[9px] w-[9px] shrink-0 rounded-[1px]" style={{ backgroundColor: color }} />
+    <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
   ) : (
-    <span aria-hidden className={cx("h-[9px] w-[9px] shrink-0 rounded-[1px]", className)} />
+    <span aria-hidden className={cx("h-2 w-2 shrink-0 rounded-full", className)} />
   );
 
 const dot = (online: boolean) => <span aria-hidden title={online ? "Online" : "Offline"} className={cx("h-[7px] w-[7px] shrink-0 rounded-full", online ? "bg-sd-ok" : "bg-slate-300")} />;
@@ -118,7 +118,8 @@ export function SidePanel({
     : options.technician;
   const parent = request.parentLink?.to ?? null;
   const children = request.childLinks.map((l) => ({ ...l.from, comment: l.comment }));
-  const statusFlag = <Flag className="h-3.5 w-3.5 shrink-0" color={request.status.color ?? "#dc2626"} fill={request.status.color ?? "#dc2626"} aria-hidden />;
+  const statusColour = request.status.color ?? "#64748b";
+  const statusFlag = <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: statusColour, boxShadow: `0 0 0 3px color-mix(in oklab, ${statusColour} 20%, transparent)` }} />;
   const site = request.site?.name;
 
   const associationsSection = (
@@ -523,7 +524,7 @@ export function SidePanel({
     <>{rows}</>
   );
   const previousCard = (
-      <Card className="p-4">
+      <Card className="p-4 shadow-none">
         <h2 className="mb-1 text-sm font-semibold">Previous requests from {request.requester.name}</h2>
         {previous.length === 0 ? <p className="text-sm text-slate-500">None.</p> : null}
         <ul className="space-y-1 text-sm" aria-label="Previous requests">
@@ -556,7 +557,7 @@ export function SidePanel({
       if (joined) i++;
     } else if (b === "associations") {
       blocks.push(
-        <div key="associations" className="rounded-[10px] border border-sd-border bg-white [&>details]:border-t-0">
+        <div key="associations" className="border-t border-sd-border pt-1 [&>details]:border-t-0">
           {associationsSection}
         </div>,
       );

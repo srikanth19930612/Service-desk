@@ -13,7 +13,7 @@ import { cx } from "./ui";
  * string exported from a "use client" file does not reach server components as a string,
  * so server pages use <HomeTabs bleed /> instead.
  */
-export const homeTabsBleed = "-mx-4 -mt-4 mb-4 block md:-mx-6 md:-mt-6";
+export const homeTabsBleed = "mb-5 block";
 
 type Tab = { key: string; label: string; href: string };
 
@@ -38,20 +38,19 @@ function currentTab(pathname: string, tab: string | null) {
   return null;
 }
 
-function Tabs({ current }: { current: string | null }) {
-  // The grey line sits on a wrapper and the scrolling nav overlaps it by 1px, so the blue
-  // underline covers the line without the nav overflowing (which would add a scrollbar).
+function Tabs({ current, padded }: { current: string | null; padded: boolean }) {
+  // A pill switcher; inside a list sheet it gets the sheet's padding, on its own it sits flush.
   return (
-    <div className="border-b border-sd-border bg-white">
-      <nav aria-label="Home sections" className="-mb-px flex gap-6 overflow-x-auto px-4 md:px-6">
+    <div className={padded ? "px-4 pt-4 md:px-6" : undefined}>
+      <nav aria-label="Home sections" className="sd-scroll inline-flex max-w-full gap-1 overflow-x-auto rounded-[0.875rem] bg-white p-1 shadow-card">
         {TABS.map((t) => (
           <Link
             key={t.key}
             href={t.href}
             aria-current={t.key === current ? "page" : undefined}
             className={cx(
-              "whitespace-nowrap border-b-2 py-2.5 text-[1rem] font-normal",
-              t.key === current ? "border-indigo-600 text-indigo-600" : "border-transparent text-sd-text hover:text-sd-title",
+              "whitespace-nowrap rounded-[0.625rem] px-3.5 py-2 text-[0.8125rem] font-semibold",
+              t.key === current ? "bg-indigo-600 text-white shadow-[0_6px_14px_-6px_var(--color-indigo-500)]" : "text-sd-muted hover:bg-indigo-50 hover:text-indigo-700",
             )}
           >
             {t.label}
@@ -62,9 +61,9 @@ function Tabs({ current }: { current: string | null }) {
   );
 }
 
-function TabsWithQuery({ pathname }: { pathname: string }) {
+function TabsWithQuery({ pathname, padded }: { pathname: string; padded: boolean }) {
   const tab = useSearchParams().get("tab");
-  return <Tabs current={currentTab(pathname, tab)} />;
+  return <Tabs current={currentTab(pathname, tab)} padded={padded} />;
 }
 
 /** Dashboard, Scheduler, Tech Availability Chart, Tasks, Reminders and Announcements. */
@@ -72,8 +71,8 @@ export function HomeTabs({ bleed = false }: { bleed?: boolean }) {
   const pathname = usePathname();
   // Only the scheduler's two tabs need the query; until it is known the path decides.
   const tabs = (
-    <Suspense fallback={<Tabs current={currentTab(pathname, null)} />}>
-      <TabsWithQuery pathname={pathname} />
+    <Suspense fallback={<Tabs current={currentTab(pathname, null)} padded={!bleed} />}>
+      <TabsWithQuery pathname={pathname} padded={!bleed} />
     </Suspense>
   );
   return bleed ? <div className={homeTabsBleed}>{tabs}</div> : tabs;

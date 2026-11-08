@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { DateTime } from "luxon";
-import { ChevronDown } from "lucide-react";
+import { AlarmClock, CalendarClock, ChevronDown, CircleCheck, CirclePause, Inbox, MessageSquareReply, Ticket, type LucideIcon } from "lucide-react";
 import type { Prisma } from "@/generated/prisma/client";
 import { ReminderList } from "@/components/reminders";
 import { Card, cx, menuItem } from "@/components/ui";
@@ -90,16 +90,16 @@ export function Widget({ k, ctx }: { k: WidgetKey; ctx: WidgetCtx }) {
 
 function Frame({ title, action, menu, children }: { title: string; action?: React.ReactNode; menu?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <Card className="flex h-full flex-col rounded-[10px]">
-      <div className="flex min-h-12 items-center gap-1 px-4">
-        <h2 className="text-[1rem] font-medium text-sd-title">{title}</h2>
+    <Card className="flex h-full flex-col">
+      <div className="flex min-h-14 items-center gap-1 px-5 pt-1">
+        <h2 className="text-[1rem] font-extrabold tracking-[-0.01em] text-sd-title">{title}</h2>
         {/* The widget's menu sits after the heading, so the heading's name stays the title alone.
             Keyed by the title, so choosing a period (which changes the title) closes it. */}
         <details key={title} className="relative">
-          <summary aria-label={`${title} menu`} title="Widget menu" className="flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded text-slate-500 hover:bg-slate-100">
+          <summary aria-label={`${title} menu`} title="Widget menu" className="flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-sd-title [&::-webkit-details-marker]:hidden">
             <ChevronDown className="h-4 w-4" aria-hidden />
           </summary>
-          <div className="absolute left-0 top-full z-30 mt-1 w-48 rounded border border-sd-border bg-white py-1 shadow-lg">
+          <div className="absolute left-0 top-full z-30 mt-1 w-48 rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
             {menu}
             <Link href="/dashboard/customise" className={menuItem}>
               Customise
@@ -108,16 +108,24 @@ function Frame({ title, action, menu, children }: { title: string; action?: Reac
         </details>
         {action ? <div className="ml-auto">{action}</div> : null}
       </div>
-      <div className="max-h-72 flex-1 overflow-y-auto px-4 pb-4">{children}</div>
+      <div className="max-h-72 flex-1 overflow-y-auto px-5 pb-5">{children}</div>
     </Card>
   );
 }
 
-function Tile({ label, value, href, tone }: { label: string; value: number; href: string; tone?: "alert" }) {
+/** A counter: a bright gradient tile with its icon, the number and what it counts. */
+function Tile({ label, value, href, from, to, Icon }: { label: string; value: number; href: string; from: string; to: string; Icon: LucideIcon }) {
   return (
-    <Link href={href} className="block rounded-lg border border-slate-200 bg-white p-4 hover:border-indigo-300">
-      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
-      <div className={`mt-1 text-3xl font-semibold tabular-nums ${tone === "alert" && value > 0 ? "text-red-700" : "text-slate-900"}`}>{value}</div>
+    <Link
+      href={href}
+      className="group relative block overflow-hidden rounded-xl px-4 pb-4 pt-3.5 text-white shadow-card transition-transform hover:-translate-y-0.5"
+      style={{ backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }}
+    >
+      <span aria-hidden className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-[0.75rem] bg-white/20">
+        <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.2} />
+      </span>
+      <div className="mt-6 text-[2.25rem] font-extrabold leading-none tracking-[-0.03em] tabular-nums">{value}</div>
+      <div className="mt-1.5 text-[0.8125rem] font-semibold text-white/90">{label}</div>
     </Link>
   );
 }
@@ -135,14 +143,15 @@ async function Tiles({ ctx }: { ctx: WidgetCtx }) {
     db.request.count({ where: { AND: [open, { technicianId: user.id, awaitingSince: { not: null } }] } }),
   ]);
   return (
-    <div className="grid gap-3 sm:grid-cols-4 lg:grid-cols-7">
-      <Tile label="My open" value={mine} href="/requests?view=mine" />
-      <Tile label="My overdue" value={myOverdue} href={`/requests?view=overdue&technician=${user.id}`} tone="alert" />
-      <Tile label="My due today" value={today} href={`/requests?view=due_today&technician=${user.id}`} />
-      <Tile label="Unassigned" value={unassigned} href="/requests?view=unassigned" />
-      <Tile label="On hold" value={onHold} href="/requests?view=on_hold" />
-      <Tile label="My approvals" value={approvals} href="/approvals" />
-      <Tile label="Awaiting my update" value={awaiting} href={`/requests?view=awaiting&technician=${user.id}`} tone="alert" />
+    // Fixed hues (not the accent): white text keeps 4.5:1 or better on every stop.
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+      <Tile label="My open" value={mine} href="/requests?view=mine" from="oklch(52% 0.2 262)" to="oklch(62% 0.17 255)" Icon={Ticket} />
+      <Tile label="My overdue" value={myOverdue} href={`/requests?view=overdue&technician=${user.id}`} from="oklch(52% 0.21 25)" to="oklch(60% 0.19 32)" Icon={AlarmClock} />
+      <Tile label="My due today" value={today} href={`/requests?view=due_today&technician=${user.id}`} from="oklch(54% 0.16 50)" to="oklch(60% 0.15 60)" Icon={CalendarClock} />
+      <Tile label="Unassigned" value={unassigned} href="/requests?view=unassigned" from="oklch(48% 0.24 285)" to="oklch(57% 0.22 295)" Icon={Inbox} />
+      <Tile label="On hold" value={onHold} href="/requests?view=on_hold" from="oklch(45% 0.05 292)" to="oklch(53% 0.05 292)" Icon={CirclePause} />
+      <Tile label="My approvals" value={approvals} href="/approvals" from="oklch(48% 0.13 160)" to="oklch(55% 0.13 165)" Icon={CircleCheck} />
+      <Tile label="Awaiting my update" value={awaiting} href={`/requests?view=awaiting&technician=${user.id}`} from="oklch(50% 0.2 350)" to="oklch(57% 0.19 0)" Icon={MessageSquareReply} />
     </div>
   );
 }
@@ -165,10 +174,10 @@ async function ByTechnician({ ctx }: { ctx: WidgetCtx }) {
       overdue: countFor(overdueByTech, r.technicianId),
     }))
     .sort((a, b) => b.open - a.open);
-  const th = "sticky top-0 h-8 bg-sd-canvas px-2 font-medium";
+  const th = "sticky top-0 h-8 bg-white px-2 text-xs font-medium text-sd-muted";
   return (
     <Frame title="Open requests by technician">
-      <table className="w-full text-[0.8667rem]">
+      <table className="w-full text-[0.8125rem]">
         <thead className="text-[0.8rem] text-sd-muted">
           <tr>
             <th className={cx(th, "text-left")}>Technician</th>
@@ -212,13 +221,13 @@ const VIZ_DARK = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#00830
 const vizVars = (hexes: string[]) => hexes.map((h, i) => `--viz-${i + 1}:${h}`).join(";");
 /** The card's own colour, for the ring that keeps overlapping marks apart. */
 const RING_LIGHT = "--viz-ring:#fff";
-const RING_DARK = "--viz-ring:oklch(20.8% 0.042 265.755)";
+const RING_DARK = "--viz-ring:oklch(21% 0.02 292)";
 const VIZ_CSS = `.viz-cat{${vizVars(VIZ_LIGHT)};${RING_LIGHT}}:root[data-theme=dark] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}@media (prefers-color-scheme:dark){:root[data-theme=system] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}}`;
 
 /** A donut with its legend underneath; each legend entry can link to the matching list. */
 function Donut({ rows: all, label, href }: { rows: { key: string; label: string; value: number }[]; label: string; href?: (key: string) => string }) {
   const total = all.reduce((a, r) => a + r.value, 0);
-  if (!total) return <p className="text-[0.8667rem] text-sd-muted">Nothing open.</p>;
+  if (!total) return <p className="text-[0.8125rem] text-sd-muted">Nothing open.</p>;
   // Eight colours at most: anything past the seventh slice is folded into "Other".
   const rows = all.length > 8 ? [...all.slice(0, 7), { key: "other", label: "Other", value: all.slice(7).reduce((a, r) => a + r.value, 0) }] : all;
   const r = 44;
@@ -337,8 +346,8 @@ function Bars({ label, rows, href }: { label: string; rows: { key: string; label
           ) : (
             <span className="truncate text-slate-700">{r.label}</span>
           )}
-          <span className="h-3 rounded-r bg-slate-100">
-            <span className="block h-3 rounded-r bg-indigo-500" style={{ width: `${(r.value / max) * 100}%` }} />
+          <span className="h-2 overflow-hidden rounded-full bg-slate-100">
+            <span className="block h-2 rounded-full bg-indigo-500" style={{ width: `${(r.value / max) * 100}%` }} />
           </span>
           <span className="text-right tabular-nums text-slate-700">{r.value}</span>
         </li>
@@ -388,7 +397,7 @@ async function Received({ ctx }: { ctx: WidgetCtx }) {
   });
   return (
     <Frame title={`Requests received in the last 20 days (${rows.length})`}>
-      {rows.length ? <Columns label="Requests received per day" rows={bars} tone="indigo" /> : <p className="text-[0.8667rem] text-sd-muted">No requests in the last 20 days.</p>}
+      {rows.length ? <Columns label="Requests received per day" rows={bars} tone="indigo" /> : <p className="text-[0.8125rem] text-sd-muted">No requests in the last 20 days.</p>}
     </Frame>
   );
 }
@@ -419,7 +428,7 @@ async function SlaByTechnician({ ctx }: { ctx: WidgetCtx }) {
   return (
     <Frame title="SLA violations by technician (30 days)">
       {rows.length === 0 ? (
-        <p className="text-[0.8667rem] text-sd-muted">No SLA violations in the last 30 days.</p>
+        <p className="text-[0.8125rem] text-sd-muted">No SLA violations in the last 30 days.</p>
       ) : (
         <Columns label="Requests that missed their resolution or response target in the last 30 days, per technician" rows={rows} tone="red" />
       )}
@@ -760,7 +769,7 @@ async function Itsm({ ctx }: { ctx: WidgetCtx }) {
       <ul className="grid grid-cols-2 gap-3 text-sm">
         {items.map((i) => (
           <li key={i.label}>
-            <Link href={i.href} className="block rounded-md border border-slate-200 p-2 hover:border-indigo-300">
+            <Link href={i.href} className="block rounded-[0.875rem] bg-sd-bubble p-3 hover:bg-indigo-50">
               <span className="block text-xs text-slate-500">{i.label}</span>
               <span className="block text-2xl font-semibold tabular-nums">{i.value}</span>
             </Link>

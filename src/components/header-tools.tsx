@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Search, Settings, SquarePlus } from "lucide-react";
+import { Bell, Plus, Search, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -12,11 +12,12 @@ const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
 /** A 32px icon button of the top bar (the colour is added by each button). */
-const iconButton = "flex h-[2.1333rem] w-[2.1333rem] shrink-0 items-center justify-center rounded hover:bg-slate-100";
+const iconButton = "flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.75rem] bg-white shadow-card hover:text-sd-title";
 
 /**
- * Top-bar tools: global search and the "New" menu. Search is an icon that opens the search
- * box; the box stays in the page so "/" can focus it. Shortcuts: "/" jumps to search, "n"
+ * Top-bar tools: global search and the "New" menu. On wide screens the search box is always
+ * shown at the start of the bar; on narrow ones it is an icon that opens the box. The box
+ * stays in the page so "/" can focus it. Shortcuts: "/" jumps to search, "n"
  * opens the New menu, Escape closes either. The search is a plain GET form to /search (the
  * portal passes its own search page), so it works before the scripts load: the magnifier is
  * its submit button (the scripts turn a click with nothing typed into "open the box"), and
@@ -77,13 +78,13 @@ export function HeaderTools({
   }, [open]);
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 md:ml-0 md:min-w-0 md:flex-1 md:shrink">
       {/* Open while anything inside has focus; it folds away again when left empty. */}
       <form
         action={searchAction}
         method="get"
         role="search"
-        className="relative hidden items-center sm:flex"
+        className="relative hidden min-w-0 items-center sm:flex md:mr-auto md:w-full md:max-w-[26rem]"
         onFocus={() => setSearching(true)}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !search.current?.value) setSearching(false);
@@ -92,7 +93,7 @@ export function HeaderTools({
         <button
           type="submit"
           title="Search"
-          className={cx(iconButton, "text-slate-600")}
+          className={cx(iconButton, "text-sd-muted md:pointer-events-auto md:absolute md:left-1 md:z-10 md:h-8 md:w-9 md:bg-transparent md:shadow-none")}
           onClick={(e) => {
             // With something typed, the magnifier searches; otherwise it opens the box.
             if (search.current?.value.trim()) return;
@@ -120,7 +121,9 @@ export function HeaderTools({
             }
           }}
           className={cx(
-            "h-[2.1333rem] rounded border bg-white text-[0.8667rem] text-slate-900 transition-[width,opacity] duration-150 placeholder:text-slate-500 focus:outline-none",
+            "h-10 rounded-[0.875rem] border bg-white text-[0.875rem] text-sd-title shadow-card transition-[width,opacity] duration-150 placeholder:text-sd-muted focus:outline-none focus:ring-4 focus:ring-indigo-500/15",
+            // Wide screens: always open, with the magnifier inside its left edge.
+            "md:ml-0 md:w-full md:border-transparent md:pl-10 md:pr-3 md:opacity-100 md:focus:border-indigo-400",
             searching
               ? "ml-1 w-64 border-sd-input px-2.5 opacity-100 focus:border-indigo-500"
               : // Without the scripts, reaching the box with Tab still opens it.
@@ -128,8 +131,8 @@ export function HeaderTools({
           )}
         />
       </form>
-      <Link href={searchAction} className={cx(iconButton, "text-slate-600 sm:hidden")} aria-label="Search">
-        <Search className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.75} aria-hidden />
+      <Link href={searchAction} className={cx(iconButton, "text-sd-muted sm:hidden")} aria-label="Search">
+        <Search className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.75} aria-hidden />
       </Link>
       {createItems.length ? (
         <div ref={menu} className="relative">
@@ -140,12 +143,15 @@ export function HeaderTools({
             aria-haspopup="menu"
             aria-label="New"
             title="New (N)"
-            className={cx(iconButton, "text-slate-600")}
+            className="flex h-10 shrink-0 items-center gap-1.5 rounded-[0.75rem] bg-indigo-600 px-3 text-[0.875rem] font-bold text-white shadow-[0_8px_18px_-8px_var(--color-indigo-500)] hover:bg-indigo-700 sm:px-4"
           >
-            <SquarePlus className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.75} aria-hidden />
+            <Plus className="h-4 w-4" strokeWidth={2.6} aria-hidden />
+            <span aria-hidden className="hidden sm:inline">
+              New
+            </span>
           </button>
           {open ? (
-            <div role="menu" aria-label="Create new" className="absolute right-0 z-50 mt-1 w-56 rounded-md border border-sd-border bg-white py-1 shadow-lg">
+            <div role="menu" aria-label="Create new" className="absolute right-0 z-50 mt-2 w-60 rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
               {quickOn ? (
                 <button
                   type="button"
@@ -154,13 +160,13 @@ export function HeaderTools({
                     setOpen(false);
                     setQuick(true);
                   }}
-                  className="block w-full px-3 py-1.5 text-left text-[0.8667rem] text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none"
+                  className="block w-full rounded-[0.625rem] px-3 py-2 text-left text-[0.8125rem] font-medium text-sd-text hover:bg-indigo-50 focus:bg-indigo-50 focus:outline-none"
                 >
                   Quick incident (Alt+Q)
                 </button>
               ) : null}
               {createItems.map((i) => (
-                <Link key={i.href} href={i.href} role="menuitem" onClick={() => setOpen(false)} className="block px-3 py-1.5 text-[0.8667rem] text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none">
+                <Link key={i.href} href={i.href} role="menuitem" onClick={() => setOpen(false)} className="block rounded-[0.625rem] px-3 py-2 text-[0.8125rem] font-medium text-sd-text hover:bg-indigo-50 focus:bg-indigo-50 focus:outline-none">
                   {i.label}
                 </Link>
               ))}
@@ -173,7 +179,7 @@ export function HeaderTools({
   );
 }
 
-/** The Setup gear (admins only). It is marked with a bar underneath while you are in Setup. */
+/** The Setup gear (admins only). It is tinted while you are in Setup. */
 export function SetupGear() {
   const pathname = usePathname();
   const current = pathname === "/admin" || pathname.startsWith("/admin/");
@@ -183,13 +189,9 @@ export function SetupGear() {
       aria-label="Admin"
       title="Setup"
       aria-current={current ? "page" : undefined}
-      className={cx(
-        iconButton,
-        "relative",
-        current ? "text-indigo-600 after:absolute after:inset-x-1 after:-bottom-[6px] after:h-[2px] after:rounded-full after:bg-indigo-600" : "text-slate-600",
-      )}
+      className={cx(iconButton, "relative", current ? "bg-indigo-600 text-white shadow-none" : "text-sd-muted")}
     >
-      <Settings className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.75} aria-hidden />
+      <Settings className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.75} aria-hidden />
     </Link>
   );
 }
@@ -197,10 +199,10 @@ export function SetupGear() {
 /** The bell: unread count, linking to the notifications page. */
 export function NotificationBell({ href, unread }: { href: string; unread: number }) {
   return (
-    <Link href={href} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="relative flex h-8 w-8 items-center justify-center rounded text-slate-600 hover:bg-slate-100">
-      <Bell className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.75} aria-hidden />
+    <Link href={href} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className={cx(iconButton, "relative text-sd-muted")}>
+      <Bell className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.75} aria-hidden />
       {unread ? (
-        <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[0.6667rem] leading-4 font-semibold text-white">{unread > 99 ? "99+" : unread}</span>
+        <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full border-2 border-sd-surface bg-sd-coral px-1 text-center text-[0.625rem] leading-3 font-semibold text-white tabular-nums">{unread > 99 ? "99+" : unread}</span>
       ) : null}
     </Link>
   );

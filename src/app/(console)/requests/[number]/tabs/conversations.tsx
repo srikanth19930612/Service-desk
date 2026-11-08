@@ -79,12 +79,12 @@ export async function ConversationsTab({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[1.0667rem] font-semibold text-sd-title">Conversations</h2>
+        <h2 className="text-[1.0625rem] font-extrabold text-sd-title">Conversations</h2>
         <ConversationFilter key={[...hidden].sort().join(",")} action={base} hide={[...hidden]} keep={compose ? { compose } : undefined} />
       </div>
 
       {compose ? (
-        <Card id="composer" className="p-4">
+        <Card id="composer" className="p-5 ring-2 ring-indigo-100">
           <ActionForm action={postComment.bind(null, request.id)} submitLabel="Send" className="space-y-3">
             <ComposerKind canReply={canReply} notePublicByDefault={notePublicByDefault} noteEmailTechnician={noteEmailTechnician} initial={compose === "note" ? "NOTE" : "REPLY"} />
             <TemplatePicker target="body" templates={templates} label="Insert reply template" />
@@ -112,7 +112,7 @@ export async function ConversationsTab({
           label="Description"
           header={
             <>
-              <span className="font-medium text-indigo-600">{request.requester.name}</span>
+              <span className="font-semibold text-sd-title">{request.requester.name}</span>
               <span>-</span>
               <span>{formatDateTime(request.createdAt, timeZone)}</span>
             </>
@@ -128,9 +128,11 @@ export async function ConversationsTab({
             icon={c.kind === "NOTE" ? <StickyNote className="h-3.5 w-3.5" aria-hidden /> : <Mail className="h-3.5 w-3.5" aria-hidden />}
             label={KIND_LABEL[c.kind]}
             note={c.kind === "NOTE"}
+            // The desk's replies and notes sit on the right; the requester's messages on the left.
+            mine={c.kind !== "REQUESTER_MESSAGE"}
             header={
               <>
-                <span className="font-medium text-indigo-600">{c.author?.name ?? c.authorEmail ?? "Unknown"}</span>
+                <span className="font-semibold text-sd-title">{c.author?.name ?? c.authorEmail ?? "Unknown"}</span>
                 <span>-</span>
                 <span>{formatDateTime(c.createdAt, timeZone)}</span>
                 {c.kind === "NOTE" ? <span>{c.isPublic ? "· visible to requester" : "· internal"}</span> : null}
@@ -144,7 +146,7 @@ export async function ConversationsTab({
                   <ul className="mt-2 flex flex-wrap gap-2 text-xs">
                     {c.attachments.map((a) => (
                       <li key={a.id}>
-                        <a href={`/attachments/${a.id}`} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-indigo-700 hover:underline">
+                        <a href={`/attachments/${a.id}`} className="inline-flex items-center rounded-full bg-white px-2.5 py-1 font-semibold text-indigo-700 shadow-card hover:underline">
                           {a.fileName}
                         </a>
                       </li>

@@ -1,8 +1,8 @@
-// The reference's screen archetypes. Every module list, record and form is laid out with
-// these, so the whole console looks the same: a white page panel, the view name as the
-// title with a drop-down of views, a toolbar with the page range on the right, filters
-// behind a filter icon, and record pages with an action bar, a white record card and a
-// properties card beside it.
+// The screen archetypes. Every module list, record and form is laid out with these, so the
+// whole console looks the same: a white page with the view name as the title (a drop-down
+// of views), a toolbar with the page range on the right, filters behind a filter button, and
+// record pages with an action bar, the record on the left and its properties in a flush
+// column on the right.
 // Server-safe: no hooks, and no server-only imports (client components import from here too).
 import {
   ArrowLeft,
@@ -56,7 +56,7 @@ const isBlank = (v: ReactNode) => v === null || v === undefined || v === "" || v
 export type ViewLink = { key: string; label: string; href: string };
 export type Crumb = { label: string; href: string };
 
-const viewTitle = "text-[1.0667rem] font-normal leading-6 text-sd-text";
+const viewTitle = "text-[1.375rem] font-semibold leading-8 tracking-[-0.015em] text-sd-title";
 
 /** The current view as the page title, with the other views in a drop-down. */
 export function ViewSelector({
@@ -81,23 +81,25 @@ export function ViewSelector({
   const selector = !views?.length ? (
     <div className="flex items-baseline gap-2">
       <h1 className={viewTitle}>{title}</h1>
-      {count ? <span className="text-[0.8667rem] text-sd-muted">{count}</span> : null}
+      {count ? <span className="text-[0.875rem] tabular-nums text-sd-muted">{count}</span> : null}
     </div>
   ) : (
     <details data-menu="views" className="relative">
-      <summary className="flex cursor-pointer list-none items-center gap-1 rounded px-1 hover:bg-slate-100">
+      <summary className="group -ml-1.5 flex cursor-pointer list-none items-center gap-1.5 rounded-md px-1.5 hover:bg-slate-100 [&::-webkit-details-marker]:hidden">
         <h1 className={viewTitle}>{title}</h1>
-        <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden />
-        {count ? <span className="ml-2 text-[0.8667rem] font-normal text-sd-muted">{count}</span> : null}
+        <span className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-sd-border text-slate-500 group-hover:border-sd-input" aria-hidden>
+          <ChevronDown className="h-3.5 w-3.5" />
+        </span>
+        {count ? <span className="ml-1 text-[0.875rem] font-normal tabular-nums text-sd-muted">{count}</span> : null}
       </summary>
-      <nav className="absolute left-0 z-40 mt-1 w-[min(20rem,calc(100vw-2rem))] rounded-md border border-sd-border bg-white p-2 shadow-lg" aria-label={label}>
-        <div className="px-2 pb-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400">Views</div>
+      <nav className="absolute left-0 z-40 mt-1.5 w-[min(20rem,calc(100vw-2rem))] rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop" aria-label={label}>
+        <div className="px-2 pb-1 pt-1 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">Views</div>
         {views.map((v) => (
           <Link
             key={v.key}
             href={v.href}
             aria-current={v.key === current ? "page" : undefined}
-            className={cx("block rounded px-2 py-1 text-[0.8667rem]", v.key === current ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-700 hover:bg-slate-50")}
+            className={cx("block rounded-md px-2 py-1.5 text-[0.8125rem]", v.key === current ? "bg-indigo-50 font-medium text-indigo-700" : "text-sd-text hover:bg-slate-100")}
           >
             {v.label}
           </Link>
@@ -109,10 +111,10 @@ export function ViewSelector({
   if (!crumbs?.length) return selector;
   return (
     <div className="min-w-0">
-      <nav aria-label="Breadcrumb" className="text-[0.8667rem] text-sd-label">
+      <nav aria-label="Breadcrumb" className="mb-0.5 text-[0.8125rem] text-sd-label">
         {crumbs.map((c, i) => (
           <Fragment key={`${i}-${c.href}`}>
-            {i > 0 ? <span aria-hidden> / </span> : null}
+            {i > 0 ? <span aria-hidden className="mx-1 text-slate-400"> / </span> : null}
             <Link href={c.href} className="hover:text-indigo-700 hover:underline">
               {c.label}
             </Link>
@@ -129,10 +131,10 @@ export function Paging({ total, page, size, hrefFor, noun }: { total: number; pa
   const pages = Math.max(1, Math.ceil(total / size));
   const from = total === 0 ? 0 : (page - 1) * size + 1;
   const to = Math.min(total, page * size);
-  const arrow = "rounded p-1 hover:bg-slate-100";
+  const arrow = "rounded-md p-1 text-slate-600 hover:bg-slate-100";
   const dim = "p-1 text-slate-300";
   return (
-    <div className="flex items-center gap-1 text-[0.8rem] text-sd-muted">
+    <div className="flex items-center gap-1 text-[0.8125rem] text-sd-muted">
       <span className="tabular-nums">
         {from} - {to} of {total}
         {noun ? ` ${noun}` : ""}
@@ -160,7 +162,7 @@ export function Paging({ total, page, size, hrefFor, noun }: { total: number; pa
 }
 
 /** A small white toolbar button (the older 30px style, kept for record pages not yet moved to the record kit). */
-export const toolButton = "inline-flex h-[2rem] items-center gap-1 rounded border border-sd-input bg-white px-2.5 text-[0.8rem] font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
+export const toolButton = "inline-flex h-8 items-center gap-1.5 rounded-md border border-sd-input bg-white px-2.5 text-[0.8125rem] font-medium text-sd-text hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** The filter icon and its drop-down panel; the icon is tinted and dotted while a filter is applied. */
 export function FilterPanel({ active, children, label = "Filter" }: { active: boolean; children: ReactNode; label?: string }) {
@@ -169,12 +171,15 @@ export function FilterPanel({ active, children, label = "Filter" }: { active: bo
       <summary
         title={label}
         aria-label={label}
-        className={cx("relative inline-flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded text-indigo-600 hover:bg-slate-100", active && "bg-indigo-50")}
+        className={cx(
+          "relative inline-flex h-[1.875rem] w-[1.875rem] cursor-pointer list-none items-center justify-center rounded-md border text-sd-muted hover:bg-slate-50 hover:text-sd-title [&::-webkit-details-marker]:hidden",
+          active ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-sd-input bg-white",
+        )}
       >
         <ListFilterPlus className="h-4 w-4" aria-hidden />
-        {active ? <span className="absolute right-0.5 top-0.5 h-[6px] w-[6px] rounded-full bg-indigo-600" aria-hidden /> : null}
+        {active ? <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border-2 border-sd-surface bg-indigo-600" aria-hidden /> : null}
       </summary>
-      <div className="absolute left-0 z-30 mt-1 w-[min(60rem,calc(100vw-6rem))] rounded-md border border-sd-border bg-white p-3 shadow-lg">{children}</div>
+      <div className="absolute left-0 z-30 mt-1.5 w-[min(60rem,calc(100vw-6rem))] rounded-[0.875rem] border border-sd-border bg-white p-4 shadow-pop">{children}</div>
     </details>
   );
 }
@@ -186,7 +191,7 @@ export function FilterPanel({ active, children, label = "Filter" }: { active: bo
  */
 export function ListToolbar({ children, paging, tools }: { children?: ReactNode; paging?: ReactNode; tools?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5 px-4 pb-2 md:px-6">
+    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 md:px-6">
       {children}
       {paging || tools ? (
         <div className="ml-auto flex items-center gap-2">
@@ -234,15 +239,15 @@ export function ListScreen({
   below?: ReactNode;
 }) {
   return (
-    <div className={cx("flex flex-col bg-white", embedded ? "min-w-0" : "-m-4 min-h-[calc(100vh-3rem)] md:-m-6")}>
+    <div className={cx("flex flex-col bg-white", embedded ? "min-w-0" : "min-h-[calc(100dvh-7rem)] rounded-xl shadow-card")}>
       {above}
-      <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 md:px-6">
+      <div className="flex flex-wrap items-center gap-3 px-4 pb-3 pt-5 md:px-6">
         {/* The filter lines up with the title line, also when a breadcrumb sits above the title. */}
         <div className="flex min-w-0 items-end gap-3">
           {selector}
           {filter ? (
             <div className="flex items-center gap-2">
-              <span className="h-4 w-px bg-sd-border" aria-hidden />
+              <span className="h-5 w-px bg-sd-border" aria-hidden />
               {filter}
             </div>
           ) : null}
@@ -282,16 +287,16 @@ export function NewSplitButton({
   const menu = templates?.length && templateHref ? templates : null;
   const caretLabel = templatesLabel ?? `${label} from a template`;
   return (
-    <div className="relative inline-flex h-[1.6667rem] items-stretch rounded border border-sd-input bg-white text-[0.8rem] text-sd-text">
-      <Link href={href} className={cx("inline-flex items-center whitespace-nowrap px-2.5 hover:bg-slate-50", menu ? "rounded-l-[3px]" : "rounded-[3px]")}>
+    <div className="relative inline-flex h-8 items-stretch rounded-[0.625rem] bg-indigo-600 text-[0.8125rem] font-bold text-white shadow-[0_6px_16px_-6px_var(--color-indigo-500)]">
+      <Link href={href} className={cx("inline-flex items-center whitespace-nowrap px-3 hover:bg-indigo-700", menu ? "rounded-l-[0.625rem]" : "rounded-[0.625rem]")}>
         {label}
       </Link>
       {menu && templateHref ? (
-        <details data-menu="new-templates" className="border-l border-sd-input">
-          <summary title={caretLabel} aria-label={caretLabel} className="flex h-[1.5333rem] cursor-pointer list-none items-center rounded-r-[3px] px-1.5 hover:bg-slate-50">
-            <ChevronDown className="h-3 w-3" aria-hidden />
+        <details data-menu="new-templates" className="border-l border-white/25">
+          <summary title={caretLabel} aria-label={caretLabel} className="flex h-full cursor-pointer list-none items-center rounded-r-[0.625rem] px-2 hover:bg-indigo-700 [&::-webkit-details-marker]:hidden">
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden />
           </summary>
-          <div className="absolute left-0 top-full z-30 mt-1 w-56 rounded border border-sd-border bg-white py-1 shadow-lg">
+          <div className="absolute left-0 top-full z-30 mt-1 w-56 rounded-[0.875rem] border border-sd-border bg-white p-1 font-normal text-sd-text shadow-pop">
             {menu.map((t) => (
               <Link key={t.id} href={templateHref(t.id)} className={menuItem}>
                 {t.name}
@@ -304,43 +309,46 @@ export function NewSplitButton({
   );
 }
 
-const HEXAGON = "polygon(25% 3%,75% 3%,100% 50%,75% 97%,25% 97%,0 50%)";
-
-/** Each module's icon. The tile colours are fixed (they do not follow the accent or the theme). */
-const MODULE_ICON: Record<string, { label: string; tile: string | null; Icon: LucideIcon }> = {
-  incident: { label: "Incident", tile: "bg-orange-500", Icon: Ticket },
-  service: { label: "Service request", tile: "bg-teal-600", Icon: ShoppingBag },
-  problem: { label: "Problem", tile: "bg-violet-600", Icon: Bug },
-  change: { label: "Change", tile: "bg-blue-500", Icon: Shuffle },
-  release: { label: "Release", tile: "bg-blue-500", Icon: Rocket },
-  project: { label: "Project", tile: "bg-emerald-600", Icon: FolderKanban },
-  solution: { label: "Solution", tile: "bg-amber-500", Icon: BookOpen },
-  purchase: { label: "Purchase order", tile: "bg-sky-600", Icon: ShoppingCart },
-  // The light theme's slate-600, written out: the slate scale is turned round in dark mode.
-  contract: { label: "Contract", tile: "bg-[#475569]", Icon: FileText },
-  ci: { label: "Configuration item", tile: "bg-cyan-600", Icon: Boxes },
-  asset: { label: "Asset", tile: null, Icon: Monitor },
-  announcement: { label: "Announcement", tile: "bg-pink-600", Icon: Megaphone },
-  task: { label: "Task", tile: "bg-indigo-600", Icon: ListChecks },
-  maintenance: { label: "Maintenance", tile: "bg-orange-500", Icon: Wrench },
+/**
+ * Each module's icon: a glyph on a soft tile of the module's colour. The colours are fixed hues
+ * (not the accent); the tile is a tint of the same hue, so it reads in light and dark.
+ */
+const MODULE_ICON: Record<string, { label: string; color: string; Icon: LucideIcon }> = {
+  incident: { label: "Incident", color: "oklch(64% 0.19 45)", Icon: Ticket },
+  service: { label: "Service request", color: "oklch(60% 0.12 180)", Icon: ShoppingBag },
+  problem: { label: "Problem", color: "oklch(56% 0.22 295)", Icon: Bug },
+  change: { label: "Change", color: "oklch(58% 0.19 258)", Icon: Shuffle },
+  release: { label: "Release", color: "oklch(58% 0.19 258)", Icon: Rocket },
+  project: { label: "Project", color: "oklch(60% 0.15 160)", Icon: FolderKanban },
+  solution: { label: "Solution", color: "oklch(70% 0.16 75)", Icon: BookOpen },
+  purchase: { label: "Purchase order", color: "oklch(60% 0.13 230)", Icon: ShoppingCart },
+  contract: { label: "Contract", color: "oklch(55% 0.03 264)", Icon: FileText },
+  ci: { label: "Configuration item", color: "oklch(62% 0.12 210)", Icon: Boxes },
+  asset: { label: "Asset", color: "oklch(55% 0.03 264)", Icon: Monitor },
+  announcement: { label: "Announcement", color: "oklch(60% 0.2 0)", Icon: Megaphone },
+  task: { label: "Task", color: "oklch(55% 0.2 277)", Icon: ListChecks },
+  maintenance: { label: "Maintenance", color: "oklch(64% 0.19 45)", Icon: Wrench },
 };
 
 export type ModuleKind = "incident" | "service" | "problem" | "change" | "release" | "project" | "solution" | "purchase" | "contract" | "ci" | "asset" | "announcement" | "task" | "maintenance";
 
 /**
- * A module's icon: a coloured hexagon with a white glyph (18px in lists, 40px on a record),
- * or a plain monitor outline for assets. In lists it is an image named after the module
- * (the incident / service request distinction); the large record icon is decorative by
- * default, since the record's chip already says what it is.
+ * A module's icon: a glyph on a rounded, tinted tile (20px in lists, 40px on a record). In
+ * lists it is an image named after the module (the incident / service request distinction);
+ * the large record icon is decorative by default, since the record's chip already says what
+ * it is.
  */
 export function ModuleIcon({ module, size = "sm", decorative = size === "lg" }: { module: ModuleKind; size?: "sm" | "lg"; decorative?: boolean }) {
   const m = MODULE_ICON[module];
   const a11y = decorative ? { "aria-hidden": true as const } : { role: "img", "aria-label": m.label };
-  const box = size === "lg" ? "h-[2.6667rem] w-[2.6667rem]" : "h-[1.2rem] w-[1.2rem]";
-  if (!m.tile) return <m.Icon {...a11y} className={cx("shrink-0 text-slate-600", box)} strokeWidth={size === "lg" ? 1.25 : 1.75} />;
+  const box = size === "lg" ? "h-12 w-12 rounded-[0.875rem]" : "h-6 w-6 rounded-[0.5rem]";
   return (
-    <span {...a11y} className={cx("inline-flex shrink-0 items-center justify-center text-white", m.tile, box)} style={{ clipPath: HEXAGON }}>
-      <m.Icon className={size === "lg" ? "h-[1.4667rem] w-[1.4667rem]" : "h-[0.7333rem] w-[0.7333rem]"} strokeWidth={2.25} aria-hidden />
+    <span
+      {...a11y}
+      className={cx("inline-flex shrink-0 items-center justify-center", box)}
+      style={{ backgroundColor: `color-mix(in oklab, ${m.color} 16%, transparent)`, color: m.color }}
+    >
+      <m.Icon className={size === "lg" ? "h-6 w-6" : "h-3.5 w-3.5"} strokeWidth={2.1} aria-hidden />
     </span>
   );
 }
@@ -367,25 +375,29 @@ export function RecordCell({
 }) {
   return (
     <div className="min-w-0">
-      <div className="flex items-start gap-2 text-[0.9333rem]">
+      <div className="flex items-start gap-2 text-[0.875rem]">
         {icon ? <span className="mt-px flex shrink-0">{icon}</span> : null}
-        {reference ? <span className="shrink-0 whitespace-nowrap text-sd-label">{reference}</span> : null}
+        {reference ? <span className="shrink-0 whitespace-nowrap font-mono text-[0.75rem] leading-5 text-sd-ref">{reference}</span> : null}
         <Link href={href} className={rowTitleLink}>
           {title}
         </Link>
         {extra}
       </div>
       {meta?.length ? (
-        <div className="mt-1 truncate text-[0.8rem]">
+        <div className="mt-0.5 truncate text-[0.8125rem]">
           {meta.map((m, i) => (
             <Fragment key={`${i}-${m.label}`}>
               {i > 0 ? (
-                <span aria-hidden className="mx-1.5 text-sd-input">
-                  |
+                <span aria-hidden className="mx-2 text-slate-300">
+                  ·
                 </span>
               ) : null}
               <span>
-                <span className="text-sd-muted">{m.label} : </span>
+                {/* Read as "Label : value"; shown as a muted label beside its value. */}
+                <span className="text-sd-muted">
+                  {m.label}
+                  <span className="sr-only"> :</span>{" "}
+                </span>
                 <span className="text-sd-text">{m.value}</span>
               </span>
             </Fragment>
@@ -400,7 +412,7 @@ export function RecordCell({
 export function TaskRing({ done, total, percent }: { done: number; total: number; percent?: number }) {
   if (total <= 0) {
     return (
-      <span className="text-[0.8rem] text-sd-muted" title="No tasks">
+      <span className="text-[0.8125rem] text-sd-muted" title="No tasks">
         -
       </span>
     );
@@ -411,12 +423,12 @@ export function TaskRing({ done, total, percent }: { done: number; total: number
   const arc = (Math.min(100, Math.max(0, pct)) / 100) * round;
   return (
     <span role="img" aria-label={`${pct}% of tasks done (${done} of ${total})`} className="inline-flex items-center gap-2">
-      <svg width={36} height={36} viewBox="0 0 36 36" className="shrink-0" aria-hidden>
-        <circle cx={18} cy={18} r={radius} fill="none" strokeWidth={4} className="stroke-indigo-100" />
+      <svg width={32} height={32} viewBox="0 0 36 36" className="shrink-0" aria-hidden>
+        <circle cx={18} cy={18} r={radius} fill="none" strokeWidth={4} className="stroke-slate-200" />
         {/* Rotated so the arc starts at the top and runs clockwise. */}
         {arc > 0 ? <circle cx={18} cy={18} r={radius} fill="none" strokeWidth={4} strokeDasharray={`${arc} ${round}`} transform="rotate(-90 18 18)" className="stroke-indigo-500" /> : null}
       </svg>
-      <span className="text-[0.8rem] leading-4">
+      <span className="text-[0.8125rem] leading-4 tabular-nums">
         <span className="block text-sd-text">{pct}%</span>
         <span className="block text-sd-muted">
           {done}/{total}
@@ -432,43 +444,43 @@ export function TaskRing({ done, total, percent }: { done: number; total: number
 
 export type RecordTab = { key: string; label: string; href: string; badge?: string };
 
-/** A record's tabs: 14px links, the current one blue with a 2px underline (and marked as the current page). */
+/** A record's tabs: a pill switcher, the current one lifted onto a white pill (and marked as the current page). */
 export function RecordTabs({ tabs, current, label = "Sections", more = [], extra }: { tabs: RecordTab[]; current?: string; label?: string; /** Tabs folded under a More menu (a layout setting). */ more?: RecordTab[]; /** After the tabs, such as a link to arrange them. */ extra?: ReactNode }) {
   const inMore = more.find((t) => t.key === current);
   return (
-    <nav aria-label={label} className="flex flex-wrap items-end gap-x-2 border-b border-sd-border">
+    <nav aria-label={label} className="flex flex-wrap items-center gap-1 rounded-[0.875rem] bg-sd-bubble p-1">
       {tabs.map((t) => (
         <Link
           key={t.key}
           href={t.href}
           aria-current={t.key === current ? "page" : undefined}
-          className={cx("-mb-px border-b-2 px-3 py-2.5 text-[0.9333rem] font-normal", t.key === current ? "border-indigo-600 text-indigo-600" : "border-transparent text-sd-text hover:text-sd-title")}
+          className={cx("rounded-[0.625rem] px-3 py-1.5 text-[0.8125rem] font-semibold", t.key === current ? "bg-white text-indigo-700 shadow-card" : "text-sd-muted hover:text-sd-title")}
         >
           {t.label}
-          {t.badge ? <span className="ml-1 text-[0.8rem] text-slate-400">{t.badge}</span> : null}
+          {t.badge ? <span className="ml-1.5 text-[0.75rem] tabular-nums text-sd-muted">{t.badge}</span> : null}
         </Link>
       ))}
       {more.length ? (
         // Shows the tab chosen from it, so the page always names where you are.
-        <details data-menu="more-tabs" className="relative -mb-px">
+        <details data-menu="more-tabs" className="relative">
           <summary
             aria-label="More tabs"
-            className={cx("flex cursor-pointer list-none items-center gap-1 border-b-2 px-3 py-2.5 text-[0.9333rem]", inMore ? "border-indigo-600 text-indigo-600" : "border-transparent text-sd-text hover:text-sd-title")}
+            className={cx("flex cursor-pointer list-none items-center gap-1 rounded-[0.625rem] px-3 py-1.5 text-[0.8125rem] font-semibold [&::-webkit-details-marker]:hidden", inMore ? "bg-white text-indigo-700 shadow-card" : "text-sd-muted hover:text-sd-title")}
           >
             {inMore ? inMore.label : "More"}
             <ChevronDown className="h-4 w-4" aria-hidden />
           </summary>
-          <div className="absolute left-0 top-full z-30 mt-1 min-w-48 rounded border border-sd-border bg-white py-1 shadow-lg">
+          <div className="absolute left-0 top-full z-30 mt-1 min-w-48 rounded-[0.875rem] border border-sd-border bg-white p-1 shadow-pop">
             {more.map((t) => (
               <Link key={t.key} href={t.href} aria-current={t.key === current ? "page" : undefined} className={cx(menuItem, t.key === current && "font-medium text-indigo-700")}>
                 {t.label}
-                {t.badge ? <span className="ml-1 text-[0.8rem] text-slate-400">{t.badge}</span> : null}
+                {t.badge ? <span className="ml-1 text-[0.75rem] text-sd-muted">{t.badge}</span> : null}
               </Link>
             ))}
           </div>
         </details>
       ) : null}
-      {extra ? <div className="ml-auto pb-2">{extra}</div> : null}
+      {extra ? <div className="ml-auto px-2">{extra}</div> : null}
     </nav>
   );
 }
@@ -480,9 +492,9 @@ export function BackButton({ href, label }: { href: string; label: string }) {
       href={href}
       aria-label={`Back to ${label}`}
       title={`Back to ${label}`}
-      className="inline-flex h-[1.7333rem] w-[1.7333rem] items-center justify-center rounded border border-sd-input bg-white text-slate-600 hover:bg-slate-50"
+      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sd-muted hover:bg-slate-100 hover:text-sd-title"
     >
-      <ChevronLeft className="h-4 w-4" aria-hidden />
+      <ChevronLeft className="h-[1.125rem] w-[1.125rem]" aria-hidden />
     </Link>
   );
 }
@@ -494,34 +506,38 @@ export function BackButton({ href, label }: { href: string; label: string }) {
  */
 export function ActionGroup({ children }: { children: ReactNode }) {
   return (
-    <div role="group" aria-label="Record actions" className="inline-flex items-stretch divide-x divide-sd-input rounded border border-sd-input bg-white">
+    <div
+      role="group"
+      aria-label="Record actions"
+      className="inline-flex flex-wrap items-stretch gap-1.5 [&>a]:rounded-md [&>a]:border [&>a]:border-sd-input [&>button]:rounded-md [&>button]:border [&>button]:border-sd-input [&>details>summary]:rounded-md [&>details>summary]:border [&>details>summary]:border-sd-input [&>form>button]:rounded-md [&>form>button]:border [&>form>button]:border-sd-input"
+    >
       {children}
     </div>
   );
 }
 
 /** The panel of a <details> in the action group (Close, Cancel, Assign), opening to the right. */
-export const groupPopover = "absolute left-0 top-full z-30 mt-1 w-80 rounded-md border border-sd-border bg-white p-3 shadow-lg";
+export const groupPopover = "absolute left-0 top-full z-30 mt-1.5 w-80 rounded-[0.875rem] border border-sd-border bg-white p-3 shadow-pop";
 
 /** The same panel opening to the left, for the association links at the right edge of the properties card. */
-export const assocPopover = "absolute right-0 top-full z-30 mt-1 w-80 rounded-md border border-sd-border bg-white p-3 shadow-lg";
+export const assocPopover = "absolute right-0 top-full z-30 mt-1.5 w-80 rounded-[0.875rem] border border-sd-border bg-white p-3 shadow-pop";
 
 /** The "Actions" drop-down at the right of a record's action bar. */
 export function ActionsMenu({ children }: { children: ReactNode }) {
   return (
     <details data-menu="actions" className="relative">
-      <summary className={cx(groupItem, "rounded border border-sd-input")}>
+      <summary className={cx(groupItem, "rounded-md border border-sd-input")}>
         Actions
-        <ChevronDown className="h-3 w-3" aria-hidden />
+        <ChevronDown className="h-3.5 w-3.5 text-sd-muted" aria-hidden />
       </summary>
-      <div className="absolute right-0 z-30 mt-1 w-max min-w-[13.3333rem] max-w-[min(22rem,calc(100vw-2rem))] rounded border border-sd-border bg-white py-1 shadow-lg">{children}</div>
+      <div className="absolute right-0 z-30 mt-1.5 w-max min-w-[13.5rem] max-w-[min(22rem,calc(100vw-2rem))] rounded-[0.875rem] border border-sd-border bg-white p-1 shadow-pop">{children}</div>
     </details>
   );
 }
 
 /** A group heading inside the Actions menu ("Notify", "Custom"). */
 export function MenuHeading({ children }: { children: ReactNode }) {
-  return <div className="px-3 pb-1 pt-2 text-[0.8667rem] font-bold text-sd-text">{children}</div>;
+  return <div className="px-2.5 pb-1 pt-2 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">{children}</div>;
 }
 
 /** A link row of the Actions menu. Server actions use ConfirmButton variant "menu" instead. */
@@ -541,18 +557,18 @@ export function MenuDisclosure({ item, label, children }: { item: string; label:
         {label}
         <ChevronRight className="ml-auto h-3.5 w-3.5 text-slate-400 [details[open]>summary>&]:rotate-90" aria-hidden />
       </summary>
-      <div className="w-[20rem] max-w-full border-y border-sd-border bg-sd-canvas px-3 py-3">{children}</div>
+      <div className="my-1 w-[20rem] max-w-full rounded-md border border-sd-border bg-sd-panel px-3 py-3">{children}</div>
     </details>
   );
 }
 
 /** Two joined arrows to the previous and next record of the list. */
 export function PrevNext({ prevHref, nextHref, noun }: { prevHref?: string | null; nextHref?: string | null; noun: string }) {
-  const cell = "inline-flex h-[1.7333rem] w-[1.7333rem] items-center justify-center";
+  const cell = "inline-flex h-8 w-8 items-center justify-center rounded-md";
   return (
-    <div className="inline-flex items-stretch divide-x divide-sd-input rounded border border-sd-input bg-white">
+    <div className="inline-flex items-stretch gap-0.5">
       {prevHref ? (
-        <Link href={prevHref} aria-label={`Previous ${noun}`} title={`Previous ${noun}`} className={cx(cell, "text-slate-600 hover:bg-slate-50")}>
+        <Link href={prevHref} aria-label={`Previous ${noun}`} title={`Previous ${noun}`} className={cx(cell, "text-sd-muted hover:bg-slate-100 hover:text-sd-title")}>
           <ChevronLeft className="h-4 w-4" aria-hidden />
         </Link>
       ) : (
@@ -561,7 +577,7 @@ export function PrevNext({ prevHref, nextHref, noun }: { prevHref?: string | nul
         </span>
       )}
       {nextHref ? (
-        <Link href={nextHref} aria-label={`Next ${noun}`} title={`Next ${noun}`} className={cx(cell, "text-slate-600 hover:bg-slate-50")}>
+        <Link href={nextHref} aria-label={`Next ${noun}`} title={`Next ${noun}`} className={cx(cell, "text-sd-muted hover:bg-slate-100 hover:text-sd-title")}>
           <ChevronRight className="h-4 w-4" aria-hidden />
         </Link>
       ) : (
@@ -575,40 +591,45 @@ export function PrevNext({ prevHref, nextHref, noun }: { prevHref?: string | nul
 
 /** A bordered chip on the meta line ("Incident", the template name). */
 export function MetaChip({ children }: { children: ReactNode }) {
-  return <span className="rounded border border-sd-input px-1.5 py-px text-[0.8rem] text-sd-text">{children}</span>;
+  return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.75rem] font-medium text-sd-text">{children}</span>;
 }
 
 /** The thin divider between meta-line items. */
 export function MetaSep() {
-  return <span aria-hidden className="mx-2 inline-block h-3 w-px bg-sd-input" />;
+  return <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-slate-300" />;
 }
 
 /** "Label : value" on the meta line. */
 export function MetaField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <span>
-      <span className="text-sd-muted">{label} : </span>
+      <span className="text-sd-muted">
+        {label}
+        <span className="sr-only"> :</span>{" "}
+      </span>
       {children}
     </span>
   );
 }
 
-const panelSummary = "flex cursor-pointer list-none items-center gap-1 px-4 py-3 text-[1.0667rem] font-semibold text-sd-title";
-const panelChevron = "h-4 w-4 text-slate-500 [details:not([open])>summary>&]:-rotate-90";
+const panelSummary =
+  "flex cursor-pointer list-none items-center gap-1 py-2 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted hover:text-sd-title [&::-webkit-details-marker]:hidden";
+const panelChevron = "ml-auto h-3.5 w-3.5 text-slate-400 [details:not([open])>summary>&]:-rotate-90";
 
 /**
- * The properties card beside a record. Rows go in as children; further collapsible sections
- * (PropSection, for example "Associations") go in `sections` so each folds on its own.
+ * The properties beside a record, flush in the side column. Rows go in as children; further
+ * collapsible sections (PropSection, for example "Associations") go in `sections` so each
+ * folds on its own.
  */
 export function PropertiesPanel({ title = "Properties", children, sections }: { title?: string; children: ReactNode; sections?: ReactNode }) {
   return (
-    <div className="rounded-[10px] border border-sd-border bg-white">
+    <div className="divide-y divide-dashed divide-sd-border rounded-xl bg-white px-4 py-1 shadow-card">
       <details open>
         <summary className={panelSummary}>
           {title}
           <ChevronDown className={panelChevron} aria-hidden />
         </summary>
-        <div className="px-4 pb-3">{children}</div>
+        <div className="pb-3">{children}</div>
       </details>
       {sections}
     </div>
@@ -618,44 +639,44 @@ export function PropertiesPanel({ title = "Properties", children, sections }: { 
 /** A second collapsible section of the properties card. */
 export function PropSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <details open className="border-t border-sd-border">
+    <details open className="pt-1">
       <summary className={panelSummary}>
         {title}
         <ChevronDown className={panelChevron} aria-hidden />
       </summary>
-      <div className="px-4 pb-3">{children}</div>
+      <div className="pb-3">{children}</div>
     </details>
   );
 }
 
 /**
- * One property: the label (a span) on the left, the bold value (a div) on the right. Both are
- * 13px, so a date and time ("22 Oct 2026, 3:00 pm") fits on one line in the 22rem card.
+ * One property: the label (a span) on the left, the value (a div) on the right, so a date and
+ * time ("22 Oct 2026, 3:00 pm") fits on one line in the side column.
  */
 export function PropRow({ label, children }: { label: ReactNode; children?: ReactNode }) {
   return (
-    <div className="grid min-h-[2.4rem] grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-3">
-      <span className="text-[0.8667rem] text-sd-muted">{label}</span>
+    <div className="grid min-h-9 grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-3">
+      <span className="text-[0.8125rem] text-sd-muted">{label}</span>
       {/* Read as "Label: value" by screen readers. Out of flow, so the grid keeps two columns. */}
       <span className="sr-only">: </span>
-      <div className="min-w-0 text-[0.8667rem] font-semibold text-sd-text">{isBlank(children) ? "—" : children}</div>
+      <div className="min-w-0 text-[0.8125rem] font-medium text-sd-title">{isBlank(children) ? <span className="font-normal text-slate-400">—</span> : children}</div>
     </div>
   );
 }
 
 /** A count in a small box ("0", "1/3"). */
 export function CountBox({ children }: { children: ReactNode }) {
-  return <span className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-sd-border px-1 text-[0.8rem] font-normal">{children}</span>;
+  return <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-100 px-1.5 text-[0.75rem] font-medium tabular-nums text-sd-text">{children}</span>;
 }
 
 /** The small uppercase "Associations" heading of a properties card. */
 export function AssocHeading({ children }: { children: ReactNode }) {
-  return <h3 className="border-t border-sd-border pt-3 text-[0.8rem] font-semibold uppercase text-sd-label">{children}</h3>;
+  return <h3 className="border-t border-sd-border pt-3 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">{children}</h3>;
 }
 
 /** "Associated incidents   4": a label with its count boxed on the right; a link when `href` is set. */
 export function AssocCount({ label, count, href }: { label: string; count: number | string; href?: string }) {
-  const row = "flex min-h-[1.8667rem] items-center justify-between gap-3 text-[0.9333rem] text-sd-text";
+  const row = "flex min-h-8 items-center justify-between gap-3 text-[0.8125rem] text-sd-text";
   const body = (
     <>
       <span className="min-w-0">{label}</span>
@@ -680,10 +701,10 @@ export function AssocRow({ label, actions, children }: { label: ReactNode; actio
   return (
     <div className="py-1.5">
       <div className="flex min-h-[1.6rem] items-center justify-between gap-3">
-        <span className="text-[0.9333rem] text-sd-text">{label}</span>
-        {actions ? <div className="flex items-center gap-2 text-[0.8667rem]">{actions}</div> : null}
+        <span className="text-[0.8125rem] text-sd-text">{label}</span>
+        {actions ? <div className="flex items-center gap-2 text-[0.8125rem]">{actions}</div> : null}
       </div>
-      {children ? <div className="mt-1 space-y-1 text-[0.8667rem]">{children}</div> : null}
+      {children ? <div className="mt-1 space-y-1 text-[0.8125rem]">{children}</div> : null}
     </div>
   );
 }
@@ -695,16 +716,16 @@ export function AssocRow({ label, actions, children }: { label: ReactNode; actio
  */
 export function StatusBand({ status, children, empty }: { status: ReactNode; children?: ReactNode; empty?: ReactNode }) {
   return (
-    <div className="flex min-h-[5.9333rem] rounded bg-indigo-50">
-      <div className="w-[7.3333rem] shrink-0 rounded-l bg-indigo-100 px-4 py-3">
-        <div className="text-[0.8rem] text-sd-muted">Status</div>
-        <div className="mt-1">{status}</div>
+    <div className="flex flex-wrap rounded-[1rem] bg-indigo-50/70">
+      <div className="min-w-[8.5rem] shrink-0 rounded-l-[1rem] bg-indigo-100/70 px-4 py-3">
+        <div className="text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">Status</div>
+        <div className="mt-1.5">{status}</div>
       </div>
       <div className="min-w-0 flex-1 px-4 py-3">
         {isBlank(children) ? (
           <>
-            <div className="text-[0.8rem] text-sd-muted">Transitions</div>
-            <p className="mt-1.5 text-[0.8667rem] text-sd-muted">{empty ?? "No life cycle applies, so the status is changed by editing the record."}</p>
+            <div className="text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">Transitions</div>
+            <p className="mt-1.5 text-[0.8125rem] text-sd-muted">{empty ?? "No life cycle applies, so the status is changed by editing the record."}</p>
           </>
         ) : (
           children
@@ -755,8 +776,8 @@ export function StageNav({
 }) {
   const at = stages.findIndex((s) => s.key === current);
   return (
-    <nav aria-label="Stages and sections" className="py-2 text-[0.8rem]">
-      <div className="flex h-[1.9333rem] items-center gap-2 px-4 text-[0.8rem] text-sd-text">
+    <nav aria-label="Stages and sections" className="py-3 text-[0.8125rem]">
+      <div className="flex h-8 items-center gap-2 px-4 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">
         <Layers className="h-3.5 w-3.5" aria-hidden />
         Stages
       </div>
@@ -768,16 +789,16 @@ export function StageNav({
               key={s.key}
               aria-current={state === "current" ? "step" : undefined}
               className={cx(
-                "relative flex h-[1.9333rem] items-center gap-2",
-                // The 3px bar takes its width from the padding, so the label does not move.
-                state === "current" ? "border-l-[3px] border-indigo-600 bg-sd-stage pl-[2.0667rem] text-indigo-600" : "pl-[2.2667rem] text-sd-text",
+                "relative mx-2 flex h-8 items-center gap-2 rounded-md",
+                state === "current" ? "bg-indigo-50 pl-[1.75rem] font-medium text-indigo-700" : "pl-[1.75rem] text-sd-text",
               )}
             >
               <span
                 aria-hidden
                 className={cx(
                   "absolute top-1/2 flex h-[0.6667rem] w-[0.6667rem] -translate-y-1/2 items-center justify-center rounded-full",
-                  state === "current" ? "left-[0.8rem] bg-orange-500" : "left-[1rem]",
+                  "left-[0.6rem]",
+                  state === "current" && "bg-indigo-600 ring-4 ring-indigo-600/15",
                   state === "done" && "bg-indigo-600 text-white",
                   state === "todo" && "border border-slate-300",
                 )}
@@ -795,7 +816,7 @@ export function StageNav({
           );
         })}
       </ol>
-      <ul aria-label="Sections" className="mt-2 border-t border-sd-border pt-2">
+      <ul aria-label="Sections" className="mx-2 mt-3 border-t border-sd-border pt-3">
         {sections.map((s) => {
           const Icon = SECTION_ICON[s.key] ?? FileText;
           const on = s.key === currentSection;
@@ -804,11 +825,11 @@ export function StageNav({
               <Link
                 href={s.href}
                 aria-current={on ? "page" : undefined}
-                className={cx("flex h-[1.5333rem] items-center gap-2 px-4 text-[0.8rem]", on ? "font-medium text-indigo-600" : "text-sd-text hover:text-indigo-600")}
+                className={cx("flex h-8 items-center gap-2 rounded-md px-2 text-[0.8125rem]", on ? "bg-slate-100 font-medium text-sd-title" : "text-sd-muted hover:bg-slate-50 hover:text-sd-title")}
               >
                 {s.icon ?? <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />}
                 <span className="min-w-0 truncate">{s.label}</span>
-                {s.count !== undefined && s.count !== "" ? <span className="ml-auto rounded-full bg-indigo-600 px-1.5 text-[0.7333rem] text-white">{s.count}</span> : null}
+                {s.count !== undefined && s.count !== "" ? <span className="ml-auto rounded-full bg-slate-100 px-1.5 text-[0.75rem] tabular-nums text-sd-text">{s.count}</span> : null}
               </Link>
             </li>
           );
@@ -821,9 +842,9 @@ export function StageNav({
 /** A titled block of label/value rows, in two columns from small screens up. */
 export function DetailSection({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <div className="border-t border-sd-border pt-4 first:border-0 first:pt-0">
-      {title ? <h3 className="mb-2 text-[0.9333rem] font-semibold text-sd-title">{title}</h3> : null}
-      <div className="grid gap-x-10 gap-y-1 sm:grid-cols-2">{children}</div>
+    <div className="border-t border-sd-border pt-5 first:border-0 first:pt-0">
+      {title ? <h3 className="mb-2.5 text-[0.875rem] font-semibold text-sd-title">{title}</h3> : null}
+      <div className="grid gap-x-10 gap-y-1.5 sm:grid-cols-2">{children}</div>
     </div>
   );
 }
@@ -831,8 +852,8 @@ export function DetailSection({ title, children }: { title?: string; children: R
 /** One label/value row of a DetailSection; an empty value shows as a dash (and is marked for "Hide empty fields"). */
 export function DetailRow({ label, children }: { label: ReactNode; children?: ReactNode }) {
   return (
-    <div data-empty={isBlank(children) ? "" : undefined} className="grid min-h-[1.5333rem] grid-cols-[9rem_minmax(0,1fr)] text-[0.8667rem]">
-      <span className="pr-3 text-sd-label">{label}</span>
+    <div data-empty={isBlank(children) ? "" : undefined} className="grid min-h-7 grid-cols-[9rem_minmax(0,1fr)] items-baseline text-[0.8125rem]">
+      <span className="pr-3 text-sd-muted">{label}</span>
       <div className="min-w-0 text-sd-text">{isBlank(children) ? "—" : children}</div>
     </div>
   );
@@ -845,26 +866,52 @@ export function DetailRow({ label, children }: { label: ReactNode; children?: Re
 export function ConversationTimeline({ children, pill = "Description" }: { children: ReactNode; pill?: string }) {
   return (
     <div>
-      <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[0.8rem] text-sd-text">{pill}</span>
-      <ol className="ml-3.5 mt-3 border-l border-sd-border">{children}</ol>
+      <span className="inline-block rounded-full bg-indigo-50 px-3 py-1 text-[0.75rem] font-bold text-indigo-700">{pill}</span>
+      <ol className="mt-4 space-y-4">{children}</ol>
     </div>
   );
 }
 
-/** One entry of the timeline: a round icon on the line, then the bubble. */
-export function TimelineEntry({ icon, label, note = false, header, children, footer }: { icon: ReactNode; label: string; note?: boolean; header: ReactNode; children: ReactNode; footer?: ReactNode }) {
+/**
+ * One entry of the conversation: a round icon and a bubble. `mine` puts an entry by the desk on
+ * the right, so the requester's side and the team's side read apart; notes are yellow.
+ */
+export function TimelineEntry({
+  icon,
+  label,
+  note = false,
+  mine = false,
+  header,
+  children,
+  footer,
+}: {
+  icon: ReactNode;
+  label: string;
+  note?: boolean;
+  mine?: boolean;
+  header: ReactNode;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
   return (
-    <li className="relative pb-5 pl-7 last:pb-0">
-      <span title={label} className="absolute -left-3.5 top-0 flex h-7 w-7 items-center justify-center rounded-full border border-sd-border bg-white text-slate-500">
+    <li className={cx("flex items-start gap-3", mine && "flex-row-reverse")}>
+      <span title={label} className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", note ? "bg-amber-100 text-amber-700" : mine ? "bg-indigo-100 text-indigo-700" : "bg-orange-100 text-orange-700")}>
         {icon}
       </span>
-      <div className={cx("rounded-md p-3", note ? "bg-amber-50" : "bg-sd-bubble")}>
-        <div className="flex flex-wrap items-center gap-x-1.5 text-[0.8rem] text-sd-muted">
+      <div className={cx("min-w-0 max-w-[85%]", mine && "flex flex-col items-end")}>
+        <div className={cx("mb-1 flex flex-wrap items-center gap-x-1.5 px-1 text-[0.75rem] text-sd-muted", mine && "justify-end")}>
           <span className="sr-only">{label}: </span>
           {header}
         </div>
-        <div className="mt-1.5 text-[0.8667rem] whitespace-pre-wrap text-sd-text">{children}</div>
-        {footer}
+        <div
+          className={cx(
+            "px-4 py-3",
+            note ? "rounded-[1.125rem] border border-amber-200 bg-amber-50" : mine ? "rounded-[1.125rem] rounded-tr-[0.375rem] bg-indigo-50" : "rounded-[1.125rem] rounded-tl-[0.375rem] bg-sd-bubble",
+          )}
+        >
+          <div className="text-[0.875rem] leading-relaxed whitespace-pre-wrap text-sd-text">{children}</div>
+          {footer}
+        </div>
       </div>
     </li>
   );
@@ -923,8 +970,9 @@ export function RecordScreen({
   aside?: ReactNode;
 }) {
   return (
-    <div className="-m-4 flex min-h-[calc(100vh-3rem)] flex-col md:-m-6">
-      <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 md:px-6">
+    <div className="flex flex-col gap-4">
+      {/* The action bar on the canvas: back, the record's actions, then its menu and previous / next. */}
+      <div className="flex flex-wrap items-center gap-2">
         {actions}
         {menu || prevNext ? (
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -933,34 +981,34 @@ export function RecordScreen({
           </div>
         ) : null}
       </div>
-      <div className={cx("grid gap-3.5 px-4 pb-6 md:px-6", aside ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : null)}>
+      <div className={cx("grid items-start gap-4", aside ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : null)}>
         {/* A plain div, not Card: tests find a stage note's own card by div.rounded-lg. */}
-        <div className={cx("min-w-0 rounded-[10px] border border-sd-border bg-white", nav ? "grid lg:grid-cols-[180px_minmax(0,1fr)]" : null)}>
+        <div className={cx("min-w-0 rounded-xl bg-white shadow-card", nav ? "grid lg:grid-cols-[13rem_minmax(0,1fr)]" : null)}>
           {nav ? <div className="min-w-0 border-b border-sd-border lg:border-b-0 lg:border-r">{nav}</div> : null}
           <div className="min-w-0">
-            <div className="flex items-start gap-3 px-5 pt-4">
+            <div className="flex items-start gap-4 px-5 pt-6 md:px-7">
               {icon}
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  {reference ? <span className="text-[1.3333rem] leading-7 text-sd-ref">{reference}</span> : null}
-                  <h1 className="text-[1.3333rem] font-medium leading-7 text-sd-title">{title}</h1>
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  {reference ? <span className="font-mono text-[0.875rem] leading-8 text-sd-ref">{reference}</span> : null}
+                  <h1 className="text-[1.625rem] font-extrabold leading-9 tracking-[-0.025em] text-sd-title">{title}</h1>
                   {badges}
                   {titleRight ? <div className="ml-auto flex items-center gap-2">{titleRight}</div> : null}
                 </div>
-                {meta ? <div className="mt-1 flex flex-wrap items-center gap-y-1 text-[0.8rem] text-sd-text">{meta}</div> : null}
+                {meta ? <div className="mt-1.5 flex flex-wrap items-center gap-y-1 text-[0.8125rem] text-sd-text">{meta}</div> : null}
               </div>
             </div>
-            {heading ? <h2 className="mt-3 px-5 text-[1.0667rem] font-medium text-sd-title">{heading}</h2> : null}
-            {band ? <div className="mx-5 mt-3">{band}</div> : null}
+            {heading ? <h2 className="mt-4 px-5 text-[1rem] font-bold text-sd-title md:px-7">{heading}</h2> : null}
+            {band ? <div className="mx-5 mt-4 md:mx-7">{band}</div> : null}
             {tabs?.length ? (
-              <div className="mt-3 px-5">
+              <div className="mt-4 px-5 md:px-7">
                 <RecordTabs tabs={tabs} current={current} more={moreTabs} extra={tabsExtra} />
               </div>
             ) : null}
-            <div className="space-y-4 p-5">{children}</div>
+            <div className="space-y-5 px-5 py-6 md:px-7">{children}</div>
           </div>
         </div>
-        {aside ? <aside className="space-y-3.5">{aside}</aside> : null}
+        {aside ? <aside className="space-y-4">{aside}</aside> : null}
       </div>
     </div>
   );
@@ -1002,21 +1050,21 @@ export function FormScreen({
 }) {
   const picker = template?.options.length ? template : null;
   return (
-    <div className="-m-4 flex min-h-[calc(100vh-3rem)] flex-col bg-white md:-m-6">
-      <div className="flex flex-wrap items-center gap-3 border-b border-sd-border px-4 py-2.5 md:px-6">
+    <div className="flex min-h-[calc(100dvh-7rem)] flex-col rounded-xl bg-white shadow-card">
+      <div className="flex flex-wrap items-center gap-3 border-b border-sd-border px-4 py-4 md:px-7">
         {back ? (
           <Link
             href={back}
             aria-label="Back"
             title="Back"
-            className="inline-flex h-[2rem] w-[2rem] shrink-0 items-center justify-center rounded border border-sd-input bg-white text-slate-600 hover:bg-slate-50"
+            className="-ml-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-sd-muted hover:bg-slate-100 hover:text-sd-title"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden />
+            <ArrowLeft className="h-[1.125rem] w-[1.125rem]" aria-hidden />
           </Link>
         ) : null}
         <div className="min-w-0">
-          <h1 className="text-[1.0667rem] font-semibold leading-7 text-sd-title">{title}</h1>
-          {subtitle ? <p className="text-[0.8667rem] text-sd-muted">{subtitle}</p> : null}
+          <h1 className="text-[1.375rem] font-extrabold leading-8 tracking-[-0.02em] text-sd-title">{title}</h1>
+          {subtitle ? <p className="text-[0.8125rem] text-sd-muted">{subtitle}</p> : null}
         </div>
         {picker || right ? (
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -1025,15 +1073,15 @@ export function FormScreen({
           </div>
         ) : null}
       </div>
-      {template?.hint ? <div className="px-4 pt-3 text-[0.8667rem] text-sd-muted md:px-6">{template.hint}</div> : null}
-      <div className="flex-1 px-4 py-5 md:px-6">{children}</div>
+      {template?.hint ? <div className="px-4 pt-3 text-[0.8125rem] text-sd-muted md:px-7">{template.hint}</div> : null}
+      <div className="flex-1 px-4 py-6 md:px-7">{children}</div>
     </div>
   );
 }
 
 /** The sticky footer bar of a form: put the SubmitButton and a Cancel link inside. */
 export function FormFooter({ children }: { children: ReactNode }) {
-  return <div className="sticky bottom-0 -mx-4 mt-6 flex flex-wrap items-center gap-2 border-t border-sd-border bg-white px-4 py-3 md:-mx-6 md:px-6">{children}</div>;
+  return <div className="sticky bottom-0 z-10 -mx-4 mt-8 flex flex-wrap items-center gap-2 rounded-b-xl border-t border-sd-border bg-sd-surface/95 px-4 py-3 backdrop-blur-sm md:-mx-7 md:px-7">{children}</div>;
 }
 
 /**
@@ -1042,11 +1090,11 @@ export function FormFooter({ children }: { children: ReactNode }) {
  */
 export function TreeScreen({ tree, children }: { tree: ReactNode; children: ReactNode }) {
   return (
-    <div className="-m-4 flex min-h-[calc(100vh-3rem)] flex-col md:-m-6 md:flex-row">
-      <aside className="w-full shrink-0 border-b border-sd-border bg-sd-panel md:sticky md:top-12 md:max-h-[calc(100vh-3rem)] md:w-[16.6667rem] md:overflow-y-auto md:border-b-0 md:border-r">
+    <div className="flex min-h-[calc(100dvh-7rem)] flex-col gap-4 md:flex-row md:items-start">
+      <aside className="sd-scroll w-full shrink-0 rounded-xl bg-white py-2 shadow-card md:sticky md:top-20 md:max-h-[calc(100dvh-6rem)] md:w-[16rem] md:overflow-y-auto">
         {tree}
       </aside>
-      <div className="min-w-0 flex-1 bg-white">{children}</div>
+      <div className="min-h-[calc(100dvh-7rem)] min-w-0 flex-1 rounded-xl bg-white shadow-card">{children}</div>
     </div>
   );
 }

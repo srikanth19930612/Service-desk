@@ -93,7 +93,7 @@ export function SolutionForm({
       </div>
       {groups.length ? (
         <div className="field">
-          <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Share with technician groups</span>
+          <span className="field-label block text-[0.8125rem] font-semibold text-sd-text">Share with technician groups</span>
           <fieldset className="field-control min-w-0">
             <legend className="sr-only">Share with technician groups</legend>
             <p className="text-xs text-slate-500">Leave all unticked to share with every technician. The author and approvers always see it.</p>
@@ -110,7 +110,7 @@ export function SolutionForm({
       ) : null}
       {userGroups.length ? (
         <div className="field">
-          <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Limit to user groups</span>
+          <span className="field-label block text-[0.8125rem] font-semibold text-sd-text">Limit to user groups</span>
           <fieldset className="field-control min-w-0">
             <legend className="sr-only">Limit to user groups</legend>
             <p className="text-xs text-slate-500">In the portal, only requesters in these groups see the article. Leave all unticked for every requester.</p>

@@ -507,6 +507,8 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
             <TimelineEntry
               icon={<Mail className="h-3.5 w-3.5" aria-hidden />}
               label="Description"
+              // The requester reads this page: their own words sit on the right.
+              mine
               header={
                 <>
                   <span className="font-medium text-indigo-600">{request.requesterId === user.id ? "You" : request.requester.name}</span>
@@ -545,6 +547,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                 icon={c.kind === "NOTE" ? <StickyNote className="h-3.5 w-3.5" aria-hidden /> : <Mail className="h-3.5 w-3.5" aria-hidden />}
                 label={COMMENT_LABEL[c.kind]}
                 note={c.kind === "NOTE"}
+                mine={c.kind === "REQUESTER_MESSAGE"}
                 header={
                   <>
                     <span className="font-medium text-indigo-600">{c.authorId === user.id ? "You" : (c.author?.name ?? "Service desk")}</span>

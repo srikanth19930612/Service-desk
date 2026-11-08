@@ -75,7 +75,7 @@ test("a requester asks to cancel; the technician rejects, then accepts", async (
     await expect(admin.getByText("Requester asked to cancel").first()).toBeVisible();
     await expect(admin.getByText("Cancel flag accepted").first()).toBeVisible();
     await admin.goto(`/requests/${number}`);
-    await expect(admin.locator("aside").getByLabel("Status").locator("option:checked")).toHaveText("Canceled");
+    await expect(admin.locator("aside").getByLabel("Status", { exact: true }).locator("option:checked")).toHaveText("Canceled");
   } finally {
     await cancelMode("direct");
     await adminCtx.close();

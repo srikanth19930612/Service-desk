@@ -10,24 +10,39 @@ import { UserMenu } from "@/components/user-menu";
 import { availabilityFor } from "@/lib/availability";
 import { can, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { pendingApprovalCount } from "@/lib/my-approvals";
 import { arrangeTabs, NAV_TABS, parseNavLayout } from "@/lib/nav-tabs";
 import { unreadCount } from "@/lib/notifications";
 import { ONLINE_WINDOW_MS } from "@/lib/presence";
 import { quickCreateItems } from "@/lib/quick-create";
 import { recentFor } from "@/lib/recent";
+import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { resolveNav } from "@/lib/appearance";
 import { instanceSettings, logoUrl } from "@/lib/instance";
 import Image from "next/image";
 
+/** The instance's mark: its logo when one is set, else its first letter on the accent. */
+function BrandMark({ name, logo }: { name: string; logo: Parameters<typeof logoUrl>[0] | null }) {
+  return logo ? (
+    <Image src={logoUrl(logo)} alt="" width={128} height={28} unoptimized className="h-7 w-auto max-w-[7rem] shrink-0 object-contain" />
+  ) : (
+    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.75rem] bg-linear-to-br from-indigo-600 to-indigo-400 text-[0.9375rem] font-extrabold text-white">
+      {name.trim().charAt(0).toUpperCase() || "S"}
+    </span>
+  );
+}
+
 /**
- * The technician console shell: a dark module rail on the left and a white top bar, as in
- * the reference. Pages fill the canvas to the right. The caller checks who may see it.
+ * The technician console shell: the module menu (a floating sidebar card by default; a compact
+ * card of icons or a floating bar along the top by choice) and a top row with search, New and
+ * the person's tools. Pages sit on the canvas as white cards. The caller checks who may see it.
  */
 export async function ConsoleShell({ user, children }: { user: CurrentUser; children: ReactNode }) {
   const isAdmin = user.grants.some((g) => g.module.startsWith("admin."));
   const now = new Date();
-  const [unread, recent, online, navSetting, appearance, me, requestSettings] = await Promise.all([
+  const viewable = requestWhereFor(user, "view");
+  const [unread, recent, online, navSetting, appearance, me, requestSettings, approvals, myOpen] = await Promise.all([
     unreadCount(user.id),
     recentFor(user),
     db.user.count({ where: { userType: "TECHNICIAN", isActive: true, sessions: { some: { lastSeenAt: { gt: new Date(now.getTime() - ONLINE_WINDOW_MS) }, expiresAt: { gt: now } } } } }),
@@ -35,6 +50,9 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
     getSetting("appearance"),
     db.user.findUnique({ where: { id: user.id }, select: { navTabs: true, uiNav: true, uiNavBg: true } }),
     getSetting("requests"),
+    pendingApprovalCount(user.id),
+    // The person's open requests, counted beside Requests in the menu.
+    viewable ? db.request.count({ where: { AND: [viewable, { technicianId: user.id, status: { statusType: "IN_PROGRESS" } }] } }) : 0,
   ]);
   // Quick incident (Request settings): technicians who may create requests.
   const quickIncident =
@@ -48,36 +66,50 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
   const tabs = arrangeTabs(allowed, layout);
   // The module menu's shape and background (Appearance): room is left for it beside or above.
   const nav = resolveNav(me ?? null, appearance);
-  const room = nav.style === "topbar" ? "md:pt-12" : nav.style === "lite" ? "md:pl-14 md:pt-0" : "md:pl-[72px] md:pt-0";
+  const room = nav.style === "topbar" ? "" : nav.style === "lite" ? "md:pl-[5.75rem]" : "md:pl-[16.5rem]";
+  const counts: Record<string, number> = { "/approvals": approvals, "/requests": myOpen };
+  const item = (t: { href: string; label: string }) => ({ href: t.href, label: t.label, ...(counts[t.href] ? { count: counts[t.href] } : {}) });
+  const createItems = quickCreateItems(user);
+  const cta = createItems.some((i) => i.href === "/requests/new") ? { href: "/requests/new", label: "Raise a request" } : undefined;
+  const brand = (
+    <Link href="/" className="flex min-w-0 items-center gap-2.5 rounded-[0.75rem] text-[1rem] font-extrabold tracking-[-0.015em]" title={nav.style === "lite" ? instance.name : undefined}>
+      <BrandMark name={instance.name} logo={instance.logo} />
+      <span className={`truncate ${nav.style === "lite" ? "md:sr-only" : ""}`}>{instance.name}</span>
+    </Link>
+  );
 
   return (
     <div className="min-h-screen">
-      <AppRail main={tabs.main.map((t) => ({ href: t.href, label: t.label }))} more={tabs.more.map((t) => ({ href: t.href, label: t.label }))} variant={nav.style} tone={nav.background} />
-      <div className={`flex min-h-screen flex-col pt-14 ${room}`}>
-        <header className={`sticky top-14 z-30 flex h-12 items-center gap-2 border-b border-sd-border bg-white px-3 md:px-4 ${nav.style === "topbar" ? "md:top-12" : "md:top-0"}`}>
-          <Link href="/" className="mr-2 flex min-w-0 items-center gap-2 truncate text-base font-medium text-sd-title">
-            {instance.logo ? <Image src={logoUrl(instance.logo)} alt="" width={128} height={28} unoptimized className="h-7 w-auto max-w-[8rem] object-contain" /> : null}
+      <AppRail main={tabs.main.map(item)} more={tabs.more.map(item)} variant={nav.style} tone={nav.background} brand={brand} cta={cta} />
+      <div className={`flex min-h-screen flex-col ${room}`}>
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 bg-sd-canvas/85 pl-14 pr-3 backdrop-blur-md md:px-6">
+          {/* The name of the desk: on phones beside the menu button, and on wide screens when the menu has no room for it. */}
+          <Link href="/" className={`mr-1 flex min-w-0 shrink items-center gap-2.5 text-[1rem] font-extrabold tracking-[-0.015em] text-sd-title ${nav.style === "sidebar" ? "md:hidden" : ""}`}>
+            {nav.style === "topbar" ? <BrandMark name={instance.name} logo={instance.logo} /> : null}
             <span className="truncate">{instance.name}</span>
           </Link>
-          <div className="ml-auto flex items-center gap-1.5">
-            <HeaderTools createItems={quickCreateItems(user)} quickIncident={quickIncident} />
-            <RecentMenu items={recent} />
+          <HeaderTools createItems={createItems} quickIncident={quickIncident} />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <div className="hidden sm:block">
+              <RecentMenu items={recent} />
+            </div>
             <Link
               href="/team"
-              className="flex h-8 items-center gap-1 rounded px-1.5 text-[0.8667rem] text-slate-600 hover:bg-slate-100"
+              className="hidden h-10 items-center gap-1.5 rounded-[0.75rem] bg-white px-3 text-[0.8125rem] font-semibold text-sd-muted shadow-card hover:text-sd-title sm:flex"
               aria-label={`Team, ${online} technician${online === 1 ? "" : "s"} online`}
             >
-              <Users className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.75} aria-hidden />
-              <span className="inline-block h-2 w-2 rounded-full bg-sd-ok" aria-hidden />
-              {online}
+              <Users className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.75} aria-hidden />
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-sd-ok" aria-hidden />
+              <span className="tabular-nums">{online}</span>
             </Link>
             <NotificationBell href="/notifications" unread={unread} />
             {isAdmin ? <SetupGear /> : null}
             <UserMenu name={user.name} email={user.email} availability={availability} />
           </div>
         </header>
+        {nav.style === "topbar" ? <div aria-hidden className="hidden h-[4.5rem] shrink-0 md:block" /> : null}
         <AnnouncementBanner audience="console" viewer={user} />
-        <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
+        <main className="min-w-0 flex-1 px-4 pb-6 pt-2 md:px-6">{children}</main>
       </div>
       {/* Closes the <details data-menu> drop-downs on a choice, Escape, a click outside or a navigation. */}
       <Suspense fallback={null}>

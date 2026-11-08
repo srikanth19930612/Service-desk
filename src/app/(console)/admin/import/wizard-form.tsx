@@ -46,7 +46,7 @@ export function WizardForm({ module }: { module: string }) {
             {state.rows.length < (state.total ?? 0) && !state.error ? ` Showing the first ${state.rows.length}.` : ""}
           </p>
           <table className="min-w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+            <thead className="border-b border-sd-border text-left text-xs font-medium text-sd-muted">
               <tr>
                 <th className="px-4 py-2">Line</th>
                 <th className="px-4 py-2">Record</th>

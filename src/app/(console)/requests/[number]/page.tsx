@@ -8,7 +8,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { ActionGroup, BackButton, groupItem, groupPopover, MetaChip, MetaField, MetaSep, ModuleIcon, PrevNext, RecordScreen, type RecordTab } from "@/components/screens";
-import { Card, cx, Field, Select, Textarea } from "@/components/ui";
+import { Badge, Card, cx, Field, Select, Textarea } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { neighbourNumbers } from "@/lib/neighbours";
@@ -277,15 +277,15 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
       badges={
         overdue || paused ? (
           <>
-            {overdue ? <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">Overdue</span> : null}
-            {paused ? <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">SLA paused</span> : null}
+            {overdue ? <span className="inline-flex h-[1.375rem] items-center rounded-full bg-red-50 px-2 text-xs font-medium text-red-700 ring-1 ring-red-200 ring-inset">Overdue</span> : null}
+            {paused ? <span className="inline-flex h-[1.375rem] items-center rounded-full bg-amber-50 px-2 text-xs font-medium text-amber-800 ring-1 ring-amber-200 ring-inset">SLA paused</span> : null}
           </>
         ) : null
       }
       titleRight={
         canEdit ? (
           <>
-            <Link href={`/requests/${number}?compose=reply#composer`} className={cx(groupItem, "rounded border border-sd-input")}>
+            <Link href={`/requests/${number}?compose=reply#composer`} className="inline-flex h-9 items-center gap-1.5 rounded-[0.75rem] bg-indigo-600 px-4 text-[0.8125rem] font-bold text-white shadow-[0_8px_18px_-8px_var(--color-indigo-500)] hover:bg-indigo-700">
               <ReplyAll className="h-4 w-4" aria-hidden />
               Reply all
             </Link>
@@ -293,7 +293,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
               href={`/requests/${number}?compose=note#composer`}
               aria-label="Add note"
               title="Add note"
-              className="inline-flex h-[1.7333rem] w-[1.7333rem] items-center justify-center rounded border border-sd-input bg-white text-slate-600 hover:bg-slate-50"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[0.75rem] bg-amber-50 text-amber-700 hover:bg-amber-100"
             >
               <StickyNote className="h-4 w-4" aria-hidden />
             </Link>
@@ -306,10 +306,9 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           <MetaSep />
           <MetaField label="Priority">
             {request.priority ? (
-              <span className="inline-flex items-center gap-1">
-                <span aria-hidden className="h-[8px] w-[8px] rounded-[1px] bg-slate-300" style={request.priority.color ? { backgroundColor: request.priority.color } : undefined} />
+              <Badge color={request.priority.color ?? "#94a3b8"} shape="square">
                 {request.priority.name}
-              </span>
+              </Badge>
             ) : (
               "Not set"
             )}
@@ -332,7 +331,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
       }
       band={
         (request.cancelRequestedAt && request.status.statusType !== "COMPLETED") || editorWaiting || request.archivedAt || request.mergedInto || request.statusSchedule ? (
-          <div className="space-y-1 rounded bg-amber-50 px-3 py-2 text-[0.8667rem] text-amber-800">
+          <div className="space-y-1 rounded-[1rem] bg-amber-50 px-4 py-3 text-[0.8125rem] text-amber-900">
             {request.statusSchedule ? (
               <div className="flex flex-wrap items-center gap-2" data-band="status-schedule">
                 <span>

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist_Mono, Roboto } from "next/font/google";
+import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { connection } from "next/server";
 import { resolveLook } from "@/lib/appearance";
 import { refreshDateTimeFormat } from "@/lib/instance";
@@ -9,10 +9,12 @@ import { db } from "@/lib/db";
 import "./globals.css";
 import { instanceSettings } from "@/lib/instance";
 
-// The reference's own face (Zoho Puvi) is not free; Roboto is its fallback.
-const roboto = Roboto({
-  variable: "--font-roboto",
-  weight: ["400", "500", "700"],
+// Plus Jakarta Sans for the interface and Geist Mono for record numbers and timers. next/font
+// bundles the files with the app, so pages load no font from another site (the CSP allows fonts
+// from self).
+const jakarta = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
+  weight: ["400", "500", "600", "700", "800"],
   subsets: ["latin"],
 });
 
@@ -46,7 +48,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       data-theme={look.theme}
       data-accent={look.accent}
       data-font={look.fontSize}
-      className={`${roboto.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${jakarta.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>
     </html>

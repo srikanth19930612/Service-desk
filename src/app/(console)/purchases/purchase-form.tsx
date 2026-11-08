@@ -73,7 +73,7 @@ export function PurchaseForm({
         </p>
         <div className="overflow-x-auto rounded border border-sd-border bg-white">
           <table className="min-w-full text-[0.8667rem]">
-            <thead className="border-b border-sd-border bg-sd-canvas text-left text-xs font-semibold text-sd-muted">
+            <thead className="border-b border-sd-border text-left text-xs font-medium text-sd-muted">
               <tr>
                 <th className="px-2 py-2">Product</th>
                 <th className="px-2 py-2">Description</th>

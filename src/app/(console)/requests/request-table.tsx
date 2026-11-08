@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ChevronDown, Eye, Flag, Mail, Pause, Pencil, Search, Shield, StickyNote } from "lucide-react";
+import { AlarmClock, ArrowDown, ArrowUp, ChevronDown, Eye, Mail, Pause, Pencil, Search, Shield, StickyNote } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState, type MouseEvent, type ReactNode } from "react";
 import { ListToolbar, ModuleIcon } from "@/components/screens";
-import { Badge, Button, cx, listToolButton, rowIconLink } from "@/components/ui";
+import { Badge, Button, cx, listToolButton, pillStyle, rowIconLink } from "@/components/ui";
 import type { ColumnKey } from "@/lib/requests/list-columns";
 import type { SortKey } from "@/lib/requests/queries";
 import { bulkAction } from "./actions";
@@ -54,9 +54,9 @@ type EditField = keyof typeof EDIT_FIELDS | "statusId";
 type Panel = "edit_field" | "assign" | "close" | "link" | null;
 
 const formId = "request-bulk-actions";
-const control = "h-[2rem] rounded border border-sd-input bg-white px-2 text-[0.8667rem]";
-const th = "h-[2.6rem] whitespace-nowrap border-r border-sd-border px-2.5 font-semibold last:border-r-0";
-const td = "px-2.5 py-3 align-top";
+const control = "h-8 rounded-md border border-sd-input bg-white px-2 text-[0.8125rem]";
+const th = "h-10 whitespace-nowrap px-3 font-medium";
+const td = "px-3 py-2.5 align-middle";
 const NEED_ONE = "Select at least one request.";
 const NEED_TWO = "Select at least two requests.";
 
@@ -322,7 +322,7 @@ export function RequestTable({
           </form>
         ) : null}
         <table className="min-w-full text-[0.8667rem] text-sd-text">
-          <thead className="border-y border-sd-border bg-sd-canvas text-left text-[0.8rem] font-semibold text-sd-muted">
+          <thead className="border-y border-sd-border text-left text-xs font-medium text-sd-muted">
             <tr>
               <th className={cx(th, "w-9")}>
                 <input type="checkbox" aria-label="Select all" checked={all} onChange={() => select(all ? new Set() : new Set(rows.map((r) => r.id)))} />
@@ -392,7 +392,7 @@ export function RequestTable({
               </tr>
             ) : (
               rows.map((r) => (
-                <tr key={r.id} className={selected.has(r.id) ? "bg-indigo-50/60" : "hover:bg-sd-canvas"}>
+                <tr key={r.id} className={selected.has(r.id) ? "bg-indigo-50/60" : "hover:bg-slate-50"}>
                   <td className={td}>
                     <input type="checkbox" aria-label={`Select ${r.ref}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
                   </td>
@@ -414,15 +414,16 @@ export function RequestTable({
                       )}
                     </div>
                   </td>
-                  <td className={cx(td, "whitespace-nowrap text-sd-text")}>{r.ref}</td>
-                  <td className={cx(td, "max-w-md")}>
+                  <td className={cx(td, "whitespace-nowrap font-mono text-[0.75rem] text-sd-ref")}>{r.ref}</td>
+                  <td className={cx(td, "min-w-[16rem] max-w-md")}>
                     <div className="flex items-start gap-2">
                       {/* Outside the link, so the link's name stays the subject. */}
                       <span className="mt-px flex shrink-0">
                         <ModuleIcon module={r.kind === "INCIDENT" ? "incident" : "service"} />
                       </span>
                       {r.unread ? <span className="sr-only">Unread: </span> : null}
-                      <Link href={`/requests/${r.number}`} className={cx("text-sd-text hover:text-indigo-700 hover:underline", r.unread ? "font-semibold" : "font-normal")}>
+                      {r.unread ? <span aria-hidden className="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-600" /> : null}
+                      <Link href={`/requests/${r.number}`} className={cx("text-sd-title hover:text-indigo-700 hover:underline hover:underline-offset-2", r.unread ? "font-semibold" : "font-normal")}>
                         {r.subject}
                       </Link>
                     </div>
@@ -457,7 +458,7 @@ export function RequestTable({
                       <span className="inline-flex items-center gap-1.5">
                         {r.overdue ? (
                           <span role="img" aria-label="Overdue" title="Overdue" className="inline-flex">
-                            <Flag className="h-3 w-3 fill-red-600 text-red-600" aria-hidden />
+                            <AlarmClock className="h-3.5 w-3.5 text-red-600" aria-hidden />
                           </span>
                         ) : null}
                         {r.paused ? (
@@ -465,7 +466,10 @@ export function RequestTable({
                             <Pause className="h-3 w-3" aria-hidden />
                           </span>
                         ) : null}
-                        {r.status.name}
+                        <span className="inline-flex h-[1.375rem] items-center gap-1.5 rounded-full px-2 text-xs font-medium" style={pillStyle(r.status.color ?? "#64748b")}>
+                          <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: r.status.color ?? "#64748b" }} />
+                          {r.status.name}
+                        </span>
                       </span>
                     </td>
                   ) : null}

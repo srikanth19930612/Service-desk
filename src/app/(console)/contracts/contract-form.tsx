@@ -72,7 +72,7 @@ export function ContractForm({
           <FieldError name="value" />
         </Field>
         <div className="field">
-          <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Owner</span>
+          <span className="field-label block text-[0.8125rem] font-semibold text-sd-text">Owner</span>
           <div className="field-control min-w-0">
             <UserPicker name="ownerId" initial={owner} label="Owner" />
           </div>
@@ -112,7 +112,7 @@ export function ContractForm({
           <FieldError name="parentId" />
         </Field>
         <div className="field">
-          <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Sites covered</span>
+          <span className="field-label block text-[0.8125rem] font-semibold text-sd-text">Sites covered</span>
           <fieldset className="field-control min-w-0">
             <legend className="sr-only">Sites covered</legend>
             <div className="mt-1 grid max-h-32 gap-1 overflow-y-auto rounded border border-sd-input p-2 sm:grid-cols-2">

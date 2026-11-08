@@ -3175,7 +3175,43 @@ SMTP, Exchange Web Services and Graph for outgoing, each with a password or OAut
   webmail (Roundcube); docs/LOCAL-MAIL.md says how to raise requests by mail with it.
 - Not built: POP, Exchange Web Services and Microsoft Graph, OAuth sign-in (Microsoft 365 and
   Google no longer take a password for IMAP), a fetch interval of the admin's choice (mail is read
-  every minute), an alternate outgoing server, and the reference's built-in mailbox.
+  every minute), an alternate outgoing server, and the reference's built-in mailbox. (Microsoft
+  365 through Graph came in Phase 160.)
+
+## Phase 160 — Microsoft 365 mail through Microsoft Graph
+Asked for by the user. The reference's admin guide offers Microsoft Graph for incoming and
+outgoing mail, signing in as an app (application access) by default; this follows that.
+- Each side of Setup > Mail server settings has a Server type: an SMTP (outgoing) or IMAP
+  (incoming) server as in Phase 159, or **Microsoft 365**: the directory (tenant) ID or domain,
+  the application (client) ID, the client secret and the mailbox, and for incoming mail the folder
+  (Inbox, or a folder's name at the top of the mailbox or inside the Inbox). The desk signs in as
+  that app registered in Microsoft Entra (client credentials); no person signs in. Servers saved
+  in Phase 159 read back as SMTP and IMAP.
+- Sending posts each mail as MIME to the mailbox's sendMail, from the mailbox (kept in its Sent
+  Items); Bcc stays in the MIME, as Graph takes the recipients from it. Reading takes the
+  folder's unread mail as MIME, oldest first, into the same pipeline as IMAP (attachments,
+  threading, loop checks), and marks each read only once it is kept. The mailbox is the desk's own
+  address: mail from it never becomes a request.
+- Test connection signs the app in (and names Mail.Send when Entra put it in the token; with
+  Exchange's RBAC for Applications it is not there and is checked when the first mail goes) and,
+  for reading, opens the folder and counts its unread mail. Entra's and Graph's reasons are shown
+  as they come (AADSTS codes for a wrong or expired secret; "folder not found").
+- The client secret is sealed like a password (SETTINGS_SECRET_KEY) and never shown again. Left
+  empty it is kept only for the same tenant, application and mailbox, so it only goes to the app
+  it was made for; switching a side between Microsoft 365 and a server never reuses the other's
+  password or secret. The secret only ever goes to Microsoft's sign-in address; the addresses can
+  be moved (MICROSOFT_LOGIN_URL, MICROSOFT_GRAPH_URL) only in the server configuration, for tests.
+- A mail over Graph's 4 MB per request (about 3 MB before encoding) fails at once, with the reason
+  in the System log, instead of being retried. When Graph asks to slow down, reading stops and
+  the rest waits for the next run. Tokens are kept until a minute before they expire and dropped
+  when a side is saved or cleared.
+- docs/MICROSOFT-365.md gives the Entra and Exchange steps: register the app, a client secret
+  (and its expiry), and the mailbox limited with RBAC for Applications (Application Mail.Send and
+  Application Mail.ReadWrite on a scope holding the support mailbox), not tenant-wide Entra grants.
+- Tested against a stand-in for Microsoft's sign-in and Graph only; not yet against a real tenant.
+- Not built: national clouds (US Government, China), certificate sign-in instead of a secret,
+  delegated (a person's) sign-in, mail over 4 MB through Graph's upload sessions, Exchange Web
+  Services, and Gmail.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

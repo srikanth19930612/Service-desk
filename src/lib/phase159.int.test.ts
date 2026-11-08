@@ -41,24 +41,24 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-const outgoing = { host: "smtp.p159.test", port: "2525", security: "starttls" as const, user: "sender", password: "s3cret!", address: SENDER.toUpperCase() };
-const incoming = { host: "imap.p159.test", port: "1143", security: "none" as const, user: "inbox@p159.test", password: "in-pass", mailbox: "Support" };
+const outgoing = { kind: "smtp" as const, host: "smtp.p159.test", port: "2525", security: "starttls" as const, user: "sender", password: "s3cret!", address: SENDER.toUpperCase() };
+const incoming = { kind: "imap" as const, host: "imap.p159.test", port: "1143", security: "none" as const, user: "inbox@p159.test", password: "in-pass", mailbox: "Support" };
 
 describe("saved mail servers", () => {
   it("win over the server configuration, and clearing them falls back to it", async () => {
     const envOut = await outgoingConfig();
     await saveOutgoingServer(outgoing, adminId);
     await saveIncomingServer(incoming, adminId);
-    expect(await outgoingConfig()).toEqual({ source: "setup", host: "smtp.p159.test", port: 2525, security: "starttls", user: "sender", password: "s3cret!", from: SENDER, address: SENDER });
-    expect(await incomingConfig()).toEqual({ source: "setup", host: "imap.p159.test", port: 1143, security: "none", user: "inbox@p159.test", password: "in-pass", mailbox: "Support" });
+    expect(await outgoingConfig()).toEqual({ kind: "smtp", source: "setup", host: "smtp.p159.test", port: 2525, security: "starttls", user: "sender", password: "s3cret!", from: SENDER, address: SENDER });
+    expect(await incomingConfig()).toEqual({ kind: "imap", source: "setup", host: "imap.p159.test", port: 1143, security: "none", user: "inbox@p159.test", password: "in-pass", mailbox: "Support" });
     expect(await supportAddress()).toBe(SENDER);
 
     // Sealed in the database, and never part of what the page gets.
     const stored = await getSetting("mailServers");
-    expect(stored.outgoing?.password).toMatch(/^v1:/);
+    expect((stored.outgoing as { password: string } | null)?.password).toMatch(/^v1:/);
     expect(JSON.stringify(stored)).not.toContain("s3cret!");
     const info = await mailServerInfo();
-    expect(JSON.stringify(info)).not.toContain(stored.outgoing!.password);
+    expect(JSON.stringify(info)).not.toContain((stored.outgoing as { password: string }).password);
     expect(info.outgoing).toMatchObject({ source: "setup", passwordSaved: true, address: SENDER });
 
     await clearMailServer("outgoing", adminId);
@@ -71,7 +71,7 @@ describe("saved mail servers", () => {
     await saveOutgoingServer(outgoing, adminId);
     // Same server, password left empty: kept.
     await saveOutgoingServer({ ...outgoing, password: "", address: `other${MARK}` }, adminId);
-    expect((await outgoingConfig())?.password).toBe("s3cret!");
+    expect(((await outgoingConfig()) as { password?: string } | null)?.password).toBe("s3cret!");
     // Another server with the password left empty: refused, for saving and for testing alike.
     // Nor over a connection with less protection.
     for (const call of [
@@ -84,10 +84,10 @@ describe("saved mail servers", () => {
       expect((err as MailServerError).fieldErrors?.password).toEqual(["Enter the password again: the server, port, security or user name changed."]);
     }
     await expect(saveOutgoingServer({ ...outgoing, user: "someone", password: "" }, adminId)).rejects.toThrow(MailServerError);
-    expect((await outgoingConfig())?.host).toBe("smtp.p159.test");
+    expect(((await outgoingConfig()) as { host?: string } | null)?.host).toBe("smtp.p159.test");
     // No sign-in: no password kept at all.
     await saveOutgoingServer({ ...outgoing, user: "", password: "" }, adminId);
-    expect((await getSetting("mailServers")).outgoing?.password).toBe("");
+    expect(((await getSetting("mailServers")).outgoing as { password: string } | null)?.password).toBe("");
     await clearMailServer("outgoing", adminId);
   });
 
@@ -145,7 +145,7 @@ describe("a saved password that cannot be opened", () => {
   it("stops delivery without claiming queued mail", async () => {
     await saveOutgoingServer(outgoing, adminId);
     const all = await getSetting("mailServers");
-    await saveSetting("mailServers", { ...all, outgoing: { ...all.outgoing!, password: "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" } });
+    await saveSetting("mailServers", { ...all, outgoing: { ...(all.outgoing as Extract<typeof all.outgoing, { kind: "smtp" }>), password: "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" } });
     const queued = await enqueueEmail({ to: [`someone${MARK}`], subject: `${P}held`, text: "Hi" });
     try {
       const r = await deliverQueuedEmails(5000);

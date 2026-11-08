@@ -46,6 +46,8 @@ IMAP_MAILBOX="INBOX"
 instead of sending it, empty `SMTP_HOST` and `IMAP_HOST`. Restart the dev server and the worker
 after changing these. `docker-compose.prod.yml` reads `.env.deploy`, so production is not touched.
 
+For a real Microsoft 365 mailbox instead, see docs/MICROSOFT-365.md.
+
 ## Raise a request by mail
 
 1. Start the dev server and, in a second terminal, the worker: `npm run worker`. The worker

@@ -12,7 +12,9 @@ import {
   saveOutgoingServer,
   testIncomingServer,
   testOutgoingServer,
+  type IncomingServerInput,
   type MailSide,
+  type OutgoingServerInput,
 } from "@/lib/mail/server";
 
 export async function saveMailServerAction(_: FormState, formData: FormData): Promise<FormState> {
@@ -51,7 +53,12 @@ const text = (formData: FormData, key: string) => String(formData.get(key) ?? ""
 async function serverAction(side: MailSide, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin("admin.helpdesk");
   const op = text(formData, "op");
-  const common = { host: text(formData, "host"), port: text(formData, "port"), security: text(formData, "security") as "ssl", user: text(formData, "user"), password: text(formData, "password") };
+  // Microsoft 365, or the plain servers (SMTP to send, IMAP to read), as the form's server type says.
+  const graph = text(formData, "kind") === "graph";
+  const plain = { host: text(formData, "host"), port: text(formData, "port"), security: text(formData, "security") as "ssl", user: text(formData, "user"), password: text(formData, "password") };
+  const m365 = { kind: "graph" as const, tenant: text(formData, "tenant"), clientId: text(formData, "clientId"), secret: text(formData, "secret"), mailbox: text(formData, "graphMailbox") };
+  const outgoing: OutgoingServerInput = graph ? m365 : { kind: "smtp", ...plain, address: text(formData, "address") };
+  const incoming: IncomingServerInput = graph ? { ...m365, folder: text(formData, "folder") } : { kind: "imap", ...plain, mailbox: text(formData, "mailbox") };
   try {
     if (op === "clear") {
       await clearMailServer(side, admin.id);
@@ -59,18 +66,18 @@ async function serverAction(side: MailSide, formData: FormData): Promise<FormSta
       return { ok: true, message: "The server configuration's server is used again." };
     }
     if (op === "test") {
-      const r = side === "outgoing" ? await testOutgoingServer({ ...common, address: text(formData, "address") }) : await testIncomingServer({ ...common, mailbox: text(formData, "mailbox") });
+      const r = side === "outgoing" ? await testOutgoingServer(outgoing) : await testIncomingServer(incoming);
       return r.ok ? { ok: true, message: `${r.message} Nothing was saved.` } : { error: r.message };
     }
-    if (side === "outgoing") await saveOutgoingServer({ ...common, address: text(formData, "address") }, admin.id);
-    else await saveIncomingServer({ ...common, mailbox: text(formData, "mailbox") }, admin.id);
+    if (side === "outgoing") await saveOutgoingServer(outgoing, admin.id);
+    else await saveIncomingServer(incoming, admin.id);
   } catch (err) {
     if (err instanceof MailServerError) return { error: err.message, fieldErrors: err.fieldErrors };
     throw err;
   }
   revalidatePath("/admin/mail-server");
   revalidatePath("/admin/mail-addresses");
-  return { ok: true, message: side === "outgoing" ? "Outgoing server saved; mail is sent through it from now on." : "Incoming server saved; new mail is read from it from now on." };
+  return { ok: true, message: side === "outgoing" ? "Outgoing mail settings saved; mail is sent this way from now on." : "Incoming mail settings saved; new mail is read this way from now on." };
 }
 
 export async function outgoingServerAction(_: FormState, formData: FormData) {

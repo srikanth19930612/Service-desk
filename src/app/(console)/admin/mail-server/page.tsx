@@ -39,16 +39,25 @@ export default async function MailServerPage() {
           <dd className="text-xs text-slate-500">Mail is sent from this address.</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Outgoing (SMTP)</dt>
+          <dt className="text-xs uppercase tracking-wide text-slate-500">Outgoing</dt>
           {out ? (
             <>
-              <dd className="break-all">
-                {out.host}:{out.port}
-              </dd>
-              <dd className="text-xs text-slate-500">
-                {securityText(out.security)}
-                {out.user ? `; signs in as ${out.user}` : "; no sign-in"}
-              </dd>
+              {out.kind === "graph" ? (
+                <>
+                  <dd>Microsoft 365</dd>
+                  <dd className="break-all text-xs text-slate-500">Sends as {out.mailbox}</dd>
+                </>
+              ) : (
+                <>
+                  <dd className="break-all">
+                    SMTP {out.host}:{out.port}
+                  </dd>
+                  <dd className="text-xs text-slate-500">
+                    {securityText(out.security)}
+                    {out.user ? `; signs in as ${out.user}` : "; no sign-in"}
+                  </dd>
+                </>
+              )}
               <dd className="mt-1">
                 <Source setup={out.source === "setup"} />
               </dd>
@@ -58,15 +67,26 @@ export default async function MailServerPage() {
           )}
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Incoming (IMAP)</dt>
+          <dt className="text-xs uppercase tracking-wide text-slate-500">Incoming</dt>
           {inc ? (
             <>
-              <dd className="break-all">
-                {inc.host}:{inc.port}, {inc.mailbox}
-              </dd>
-              <dd className="break-all text-xs text-slate-500">
-                {securityText(inc.security)}; signs in as {inc.user}
-              </dd>
+              {inc.kind === "graph" ? (
+                <>
+                  <dd>Microsoft 365</dd>
+                  <dd className="break-all text-xs text-slate-500">
+                    Reads {inc.folder} of {inc.mailbox}
+                  </dd>
+                </>
+              ) : (
+                <>
+                  <dd className="break-all">
+                    IMAP {inc.host}:{inc.port}, {inc.mailbox}
+                  </dd>
+                  <dd className="break-all text-xs text-slate-500">
+                    {securityText(inc.security)}; signs in as {inc.user}
+                  </dd>
+                </>
+              )}
               <dd className="mt-1">
                 <Source setup={inc.source === "setup"} />
               </dd>
@@ -75,7 +95,7 @@ export default async function MailServerPage() {
             <dd className="text-slate-500">Not configured: requests are not created from email.</dd>
           )}
         </div>
-        <p className="text-xs text-slate-500 sm:col-span-3">A server saved below is used instead of the server configuration&apos;s (SMTP_* and IMAP_*), which stays as the fallback.</p>
+        <p className="text-xs text-slate-500 sm:col-span-3">Settings saved below (a server, or Microsoft 365) are used instead of the server configuration&apos;s (SMTP_* and IMAP_*), which stays as the fallback.</p>
       </dl>
       <ActionForm action={checkMailServersAction} submitLabel="Test connection">
         <p className="text-sm text-slate-600">Signs in to both servers in use and reports back. No mail is sent or read.</p>
@@ -90,31 +110,60 @@ export default async function MailServerPage() {
 
       <section aria-labelledby="outgoing-title" className="space-y-3 rounded border border-sd-border bg-white p-4">
         <h2 id="outgoing-title" className="font-semibold">
-          Outgoing mail server (SMTP)
+          Outgoing mail
         </h2>
         <MailServerForm
-          key={`out-${out?.source}-${out?.host}-${out?.port}-${out?.user}-${out?.passwordSaved}-${out?.source === "setup" ? out.address : ""}`}
+          key={`out-${JSON.stringify(out)}`}
           side="outgoing"
           action={outgoingServerAction}
           saved={out?.source === "setup"}
-          passwordSaved={Boolean(out?.passwordSaved)}
+          secretSaved={out?.kind === "graph" ? true : Boolean(out?.passwordSaved)}
           canKeepPasswords={info.canKeepPasswords}
-          defaults={{ host: out?.host ?? "", port: String(out?.port ?? 587), security: out ? securityChoice(out.security, out.port) : "starttls", user: out?.user ?? "", address: out?.address ?? info.supportAddress }}
+          defaults={
+            out?.kind === "graph"
+              ? { kind: "graph", host: "", port: "587", security: "starttls", user: "", address: info.supportAddress, tenant: out.tenant, clientId: out.clientId, graphMailbox: out.mailbox }
+              : {
+                  kind: "server",
+                  host: out?.host ?? "",
+                  port: String(out?.port ?? 587),
+                  security: out ? securityChoice(out.security, out.port) : "starttls",
+                  user: out?.user ?? "",
+                  address: out?.address ?? info.supportAddress,
+                  tenant: "",
+                  clientId: "",
+                  graphMailbox: info.supportAddress,
+                }
+          }
         />
       </section>
 
       <section aria-labelledby="incoming-title" className="space-y-3 rounded border border-sd-border bg-white p-4">
         <h2 id="incoming-title" className="font-semibold">
-          Incoming mail server (IMAP)
+          Incoming mail
         </h2>
         <MailServerForm
-          key={`in-${inc?.source}-${inc?.host}-${inc?.port}-${inc?.user}-${inc?.passwordSaved}-${inc?.mailbox}`}
+          key={`in-${JSON.stringify(inc)}`}
           side="incoming"
           action={incomingServerAction}
           saved={inc?.source === "setup"}
-          passwordSaved={Boolean(inc?.passwordSaved)}
+          secretSaved={inc?.kind === "graph" ? true : Boolean(inc?.passwordSaved)}
           canKeepPasswords={info.canKeepPasswords}
-          defaults={{ host: inc?.host ?? "", port: String(inc?.port ?? 993), security: inc ? securityChoice(inc.security, inc.port) : "ssl", user: inc?.user ?? "", mailbox: inc?.mailbox ?? "INBOX" }}
+          defaults={
+            inc?.kind === "graph"
+              ? { kind: "graph", host: "", port: "993", security: "ssl", user: "", mailbox: "INBOX", tenant: inc.tenant, clientId: inc.clientId, graphMailbox: inc.mailbox, folder: inc.folder }
+              : {
+                  kind: "server",
+                  host: inc?.host ?? "",
+                  port: String(inc?.port ?? 993),
+                  security: inc ? securityChoice(inc.security, inc.port) : "ssl",
+                  user: inc?.user ?? "",
+                  mailbox: inc?.mailbox ?? "INBOX",
+                  tenant: out?.kind === "graph" ? out.tenant : "",
+                  clientId: "",
+                  graphMailbox: out?.kind === "graph" ? out.mailbox : info.supportAddress,
+                  folder: "Inbox",
+                }
+          }
         />
       </section>
 

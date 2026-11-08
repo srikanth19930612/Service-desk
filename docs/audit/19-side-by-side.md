@@ -262,7 +262,7 @@ higher.
 ### Mail settings
 | ManageEngine | Ours | Status |
 | --- | --- | --- |
-| Mail server settings (IMAP/POP, SMTP, OAuth) in the UI | Setup > Mail server settings: the servers shown from the server configuration (credentials stay there), test connection, reply back name, Reply-To address, accept unknown senders, disable request creation by email (Phase 90); the outgoing and incoming servers set and tested here, passwords sealed, the server configuration as the fallback (Phase 159) | ✅ no POP, Exchange or Graph, no OAuth |
+| Mail server settings (IMAP/POP, SMTP, OAuth) in the UI | Setup > Mail server settings: the servers shown from the server configuration (credentials stay there), test connection, reply back name, Reply-To address, accept unknown senders, disable request creation by email (Phase 90); the outgoing and incoming servers set and tested here, passwords sealed, the server configuration as the fallback (Phase 159); Microsoft 365 through Microsoft Graph, signed in as an Entra app with a sealed client secret (Phase 160) | ✅ no POP or Exchange Web Services; no delegated OAuth or Gmail |
 | Mail addresses (support address per group) | Setup > Mail addresses: support address, added addresses (never turned into requests), group addresses (Phase 90); requests keep the email's To and Cc, and business rules route by them (Phase 95) | ✅ |
 | Mail box: inbox, sent, trash, filtered, spam | Mailbox (received, sent, filtered) | ✅ |
 | Mail filter (spam rules) | Mail filter | ✅ |

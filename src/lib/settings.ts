@@ -14,6 +14,37 @@ const idList = z.preprocess(
   z.array(z.string().max(100)).max(100).default([]),
 );
 
+/** Servers saved before Microsoft 365 came (Phase 159) have no kind: they are SMTP and IMAP. */
+const withKind = (kind: string) => (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) && !("kind" in v) ? { ...v, kind } : v);
+const SmtpServer = z.object({
+  kind: z.literal("smtp"),
+  host: z.string().min(1).max(253),
+  port: z.number().int().min(1).max(65535),
+  security: z.enum(["none", "starttls", "ssl"]),
+  user: z.string().max(254).default(""),
+  password: z.string().max(2000).default(""),
+  address: z.email(),
+});
+const ImapServer = z.object({
+  kind: z.literal("imap"),
+  host: z.string().min(1).max(253),
+  port: z.number().int().min(1).max(65535),
+  security: z.enum(["none", "starttls", "ssl"]),
+  user: z.string().min(1).max(254),
+  password: z.string().max(2000).default(""),
+  mailbox: z.string().min(1).max(100).default("INBOX"),
+});
+/** Microsoft 365 through Microsoft Graph, signed in as an app registered in Entra (client credentials). */
+const GraphServer = z.object({
+  kind: z.literal("graph"),
+  cloud: z.enum(["global"]).default("global"),
+  tenant: z.string().min(1).max(100),
+  clientId: z.string().min(1).max(100),
+  /** Sealed with SETTINGS_SECRET_KEY. */
+  secret: z.string().min(1).max(4000),
+  mailbox: z.email(),
+});
+
 export const SETTINGS = {
   requests: z.object({
     incidentPrefix: z.string().max(10).default("INC-"),
@@ -287,28 +318,8 @@ export const SETTINGS = {
    * (SMTP_* and IMAP_*). Passwords are sealed with SETTINGS_SECRET_KEY and never leave the server.
    */
   mailServers: z.object({
-    outgoing: z
-      .object({
-        host: z.string().min(1).max(253),
-        port: z.number().int().min(1).max(65535),
-        security: z.enum(["none", "starttls", "ssl"]),
-        user: z.string().max(254).default(""),
-        password: z.string().max(2000).default(""),
-        address: z.email(),
-      })
-      .nullable()
-      .default(null),
-    incoming: z
-      .object({
-        host: z.string().min(1).max(253),
-        port: z.number().int().min(1).max(65535),
-        security: z.enum(["none", "starttls", "ssl"]),
-        user: z.string().min(1).max(254),
-        password: z.string().max(2000).default(""),
-        mailbox: z.string().min(1).max(100).default("INBOX"),
-      })
-      .nullable()
-      .default(null),
+    outgoing: z.preprocess(withKind("smtp"), z.discriminatedUnion("kind", [SmtpServer, GraphServer]).nullable()).default(null),
+    incoming: z.preprocess(withKind("imap"), z.discriminatedUnion("kind", [ImapServer, GraphServer.extend({ folder: z.string().min(1).max(100).default("Inbox") })]).nullable()).default(null),
   }),
   /**
    * The answers a rating question offers, worst first (the reference's satisfaction levels).

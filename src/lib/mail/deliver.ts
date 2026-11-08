@@ -5,19 +5,22 @@ import { storagePath, storedFiles } from "@/lib/storage";
 import { logSystem } from "@/lib/system-log";
 import { withInstanceName } from "@/lib/instance";
 import { getSetting } from "@/lib/settings";
+import { createHash } from "node:crypto";
 import { outgoingConfig, smtpOptions, type OutgoingConfig } from "./config";
+import { graphTransport } from "./graph";
 import { senderHeaders } from "./outbox";
 
 const MAX_ATTEMPTS = 5;
 let cached: { key: string; transport: Transporter } | null = null;
 
-/** A transport for these settings, kept while they stay the same (so a save in Setup takes effect at once). */
-export function transportFor(c: Pick<OutgoingConfig, "host" | "port" | "security" | "user" | "password">): Transporter {
-  const options = smtpOptions(c);
-  const key = JSON.stringify(options);
+/** A transport for these settings (SMTP, or Microsoft 365 through Graph), kept while they stay the same, so a save in Setup takes effect at once. */
+export function transportFor(c: OutgoingConfig): Transporter {
+  const key = createHash("sha256")
+    .update(c.kind === "graph" ? JSON.stringify(["graph", c.graph]) : JSON.stringify(["smtp", smtpOptions(c)]))
+    .digest("hex");
   if (cached?.key !== key) {
     cached?.transport.close();
-    cached = { key, transport: nodemailer.createTransport(options) };
+    cached = { key, transport: c.kind === "graph" ? graphTransport(c.graph) : nodemailer.createTransport(smtpOptions(c)) };
   }
   return cached.transport;
 }
@@ -98,7 +101,8 @@ export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transport
       sent++;
     } catch (err) {
       const attempts = msg.attempts + 1;
-      const failed = attempts >= MAX_ATTEMPTS;
+      // A mail Microsoft 365 refuses as too large fails at once: another try would not mend it.
+      const failed = attempts >= MAX_ATTEMPTS || (err as { permanent?: boolean } | null)?.permanent === true;
       const error = String(err instanceof Error ? err.message : err).slice(0, 1000);
       await db.emailMessage.update({
         where: { id: msg.id },

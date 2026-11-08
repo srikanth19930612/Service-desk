@@ -12,7 +12,7 @@ layout changed.
   - lavender-tinted greys in place of Tailwind's slate, and corners of 10, 12, 18 and 22px;
   - a warm charcoal dark theme;
   - a 16px root; the Small and Large text sizes are now 15px and 17px.
-- **Type:** Plus Jakarta Sans for the interface and Geist Mono for record numbers. Both are bundled through `next/font`, so the CSP is unchanged.
+- **Type:** Plus Jakarta Sans for the interface and Geist Mono for record numbers. Both are kept in `src/app/fonts` with their SIL OFL texts and loaded with `next/font/local`, so a build downloads nothing and the CSP is unchanged. The Plus Jakarta Sans file is the latin variable one (weights 200 to 800) from `@fontsource-variable/plus-jakarta-sans` 5.3.0; the Geist Mono file is the same one Phase 165 uses.
 - **Statuses and priorities** (`Badge` in `src/components/ui.tsx`) are tinted pills. Priorities carry a small flame.
 - **Module icons** are rounded tinted tiles, no longer hexagons.
 
@@ -64,3 +64,50 @@ layout changed.
 Phase 163 adds a "Sync users from Entra" section to `src/app/(console)/admin/sign-in/page.tsx`: a status `Card`, a settings form and a "Sync now" button. It is built from the shared components, so the restyle covers it without changes.
 
 After a redirect, Next.js adds its own hidden route announcer with the role "alert". Browser tests that look for the sign-in page's own alert should scope the lookup to `main`.
+
+## Merging with Phase 164 (two-factor sign-in)
+
+Phase 164 adds these screens. Most of them pick up the new look from the shared components; the two-factor sign-in page needs restyling by hand.
+
+- **`/login/two-factor`** (`src/app/login/two-factor/page.tsx`, `code-form.tsx`):
+  - It has its own sign-in card written in slate classes. Those still work, because slate now maps to the lavender greys, but the page will look plainer than the sign-in page.
+  - To match the sign-in page, give it the same `main` and card classes as `src/app/login/page.tsx`: the canvas with its two radial gradients, and `rounded-xl bg-white p-8 shadow-pop` with no border.
+  - The QR image and the setup key need no change.
+- **My account, "Two-factor sign-in"** (`src/app/account/two-factor-panel.tsx`, wired in `src/app/account/page.tsx`):
+  - It is built from the shared buttons and messages, plus a few hand-written slate and white classes, which follow the new tokens.
+  - `account/page.tsx` changed on both sides: keep the new section, and keep the redesign's styling around it.
+- **Setup > Users & permissions > Two-factor sign-in** (`src/app/(console)/admin/two-factor/page.tsx`): `PageHeader`, `Card`, `Field` and `Select`, so it needs no change. Its link in `admin/nav.ts` sits in the Users & permissions group; merge that file by keeping both sides' entries.
+- **Admin user page** (`src/app/(console)/admin/users/[id]/page.tsx`):
+  - Keep Phase 164's header description ("· Two-factor sign-in is on").
+  - Keep its "Reset two-factor sign-in" button beside "Send password reset", in the record's action bar.
+  - This file changed on both sides.
+- **`src/components/recovery-codes.tsx`**: a few hand-written classes, which follow the tokens.
+
+`e2e/phase164.spec.ts` finds these screens by their labels, so a merge must not rename any of them:
+- "Set up two-factor sign-in"
+- "Your current password"
+- "Code from the app"
+- "Turn on"
+- "Code"
+- the "Recovery codes" list
+- "Make new codes"
+- "Turn off"
+
+The redesign renames none of them.
+
+## Merging with Phase 165 (go-live hardening)
+
+- **Fonts (`src/app/layout.tsx`, a conflict):**
+  - Phase 165 loads every font from the repository with `next/font/local`: Roboto 400, 500 and 700, and Geist Mono, from `src/app/fonts`, with their SIL OFL licence texts. `next/font/google` is gone, so building the image downloads nothing.
+  - This branch now does the same:
+    - `src/app/fonts` holds `plus-jakarta-sans-latin-wght-normal.woff2` with `OFL-PlusJakartaSans.txt`, and the same Geist Mono files as Phase 165.
+    - `layout.tsx` loads both with `localFont`.
+  - When resolving the `layout.tsx` conflict:
+    - Take this branch's two `localFont` blocks (`--font-jakarta` and `--font-geist-mono`). `--font-sans` in `globals.css` reads `--font-jakarta`.
+    - Drop Phase 165's Roboto block. Nothing in the redesign uses `--font-roboto`; the Roboto files and their licence can stay or go.
+    - Keep everything else from Phase 165.
+  - Do not bring `next/font/google` back.
+- **Mail server (`src/app/(console)/admin/mail-server/page.tsx`):**
+  - In production with no outgoing server set, the Outgoing summary now shows an amber `role="alert"` line ("mail waits in the queue, unsent").
+  - The redesign did not restyle this page, and the amber classes are unchanged, so take Phase 165's version.
+- **Production compose commands** now need `--env-file .env.deploy`. These notes give none, so nothing here changes.

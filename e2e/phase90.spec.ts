@@ -12,7 +12,8 @@ async function saveServer(page: Page, name: string, replyTo: string, unknown: bo
   await page.getByLabel("Reply-To address").selectOption(replyTo);
   await page.getByLabel("Accept emails from unknown users").setChecked(unknown);
   await page.getByLabel("Disable new request creation through email").setChecked(disable);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  // The reply-back form's own Save (the server forms have theirs).
+  await page.locator("form").filter({ has: page.getByLabel("Reply back name") }).getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Mail server settings saved.")).toBeVisible();
 }
 

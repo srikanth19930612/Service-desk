@@ -283,6 +283,34 @@ export const SETTINGS = {
     addresses: z.array(z.email()).max(20).default([]),
   }),
   /**
+   * The mail servers set in Setup > Mail server settings; null keeps the server configuration's
+   * (SMTP_* and IMAP_*). Passwords are sealed with SETTINGS_SECRET_KEY and never leave the server.
+   */
+  mailServers: z.object({
+    outgoing: z
+      .object({
+        host: z.string().min(1).max(253),
+        port: z.number().int().min(1).max(65535),
+        security: z.enum(["none", "starttls", "ssl"]),
+        user: z.string().max(254).default(""),
+        password: z.string().max(2000).default(""),
+        address: z.email(),
+      })
+      .nullable()
+      .default(null),
+    incoming: z
+      .object({
+        host: z.string().min(1).max(253),
+        port: z.number().int().min(1).max(65535),
+        security: z.enum(["none", "starttls", "ssl"]),
+        user: z.string().min(1).max(254),
+        password: z.string().max(2000).default(""),
+        mailbox: z.string().min(1).max(100).default("INBOX"),
+      })
+      .nullable()
+      .default(null),
+  }),
+  /**
    * The answers a rating question offers, worst first (the reference's satisfaction levels).
    * Kept apart from the survey settings form so saving that form leaves them alone.
    */

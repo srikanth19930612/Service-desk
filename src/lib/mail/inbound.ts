@@ -2,10 +2,7 @@ import { ImapFlow } from "imapflow";
 import { simpleParser, type AddressObject } from "mailparser";
 import { db } from "@/lib/db";
 import { MAX_FILE_BYTES, saveBuffer, validateFiles, type StoredFile } from "@/lib/storage";
-
-export function imapConfigured() {
-  return Boolean(process.env.IMAP_HOST && process.env.IMAP_USER);
-}
+import { imapOptions, incomingConfig } from "./config";
 
 const addresses = (a: AddressObject | AddressObject[] | undefined) =>
   (Array.isArray(a) ? a : a ? [a] : []).flatMap((x) => x.value.map((v) => v.address?.toLowerCase() ?? "")).filter(Boolean);
@@ -19,17 +16,17 @@ const KEPT_HEADERS = ["auto-submitted", "precedence", "x-autoreply", "x-autoresp
  * Turning them into requests happens in processInboundEmails, so a bug there never loses mail.
  */
 export async function pollMailbox(maxMessages = 50) {
-  if (!imapConfigured()) return { skipped: "IMAP not configured" };
-  const client = new ImapFlow({
-    host: process.env.IMAP_HOST!,
-    port: Number(process.env.IMAP_PORT || 993),
-    secure: (process.env.IMAP_SECURE ?? "true") !== "false",
-    auth: { user: process.env.IMAP_USER!, pass: process.env.IMAP_PASSWORD ?? "" },
-    logger: false,
-  });
+  let config;
+  try {
+    config = await incomingConfig();
+  } catch (err) {
+    return { skipped: `Incoming server settings cannot be used: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  if (!config) return { skipped: "IMAP not configured" };
+  const client = new ImapFlow(imapOptions(config));
   await client.connect();
   let stored = 0;
-  const lock = await client.getMailboxLock(process.env.IMAP_MAILBOX || "INBOX");
+  const lock = await client.getMailboxLock(config.mailbox);
   try {
     const uids = (await client.search({ seen: false }, { uid: true })) || [];
     for (const uid of uids.slice(0, maxMessages)) {

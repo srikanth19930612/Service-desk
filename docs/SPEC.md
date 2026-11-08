@@ -2030,7 +2030,8 @@ grid of View, Edit and Approve per stage.
   added address is never turned into a request and is never copied on one; the Reply-To
   address cannot be removed while it is chosen.
 - Not done: routing incoming mail by the address it was sent to, and servers or passwords set
-  from the UI (they stay in the server configuration).
+  from the UI (they stay in the server configuration). (Servers and passwords set in Setup came
+  in Phase 159.)
 
 ## Phase 91 — Dashboard trend and SLA widgets
 - "Requests last week", as in the reference: a line for each of requests received, requests
@@ -3140,6 +3141,41 @@ cancelled; nothing was saved there).
 - Not built: the reference's other colour fields on changes (Workflow, Template and Change Risk)
   and tasks (Status and Task Type), which our maintenance schedules do not set; and its separate
   colours for the light and dark display modes (ours show the same in both).
+
+## Phase 159 — Mail servers set in Setup
+Asked for to test email-to-request locally. The reference's own page offers its built-in mailbox
+with "Deactivate Account" to set up another server (its confirmation was read and answered No);
+its admin guide lists IMAP, POP, Exchange Web Services and Microsoft Graph for incoming mail,
+SMTP, Exchange Web Services and Graph for outgoing, each with a password or OAuth.
+- Setup > Mail server settings has a form for the outgoing (SMTP) and the incoming (IMAP) server:
+  server name or IP address, port, security (SSL/TLS, STARTTLS or None), user name and password;
+  the outgoing server's email address (the support address mail is sent from; an outgoing server
+  may take mail without signing in) and the incoming server's folder. A saved server is used
+  instead of the server configuration's (SMTP_* and IMAP_*), which stays as the fallback: "Use
+  the server configuration" forgets the saved one and its password. The summary says which one is
+  in use ("Saved here" or "Server configuration").
+- Test connection on each form signs in with what was typed, saving nothing, and reports why it
+  failed; the page-wide Test connection checks the two servers in use. A server that does not
+  answer is given up after 15 seconds.
+- Passwords are sealed (AES-256-GCM) under SETTINGS_SECRET_KEY, a key kept only in the server
+  configuration (32 random bytes as base64); they are never sent to the browser and never shown
+  again. Without the key passwords cannot be saved (the page says so; servers can still be tested,
+  and an outgoing server without sign-in saved), and the servers warn at start; a key that is not
+  32 bytes stops them. If the key changes, saved passwords have to be entered again: the page,
+  Test connection and the worker say so, and no queued mail loses a try meanwhile.
+- A saved password is kept when its field is left empty only for the same server, port, security
+  and user name: changing any of them needs the password typed again, so a saved password is never
+  sent to a server someone has just typed in, nor over a less protected connection (for Test
+  connection too). Saves are in the audit log with
+  whether the password changed, never the password.
+- Sending, fetching, the "is it our own mail" checks (the support address and the incoming user
+  name are the desk's own: mail from them never becomes a request) and `npm run mail:check` all
+  use the servers in use, so a save takes effect at once, without restarting the worker.
+- For development, docker-compose.mail.yml runs a local test mail server (GreenMail) and a
+  webmail (Roundcube); docs/LOCAL-MAIL.md says how to raise requests by mail with it.
+- Not built: POP, Exchange Web Services and Microsoft Graph, OAuth sign-in (Microsoft 365 and
+  Google no longer take a password for IMAP), a fetch interval of the admin's choice (mail is read
+  every minute), an alternate outgoing server, and the reference's built-in mailbox.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

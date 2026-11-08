@@ -1,20 +1,31 @@
 import Link from "next/link";
 import { ActionForm, FieldError } from "@/components/action-form";
-import { Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
+import { Badge, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
+import { SECURITY_LABELS, type MailSecurity } from "@/lib/mail/config";
 import { mailAddresses, mailServerInfo } from "@/lib/mail/server";
 import { getSetting } from "@/lib/settings";
-import { checkMailServersAction, saveMailServerAction } from "./actions";
+import { checkMailServersAction, incomingServerAction, outgoingServerAction, saveMailServerAction } from "./actions";
+import { MailServerForm } from "./server-form";
+
+/** The form's security choice for a server: its own, or for the server configuration's the one its port suggests. */
+const securityChoice = (s: MailSecurity, port: number) => (s !== "auto" ? s : port === 465 || port === 993 ? "ssl" : port === 587 ? "starttls" : "none");
+const securityText = (s: MailSecurity) => (s === "auto" ? "as the server offers" : SECURITY_LABELS[s]);
+
+function Source({ setup }: { setup: boolean }) {
+  return setup ? <Badge color="#4f46e5">Saved here</Badge> : <Badge color="#64748b">Server configuration</Badge>;
+}
 
 export default async function MailServerPage() {
   await requireAdmin("admin.helpdesk");
-  const [mail, requests] = await Promise.all([getSetting("mail"), getSetting("requests")]);
-  const info = mailServerInfo();
+  const [mail, requests, info] = await Promise.all([getSetting("mail"), getSetting("requests"), mailServerInfo()]);
+  const out = info.outgoing;
+  const inc = info.incoming;
   return (
     <div className="max-w-3xl space-y-4">
       <PageHeader
         title="Mail server settings"
-        description="The servers come from the server configuration; here you set the name replies go out with, where they are answered, and how incoming mail is taken in."
+        description="The servers the desk sends and fetches its mail through, the name replies go out with, where they are answered, and how incoming mail is taken in."
         actions={
           <Link href="/admin/mail-addresses" className="text-sm text-indigo-700 hover:underline">
             Mail addresses
@@ -25,16 +36,22 @@ export default async function MailServerPage() {
         <div>
           <dt className="text-xs uppercase tracking-wide text-slate-500">Support address</dt>
           <dd className="break-all">{info.supportAddress}</dd>
-          <dd className="text-xs text-slate-500">Mail is sent from this address (SMTP_FROM).</dd>
+          <dd className="text-xs text-slate-500">Mail is sent from this address.</dd>
         </div>
         <div>
           <dt className="text-xs uppercase tracking-wide text-slate-500">Outgoing (SMTP)</dt>
-          {info.outgoing ? (
+          {out ? (
             <>
               <dd className="break-all">
-                {info.outgoing.host}:{info.outgoing.port}
+                {out.host}:{out.port}
               </dd>
-              {info.outgoing.user ? <dd className="break-all text-xs text-slate-500">Signs in as {info.outgoing.user}</dd> : null}
+              <dd className="text-xs text-slate-500">
+                {securityText(out.security)}
+                {out.user ? `; signs in as ${out.user}` : "; no sign-in"}
+              </dd>
+              <dd className="mt-1">
+                <Source setup={out.source === "setup"} />
+              </dd>
             </>
           ) : (
             <dd className="text-slate-500">Not configured: mail is written to the log instead of being sent.</dd>
@@ -42,22 +59,65 @@ export default async function MailServerPage() {
         </div>
         <div>
           <dt className="text-xs uppercase tracking-wide text-slate-500">Incoming (IMAP)</dt>
-          {info.incoming ? (
+          {inc ? (
             <>
               <dd className="break-all">
-                {info.incoming.host}:{info.incoming.port}, {info.incoming.mailbox}
+                {inc.host}:{inc.port}, {inc.mailbox}
               </dd>
-              <dd className="break-all text-xs text-slate-500">Signs in as {info.incoming.user}</dd>
+              <dd className="break-all text-xs text-slate-500">
+                {securityText(inc.security)}; signs in as {inc.user}
+              </dd>
+              <dd className="mt-1">
+                <Source setup={inc.source === "setup"} />
+              </dd>
             </>
           ) : (
             <dd className="text-slate-500">Not configured: requests are not created from email.</dd>
           )}
         </div>
-        <p className="text-xs text-slate-500 sm:col-span-3">Servers and passwords are changed in the server configuration (SMTP_* and IMAP_*), never here.</p>
+        <p className="text-xs text-slate-500 sm:col-span-3">A server saved below is used instead of the server configuration&apos;s (SMTP_* and IMAP_*), which stays as the fallback.</p>
       </dl>
       <ActionForm action={checkMailServersAction} submitLabel="Test connection">
-        <p className="text-sm text-slate-600">Signs in to both servers and reports back. No mail is sent or read.</p>
+        <p className="text-sm text-slate-600">Signs in to both servers in use and reports back. No mail is sent or read.</p>
       </ActionForm>
+
+      {info.canKeepPasswords ? null : (
+        <p role="note" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Passwords cannot be saved here until SETTINGS_SECRET_KEY (32 random bytes, as base64) is set in the server configuration. Servers can still be tested, and an
+          outgoing server without sign-in can be saved.
+        </p>
+      )}
+
+      <section aria-labelledby="outgoing-title" className="space-y-3 rounded border border-sd-border bg-white p-4">
+        <h2 id="outgoing-title" className="font-semibold">
+          Outgoing mail server (SMTP)
+        </h2>
+        <MailServerForm
+          key={`out-${out?.source}-${out?.host}-${out?.port}-${out?.user}-${out?.passwordSaved}-${out?.source === "setup" ? out.address : ""}`}
+          side="outgoing"
+          action={outgoingServerAction}
+          saved={out?.source === "setup"}
+          passwordSaved={Boolean(out?.passwordSaved)}
+          canKeepPasswords={info.canKeepPasswords}
+          defaults={{ host: out?.host ?? "", port: String(out?.port ?? 587), security: out ? securityChoice(out.security, out.port) : "starttls", user: out?.user ?? "", address: out?.address ?? info.supportAddress }}
+        />
+      </section>
+
+      <section aria-labelledby="incoming-title" className="space-y-3 rounded border border-sd-border bg-white p-4">
+        <h2 id="incoming-title" className="font-semibold">
+          Incoming mail server (IMAP)
+        </h2>
+        <MailServerForm
+          key={`in-${inc?.source}-${inc?.host}-${inc?.port}-${inc?.user}-${inc?.passwordSaved}-${inc?.mailbox}`}
+          side="incoming"
+          action={incomingServerAction}
+          saved={inc?.source === "setup"}
+          passwordSaved={Boolean(inc?.passwordSaved)}
+          canKeepPasswords={info.canKeepPasswords}
+          defaults={{ host: inc?.host ?? "", port: String(inc?.port ?? 993), security: inc ? securityChoice(inc.security, inc.port) : "ssl", user: inc?.user ?? "", mailbox: inc?.mailbox ?? "INBOX" }}
+        />
+      </section>
+
       <ActionForm action={saveMailServerAction}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Reply back name" name="replyBackName" hint={`The sender name on the mail the desk sends. Empty: ${info.senderName ? `"${info.senderName}"` : "the address alone"}.`}>
@@ -65,7 +125,7 @@ export default async function MailServerPage() {
             <FieldError name="replyBackName" />
           </Field>
           <Field label="Reply-To address" name="replyTo" hint="Replies to the desk's mail are sent here.">
-            <Select name="replyTo" defaultValue={mail.replyTo ?? ""} placeholder="The support address" options={mailAddresses(mail).map((a) => ({ value: a, label: a }))} />
+            <Select name="replyTo" defaultValue={mail.replyTo ?? ""} placeholder="The support address" options={mailAddresses(mail, info.supportAddress).map((a) => ({ value: a, label: a }))} />
             <FieldError name="replyTo" />
           </Field>
         </div>

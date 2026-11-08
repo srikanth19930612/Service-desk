@@ -60,7 +60,7 @@ test("quick update changes status and SLA pauses on hold", async ({ page }) => {
   await page.getByRole("button", { name: "Create request" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E hold me" })).toBeVisible();
 
-  await page.locator("aside").getByLabel("Status").selectOption({ label: "On Hold" });
+  await page.locator("aside").getByLabel("Status", { exact: true }).selectOption({ label: "On Hold" });
   await page.getByRole("button", { name: "Update" }).click();
   await expect(page.getByText("SLA paused")).toBeVisible();
 });
@@ -229,7 +229,7 @@ test("edit permission alone cannot resolve a request", async ({ page }) => {
   await signIn(page, E2E_EDITOR_EMAIL, process.env.E2E_EDITOR_PASSWORD!);
   await page.goto("/requests?view=all&q=E2E%20visible");
   await page.getByRole("link", { name: "E2E visible to group A" }).click();
-  await page.locator("aside").getByLabel("Status").selectOption({ label: "Closed" });
+  await page.locator("aside").getByLabel("Status", { exact: true }).selectOption({ label: "Closed" });
   await page.getByRole("button", { name: "Update" }).click();
   await expect(page.getByText("You do not have permission to resolve or close requests.")).toBeVisible();
 });

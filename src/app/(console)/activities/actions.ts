@@ -13,6 +13,7 @@ import type { FormState } from "@/lib/form";
 import { fromLocalInput } from "@/lib/local-time";
 import { ProjectError } from "@/lib/projects/service";
 import { RequestError } from "@/lib/requests/service";
+import { readStatusSchedule } from "@/lib/requests/status-schedule";
 import { readTaskBase, readTaskFields } from "@/lib/tasks/fields";
 import { TaskActionError } from "@/lib/tasks/operations";
 import { WorkError } from "@/lib/work/items";
@@ -63,6 +64,8 @@ export async function moveActivityCardAction(card: { source: QueueSource; id: st
   const user = await requireUser();
   if (!SOURCES.includes(card.source)) return { error: "That activity is not available." };
   const text = (k: string) => (formData ? String(formData.get(k) ?? "").trim() || null : null);
+  const schedule = formData ? readStatusSchedule({ on: formData.get("scheduleOn"), statusId: formData.get("scheduleStatusId"), at: formData.get("scheduleAt") }, zoneOf(user)) : ({ ok: true, value: null } as const);
+  if (!schedule.ok) return { error: "Check the scheduled status change.", fieldErrors: schedule.fieldErrors };
   let message: string;
   try {
     message = await moveCard(user, card, groupByOf(group), key, {
@@ -71,6 +74,8 @@ export async function moveActivityCardAction(card: { source: QueueSource; id: st
       closureCodeId: text("closureCodeId"),
       closureComments: text("closureComments"),
       acknowledged: formData?.get("acknowledged") === "on",
+      ...(formData?.get("fcrAsked") ? { firstCallResolved: formData.get("firstCallResolved") === "on" } : {}),
+      schedule: schedule.value,
     });
   } catch (err) {
     if (err instanceof RequestError || err instanceof ActivityError) return { error: err.message, fieldErrors: err.fieldErrors };

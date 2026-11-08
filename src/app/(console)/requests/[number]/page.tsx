@@ -21,7 +21,7 @@ import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { filledTemplates } from "@/lib/requests/response-templates";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
-import { acceptCancelFlagAction, autoStartTimerAction, changeEditorAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
+import { acceptCancelFlagAction, autoStartTimerAction, cancelStatusScheduleAction, changeEditorAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
 import { AutoStartTimer } from "./auto-start-timer";
 import { ApprovalsTab } from "./tabs/approvals";
 import { parseItems } from "@/lib/requests/checklists";
@@ -42,6 +42,7 @@ import { contractWhereFor } from "@/lib/contracts/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { isDecidable } from "@/lib/my-approvals";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
+import { FcrBox, suggestedFcr } from "@/components/status-scheduler-fields";
 import { recordNumber } from "@/lib/record-number";
 import { REQUEST_TABS, splitTabs, type RequestTabKey } from "@/lib/request-layout";
 import { requestLayoutOf } from "@/lib/request-layout-store";
@@ -201,6 +202,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                     <Field label="Closure comments" name="closureComments" id="close-comments">
                       <Textarea id="close-comments" name="closureComments" rows={2} />
                     </Field>
+                    <FcrBox suggested={suggestedFcr(request)} id="close-fcr" />
                     <AcknowledgeBox show={closureRules.request.confirmAcknowledgement} id="close-ack" />
                     <FieldError name="statusId" />
                     <FieldError name="closureCodeId" />
@@ -329,8 +331,25 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
         </>
       }
       band={
-        (request.cancelRequestedAt && request.status.statusType !== "COMPLETED") || editorWaiting || request.archivedAt || request.mergedInto ? (
+        (request.cancelRequestedAt && request.status.statusType !== "COMPLETED") || editorWaiting || request.archivedAt || request.mergedInto || request.statusSchedule ? (
           <div className="space-y-1 rounded bg-amber-50 px-3 py-2 text-[0.8667rem] text-amber-800">
+            {request.statusSchedule ? (
+              <div className="flex flex-wrap items-center gap-2" data-band="status-schedule">
+                <span>
+                  {request.statusSchedule.failedAt ? (
+                    <>
+                      <span className="font-medium">Scheduled status change not made:</span> to {request.statusSchedule.status.name} on {formatDateTime(request.statusSchedule.runAt, tz)}. {request.statusSchedule.error}
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-medium">Status change scheduled:</span> to {request.statusSchedule.status.name} on {formatDateTime(request.statusSchedule.runAt, tz)}
+                      {request.statusSchedule.createdBy ? ` (set by ${request.statusSchedule.createdBy.name})` : ""}.
+                    </>
+                  )}
+                </span>
+                {canEdit ? <ConfirmButton action={cancelStatusScheduleAction.bind(null, request.id)} label="Cancel schedule" variant="secondary" confirm="Cancel the scheduled status change?" /> : null}
+              </div>
+            ) : null}
             {editorWaiting ? (
               <div className="flex flex-wrap items-center gap-2" data-band="editor">
                 <span>

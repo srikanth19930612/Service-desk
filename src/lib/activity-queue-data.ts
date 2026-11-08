@@ -130,6 +130,7 @@ export async function loadQueue(user: CurrentUser, opts: { view: ActivityView; s
                 statusLabel: r.status.name,
                 statusColor: r.status.color,
                 done: r.status.statusType === "COMPLETED",
+                fcr: r.reopenCount === 0 && r.technicianReassignCount === 0 && r.groupReassignCount === 0,
                 priority: r.priority,
                 owner: r.technician?.name ?? null,
                 ownerId: r.technicianId,

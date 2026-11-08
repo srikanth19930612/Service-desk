@@ -132,6 +132,8 @@ export type QueueItem = {
   statusLabel: string;
   statusColor: string | null;
   done: boolean;
+  /** Requests: First Call Resolution as it would be worked out now (the status dialog ticks it at first). */
+  fcr?: boolean;
   priority: { id: string; name: string; color: string | null; sortOrder: number } | null;
   owner: string | null;
   ownerId: string | null;

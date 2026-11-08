@@ -180,8 +180,10 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
                 color: i.priority?.color,
                 colorLabel: i.priority ? `Priority: ${i.priority.name}` : undefined,
                 meta: cardMeta(i, density, zone),
+                fcr: i.fcr,
               })),
             }))}
+            statuses={dialog?.statuses ?? []}
           />
         </div>
       ) : (
@@ -241,7 +243,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
  */
 async function requestStatusDialog() {
   const [statuses, settings, closureRules, closureCodes] = await Promise.all([
-    db.status.findMany({ where: { isActive: true }, select: { name: true, statusType: true, stopTimer: true } }),
+    db.status.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, statusType: true, stopTimer: true } }),
     getSetting("requests"),
     getSetting("closureRules"),
     db.closureCode.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
@@ -257,6 +259,7 @@ async function requestStatusDialog() {
     reasonRequired: settings.statusReasonRequired,
     closureCodes: closureCodes.map((c) => ({ value: c.id, label: c.name })),
     askAcknowledgement: closureRules.request.confirmAcknowledgement,
+    statuses: statuses.map((s) => ({ value: s.id, label: s.name })),
   };
 }
 

@@ -13,7 +13,7 @@ import type { FormState } from "@/lib/form";
 import { cx } from "@/components/ui";
 import { boardColumnAction, moveActivityCardAction } from "./actions";
 
-export type BoardCardData = { key: string; source: QueueSource; id: string; ref: string; title: string; href: string; meta: string; color?: string | null; colorLabel?: string };
+export type BoardCardData = { key: string; source: QueueSource; id: string; ref: string; title: string; href: string; meta: string; color?: string | null; colorLabel?: string; fcr?: boolean };
 export type BoardColumnData = { key: string; label: string; color: string | null; pinned: boolean; cards: BoardCardData[] };
 /** A request status the dialog has to ask about: it closes the request, or a reason is asked. */
 export type RequestStatusAsk = Record<string, { completed: boolean; asksReason: boolean }>;
@@ -30,6 +30,7 @@ export function ActivityBoard({
   reasonRequired,
   closureCodes,
   askAcknowledgement,
+  statuses,
 }: {
   label: string;
   group: GroupBy;
@@ -38,6 +39,8 @@ export function ActivityBoard({
   reasonRequired: boolean;
   closureCodes: { value: string; label: string }[];
   askAcknowledgement: boolean;
+  /** The request statuses the Status Scheduler can change to. */
+  statuses: { value: string; label: string }[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -69,8 +72,8 @@ export function ActivityBoard({
 
   const move = (card: BoardCardData, from: string, to: string) => {
     if (!movable || from === to || !byKey.has(to)) return;
-    const asks = group === "status" && card.source === "request" ? ask[to] : undefined;
-    if (asks && (asks.completed || asks.asksReason)) {
+    // A request's status move opens its status dialog, as the reference's does.
+    if (group === "status" && card.source === "request" && ask[to]) {
       setDialogState(undefined);
       setDialog({ card, to: byKey.get(to)! });
       return;
@@ -198,6 +201,8 @@ export function ActivityBoard({
           reasonRequired={reasonRequired}
           closureCodes={closureCodes}
           askAcknowledgement={askAcknowledgement}
+          fcr={dialog.card.fcr ?? true}
+          statuses={statuses}
           state={dialogState}
           pending={pending}
           onSubmit={submitDialog}
@@ -226,6 +231,8 @@ function StatusDialog({
   reasonRequired,
   closureCodes,
   askAcknowledgement,
+  fcr,
+  statuses,
   state,
   pending,
   onSubmit,
@@ -237,6 +244,8 @@ function StatusDialog({
   reasonRequired: boolean;
   closureCodes: { value: string; label: string }[];
   askAcknowledgement: boolean;
+  fcr: boolean;
+  statuses: { value: string; label: string }[];
   state: FormState;
   pending: boolean;
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
@@ -260,6 +269,10 @@ function StatusDialog({
           {completed ? (
             <>
               <p className="text-[0.8rem] font-semibold text-sd-muted">Closure info</p>
+              <input type="hidden" name="fcrAsked" value="1" />
+              <label className="flex items-center gap-2 text-[0.8667rem] text-slate-700">
+                <input type="checkbox" name="firstCallResolved" defaultChecked={fcr} /> First Call Resolution (FCR)
+              </label>
               <label className="block text-[0.8rem] text-sd-muted">
                 Resolution (when the request has none yet)
                 <textarea name="resolution" rows={2} maxLength={20000} className={field} />
@@ -292,6 +305,29 @@ function StatusDialog({
               <textarea name="reason" rows={2} maxLength={500} className={field} ref={(el) => void (first.current ??= el)} />
             </label>
           ) : null}
+          <fieldset className="space-y-1.5 rounded border border-sd-border p-2">
+            <legend className="px-1 text-[0.8rem] text-sd-muted">Status Scheduler</legend>
+            <label className="flex items-center gap-2 text-[0.8667rem] text-slate-700">
+              <input type="checkbox" name="scheduleOn" /> Schedule status change
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block text-[0.8rem] text-sd-muted">
+                To
+                <select name="scheduleStatusId" defaultValue="" className={field}>
+                  <option value="">-- Select To --</option>
+                  {statuses.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-[0.8rem] text-sd-muted">
+                On
+                <input type="datetime-local" name="scheduleAt" className={field} />
+              </label>
+            </div>
+          </fieldset>
           {errors.length ? (
             <ul role="alert" className="space-y-0.5 text-[0.8rem] text-red-700">
               {errors.map((e, i) => (

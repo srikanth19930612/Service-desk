@@ -18,6 +18,7 @@ import { formatDateTime } from "@/lib/time";
 import { link, linkContractAction, linkReleaseAction, quickUpdate, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
 import type { RequestAssociations, RequestDetail } from "./detail-data";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
+import { FcrBox, StatusSchedulerFields, suggestedFcr } from "@/components/status-scheduler-fields";
 
 /** "Delay by 14Hrs 26Mins" since a due date passed, as the reference words it. */
 function delay(due: Date, now: Date) {
@@ -495,6 +496,14 @@ export function SidePanel({
         <FieldError name="resolution" />
         <div data-reveal>
           <AcknowledgeBox show={askAcknowledgement} id="panel-ack" />
+        </div>
+        {request.status.statusType !== "COMPLETED" ? (
+          <div data-reveal className="py-1">
+            <FcrBox suggested={suggestedFcr(request)} id="panel-fcr" hint="Counts when the new status closes the request." />
+          </div>
+        ) : null}
+        <div data-reveal className="py-1">
+          <StatusSchedulerFields statuses={options.status} idPrefix="panel-schedule" />
         </div>
         {settings.statusChangeReason !== "NONE" ? (
           <div data-reveal className="py-2">

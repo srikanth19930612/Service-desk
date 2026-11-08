@@ -22,6 +22,7 @@ import { sendOverdueNotices } from "@/lib/purchases/notices";
 import { sendPaymentOverdueNotices } from "@/lib/purchases/mails";
 import { sendTaskOverdueNotices } from "@/lib/tasks/notices";
 import { purgeSystemLog } from "@/lib/system-log";
+import { runDueStatusSchedules } from "@/lib/requests/status-schedule";
 
 export type ScheduledJob = {
   name: string;
@@ -65,6 +66,12 @@ export const JOBS: ScheduledJob[] = [
     name: "requests.unpicked",
     cron: "*/5 * * * *",
     run: () => sendUnpickedNotices(),
+  },
+  {
+    // Status changes set for later (the Status Scheduler).
+    name: "requests.status-schedules",
+    cron: "* * * * *",
+    run: () => runDueStatusSchedules(),
   },
   {
     name: "requests.auto-close",

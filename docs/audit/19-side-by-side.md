@@ -27,7 +27,7 @@ higher.
 | Area | ✅ | 🟡 | 🔧 | ❌ | ⛔ |
 | --- | --- | --- | --- | --- | --- |
 | Home and header | 15 | 0 | 0 | 1 | 2 |
-| Requests | 46 | 1 | 0 | 1 | 4 |
+| Requests | 47 | 1 | 0 | 0 | 4 |
 | Self-service portal | 11 | 0 | 0 | 0 | 2 |
 | Problems, changes, releases | 17 | 0 | 0 | 0 | 1 |
 | Projects, maintenance, purchases, contracts | 22 | 1 | 0 | 0 | 0 |
@@ -48,7 +48,7 @@ higher.
 | Widgets: requests by technician, by mode, last week, SLA violations by technician, approaching SLA, violated, unassigned, by priority, received / completed last 20 days | Requests by technician, by mode, last week (this week, this month, last month), SLA violations by technician, approaching SLA (60/120/180 minutes), SLA violated, unassigned and open, by priority, received and completed in the last 20 days, in the reference's order (Phase 91); plus due soon, overdue, reminders, tasks, problems and changes, online technicians | ✅ |
 | Scheduler (calendar) | /scheduler | ✅ |
 | Technician availability chart | Tech Availability Chart: a month per technician with site, group and technician filters, weekends and holidays of each site, leave and non-leave bars, online state, open requests due per day; a day opens "Mark unavailability" and "View details" (Phase 79); the week view stays | ✅ |
-| Activities: my pending, all mine, my group's pending, mine and group-unassigned; showing requests or tasks; created-time filter; list and board (group by status, priority, owner or module; sort; density) | Activities (Phase 151), with the requests and tasks of every module, each in its own scope; cards dragged or moved between columns through each record's own checks, a request's status dialog, each person's pinned, ordered and removed columns, and the list's column chooser (Phase 156) | ✅ tasks keep their own statuses; no FCR or scheduled status change in the dialog |
+| Activities: my pending, all mine, my group's pending, mine and group-unassigned; showing requests or tasks; created-time filter; list and board (group by status, priority, owner or module; sort; density) | Activities (Phase 151), with the requests and tasks of every module, each in its own scope; cards dragged or moved between columns through each record's own checks, a request's status dialog, each person's pinned, ordered and removed columns, and the list's column chooser (Phase 156) | ✅ tasks keep their own statuses (FCR and the Status Scheduler in the dialog came in Phase 157) |
 | Reminders | /reminders | ✅ |
 | Manage groups | Admin → Technician groups | ✅ |
 | Global search | Header search, `/` shortcut, reference lookups (INC-42) | ✅ |
@@ -123,7 +123,7 @@ higher.
 | Survey after closure | Yes | ✅ |
 | Email in (new requests, replies threaded), email commands, mail filter | Yes | ✅ |
 | Request metrics (reopen, on-hold, reassign counts, FCR) | Yes | ✅ |
-| Status change dialog: First Call Resolution box, "Schedule status change" to another status at a set time | Reason and closure details only (Phase 156 on the Activities board) | ❌ |
+| Status change dialog: First Call Resolution box, "Schedule status change" to another status at a set time | The Status Scheduler on the request's status change and the board's dialog, made by the worker as the person who set it, shown and cancelled on the request; FCR asked when closing, ticked at first from reopenings and reassignments (Phase 157) | ✅ |
 
 ## 3. Self-service portal
 | ManageEngine | Ours | Status |

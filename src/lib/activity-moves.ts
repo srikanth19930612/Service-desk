@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { type RequestPatch, updateRequest } from "@/lib/requests/service";
+import { checkStatusSchedule, scheduleStatusChange, type StatusScheduleInput } from "@/lib/requests/status-schedule";
 import { changeTask } from "@/lib/tasks/operations";
 
 export class MoveError extends Error {}
@@ -21,7 +22,17 @@ const FIELD_LABEL: Record<MoveField, string> = { status: "Status", priority: "Pr
 export const isMoveField = (v: unknown): v is MoveField => v === "status" || v === "priority" || v === "owner";
 
 /** What a request's status dialog sends with the move. */
-export type MoveExtra = { reason?: string | null; resolution?: string | null; closureCodeId?: string | null; closureComments?: string | null; acknowledged?: boolean };
+export type MoveExtra = {
+  reason?: string | null;
+  resolution?: string | null;
+  closureCodeId?: string | null;
+  closureComments?: string | null;
+  acknowledged?: boolean;
+  /** The First Call Resolution box, where the dialog showed it. */
+  firstCallResolved?: boolean;
+  /** A later status change set from the dialog's Status Scheduler. */
+  schedule?: StatusScheduleInput | null;
+};
 
 /** The task statuses by the reference's names (a completed task sits under Closed). */
 const TASK_STATUS_BY_NAME: Record<string, TaskStatus> = {
@@ -83,8 +94,15 @@ export async function moveCard(user: CurrentUser, card: { source: QueueSource; i
     else patch.technicianId = target.id ?? null;
     const denied = await patchPermissionError(user, card.id, patch);
     if (denied) throw new MoveError(denied);
-    await updateRequest(card.id, patch, { id: user.id, name: user.name, type: "user" }, { reason: extra.reason?.trim() || undefined, acknowledged: Boolean(extra.acknowledged) });
-    return message;
+    // A schedule set with the move is checked first, so a refusal leaves the request as it was.
+    if (extra.schedule) await checkStatusSchedule(user, card.id, extra.schedule);
+    await updateRequest(card.id, patch, { id: user.id, name: user.name, type: "user" }, {
+      reason: extra.reason?.trim() || undefined,
+      acknowledged: Boolean(extra.acknowledged),
+      ...(extra.firstCallResolved !== undefined ? { firstCallResolved: extra.firstCallResolved } : {}),
+    });
+    if (extra.schedule) await scheduleStatusChange(user, card.id, extra.schedule);
+    return extra.schedule ? `${message}; a later status change is scheduled` : message;
   }
 
   const change: { status?: TaskStatus; priorityId?: string | null; ownerId?: string | null } = {};

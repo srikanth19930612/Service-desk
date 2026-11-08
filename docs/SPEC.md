@@ -3083,6 +3083,33 @@ tried and put back as they were).
   dialog (requests have neither), the Online Technicians filter when adding an owner column, a
   time filter of the board's own, and a page size and refresh setting for the list.
 
+## Phase 157 — The status dialog's Status Scheduler and First Call Resolution
+Seen in the reference on 7 November 2026: its request status dialog ("Status - On Hold") has a
+Status Scheduler (Comments, "Schedule status change", To and On), and its closing dialog a First
+Call Resolution (FCR) box. Nothing was saved there.
+- A request's status change can set a later one: tick "Schedule status change", pick the status
+  To and the date and time On (the person's own time zone, in the future). It is offered with
+  the status change in the request's properties and in the Activities board's status dialog,
+  which now opens for any request status move, as the reference's does.
+- A request has one scheduled change at a time; setting another replaces it. It needs the rights
+  the change itself needs (the close right for a completing status). The request shows it in a
+  band ("Status change scheduled: to On Hold on 8 Nov 2026, 9:00 am (set by ...)") with Cancel
+  schedule, and its history records it being set and cancelled.
+- The worker makes it within a minute of the time, as the person who set it, so the life cycle,
+  the closure rules and the status mails apply as if they had made it then. A change the request
+  already has is just cleared; one on a request deleted or archived since is dropped. One the
+  request's rules refuse is not made, nor one whose author is no longer active (the system never
+  makes it in their place): the band says so and why, the history records it, and it waits to be
+  cancelled or set again. The schedule is checked before the status change it comes with is
+  saved, so a refused schedule leaves the request as it was.
+- Closing a request asks First Call Resolution: in the Close action, in the properties' status
+  change (it counts when the new status closes the request) and in the board's closing dialog.
+  It is ticked at first when the request was never reopened or reassigned (what was worked out
+  before), and the person's answer is what reports count. Bulk close from the list, the portal
+  and the system's own closes keep working it out.
+- Not built: the reference's free "Comments" on a status change beyond the reason that the
+  request settings ask for.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

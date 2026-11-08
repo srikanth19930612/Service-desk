@@ -29,9 +29,9 @@
     "imapflow": "2.5.2",
     "lucide-react": "^1.59.0",
     "luxon": "3.7.2",
-    "mailparser": "3.9.40",
+    "mailparser": "3.12.4",
     "next": "16.4.2",
-    "nodemailer": "10.1.2",
+    "nodemailer": "10.2.1",
     "pg": "8.23.1",
     "pg-boss": "12.38.0",
     "prisma": "7.10.1",
@@ -57,5 +57,8 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^5.0.5"
+  },
+  "overrides": {
+    "fast-uri": "3.1.9"
   }
 }

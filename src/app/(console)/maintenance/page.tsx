@@ -1,18 +1,21 @@
-import { CalendarDays, List, Settings } from "lucide-react";
+import { CalendarDays, List, Rows3, Settings } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Fragment, type ReactNode } from "react";
 import { ConfirmButton } from "@/components/action-form";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
+import { RowColoursMenu } from "@/components/row-colours-menu";
 import { SelectAll } from "@/components/select-all";
 import { ListScreen, listToolButton, menuItem, ModuleIcon, NewSplitButton, Paging, rowTitleLink, ViewSelector } from "@/components/screens";
 import { BulkForm } from "@/components/screens-client";
-import { Badge, Card, Table, Td } from "@/components/ui";
+import { Badge, Card, cx, Table, Td } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import {
+  colourValueOf,
+  layoutOf,
   MAINTENANCE_MODULES,
   MAINTENANCE_STATES,
   maintenanceRef,
@@ -27,6 +30,9 @@ import {
   stateWhere,
 } from "@/lib/maintenance/list";
 import { pageNumber } from "@/lib/record-number";
+import { colourApplies, colourColumnsOf, colourStyle, ROW_COLOUR_LISTS, rowColour } from "@/lib/row-colours";
+import { rowColoursFor } from "@/lib/row-colours-store";
+import { colourValuesFor } from "@/lib/row-colours-values";
 import { formatDateTime } from "@/lib/time";
 import { deleteMaintenancesAction, generateNowAction, saveMaintenanceAction, setMaintenanceActiveAction } from "./actions";
 import { MaintenanceForm } from "./maintenance-form";
@@ -49,8 +55,10 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
   const state = stateFilterOf(sp.state);
   const site = typeof sp.site === "string" && sp.site ? sp.site : "";
   const requestType = kind === "REQUEST" ? requestTypeOf(sp.type) : "both";
-  const params = { module: mod, state, site, type: requestType };
-  const href = (over: Record<string, string | number>) => `/maintenance?${new URLSearchParams(Object.entries({ ...params, ...over }).filter(([, v]) => v !== "" && v !== "all" && v !== "both").map(([k, v]) => [k, String(v)]))}`;
+  const layout = layoutOf(sp.layout);
+  const params = { module: mod, state, site, type: requestType, layout };
+  const href = (over: Record<string, string | number>) =>
+    `/maintenance?${new URLSearchParams(Object.entries({ ...params, ...over }).filter(([k, v]) => v !== "" && v !== "all" && v !== "both" && !(k === "layout" && v === "list")).map(([k, v]) => [k, String(v)]))}`;
 
   const where: Prisma.MaintenanceScheduleWhereInput = {
     AND: [
@@ -74,8 +82,12 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
     db.site.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   const list = `maintenance.${mod}` as const;
-  const columns = await listColumnsFor(user.id, list);
-  const head = [...(mod === "requests" ? ["ID", "Subject"] : ["Maintenance ID", "Title"]), ...columns.map((c) => c.label)];
+  const [columns, colours, colourValues] = await Promise.all([listColumnsFor(user.id, list), rowColoursFor(user.id, list), colourValuesFor(list)]);
+  const template = layout === "template";
+  const head = template
+    ? [mod === "requests" ? "Subject" : "Title", "Schedule Type", "Next Schedule", mod === "requests" ? "Maintenance State" : "State"]
+    : [...(mod === "requests" ? ["ID", "Subject"] : ["Maintenance ID", "Title"]), ...columns.map((c) => c.label)];
+  const layoutLink = (on: boolean) => cxLink(on);
 
   return (
     <ListScreen
@@ -84,7 +96,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
           title={`Maintenance · ${MAINTENANCE_MODULES[mod]}`}
           count={String(total)}
           label="Maintenance modules"
-          views={Object.entries(MAINTENANCE_MODULES).map(([key, label]) => ({ key, label, href: `/maintenance?module=${key}` }))}
+          views={Object.entries(MAINTENANCE_MODULES).map(([key, label]) => ({ key, label, href: `/maintenance?module=${key}${template ? "&layout=template" : ""}` }))}
           current={mod}
         />
       }
@@ -92,6 +104,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
         <>
           <form method="get" aria-label="Maintenance filters" className="flex flex-wrap items-center gap-2 text-[0.8rem]">
             <input type="hidden" name="module" value={mod} />
+            {template ? <input type="hidden" name="layout" value="template" /> : null}
             <select name="state" aria-label="State" defaultValue={state} className={select}>
               <option value="all">All States</option>
               {Object.entries(MAINTENANCE_STATES).map(([k, v]) => (
@@ -120,9 +133,13 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
             <button className={listToolButton}>Apply</button>
           </form>
           <nav aria-label="Layout" className="inline-flex h-[1.6667rem] items-stretch divide-x divide-sd-input rounded border border-sd-input bg-white">
-            <Link href={href({})} aria-current="page" title="List" className="inline-flex w-[1.8rem] items-center justify-center rounded-l-[3px] bg-indigo-50 text-indigo-700">
+            <Link href={href({ layout: "list", page: 1 })} aria-current={template ? undefined : "page"} title="List View" className={cx(layoutLink(!template), "rounded-l-[3px]")}>
               <List className="h-4 w-4" aria-hidden />
-              <span className="sr-only">List</span>
+              <span className="sr-only">List View</span>
+            </Link>
+            <Link href={href({ layout: "template", page: 1 })} aria-current={template ? "page" : undefined} title="Template View" className={layoutLink(template)}>
+              <Rows3 className="h-4 w-4" aria-hidden />
+              <span className="sr-only">Template View</span>
             </Link>
             <Link href="/maintenance/calendar" title="Calendar" className="inline-flex w-[1.8rem] items-center justify-center rounded-r-[3px] text-slate-600 hover:bg-slate-50">
               <CalendarDays className="h-4 w-4" aria-hidden />
@@ -134,7 +151,8 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
       toolbar={
         adding ? null : (
           <>
-            <ListColumnsMenu list={list} shown={columns} />
+            {/* The Template View has the reference's fixed columns. */}
+            {template ? null : <ListColumnsMenu list={list} shown={columns} />}
             {canEdit ? (
               <>
                 <NewSplitButton href="/maintenance?new=1" label="New maintenance" />
@@ -146,7 +164,12 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
           </>
         )
       }
-      paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => href({ page: n })} />}
+      paging={
+        <span className="flex items-center gap-1">
+          <Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => href({ page: n })} />
+          {adding ? null : <RowColoursMenu list={list} prefs={colours} fields={ROW_COLOUR_LISTS[list]} values={colourValues} columns={colourColumnsOf(list)} />}
+        </span>
+      }
     >
       {adding ? (
         <Card className="m-4 p-5 md:m-6">
@@ -173,27 +196,38 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
             </span>
           );
           const owner = m.technician?.name ?? "Unassigned";
+          // The person's row colour, on the columns it applies to; in the Template View the ID
+          // and the name share the first cell.
+          const colour = rowColour(colours, colourValueOf(m, colours.by), layout);
+          const tint = (...keys: string[]) => (colour && keys.some((k) => colourApplies(colours, k)) ? colourStyle(colour, colours.opacity) : undefined);
           const cells: Record<string, ReactNode> = {
-            created: <Td className="whitespace-nowrap">{formatDateTime(m.createdAt)}</Td>,
-            schedule: <Td>{SCHEDULE_TYPE[m.recurrence]}</Td>,
-            next: <Td>{next}</Td>,
-            state: <Td>{stateCell}</Td>,
-            requester: <Td>{m.requester.name}</Td>,
-            technician: <Td>{owner}</Td>,
-            group: <Td>{m.group?.name ?? "—"}</Td>,
-            priority: <Td>{m.priority?.name ?? "—"}</Td>,
-            changeType: <Td>{m.changeType?.name ?? "—"}</Td>,
-            lastRun: <Td className="whitespace-nowrap">{m.lastRunAt ? formatDateTime(m.lastRunAt) : "Never"}</Td>,
-            runs: <Td>{m.runCount}</Td>,
+            created: <Td className="whitespace-nowrap" style={tint("created")}>{formatDateTime(m.createdAt)}</Td>,
+            schedule: <Td style={tint("schedule")}>{SCHEDULE_TYPE[m.recurrence]}</Td>,
+            next: <Td style={tint("next")}>{next}</Td>,
+            state: <Td style={tint("state")}>{stateCell}</Td>,
+            requester: <Td style={tint("requester")}>{m.requester.name}</Td>,
+            technician: <Td style={tint("technician")}>{owner}</Td>,
+            group: <Td style={tint("group")}>{m.group?.name ?? "—"}</Td>,
+            priority: <Td style={tint("priority")}>{m.priority?.name ?? "—"}</Td>,
+            changeType: <Td style={tint("changeType")}>{m.changeType?.name ?? "—"}</Td>,
+            lastRun: <Td className="whitespace-nowrap" style={tint("lastRun")}>{m.lastRunAt ? formatDateTime(m.lastRunAt) : "Never"}</Td>,
+            runs: <Td style={tint("runs")}>{m.runCount}</Td>,
           };
+          // The Template View's second line, as the reference's: what each module's record says first.
+          const facts: [string, string][] =
+            m.kind === "REQUEST"
+              ? [["Created Time", formatDateTime(m.createdAt)], ["Requester Name", m.requester.name]]
+              : m.kind === "CHANGE"
+                ? [["Created Time", formatDateTime(m.createdAt)], ["Priority", m.priority?.name ?? "—"], ["Change Type", m.changeType?.name ?? "—"]]
+                : [["Created Time", formatDateTime(m.createdAt)], ["Priority", m.priority?.name ?? "—"], ["Owner", m.technician?.name ?? m.group?.name ?? "—"]];
           return (
-            <tr key={m.id}>
+            <tr key={m.id} data-row={ref}>
               {canEdit ? (
                 <>
-                  <Td>
+                  <Td style={tint("select")}>
                     <input type="checkbox" form={FORM} name="ids" value={m.id} aria-label={`Select ${ref}`} className="h-4 w-4 accent-indigo-600" />
                   </Td>
-                  <Td>
+                  <Td style={tint("actions")}>
                     <div className="flex items-start gap-1">
                       <details data-menu="row-actions" className="relative">
                         <summary aria-label={`Actions for ${ref}`} title="Actions" className="flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded text-slate-500 hover:bg-slate-100">
@@ -220,11 +254,42 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
                   </Td>
                 </>
               ) : null}
-              <Td className="whitespace-nowrap text-sd-label">{ref}</Td>
-              <Td>{title}</Td>
-              {columns.map((col) => (
-                <Fragment key={col.key}>{cells[col.key]}</Fragment>
-              ))}
+              {template ? (
+                <>
+                  <Td style={tint("ref", "title")}>
+                    <span className="flex items-start gap-2">
+                      <ModuleIcon module={m.kind === "REQUEST" ? (m.template?.kind === "INCIDENT" ? "incident" : "service") : m.kind === "CHANGE" ? "change" : "task"} />
+                      <span>
+                        <span className="mr-1.5 text-sd-label">{ref}</span>
+                        <Link href={`/maintenance/${m.id}`} className={rowTitleLink}>
+                          {m.name}
+                        </Link>
+                        <span data-facts className="mt-1 block text-[0.7333rem] text-sd-muted">
+                          {facts.map(([k, v], i) => (
+                            <Fragment key={k}>
+                              {i ? <span className="mx-1.5 text-sd-border">|</span> : null}
+                              {k} : <span className="text-sd-text">{v}</span>
+                            </Fragment>
+                          ))}
+                        </span>
+                      </span>
+                    </span>
+                  </Td>
+                  {cells.schedule}
+                  {cells.next}
+                  {cells.state}
+                </>
+              ) : (
+                <>
+                  <Td className="whitespace-nowrap text-sd-label" style={tint("ref")}>
+                    {ref}
+                  </Td>
+                  <Td style={tint("title")}>{title}</Td>
+                  {columns.map((col) => (
+                    <Fragment key={col.key}>{cells[col.key]}</Fragment>
+                  ))}
+                </>
+              )}
             </tr>
           );
         })}
@@ -232,6 +297,8 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
     </ListScreen>
   );
 }
+
+const cxLink = (on: boolean) => cx("inline-flex w-[1.8rem] items-center justify-center", on ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50");
 
 /** One row's Delete: the bulk action with that schedule alone. */
 async function deleteOne(id: string) {

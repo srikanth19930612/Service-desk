@@ -7,7 +7,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-servicedesk_dev}
       POSTGRES_DB: servicedesk
     ports:
-      - "5433:5432"
+      # This machine only: the dev database must not be reachable from the network (Phase 161, SEC-05).
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

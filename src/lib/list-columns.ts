@@ -1,6 +1,6 @@
-// The column choosers of the contract and maintenance lists: which columns each list can show,
-// and each person's own choice of them. The record's ID and name are always shown. The columns
-// keep the order set here; a person only switches them on and off.
+// The column choosers of the contract, maintenance and Activities lists: which columns each list
+// can show, and each person's own choice of them, in the order they put them. The record's ID
+// and name are always shown.
 export type ListColumn = { key: string; label: string; default: boolean };
 
 const MAINTENANCE_COMMON = {
@@ -65,6 +65,19 @@ export const LIST_COLUMN_SETS = {
       MAINTENANCE_COMMON.runs,
     ],
   },
+  activities: {
+    path: "/activities",
+    always: "The activity, who created it and when, and Due By",
+    columns: [
+      { key: "status", label: "Status", default: true },
+      { key: "priority", label: "Priority", default: true },
+      { key: "group", label: "Group", default: false },
+      { key: "owner", label: "Owner/Technician", default: false },
+      { key: "scheduledEnd", label: "Scheduled End Time", default: false },
+      { key: "scheduledStart", label: "Scheduled Start Time", default: false },
+      { key: "site", label: "Site", default: false },
+    ],
+  },
   "maintenance.tasks": {
     path: "/maintenance",
     always: "Maintenance ID and Title",
@@ -90,24 +103,37 @@ export function columnsOf(list: ColumnList): ListColumn[] {
   return LIST_COLUMN_SETS[list].columns;
 }
 
+/** The keys of `picked` the list offers, once each, in the order given. */
+function offered(list: ColumnList, picked: unknown[]): string[] {
+  const keys = new Set(columnsOf(list).map((c) => c.key));
+  return [...new Set(picked.filter((k): k is string => typeof k === "string" && keys.has(k)))];
+}
+
 /**
- * The columns a person sees, in the list's order. `saved` is their whole stored choice; a list
- * they never chose for shows its defaults, and keys no longer offered are ignored. Choosing no
- * column at all is allowed: the ID and name are always there.
+ * The columns a person sees, in the order they put them. `saved` is their whole stored choice; a
+ * list they never chose for shows its defaults, and keys no longer offered are ignored. Choosing
+ * no column at all is allowed: the ID and name are always there.
  */
 export function chosenColumns(list: ColumnList, saved: unknown): ListColumn[] {
   const mine = saved && typeof saved === "object" && !Array.isArray(saved) ? (saved as Record<string, unknown>)[list] : undefined;
   if (!Array.isArray(mine)) return columnsOf(list).filter((c) => c.default);
-  return columnsOf(list).filter((c) => mine.includes(c.key));
+  const byKey = new Map(columnsOf(list).map((c) => [c.key, c]));
+  return offered(list, mine).map((k) => byKey.get(k)!);
 }
 
-/** The stored choice with one list changed: `picked` kept to what it offers, or null to go back to its defaults. */
+/** The chooser's rows: the shown columns in their order, then the others in the list's order. */
+export function chooserColumns(list: ColumnList, shown: ListColumn[]): ListColumn[] {
+  const on = new Set(shown.map((c) => c.key));
+  return [...shown, ...columnsOf(list).filter((c) => !on.has(c.key))];
+}
+
+/** The stored choice with one list changed: `picked` kept to what it offers (in its order), or null to go back to its defaults. */
 export function withColumns(saved: unknown, list: ColumnList, picked: string[] | null): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   if (saved && typeof saved === "object" && !Array.isArray(saved)) {
     for (const [k, v] of Object.entries(saved)) if (isColumnList(k) && Array.isArray(v)) out[k] = v.filter((x): x is string => typeof x === "string");
   }
   if (picked === null) delete out[list];
-  else out[list] = columnsOf(list).filter((c) => picked.includes(c.key)).map((c) => c.key);
+  else out[list] = offered(list, picked);
   return out;
 }

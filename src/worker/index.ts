@@ -9,6 +9,7 @@ import { JOBS } from "./jobs";
 import { refreshDateTimeFormat } from "@/lib/instance";
 
 const EMAIL_INTERVAL_MS = 15_000;
+let lastSkip: string | null = null;
 
 async function main() {
   assertEnvironment("worker");
@@ -41,6 +42,9 @@ async function main() {
     try {
       const r = await deliverQueuedEmails();
       if (r.processed) console.log(`[worker] email: ${r.sent}/${r.processed} sent`);
+      // Said once until it changes, not every 15 seconds.
+      if (r.skipped && r.skipped !== lastSkip) console.error(`[worker] email: ${r.skipped}`);
+      lastSkip = r.skipped ?? null;
     } catch (err) {
       console.error("[worker] email delivery failed", err);
     } finally {

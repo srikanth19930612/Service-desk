@@ -13,7 +13,7 @@ export default async function MailAddressesPage() {
     getSetting("mail"),
     db.technicianGroup.findMany({ where: { email: { not: null } }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true, isActive: true } }),
   ]);
-  const support = supportAddress();
+  const support = await supportAddress();
   const replyTo = (a: string) => (mail.replyTo === a ? <Badge color="#4f46e5">Reply-To</Badge> : null);
   return (
     <div className="max-w-4xl space-y-4">
@@ -29,7 +29,7 @@ export default async function MailAddressesPage() {
       <Table head={["Email address", "Use", "", ""]}>
         <tr>
           <Td className="break-all font-mono text-xs">{support}</Td>
-          <Td>Support address: mail is sent from it (server configuration)</Td>
+          <Td>Support address: mail is sent from it (Mail server settings)</Td>
           <Td>{replyTo(support)}</Td>
           <Td />
         </tr>

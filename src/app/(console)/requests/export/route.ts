@@ -12,6 +12,9 @@ const MAX_ROWS = 10_000;
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return new Response("Unauthorized", { status: 401 });
+  // The console's export, with its technician, group and SLA columns: technicians only, as the
+  // request list is (Phase 161, SEC-09). Requesters see their requests in the portal.
+  if (user.userType !== "TECHNICIAN") return new Response("Forbidden", { status: 403 });
   const params = parseListParams(Object.fromEntries(new URL(request.url).searchParams));
   const extra = params.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : params.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {};
   const where = buildListWhere(user, params, new Date(), extra);

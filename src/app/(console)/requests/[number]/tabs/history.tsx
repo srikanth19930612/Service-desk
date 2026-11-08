@@ -64,6 +64,9 @@ const ACTION_LABELS: Record<string, string> = {
   "request.unshared": "Sharing removed",
   "announcement.added": "Announcement added",
   "announcement.deleted": "Announcement deleted",
+  "status.scheduled": "Status change scheduled",
+  "status.schedule_cancelled": "Scheduled status change cancelled",
+  "status.schedule_failed": "Scheduled status change not made",
 };
 
 const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));

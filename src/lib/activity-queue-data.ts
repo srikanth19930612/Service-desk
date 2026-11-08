@@ -3,7 +3,7 @@
 // its own module's scoping, so nothing shows that the person could not open.
 import type { Prisma, TaskStatus } from "@/generated/prisma/client";
 import { activityWhereFor, TASK_STATUS_LABEL } from "@/lib/activities";
-import { type ActivityView, type QueueItem, type Showing, TASK_STATUS_NAME } from "@/lib/activity-queue";
+import { type ActivityView, type QueueItem, type QueueSource, type Showing, TASK_STATUS_NAME } from "@/lib/activity-queue";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
@@ -43,9 +43,9 @@ function viewWhere(view: ActivityView, user: CurrentUser, { owner, pending }: Wh
   }
 }
 
-const priority = { select: { name: true, color: true, sortOrder: true } };
+const priority = { select: { id: true, name: true, color: true, sortOrder: true } };
 const named = { select: { name: true } };
-const taskInclude = { priority, owner: named, group: named };
+const taskInclude = { priority, owner: { select: { id: true, name: true } }, group: named };
 
 type TaskRow = {
   id: string;
@@ -55,8 +55,8 @@ type TaskRow = {
   createdById: string | null;
   scheduledStart?: Date | null;
   scheduledEnd?: Date | null;
-  priority: { name: string; color: string | null; sortOrder: number } | null;
-  owner: { name: string } | null;
+  priority: { id: string; name: string; color: string | null; sortOrder: number } | null;
+  owner: { id: string; name: string } | null;
   group: { name: string } | null;
 };
 
@@ -67,8 +67,10 @@ export async function loadQueue(user: CurrentUser, opts: { view: ActivityView; s
   const taskWho = viewWhere(opts.view, user, { owner: "ownerId", pending: { status: { in: OPEN_TASK } } });
   const tasksWhere = opts.showing === "requests" || !taskWho ? null : { AND: [taskWho, created] };
 
-  const task = (t: TaskRow, module: string, record: QueueItem["record"], href: string, dueAt: Date | null, site: string | null): QueueItem => ({
+  const task = (t: TaskRow, source: QueueSource, module: string, record: QueueItem["record"], href: string, dueAt: Date | null, site: string | null): QueueItem => ({
     key: `${module}-${t.id}`,
+    id: t.id,
+    source,
     kind: "task",
     number: null,
     ref: "",
@@ -87,6 +89,7 @@ export async function loadQueue(user: CurrentUser, opts: { view: ActivityView; s
     done: !OPEN_TASK.includes(t.status),
     priority: t.priority,
     owner: t.owner?.name ?? null,
+    ownerId: t.owner?.id ?? null,
     group: t.group?.name ?? null,
     site,
     scheduledStart: t.scheduledStart ?? null,
@@ -109,6 +112,8 @@ export async function loadQueue(user: CurrentUser, opts: { view: ActivityView; s
               const ref = formatRef(r, requests);
               return {
                 key: `request-${r.id}`,
+                id: r.id,
+                source: "request" as const,
                 kind: "request" as const,
                 number: r.number,
                 ref,
@@ -125,8 +130,10 @@ export async function loadQueue(user: CurrentUser, opts: { view: ActivityView; s
                 statusLabel: r.status.name,
                 statusColor: r.status.color,
                 done: r.status.statusType === "COMPLETED",
+                fcr: r.reopenCount === 0 && r.technicianReassignCount === 0 && r.groupReassignCount === 0,
                 priority: r.priority,
                 owner: r.technician?.name ?? null,
+                ownerId: r.technicianId,
                 group: r.group?.name ?? null,
                 site: r.site?.name ?? null,
                 scheduledStart: null,
@@ -141,7 +148,7 @@ export async function loadQueue(user: CurrentUser, opts: { view: ActivityView; s
     sources.push(
       db.requestTask
         .findMany({ where: { AND: [tasksWhere, { request: { AND: [reqScope, { isDeleted: false }] } }] }, orderBy: { createdAt: "desc" }, take, include: { ...taskInclude, request: { select: { number: true, kind: true, subject: true, site: named } } } })
-        .then((rows) => rows.map((t) => task(t, "Request", { label: `${formatRef(t.request, requests)} ${t.request.subject}`, href: `/requests/${t.request.number}?tab=tasks` }, `/tasks/request/${t.id}`, t.dueAt, t.request.site?.name ?? null))),
+        .then((rows) => rows.map((t) => task(t, "request-task", "Request", { label: `${formatRef(t.request, requests)} ${t.request.subject}`, href: `/requests/${t.request.number}?tab=tasks` }, `/tasks/request/${t.id}`, t.dueAt, t.request.site?.name ?? null))),
     );
   for (const [rel, module, scope, prefix, path] of [
     ["problem", "Problem", problemWhereFor(user, "view"), itsm.problemPrefix, "/problems"],
@@ -156,7 +163,7 @@ export async function loadQueue(user: CurrentUser, opts: { view: ActivityView; s
         .then((rows) =>
           rows.flatMap((t) => {
             const p = t[rel];
-            return p ? [task(t, module, { label: `${prefix}${p.number} ${p.title}`, href: `${path}/${p.number}` }, `/tasks/work/${t.id}`, t.dueAt, p.site?.name ?? null)] : [];
+            return p ? [task(t, "work", module, { label: `${prefix}${p.number} ${p.title}`, href: `${path}/${p.number}` }, `/tasks/work/${t.id}`, t.dueAt, p.site?.name ?? null)] : [];
           }),
         ),
     );
@@ -175,6 +182,7 @@ export async function loadQueue(user: CurrentUser, opts: { view: ActivityView; s
           rows.map((t) =>
             task(
               { ...t, scheduledStart: t.startDate, scheduledEnd: t.dueDate },
+              "project",
               t.milestone ? "Milestone" : "Project",
               { label: `${ops.projectPrefix}${t.project.number} ${t.project.title}${t.milestone ? ` › ${t.milestone.title}` : ""}`, href: `/projects/${t.project.id}` },
               `/tasks/project/${t.id}`,
@@ -189,7 +197,7 @@ export async function loadQueue(user: CurrentUser, opts: { view: ActivityView; s
     sources.push(
       db.activity
         .findMany({ where: { AND: [actScope, tasksWhere] as Prisma.ActivityWhereInput[] }, orderBy: { createdAt: "desc" }, take, include: taskInclude })
-        .then((rows) => rows.map((t) => task(t, "General", null, `/activities/${t.id}`, t.dueAt, null))),
+        .then((rows) => rows.map((t) => task(t, "activity", "General", null, `/activities/${t.id}`, t.dueAt, null))),
     );
 
   const lists = await Promise.all(sources);
@@ -203,8 +211,12 @@ export async function loadQueue(user: CurrentUser, opts: { view: ActivityView; s
   const statuses: { name: string; color: string | null }[] = [];
   if (opts.showing !== "tasks") for (const s of await db.status.findMany({ where: { isActive: true }, select: { name: true, color: true } })) statuses.push(s);
   if (opts.showing !== "requests") for (const name of Object.values(TASK_STATUS_NAME)) statuses.push({ name, color: null });
-  const priorities = await db.priority.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { name: true, color: true } });
-  return { items, more: lists.some((l) => l.length > QUEUE_LIMIT), statuses, priorities };
+  const [priorities, owners] = await Promise.all([
+    db.priority.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, color: true } }),
+    // Every technician is a column when grouping by owner, as in the reference.
+    db.user.findMany({ where: { userType: "TECHNICIAN", isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
+  return { items, more: lists.some((l) => l.length > QUEUE_LIMIT), statuses, priorities, owners };
 }
 
 const none = async (): Promise<QueueItem[]> => [];

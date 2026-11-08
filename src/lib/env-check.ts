@@ -1,5 +1,6 @@
 // Configuration checks run when the web server and the worker start, so a bad setting stops
 // the process with a clear message instead of failing on the first request or email.
+import { secretKey } from "@/lib/secret-box";
 
 export type EnvReport = { errors: string[]; warnings: string[] };
 
@@ -49,6 +50,12 @@ export function checkEnvironment(env: Record<string, string | undefined> = proce
   if (env.SMTP_HOST && !env.SMTP_FROM) warnings.push("SMTP_HOST is set but SMTP_FROM is not; emails will use the default sender.");
   if (!env.SMTP_HOST) warnings.push("SMTP_HOST is not set; emails are logged, not sent.");
   if (env.IMAP_HOST && (!env.IMAP_USER || !env.IMAP_PASSWORD)) errors.push("IMAP_HOST is set but IMAP_USER or IMAP_PASSWORD is missing.");
+  // Seals the mail server passwords saved in Setup: without it they cannot be saved; a wrong one is a mistake to stop on.
+  try {
+    if (!secretKey(env.SETTINGS_SECRET_KEY)) warnings.push("SETTINGS_SECRET_KEY is not set; mail server passwords cannot be saved in Setup.");
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : String(err));
+  }
   return { errors, warnings };
 }
 

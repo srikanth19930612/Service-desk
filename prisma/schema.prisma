@@ -188,11 +188,16 @@ model User {
   requestLayout              Json?
   /// Columns chosen per list ({ list: column keys }); a list not named shows its defaults.
   listColumns                Json?
+  /// Row colours per list (the maintenance lists' Row Color Settings), each person's own.
+  rowColours                 Json?
+  /// The Activities board's columns per grouping ({ status: { order, pinned, hidden } }); none: the standard columns.
+  boardColumns               Json?
   /// "Do not disturb": no bell notices (emails still arrive).
   notificationsPaused        Boolean                    @default(false)
   delegationsGiven           ApprovalDelegation[]       @relation("DelegationFrom")
   delegationsReceived        ApprovalDelegation[]       @relation("DelegationTo")
   recentItems                RecentItem[]
+  statusSchedules            RequestStatusSchedule[]
   revisionsAuthored          SolutionRevision[]         @relation("RevisionAuthor")
   revisionsDecided           SolutionRevision[]         @relation("RevisionDecider")
   contractsOwned             Contract[]                 @relation("ContractOwner")
@@ -578,6 +583,7 @@ model Status {
   isActive        Boolean               @default(true)
   sortOrder       Int                   @default(0)
   requests        Request[]
+  statusSchedules RequestStatusSchedule[]
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 }
@@ -961,6 +967,8 @@ model Request {
   /// A requester's cancel flag ("Ask to cancel"), cleared when a technician decides or the
   /// request is completed.
   cancelRequestedAt   DateTime?
+  /// A status change set to happen later (the reference's Status Scheduler).
+  statusSchedule      RequestStatusSchedule?
   cancelRequestedById String?
   cancelRequestedBy   User?     @relation("RequestCancelFlag", fields: [cancelRequestedById], references: [id], onDelete: SetNull)
   cancelRequestReason String?
@@ -5331,4 +5339,22 @@ model TaskLayout {
   templates TaskTemplate[]
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
+}
+
+/// A request's status change set for a later time: the worker makes it when due, as the person who set it.
+model RequestStatusSchedule {
+  id          String    @id @default(cuid())
+  requestId   String    @unique
+  request     Request   @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  statusId    String
+  status      Status    @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  runAt       DateTime
+  createdById String?
+  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  /// When it was due but could not be made, and why (it then waits to be cancelled or set again).
+  failedAt    DateTime?
+  error       String?
+  createdAt   DateTime  @default(now())
+
+  @@index([runAt])
 }

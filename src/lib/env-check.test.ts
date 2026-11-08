@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assertEnvironment, checkEnvironment } from "./env-check";
 
-const good = { NODE_ENV: "production", DATABASE_URL: "postgresql://x", APP_URL: "https://desk.example.com", TZ: "Asia/Kolkata", SMTP_HOST: "smtp.example.com", SMTP_FROM: "Desk <d@example.com>" };
+const good = { NODE_ENV: "production", DATABASE_URL: "postgresql://x", APP_URL: "https://desk.example.com", TZ: "Asia/Kolkata", SMTP_HOST: "smtp.example.com", SMTP_FROM: "Desk <d@example.com>", SETTINGS_SECRET_KEY: Buffer.alloc(32, 1).toString("base64") };
 
 describe("checkEnvironment", () => {
   it("accepts a complete production setup", () => {

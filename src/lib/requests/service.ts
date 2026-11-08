@@ -672,6 +672,8 @@ export async function updateRequest(
     freeMove?: boolean;
     /** The technician confirmed the requester accepted the fix (closure rule "confirm acknowledgement"). */
     acknowledged?: boolean;
+    /** First Call Resolution as the person closing the request ticked it (else worked out from reopenings and reassignments). */
+    firstCallResolved?: boolean;
     /** An edit made by automation: triggers do not fire again for it. */
     noTriggers?: boolean;
     /** No "Status changed" mail to the requester: the caller's own mails say what happened. */
@@ -928,6 +930,8 @@ export async function updateRequest(
         now,
       ),
     );
+    // The closing person's own First Call Resolution answer stands over the worked-out one.
+    if (options.firstCallResolved !== undefined && newStatus.statusType === "COMPLETED" && before.status.statusType !== "COMPLETED") data.firstCallResolved = options.firstCallResolved;
     await tx.request.update({ where: { id }, data });
     // The wait for the editor ended some other way: the template's approvals start now, as
     // they would after the editor's update (never on a completed request).

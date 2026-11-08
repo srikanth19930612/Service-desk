@@ -102,22 +102,6 @@ export function parseAction(row: { kind: string; config: unknown }): ActionConfi
 
 export const timerMinutes = (c: z.infer<typeof TimerConfig>) => c.days * 1440 + c.hours * 60 + c.minutes;
 
-/** Hosts a webhook may never call: this server's own loopback and link-local addresses. */
-export function webhookUrlError(url: string): string | null {
-  let u: URL;
-  try {
-    u = new URL(url);
-  } catch {
-    return "Enter a full http(s) URL.";
-  }
-  if (u.protocol !== "http:" && u.protocol !== "https:") return "Only http and https URLs can be called.";
-  const host = u.hostname.toLowerCase();
-  if (host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0" || host === "::1" || host === "[::1]" || /^127\./.test(host) || /^169\.254\./.test(host)) {
-    return "Webhooks cannot call this server's own address.";
-  }
-  return null;
-}
-
 /** Fills {{placeholders}} in webhook values; unknown names become empty. */
 export function fillPlaceholders(text: string, values: Record<string, string | null | undefined>) {
   return text.replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (_, key: string) => values[key] ?? "");

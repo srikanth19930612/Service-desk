@@ -24,6 +24,7 @@ import { linkContract, linkRelease, unlinkContract, unlinkRelease } from "@/lib/
 import { contractWhereFor } from "@/lib/contracts/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { addComment, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
+import { cancelStatusSchedule, checkStatusSchedule, readStatusSchedule, scheduleStatusChange } from "@/lib/requests/status-schedule";
 import {
   addWorklog,
   decideApproval,
@@ -75,13 +76,33 @@ export async function quickUpdate(id: string, _: FormState, formData: FormData):
   if (patch.statusId === null) delete patch.statusId;
   const denied = await patchPermissionError(user, id, patch);
   if (denied) return { error: denied };
+  // The status scheduler: a later status change set along with this one.
+  const schedule = readStatusSchedule({ on: formData.get("scheduleOn"), statusId: formData.get("scheduleStatusId"), at: formData.get("scheduleAt") }, zoneOf(user));
+  if (!schedule.ok) return { error: "Check the scheduled status change.", fieldErrors: schedule.fieldErrors };
   try {
-    await updateRequest(id, patch, actorOf(user), { reason: String(raw.reason ?? "") || undefined, acknowledged: formData.get("acknowledged") === "on" });
+    // The schedule is checked before the status change is saved, so a refusal leaves both undone.
+    if (schedule.value) await checkStatusSchedule(user, id, schedule.value);
+    await updateRequest(id, patch, actorOf(user), {
+      reason: String(raw.reason ?? "") || undefined,
+      acknowledged: formData.get("acknowledged") === "on",
+      // The First Call Resolution box, where the form showed it.
+      ...(formData.get("fcrAsked") ? { firstCallResolved: formData.get("firstCallResolved") === "on" } : {}),
+    });
+    if (schedule.value) await scheduleStatusChange(user, id, schedule.value);
   } catch (err) {
     return fail(err);
   }
   refresh(request.number);
-  return { ok: true, message: "Updated." };
+  return { ok: true, message: schedule.value ? "Updated; the status change is scheduled." : "Updated." };
+}
+
+/** Cancels the request's scheduled status change. */
+export async function cancelStatusScheduleAction(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  await cancelStatusSchedule(user, id);
+  refresh(request.number);
+  return { ok: true, message: "Scheduled status change cancelled." };
 }
 
 export async function pickUp(id: string): Promise<FormState> {

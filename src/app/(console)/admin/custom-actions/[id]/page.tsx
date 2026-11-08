@@ -5,6 +5,7 @@ import { CustomActionEditor, type EditorOptions } from "@/components/custom-acti
 import { Checkbox, Field, Input, PageHeader, Table, Td, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { ACTION_KIND_LIST, ACTION_KINDS, parseAction, type ActionKind } from "@/lib/automation/actions";
+import { openConfigHeaders } from "@/lib/automation/webhooks";
 import { db } from "@/lib/db";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { parseCriteria } from "@/lib/requests/criteria";
@@ -38,7 +39,9 @@ export default async function CustomActionEdit({ params, searchParams }: PagePro
     actions: others.map((a) => ({ value: a.id, label: `${a.name} (${ACTION_KINDS[a.kind as ActionKind] ?? a.kind})` })),
   };
   const parsed = row ? parseAction(row) : null;
-  const config = (parsed?.config ?? (row?.config as Record<string, unknown> | null) ?? null) as Record<string, unknown> | null;
+  const stored = (parsed?.config ?? (row?.config as Record<string, unknown> | null) ?? null) as Record<string, unknown> | null;
+  // Sealed header values are opened for the admin editing the action (SEC-14).
+  const config = stored && kind === "WEBHOOK" ? openConfigHeaders(stored) : stored;
   const abortWhen = kind === "TIMER" ? parseCriteria(config?.abortWhen) : null;
 
   return (

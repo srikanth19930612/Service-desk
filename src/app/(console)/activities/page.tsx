@@ -1,7 +1,10 @@
+import { SlidersHorizontal } from "lucide-react";
 import { DateTime } from "luxon";
 import Link from "next/link";
-import { RecordBoard } from "@/components/record-board";
+import { ActionForm } from "@/components/action-form";
+import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { ListScreen, listToolButton, NewSplitButton, rowTitleLink, ViewSelector } from "@/components/screens";
+import { SortableTable } from "@/components/sortable-table";
 import { cx } from "@/components/ui";
 import {
   ACTIVITY_VIEWS,
@@ -11,8 +14,10 @@ import {
   densityOf,
   GROUP_BY,
   groupByOf,
+  listDetail,
   modeOf,
   queueColumns,
+  UNASSIGNED,
   SHOWING,
   showingOf,
   sortDirOf,
@@ -25,9 +30,16 @@ import {
 } from "@/lib/activity-queue";
 import { loadQueue, QUEUE_LIMIT } from "@/lib/activity-queue-data";
 import { can, requireUser } from "@/lib/auth/session";
+import { arrangeColumns, type BoardPrefs } from "@/lib/board-columns";
+import { boardPrefsFor } from "@/lib/board-columns-store";
+import { db } from "@/lib/db";
 import { firstWeekday } from "@/lib/instance";
 import { currentDateTimeFormat } from "@/lib/date-format";
+import { listColumnsFor } from "@/lib/list-columns-store";
+import { getSetting } from "@/lib/settings";
 import { formatDateTime, viewerTimeZone } from "@/lib/time";
+import { saveBoardColumnsAction } from "./actions";
+import { ActivityBoard, ColumnSearch, type RequestStatusAsk } from "./activity-board";
 
 const select = "h-[1.6667rem] rounded border border-sd-input bg-white px-1.5 text-[0.8rem] text-sd-text";
 
@@ -48,8 +60,15 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
   const dir = sortDirOf(sp.dir);
   const zone = viewerTimeZone();
   const { from, to } = createdRange(range, DateTime.now().setZone(zone), await firstWeekday());
-  const { items, more, statuses, priorities } = await loadQueue(user, { view, showing, from, to });
+  const [{ items, more, statuses, priorities, owners }, details, prefs] = await Promise.all([
+    loadQueue(user, { view, showing, from, to }),
+    listColumnsFor(user.id, "activities"),
+    boardPrefsFor(user.id, group),
+  ]);
   const rows = sortQueue(items, sort, dir);
+  const standard = queueColumns(rows, group, { statuses, priorities, owners });
+  const board = mode === "board" ? arrangeColumns(standard, prefs) : [];
+  const dialog = mode === "board" && group === "status" ? await requestStatusDialog() : null;
   const shown = (key: string, value: string) => ({ view, showing, range, mode, group, density, sort, dir, [key]: value });
   const href = (params: Record<string, string>) => `/activities?${new URLSearchParams(params)}`;
   const day = (d: Date) => DateTime.fromJSDate(d, { zone }).toFormat("d LLL yyyy");
@@ -92,6 +111,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
       }
       toolbar={
         <>
+          {mode === "list" ? <ListColumnsMenu list="activities" shown={details} /> : <ManageColumns group={group} columns={standard} prefs={prefs} />}
           <NewSplitButton href="/activities/new" label="New activity" />
           {can(user, "requests", "create") ? (
             <Link href="/requests/new" className={listToolButton}>
@@ -138,23 +158,32 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
     >
       {mode === "board" ? (
         <div className="px-4 py-3 md:px-6">
-          <RecordBoard
+          <ActivityBoard
             label={`Activities by ${GROUP_BY[group].toLowerCase()}`}
-            columns={queueColumns(rows, group, { statuses, priorities }).map((c) => ({
+            group={group}
+            ask={dialog?.ask ?? {}}
+            reasonRequired={dialog?.reasonRequired ?? false}
+            closureCodes={dialog?.closureCodes ?? []}
+            askAcknowledgement={dialog?.askAcknowledgement ?? false}
+            columns={board.map((c) => ({
               key: c.key,
               label: c.label,
               color: c.color,
-              count: c.items.length,
+              pinned: c.pinned,
               cards: c.items.map((i) => ({
-                id: i.key,
+                key: i.key,
+                source: i.source,
+                id: i.id,
                 ref: i.cardLabel,
                 title: i.title,
                 href: i.href,
                 color: i.priority?.color,
                 colorLabel: i.priority ? `Priority: ${i.priority.name}` : undefined,
                 meta: cardMeta(i, density, zone),
+                fcr: i.fcr,
               })),
             }))}
+            statuses={dialog?.statuses ?? []}
           />
         </div>
       ) : (
@@ -177,8 +206,11 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
                     <span>By {i.createdBy}</span>
                     <span>On {formatDateTime(i.createdAt, zone)}</span>
                     {i.kind === "task" ? <span>Associated Module: {i.module}</span> : null}
-                    <span>Status : {i.statusLabel}</span>
-                    <span>Priority : {i.priority?.name ?? "Unassigned"}</span>
+                    {details.map((d) => (
+                      <span key={d.key}>
+                        {d.label} : {listDetail(i, d.key, (at) => formatDateTime(at, zone))}
+                      </span>
+                    ))}
                     {i.record ? (
                       <Link href={i.record.href} className="text-indigo-700 hover:underline">
                         {i.record.label}
@@ -202,6 +234,83 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
         </table>
       )}
     </ListScreen>
+  );
+}
+
+/**
+ * What a request's status dialog on the board asks, per status column: the closure details for a
+ * completed status, and a reason when the request settings ask for one on that status.
+ */
+async function requestStatusDialog() {
+  const [statuses, settings, closureRules, closureCodes] = await Promise.all([
+    db.status.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, statusType: true, stopTimer: true } }),
+    getSetting("requests"),
+    getSetting("closureRules"),
+    db.closureCode.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
+  const ask: RequestStatusAsk = {};
+  for (const s of statuses) {
+    const completed = s.statusType === "COMPLETED";
+    const asksReason = settings.statusChangeReason === "ANY" || (settings.statusChangeReason === "ON_HOLD" && s.stopTimer && !completed);
+    ask[s.name.toLocaleLowerCase()] = { completed, asksReason };
+  }
+  return {
+    ask,
+    reasonRequired: settings.statusReasonRequired,
+    closureCodes: closureCodes.map((c) => ({ value: c.id, label: c.name })),
+    askAcknowledgement: closureRules.request.confirmAcknowledgement,
+    statuses: statuses.map((s) => ({ value: s.id, label: s.name })),
+  };
+}
+
+const MANAGE_TITLE = { status: "Manage Status", priority: "Manage Priority", owner: "Manage Owner/Technician", module: "Manage Module" } as const;
+
+/**
+ * The reference's Manage panel for the board's columns: search, pin, put in order and (owners)
+ * remove or add back; kept for the person, per grouping.
+ */
+function ManageColumns({ group, columns, prefs }: { group: keyof typeof MANAGE_TITLE; columns: { key: string; label: string; items: unknown[] }[]; prefs: BoardPrefs }) {
+  const pinned = new Set(prefs.pinned);
+  const hidden = new Set(prefs.hidden);
+  const arranged = arrangeColumns(columns, { ...prefs, hidden: [] });
+  return (
+    <details data-menu="manage-columns" className="relative">
+      <summary title={MANAGE_TITLE[group]} aria-label={MANAGE_TITLE[group]} className="inline-flex h-[1.6667rem] w-[1.6667rem] cursor-pointer list-none items-center justify-center rounded text-slate-600 hover:bg-slate-100">
+        <SlidersHorizontal className="h-4 w-4" aria-hidden />
+      </summary>
+      <div className="absolute left-0 z-30 mt-1 w-80 rounded-md border border-sd-border bg-white p-3 text-[0.8667rem] shadow-lg">
+        <p className="mb-2 font-semibold">{MANAGE_TITLE[group]}</p>
+        <ActionForm action={saveBoardColumnsAction.bind(null, group)} hideSubmit className="space-y-1">
+          <ColumnSearch label={`Search ${GROUP_BY[group]}`} />
+          <SortableTable
+            head={group === "owner" ? ["Column", "Pin", "Show"] : ["Column", "Pin"]}
+            rows={arranged.map((c) => ({
+              key: c.key,
+              label: c.label,
+              cells: [
+                <span key="n" className="flex items-center justify-between gap-2">
+                  <input type="hidden" name="key" value={c.key} />
+                  {c.label}
+                  <span className="rounded-full bg-slate-100 px-1.5 text-xs tabular-nums text-slate-600">{c.items.length}</span>
+                </span>,
+                <input key="p" type="checkbox" name="pinned" value={c.key} defaultChecked={pinned.has(c.key)} aria-label={`Pin ${c.label}`} />,
+                ...(group === "owner" ? [<input key="s" type="checkbox" name="shown" value={c.key} defaultChecked={!hidden.has(c.key)} disabled={c.key === UNASSIGNED} aria-label={`Show ${c.label}`} />] : []),
+              ],
+            }))}
+          />
+          {group === "owner" ? <input type="hidden" name="shown" value={UNASSIGNED} /> : null}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button className={listToolButton}>Save</button>
+            <button name="op" value="sort" className={listToolButton}>
+              Sort by name
+            </button>
+            <button name="op" value="reset" className={listToolButton}>
+              Reset
+            </button>
+          </div>
+        </ActionForm>
+      </div>
+    </details>
   );
 }
 

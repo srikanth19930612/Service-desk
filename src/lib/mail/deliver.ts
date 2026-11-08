@@ -5,34 +5,51 @@ import { storagePath, storedFiles } from "@/lib/storage";
 import { logSystem } from "@/lib/system-log";
 import { withInstanceName } from "@/lib/instance";
 import { getSetting } from "@/lib/settings";
+import { createHash } from "node:crypto";
+import { outgoingConfig, smtpOptions, type OutgoingConfig } from "./config";
+import { graphTransport } from "./graph";
 import { senderHeaders } from "./outbox";
 
 const MAX_ATTEMPTS = 5;
-let transporter: Transporter | null | undefined;
+let cached: { key: string; transport: Transporter } | null = null;
 
-/** The SMTP transport, or null when SMTP_HOST is not set. */
-export function getTransport(): Transporter | null {
-  if (transporter !== undefined) return transporter;
-  const host = process.env.SMTP_HOST;
-  if (!host) {
-    transporter = null;
-    return null;
+/** A transport for these settings (SMTP, or Microsoft 365 through Graph), kept while they stay the same, so a save in Setup takes effect at once. */
+export function transportFor(c: OutgoingConfig): Transporter {
+  const key = createHash("sha256")
+    .update(c.kind === "graph" ? JSON.stringify(["graph", c.graph]) : JSON.stringify(["smtp", smtpOptions(c)]))
+    .digest("hex");
+  if (cached?.key !== key) {
+    cached?.transport.close();
+    cached = { key, transport: c.kind === "graph" ? graphTransport(c.graph) : nodemailer.createTransport(smtpOptions(c)) };
   }
-  const port = Number(process.env.SMTP_PORT || 587);
-  transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } : undefined,
-  });
-  return transporter;
+  return cached.transport;
+}
+
+/** The SMTP transport in use, or null when no outgoing server is set. Throws when a saved password cannot be opened. */
+export async function getTransport(): Promise<Transporter | null> {
+  const c = await outgoingConfig();
+  return c ? transportFor(c) : null;
 }
 
 /**
- * Sends queued outbound emails. Without SMTP configured, messages are logged and marked
- * sent so development works offline. Failed sends back off exponentially.
+ * Sends queued outbound emails. Without an outgoing server, messages are logged and marked
+ * sent so development works offline. Failed sends back off exponentially. A transport passed
+ * in is used as it is (null: log only); otherwise the server in use is looked up first, and
+ * when its settings cannot be read nothing is claimed, so no mail loses a try.
  */
-export async function deliverQueuedEmails(batchSize = 25, transport: Pick<Transporter, "sendMail"> | null = getTransport()) {
+export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transporter, "sendMail"> | null): Promise<{ processed: number; sent: number; skipped?: string }> {
+  let transport = given ?? null;
+  // Servers saved in Setup send from their own address.
+  let from: string | null = null;
+  if (given === undefined) {
+    try {
+      const c = await outgoingConfig();
+      transport = c ? transportFor(c) : null;
+      if (c?.source === "setup") from = c.from;
+    } catch (err) {
+      return { processed: 0, sent: 0, skipped: `Outgoing server settings cannot be used: ${err instanceof Error ? err.message : String(err)}` };
+    }
+  }
   const due = await db.emailMessage.findMany({
     where: { direction: "OUTBOUND", status: "QUEUED", sendAfter: { lte: new Date() } },
     orderBy: { createdAt: "asc" },
@@ -59,7 +76,7 @@ export async function deliverQueuedEmails(batchSize = 25, transport: Pick<Transp
       const note = missing.length ? `Sent without missing files: ${missing.join(", ")}` : null;
       if (transport) {
         const info = await transport.sendMail({
-          ...(mail ? senderHeaders(msg.fromAddress, mail) : { from: msg.fromAddress }),
+          ...(mail ? senderHeaders(from ?? msg.fromAddress, mail) : { from: from ?? msg.fromAddress }),
           to: msg.toAddresses,
           cc: msg.ccAddresses.length ? msg.ccAddresses : undefined,
           bcc: msg.bccAddresses.length ? msg.bccAddresses : undefined,
@@ -84,7 +101,8 @@ export async function deliverQueuedEmails(batchSize = 25, transport: Pick<Transp
       sent++;
     } catch (err) {
       const attempts = msg.attempts + 1;
-      const failed = attempts >= MAX_ATTEMPTS;
+      // A mail Microsoft 365 refuses as too large fails at once: another try would not mend it.
+      const failed = attempts >= MAX_ATTEMPTS || (err as { permanent?: boolean } | null)?.permanent === true;
       const error = String(err instanceof Error ? err.message : err).slice(0, 1000);
       await db.emailMessage.update({
         where: { id: msg.id },

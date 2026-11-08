@@ -47,6 +47,37 @@ export function stateWhere(state: MaintenanceState): Prisma.MaintenanceScheduleW
 
 export const STATE_COLOUR: Record<MaintenanceState, string> = { active: "#0ca30c", suspended: "#94a3b8", completed: "#2a78d6", failed: "#d03b3b" };
 
+/** The list's two layouts: the reference's List View and Template View (each row two lines). */
+export const MAINTENANCE_LAYOUTS = { list: "List View", template: "Template View" } as const;
+export type MaintenanceLayout = keyof typeof MAINTENANCE_LAYOUTS;
+export const layoutOf = (v: unknown): MaintenanceLayout => (v === "template" ? "template" : "list");
+
+type ColourFields = { priorityId: string | null; changeTypeId: string | null; requestFields: Prisma.JsonValue };
+
+/**
+ * The value a row is coloured by: what the schedule itself sets for that field (the request's
+ * status, category and level, the priority, the change type). One the schedule leaves to its
+ * template counts as none, so the row takes the default colour, as its cells show none.
+ */
+export function colourValueOf(s: ColourFields, field: string): string | null {
+  const rf = s.requestFields && typeof s.requestFields === "object" && !Array.isArray(s.requestFields) ? (s.requestFields as Record<string, unknown>) : {};
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  switch (field) {
+    case "priority":
+      return s.priorityId;
+    case "changeType":
+      return s.changeTypeId;
+    case "status":
+      return str(rf.statusId);
+    case "category":
+      return str(rf.categoryId);
+    case "level":
+      return str(rf.levelId);
+    default:
+      return null;
+  }
+}
+
 /** Requests only: the kind of request each run raises. */
 export const REQUEST_TYPES = { both: "Both", incident: "Incident", service: "Service" } as const;
 export type RequestTypeFilter = keyof typeof REQUEST_TYPES;

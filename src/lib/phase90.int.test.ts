@@ -51,7 +51,7 @@ describe("mail addresses", () => {
     await addMailAddress(ALIAS.toUpperCase(), adminId);
     const now = await getSetting("mail");
     // Added after any addresses the instance already has.
-    expect(mailAddresses(now)).toEqual([...new Set([supportAddress(), ...mail.addresses, ALIAS])]);
+    expect(mailAddresses(now, await supportAddress())).toEqual([...new Set([await supportAddress(), ...mail.addresses, ALIAS])]);
     await expect(addMailAddress(ALIAS, adminId)).rejects.toThrow(MailServerError);
     await expect(addMailAddress("not an address", adminId)).rejects.toThrow("Enter an email address.");
     expect(await ownAddresses()).toContain(ALIAS);
@@ -80,7 +80,7 @@ describe("mail server settings", () => {
       const { calls, transport } = stub();
       await deliverQueuedEmails(5000, transport);
       const named = calls.find((c) => c.subject === `${P}named`)!;
-      expect(named.from).toEqual({ name: "P90 Help Desk", address: supportAddress() });
+      expect(named.from).toEqual({ name: "P90 Help Desk", address: await supportAddress() });
       expect(named.replyTo).toBe(ALIAS);
       expect((await db.emailMessage.findUniqueOrThrow({ where: { id: queued!.id } })).status).toBe("SENT");
 
@@ -100,7 +100,7 @@ describe("mail server settings", () => {
 describe("incoming mail", () => {
   it("never turns mail from an added address into a request, and leaves it off the copied list", async () => {
     const ownSent = await db.emailMessage.create({
-      data: { direction: "INBOUND", status: "RECEIVED", messageId: `<own-${Date.now()}@p90>`, fromAddress: ALIAS, toAddresses: [supportAddress()], subject: `${P}Auto reply`, textBody: "Out of office", headers: {} },
+      data: { direction: "INBOUND", status: "RECEIVED", messageId: `<own-${Date.now()}@p90>`, fromAddress: ALIAS, toAddresses: [await supportAddress()], subject: `${P}Auto reply`, textBody: "Out of office", headers: {} },
     });
     const copied = await db.emailMessage.create({
       data: {
@@ -108,7 +108,7 @@ describe("incoming mail", () => {
         status: "RECEIVED",
         messageId: `<cc-${Date.now()}@p90>`,
         fromAddress: `req${MARK}`,
-        toAddresses: [supportAddress()],
+        toAddresses: [await supportAddress()],
         ccAddresses: [ALIAS, `boss${MARK}`],
         subject: `${P}Printer`,
         textBody: "Broken",

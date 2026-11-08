@@ -6,8 +6,9 @@ import { redirect } from "next/navigation";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { createSession, destroySession } from "@/lib/auth/session";
-import { clientIp, isThrottled, recordAttempt } from "@/lib/auth/throttle";
+import { ACCOUNT_LIMITS, clearAccountFailures, clientIp, isAccountThrottled, isThrottled, recordAccountFailure, recordAttempt } from "@/lib/auth/throttle";
 import { db } from "@/lib/db";
+import { enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
 import { safeLocalPath } from "@/lib/safe-redirect";
 
 const LoginSchema = z.object({
@@ -18,11 +19,25 @@ const LoginSchema = z.object({
 
 export type LoginState = { error?: string; fieldErrors?: Record<string, string[]> } | undefined;
 
-const MAX_FAILED = 5;
-const LOCK_MINUTES = 15;
+/**
+ * Every failed sign-in gets this one answer, whether the address is unknown, the password wrong
+ * or sign-in held back after failures, so the page never tells which accounts exist (SEC-08).
+ */
+const FAILED = `Incorrect email or password. After several failed attempts, sign-in is held back for ${ACCOUNT_LIMITS.minutes} minutes.`;
+
 // Compared against when the email is unknown, so timing does not reveal valid accounts.
 let dummyHash: string | undefined;
 const getDummyHash = () => (dummyHash ??= bcrypt.hashSync("not-a-real-password", 12));
+
+/** Tells the owner their account was locked after many failed sign-ins from anywhere. */
+async function mailLocked(user: { id: string; email: string; name: string }) {
+  const lines = [
+    `Hello ${user.name},`,
+    `There were ${ACCOUNT_LIMITS.perAccount} failed sign-ins to your Service Desk account in ${ACCOUNT_LIMITS.minutes} minutes, so it is locked for ${ACCOUNT_LIMITS.minutes} minutes.`,
+    "If this was not you, someone may be guessing your password: tell your administrator. You can also choose a new password with \"Forgot password\" on the sign-in page.",
+  ];
+  await enqueueEmail({ to: [user.email], subject: "Your Service Desk account was locked", text: lines.join("\n\n"), html: renderEmailHtml("Your account was locked", lines), entityType: "User", entityId: user.id });
+}
 
 export async function login(_: LoginState, formData: FormData): Promise<LoginState> {
   const parsed = LoginSchema.safeParse({
@@ -39,31 +54,34 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
     return { error: "Too many failed sign-ins from your network. Wait a few minutes and try again." };
   }
 
-  if (user?.lockedUntil && user.lockedUntil > new Date()) {
-    return { error: "This account is temporarily locked. Try again later." };
-  }
-
+  // Held back: the account is locked, or this address failed on it too often. The password is
+  // still compared, so the answer takes as long as any other.
+  const heldBack = Boolean(user && ((user.lockedUntil && user.lockedUntil > new Date()) || (await isAccountThrottled(user.id, ip))));
   const ok = await bcrypt.compare(password, user?.passwordHash ?? getDummyHash());
-  if (!user || !ok || !user.isActive || !user.loginEnabled || !user.passwordHash) {
+  if (!user || heldBack || !ok || !user.isActive || !user.loginEnabled || !user.passwordHash) {
     await recordAttempt("login", ip);
-    if (user) {
-      const failed = user.failedLoginCount + 1;
+    if (user && !heldBack) {
+      const lock = await recordAccountFailure(user.id, ip);
       await db.user.update({
         where: { id: user.id },
-        data: {
-          failedLoginCount: failed >= MAX_FAILED ? 0 : failed,
-          lockedUntil: failed >= MAX_FAILED ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null,
-        },
+        data: { failedLoginCount: { increment: 1 }, ...(lock ? { lockedUntil: new Date(Date.now() + ACCOUNT_LIMITS.minutes * 60_000), failedLoginCount: 0 } : {}) },
       });
-      await audit({ actorId: user.id, action: "login.failed", entityType: "User", entityId: user.id, ipAddress: ip });
+      await audit({ actorId: user.id, action: lock ? "login.locked" : "login.failed", entityType: "User", entityId: user.id, ipAddress: ip });
+      if (lock) {
+        await clearAccountFailures(user.id);
+        if (user.isActive) await mailLocked(user);
+      }
+    } else if (user) {
+      await audit({ actorId: user.id, action: "login.held_back", entityType: "User", entityId: user.id, ipAddress: ip });
     }
-    return { error: "Incorrect email or password." };
+    return { error: FAILED };
   }
 
   await db.user.update({
     where: { id: user.id },
     data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() },
   });
+  await clearAccountFailures(user.id);
   await createSession(user.id);
   await audit({ actorId: user.id, action: "login", entityType: "User", entityId: user.id, ipAddress: ip });
 

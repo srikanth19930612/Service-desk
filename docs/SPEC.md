@@ -2030,7 +2030,8 @@ grid of View, Edit and Approve per stage.
   added address is never turned into a request and is never copied on one; the Reply-To
   address cannot be removed while it is chosen.
 - Not done: routing incoming mail by the address it was sent to, and servers or passwords set
-  from the UI (they stay in the server configuration).
+  from the UI (they stay in the server configuration). (Servers and passwords set in Setup came
+  in Phase 159.)
 
 ## Phase 91 — Dashboard trend and SLA widgets
 - "Requests last week", as in the reference: a line for each of requests received, requests
@@ -2946,7 +2947,8 @@ grid of View, Edit and Approve per stage.
   out. Each kind shows its newest 500 in the period, and the page says when one was cut. The
   reference's drag-and-drop between columns, its Manage Status pinning and its list column
   chooser are not offered: moving a request card would change its status outside the request's
-  life cycle and closure rules.
+  life cycle and closure rules. (All three came in Phase 156, each move through the record's own
+  checks.)
 
 ## Phase 152 — Maintenance as the reference lists and shows it
 - Each maintenance schedule has an ID numbered per kind, as the reference's: RQM- for requests,
@@ -2978,7 +2980,7 @@ grid of View, Edit and Approve per stage.
   time zone, with the schedule's frequency, next schedule, last run and run count.
 - Not built: the reference's Template View and column chooser on the list, row colours, the
   custom date range on the Generated tab, the Yearly frequency, and the record's Tasks tab
-  (tasks added to each request raised).
+  (tasks added to each request raised). (All built since: Phases 154, 155 and 158.)
 
 ## Phase 153 — Draft contracts, the reference's contract views and the trash
 - The new contract form has the reference's Save Draft beside the save button. A draft shows a
@@ -3025,6 +3027,7 @@ below are ours where the reference was not read.
   may be left open; days the wrong way round are swapped). It lives in the address, so it can
   be reloaded and shared.
 - Not built: the reference's Template View, column chooser and row colours on the list.
+  (The chooser came in Phase 155, the Template View and row colours in Phase 158.)
 
 ## Phase 155 — Column chooser on the contract and maintenance lists
 Built from the gaps Phases 152 and 153 left; the reference could not be opened this time, so which
@@ -3042,6 +3045,225 @@ extra columns are offered is our choice, from each record's own fields.
   fixed columns.
 - Not built: dragging columns into another order, Template View and row colours on the
   maintenance list, and a chooser on Activities, whose list is one Activity column and Due By.
+  (Column order and the Activities chooser came in Phase 156, the Template View and row colours
+  in Phase 158.)
+
+## Phase 156 — Moving cards on the Activities board, its columns and the list's details
+Seen in the reference on 7 November 2026 (its board, Manage panel and list column chooser were
+tried and put back as they were).
+- Board cards are dragged to another column, or moved with each card's "Move to" choice (the
+  keyboard way). By status a card takes that status; by priority, that priority (Unassigned
+  clears it); by owner, that technician (Unassigned clears it). By module nothing moves, and the
+  board says so. Each move says what changed ("Status updated to In Progress") or why it could
+  not be made, and the card stays where it was.
+- Phase 151 left drag out because a move could bypass a request's life cycle and closure rules.
+  It cannot: every move goes through the record's own code with the checks its page makes. A
+  request needs its edit right, the assign right to change the technician and the close right to
+  complete it; the life cycle, the closure rules and the status reason apply as on the request;
+  a request with a group goes only to a technician of that group (the reference refuses the
+  same). A task needs its record's task rights, and the task closure rules apply.
+- A request moved to a status that completes it, or that asks for a reason in the request
+  settings, opens that status's dialog first ("Status - Closed"): resolution (used when the
+  request has none yet), closure code and comments, the requester's acknowledgement when the
+  closure rules ask for it, and the reason. Cancel leaves the request as it was.
+- Tasks keep their own five statuses: one moved to a status only requests have (Resolved,
+  Pending Verification and the like) is refused, where the reference's shared statuses take it.
+  A project task's status follows its % complete, so it moves only to Open (0%) or Closed (100%).
+- The columns follow the reference: by priority, Unassigned first and then the priorities by
+  name; by owner, Unassigned first and then every active technician by name, empty ones too; by
+  module just Requests and Tasks. Priority and owner columns are keyed by id.
+- Each person arranges the board's columns, per grouping, kept on their user record: a column is
+  pinned from its header or the Manage panel ("Manage Status", "Manage Priority" and so on),
+  which also searches, puts the columns in order (drag or the arrow keys) and, for owners,
+  removes a column and adds it back (also from the column's own Remove). Pinned columns come
+  first and stay in view while the others scroll; an unpinned column keeps its place, as in the
+  reference, until "Sort by name" or Reset.
+- The list has the reference's column chooser for the details under each activity: Status and
+  Priority at first, and Group, Owner/Technician, Scheduled End Time, Scheduled Start Time and
+  Site to add, each shown as "Label : value" ("-" when blank), in the order the person puts them.
+  The column choosers of contracts and maintenance now keep that order too.
+- Not built: the reference's First Call Resolution box and "Schedule status change" in the status
+  dialog (requests have neither), the Online Technicians filter when adding an owner column, a
+  time filter of the board's own, and a page size and refresh setting for the list.
+
+## Phase 157 — The status dialog's Status Scheduler and First Call Resolution
+Seen in the reference on 7 November 2026: its request status dialog ("Status - On Hold") has a
+Status Scheduler (Comments, "Schedule status change", To and On), and its closing dialog a First
+Call Resolution (FCR) box. Nothing was saved there.
+- A request's status change can set a later one: tick "Schedule status change", pick the status
+  To and the date and time On (the person's own time zone, in the future). It is offered with
+  the status change in the request's properties and in the Activities board's status dialog,
+  which now opens for any request status move, as the reference's does.
+- A request has one scheduled change at a time; setting another replaces it. It needs the rights
+  the change itself needs (the close right for a completing status). The request shows it in a
+  band ("Status change scheduled: to On Hold on 8 Nov 2026, 9:00 am (set by ...)") with Cancel
+  schedule, and its history records it being set and cancelled.
+- The worker makes it within a minute of the time, as the person who set it, so the life cycle,
+  the closure rules and the status mails apply as if they had made it then. A change the request
+  already has is just cleared; one on a request deleted or archived since is dropped. One the
+  request's rules refuse is not made, nor one whose author is no longer active (the system never
+  makes it in their place): the band says so and why, the history records it, and it waits to be
+  cancelled or set again. The schedule is checked before the status change it comes with is
+  saved, so a refused schedule leaves the request as it was.
+- Closing a request asks First Call Resolution: in the Close action, in the properties' status
+  change (it counts when the new status closes the request) and in the board's closing dialog.
+  It is ticked at first when the request was never reopened or reassigned (what was worked out
+  before), and the person's answer is what reports count. Bulk close from the list, the portal
+  and the system's own closes keep working it out.
+- Not built: the reference's free "Comments" on a status change beyond the reason that the
+  request settings ask for.
+
+## Phase 158 — The maintenance list's Template View and row colours
+Seen in the reference on 7 November 2026: its maintenance list's Template View, and its Row Color
+Settings menu and editor on each module (a default colour was tried in the editor's preview and
+cancelled; nothing was saved there).
+- The list has the reference's three layouts: List View, Template View and the calendar. In the
+  Template View each schedule takes two lines: its ID and name, then what the module's record
+  says first (requests: Created Time and Requester Name; changes: Created Time, Priority and
+  Change Type; tasks: Created Time, Priority and Owner), with the fixed columns Schedule Type,
+  Next Schedule and Maintenance State (State on changes and tasks). The column chooser is for the
+  List View; the Template View keeps its own columns. The layout is in the address and is kept
+  when switching modules, filtering and paging. (This is not the requests list's "By template" grouping of Phase 14.)
+- Row colours, as the reference's Row Color Settings: a menu on the toolbar with two switches
+  (row colours in the list, and in the Template View too, which only turns on while the first is
+  on) and a summary of what is set, and an editor with a preview. The rows are coloured by one
+  field: requests by Status, Priority, Category or Level; changes by Change Type; tasks by
+  Priority. Each value may have its own colour; the default colour goes on every other row. The
+  colour fills the background of the columns picked under Applies to (none picked: every column,
+  the box and the actions included) at the chosen opacity; the text keeps its colour unless the
+  colour is strong (60% or more), when it turns dark or white, whichever reads better.
+- A schedule is coloured by the value it sets itself, as its cells show: a status, category or
+  level left to its template counts as none and takes the default colour. A value turned off since
+  keeps its colour and is offered in the editor marked inactive; one deleted is ignored.
+- The colours are each person's own, per module, kept on their user record (our choice: the
+  reference does not say). Saving the editor turns row colours on; Reset forgets the module's
+  colours. Anyone who can open the list may set them, as they change only what that person sees.
+- Not built: the reference's other colour fields on changes (Workflow, Template and Change Risk)
+  and tasks (Status and Task Type), which our maintenance schedules do not set; and its separate
+  colours for the light and dark display modes (ours show the same in both).
+
+## Phase 159 — Mail servers set in Setup
+Asked for to test email-to-request locally. The reference's own page offers its built-in mailbox
+with "Deactivate Account" to set up another server (its confirmation was read and answered No);
+its admin guide lists IMAP, POP, Exchange Web Services and Microsoft Graph for incoming mail,
+SMTP, Exchange Web Services and Graph for outgoing, each with a password or OAuth.
+- Setup > Mail server settings has a form for the outgoing (SMTP) and the incoming (IMAP) server:
+  server name or IP address, port, security (SSL/TLS, STARTTLS or None), user name and password;
+  the outgoing server's email address (the support address mail is sent from; an outgoing server
+  may take mail without signing in) and the incoming server's folder. A saved server is used
+  instead of the server configuration's (SMTP_* and IMAP_*), which stays as the fallback: "Use
+  the server configuration" forgets the saved one and its password. The summary says which one is
+  in use ("Saved here" or "Server configuration").
+- Test connection on each form signs in with what was typed, saving nothing, and reports why it
+  failed; the page-wide Test connection checks the two servers in use. A server that does not
+  answer is given up after 15 seconds.
+- Passwords are sealed (AES-256-GCM) under SETTINGS_SECRET_KEY, a key kept only in the server
+  configuration (32 random bytes as base64); they are never sent to the browser and never shown
+  again. Without the key passwords cannot be saved (the page says so; servers can still be tested,
+  and an outgoing server without sign-in saved), and the servers warn at start; a key that is not
+  32 bytes stops them. If the key changes, saved passwords have to be entered again: the page,
+  Test connection and the worker say so, and no queued mail loses a try meanwhile.
+- A saved password is kept when its field is left empty only for the same server, port, security
+  and user name: changing any of them needs the password typed again, so a saved password is never
+  sent to a server someone has just typed in, nor over a less protected connection (for Test
+  connection too). Saves are in the audit log with
+  whether the password changed, never the password.
+- Sending, fetching, the "is it our own mail" checks (the support address and the incoming user
+  name are the desk's own: mail from them never becomes a request) and `npm run mail:check` all
+  use the servers in use, so a save takes effect at once, without restarting the worker.
+- For development, docker-compose.mail.yml runs a local test mail server (GreenMail) and a
+  webmail (Roundcube); docs/LOCAL-MAIL.md says how to raise requests by mail with it.
+- Not built: POP, Exchange Web Services and Microsoft Graph, OAuth sign-in (Microsoft 365 and
+  Google no longer take a password for IMAP), a fetch interval of the admin's choice (mail is read
+  every minute), an alternate outgoing server, and the reference's built-in mailbox. (Microsoft
+  365 through Graph came in Phase 160.)
+
+## Phase 160 — Microsoft 365 mail through Microsoft Graph
+Asked for by the user. The reference's admin guide offers Microsoft Graph for incoming and
+outgoing mail, signing in as an app (application access) by default; this follows that.
+- Each side of Setup > Mail server settings has a Server type: an SMTP (outgoing) or IMAP
+  (incoming) server as in Phase 159, or **Microsoft 365**: the directory (tenant) ID or domain,
+  the application (client) ID, the client secret and the mailbox, and for incoming mail the folder
+  (Inbox, or a folder's name at the top of the mailbox or inside the Inbox). The desk signs in as
+  that app registered in Microsoft Entra (client credentials); no person signs in. Servers saved
+  in Phase 159 read back as SMTP and IMAP.
+- Sending posts each mail as MIME to the mailbox's sendMail, from the mailbox (kept in its Sent
+  Items); Bcc stays in the MIME, as Graph takes the recipients from it. Reading takes the
+  folder's unread mail as MIME, oldest first, into the same pipeline as IMAP (attachments,
+  threading, loop checks), and marks each read only once it is kept. The mailbox is the desk's own
+  address: mail from it never becomes a request.
+- Test connection signs the app in (and names Mail.Send when Entra put it in the token; with
+  Exchange's RBAC for Applications it is not there and is checked when the first mail goes) and,
+  for reading, opens the folder and counts its unread mail. Entra's and Graph's reasons are shown
+  as they come (AADSTS codes for a wrong or expired secret; "folder not found").
+- The client secret is sealed like a password (SETTINGS_SECRET_KEY) and never shown again. Left
+  empty it is kept only for the same tenant, application and mailbox, so it only goes to the app
+  it was made for; switching a side between Microsoft 365 and a server never reuses the other's
+  password or secret. The secret only ever goes to Microsoft's sign-in address; the addresses can
+  be moved (MICROSOFT_LOGIN_URL, MICROSOFT_GRAPH_URL) only in the server configuration, for tests.
+- A mail over Graph's 4 MB per request (about 3 MB before encoding) fails at once, with the reason
+  in the System log, instead of being retried. When Graph asks to slow down, reading stops and
+  the rest waits for the next run. Tokens are kept until a minute before they expire and dropped
+  when a side is saved or cleared.
+- docs/MICROSOFT-365.md gives the Entra and Exchange steps: register the app, a client secret
+  (and its expiry), and the mailbox limited with RBAC for Applications (Application Mail.Send and
+  Application Mail.ReadWrite on a scope holding the support mailbox), not tenant-wide Entra grants.
+- Tested against a stand-in for Microsoft's sign-in and Graph only; not yet against a real tenant.
+- Not built: national clouds (US Government, China), certificate sign-in instead of a secret,
+  delegated (a person's) sign-in, mail over 4 MB through Graph's upload sessions, Exchange Web
+  Services, and Gmail.
+
+## Phase 161 — Security hardening
+From the security review and local penetration test of 2026-11-08
+(docs/security/2026-11-08-review.md, kept inside the team). Each line names its finding.
+- Webhooks (SEC-01): a custom action's URL may not point at this server or the internal network
+  (loopback, private, link-local, carrier-grade NAT, unique-local, multicast, and the IPv4-mapped
+  and numeric forms of them). Host names are checked by the addresses they resolve to as the
+  connection is made, so a public name pointing inside, or a DNS answer that changes after the
+  check, is refused too. Credentials in the URL are refused (they belong in a header). Whoever runs
+  the server may allow internal hosts and ranges with WEBHOOK_ALLOWED_HOSTS (names and CIDR
+  ranges); Setup cannot. The mail server tests still reach internal hosts, as mail servers often
+  are (SEC-16 stays as it is). Each call is capped at 10 seconds in all and ends at the answer's
+  status, so a slow or endless endpoint cannot hold up the calls queued behind it.
+- Webhook header values (SEC-14) are sealed with SETTINGS_SECRET_KEY in the action, its audit
+  entry and each logged call, and opened only to make the call or for the admin editing the
+  action. Without the key they are kept as before. Rows written before Phase 161 (actions not
+  saved since, earlier logged calls and audit entries) stay as they were; an action is sealed
+  when next saved. A header that can no longer be opened fails that call with its reason and
+  never stops a request from saving.
+- Received mail (SEC-02): when a mail is stored, the verdict of the receiving server's top
+  Authentication-Results header is kept with it: Microsoft 365's composite verdict (compauth)
+  when there is one, which passes forwarded mail it trusts; else DMARC; else DKIM or SPF. Setup > Mail
+  server settings > Sender check: "Refuse mail that failed the sender checks" (the default),
+  "Accept only mail that passed", or "Off". A refused mail is listed as ignored with its reason
+  and never becomes a request, a reply or a technician's note; Setup > Mailbox lists it with the
+  reason. The strict choice can refuse unsigned mail from the desk's own organisation. "Trusted
+  mail server" names the
+  authserv-id whose header counts, so one a sender adds lower down is never read. Mail servers
+  that add no results (such as the local test server, or a bare IMAP host) are not checked at
+  all: the protection needs a receiving server that writes Authentication-Results.
+- Mail libraries (SEC-03): nodemailer 10.2.1 and mailparser 3.12.4 (the address parser
+  advisories), and fast-uri 3.1.9 through an override; npm audit of what ships finds nothing.
+- Sign-in (SEC-08): five failures from one address hold sign-in to that account back from that
+  address for 15 minutes; the account itself is locked only after twenty failures from anywhere
+  in 15 minutes, and its owner is told by mail. Every failed sign-in, whatever the reason, gets
+  one answer, so the page no longer tells which accounts exist. A successful sign-in or a new
+  password forgets the failures. Audit entries: login.failed, login.held_back, login.locked.
+  Holding back by address needs the real client address behind the proxy: on go-live, after one
+  failed sign-in through Caddy, check the address on the audit entry.
+- Client address (SEC-10, SEC-11): sessions record the address our proxy saw, not the first
+  X-Forwarded-For entry. With TRUSTED_PROXY_COUNT empty the app trusts one proxy in production
+  and none elsewhere, so a client of `next dev` can no longer choose the address it is throttled
+  by.
+- The console's request export (SEC-09) answers technicians only.
+- Uploads and mail attachments (SEC-12) also refuse web pages (.html, .htm, .mht...), more
+  script and installer types (.vbe, .reg, .url, .msix...) and disk images (.iso, .img, .vhd).
+- The development database (SEC-05) is published on 127.0.0.1 only. Its default password
+  stays, now reachable from this machine alone.
+- Deferred to the go-live configuration: per-container secrets (SEC-13, it changes the deploy
+  commands), HTTPS with HSTS (SEC-06), SETTINGS_SECRET_KEY in .env.deploy (SEC-07). Two-factor
+  sign-in (SEC-04) is its own phase.
+- e2e/security.spec.ts holds the review's signed-in checks as regression tests.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

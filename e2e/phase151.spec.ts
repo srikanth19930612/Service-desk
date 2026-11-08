@@ -48,7 +48,8 @@ test("the Activities queue lists my work and boards it", async ({ page }) => {
   await expect(card(/^Open: \d+$/)).toContainText("General Task");
   await filters.getByLabel("Group by").selectOption({ label: "Module" });
   await filters.getByRole("button", { name: "Apply" }).click();
-  await expect(page.getByRole("group", { name: "Activities by module" }).getByRole("region", { name: /^General Task: \d+$/ })).toContainText(title);
+  // By module just Requests and Tasks, as in the reference (Phase 156).
+  await expect(page.getByRole("group", { name: "Activities by module" }).getByRole("region", { name: /^Tasks: \d+$/ })).toContainText(title);
 
   // Completed, it leaves my pending work and shows among all mine, on the board under Closed.
   await page.goto(activityUrl);

@@ -1,5 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
+import { clientIp } from "./client-ip";
 import { hashToken } from "./session-token";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
@@ -25,7 +26,8 @@ export async function createSession(userId: string) {
       tokenHash: hashToken(token),
       userId,
       expiresAt,
-      ipAddress: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+      // The address our proxy saw, not the first X-Forwarded-For entry the client wrote (SEC-10).
+      ipAddress: clientIp(h.get("x-forwarded-for")),
       userAgent: h.get("user-agent")?.slice(0, 500) ?? null,
     },
   });

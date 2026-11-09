@@ -11,6 +11,7 @@ import { E2E_ADMIN_EMAIL, E2E_DOMAIN, E2E_EDITOR_EMAIL, E2E_OTHER_EMAIL, E2E_REQ
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 
 async function cleanup() {
+  await db.backupRun.deleteMany({ where: { name: { startsWith: "E2E-" } } });
   const users = await db.user.findMany({ where: { email: { endsWith: E2E_DOMAIN } }, select: { id: true } });
   const ids = users.map((u) => u.id);
   const reqs = await db.request.findMany({ where: { OR: [{ requesterId: { in: ids } }, { subject: { startsWith: "E2E " } }] }, select: { id: true } });
@@ -295,8 +296,24 @@ async function throwawayUser(email: string | undefined) {
   await db.user.create({ data: { email, name: "E2E Throwaway", userType: "REQUESTER", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
 }
 
+/** Phase 166: a recorded backup this many hours old (as scripts/backup.sh records one), named "E2E-…". */
+async function backupRun(name: string | undefined, hoursAgo: string | undefined) {
+  if (!name?.startsWith("E2E-")) throw new Error("Only E2E- backups.");
+  await db.backupRun.create({ data: { name, at: new Date(Date.now() - Number(hoursAgo ?? 0) * 3_600_000), dbBytes: BigInt(2_500_000), filesBytes: BigInt(40_000) } });
+}
+
+const clearBackupRuns = () => db.backupRun.deleteMany({ where: { name: { startsWith: "E2E-" } } }).then(() => undefined);
+
 const task = process.argv[2];
-(task === "setup" ? setup() : task === "user" ? throwawayUser(process.argv[3]) : cleanup())
+(task === "setup"
+  ? setup()
+  : task === "user"
+    ? throwawayUser(process.argv[3])
+    : task === "backup"
+      ? backupRun(process.argv[3], process.argv[4])
+      : task === "backups-clear"
+        ? clearBackupRuns()
+        : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

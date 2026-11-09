@@ -24,13 +24,22 @@ import { sendTaskOverdueNotices } from "@/lib/tasks/notices";
 import { purgeSystemLog } from "@/lib/system-log";
 import { runDueStatusSchedules } from "@/lib/requests/status-schedule";
 import { dailyEntraSync } from "@/lib/auth/entra-sync";
+import { watchSystem } from "@/lib/monitoring/alerts";
 
 export type ScheduledJob = {
   name: string;
   /** Cron expression (UTC). */
   cron: string;
   run: () => Promise<unknown>;
+  /** A result that counts as a failed run in the job's status, though nothing was thrown. */
+  failedOf?: (result: unknown) => string | null;
 };
+
+/** The mailbox read when its saved settings cannot be used: it returns, so it is not an error. */
+export function mailboxFailure(result: unknown): string | null {
+  const skipped = (result as { poll?: { skipped?: unknown } } | null)?.poll?.skipped;
+  return typeof skipped === "string" && skipped.startsWith("Incoming server settings cannot be used") ? skipped : null;
+}
 
 /** Periodic jobs. Each runs once per tick across all workers (pg-boss schedules). */
 export const JOBS: ScheduledJob[] = [
@@ -56,6 +65,7 @@ export const JOBS: ScheduledJob[] = [
     name: "mail.poll-and-process",
     cron: "* * * * *",
     run: async () => ({ poll: await pollMailbox(), process: await processInboundEmails() }),
+    failedOf: mailboxFailure,
   },
   {
     name: "sla.check",
@@ -198,5 +208,11 @@ export const JOBS: ScheduledJob[] = [
     name: "users.entra-sync",
     cron: "45 2 * * *",
     run: () => dailyEntraSync(),
+  },
+  {
+    // Phase 166: the checks on Setup > System status; administrators hear of a problem once.
+    name: "system.watch",
+    cron: "*/5 * * * *",
+    run: () => watchSystem(),
   },
 ];

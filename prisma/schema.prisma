@@ -4820,6 +4820,41 @@ model SystemLog {
   @@index([type])
 }
 
+/// Phase 166: the last run of each scheduled job. The newest start is the worker's heartbeat.
+model JobStatus {
+  name          String    @id
+  lastStartedAt DateTime
+  lastOkAt      DateTime?
+  lastFailedAt  DateTime?
+  lastError     String?
+  /// Failed runs in a row; a good run sets it back to 0.
+  failures      Int       @default(0)
+}
+
+/// Phase 166: a backup scripts/backup.sh finished and checked (it writes the row with psql).
+model BackupRun {
+  id         Int      @id @default(autoincrement())
+  at         DateTime @default(now())
+  /// The backup's time stamp, as in its file names (db-<name>.dump, storage-<name>.tar.gz).
+  name       String
+  dbBytes    BigInt?
+  filesBytes BigInt?
+
+  @@index([at])
+}
+
+/// Phase 166: what the system watch last saw for one check, so each problem is announced once.
+model MonitorState {
+  check     String    @id
+  failing   Boolean   @default(false)
+  /// Runs in a row that saw the problem; administrators hear from the second.
+  runs      Int       @default(0)
+  since     DateTime?
+  alertedAt DateTime?
+  detail    String?
+  updatedAt DateTime  @updatedAt
+}
+
 enum DataExportStatus {
   RUNNING
   DONE

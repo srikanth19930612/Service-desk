@@ -28,7 +28,7 @@ async function main() {
       // Dates in the mails and notes a job writes follow the organisation's format.
       await refreshDateTimeFormat().catch(() => undefined);
       // Jobs that change something, and failures, go to the System log.
-      const result = await runLoggedJob(job.name, job.run);
+      const result = await runLoggedJob(job.name, job.run, job.failedOf);
       console.log(`[worker] ${job.name} done in ${Date.now() - started}ms`, result ?? "");
     });
   }

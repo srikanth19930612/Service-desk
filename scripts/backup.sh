@@ -36,6 +36,17 @@ mv "$files_file.part" "$files_file"
 $COMPOSE exec -T db pg_restore --list < "$db_file" > /dev/null
 echo "[backup] verified $(wc -c < "$db_file") bytes of database dump"
 
+# Recorded in the database, so Setup > System status and its alerts know the newest backup.
+# A backup that cannot be recorded is still a good backup: say so and carry on.
+db_bytes="$(wc -c < "$db_file" | tr -d ' ')"
+files_bytes="$(wc -c < "$files_file" | tr -d ' ')"
+if $COMPOSE exec -T db psql -U servicedesk -d servicedesk -v ON_ERROR_STOP=1 -q \
+  -c "INSERT INTO \"BackupRun\" (\"at\", \"name\", \"dbBytes\", \"filesBytes\") VALUES (now() AT TIME ZONE 'UTC', '$STAMP', $db_bytes, $files_bytes)" > /dev/null; then
+  echo "[backup] recorded in the database"
+else
+  echo "[backup] warning: the backup could not be recorded in the database; Setup > System status will not see it" >&2
+fi
+
 if [[ "$KEEP_DAYS" =~ ^[0-9]+$ ]] && [ "$KEEP_DAYS" -gt 0 ]; then
   # Only this script's own files in the backup folder.
   find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'db-*.dump' -o -name 'storage-*.tar.gz' \) -mtime +"$KEEP_DAYS" -print -delete

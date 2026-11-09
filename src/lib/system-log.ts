@@ -3,6 +3,7 @@
 // when they fail; mail that cannot be sent after every retry is logged too. Kept 90 days.
 import type { Prisma, SystemLogType } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { recordJobRun } from "@/lib/monitoring/heartbeat";
 import { RANGES, rangeSpan, type RangeKey } from "@/lib/requests/queries";
 
 export const SYSTEM_LOG_DAYS = 90;
@@ -46,6 +47,7 @@ export const JOB_LABELS: Record<string, { module: string; subModule: string; lab
   "requests.auto-close": { module: "Requests", subModule: "Closure", label: "Resolved requests auto close" },
   "requests.status-schedules": { module: "Requests", subModule: "Status", label: "Scheduled status changes" },
   "users.entra-sync": { module: "Admin", subModule: "Users", label: "User sync from Microsoft Entra ID" },
+  "system.watch": { module: "Admin", subModule: "System status", label: "System checks" },
   "requests.archive": { module: "Admin", subModule: "Data archiving", label: "Scheduled data archiving" },
   "reports.scheduled": { module: "Reports", subModule: "Schedules", label: "Scheduled reports" },
   "contracts.reminders": { module: "Contracts", subModule: "Notifications", label: "Contract expiry reminders" },
@@ -81,16 +83,21 @@ export function workDone(result: unknown): string[] {
 
 /**
  * Runs a scheduled job and logs it: a line when it changed something, an error with the
- * message as the probable cause when it fails (the error is passed on).
+ * message as the probable cause when it fails (the error is passed on). Each run is recorded in
+ * the job's status (Phase 166); `failedOf` names a result that counts as a failure without an
+ * error (a mailbox whose settings cannot be used), which the status keeps and the log does not.
  */
-export async function runLoggedJob<T>(name: string, run: () => Promise<T>): Promise<T> {
+export async function runLoggedJob<T>(name: string, run: () => Promise<T>, failedOf?: (result: T) => string | null): Promise<T> {
   const label = JOB_LABELS[name] ?? { module: "System", subModule: name, label: name };
+  const startedAt = new Date();
   try {
     const result = await run();
+    await recordJobRun(name, startedAt, failedOf?.(result) ?? null);
     const done = workDone(result);
     if (done.length) await logSystem({ message: `${label.label} ran: ${done.join(", ")}.`, module: label.module, subModule: label.subModule, action: "Run" });
     return result;
   } catch (err) {
+    await recordJobRun(name, startedAt, err instanceof Error ? err.message : String(err));
     await logSystem({
       message: `${label.label} failed.`,
       module: label.module,

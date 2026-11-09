@@ -1,6 +1,6 @@
 # Go-live plan
 
-What remains between the built desk (Phases 1 to 164) and a production launch: what to change in the code, what to set up on the server, and what to check before people use it.
+What remains between the built desk (Phases 1 to 166) and a production launch: what to change in the code, what to set up on the server, and what to check before people use it.
 
 It draws on the security review of 2026-11-08 (docs/security/2026-11-08-review.md), the deployment guide, and the go-live check after Phase 161.
 
@@ -13,9 +13,9 @@ It draws on the security review of 2026-11-08 (docs/security/2026-11-08-review.m
   - SEC-14: old rows stay readable until saved again;
   - SEC-16: mail servers on the internal network are still allowed.
 - **Left as it is, by decision:** SEC-15.
-- Phase 165 is built.
+- Phases 165 and 166 are built.
 - The Studio redesign is merged into feat/phase-14.
-- Next: Phase 166.
+- Next: production setup, with you.
 
 ## Phase 165 — Go-live hardening (built)
 
@@ -39,9 +39,16 @@ Each item is small; together they take about a day, with tests.
 - an integration test for mail without a transport;
 - the production stack rebuilt, with the HSTS header, health check and logs checked.
 
-## Phase 166 — Watching the running desk
+## Phase 166 — Watching the running desk (built)
 
-About a day. Today nothing tells anyone when the desk stops working quietly.
+Built as planned, with these changes:
+- Alerts go to the people whose role may manage Setup > Data, where the status page is, so every link in an alert opens for its reader.
+- They come in the bell as well as by mail. A problem with outgoing mail comes in the bell alone.
+- A problem must show on two checks in a row (5 minutes apart) before anyone hears.
+- The outside monitor uses `/api/health?worker=required`, which answers 503 when the worker is late.
+- `scripts/backup.sh` records each backup in the database, since the app cannot see the backup folder.
+
+docs/SPEC.md (Phase 166) and docs/DEPLOYMENT.md (section 8) have the detail.
 
 | # | Item | What it does |
 |---|---|---|
@@ -88,8 +95,8 @@ The Studio redesign from `claude/ui-redesign-6435c2` is merged, so the user acce
 
 | Step | Time |
 |---|---|
-| Phase 165, go-live hardening | 1 day |
-| Phase 166, watching the desk | 1 day |
+| Phase 165, go-live hardening | done |
+| Phase 166, watching the desk | done |
 | Redesign merge (done) and its full test run | 1 day |
 | Production setup | 1 to 2 days |
 | User acceptance test, load test, restore drill | about 1 week |

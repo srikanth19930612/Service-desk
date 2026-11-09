@@ -9,9 +9,17 @@
 # See docs/DEPLOYMENT.md for upgrades, backups and restores.
 name: servicedesk-prod
 
+# One image for all three app services. APP_VERSION (for example
+# `APP_VERSION=$(git describe --always --dirty) docker compose ... build`) is the version
+# Setup > System status shows; without it, package.json's.
+x-build: &build
+  context: .
+  args:
+    APP_VERSION: ${APP_VERSION:-}
+
 x-app: &app
   image: servicedesk:latest
-  build: .
+  build: *build
   env_file: .env.deploy
   restart: unless-stopped
   volumes:
@@ -41,7 +49,7 @@ services:
   # Applies pending migrations, then exits; web and worker wait for it.
   migrate:
     image: servicedesk:latest
-    build: .
+    build: *build
     env_file: .env.deploy
     command: ["node_modules/.bin/prisma", "migrate", "deploy"]
     restart: "no"

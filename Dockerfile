@@ -32,6 +32,10 @@ COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/prisma ./prisma
 # The worker runs from source with tsx and imports the generated Prisma client from src/.
 COPY --from=build --chown=node:node /app/src ./src
+# The version Setup > System status shows (e.g. a git description); package.json's otherwise.
+# Last, so a new version reuses every layer above.
+ARG APP_VERSION=""
+ENV APP_VERSION=$APP_VERSION
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \

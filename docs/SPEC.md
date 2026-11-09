@@ -3337,6 +3337,34 @@ The configuration and build changes the security review left for go-live (SEC-06
 - **Lock-file check.** `scripts/check-lockfile.sh` runs `npm ci --dry-run` on Linux with only package.json and package-lock.json. A lock file written by npm on Windows without Linux-only packages fails it before the image build would.
 - **Mail servers in Setup (SEC-16).** In production, "Test connection" and saving refuse an SMTP or IMAP server on this machine (loopback, `*.localhost`) or at a link-local address (169.254.0.0/16, fe80::/10: cloud metadata), checking every address a name resolves to. Internal addresses stay allowed, since an on-site mail server is common. WEBHOOK_ALLOWED_HOSTS can allow a host. Development allows everything, for a local test mail server.
 
+## Phase 166 — Watching the running desk
+
+The desk now says when it stops working quietly: a stopped worker, mail that does not go out or come in, a failed Entra sync, old backups or a full disk. docs/GO-LIVE-PLAN.md listed it before launch.
+
+- **Job status and heartbeat.** Every scheduled job run is recorded per job (`JobStatus`), with its start, last success, last failure, last error and failed runs in a row. The newest start is the worker's heartbeat. A mailbox read whose saved settings cannot be used returns without an error, so it counts as a failed run in the status but writes no System log line every minute.
+- **Checks** (`src/lib/monitoring/checks.ts`, pure rules; `gather.ts` reads the facts):
+  - **Background worker:** a problem when no job started in 10 minutes.
+  - **Outgoing mail:** a problem when mail has waited more than 30 minutes (since it was due, or since it was queued if it is being retried), or mail was given up on in the last 24 hours. Mail set to go later is not waiting.
+  - **Incoming mailbox:** a problem after 3 failed reads in a row, or when its settings cannot be used. Not watched without an incoming server.
+  - **Microsoft Entra sync:** a problem when the last run failed, or the nightly run is more than 48 hours old. Not watched when the sync is not used.
+  - **Backups:** a problem when the newest is more than 2 days old. In production, none recorded counts once the check has been running for 2 days (from the Phase 166 migration). Elsewhere, not watched until one is recorded.
+  - **Attachment storage disk:** a problem from 85% full; unknown when it cannot be read.
+- **The system watch** (job `system.watch`, every 5 minutes):
+  - A problem seen on two runs in a row is announced once to the active people who can sign in and whose role may manage Setup > Data, and once more when it clears. Each check's state (`MonitorState`) keeps it to one notice each way, claimed atomically.
+  - Announcements come by mail, which leaves the same notice in the bell, and open with the problem itself. Outgoing mail problems come in the bell alone. The worker check is never announced: the worker cannot report its own absence.
+  - Both announcements are written to the System log. "Unknown" changes nothing.
+- **Setup > Data > System status:**
+  - the checks, with the time a problem started and was announced, and who hears;
+  - every job's last run and error;
+  - the version (`APP_VERSION`, from the image build, else package.json), Node.js, applied, pending and failed migrations;
+  - the 5 newest backups;
+  - the outside health address.
+  - "Check now" runs one round of the watch.
+- **Backups recorded.** `scripts/backup.sh` writes a `BackupRun` row (name, database and attachment sizes) with psql after checking the dump. A backup that cannot be recorded is still kept, with a warning.
+- **`/api/health`** adds `"worker": "ok" | "late" | "unknown"` and still answers 200 while the database answers, so the container health check is unchanged. `?worker=required`, for an outside uptime monitor, answers 503 when the worker is late or has never run. Nothing else is told to the public.
+- **Image version.** The Dockerfile takes `APP_VERSION` as a build argument (last, so the other layers are reused), and `docker-compose.prod.yml` passes it to all three app services.
+- **Tests:** unit tests for every rule, the health answer and the mailbox failure; an integration test for job status, the heartbeat, one announcement each way, bell-only and silent checks, recorded backups, migrations and the health route; a browser test of the page, a stale backup announced once and resolved, and the health answers.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

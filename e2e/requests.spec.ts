@@ -190,6 +190,7 @@ const ADMIN_PAGES = [
   ["/admin/triggers/new", "New trigger"],
   ["/admin/custom-menu", "Custom menu"],
   ["/admin/leave", "Technician leave"],
+  ["/admin/system-status", "System status"],
   ["/approvals", "My pending approvals"],
   ["/", "Helpdesk Dashboard"],
 ] as const;

@@ -69,9 +69,10 @@ Back up first (section 5), then:
 ```bash
 git pull
 scripts/check-lockfile.sh
-docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
+APP_VERSION=$(git describe --always --dirty) docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
 ```
-`scripts/check-lockfile.sh` runs `npm ci --dry-run` in the Linux node image with only
+`APP_VERSION` is the version Setup > System status shows; without it, it shows the version in
+`package.json`. `scripts/check-lockfile.sh` runs `npm ci --dry-run` in the Linux node image with only
 `package.json` and `package-lock.json`. It fails when the lock file lacks packages Linux needs
 (npm on Windows can drop them), before the image build would; the script says how to repair it.
 `migrate` applies new migrations before `web` and `worker` start again. Migrations only add
@@ -97,7 +98,8 @@ or change what a release needs; they are applied in order and recorded in the da
 ## 5. Backups and restores
 [`scripts/backup.sh`](../scripts/backup.sh) writes two files into `./backups`: a database
 dump (`db-<time>.dump`) and the attachments (`storage-<time>.tar.gz`). It checks the dump can
-be read and keeps 14 days (`KEEP_DAYS`).
+be read, records the backup in the database (Setup > System status lists the newest, and
+warns when it is more than 2 days old), and keeps 14 days (`KEEP_DAYS`).
 ```bash
 scripts/backup.sh
 # nightly, from cron:
@@ -163,9 +165,25 @@ Keep `.env.deploy` readable by root only, keep the server patched, and allow onl
 22, 80 and 443 through the firewall.
 
 ## 8. Monitoring and logs
-- `https://<DOMAIN>/api/health` answers `{"status":"ok"}` when the app can reach the
-  database; point your uptime monitor at it. Docker also uses it as the container health
-  check.
+- **Setup > Data > System status** shows each check, every scheduled job's last run and last
+  error, the version, pending migrations and the newest backups. The worker runs the checks
+  every 5 minutes:
+  - the worker itself (a job started in the last 10 minutes);
+  - outgoing mail (mail waiting more than 30 minutes, or given up on in the last 24 hours);
+  - the incoming mailbox (3 failed reads in a row, or settings that cannot be used);
+  - the Microsoft Entra sync (the last run failed, or the nightly run is 2 days late);
+  - backups (the newest older than 2 days; none recorded 2 days after this check started);
+  - the attachment storage disk (85% full or more).
+- **Alerts.** A problem seen on two checks in a row is announced once to everyone whose role
+  may manage Setup > Data: in the bell and by mail. Outgoing mail problems go to the bell
+  only, since that mail would wait in the same queue. One more notice says when it is
+  resolved. The System log keeps both.
+- **From outside.** Nothing on the server can warn anyone when the whole server is down. Point
+  an outside uptime monitor at `https://<DOMAIN>/api/health?worker=required`: it answers 200
+  while the database answers and the worker ran a job in the last 10 minutes, and 503
+  otherwise. Plain `/api/health` answers 200 whenever the database answers (Docker's container
+  health check uses it) and says `"worker": "ok"`, `"late"` or `"unknown"`; neither tells
+  anything else.
 - Logs: `docker compose --env-file .env.deploy -f docker-compose.prod.yml logs -f web worker caddy`. The worker logs
   one line per job run.
 - Admin → Audit log records sign-ins, failed sign-ins and administrative changes.
@@ -183,5 +201,7 @@ freeze windows and maintenance schedules carry their own zones on top of this.
 | `web` or `worker` restarts at once | A configuration error, for example an `http://` `APP_URL` or no `SETTINGS_SECRET_KEY`; the first log lines say which setting. |
 | Compose says to run with `--env-file .env.deploy` | The settings file was not passed; add `--env-file .env.deploy` to the command. |
 | The image build fails at `npm ci` | The lock file lacks packages Linux needs; run `scripts/check-lockfile.sh` and follow its repair line. |
+| System status says the worker is late | The `worker` container stopped or is stuck: `docker compose --env-file .env.deploy -f docker-compose.prod.yml logs worker`, then `restart worker`. |
+| System status says no backup is recorded | `scripts/backup.sh` is not in cron, or it cannot reach the database to record the backup (its log says so). |
 | Emails stay queued | No outgoing server is set: set `SMTP_HOST` or Setup > Mail server settings; run `npm run mail:check` (section 4). |
 | Times are an hour or more off | `TZ` / `APP_TIME_ZONE` differ or are unset (section 9). |

@@ -1,59 +1,116 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-roboto), Roboto, "Segoe UI", Helvetica, Arial, sans-serif;
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
-/* --- Look: the ServiceDesk Plus Cloud palette (dark icon rail, light canvas, 13px type) --- */
+/*
+ * --- Look: "Studio" ---
+ * Bright and friendly: a soft lavender canvas, white rounded cards with a soft shadow, violet
+ * with a coral second colour, a colour for each module and Plus Jakarta Sans on a 16px root.
+ * The `sd-*` names are the project's long-standing token names; their values are this look's.
+ */
 
 @theme {
-  --color-sd-rail: #262f36;
-  --color-sd-rail-active: #181919;
-  --color-sd-canvas: #f7f9fa;
-  --color-sd-border: #e6e6e6;
-  --color-sd-input: #ccd3de;
-  --color-sd-text: #333333;
-  --color-sd-muted: #515562;
-  --color-sd-title: #262f36;
-  --color-sd-ok: #00c655;
+  /* Cards, panels and bars: white in light, a lifted charcoal in dark (what .bg-white becomes there). */
+  --color-sd-surface: oklch(100% 0 0);
+  --color-sd-canvas: oklch(96% 0.012 292);
+  --color-sd-border: oklch(92.6% 0.012 292);
+  --color-sd-input: oklch(87.5% 0.017 292);
+  --color-sd-text: oklch(24% 0.03 292);
+  --color-sd-muted: oklch(50% 0.03 292);
+  --color-sd-title: oklch(19% 0.035 292);
+  --color-sd-ok: oklch(68% 0.16 155);
+  /* The second colour: counts, new-activity dots and highlights. */
+  --color-sd-coral: oklch(68% 0.19 32);
   /* Conversation bubbles, the current stage row and tree panels. */
-  --color-sd-bubble: #f5f5f5;
-  --color-sd-stage: #f5f5f5;
-  --color-sd-panel: #f5f5f5;
-  /* Record numbers: the reference's #888 is only 3.5:1 on white, #767676 is the nearest grey that passes AA. */
-  --color-sd-ref: #767676;
-  /* 12px labels, breadcrumbs and association headings. */
-  --color-sd-label: #666666;
-  /* The portal home: the hero's gradient, the frame round its search and the tiles' shadow. */
-  --color-sd-hero-from: #eef1f4;
-  --color-sd-hero-to: #d9dee4;
-  --color-sd-hero-frame: #e1e3e6;
-  --color-sd-tile-shadow: rgb(211 211 211);
-  /* Cards (the class name stays rounded-lg). */
-  --radius-lg: 10px;
+  --color-sd-bubble: oklch(97.2% 0.009 292);
+  --color-sd-stage: oklch(97.2% 0.009 292);
+  --color-sd-panel: oklch(97.8% 0.007 292);
+  /* Record numbers and small labels: 5:1 or better on white. */
+  --color-sd-ref: oklch(52% 0.03 292);
+  --color-sd-label: oklch(50% 0.03 292);
+  /* The module menu on a light background (a white floating card). */
+  --color-sd-nav: oklch(100% 0 0);
+  --color-sd-nav-fg: oklch(26% 0.03 292);
+  --color-sd-nav-muted: oklch(52% 0.03 292);
+  --color-sd-nav-hover: oklch(96.5% 0.012 292);
+  --color-sd-nav-current: oklch(94.5% 0.035 290);
+  --color-sd-nav-line: oklch(93% 0.012 292);
+  /* The module menu on the dark background (a plum-charcoal card). */
+  --color-sd-ink: oklch(23% 0.035 292);
+  --color-sd-ink-fg: oklch(95% 0.01 292);
+  --color-sd-ink-muted: oklch(74% 0.025 292);
+  --color-sd-ink-hover: oklch(29% 0.035 292);
+  --color-sd-ink-current: oklch(33% 0.05 290);
+  --color-sd-ink-line: oklch(31% 0.03 292);
+  /* Kept for older markup: the rail colours follow the dark menu. */
+  --color-sd-rail: var(--color-sd-ink);
+  --color-sd-rail-active: var(--color-sd-ink-current);
+  /* The portal's welcome card and tile shadows. */
+  --color-sd-hero-from: oklch(55% 0.25 285);
+  --color-sd-hero-to: oklch(70% 0.17 25);
+  --color-sd-hero-frame: oklch(92.6% 0.012 292);
+  --color-sd-tile-shadow: rgb(70 50 160 / 0.08);
+
+  /* Soft card shadow. */
+  --shadow-card: 0 1px 2px rgb(60 40 140 / 0.04), 0 4px 18px rgb(60 40 140 / 0.05);
+  --shadow-pop: 0 10px 34px rgb(40 25 110 / 0.14);
+
+  /* Corners: 10px controls, 12px menus, 18px cards, 22px page sheets. */
+  --radius: 0.625rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1.125rem;
+  --radius-xl: 1.375rem;
+
+  /* Neutrals: a lavender-tinted grey scale in place of Tailwind's slate. */
+  --color-slate-50: oklch(98.3% 0.005 292);
+  --color-slate-100: oklch(96.3% 0.01 292);
+  --color-slate-200: oklch(92.6% 0.013 292);
+  --color-slate-300: oklch(87% 0.017 292);
+  --color-slate-400: oklch(71% 0.025 292);
+  --color-slate-500: oklch(56% 0.03 292);
+  --color-slate-600: oklch(46.5% 0.032 292);
+  --color-slate-700: oklch(38% 0.032 292);
+  --color-slate-800: oklch(28.5% 0.03 292);
+  --color-slate-900: oklch(21.5% 0.03 292);
+  --color-slate-950: oklch(15.5% 0.025 292);
 }
 
-/* 15px root: Tailwind's text-sm becomes 13px, the reference's body size. */
+/* 16px root: text-sm is 14px; the old 13px sizes (0.8667rem) become about 14px. */
 html {
-  font-size: 15px;
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   @apply bg-sd-canvas text-sd-text font-sans;
+  font-feature-settings: "ss01", "cv11";
 }
 
-/* Forms with labels beside their controls (the reference's layout for records). */
+::selection {
+  background: color-mix(in oklab, var(--color-indigo-500) 22%, transparent);
+}
+
+/* One visible focus ring for every control that does not draw its own. */
+:where(a, button, summary, [tabindex], input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline: 2px solid var(--color-indigo-500);
+  outline-offset: 2px;
+}
+
+/* Forms with labels beside their controls (record forms). */
 .sd-form .field {
   display: grid;
   grid-template-columns: 12rem minmax(0, 1fr);
-  column-gap: 0.75rem;
+  column-gap: 1rem;
   align-items: start;
 }
 .sd-form .field-label {
-  padding-top: 0.6rem;
-  font-size: 0.9333rem; /* 14px at the 15px root; grows with the text size preference */
-  font-weight: 400;
+  padding-top: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 450;
 }
 @media (max-width: 640px) {
   .sd-form .field {
@@ -72,22 +129,28 @@ select option {
   color: var(--color-sd-text);
 }
 
-/* --- Themes (generated from Tailwind's palette; see docs/SPEC.md, Phase 16) --- */
+/* Thin, quiet scrollbars inside panels (the page keeps the system one). */
+.sd-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-slate-300) transparent;
+}
+
+/* --- Themes (see docs/SPEC.md, Phase 16) --- */
 
 /* Accent colour: the indigo utilities follow the chosen accent. */
 
 :root {
-  --accent-50: oklch(97% 0.014 254);
-  --accent-100: oklch(93.5% 0.03 255);
-  --accent-200: oklch(88% 0.06 254);
-  --accent-300: oklch(80% 0.1 253);
-  --accent-400: oklch(72% 0.14 256);
-  --accent-500: oklch(67% 0.16 258);
-  --accent-600: oklch(63% 0.175 259);
-  --accent-700: oklch(56% 0.19 261);
-  --accent-800: oklch(48% 0.17 262);
-  --accent-900: oklch(41% 0.14 263);
-  --accent-950: oklch(29% 0.09 266);
+  --accent-50: oklch(97% 0.018 290);
+  --accent-100: oklch(94% 0.036 290);
+  --accent-200: oklch(88.5% 0.07 289);
+  --accent-300: oklch(80.5% 0.12 288);
+  --accent-400: oklch(70% 0.19 287);
+  --accent-500: oklch(61% 0.235 286);
+  --accent-600: oklch(55% 0.25 285);
+  --accent-700: oklch(49% 0.235 285);
+  --accent-800: oklch(42% 0.2 285);
+  --accent-900: oklch(36% 0.155 286);
+  --accent-950: oklch(26% 0.1 287);
   --color-indigo-50: var(--accent-50);
   --color-indigo-100: var(--accent-100);
   --color-indigo-200: var(--accent-200);
@@ -157,38 +220,53 @@ select option {
   --accent-950: oklch(27.1% 0.105 12.094);
 }
 
-/* Dark: the light and dark ends of each colour scale swap. */
+/*
+ * Dark: a deep ink canvas (not navy), slightly lighter surfaces, and the light and dark ends of
+ * each colour scale swapped. The same values appear twice: once for "Dark", once for "Follow my
+ * device" on a device set to dark.
+ */
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-sd-rail: #15181b;
-  --color-sd-rail-active: #000000;
-  --color-sd-canvas: oklch(12.9% 0.042 264.695);
-  --color-sd-border: oklch(27.9% 0.041 260.031);
-  --color-sd-input: oklch(37.2% 0.044 257.287);
-  --color-sd-text: oklch(92.9% 0.013 255.508);
-  --color-sd-muted: oklch(70.4% 0.04 256.788);
-  --color-sd-title: oklch(96.8% 0.007 247.896);
-  --color-sd-bubble: oklch(25.5% 0.042 265);
-  --color-sd-stage: oklch(25.5% 0.042 265);
-  --color-sd-panel: oklch(16.5% 0.042 265);
-  --color-sd-ref: oklch(70.4% 0.04 256.788);
-  --color-sd-label: oklch(70.4% 0.04 256.788);
-  --color-sd-hero-from: oklch(24% 0.042 265);
-  --color-sd-hero-to: oklch(16.5% 0.042 265);
-  --color-sd-hero-frame: oklch(37.2% 0.044 257.287);
+  --color-sd-surface: oklch(21% 0.02 292);
+  --color-sd-canvas: oklch(15.5% 0.018 292);
+  --color-sd-border: oklch(28.5% 0.022 292);
+  --color-sd-input: oklch(36% 0.025 292);
+  --color-sd-text: oklch(92.5% 0.008 292);
+  --color-sd-muted: oklch(73% 0.022 292);
+  --color-sd-title: oklch(97.5% 0.005 292);
+  --color-sd-bubble: oklch(25% 0.025 292);
+  --color-sd-stage: oklch(25% 0.025 292);
+  --color-sd-panel: oklch(18.5% 0.02 292);
+  --color-sd-ref: oklch(73% 0.022 292);
+  --color-sd-label: oklch(73% 0.022 292);
+  --color-sd-nav: oklch(21% 0.02 292);
+  --color-sd-nav-fg: oklch(91% 0.01 292);
+  --color-sd-nav-muted: oklch(70% 0.022 292);
+  --color-sd-nav-hover: oklch(25.5% 0.025 292);
+  --color-sd-nav-current: oklch(29% 0.05 290);
+  --color-sd-nav-line: oklch(27% 0.022 292);
+  --color-sd-ink: oklch(12.5% 0.018 292);
+  --color-sd-ink-hover: oklch(19% 0.025 292);
+  --color-sd-ink-current: oklch(25% 0.05 290);
+  --color-sd-ink-line: oklch(21% 0.022 292);
+  --color-sd-hero-from: oklch(45% 0.21 285);
+  --color-sd-hero-to: oklch(52% 0.15 25);
+  --color-sd-hero-frame: oklch(36% 0.025 292);
   --color-sd-tile-shadow: rgb(0 0 0 / 0.45);
-  --color-slate-50: oklch(12.9% 0.042 264.695);
-  --color-slate-100: oklch(20.8% 0.042 265.755);
-  --color-slate-200: oklch(27.9% 0.041 260.031);
-  --color-slate-300: oklch(37.2% 0.044 257.287);
-  --color-slate-400: oklch(44.6% 0.043 257.281);
-  --color-slate-500: oklch(55.4% 0.046 257.417);
-  --color-slate-600: oklch(70.4% 0.04 256.788);
-  --color-slate-700: oklch(86.9% 0.022 252.894);
-  --color-slate-800: oklch(92.9% 0.013 255.508);
-  --color-slate-900: oklch(96.8% 0.007 247.896);
-  --color-slate-950: oklch(98.4% 0.003 247.858);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 18px rgb(0 0 0 / 0.25);
+  --shadow-pop: 0 10px 34px rgb(0 0 0 / 0.5);
+  --color-slate-50: oklch(15.5% 0.018 292);
+  --color-slate-100: oklch(22% 0.022 292);
+  --color-slate-200: oklch(28.5% 0.022 292);
+  --color-slate-300: oklch(36% 0.025 292);
+  --color-slate-400: oklch(46% 0.027 292);
+  --color-slate-500: oklch(57% 0.028 292);
+  --color-slate-600: oklch(73% 0.022 292);
+  --color-slate-700: oklch(86% 0.014 292);
+  --color-slate-800: oklch(92.5% 0.008 292);
+  --color-slate-900: oklch(96.5% 0.005 292);
+  --color-slate-950: oklch(98.5% 0.003 292);
   --color-indigo-50: var(--accent-950);
   --color-indigo-100: var(--accent-900);
   --color-indigo-200: var(--accent-800);
@@ -230,8 +308,8 @@ select option {
   --color-sky-900: oklch(95.1% 0.026 236.824);
   --color-sky-950: oklch(97.7% 0.013 236.62);
 }
-:root[data-theme="dark"] .bg-white { background-color: oklch(20.8% 0.042 265.755); }
-:root[data-theme="dark"] .hover\:bg-white:hover { background-color: oklch(20.8% 0.042 265.755); }
+:root[data-theme="dark"] .bg-white { background-color: oklch(21% 0.02 292); }
+:root[data-theme="dark"] .hover\:bg-white:hover { background-color: oklch(21% 0.02 292); }
 :root[data-theme="dark"] .text-indigo-600 { color: var(--accent-400); }
 :root[data-theme="dark"] .text-red-600 { color: oklch(70.4% 0.191 22.216); }
 :root[data-theme="dark"] .text-amber-600 { color: oklch(82.8% 0.189 84.429); }
@@ -241,34 +319,45 @@ select option {
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {
     color-scheme: dark;
-    --color-sd-rail: #15181b;
-    --color-sd-rail-active: #000000;
-    --color-sd-canvas: oklch(12.9% 0.042 264.695);
-    --color-sd-border: oklch(27.9% 0.041 260.031);
-    --color-sd-input: oklch(37.2% 0.044 257.287);
-    --color-sd-text: oklch(92.9% 0.013 255.508);
-    --color-sd-muted: oklch(70.4% 0.04 256.788);
-    --color-sd-title: oklch(96.8% 0.007 247.896);
-    --color-sd-bubble: oklch(25.5% 0.042 265);
-    --color-sd-stage: oklch(25.5% 0.042 265);
-    --color-sd-panel: oklch(16.5% 0.042 265);
-    --color-sd-ref: oklch(70.4% 0.04 256.788);
-    --color-sd-label: oklch(70.4% 0.04 256.788);
-    --color-sd-hero-from: oklch(24% 0.042 265);
-    --color-sd-hero-to: oklch(16.5% 0.042 265);
-    --color-sd-hero-frame: oklch(37.2% 0.044 257.287);
+    --color-sd-surface: oklch(21% 0.02 292);
+    --color-sd-canvas: oklch(15.5% 0.018 292);
+    --color-sd-border: oklch(28.5% 0.022 292);
+    --color-sd-input: oklch(36% 0.025 292);
+    --color-sd-text: oklch(92.5% 0.008 292);
+    --color-sd-muted: oklch(73% 0.022 292);
+    --color-sd-title: oklch(97.5% 0.005 292);
+    --color-sd-bubble: oklch(25% 0.025 292);
+    --color-sd-stage: oklch(25% 0.025 292);
+    --color-sd-panel: oklch(18.5% 0.02 292);
+    --color-sd-ref: oklch(73% 0.022 292);
+    --color-sd-label: oklch(73% 0.022 292);
+    --color-sd-nav: oklch(21% 0.02 292);
+    --color-sd-nav-fg: oklch(91% 0.01 292);
+    --color-sd-nav-muted: oklch(70% 0.022 292);
+    --color-sd-nav-hover: oklch(25.5% 0.025 292);
+    --color-sd-nav-current: oklch(29% 0.05 290);
+    --color-sd-nav-line: oklch(27% 0.022 292);
+    --color-sd-ink: oklch(12.5% 0.018 292);
+    --color-sd-ink-hover: oklch(19% 0.025 292);
+    --color-sd-ink-current: oklch(25% 0.05 290);
+    --color-sd-ink-line: oklch(21% 0.022 292);
+    --color-sd-hero-from: oklch(45% 0.21 285);
+    --color-sd-hero-to: oklch(52% 0.15 25);
+    --color-sd-hero-frame: oklch(36% 0.025 292);
     --color-sd-tile-shadow: rgb(0 0 0 / 0.45);
-    --color-slate-50: oklch(12.9% 0.042 264.695);
-    --color-slate-100: oklch(20.8% 0.042 265.755);
-    --color-slate-200: oklch(27.9% 0.041 260.031);
-    --color-slate-300: oklch(37.2% 0.044 257.287);
-    --color-slate-400: oklch(44.6% 0.043 257.281);
-    --color-slate-500: oklch(55.4% 0.046 257.417);
-    --color-slate-600: oklch(70.4% 0.04 256.788);
-    --color-slate-700: oklch(86.9% 0.022 252.894);
-    --color-slate-800: oklch(92.9% 0.013 255.508);
-    --color-slate-900: oklch(96.8% 0.007 247.896);
-    --color-slate-950: oklch(98.4% 0.003 247.858);
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 18px rgb(0 0 0 / 0.25);
+    --shadow-pop: 0 10px 34px rgb(0 0 0 / 0.5);
+    --color-slate-50: oklch(15.5% 0.018 292);
+    --color-slate-100: oklch(22% 0.022 292);
+    --color-slate-200: oklch(28.5% 0.022 292);
+    --color-slate-300: oklch(36% 0.025 292);
+    --color-slate-400: oklch(46% 0.027 292);
+    --color-slate-500: oklch(57% 0.028 292);
+    --color-slate-600: oklch(73% 0.022 292);
+    --color-slate-700: oklch(86% 0.014 292);
+    --color-slate-800: oklch(92.5% 0.008 292);
+    --color-slate-900: oklch(96.5% 0.005 292);
+    --color-slate-950: oklch(98.5% 0.003 292);
     --color-indigo-50: var(--accent-950);
     --color-indigo-100: var(--accent-900);
     --color-indigo-200: var(--accent-800);
@@ -310,8 +399,8 @@ select option {
     --color-sky-900: oklch(95.1% 0.026 236.824);
     --color-sky-950: oklch(97.7% 0.013 236.62);
   }
-  :root[data-theme="system"] .bg-white { background-color: oklch(20.8% 0.042 265.755); }
-  :root[data-theme="system"] .hover\:bg-white:hover { background-color: oklch(20.8% 0.042 265.755); }
+  :root[data-theme="system"] .bg-white { background-color: oklch(21% 0.02 292); }
+  :root[data-theme="system"] .hover\:bg-white:hover { background-color: oklch(21% 0.02 292); }
   :root[data-theme="system"] .text-indigo-600 { color: var(--accent-400); }
   :root[data-theme="system"] .text-red-600 { color: oklch(70.4% 0.191 22.216); }
   :root[data-theme="system"] .text-amber-600 { color: oklch(82.8% 0.189 84.429); }
@@ -321,8 +410,8 @@ select option {
 
 /* Text size preference: everything is sized in rem, so the root size scales the whole app. */
 html[data-font="small"] {
-  font-size: 14px;
+  font-size: 15px;
 }
 html[data-font="large"] {
-  font-size: 16px;
+  font-size: 17px;
 }

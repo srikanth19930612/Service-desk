@@ -69,7 +69,7 @@ export default async function TimesheetsPage({ searchParams }: PageProps<"/times
       </div>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="min-w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+          <thead className="border-b border-sd-border text-left text-xs font-medium text-sd-muted">
             <tr>
               <th className="px-3 py-2">Record</th>
               {days.map((d) => (

@@ -23,7 +23,7 @@ export default async function PriorityMatrixPage() {
       <ActionForm action={savePriorityMatrix} className="space-y-4">
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead className="border-b border-sd-border text-left text-xs font-medium text-sd-muted">
               <tr>
                 <th className="px-3 py-2">Impact \ Urgency</th>
                 {urgencies.map((u) => (

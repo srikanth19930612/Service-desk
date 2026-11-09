@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist_Mono, Roboto } from "next/font/google";
+import localFont from "next/font/local";
 import { connection } from "next/server";
 import { resolveLook } from "@/lib/appearance";
 import { refreshDateTimeFormat } from "@/lib/instance";
@@ -9,16 +9,21 @@ import { db } from "@/lib/db";
 import "./globals.css";
 import { instanceSettings } from "@/lib/instance";
 
-// The reference's own face (Zoho Puvi) is not free; Roboto is its fallback.
-const roboto = Roboto({
-  variable: "--font-roboto",
-  weight: ["400", "500", "700"],
-  subsets: ["latin"],
+// Plus Jakarta Sans for the interface and Geist Mono for record numbers and timers. Both faces are
+// kept in the repository (SIL Open Font License, see fonts/), so a build never downloads anything
+// and pages load no font from another site (the CSP allows fonts from self).
+const jakarta = localFont({
+  variable: "--font-jakarta",
+  src: [{ path: "./fonts/plus-jakarta-sans-latin-wght-normal.woff2", weight: "200 800", style: "normal" }],
+  display: "swap",
+  fallback: ["system-ui", "Segoe UI", "Arial", "sans-serif"],
 });
 
-const geistMono = Geist_Mono({
+const geistMono = localFont({
   variable: "--font-geist-mono",
-  subsets: ["latin"],
+  src: [{ path: "./fonts/geist-mono-latin-wght-normal.woff2", weight: "100 900", style: "normal" }],
+  display: "swap",
+  fallback: ["ui-monospace", "Consolas", "monospace"],
 });
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -46,7 +51,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       data-theme={look.theme}
       data-accent={look.accent}
       data-font={look.fontSize}
-      className={`${roboto.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${jakarta.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>
     </html>

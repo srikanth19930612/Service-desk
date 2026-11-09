@@ -44,7 +44,7 @@ export function ProjectForm({
   const v = (k: string) => (values[k] === null || values[k] === undefined ? "" : String(values[k]));
   const picker = (label: string, name: string, initial: { id: string; name: string; email: string } | null) => (
     <div className="field">
-      <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">{label}</span>
+      <span className="field-label block text-[0.8125rem] font-semibold text-sd-text">{label}</span>
       <div className="field-control min-w-0">
         <UserPicker name={name} initial={initial} label={label} />
       </div>

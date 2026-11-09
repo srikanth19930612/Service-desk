@@ -155,7 +155,7 @@ export async function StageRoleForm({ module, id }: { module: StageModuleKey; id
           <legend className="text-sm font-semibold text-sd-title">Access permissions</legend>
           <div className="overflow-x-auto rounded-lg border border-sd-border bg-white">
             <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs text-sd-muted">
+              <thead className="border-b border-sd-border text-left text-xs font-medium text-sd-muted">
                 <tr>
                   <th className="px-3 py-2">Stages</th>
                   {(["View", "Edit", "Approve"] as const).map((h) => (

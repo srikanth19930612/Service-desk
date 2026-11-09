@@ -78,6 +78,9 @@ test("the Activities list shows the details chosen, in the order chosen", async 
 
 test("cards are dragged or moved to another status, priority or owner", async ({ page }) => {
   test.setTimeout(240_000);
+  // Wide enough that Open and In Progress are both on screen: a drag that has to scroll the
+  // board on the way drops back on its own column.
+  await page.setViewportSize({ width: 1680, height: 900 });
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   const title = `E2E P156 Swap the patch cords ${Date.now().toString(36)}`;
   // The standard columns, whatever an earlier try left.

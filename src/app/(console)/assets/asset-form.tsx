@@ -61,7 +61,7 @@ export function AssetForm({
         <h2 className={heading}>Where and who</h2>
         <div className={grid}>
           <div className="field">
-            <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Assigned to</span>
+            <span className="field-label block text-[0.8125rem] font-semibold text-sd-text">Assigned to</span>
             <div className="field-control min-w-0">
               <UserPicker name="userId" initial={user} label="Assigned to" />
               <FieldError name="userId" />

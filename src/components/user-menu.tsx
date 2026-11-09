@@ -11,7 +11,7 @@ const initials = (name: string) =>
     .map((w) => w[0]!.toUpperCase())
     .join("");
 
-const menuButton = "block w-full rounded px-2 py-1.5 text-left text-[0.8667rem] text-slate-700 hover:bg-slate-50";
+const menuButton = "block w-full rounded-md px-2 py-1.5 text-left text-[0.8125rem] text-sd-text hover:bg-slate-100";
 
 /**
  * The avatar at the right of the top bar: opens the account menu with sign-out. Extra `links`
@@ -23,23 +23,23 @@ export function UserMenu({ name, email, links = [], availability }: { name: stri
     <details data-menu="account" className="relative">
       <summary
         aria-label="Account menu"
-        className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full bg-indigo-600 text-xs font-semibold text-white ring-offset-2 hover:ring-2 hover:ring-indigo-200"
+        className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full bg-linear-to-br from-indigo-500 to-sd-coral text-[0.8125rem] font-bold text-white shadow-card ring-offset-2 ring-offset-sd-canvas hover:ring-2 hover:ring-indigo-300 [&::-webkit-details-marker]:hidden"
       >
         {initials(name) || "?"}
       </summary>
-      <div className="absolute right-0 z-50 mt-2 w-64 rounded-md border border-sd-border bg-white p-3 shadow-lg">
-        <div className="mb-3 flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white" aria-hidden>
+      <div className="absolute right-0 z-50 mt-2 w-64 rounded-[0.875rem] border border-sd-border bg-white p-2 shadow-pop">
+        <div className="mb-2 flex items-center gap-3 border-b border-sd-border px-1 pb-3 pt-1">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-linear-to-br from-indigo-500 to-sd-coral text-sm font-bold text-white" aria-hidden>
             {initials(name) || "?"}
           </span>
           <div className="min-w-0 leading-tight">
-            <div className="truncate text-[0.8667rem] font-medium text-sd-title">{name}</div>
+            <div className="truncate text-[0.875rem] font-medium text-sd-title">{name}</div>
             <div className="truncate text-xs text-sd-muted">{email}</div>
           </div>
         </div>
         {availability ? (
           <div data-availability={availability.available ? "available" : "unavailable"} className="mb-2 border-b border-sd-border pb-2">
-            <div className="flex items-center gap-2 px-2 py-1 text-[0.8667rem] text-sd-text">
+            <div className="flex items-center gap-2 px-2 py-1 text-[0.8125rem] text-sd-text">
               <span aria-hidden className={`h-2 w-2 rounded-full ${availability.available ? "bg-emerald-500" : "bg-red-500"}`} />
               {availability.available ? "Available" : "Unavailable"}
               <span className="text-xs text-sd-muted">
@@ -65,15 +65,15 @@ export function UserMenu({ name, email, links = [], availability }: { name: stri
           </div>
         ) : null}
         {links.map((l) => (
-          <Link key={l.href} href={l.href} className="block rounded px-2 py-1.5 text-[0.8667rem] text-slate-700 hover:bg-slate-50">
+          <Link key={l.href} href={l.href} className="block rounded-md px-2 py-1.5 text-[0.8125rem] text-sd-text hover:bg-slate-100">
             {l.label}
           </Link>
         ))}
-        <Link href="/account" className="block rounded px-2 py-1.5 text-[0.8667rem] text-slate-700 hover:bg-slate-50">
+        <Link href="/account" className="block rounded-md px-2 py-1.5 text-[0.8125rem] text-sd-text hover:bg-slate-100">
           My account
         </Link>
         <form action={logout}>
-          <button type="submit" className="block w-full rounded px-2 py-1.5 text-left text-[0.8667rem] text-red-700 hover:bg-red-50">
+          <button type="submit" className="block w-full rounded-md px-2 py-1.5 text-left text-[0.8125rem] text-red-700 hover:bg-red-50">
             Sign out
           </button>
         </form>

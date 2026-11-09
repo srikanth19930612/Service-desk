@@ -24,7 +24,8 @@ test("the instance name, logo and first day of the week show across the desk", a
       await p.getByLabel("Start day of the week").selectOption("SUNDAY");
     });
     await page.goto("/");
-    const home = page.locator("header").getByRole("link", { name: "E2E P85 Desk" });
+    // The desk's name and logo head the module menu (the sidebar); the top bar repeats the name only on phones.
+    const home = page.getByRole("link", { name: "E2E P85 Desk" }).filter({ has: page.locator("img") });
     await expect(home).toBeVisible();
     await expect(home.locator("img")).toBeVisible();
     await expect(page).toHaveTitle(/E2E P85 Desk/);

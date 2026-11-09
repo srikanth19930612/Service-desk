@@ -44,7 +44,7 @@ export default async function ProjectRolePage({ params }: PageProps<"/admin/proj
           <p className="text-xs text-sd-muted">Full control includes every other column. Any permission includes View. A person&apos;s Setup role still has to allow editing or deleting projects.</p>
           <div className="overflow-x-auto rounded-lg border border-sd-border bg-white">
             <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs text-sd-muted">
+              <thead className="border-b border-sd-border text-left text-xs font-medium text-sd-muted">
                 <tr>
                   <th className="px-3 py-2">Access levels</th>
                   {PROJECT_OPS.map((o) => (

@@ -26,11 +26,17 @@ export default async function LoginPage({
   const start = `/auth/entra/start${next ? `?next=${encodeURIComponent(next)}` : ""}`;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        {instance.logo ? <Image src={logoUrl(instance.logo)} alt="" width={192} height={40} unoptimized className="mb-4 h-10 w-auto max-w-[12rem] object-contain" /> : null}
-        <h1 className="text-xl font-semibold text-slate-900">{instance.name}</h1>
-        <p className="mt-1 mb-6 text-sm text-slate-500">Sign in to continue</p>
+    <main className="flex min-h-screen items-center justify-center bg-sd-canvas bg-[radial-gradient(50rem_28rem_at_15%_0%,var(--color-indigo-100),transparent),radial-gradient(40rem_24rem_at_100%_100%,color-mix(in_oklab,var(--color-sd-coral)_18%,transparent),transparent)] px-4">
+      <div className="w-full max-w-sm rounded-xl bg-white p-8 shadow-pop">
+        {instance.logo ? (
+          <Image src={logoUrl(instance.logo)} alt="" width={192} height={40} unoptimized className="mb-5 h-10 w-auto max-w-[12rem] object-contain" />
+        ) : (
+          <span aria-hidden className="mb-5 flex h-12 w-12 items-center justify-center rounded-[1rem] bg-linear-to-br from-indigo-600 to-indigo-400 text-[1.25rem] font-extrabold text-white">
+            {instance.name.trim().charAt(0).toUpperCase() || "S"}
+          </span>
+        )}
+        <h1 className="text-[1.5rem] font-extrabold tracking-[-0.025em] text-sd-title">{instance.name}</h1>
+        <p className="mt-1 mb-6 text-[0.875rem] text-sd-muted">Sign in to continue</p>
         {reset ? (
           <p role="status" className="mb-4 rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
             Your password was changed. Sign in with the new password.
@@ -61,7 +67,7 @@ export default async function LoginPage({
           </>
         ) : null}
         <LoginForm next={next} />
-        <Link href="/forgot-password" className="mt-4 block text-center text-sm text-indigo-700 underline">
+        <Link href="/forgot-password" className="mt-5 block text-center text-[0.8125rem] font-medium text-indigo-700 hover:underline">
           Forgot password?
         </Link>
       </div>

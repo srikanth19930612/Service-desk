@@ -66,7 +66,7 @@ export function ProblemForm({
       </div>
       <div className={grid}>
         <div className="field">
-          <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Reported by</span>
+          <span className="field-label block text-[0.8125rem] font-semibold text-sd-text">Reported by</span>
           <div className="field-control min-w-0">
             <UserPicker name="reportedById" initial={reportedBy} label="Reported by" />
           </div>

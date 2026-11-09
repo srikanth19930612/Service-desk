@@ -2,7 +2,7 @@
 // Applied as data attributes on <html>; globals.css maps them onto the palette and root font size.
 
 export const THEMES = { system: "Follow my device", light: "Light", dark: "Dark" } as const;
-export const ACCENTS = { indigo: "Indigo", blue: "Blue", teal: "Teal", violet: "Violet", rose: "Rose" } as const;
+export const ACCENTS = { indigo: "Studio violet", blue: "Blue", teal: "Teal", violet: "Purple", rose: "Rose" } as const;
 export type ThemeKey = keyof typeof THEMES;
 export type AccentKey = keyof typeof ACCENTS;
 
@@ -22,10 +22,13 @@ export function resolveLook(
   return { theme: themeOf(own?.uiTheme ?? org.theme), accent: accentOf(own?.uiAccent ?? org.accent), fontSize: fontSizeOf(own?.uiFontSize ?? org.fontSize) };
 }
 
-/** The console's module menu: the reference's Sidebar, Sidebar lite (icons only) and Topbar. */
-export const NAV_STYLES = { sidebar: "Sidebar", lite: "Sidebar lite", topbar: "Top bar" } as const;
-/** The menu's background: the reference's Charcoal black and Polar white. */
-export const NAV_BACKGROUNDS = { charcoal: "Charcoal black", white: "Polar white" } as const;
+/**
+ * The console's module menu: a labelled sidebar, a compact sidebar of icons, or tabs along the
+ * top. The keys are the stored values (unchanged since Phase 96); only the labels are ours.
+ */
+export const NAV_STYLES = { sidebar: "Sidebar", lite: "Compact sidebar", topbar: "Top navigation" } as const;
+/** The menu's background. The keys are the stored values; "charcoal" is the dark menu, "white" the light one. */
+export const NAV_BACKGROUNDS = { charcoal: "Dark menu", white: "Light menu" } as const;
 export type NavStyleKey = keyof typeof NAV_STYLES;
 export type NavBackgroundKey = keyof typeof NAV_BACKGROUNDS;
 

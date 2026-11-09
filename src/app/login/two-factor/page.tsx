@@ -22,11 +22,11 @@ export default async function TwoFactorPage() {
   const setup = stage === "enrol" && pending.cand ? { qr: await qrDataUrl(pending.cand, user.email, instance.name), key: groupSecret(pending.cand) } : null;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8">
-      <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">Two-factor sign-in</h1>
+    <main className="flex min-h-screen items-center justify-center bg-sd-canvas bg-[radial-gradient(50rem_28rem_at_15%_0%,var(--color-indigo-100),transparent),radial-gradient(40rem_24rem_at_100%_100%,color-mix(in_oklab,var(--color-sd-coral)_18%,transparent),transparent)] px-4 py-8">
+      <div className="w-full max-w-sm rounded-xl bg-white p-8 shadow-pop">
+        <h1 className="text-[1.5rem] font-extrabold tracking-[-0.025em] text-sd-title">Two-factor sign-in</h1>
         {stage === "verify" ? (
-          <p className="mt-1 mb-6 text-sm text-slate-500">Open the authenticator app on your phone and enter the code it shows for {instance.name}.</p>
+          <p className="mt-1 mb-6 text-[0.875rem] text-sd-muted">Open the authenticator app on your phone and enter the code it shows for {instance.name}.</p>
         ) : setup ? (
           <div className="mt-1 mb-6 space-y-3 text-sm text-slate-600">
             <p>Your organisation asks you to use two-factor sign-in. Set it up now: it takes a minute.</p>
@@ -46,10 +46,10 @@ export default async function TwoFactorPage() {
             </ol>
           </div>
         ) : (
-          <p className="mt-1 mb-6 text-sm text-slate-500">No code is needed for your account any more.</p>
+          <p className="mt-1 mb-6 text-[0.875rem] text-sd-muted">No code is needed for your account any more.</p>
         )}
         <CodeForm stage={setup ? "enrol" : stage === "verify" ? "verify" : "none"} />
-        <Link href="/login" className="mt-4 block text-center text-sm text-indigo-700 underline">
+        <Link href="/login" className="mt-5 block text-center text-[0.8125rem] font-medium text-indigo-700 hover:underline">
           Sign in as someone else
         </Link>
       </div>

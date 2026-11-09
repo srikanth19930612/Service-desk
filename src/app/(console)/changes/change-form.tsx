@@ -74,7 +74,7 @@ export function ChangeForm({
             </Field>
           ) : null}
           <div className="field">
-            <span className="field-label block text-[0.8667rem] font-medium text-sd-muted">Requester</span>
+            <span className="field-label block text-[0.8125rem] font-semibold text-sd-text">Requester</span>
             <div className="field-control min-w-0">
               <UserPicker name="requesterId" initial={requester} label="Requester" />
             </div>

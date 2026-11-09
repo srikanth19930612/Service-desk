@@ -81,7 +81,7 @@ export function SharedTaskField({ field, values = {}, priorities, taskTypes = []
       const minutes = effort % 60;
       return (
         <fieldset className="field">
-          <legend className="field-label block text-[0.8667rem] font-medium text-sd-muted">Estimated effort</legend>
+          <legend className="field-label block text-[0.8125rem] font-semibold text-sd-text">Estimated effort</legend>
           <div className="flex items-center gap-1 text-[0.8667rem] text-slate-600">
             <Input name="effortDays" type="number" min={0} max={365} aria-label="Effort days" defaultValue={days || ""} className="w-16" /> d
             <Input name="effortHours" type="number" min={0} max={23} aria-label="Effort hours" defaultValue={hours || ""} className="w-16" /> h

@@ -59,17 +59,17 @@ function SetupSearch({ sections }: { sections: SetupGroup[] }) {
         }}
         aria-label="Search in Setup"
         placeholder="Search in Setup"
-        className="h-[1.8667rem] w-full border-0 border-b border-sd-input bg-transparent pl-1 pr-7 text-[0.8667rem] text-sd-text placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+        className="h-9 w-full rounded-[0.75rem] border border-sd-input bg-white pl-3 pr-8 text-[0.8125rem] text-sd-title placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-3 focus:ring-indigo-500/15"
       />
-      <Search className="pointer-events-none absolute right-1 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden />
+      <Search className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
       {open && q.trim() ? (
-        <div className="absolute right-0 top-full z-40 mt-1 max-h-80 w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded border border-sd-border bg-white py-1 shadow-lg">
+        <div className="absolute right-0 top-full z-40 mt-1.5 max-h-80 w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
           {hits.length ? (
             <ul>
               {hits.slice(0, 15).map((h) => (
                 <li key={h.href}>
                   {/* Keeps the focus in the box while the link is pressed, so the list stays open until the click. */}
-                  <Link href={h.href} onMouseDown={(e) => e.preventDefault()} onClick={close} className="flex min-h-[1.9333rem] w-full items-center justify-between gap-2 px-3 py-1 text-left text-[0.8667rem] text-sd-title hover:bg-slate-50">
+                  <Link href={h.href} onMouseDown={(e) => e.preventDefault()} onClick={close} className="flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-[0.8125rem] text-sd-title hover:bg-slate-100">
                     <span className="min-w-0">{short(h)}</span>
                     <span className="shrink-0 text-[0.8rem] text-sd-muted">{h.group}</span>
                   </Link>
@@ -91,8 +91,8 @@ function SetupBar({ sections, pathname, type }: { sections: SetupGroup[]; pathna
   const linkPath = found?.link.href.split("?")[0];
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3 md:px-6">
-        <nav aria-label="Breadcrumb" className="min-w-0 text-[0.8667rem] text-sd-label">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-4 md:px-8">
+        <nav aria-label="Breadcrumb" className="min-w-0 text-[0.8125rem] text-sd-muted">
           <Link href="/admin" className="hover:text-indigo-700 hover:underline">
             Setup
           </Link>
@@ -113,7 +113,7 @@ function SetupBar({ sections, pathname, type }: { sections: SetupGroup[]; pathna
         // The grey rule sits on the wrapper and the scrolling strip overlaps it by 1px, so the
         // current tab's underline covers it without a vertical scrollbar.
         <div className="mt-1 border-b border-sd-border">
-          <nav aria-label="Pages in this group" className="-mb-px flex gap-5 overflow-x-auto px-4 md:px-6">
+          <nav aria-label="Pages in this group" className="-mb-px flex gap-5 overflow-x-auto px-4 md:px-8">
             {found.group.links.map((l) => {
               const current = l.href === found.link.href;
               return (
@@ -122,8 +122,8 @@ function SetupBar({ sections, pathname, type }: { sections: SetupGroup[]; pathna
                   href={l.href}
                   aria-current={current ? "page" : undefined}
                   className={cx(
-                    "whitespace-nowrap border-b-2 py-2 text-[0.8667rem]",
-                    current ? "border-indigo-600 text-indigo-600" : "border-transparent text-sd-text hover:text-sd-title",
+                    "whitespace-nowrap border-b-2 py-2.5 text-[0.8125rem]",
+                    current ? "border-indigo-600 font-bold text-indigo-700" : "border-transparent font-medium text-sd-muted hover:text-sd-title",
                   )}
                 >
                   {short(l)}
@@ -150,7 +150,7 @@ function SetupBarWithQuery({ sections, pathname }: { sections: SetupGroup[]; pat
 export function SetupFrame({ sections, children }: { sections: SetupGroup[]; children: ReactNode }) {
   const pathname = usePathname();
   if (pathname === "/admin") {
-    return <div className="-m-4 min-h-[calc(100vh-3rem)] bg-white p-4 md:-m-6 md:p-6">{children}</div>;
+    return <div>{children}</div>;
   }
   return (
     <TreeScreen
@@ -163,7 +163,7 @@ export function SetupFrame({ sections, children }: { sections: SetupGroup[]; chi
       <Suspense fallback={<SetupBar sections={sections} pathname={pathname} type={null} />}>
         <SetupBarWithQuery sections={sections} pathname={pathname} />
       </Suspense>
-      <div className="p-4 md:p-6">{children}</div>
+      <div className="p-4 md:px-8 md:py-6">{children}</div>
     </TreeScreen>
   );
 }

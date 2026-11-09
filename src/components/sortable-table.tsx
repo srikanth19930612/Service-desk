@@ -83,13 +83,13 @@ function Rows({ head, rows }: { head: ReactNode[]; rows: SortableRow[] }) {
   return (
     <Card className="overflow-x-auto">
       <table className="min-w-full text-[0.8667rem]">
-        <thead className="border-b border-sd-border bg-sd-canvas text-left text-[0.8rem] font-semibold text-sd-muted">
+        <thead className="border-b border-sd-border text-left text-[0.8rem] font-medium text-sd-muted">
           <tr>
-            <th className="h-[2.6rem] w-8 border-r border-sd-border px-1">
+            <th className="h-10 w-8 px-1">
               <span className="sr-only">Move</span>
             </th>
             {head.map((h, i) => (
-              <th key={i} className="h-[2.6rem] border-r border-sd-border px-2.5 font-semibold last:border-r-0">
+              <th key={i} className="h-10 whitespace-nowrap px-3 text-xs font-medium">
                 {h}
               </th>
             ))}

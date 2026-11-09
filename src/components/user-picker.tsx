@@ -67,7 +67,7 @@ export function UserPicker({
             className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
           />
           {open && results.length > 0 ? (
-            <ul id={listId} role="listbox" className="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-slate-200 bg-white shadow-lg">
+            <ul id={listId} role="listbox" className="absolute z-40 mt-1.5 max-h-64 w-full overflow-auto rounded-[0.875rem] border border-sd-border bg-white p-1 shadow-pop">
               {results.map((u) => (
                 <li key={u.id} role="option" aria-selected={false}>
                   <button

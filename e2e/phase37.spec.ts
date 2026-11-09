@@ -52,21 +52,22 @@ test("the portal sits on the console's frame: module rail, top bar, tiles and wi
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/portal\/search\?q=software/);
 
-  // Announcements sit under More.
-  await rail.getByText("More", { exact: true }).click();
+  // Announcements sit in the tab row with the rest: requesters have no More menu.
+  await expect(rail.getByText("More", { exact: true })).toHaveCount(0);
   await rail.getByRole("link", { name: "Announcements" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Announcements" })).toBeVisible();
 });
 
-test("the rail's More menu opens over the page, on wide screens and on phones", async ({ page }) => {
+test("every portal tab is in the row, reachable on wide screens and on phones", async ({ page }) => {
   await asRequester(page);
-  // A laptop, a short window (the rail's list scrolls, More stays put) and a phone.
+  // A laptop, a short window and a phone (where the row scrolls sideways).
   for (const size of [{ width: 1440, height: 900 }, { width: 1366, height: 420 }, { width: 375, height: 812 }]) {
     await page.setViewportSize(size);
     await page.goto("/portal");
     const rail = page.getByRole("navigation", { name: "Modules" });
-    await rail.getByText("More", { exact: true }).click();
+    await expect(rail.getByText("More", { exact: true })).toHaveCount(0);
     const link = rail.getByRole("link", { name: "Announcements" });
+    await link.scrollIntoViewIfNeeded();
     await expect(link).toBeVisible();
     // Seen by a person, not only by the test: nothing clips or covers the link at its centre.
     const onTop = await link.evaluate((a) => {
@@ -74,8 +75,7 @@ test("the rail's More menu opens over the page, on wide screens and on phones", 
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return hit === a || a.contains(hit);
     });
-    expect(onTop, `More menu at ${size.width}px`).toBe(true);
-    await page.keyboard.press("Escape");
+    expect(onTop, `Announcements tab at ${size.width}px`).toBe(true);
   }
 });
 

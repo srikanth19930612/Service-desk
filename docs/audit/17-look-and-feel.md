@@ -243,7 +243,9 @@ the templates they may use, public conversation entries and requester actions.
   - Approvals shows when its tab is on or whenever something waits on the person. Its icon
     then carries an amber count (99+ at most), and the link's name gains ", N waiting".
   - More holds Announcements, Reminders (also needs the reminders switch) and the extra links.
-    There is no Notifications entry: the bell is the way in.
+    There is no Notifications entry: the bell is the way in. (Changed after the Studio
+    redesign at the owner's request: these now follow Approvals in the one tab row, and the
+    portal has no More menu.)
   - Only the main list scrolls when the rail is too short (or the phone strip too narrow); More
     sits outside that scrolling box, so its menu opens beside it instead of being clipped.
     This also fixed the console's More menu, which was clipped since Phase 36.

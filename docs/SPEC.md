@@ -1058,8 +1058,9 @@ The reference gives requesters the console's own frame with fewer modules, so th
 left its centred top menu and moved onto the Phase 36 kit. docs/audit/17-look-and-feel.md
 has the details; the rules a requester lives by did not change.
 - Frame: the dark module rail with Home and the tabs the administrator left on in Setup >
-  Portal settings (Requests, Catalog, Solutions, Assets, Approvals; Announcements, Reminders
-  and the extra links under More), and the white top bar with the help centre's name, a
+  Portal settings (Requests, Catalog, Solutions, Assets, Approvals, Announcements, Reminders
+  and the extra links; since the Studio redesign all in one tab row with no More menu, which
+  scrolls sideways when the window is narrow), and the white top bar with the help centre's name, a
   search that looks in the portal, the bell and the account menu (technicians find
   "Technician console" there). Approvals carries a badge with what waits on the person and
   shows whenever something waits, even with its tab off. A tab switched off only leaves the

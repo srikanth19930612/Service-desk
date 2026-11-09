@@ -18,8 +18,8 @@ const when = (on: boolean, item: RailItem): RailItem[] => (on ? [item] : []);
 /**
  * The self-service portal shell: a light top bar (the desk's name, search, notifications and
  * the account menu) with the module tabs the administrator left on (Setup > Portal settings)
- * underneath. Only the tabs hide a switched-off module; its pages stay reachable by their
- * address.
+ * underneath, all in one row. Only the tabs hide a switched-off module; its pages stay
+ * reachable by their address.
  */
 export async function PortalShell({ user, children }: { user: CurrentUser; children: ReactNode }) {
   const [kb, portal] = await Promise.all([getSetting("solutions"), getSetting("portal")]);
@@ -34,8 +34,7 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
     ...when(tabs.has("assets"), { href: "/portal/assets", label: "Assets", icon: "monitor" }),
     // Shown while anything waits on the person (request approvals and CAB votes), even with the tab off.
     ...when(tabs.has("approvals") || pending > 0, { href: "/approvals", label: "Approvals", icon: "check", count: pending }),
-  ];
-  const more: RailItem[] = [
+    // Everything sits in the one row, extra links included: requesters never hunt under a More menu.
     ...when(tabs.has("announcements"), { href: "/portal/announcements", label: "Announcements", icon: "megaphone" }),
     ...when(portal.requesterReminders && tabs.has("reminders"), { href: "/portal/reminders", label: "Reminders", icon: "alarm" }),
     ...parseLinks(portal.navLinks).map((l): RailItem => ({ ...l, icon: "link" })),
@@ -58,7 +57,7 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
             <UserMenu name={user.name} email={user.email} links={user.userType === "TECHNICIAN" ? [{ href: "/", label: "Technician console" }] : undefined} />
           </div>
         </header>
-        <PortalNav main={main} more={more} />
+        <PortalNav items={main} />
       </div>
       <AnnouncementBanner audience="portal" viewer={user} />
       <main className="mx-auto w-full min-w-0 max-w-[90rem] flex-1 px-4 pb-8 pt-3 md:px-6">{children}</main>

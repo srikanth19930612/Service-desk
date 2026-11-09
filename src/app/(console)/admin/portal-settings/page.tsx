@@ -106,11 +106,11 @@ export default async function PortalSettingsPage() {
             </div>
             <p className="mt-1 text-[0.8rem] text-sd-muted">
               {
-                "Tabs appear in the requester's module rail. Announcements, Reminders and the extra links sit under More. Solutions also needs the knowledge base switch below, Reminders the reminders switch above, and Approvals also shows whenever the person has approvals waiting."
+                "Tabs appear in the requester's tab row, followed by the extra links. Solutions also needs the knowledge base switch below, Reminders the reminders switch above, and Approvals also shows whenever the person has approvals waiting."
               }
             </p>
           </fieldset>
-          <Field label="Extra navigation links" name="navLinks" hint='One per line, as "Label | https://example.com". They appear under More in the rail.'>
+          <Field label="Extra navigation links" name="navLinks" hint='One per line, as "Label | https://example.com". They appear at the end of the tab row.'>
             <Textarea name="navLinks" rows={3} defaultValue={portal.navLinks} />
             <FieldError name="navLinks" />
           </Field>

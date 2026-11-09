@@ -11,6 +11,11 @@ import { graphTransport } from "./graph";
 import { senderHeaders } from "./outbox";
 
 const MAX_ATTEMPTS = 5;
+
+export const NO_SERVER = "No outgoing mail server is set up: mail waits in the queue until one is set in Setup > Mail server settings or SMTP_HOST.";
+
+/** Whether mail with no server must wait rather than be logged as sent: in production. */
+export const logOnlyRefused = (env: Record<string, string | undefined> = process.env) => env.NODE_ENV === "production";
 let cached: { key: string; transport: Transporter } | null = null;
 
 /** A transport for these settings (SMTP, or Microsoft 365 through Graph), kept while they stay the same, so a save in Setup takes effect at once. */
@@ -32,8 +37,8 @@ export async function getTransport(): Promise<Transporter | null> {
 }
 
 /**
- * Sends queued outbound emails. Without an outgoing server, messages are logged and marked
- * sent so development works offline. Failed sends back off exponentially. A transport passed
+ * Sends queued outbound emails. Without an outgoing server, development logs them and marks them
+ * sent, so it works offline; production leaves them queued. Failed sends back off exponentially. A transport passed
  * in is used as it is (null: log only); otherwise the server in use is looked up first, and
  * when its settings cannot be read nothing is claimed, so no mail loses a try.
  */
@@ -42,13 +47,17 @@ export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transport
   // Servers saved in Setup send from their own address.
   let from: string | null = null;
   if (given === undefined) {
+    let c: OutgoingConfig | null;
     try {
-      const c = await outgoingConfig();
-      transport = c ? transportFor(c) : null;
-      if (c?.source === "setup") from = c.from;
+      c = await outgoingConfig();
     } catch (err) {
       return { processed: 0, sent: 0, skipped: `Outgoing server settings cannot be used: ${err instanceof Error ? err.message : String(err)}` };
     }
+    // Phase 165: in production, mail is never marked sent when it only went to the log. It waits
+    // in the queue, and goes out once an outgoing server is set (Setup shows the warning).
+    if (!c && logOnlyRefused()) return { processed: 0, sent: 0, skipped: NO_SERVER };
+    transport = c ? transportFor(c) : null;
+    if (c?.source === "setup") from = c.from;
   }
   const due = await db.emailMessage.findMany({
     where: { direction: "OUTBOUND", status: "QUEUED", sendAfter: { lte: new Date() } },

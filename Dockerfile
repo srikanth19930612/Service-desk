@@ -1,6 +1,10 @@
 # One image for the web server, the background worker and database migrations; the compose
 # file picks the command. Build: docker build -t servicedesk .
-FROM node:24-bookworm-slim AS deps
+# Prisma looks for OpenSSL when it installs and when it starts; the slim image has none.
+FROM node:24-bookworm-slim AS base
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+
+FROM base AS deps
 WORKDIR /app
 # The Prisma client is generated on install (postinstall), so the schema comes first.
 COPY package.json package-lock.json prisma.config.ts ./
@@ -9,10 +13,10 @@ RUN npm ci --no-audit --no-fund
 
 FROM deps AS build
 COPY . .
-# Fonts are fetched and self-hosted at build time; the running app makes no outside calls.
+# The fonts are in the repository (src/app/fonts): the build and the running app make no outside calls.
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 
-FROM node:24-bookworm-slim AS runtime
+FROM base AS runtime
 ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \

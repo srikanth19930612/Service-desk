@@ -105,7 +105,47 @@ export function hostError(hostname: string, env: Record<string, string | undefin
   return verdict === "own" ? OWN_ADDRESS_MESSAGE : INTERNAL_ADDRESS_MESSAGE;
 }
 
-type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
+/** Link-local ranges, where clouds answer with the server's own credentials (169.254.169.254). */
+const linkLocal = new BlockList();
+linkLocal.addSubnet("169.254.0.0", 16, "ipv4");
+linkLocal.addSubnet("fe80::", 10, "ipv6");
+
+export const MAIL_HOST_MESSAGE = "A mail server cannot be this server itself or a link-local address. The server configuration can allow it (WEBHOOK_ALLOWED_HOSTS).";
+
+/**
+ * Phase 165 (SEC-16): a mail server set in Setup may be on the internal network (an on-site
+ * Exchange is common), but in production not this machine or a link-local address, so "Test
+ * connection" cannot probe the server itself or a cloud's metadata service. Names are checked by
+ * every address they resolve to. Development keeps every address, for a local test mail server.
+ */
+export async function mailHostError(hostname: string, env: Record<string, string | undefined> = process.env): Promise<string | null> {
+  if (env.NODE_ENV !== "production") return null;
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const allow = allowedInternal(env);
+  if (allow.host(host)) return null;
+  if (host === "localhost" || host.endsWith(".localhost")) return MAIL_HOST_MESSAGE;
+  let addresses: string[];
+  if (isIP(host)) addresses = [host];
+  else {
+    try {
+      addresses = (await dnsLookupAll(host)).map((a) => a.address);
+    } catch {
+      return null; // An unknown name fails in the connection test with its own message.
+    }
+  }
+  for (const a of addresses) {
+    const plain = mappedV4(a) ?? a;
+    const family = isIP(plain);
+    if (!family || allow.address(plain)) continue;
+    if (addressVerdict(plain) === "own" || linkLocal.check(plain, family === 4 ? "ipv4" : "ipv6")) return MAIL_HOST_MESSAGE;
+  }
+  return null;
+}
+
+const dnsLookupAll = (host: string) =>
+  new Promise<LookupAddress[]>((resolve, reject) => dnsLookup(host, { all: true }, (err, list) => (err ? reject(err) : resolve(list))));
+
+type LookupCallback =(err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
 
 /**
  * A `lookup` for http(s).request: resolves the name, then refuses it when any address it gives

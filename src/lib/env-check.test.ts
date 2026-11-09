@@ -16,14 +16,36 @@ describe("checkEnvironment", () => {
       'TZ is not a known time zone: "Mars/Olympus". Use a name such as Asia/Kolkata.',
       "TRUSTED_PROXY_COUNT must be a whole number (the reverse proxies in front of the app, usually 1).",
       "IMAP_HOST is set but IMAP_USER or IMAP_PASSWORD is missing.",
+      expect.stringMatching(/^SETTINGS_SECRET_KEY is not set/),
     ]);
   });
 
-  it("warns about plain http and mismatched zones", () => {
+  it("refuses plain http in production, except on this machine, and warns about mismatched zones", () => {
     const r = checkEnvironment({ ...good, APP_URL: "http://desk.example.com", APP_TIME_ZONE: "Europe/London" });
-    expect(r.errors).toEqual([]);
-    expect(r.warnings.join(" ")).toMatch(/not https/);
+    expect(r.errors).toEqual([expect.stringMatching(/^APP_URL must start with https:\/\/ in production/)]);
     expect(r.warnings.join(" ")).toMatch(/differ/);
+    for (const local of ["http://localhost:3000", "http://127.0.0.1", "http://servicedesk.localhost"]) {
+      expect(checkEnvironment({ ...good, APP_URL: local }).errors).toEqual([]);
+    }
+    // Not "localhost" written somewhere in a public name.
+    expect(checkEnvironment({ ...good, APP_URL: "http://localhost.example.com" }).errors).toHaveLength(1);
+  });
+
+  it("needs the settings key in production, and only suggests it elsewhere", () => {
+    const noKey: Record<string, string | undefined> = { ...good, SETTINGS_SECRET_KEY: undefined };
+    expect(checkEnvironment(noKey).errors).toEqual([expect.stringMatching(/^SETTINGS_SECRET_KEY is not set/)]);
+    const dev = checkEnvironment({ ...noKey, NODE_ENV: "development" });
+    expect(dev.errors).toEqual([]);
+    expect(dev.warnings.join(" ")).toMatch(/SETTINGS_SECRET_KEY is not set/);
+    // A key of the wrong length is a mistake everywhere.
+    expect(checkEnvironment({ ...good, NODE_ENV: "development", SETTINGS_SECRET_KEY: "c2hvcnQ=" }).errors).toHaveLength(1);
+  });
+
+  it("reminds production to drop the first administrator's password, and says where unsent mail goes", () => {
+    expect(checkEnvironment({ ...good, SEED_ADMIN_PASSWORD: "x" }).warnings).toEqual([expect.stringMatching(/^SEED_ADMIN_PASSWORD is still set/)]);
+    const noSmtp: Record<string, string | undefined> = { ...good, SMTP_HOST: undefined, SMTP_FROM: undefined };
+    expect(checkEnvironment(noSmtp).warnings.join(" ")).toMatch(/wait in the queue unsent/);
+    expect(checkEnvironment({ ...noSmtp, NODE_ENV: "development" }).warnings.join(" ")).toMatch(/logged, not sent/);
   });
 
   it("only warns about APP_URL outside production", () => {

@@ -2,6 +2,7 @@
 // IMAP, or Microsoft 365, saved here; else the server configuration's SMTP_* and IMAP_*), the name
 // replies are sent with, the Reply-To address, the extra support addresses and how incoming mail
 // is taken in.
+import { mailHostError } from "@/lib/net/address-guard";
 import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
 import * as z from "zod";
@@ -230,6 +231,7 @@ async function outgoingValues(input: OutgoingServerInput): Promise<Resolved<z.in
   const v = parsed(OutgoingForm, input);
   const saved = (await getSetting("mailServers")).outgoing;
   if (v.kind === "graph") return { v, ...secretFor(v.secret, saved?.kind === "graph" ? saved : null, v) };
+  await checkMailHost(v.host);
   if (!v.user) return { v, plain: null, sealed: "" };
   return { v, ...passwordFor(v.password, saved?.kind === "smtp" ? saved : null, v) };
 }
@@ -238,7 +240,14 @@ async function incomingValues(input: IncomingServerInput): Promise<Resolved<z.in
   const v = parsed(IncomingForm, input);
   const saved = (await getSetting("mailServers")).incoming;
   if (v.kind === "graph") return { v, ...secretFor(v.secret, saved?.kind === "graph" ? saved : null, v) };
+  await checkMailHost(v.host);
   return { v, ...passwordFor(v.password, saved?.kind === "imap" ? saved : null, v) };
+}
+
+/** Phase 165 (SEC-16): no test or save of a server on this machine or a link-local address, in production. */
+async function checkMailHost(host: string) {
+  const error = await mailHostError(host);
+  if (error) throw fieldError("host", error);
 }
 
 const seal = (plain: string, field: string) => {

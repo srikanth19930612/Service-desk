@@ -4,6 +4,9 @@ import { secretKey } from "@/lib/secret-box";
 
 export type EnvReport = { errors: string[]; warnings: string[] };
 
+/** Names that only ever reach this machine, where a certificate is not needed. */
+export const isLocalHost = (host: string) => ["localhost", "127.0.0.1", "[::1]"].includes(host) || host.endsWith(".localhost");
+
 const validZone = (zone: string) => {
   try {
     new Intl.DateTimeFormat("en", { timeZone: zone });
@@ -31,8 +34,9 @@ export function checkEnvironment(env: Record<string, string | undefined> = proce
       errors.push(`APP_URL is not a valid URL: "${env.APP_URL}".`);
     }
     if (url && !/^https?:$/.test(url.protocol)) errors.push("APP_URL must start with http:// or https://.");
-    if (url && production && url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname)) {
-      warnings.push("APP_URL is not https. Serve the app over TLS (see docs/DEPLOYMENT.md); sign-in cookies are only sent over https in production.");
+    // Phase 165 (SEC-06): production is served over https only, except on this machine.
+    if (url && production && url.protocol !== "https:" && !isLocalHost(url.hostname)) {
+      errors.push("APP_URL must start with https:// in production: passwords would cross the network in clear text, and sign-in cookies are only sent over https.");
     }
   }
 
@@ -48,13 +52,27 @@ export function checkEnvironment(env: Record<string, string | undefined> = proce
     errors.push("TRUSTED_PROXY_COUNT must be a whole number (the reverse proxies in front of the app, usually 1).");
   }
   if (env.SMTP_HOST && !env.SMTP_FROM) warnings.push("SMTP_HOST is set but SMTP_FROM is not; emails will use the default sender.");
-  if (!env.SMTP_HOST) warnings.push("SMTP_HOST is not set; emails are logged, not sent.");
+  if (!env.SMTP_HOST) {
+    warnings.push(
+      production
+        ? "SMTP_HOST is not set; unless an outgoing server is set in Setup > Mail server settings, emails wait in the queue unsent."
+        : "SMTP_HOST is not set; emails are logged, not sent.",
+    );
+  }
   if (env.IMAP_HOST && (!env.IMAP_USER || !env.IMAP_PASSWORD)) errors.push("IMAP_HOST is set but IMAP_USER or IMAP_PASSWORD is missing.");
   // Seals the mail server passwords saved in Setup: without it they cannot be saved; a wrong one is a mistake to stop on.
+  // Phase 165 (SEC-07): production needs it, for mail and Microsoft secrets and two-factor sign-in.
   try {
-    if (!secretKey(env.SETTINGS_SECRET_KEY)) warnings.push("SETTINGS_SECRET_KEY is not set; mail server passwords cannot be saved in Setup.");
+    if (!secretKey(env.SETTINGS_SECRET_KEY)) {
+      (production ? errors : warnings).push(
+        "SETTINGS_SECRET_KEY is not set; mail server passwords, Microsoft secrets and two-factor sign-in cannot be kept. Generate 32 random bytes as base64 and keep a copy with the backups.",
+      );
+    }
   } catch (err) {
     errors.push(err instanceof Error ? err.message : String(err));
+  }
+  if (production && env.SEED_ADMIN_PASSWORD) {
+    warnings.push("SEED_ADMIN_PASSWORD is still set. Once the first administrator has signed in, remove it from the server configuration.");
   }
   return { errors, warnings };
 }

@@ -1,3 +1,4 @@
+import { logOnlyRefused } from "@/lib/mail/deliver";
 import Link from "next/link";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { Badge, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
@@ -64,7 +65,13 @@ export default async function MailServerPage() {
               </dd>
             </>
           ) : (
-            <dd className="text-slate-500">Not configured: mail is written to the log instead of being sent.</dd>
+            logOnlyRefused() ? (
+              <dd role="alert" className="text-amber-700">
+                Not configured: mail waits in the queue, unsent, until an outgoing server is set below.
+              </dd>
+            ) : (
+              <dd className="text-slate-500">Not configured: mail is written to the log instead of being sent.</dd>
+            )
           )}
         </div>
         <div>

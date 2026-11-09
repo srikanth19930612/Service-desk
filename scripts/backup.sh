@@ -10,7 +10,7 @@
 # Copy the backup folder off the server too: a backup on the same disk is not a backup.
 set -euo pipefail
 
-COMPOSE="${COMPOSE:-docker compose -f docker-compose.prod.yml}"
+COMPOSE="${COMPOSE:-docker compose --env-file .env.deploy -f docker-compose.prod.yml}"
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 KEEP_DAYS="${KEEP_DAYS:-14}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"

@@ -14,6 +14,10 @@ This guide runs the service desk on one Linux server with Docker Compose. The st
 One image (built from the [`Dockerfile`](../Dockerfile)) serves `web`, `worker` and
 `migrate`; it runs as the unprivileged `node` user.
 
+Every command below passes the settings file with `--env-file .env.deploy`. Compose stops with
+a message without it. The database receives only its own password from that file and Caddy
+only `DOMAIN`; `web`, `worker` and `migrate` receive the rest.
+
 ## 1. What you need
 - A Linux server with Docker Engine and the Compose plugin (`docker compose version`).
   2 CPUs and 4 GB of memory are enough for a few hundred technicians.
@@ -31,46 +35,59 @@ chmod 600 .env.deploy
 any production build, so it would leak Docker-only settings into a local `npm start`.)
 
 Edit `.env.deploy`:
-- `DOMAIN` and `APP_URL`: the public name (`APP_URL` with `https://`).
+- `DOMAIN` and `APP_URL`: the public name. `APP_URL` must start with `https://`: the app
+  refuses to start with `http://`, except on the server itself (`*.localhost`).
 - `POSTGRES_PASSWORD`: a long random value (`openssl rand -base64 32`), and the same value
   inside `DATABASE_URL`.
 - `APP_TIME_ZONE` and `TZ`: your working time zone, the same in both.
 - `SMTP_*` / `IMAP_*`: your mail settings (section 4).
+- `SETTINGS_SECRET_KEY`: required. 32 random bytes as base64
+  (`openssl rand -base64 32`). It seals the mail server passwords, Microsoft secrets and
+  two-factor sign-in secrets kept in the database. Keep a copy with your backups, away from the
+  server: if it is lost, those have to be entered or set up again.
 - `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`: the first administrator.
 
-Start the stack and create the first administrator:
+Check that the lock file installs on Linux, then start the stack and create the first
+administrator:
 ```bash
-docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml run --rm migrate npm run db:seed
+scripts/check-lockfile.sh
+docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
+docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm migrate npm run db:seed
 ```
 Sign in at `https://<DOMAIN>` and change the administrator's password under Account. Then
 remove `SEED_ADMIN_PASSWORD` from `.env.deploy`; the seed never changes an existing
-administrator's password, so it is not needed again.
+administrator's password, so it is not needed again. The app warns at every start while it is
+still there.
 
 The web server and worker check their settings when they start and stop with a clear
 message if something is wrong (for example a missing `DATABASE_URL` or an unknown time
-zone). Look at `docker compose -f docker-compose.prod.yml logs web worker` if a service keeps
+zone). Look at `docker compose --env-file .env.deploy -f docker-compose.prod.yml logs web worker` if a service keeps
 restarting.
 
 ## 3. Upgrading
 Back up first (section 5), then:
 ```bash
 git pull
-docker compose -f docker-compose.prod.yml up -d --build
+scripts/check-lockfile.sh
+docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
 ```
+`scripts/check-lockfile.sh` runs `npm ci --dry-run` in the Linux node image with only
+`package.json` and `package-lock.json`. It fails when the lock file lacks packages Linux needs
+(npm on Windows can drop them), before the image build would; the script says how to repair it.
 `migrate` applies new migrations before `web` and `worker` start again. Migrations only add
 or change what a release needs; they are applied in order and recorded in the database.
 
 ## 4. Email
 - **Outgoing:** set `SMTP_HOST`, `SMTP_PORT` (587 for STARTTLS, 465 for TLS), `SMTP_USER`,
-  `SMTP_PASSWORD` and `SMTP_FROM`. Without `SMTP_HOST`, emails are written to the worker log
-  instead of being sent.
+  `SMTP_PASSWORD` and `SMTP_FROM`, or set the server in Setup > Mail server settings. With no
+  outgoing server, mail waits in the queue, unsent, and goes out once one is set; Setup and
+  the worker log say so.
 - **Incoming:** set `IMAP_*` to a mailbox used only by the service desk. New mail becomes a
   request; replies are threaded onto their request. Turn new requests from email off in
   Admin → Request settings if you only want replies.
 - **Check the settings** without sending anything:
   ```bash
-  docker compose -f docker-compose.prod.yml run --rm migrate npm run mail:check
+  docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm migrate npm run mail:check
   ```
   Add `-- --send you@example.com` to also send one test email.
 - **Email commands** (technicians setting fields by email) are off by default. Turn them on
@@ -108,7 +125,8 @@ start. Practise a restore now and then on a spare server so you know it works.
 
 ## 6. Reverse proxy and TLS
 The bundled Caddy service gets and renews certificates for `DOMAIN` by itself and sets the
-headers the app needs. If you already run nginx or a load balancer instead:
+headers the app needs. It serves HTTPS only and redirects `http://` to `https://`. If you
+already run nginx or a load balancer instead:
 - Forward `Host` and **`X-Forwarded-Host`** with the public name. Without it, every form is
   rejected (the browser's origin no longer matches the host the app sees).
 - Forward `X-Forwarded-Proto` and set `X-Forwarded-For` to the client address.
@@ -121,17 +139,25 @@ block. Remove the `caddy` service from the compose file and publish `web` on
 `127.0.0.1:3000` in that case.
 
 ## 7. Security in place
-- HTTPS with HSTS when `APP_URL` starts with `https://`; a Content Security Policy with a
-  per-request nonce; frames, MIME sniffing and referrers restricted.
+- HTTPS only, with HSTS (`APP_URL` must start with `https://`); a Content Security Policy
+  with a per-request nonce; frames, MIME sniffing and referrers restricted.
 - Sessions in the database (only a hash of the token is stored), httpOnly, SameSite=Lax and
   Secure cookies; 12 hours idle and 7 days at most.
-- Passwords hashed with bcrypt. Five wrong passwords lock an account for 15 minutes, 30
-  failed sign-ins from one address in 15 minutes pause sign-ins from it, and one address can
-  ask for at most 10 password reset emails an hour (3 per account per 15 minutes).
+- Passwords hashed with bcrypt. Five wrong passwords from one address hold that address back
+  from the account for 15 minutes; twenty from anywhere lock the account for 15 minutes and
+  mail its owner. Thirty failed sign-ins from one address in 15 minutes pause sign-ins from
+  it, and one address can ask for at most 10 password reset emails an hour (3 per account per
+  15 minutes). Every failed sign-in gets the same answer.
+- Two-factor sign-in with an authenticator app, which Setup can require of administrators,
+  technicians or everyone (docs/TWO-FACTOR-SIGN-IN.md).
 - Every server action and file download checks the user's permissions and record scope;
   sign-in redirects only go to pages on this site.
-- The database has no published port; attachments live in a Docker volume and are only
-  served through permission checks, always as downloads.
+- The database has no published port, and receives none of the app's secrets; attachments
+  live in a Docker volume and are only served through permission checks, always as
+  downloads.
+- Webhooks never call the server itself or the internal network (unless
+  `WEBHOOK_ALLOWED_HOSTS` allows it), and mail servers set in Setup cannot be the server itself
+  or a link-local address.
 
 Keep `.env.deploy` readable by root only, keep the server patched, and allow only ports
 22, 80 and 443 through the firewall.
@@ -140,7 +166,7 @@ Keep `.env.deploy` readable by root only, keep the server patched, and allow onl
 - `https://<DOMAIN>/api/health` answers `{"status":"ok"}` when the app can reach the
   database; point your uptime monitor at it. Docker also uses it as the container health
   check.
-- Logs: `docker compose -f docker-compose.prod.yml logs -f web worker caddy`. The worker logs
+- Logs: `docker compose --env-file .env.deploy -f docker-compose.prod.yml logs -f web worker caddy`. The worker logs
   one line per job run.
 - Admin → Audit log records sign-ins, failed sign-ins and administrative changes.
 
@@ -154,6 +180,8 @@ freeze windows and maintenance schedules carry their own zones on top of this.
 | --- | --- |
 | Forms fail and the web log mentions server actions or origins | The proxy does not send `X-Forwarded-Host` (section 6). |
 | Everyone is told to wait after failed sign-ins | `TRUSTED_PROXY_COUNT` is wrong, so all users look like one address. |
-| `web` or `worker` restarts at once | A configuration error; the first log lines say which setting. |
-| Emails are not sent | `SMTP_HOST` is empty or wrong; run `npm run mail:check` (section 4). |
+| `web` or `worker` restarts at once | A configuration error, for example an `http://` `APP_URL` or no `SETTINGS_SECRET_KEY`; the first log lines say which setting. |
+| Compose says to run with `--env-file .env.deploy` | The settings file was not passed; add `--env-file .env.deploy` to the command. |
+| The image build fails at `npm ci` | The lock file lacks packages Linux needs; run `scripts/check-lockfile.sh` and follow its repair line. |
+| Emails stay queued | No outgoing server is set: set `SMTP_HOST` or Setup > Mail server settings; run `npm run mail:check` (section 4). |
 | Times are an hour or more off | `TZ` / `APP_TIME_ZONE` differ or are unset (section 9). |

@@ -13,7 +13,7 @@
 #   so migrations bring an older backup up to date when the stack starts again.
 set -euo pipefail
 
-COMPOSE="${COMPOSE:-docker compose -f docker-compose.prod.yml}"
+COMPOSE="${COMPOSE:-docker compose --env-file .env.deploy -f docker-compose.prod.yml}"
 db_file="${1:-}"
 files_file="${2:-}"
 confirm="${3:-}"

@@ -14,13 +14,9 @@
 	}
 }
 
-# HTTPS with an automatic certificate (a public one for a real domain, a local one for
-# *.localhost); the plain-HTTP site below serves the same app for local use without a
-# certificate step. Remove the http:// block on a public server so everything is HTTPS.
+# HTTPS only (SEC-06), with an automatic certificate: a public one for a real domain, Caddy's
+# local one for *.localhost. Plain http:// requests are redirected to https:// by Caddy itself,
+# so no password ever crosses the network in clear text. The app sends HSTS when APP_URL is https.
 {$DOMAIN} {
-	import site
-}
-
-http://{$DOMAIN} {
 	import site
 }

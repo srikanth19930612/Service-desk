@@ -3326,6 +3326,17 @@ After the right password, a person who uses two-factor sign-in types a six-digit
 - Sign in with Microsoft does not ask for this code: Microsoft's own multi-factor rules (Conditional Access) apply there.
 - Not built: passkeys (WebAuthn), codes by mail or text message, remembering a device, a code for API keys.
 
+## Phase 165 — Go-live hardening
+The configuration and build changes the security review left for go-live (SEC-06, 07, 13 and 16), and two causes of failed builds. docs/GO-LIVE-PLAN.md lists what remains.
+- **HTTPS only (SEC-06).** Caddy serves the site over HTTPS only and redirects `http://` (308). The app refuses to start in production with an `http://` APP_URL, except on this machine (localhost, 127.0.0.1, [::1] and `*.localhost`); a name that only contains "localhost" does not count. With an https APP_URL, the app sends HSTS (Phase 161).
+- **Required settings (SEC-07).** In production the app does not start without a valid SETTINGS_SECRET_KEY, since mail passwords, Microsoft secrets and two-factor secrets all depend on it. Elsewhere it is a warning. Production warns at every start while SEED_ADMIN_PASSWORD is still set.
+- **Each container gets only its own secrets (SEC-13).** The database container receives only its user, database name and password; Caddy only DOMAIN; the app containers (web, worker, migrate) the whole `.env.deploy`. Compose reads the values with `--env-file .env.deploy` and stops with a message when it is missing. The backup and restore scripts pass it.
+- **Unsent mail is not "Sent".** In production, with no outgoing server (Setup or SMTP_HOST), the outbox claims nothing: mail waits, queued, and goes out once a server is set. Setup > Mail server settings says so in an alert, the worker logs the reason once, and the start-up warning names it. Development still logs the mail and marks it sent, to work offline.
+- **Fonts in the repository.** Plus Jakarta Sans (the Studio look's face, from the redesign) and Geist Mono, latin, are kept in `src/app/fonts` with their SIL Open Font License texts, and loaded with `next/font/local`. The build no longer downloads from Google Fonts, which had failed builds.
+- **OpenSSL in the image.** Every stage installs it, so Prisma no longer warns that it cannot find it.
+- **Lock-file check.** `scripts/check-lockfile.sh` runs `npm ci --dry-run` on Linux with only package.json and package-lock.json. A lock file written by npm on Windows without Linux-only packages fails it before the image build would.
+- **Mail servers in Setup (SEC-16).** In production, "Test connection" and saving refuse an SMTP or IMAP server on this machine (loopback, `*.localhost`) or at a link-local address (169.254.0.0/16, fe80::/10: cloud metadata), checking every address a name resolves to. Internal addresses stay allowed, since an on-site mail server is common. WEBHOOK_ALLOWED_HOSTS can allow a host. Development allows everything, for a local test mail server.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

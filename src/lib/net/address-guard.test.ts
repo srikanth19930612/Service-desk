@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressVerdict, allowedInternal, guardedLookup, hostError, INTERNAL_ADDRESS_MESSAGE, OWN_ADDRESS_MESSAGE } from "./address-guard";
+import { addressVerdict, allowedInternal, guardedLookup, hostError, INTERNAL_ADDRESS_MESSAGE, MAIL_HOST_MESSAGE, mailHostError, OWN_ADDRESS_MESSAGE } from "./address-guard";
 
 describe("addressVerdict (Phase 161, SEC-01)", () => {
   it("knows this server's own addresses, written every way", () => {
@@ -51,5 +51,27 @@ describe("guardedLookup", () => {
     const r = await resolve("localhost", true, { WEBHOOK_ALLOWED_HOSTS: "localhost" });
     expect(r.err).toBeNull();
     expect(Array.isArray(r.address) && r.address.length).toBeTruthy();
+  });
+});
+
+describe("mailHostError (Phase 165, SEC-16)", () => {
+  const prod = { NODE_ENV: "production" };
+
+  it("lets a mail server be on the internal network, but not this machine or link-local", async () => {
+    for (const host of ["10.0.0.25", "192.168.1.10", "172.16.4.4", "fd00::25", "203.0.113.7"]) expect(await mailHostError(host, prod), host).toBeNull();
+    for (const host of ["127.0.0.1", "::1", "[::ffff:127.0.0.1]", "0.0.0.0", "169.254.169.254", "fe80::1", "localhost", "mail.localhost"]) {
+      expect(await mailHostError(host, prod), host).toBe(MAIL_HOST_MESSAGE);
+    }
+  });
+
+  it("checks names, and leaves an unknown name to the connection test", async () => {
+    expect(await mailHostError("LOCALHOST", prod)).toBe(MAIL_HOST_MESSAGE);
+    expect(await mailHostError("no-such-host.invalid", prod)).toBeNull();
+  });
+
+  it("allows what the server configuration allows, and anything outside production", async () => {
+    expect(await mailHostError("127.0.0.1", { ...prod, WEBHOOK_ALLOWED_HOSTS: "127.0.0.1" })).toBeNull();
+    expect(await mailHostError("localhost", { ...prod, WEBHOOK_ALLOWED_HOSTS: "localhost" })).toBeNull();
+    expect(await mailHostError("127.0.0.1", { NODE_ENV: "development" })).toBeNull();
   });
 });

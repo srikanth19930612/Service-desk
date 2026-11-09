@@ -187,6 +187,10 @@ Keep `.env.deploy` readable by root only, keep the server patched, and allow onl
 - Logs: `docker compose --env-file .env.deploy -f docker-compose.prod.yml logs -f web worker caddy`. The worker logs
   one line per job run.
 - Admin → Audit log records sign-ins, failed sign-ins and administrative changes.
+- **Load test before launch.** `npm run load` starts a separate copy of this setup
+  (`docker-compose.load.yml`, its own database and ports on 127.0.0.1) and tests it with many
+  people at once; docs/LOAD-TEST.md has the steps. It never touches the production stack, and
+  it refuses a database it did not seed itself, so never restore a production backup into it.
 
 ## 9. Time zone
 `APP_TIME_ZONE` is the default zone for dates where no site applies; `TZ` is the zone of the

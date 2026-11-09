@@ -3366,6 +3366,30 @@ The desk now says when it stops working quietly: a stopped worker, mail that doe
 - **Image version.** The Dockerfile takes `APP_VERSION` as a build argument (last, so the other layers are reused), and `docker-compose.prod.yml` passes it to all three app services.
 - **Tests:** unit tests for every rule, the health answer and the mailbox failure; an integration test for job status, the heartbeat, one announcement each way, bell-only and silent checks, recorded backups, migrations and the health route; a browser test of the page, a stale backup announced once and resolved, and the health answers.
 
+## Phase 167 — Load test kit
+
+A kit that tests the desk with many people at once before launch. docs/GO-LIVE-PLAN.md listed it as a check before people use the desk; docs/LOAD-TEST.md says how to run it.
+
+- **The copy** (`docker-compose.load.yml`, project `servicedesk-load`):
+  - production's image as built, with its own database, migrations, web server and worker, and its own volumes;
+  - the web server on 127.0.0.1:3300, the database on 127.0.0.1:55433;
+  - never builds the image or fetches one of that name (`pull_policy: never`);
+  - settings in `.env.load`, made once by the kit with fresh secrets and gitignored; `.env.load.example` shows its shape.
+- **`npm run load -- up | prepare | run | cleanup | down`** (`scripts/load/cli.ts`). The kit reads only `.env.load` (or `LOAD_ENV_FILE`), never `.env` or `.env.deploy`.
+- **The mark.** Every database change the kit makes first checks a Setting row (`loadTest.copy`). Only `up` writes it, right after seeding an empty copy. A copy that holds people but has no mark is refused, so a restored production backup is never touched.
+- **People and history** (`prepare`, `src/lib/load/kit.ts`):
+  - technicians (Technician role, a "Load test" group) and requesters, under `@load.test`, with no password;
+  - requests raised through `createRequest`, spread over the past 365 days, seven in every ten closed by position (so even a few leave some open);
+  - running it again tops up to the numbers asked for.
+- **The run** (`scripts/load/runner.ts`):
+  - **People at once.** Each simulated person has a session the kit opens; only its hash is stored, and it is closed at the end. They open weighted pages (technicians: list, request, home, search, solutions, assets, reports; requesters: portal home, their requests, one request, catalog, solutions) with a pause of half to one and a half times `--think`. A ramp adds people step by step and keeps the technicians' share.
+  - **Real pages only.** Redirects are not followed: a redirect to sign-in, an error, or a page without the account menu is a failure, never a fast success. Failed pages are counted, not timed.
+  - **Writing** (`scripts/load/writers.ts`): headless Chromium contexts, signed in by cookie, raise a request from the portal's "Something not working" tile and add a note to an open request in the group, alternately.
+  - **Mail coming in.** Test mails (with a passing Authentication-Results header) go through `storeInbound` at `--mail-per-minute`. The time to become a request is the request's creation minus the mail's arrival. At the end the run waits up to `--drain` seconds for the worker.
+- **The report** (`src/lib/load/plan.ts`, pure). Percentiles by nearest rank, per step and per page; writing per action; mail counts and times. The verdict uses the targets: 95 in 100 pages within 1.5 s, under 1 in 100 failing, writing within 5 s, mail within 3 minutes. It names the most people at once that met the page targets, and lists the run's limits. `load-results/<time>/report.md` and `results.json`; the command ends with 2 when the run did not pass.
+- **Clean-up** removes the kit's people (sessions, roles, group memberships and bell notifications go with them) and every request they raised or worked, with the audit, notification, recent-item and mail rows that point at those requests by id. It also removes the test mails, mail to the kit's people, and the group.
+- **Tests:** unit tests for page choice, the signed-in check, percentiles, steps, the verdict, the report, options, the test mail and the settings file. An integration test covers the refusal without the mark, prepare (twice), real sessions, test mail into requests and a clean-up that leaves every count as it was. A browser test runs the command line against the development server: prepare, readers and a writer with no failed page, the report, and clean-up.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

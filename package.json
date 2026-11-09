@@ -17,6 +17,7 @@
     "postinstall": "prisma generate",
     "worker": "tsx src/worker/index.ts",
     "mail:check": "tsx src/worker/mail-check.ts",
+    "load": "tsx scripts/load/cli.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:int": "vitest run --config vitest.int.config.ts"

@@ -1,7 +1,7 @@
 // Run by global setup/teardown through tsx (the Prisma client is ESM).
 // Usage: tsx e2e/db-tasks.ts setup|teardown  (setup reads passwords from env)
 import "dotenv/config";
-import { rm } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -304,6 +304,23 @@ async function backupRun(name: string | undefined, hoursAgo: string | undefined)
 
 const clearBackupRuns = () => db.backupRun.deleteMany({ where: { name: { startsWith: "E2E-" } } }).then(() => undefined);
 
+/**
+ * Phase 167: the development database marked as a load test copy while the kit's spec runs ("on",
+ * with a settings file for the kit that points at this database; the address is never printed),
+ * and unmarked again ("off"). The kit refuses any database without the mark.
+ */
+async function loadCopy(state: string | undefined, envFile: string | undefined) {
+  const key = "loadTest.copy";
+  if (state === "off") {
+    await db.setting.deleteMany({ where: { key } });
+    return;
+  }
+  if (state !== "on" || !envFile) throw new Error("Usage: load-copy on <settings file> | load-copy off");
+  await writeFile(envFile, `LOAD_HOST_DATABASE_URL="${process.env.DATABASE_URL}"\nLOAD_TARGET="http://localhost:${process.env.PORT || 3100}"\n`, { mode: 0o600 });
+  const value = { markedAt: new Date().toISOString(), by: "e2e" };
+  await db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -313,7 +330,9 @@ const task = process.argv[2];
       ? backupRun(process.argv[3], process.argv[4])
       : task === "backups-clear"
         ? clearBackupRuns()
-        : cleanup())
+        : task === "load-copy"
+          ? loadCopy(process.argv[3], process.argv[4])
+          : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

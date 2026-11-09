@@ -688,6 +688,14 @@ From the second review, items 10 to 12.
 - Navigation tabs: the organisation sets the order of the console's top tabs and which go
   under a More menu; technicians may set their own on My account and go back to the
   organisation's. Home always stays in view; tabs a person cannot open never show.
+  At the owner's request:
+  - Requests also always stays in view. Its "under More" box is gone, and a saved
+    arrangement that folds it is ignored.
+  - A tab added after an arrangement was saved goes after the tab it follows by default, not
+    to the end.
+  - Requesters is one of the tabs, after Activities. It is the list from Setup > Users >
+    Requesters at `/requesters`, in the console's own frame, for people who may manage users
+    (the same right as Setup's list). A person's page opened from it leads back there.
 - Notifications: "Do not disturb" stops new bell notices (emails still arrive) and
   "Delete all read" clears read notices.
 

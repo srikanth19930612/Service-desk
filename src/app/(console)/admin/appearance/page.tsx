@@ -39,7 +39,7 @@ export default async function AppearanceAdminPage() {
       </Card>
       <Card className="p-5">
         <h2 className="mb-1 font-semibold">Navigation tabs</h2>
-        <p className="mb-3 text-sm text-slate-500">The order of the tabs at the top of the console, and which go under More. Home always stays in view.</p>
+        <p className="mb-3 text-sm text-slate-500">The order of the tabs at the top of the console, and which go under More. Home and Requests always stay in view.</p>
         <NavTabsForm action={saveOrgTabs} layout={parseNavLayout(nav)} submitLabel="Save tabs" />
       </Card>
     </div>

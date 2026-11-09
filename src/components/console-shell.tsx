@@ -11,7 +11,7 @@ import { availabilityFor } from "@/lib/availability";
 import { can, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { pendingApprovalCount } from "@/lib/my-approvals";
-import { arrangeTabs, NAV_TABS, parseNavLayout } from "@/lib/nav-tabs";
+import { arrangeTabs, canOpenTab, NAV_TABS, parseNavLayout } from "@/lib/nav-tabs";
 import { unreadCount } from "@/lib/notifications";
 import { ONLINE_WINDOW_MS } from "@/lib/presence";
 import { quickCreateItems } from "@/lib/quick-create";
@@ -61,7 +61,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
       : null;
   const availability = user.userType === "TECHNICIAN" ? await availabilityFor(user.id, now) : null;
   const instance = await instanceSettings();
-  const allowed = NAV_TABS.filter((n) => !n.module || (Array.isArray(n.module) ? n.module.some((m) => can(user, m, "view")) : can(user, n.module as string, "view")));
+  const allowed = NAV_TABS.filter((n) => canOpenTab(n, (module, action) => can(user, module, action)));
   const layout = (appearance.allowPersonal ? parseNavLayout(me?.navTabs) : null) ?? parseNavLayout(navSetting);
   const tabs = arrangeTabs(allowed, layout);
   // The module menu's shape and background (Appearance): room is left for it beside or above.

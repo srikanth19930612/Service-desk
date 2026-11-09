@@ -124,7 +124,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
         {isTechnician && org.allowPersonal ? (
           <>
             <h2 className="mt-8 mb-2 text-lg font-semibold">Navigation tabs</h2>
-            <p className="mb-3 text-sm text-slate-600">Choose the order of the tabs at the top and which ones go under More.</p>
+            <p className="mb-3 text-sm text-slate-600">Choose the order of the tabs at the top and which ones go under More. Home and Requests always stay in view.</p>
             <NavTabsForm
               action={saveMyTabs}
               layout={parseNavLayout(look?.navTabs) ?? parseNavLayout(navSetting)}

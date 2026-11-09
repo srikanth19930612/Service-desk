@@ -1,5 +1,5 @@
 import { ActionForm } from "@/components/action-form";
-import { arrangeTabs, NAV_TABS, type NavLayout } from "@/lib/nav-tabs";
+import { ALWAYS_IN_VIEW, arrangeTabs, NAV_TABS, type NavLayout } from "@/lib/nav-tabs";
 
 /** Position numbers and "under More" boxes for every tab, in the current order. */
 export function NavTabsForm({ action, layout, submitLabel, extra }: { action: Parameters<typeof ActionForm>[0]["action"]; layout: NavLayout | null; submitLabel: string; extra?: React.ReactNode }) {
@@ -23,7 +23,7 @@ export function NavTabsForm({ action, layout, submitLabel, extra }: { action: Pa
                 <input type="number" min={1} max={30} name={`pos_${t.href}`} defaultValue={i + 1} aria-label={`${t.label} position`} className="w-16 rounded border border-slate-300 px-2 py-1" />
               </td>
               <td className="py-1">
-                {t.href === "/" ? null : <input type="checkbox" name={`more_${t.href}`} defaultChecked={more.includes(t)} aria-label={`${t.label} under More`} />}
+                {ALWAYS_IN_VIEW.includes(t.href) ? null : <input type="checkbox" name={`more_${t.href}`} defaultChecked={more.includes(t)} aria-label={`${t.label} under More`} />}
               </td>
             </tr>
           ))}

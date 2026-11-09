@@ -26,7 +26,8 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
   const userType = user?.userType ?? (sp.type === "REQUESTER" ? "REQUESTER" : "TECHNICIAN");
   const roleIds = new Set(user?.roles.map((r) => r.roleId));
   const groupIds = new Set(user?.technicianGroups.map((g) => g.groupId));
-  const back = `/admin/users?type=${userType}`;
+  // Opened from the console's Requesters tab: back there, not to Setup.
+  const back = sp.from === "requesters" && userType === "REQUESTER" ? "/requesters" : `/admin/users?type=${userType}`;
 
   return (
     <div>

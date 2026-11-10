@@ -53,12 +53,15 @@ Steps 1 to 4 fit in one day. Steps 5 and 6 depend on when the Microsoft admins a
 The repository has no remote, so the code goes to the server as a Git bundle: one file that
 `git clone` and `git pull` read like a remote. No Git hosting account is needed. (A private
 repository on GitHub or Azure DevOps works as well, and makes upgrades one `git pull`; it needs
-an account you create.)
+an account you create, and only the `release` branch is pushed to it.)
 
-1. Move `master` up to `feat/phase-14`. `master` is 166 commits behind and has nothing of its
-   own, so this is a fast-forward. Production then follows `master`.
+1. Move `master` up to the work branch (a fast-forward).
 2. Run `scripts/check-lockfile.sh`, so the image will install on Linux.
-3. Make the bundle: `git bundle create servicedesk-<date>.bundle master`.
+3. Run `scripts/release-bundle.sh`. It adds one commit to the `release` branch with master's
+   files, without the development history and without editor settings, and writes
+   `../Servicedesk_SVNT-bundles/servicedesk-<date>.bundle` holding that branch only. It refuses
+   files that name other service desk products. The server only ever sees the `release`
+   branch.
 
 Uncommitted files (such as `docs/security/`) are not in a commit, so they never reach the
 bundle or the server.
@@ -139,7 +142,7 @@ Docker writes its own rules around it.
 ## 4. Install the desk
 
 1. Copy the bundle: `scp servicedesk-<date>.bundle <admin>@<server>:/tmp/`.
-2. On the server: `git clone -b master /tmp/servicedesk-<date>.bundle /opt/servicedesk`.
+2. On the server: `git clone -b release /tmp/servicedesk-<date>.bundle /opt/servicedesk`.
 3. `cp .env.deploy.example .env.deploy`, `chmod 600 .env.deploy`, and fill it in:
    - `DOMAIN` and `APP_URL`: the desk's address (`APP_URL` with `https://`).
    - `POSTGRES_PASSWORD`: `openssl rand -base64 32`, and the same value inside `DATABASE_URL`.
@@ -292,9 +295,9 @@ products and the sample standard change template), and delete what you will not 
 
 ## Later: upgrades
 
-1. **On this PC:** a new bundle (`git bundle create servicedesk-<date>.bundle master`).
+1. **On this PC:** move `master` up, then `scripts/release-bundle.sh` for a new bundle.
 2. **On the server:**
-   - copy the bundle, then `git pull /tmp/servicedesk-<date>.bundle master`;
+   - copy the bundle, then `git pull /tmp/servicedesk-<date>.bundle release`;
    - `scripts/backup.sh`;
    - build the new image, then try it on that backup with `DRILL_IMAGE=<tag> scripts/restore-drill.sh`;
    - start it as in DEPLOYMENT.md, section 3;

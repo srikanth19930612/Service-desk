@@ -1,6 +1,6 @@
 # SVNT Service Desk — feature spec & build stages
 
-Built from the read-only audit in `docs/audit/` (00–05). Stack: Next.js 16 (App Router,
+Built from a read-only audit of a reference service desk. Stack: Next.js 16 (App Router,
 TypeScript), PostgreSQL (Docker), Prisma, zod, Tailwind. Our own design and branding.
 
 ## Stage 0 — Foundation (done)
@@ -129,7 +129,7 @@ history was added in Phase 7.)
 ## Stage 4 — Problem & Change management (+ Releases) (built; see status below)
 
 ### Stage 4 status
-Built and tested (unit, integration and browser tests); audit notes in `docs/audit/07`.
+Built and tested (unit, integration and browser tests).
 - Problems (PB-n): details, analysis (impact, root cause, symptoms), solution (workaround,
   resolution, known-error flag), status with closure code, linked requests (one problem per
   request), notes, tasks, time spent, history, trash. Resolving or closing needs a root cause
@@ -174,8 +174,8 @@ Phase 11; before that some forms used the server's zone.)
 
 ### Stage 5 status
 Built and tested (unit, integration and browser tests). The reference portal could not be
-re-inspected for this stage; the design comes from the first-pass notes (see
-`docs/audit/08-assets-cmdb.md`), so details are our own choices.
+re-inspected for this stage; the design comes from the first-pass notes, so details are our
+own choices.
 - Lookups (admin "Assets & CMDB"): product types (IT, non-IT, component), products, vendors,
   asset states with built-in keys, software titles, CI types (tree), relationship types.
 - Assets: unique tags (auto-numbered with a prefix when empty), unique serials, product,
@@ -216,7 +216,7 @@ methods in Phase 15.)
 
 ### Stage 6 status
 The reference portal could not be re-inspected; Stage 6 is designed from the first-pass
-notes in `docs/audit/05-other-modules.md`.
+notes.
 
 Built and tested (unit, integration and browser tests):
 - Reports over requests, problems, changes, releases, assets, survey responses and
@@ -265,7 +265,7 @@ Not built in Stage 6: maintenance for tasks (only requests and changes), SQL / q
 reports. (Report drill-down came in Phase 14.)
 
 ## Phase 7 — Remaining feature gaps (built; see status below)
-Designed from the first-pass notes; see `docs/audit/09-gaps.md`.
+Designed from the first-pass notes.
 
 ### Phase 7 status
 Built and tested (unit, integration and browser tests):
@@ -576,7 +576,7 @@ detail (template form designer, life-cycle editor, SLA escalations, report build
 and CMDB screens, workflow designer) need a read-only pass to confirm the details match.
 
 ## Phase 17 — Life cycles, time in status, archive, request page extras (built)
-From the pin-to-pin review (docs/audit/10-pin-to-pin-review.md, items 1 to 4).
+From the pin-to-pin review (items 1 to 4).
 - Request life cycles (Admin, Helpdesk): a named list of allowed status moves, each with
   the fields it needs filled (technician, group, category, sub category, priority,
   resolution, closure code, due date), the technician groups that may make it, and
@@ -643,11 +643,11 @@ From the pin-to-pin review, items 9 to 17.
   and new people can be emailed the usual invitation.
 - Text size (small, normal, large) on My account, next to theme and accent.
 
-Still pending against the reference: the screens listed as left out in
-docs/audit/10-pin-to-pin-review.md, and canvas-style editors (life cycles, workflows).
+Still pending against the reference: the screens the pin-to-pin review left out, and
+canvas-style editors (life cycles, workflows).
 
 ## Phase 20 — Mail filter, SLA weekends, special hours, import wizard, user fields (built)
-From the second review (docs/audit/11-second-review.md, items 1 to 5).
+From the second review (items 1 to 5).
 - Mail filter (Admin > Data): rules on the sender address, sender domain (sub-domains too)
   or words in the subject. Matching mail never becomes a new request; it stays in the
   mailbox as ignored with the rule named. Replies to existing requests are not filtered.
@@ -700,7 +700,7 @@ From the second review, items 10 to 12.
   "Delete all read" clears read notices.
 
 ## Phase 23 — Request metrics and a larger report library (built)
-From the third review (docs/audit/12-third-review.md, items 1 to 3).
+From the third review (items 1 to 3).
 - Every request now keeps counters as it changes: times reopened, times put on hold and
   hours on hold, technician and group reassignments (the first assignment does not count),
   number of updates, and first-call resolution (completed without a reassignment or a
@@ -738,7 +738,7 @@ From the third review, items 7 to 9.
   purchase orders, one per vendor, priced from the consumable's unit cost.
 
 ## Phase 26 — Project details and associations, contract terms and relationships (built)
-From the fourth review (docs/audit/13-fourth-review.md).
+From the fourth review.
 - Projects keep a code, priority, requester, department, site and estimated cost; the
   actual cost is the cost of the time logged on them. Actual start is set the first time a
   project becomes active and actual end when it is completed (reopening clears it).
@@ -751,7 +751,7 @@ From the fourth review (docs/audit/13-fourth-review.md).
   details. A missing end date without the indefinite box is still refused.
 
 ## Phase 27 — More list actions, solution sharing, service category filter (built)
-From the fifth review (docs/audit/14-fifth-review.md).
+From the fifth review.
 - Request list actions on the selected requests: edit a field (priority, category, site,
   request type, level, mode, impact, urgency; a new category clears sub category and item),
   close (with an optional closure code and comments, closure rules still apply), merge into
@@ -763,7 +763,7 @@ From the fifth review (docs/audit/14-fifth-review.md).
 - The request list filters by service category (of the request's template).
 
 ## Phase 28 — Self-service portal settings (built)
-From the sixth review (docs/audit/15-sixth-review.md). All new settings are on Admin >
+From the sixth review. All new settings are on Admin >
 Portal settings and are off (or unchanged) by default.
 - Raising requests on behalf of others: the people to choose from are the requester's
   department, site or everyone; the server checks the chosen person against the same scope.
@@ -783,8 +783,7 @@ Portal settings and are off (or unchanged) by default.
 - People can edit their own phone, mobile and job title on My account.
 
 ## Phase 29 — Custom actions, triggers, timers, webhooks, notification rules per module (built)
-From the seventh review (docs/audit/16-seventh-review.md), the first with write access to the
-reference.
+From the seventh review, the first with write access to the reference.
 - Custom actions (Admin > Custom actions): named, reusable steps on requests, in seven kinds.
   Notification (recipients as in business rules, subject and message with placeholders);
   field update (one or more fields, optionally only when empty); task (from a task template,
@@ -816,9 +815,9 @@ reference.
 - Not built: schedules and custom functions (scripting), SMS, details page layouts.
 
 ## Phase 30 — The reference's look (built)
-A visual rebuild so the console and portal look like ServiceDesk Plus Cloud; the
-measurements are in docs/audit/17-look-and-feel.md. Behaviour, routes, labels and
-accessible names are unchanged, so the browser tests still find everything.
+A visual rebuild of the console and portal on the reference's layout. Behaviour, routes,
+labels and accessible names are unchanged, so the browser tests still find everything.
+(Phase 36 later replaced it, and the Studio redesign replaced that: docs/REDESIGN.md.)
 - Design tokens in globals.css: the reference's palette as `sd-*` colours (rail `#262f36`,
   canvas `#f7f9fa`, borders `#e6e6e6`, control borders `#ccd3de`, muted text `#515562`),
   its blue (`#4588f0`) as the default accent, a 15px root so Tailwind's `text-sm` is the
@@ -883,7 +882,7 @@ accessible names are unchanged, so the browser tests still find everything.
 - The record fields from the eighth review were built in Phase 32.
 
 ## Phase 32 — The records' fields from the eighth review
-Every field the reference's "new record" forms have and ours lacked (docs/audit/18), end to
+Every field the reference's "new record" forms have and ours lacked, end to
 end: schema (Phase 31), services, forms, record pages and tests.
 - Assets involved on problems, changes and releases, and CIs involved on releases: a
   multi-select on the form (`InvolvedFields`), an Assets tab on the record with link and
@@ -916,7 +915,7 @@ end: schema (Phase 31), services, forms, record pages and tests.
   `e2e/phase32.spec.ts`.
 
 ## Phase 33 — The side-by-side review's missing pieces
-The ❌ rows of docs/audit/19 that a service desk notices first, built end to end with tests
+The missing rows of the side-by-side review that a service desk notices first, built end to end with tests
 (`src/lib/phase33.int.test.ts`, `e2e/phase33.spec.ts`).
 - Request list: the views "Approved by me", "Rejected by me", "Updated by me" (any history
   line of mine other than the creation), "My pending requests or tasks" (my open requests,
@@ -949,13 +948,13 @@ The ❌ rows of docs/audit/19 that a service desk notices first, built end to en
 - Additional fields for tasks (one set shared by tasks on requests, problems, changes and
   releases; project tasks are not covered yet) and for software licences, through the RecordField rules:
   mandatory ones hold only the form that showed them.
-- Not in this phase, still ❌ in docs/audit/19: closure rules for purchase orders and
+- Not in this phase, still missing then: closure rules for purchase orders and
   tasks, problem and asset life cycles, form rules for problems / changes / releases,
   services and service types, licence types as a list, vendor additional fields, report
   settings, translations and details page layouts.
 
 ## Phase 34 — The rules from the deep review (backend)
-The rule-type gaps of docs/audit/20-deep-review.md, built end to end with tests
+The rule-type gaps of the deep review, built end to end with tests
 (`src/lib/phase34.int.test.ts`, `e2e/phase34.spec.ts`).
 - Tasks: one set of fields for every kind of task (request tasks, tasks on problems,
   changes and releases, project tasks and standalone tasks): priority, task type, group,
@@ -995,7 +994,7 @@ The rule-type gaps of docs/audit/20-deep-review.md, built end to end with tests
 - Request list view "Raised by my direct reportees".
 
 ## Phase 35 — Lists, links and record actions from the deep review
-The list, link and action gaps of docs/audit/20-deep-review.md, with tests
+The list, link and action gaps of the deep review, with tests
 (`src/lib/phase35.test.ts`, `src/lib/phase35.int.test.ts`, `e2e/phase35.spec.ts`).
 - Setup lists: software licence types (track by computer, user or client access licence;
   installations single, volume, unlimited or OEM; perpetual; free; optionally one
@@ -1037,8 +1036,8 @@ The list, link and action gaps of docs/audit/20-deep-review.md, with tests
 ## Phase 36 — The reference's screens, piece by piece (UI)
 Our screens were put beside the reference's (light theme, list layout), the reference's
 structure was measured from its computed styles, and every console module was moved onto a
-rebuilt kit. docs/audit/17-look-and-feel.md has the details; e2e/visual.spec.ts (with
-e2e/visual-data.ts) takes the screenshots for the comparison.
+rebuilt kit. e2e/visual.spec.ts (with e2e/visual-data.ts) takes the screenshots for the
+comparison.
 - Header: icon-only search, New, recent, team, bell and a Setup gear (the rail's Admin entry
   moved there), as in the reference.
 - Lists: the view name opens the views; filters and search are icons; a toolbar of small
@@ -1063,8 +1062,8 @@ e2e/visual-data.ts) takes the screenshots for the comparison.
 
 ## Phase 37 — The requester portal on the console's frame (UI)
 The reference gives requesters the console's own frame with fewer modules, so the portal
-left its centred top menu and moved onto the Phase 36 kit. docs/audit/17-look-and-feel.md
-has the details; the rules a requester lives by did not change.
+left its centred top menu and moved onto the Phase 36 kit. The rules a requester lives by
+did not change.
 - Frame: the dark module rail with Home and the tabs the administrator left on in Setup >
   Portal settings (Requests, Catalog, Solutions, Assets, Approvals, Announcements, Reminders
   and the extra links; since the Studio redesign all in one tab row with no More menu, which
@@ -1615,8 +1614,8 @@ grid of View, Edit and Approve per stage.
 - The wait ends when the request leaves On Hold any other way (a technician resumes,
   closes or cancels it). A requester's message does not resume it, and the unpicked notice
   skips it meanwhile.
-- The flow follows ManageEngine's MSP admin guide for the editor; Cloud's own labels may
-  differ. Not built: the editor filling in additional fields, and a "Waiting update" count
+- The flow follows the reference's published admin guide for the editor; the labels on its
+  screens may differ. Not built: the editor filling in additional fields, and a "Waiting update" count
   on the portal home (the view shows only while something waits).
 
 ## Phase 62 — Service request resources, restarting approval, request list views

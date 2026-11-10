@@ -3,7 +3,7 @@
 IT service management portal (incidents, service requests, SLAs, self-service portal,
 knowledge base, problems, changes with CAB approval, releases, assets, software licences
 a CMDB, reports, contracts, purchase orders, projects and preventive maintenance) built with Next.js 16, PostgreSQL and Prisma 7. The feature plan is in
-[docs/SPEC.md](docs/SPEC.md); the reference audit notes are in [docs/audit/](docs/audit/).
+[docs/SPEC.md](docs/SPEC.md).
 
 ## Requirements
 - Node.js 24+

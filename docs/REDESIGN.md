@@ -1,8 +1,8 @@
 # Studio redesign
 
-The console and the portal have a look of their own ("Studio") instead of ServiceDesk Plus
-Cloud's. Features, routes, server actions and data rules are unchanged; only the look and the
-layout changed.
+The console and the portal have a look of their own ("Studio") instead of the earlier
+reference-based one. Features, routes, server actions and data rules are unchanged; only the
+look and the layout changed.
 
 ## The look
 

@@ -61,6 +61,8 @@ docs/SPEC.md (Phase 166) and docs/DEPLOYMENT.md (section 8) have the detail.
 
 About 1 to 2 days, mostly waiting on DNS, mail and Microsoft.
 
+docs/SERVER-SETUP-AZURE.md is the step-by-step plan for the setup chosen on 2026-11-10: an Azure Linux VM open on the internet, Microsoft 365 mail, and sign-in with Microsoft.
+
 1. **Server:** Linux with Docker. Only ports 80 and 443 open; SSH limited to your addresses. Automatic security updates on.
 2. **Domain:** a DNS record for the desk's name pointing at the server; Caddy obtains the certificate itself.
 3. **`.env.deploy`:**

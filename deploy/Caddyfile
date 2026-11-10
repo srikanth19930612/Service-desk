@@ -1,4 +1,4 @@
-# TLS certificates are obtained automatically for DOMAIN (set it in .env.production).
+# TLS certificates are obtained automatically for DOMAIN (set it in .env.deploy).
 # Caddy forwards X-Forwarded-For, X-Forwarded-Proto and X-Forwarded-Host, which the app needs
 # for sign-in throttling and for the server-action origin check.
 (site) {

@@ -21,11 +21,12 @@ const STATE: Record<CheckState, { label: string; color: string | null }> = {
 export default async function SystemStatusPage() {
   await requireAdmin("admin.data");
   const now = new Date();
-  const [checks, states, jobs, backups, migrations, version, recipients] = await Promise.all([
+  const [checks, states, jobs, backups, drills, migrations, version, recipients] = await Promise.all([
     gatherChecks(now),
     db.monitorState.findMany(),
     db.jobStatus.findMany({ orderBy: { name: "asc" } }),
     db.backupRun.findMany({ orderBy: { at: "desc" }, take: 5 }),
+    db.restoreDrill.findMany({ orderBy: { at: "desc" }, take: 5 }),
     migrationFacts(),
     appVersion(),
     watchRecipients(),
@@ -151,6 +152,27 @@ export default async function SystemStatusPage() {
             </tr>
           ))}
         </Table>
+      </section>
+
+      {/* Phase 168: backups proved by restoring them into a throwaway copy (scripts/restore-drill.sh). */}
+      <section aria-labelledby="drills-title" className="space-y-2">
+        <h2 id="drills-title" className="text-base font-semibold text-sd-title">
+          Restore drills
+        </h2>
+        <Table head={["When", "Backup", "Result", "Restore time", "Detail"]} empty="No restore drill is recorded. scripts/restore-drill.sh restores the newest backup into a throwaway copy, checks it and records the result here.">
+          {drills.map((d) => (
+            <tr key={d.id} data-drill={d.ok ? "passed" : "failed"}>
+              <Td className="whitespace-nowrap">{formatDateTime(d.at)}</Td>
+              <Td className="font-mono text-xs">{d.backupName}</Td>
+              <Td>
+                <Badge color={d.ok ? "#16a34a" : "#dc2626"}>{d.ok ? "Passed" : "Failed"}</Badge>
+              </Td>
+              <Td className="whitespace-nowrap">{d.seconds >= 120 ? `${Math.floor(d.seconds / 60)} min ${d.seconds % 60} s` : `${d.seconds} s`}</Td>
+              <Td className="min-w-[16rem] break-words text-xs">{d.summary}</Td>
+            </tr>
+          ))}
+        </Table>
+        <p className="text-xs text-sd-muted">Practise a restore now and then, and after every upgrade of the server: a backup is only as good as the last time it was restored.</p>
       </section>
     </div>
   );

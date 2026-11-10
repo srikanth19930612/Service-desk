@@ -123,7 +123,31 @@ What happens:
    the backup holds, a backup from an older version is brought up to date.
 
 The job queue (schema `pgboss`) is not backed up: the worker recreates its schedules on
-start. Practise a restore now and then on a spare server so you know it works.
+start.
+
+**Restore drill.** Prove a backup restores without touching the live desk:
+```bash
+scripts/restore-drill.sh                       # the newest backup in ./backups
+DRILL_KEY_FILE=/safe/place/settings-key.env scripts/restore-drill.sh   # with the key copy you keep
+```
+- It restores the backup into a throwaway copy (`docker-compose.drill.yml`, project
+  `servicedesk-drill`): its own database and volumes, a web server on 127.0.0.1:3400, no
+  worker. The copy holds the live desk's mail servers and webhooks, and nothing in it may
+  send, poll or call out.
+- The checks:
+  - the database restores in one transaction, stopping at the first error;
+  - migrations bring it to this version;
+  - every attachment row has its file, and the archive's files all came back;
+  - the settings key opens the saved passwords and keys;
+  - the copy's health check and sign-in page answer.
+- It times the restore, writes `backups/drill-<backup>-<time>.md`, records the result on
+  Setup > System status, and removes the copy. It ends with 0 when the drill passed, 1 when not.
+- `DRILL_KEY_FILE` says where `SETTINGS_SECRET_KEY` is read from (default `.env.deploy`), never
+  printed. Point it at the copy you keep with the backups to prove that copy works.
+- `DRILL_IMAGE=<tag>` tries a newly built image on a backup before you upgrade.
+  `DRILL_RECORD=0` leaves no record.
+
+Run it before launch, now and then after that, and after every upgrade.
 
 ## 6. Reverse proxy and TLS
 The bundled Caddy service gets and renews certificates for `DOMAIN` by itself and sets the

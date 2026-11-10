@@ -4843,6 +4843,24 @@ model BackupRun {
   @@index([at])
 }
 
+/// Phase 168: a backup restored into a throwaway copy and checked (scripts/restore-drill.sh writes
+/// the row with psql, as backup.sh does, so the id is numbered by the database).
+model RestoreDrill {
+  id         Int      @id @default(autoincrement())
+  at         DateTime @default(now())
+  /// The backup's time stamp, as in its file names.
+  backupName String
+  ok         Boolean
+  /// From the start of the restore to the copy answering: about what a real restore takes.
+  seconds    Int
+  /// One line: what passed, or what failed.
+  summary    String
+  /// The checks and counts, for the record (never a secret).
+  details    Json?
+
+  @@index([at])
+}
+
 /// Phase 166: what the system watch last saw for one check, so each problem is announced once.
 model MonitorState {
   check     String    @id

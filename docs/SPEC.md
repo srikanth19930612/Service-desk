@@ -3398,6 +3398,48 @@ A kit that tests the desk with many people at once before launch. docs/GO-LIVE-P
 - **Clean-up** removes the kit's people (sessions, roles, group memberships and bell notifications go with them) and every request they raised or worked, with the audit, notification, recent-item and mail rows that point at those requests by id. It also removes the test mails, mail to the kit's people, and the group.
 - **Tests:** unit tests for page choice, the signed-in check, percentiles, steps, the verdict, the report, options, the test mail and the settings file. An integration test covers the refusal without the mark, prepare (twice), real sessions, test mail into requests and a clean-up that leaves every count as it was. A browser test runs the command line against the development server: prepare, readers and a writer with no failed page, the report, and clean-up.
 
+## Phase 168 — Restore drill
+
+Proves a backup really restores, without touching the live desk, and keeps a record. docs/GO-LIVE-PLAN.md (setup step 7) asks for one before launch; docs/DEPLOYMENT.md (section 5) says how.
+
+- **`scripts/restore-drill.sh [db-*.dump storage-*.tar.gz]`**, the newest backup in `BACKUP_DIR` by default.
+- **The copy** (`docker-compose.drill.yml`, project `servicedesk-drill`, always called by that fixed name):
+  - production's image (`DRILL_IMAGE` for another build), its own database (no published port) and volumes;
+  - a web server on 127.0.0.1:3400;
+  - no worker, because a restored desk holds the live desk's mail servers, webhooks and Microsoft settings;
+  - removed in the script's exit trap, also after a failure, and any copy left from an earlier run is removed at the start. There is no option to keep it.
+- **Settings.** A temporary file (`umask 077`) holds:
+  - the copy's own random database password;
+  - `TRUSTED_PROXY_COUNT=0` and the time zone;
+  - `SETTINGS_SECRET_KEY`, read from `DRILL_KEY_FILE` (default `.env.deploy`) and never printed. With no key, the copy gets a made-up one (production will not start without one), and the report says no key was given.
+  - Under Git Bash the file's Windows path is passed to Docker.
+- **Steps, timed:**
+  1. Check the archive (`gzip -t`) and the dump (`pg_restore --list`).
+  2. Restore the database in one transaction, stopping at the first error, into an empty database.
+  3. Extract the attachments into the copy's storage.
+  4. Run `migrate deploy`, which brings an older backup to this version.
+  5. Start the web server and wait for `/api/health`, then check `/login`.
+  6. Run the checks inside the copy (`src/lib/drill/cli.ts`).
+- **Checks** (`src/lib/drill/check.ts`, read only):
+  - counts, kept for the record and never a failure;
+  - migrations applied, pending and failed;
+  - every `Attachment` row's file is present, and the storage holds as many files as the archive;
+  - every sealed value (`v1:` and at least 29 bytes of base64) in Setting rows, two-factor secrets, custom actions' webhook headers and logged webhook calls opens with the key given. Only how many is counted, never the content.
+- **Verdict** (`src/lib/drill/verdict.ts`, pure). A drill fails on:
+  - failed or pending migrations;
+  - a health check or sign-in page that did not answer;
+  - missing files;
+  - sealed values that do not open, or no key given while some exist.
+
+  When the backup holds no sealed value, a note says the key was not tested. A key that did not open adds a note to keep the key with the backups.
+- **Report and record.** The script writes `drill-<backup>-<time>.md` beside the backups. It records a `RestoreDrill` row (numbered by the database, like `BackupRun`) on the live desk with psql through `PROD_COMPOSE`, which is used for nothing else. The INSERT comes from the copy with its quotes doubled, and a failure before the copy can check itself writes a short one; `DRILL_RECORD=0` skips it. The script ends with 0 when the drill passed, 1 when not.
+- **Setup > System status** lists the newest five drills: when, backup, Passed or Failed, restore time and the one-line detail.
+- **Tests:**
+  - unit tests for the sealed-value finder, the verdict, the summary, the report, the record's SQL and the timings;
+  - an integration test with a planted attachment with its file and one without, and two sealed values (one sealed with the key, one with another), counted exactly; the record's INSERT runs in Postgres;
+  - a browser test of the status page's drills, newest first;
+  - a real drill on a backup of the load test copy: it passed in 20 s, brought the backup from 115 to 116 migrations, found the attachment and opened the sealed value. With a wrong key it failed, naming the value it could not open.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

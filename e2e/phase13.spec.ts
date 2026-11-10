@@ -64,7 +64,10 @@ test("saved reports are filed in folders", async ({ page }) => {
   await page.getByRole("button", { name: "Add folder" }).click();
   await expect(page.getByRole("heading", { name: "E2E Monthly" })).toBeVisible();
   await page.getByLabel("Folder for E2E Filed report").selectOption({ label: "E2E Monthly" });
+  // Wait for the move to be saved: the select shows the choice at once, and a reload too soon cuts the save off.
+  const moved = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/reports"));
   await page.getByLabel("Folder for E2E Filed report").locator("xpath=..").getByRole("button", { name: "Move" }).click();
+  await moved;
   // The report re-renders under its folder, so check where it is now, after a reload too.
   await expect(page.getByLabel("Folder for E2E Filed report")).not.toHaveValue("");
   await page.reload();

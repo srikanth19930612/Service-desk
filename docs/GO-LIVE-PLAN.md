@@ -1,6 +1,6 @@
 # Go-live plan
 
-What remains between the built desk (Phases 1 to 167) and a production launch: what to change in the code, what to set up on the server, and what to check before people use it.
+What remains between the built desk (Phases 1 to 168) and a production launch: what to change in the code, what to set up on the server, and what to check before people use it.
 
 It draws on the security review of 2026-11-08 (docs/security/2026-11-08-review.md), the deployment guide, and the go-live check after Phase 161.
 
@@ -13,7 +13,7 @@ It draws on the security review of 2026-11-08 (docs/security/2026-11-08-review.m
   - SEC-14: old rows stay readable until saved again;
   - SEC-16: mail servers on the internal network are still allowed.
 - **Left as it is, by decision:** SEC-15.
-- Phases 165 and 166 are built, and the load test kit (Phase 167).
+- Phases 165 and 166 are built, and the load test kit (Phase 167) and the restore drill (Phase 168).
 - The Studio redesign is merged into feat/phase-14.
 - Next: production setup, with you.
 
@@ -75,7 +75,7 @@ About 1 to 2 days, mostly waiting on DNS, mail and Microsoft.
 6. **Two-factor sign-in:** each administrator sets up their own app first. Then set Setup > Two-factor sign-in to "People with Setup rights".
 7. **Backups:**
    - the nightly `scripts/backup.sh` in cron, with copies off the server;
-   - one restore with `scripts/restore.sh` into a test database before launch, to prove the backups work.
+   - one restore drill before launch (`scripts/restore-drill.sh`, Phase 168), with the copy of the settings key you keep with the backups, to prove the backups work.
 8. **Data:** import users (or the Entra sync), sites, groups, categories, SLAs and any assets. Remove the sample data.
 
 ## Before people use it
@@ -85,7 +85,7 @@ About 1 to 2 days, mostly waiting on DNS, mail and Microsoft.
 | **User acceptance test:** a few technicians and requesters work real cases for a few days (raise, assign, reply by mail, approve, close, report) | your team | 3 to 5 days |
 | **Load test:** the expected number of people at once, plus mail coming in, against a copy of production. The kit is built (Phase 167, docs/LOAD-TEST.md); it needs your numbers and a machine like the server | me, with your numbers | half a day |
 | **External penetration test** of the live address, by someone who did not build it | an outside tester | as booked |
-| **Restore drill** (setup step 7) | you and me | 1 hour |
+| **Restore drill** (setup step 7): `scripts/backup.sh`, then `scripts/restore-drill.sh` on the server (Phase 168); Setup > System status shows the result | you and me | 1 hour |
 
 ## The new look (merged)
 
@@ -98,6 +98,7 @@ The Studio redesign from `claude/ui-redesign-6435c2` is merged, so the user acce
 | Phase 165, go-live hardening | done |
 | Phase 166, watching the desk | done |
 | Phase 167, load test kit | done |
+| Phase 168, restore drill | done |
 | Redesign merge (done) and its full test run | 1 day |
 | Production setup | 1 to 2 days |
 | User acceptance test, load test, restore drill | about 1 week |

@@ -12,6 +12,7 @@ const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.
 
 async function cleanup() {
   await db.backupRun.deleteMany({ where: { name: { startsWith: "E2E-" } } });
+  await db.restoreDrill.deleteMany({ where: { backupName: { startsWith: "E2E-" } } });
   const users = await db.user.findMany({ where: { email: { endsWith: E2E_DOMAIN } }, select: { id: true } });
   const ids = users.map((u) => u.id);
   const reqs = await db.request.findMany({ where: { OR: [{ requesterId: { in: ids } }, { subject: { startsWith: "E2E " } }] }, select: { id: true } });
@@ -321,6 +322,15 @@ async function loadCopy(state: string | undefined, envFile: string | undefined) 
   await db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
 }
 
+/** Phase 168: a recorded restore drill (as scripts/restore-drill.sh records one), named "E2E-…"; "drills-clear" removes them. */
+async function restoreDrill(name: string | undefined, ok: string | undefined, seconds: string | undefined) {
+  if (!name?.startsWith("E2E-")) throw new Error("Only E2E- drills.");
+  const passed = ok === "ok";
+  await db.restoreDrill.create({
+    data: { backupName: name, ok: passed, seconds: Number(seconds ?? 30), summary: passed ? `Restored and working in ${seconds} s.` : "Failed: The settings key given does not open 2 of 2 in Setup settings (mail servers, Microsoft)." },
+  });
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -332,7 +342,11 @@ const task = process.argv[2];
         ? clearBackupRuns()
         : task === "load-copy"
           ? loadCopy(process.argv[3], process.argv[4])
-          : cleanup())
+          : task === "drill"
+            ? restoreDrill(process.argv[3], process.argv[4], process.argv[5])
+            : task === "drills-clear"
+              ? db.restoreDrill.deleteMany({ where: { backupName: { startsWith: "E2E-" } } }).then(() => undefined)
+              : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

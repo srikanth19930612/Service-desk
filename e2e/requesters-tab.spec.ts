@@ -42,7 +42,8 @@ test("Requests cannot be moved under More, by a person or for the organisation",
 test("technicians who cannot manage users see no Requesters tab and cannot open it", async ({ page }) => {
   await signIn(page, E2E_TECH_EMAIL, process.env.E2E_TECH_PASSWORD!);
   const rail = page.getByRole("navigation", { name: "Modules" });
-  await expect(rail.getByRole("link", { name: "Requests", exact: true })).toBeVisible();
+  // "Requests" may carry a count of their open requests ("Requests, 3 open").
+  await expect(rail.getByRole("link", { name: /^Requests\b/ })).toBeVisible();
   await expect(rail.getByRole("link", { name: "Requesters", exact: true })).toHaveCount(0);
   await page.goto("/requesters");
   await expect(page).toHaveURL(/\/forbidden/);

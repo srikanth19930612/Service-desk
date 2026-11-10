@@ -1,0 +1,176 @@
+"use server";
+
+import { Prisma } from "@/generated/prisma/client";
+import { navLayoutFromForm } from "@/lib/nav-tabs";
+import { getSetting } from "@/lib/settings";
+import * as z from "zod";
+import { audit } from "@/lib/audit";
+import { hashPassword, PasswordSchema, verifyPassword } from "@/lib/auth/password";
+import { hashToken, requireUser, SESSION_COOKIE } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { accentOf, fontSizeOf, themeOf, navStyleOf, navBackgroundOf } from "@/lib/appearance";
+import type { FormState } from "@/lib/form";
+import { addDelegation, DelegationError, endDelegation } from "@/lib/delegation";
+import { addLeaveFor, LeaveError, leaveFields, removeLeave } from "@/lib/leave";
+import { fromLocalInput } from "@/lib/local-time";
+import { AvailabilityError, setMyAvailability } from "@/lib/availability";
+import { isDateTimeFormat, isTimeZone } from "@/lib/date-format";
+import { zoneOf } from "@/lib/time";
+
+export type ChangePasswordState =
+  | { ok?: boolean; error?: string; fieldErrors?: Record<string, string[]> }
+  | undefined;
+
+const ChangeSchema = z
+  .object({ current: z.string().min(1), password: PasswordSchema, confirm: z.string() })
+  .refine((v) => v.password === v.confirm, { path: ["confirm"], error: "Passwords do not match." });
+
+export async function changePassword(_: ChangePasswordState, formData: FormData): Promise<ChangePasswordState> {
+  const me = await requireUser();
+  const parsed = ChangeSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
+
+  const user = await db.user.findUniqueOrThrow({ where: { id: me.id } });
+  if (!user.passwordHash || !(await verifyPassword(parsed.data.current, user.passwordHash))) {
+    return { fieldErrors: { current: ["Current password is incorrect."] } };
+  }
+  const passwordHash = await hashPassword(parsed.data.password);
+  const currentToken = (await cookies()).get(SESSION_COOKIE)?.value;
+  await db.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: me.id }, data: { passwordHash } });
+    // Keep this session, sign out all others.
+    await tx.session.deleteMany({
+      where: { userId: me.id, NOT: currentToken ? { tokenHash: hashToken(currentToken) } : undefined },
+    });
+    await audit({ actorId: me.id, action: "password.changed", entityType: "User", entityId: me.id }, tx);
+  });
+  return { ok: true };
+}
+
+export async function saveAppearance(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  if (!(await getSetting("appearance")).allowPersonal) return { error: "Your organisation sets the appearance for everyone." };
+  // An empty choice follows the organisation default.
+  const pick = <T,>(key: string, of: (v: unknown) => T) => (formData.get(key) ? of(formData.get(key)) : null);
+  await db.user.update({
+    where: { id: me.id },
+    data: {
+      uiTheme: pick("uiTheme", themeOf),
+      uiAccent: pick("uiAccent", accentOf),
+      uiFontSize: pick("uiFontSize", fontSizeOf),
+      // The console's menu: technicians only (the portal has none); others keep what they have.
+      ...(me.userType === "TECHNICIAN" ? { uiNav: pick("uiNav", navStyleOf), uiNavBg: pick("uiNavBg", navBackgroundOf) } : {}),
+    },
+  });
+  // The whole app re-renders with the new look.
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Appearance saved." };
+}
+
+/** The person's own date and time format; empty goes back to the organisation's. */
+export async function saveMyDateTimeFormat(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const picked = formData.get("dateTimeFormat");
+  if (picked && !isDateTimeFormat(picked)) return { error: "Pick a format from the list." };
+  await db.user.update({ where: { id: me.id }, data: { dateTimeFormat: picked ? String(picked) : null } });
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Date and time format saved." };
+}
+
+/** The person's own time zone; empty goes back to the organisation's. */
+export async function saveMyTimeZone(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const picked = String(formData.get("timeZone") ?? "").trim();
+  if (picked && !isTimeZone(picked)) return { error: "Pick a time zone from the list." };
+  await db.user.update({ where: { id: me.id }, data: { timeZone: picked || null } });
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Time zone saved." };
+}
+
+// Approval delegation ---------------------------------------------------------------------
+
+export async function addDelegationAction(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const email = String(formData.get("delegateEmail") ?? "").trim().toLowerCase();
+  const startsAt = fromLocalInput(String(formData.get("startsAt") ?? ""), zoneOf(me));
+  const endsAt = fromLocalInput(String(formData.get("endsAt") ?? ""), zoneOf(me));
+  const errors: Record<string, string[]> = {};
+  if (!email) errors.delegateEmail = ["Enter their email address."];
+  if (Number.isNaN(startsAt.getTime())) errors.startsAt = ["Pick a date and time."];
+  if (Number.isNaN(endsAt.getTime())) errors.endsAt = ["Pick a date and time."];
+  if (Object.keys(errors).length) return { fieldErrors: errors };
+  const delegate = await db.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
+  if (!delegate) return { fieldErrors: { delegateEmail: ["No active person has that email address."] } };
+  try {
+    await addDelegation(me.id, { delegateId: delegate.id, startsAt, endsAt, reason: String(formData.get("reason") ?? "").trim().slice(0, 200) || null });
+  } catch (err) {
+    if (err instanceof DelegationError) return { error: err.message, fieldErrors: err.fieldErrors?.delegateId ? { delegateEmail: err.fieldErrors.delegateId } : err.fieldErrors };
+    throw err;
+  }
+  revalidatePath("/account");
+  return { ok: true, message: "Approvals delegated." };
+}
+
+export async function endDelegationAction(id: string): Promise<FormState> {
+  const me = await requireUser();
+  try {
+    await endDelegation(me.id, id);
+  } catch (err) {
+    if (err instanceof DelegationError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/account");
+  return { ok: true };
+}
+
+// Own leave (technicians) ------------------------------------------------------------------
+
+export async function addMyLeave(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  if (me.userType !== "TECHNICIAN") return { error: "Only technicians record leave." };
+  const parsed = leaveFields(zoneOf(me)).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors as Record<string, string[]> };
+  try {
+    await addLeaveFor(me.id, parsed.data, me.id);
+  } catch (err) {
+    if (err instanceof LeaveError) return { error: err.message, fieldErrors: err.fieldErrors };
+    throw err;
+  }
+  revalidatePath("/account");
+  return { ok: true, message: "Added. Auto-assign will skip you during that time." };
+}
+
+/** The account menu's "Mark me available / unavailable" and "Follow my leave". */
+export async function setAvailabilityAction(choice: "available" | "unavailable" | "system"): Promise<void> {
+  const me = await requireUser();
+  try {
+    await setMyAvailability(me.id, choice);
+  } catch (err) {
+    if (!(err instanceof AvailabilityError)) throw err;
+  }
+  revalidatePath("/", "layout");
+}
+
+export async function removeMyLeave(id: string): Promise<FormState> {
+  const me = await requireUser();
+  try {
+    await removeLeave(id, me.id, me.id);
+  } catch (err) {
+    if (err instanceof LeaveError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/account");
+  return { ok: true };
+}
+
+// Navigation tabs --------------------------------------------------------------------------
+
+export async function saveMyTabs(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  if (!(await getSetting("appearance")).allowPersonal) return { error: "Your organisation sets the navigation for everyone." };
+  await db.user.update({ where: { id: me.id }, data: { navTabs: formData.get("reset") === "1" ? Prisma.DbNull : navLayoutFromForm(formData) } });
+  revalidatePath("/", "layout");
+  return { ok: true, message: formData.get("reset") === "1" ? "Back to the organisation's tabs." : "Tabs saved." };
+}

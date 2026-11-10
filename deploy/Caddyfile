@@ -1,0 +1,22 @@
+# TLS certificates are obtained automatically for DOMAIN (set it in .env.deploy).
+# Caddy forwards X-Forwarded-For, X-Forwarded-Proto and X-Forwarded-Host, which the app needs
+# for sign-in throttling and for the server-action origin check.
+(site) {
+	encode zstd gzip
+	# Attachments are limited to 25 MB per request by the app; leave a little room.
+	request_body {
+		max_size 30MB
+	}
+	reverse_proxy web:3000
+	log {
+		output stdout
+		format console
+	}
+}
+
+# HTTPS only (SEC-06), with an automatic certificate: a public one for a real domain, Caddy's
+# local one for *.localhost. Plain http:// requests are redirected to https:// by Caddy itself,
+# so no password ever crosses the network in clear text. The app sends HSTS when APP_URL is https.
+{$DOMAIN} {
+	import site
+}

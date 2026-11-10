@@ -1,0 +1,148 @@
+"use server";
+
+import { applyRecordFields, readRecordFieldInput } from "@/lib/record-fields";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import * as z from "zod";
+import { audit } from "@/lib/audit";
+import { sendPasswordLink } from "@/lib/auth/reset";
+import { requireAdmin } from "@/lib/auth/session";
+import { clientIp } from "@/lib/auth/throttle";
+import { turnOff } from "@/lib/auth/two-factor";
+import { headers } from "next/headers";
+import { db } from "@/lib/db";
+import { dbErrorToState, parseForm, zCheckbox, zIdList, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
+
+const UserSchema = z.object({
+  name: zText(),
+  email: z.email({ error: "Enter a valid email address." }).trim().toLowerCase(),
+  userType: z.enum(["REQUESTER", "TECHNICIAN"]),
+  phone: zOptionalText(50),
+  mobile: zOptionalText(50),
+  jobTitle: zOptionalText(100),
+  employeeId: zOptionalText(50),
+  firstName: zOptionalText(100),
+  lastName: zOptionalText(100),
+  description: zOptionalText(2000),
+  /** Technicians: the address their carrier turns into a text message. */
+  smsEmail: z
+    .union([z.literal(""), z.email({ error: "Enter a valid email address." })])
+    .optional()
+    .transform((v) => (v ? v.trim().toLowerCase() : null)),
+  isVip: zCheckbox,
+  /** Requesters: may read their direct reports' requests too. */
+  seesReporteeRequests: zCheckbox,
+  siteId: zOptionalId,
+  departmentId: zOptionalId,
+  reportingToId: zOptionalId,
+  isActive: zCheckbox,
+  loginEnabled: zCheckbox,
+  roleIds: zIdList,
+  groupIds: zIdList,
+  sendInvite: zCheckbox,
+  costPerHour: z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      if (!v || !v.trim()) return null;
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 1_000_000) {
+        ctx.addIssue({ code: "custom", message: "Enter an amount (0 or more)." });
+        return z.NEVER;
+      }
+      return n.toFixed(2);
+    }),
+  /** Purchase orders: "LIMITED" with the amount, otherwise unlimited (the reference's Approval Limit). */
+  poApprovalLimitKind: z.enum(["UNLIMITED", "LIMITED"]).optional(),
+  poApprovalLimit: z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      if (!v || !v.trim()) return null;
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 9_999_999_999) {
+        ctx.addIssue({ code: "custom", message: "Enter an amount (0 or more)." });
+        return z.NEVER;
+      }
+      return n.toFixed(2);
+    }),
+});
+
+class UserFieldError extends Error {
+  constructor(public fieldErrors: Record<string, string[]>) {
+    super("Check the highlighted fields.");
+  }
+}
+
+export async function saveUser(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.users");
+  const parsed = parseForm(UserSchema, formData);
+  if (!parsed.ok) return parsed.state;
+  const { roleIds, groupIds, sendInvite, poApprovalLimitKind, poApprovalLimit, ...rest } = parsed.data;
+  if (poApprovalLimitKind === "LIMITED" && poApprovalLimit === null) return { fieldErrors: { poApprovalLimit: ["Enter the order total they may approve up to."] } };
+  // Only technicians approve orders; for others the limit is cleared.
+  const data = { ...rest, poApprovalLimit: rest.userType === "TECHNICIAN" && poApprovalLimitKind === "LIMITED" ? poApprovalLimit : null };
+  if (id && data.reportingToId === id) return { fieldErrors: { reportingToId: ["A user cannot report to themselves."] } };
+  if (id === admin.id && (!data.isActive || !data.loginEnabled)) {
+    return { error: "You cannot deactivate your own account." };
+  }
+
+  // Requesters always get the Requester role; technicians get what the admin picked.
+  const requesterRole = await db.role.findUnique({ where: { name: "Requester" } });
+  const roles = data.userType === "REQUESTER" ? (requesterRole ? [requesterRole.id] : []) : roleIds;
+  if (data.userType === "TECHNICIAN" && roles.length === 0) return { fieldErrors: { roleIds: ["Pick at least one role."] } };
+
+  let savedId: string;
+  try {
+    savedId = await db.$transaction(async (tx) => {
+      const current = id ? await tx.user.findUnique({ where: { id }, select: { customFields: true } }) : null;
+      const cf = await applyRecordFields(tx, "USER", readRecordFieldInput(formData), current?.customFields ?? {});
+      if (cf?.errors) throw new UserFieldError(cf.errors);
+      const withFields = { ...data, ...(cf ? { customFields: cf.values } : {}) };
+      const user = id ? await tx.user.update({ where: { id }, data: withFields }) : await tx.user.create({ data: withFields });
+      await tx.userRole.deleteMany({ where: { userId: user.id } });
+      await tx.userRole.createMany({ data: roles.map((roleId) => ({ userId: user.id, roleId })) });
+      await tx.technicianGroupMember.deleteMany({ where: { userId: user.id } });
+      if (data.userType === "TECHNICIAN") {
+        await tx.technicianGroupMember.createMany({ data: groupIds.map((groupId) => ({ userId: user.id, groupId })) });
+      }
+      if (!data.isActive || !data.loginEnabled) await tx.session.deleteMany({ where: { userId: user.id } });
+      if (!id && sendInvite && data.loginEnabled) await sendPasswordLink(user, "invite", tx);
+      await audit(
+        { actorId: admin.id, action: id ? "update" : "create", entityType: "User", entityId: user.id, changes: { ...data, roles, groupIds } },
+        tx,
+      );
+      return user.id;
+    });
+  } catch (err) {
+    if (err instanceof UserFieldError) return { error: "Check the highlighted fields.", fieldErrors: err.fieldErrors };
+    return dbErrorToState(err, "email");
+  }
+  revalidatePath("/admin/users");
+  redirect(`/admin/users?type=${data.userType}&saved=${savedId}`);
+}
+
+export async function sendInvite(id: string): Promise<FormState> {
+  const admin = await requireAdmin("admin.users");
+  const user = await db.user.findUniqueOrThrow({ where: { id } });
+  if (!user.isActive || !user.loginEnabled) return { error: "Enable login for this user first." };
+  await db.$transaction(async (tx) => {
+    await sendPasswordLink(user, user.passwordHash ? "reset" : "invite", tx);
+    await audit({ actorId: admin.id, action: "password.link_sent", entityType: "User", entityId: id }, tx);
+  });
+  return { ok: true, message: "Email queued." };
+}
+
+/**
+ * Phase 164: turns two-factor sign-in off for someone who lost their phone and recovery codes.
+ * They are signed out everywhere and told by mail; if a rule requires it, they set it up again
+ * at their next sign-in.
+ */
+export async function resetTwoFactor(id: string): Promise<FormState> {
+  const admin = await requireAdmin("admin.users");
+  const user = await db.user.findUniqueOrThrow({ where: { id }, select: { totpSecret: true } });
+  if (!user.totpSecret) return { error: "Two-factor sign-in is not on for this user." };
+  await turnOff(id, { actorId: admin.id, ip: clientIp((await headers()).get("x-forwarded-for")) });
+  revalidatePath(`/admin/users/${id}`);
+  return { ok: true, message: "Two-factor sign-in was reset, and the user was signed out." };
+}

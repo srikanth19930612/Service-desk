@@ -1,0 +1,9 @@
+-- AlterTable
+ALTER TABLE "Request" ADD COLUMN     "firstCallResolved" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "groupReassignCount" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "onHoldCount" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "onHoldMinutes" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "reopenCount" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "statusChangedAt" TIMESTAMP(3),
+ADD COLUMN     "technicianReassignCount" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "updateCount" INTEGER NOT NULL DEFAULT 0;

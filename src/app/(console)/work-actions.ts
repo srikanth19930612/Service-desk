@@ -1,0 +1,131 @@
+"use server";
+
+// Notes, tasks and time entries on problems (and, later, changes and releases).
+// Each action re-checks that the user may edit the owning record.
+import { moveTask } from "@/lib/tasks/order";
+import { revalidatePath } from "next/cache";
+import { requireUser, type CurrentUser } from "@/lib/auth/session";
+import { formToObject, type FormState } from "@/lib/form";
+import { ownerPathFor } from "@/lib/work/access";
+import { readRecordFieldInput } from "@/lib/record-fields";
+import { readTaskFields, readTaskBase } from "@/lib/tasks/fields";
+import {
+  addLog,
+  addNote,
+  addTask,
+  deleteLog,
+  deleteNote,
+  deleteTask,
+  setTaskStatus,
+  updateTask,
+  WorkError,
+  type Owner,
+  type OwnerKind,
+  type WorkTaskStatus,
+} from "@/lib/work/items";
+
+async function run(kind: OwnerKind, id: string, fn: (owner: Owner, user: CurrentUser) => Promise<unknown>, message?: string): Promise<FormState> {
+  const user = await requireUser();
+  const owner = { kind, id };
+  const path = await ownerPathFor(user, owner);
+  if (!path) return { error: "You cannot change this record." };
+  try {
+    await fn(owner, user);
+  } catch (err) {
+    if (err instanceof WorkError) return { error: err.message, fieldErrors: err.fieldErrors };
+    throw err;
+  }
+  revalidatePath(path);
+  // Task pages show the same tasks.
+  revalidatePath("/tasks/[kind]/[id]", "page");
+  return { ok: true, message };
+}
+
+const actorOf = (u: CurrentUser) => ({ id: u.id, name: u.name, type: "user" as const });
+
+export async function addNoteAction(kind: OwnerKind, id: string, _: FormState, formData: FormData) {
+  return run(kind, id, (o, u) => addNote(o, String(formData.get("body") ?? ""), actorOf(u)), "Note added.");
+}
+
+export async function deleteNoteAction(kind: OwnerKind, id: string, noteId: string) {
+  return run(kind, id, (o, u) => deleteNote(o, noteId, actorOf(u)));
+}
+
+export async function addTaskAction(kind: OwnerKind, id: string, stage: string | null, _: FormState, formData: FormData) {
+  const raw = formToObject(formData);
+  return run(
+    kind,
+    id,
+    (o, u) =>
+      addTask(
+        o,
+        {
+          title: String(raw.title ?? ""),
+          ...readTaskBase(formData),
+          stage,
+          ...readTaskFields(formData),
+        },
+        actorOf(u),
+        { custom: readRecordFieldInput(formData) },
+      ),
+    "Task added.",
+  );
+}
+
+export async function updateTaskAction(kind: OwnerKind, id: string, taskId: string, _: FormState, formData: FormData) {
+  const raw = formToObject(formData);
+  return run(
+    kind,
+    id,
+    (o, u) =>
+      updateTask(
+        o,
+        taskId,
+        {
+          title: String(raw.title ?? ""),
+          // Only what the form showed (its task layout): hidden fields keep their values.
+          ...readTaskBase(formData),
+          ...readTaskFields(formData),
+        },
+        actorOf(u),
+        { custom: readRecordFieldInput(formData) },
+      ),
+    "Task saved.",
+  );
+}
+
+export async function taskStatusAction(kind: OwnerKind, id: string, taskId: string, status: WorkTaskStatus) {
+  return run(kind, id, (o, u) => setTaskStatus(o, taskId, status, actorOf(u)));
+}
+
+export async function deleteTaskAction(kind: OwnerKind, id: string, taskId: string) {
+  return run(kind, id, (o, u) => deleteTask(o, taskId, actorOf(u)));
+}
+
+export async function addLogAction(kind: OwnerKind, id: string, _: FormState, formData: FormData) {
+  const raw = formToObject(formData);
+  const hours = Number(raw.hours || 0);
+  const minutes = Number(raw.minutes || 0);
+  return run(
+    kind,
+    id,
+    (o, u) =>
+      addLog(
+        o,
+        { minutes: Math.round(hours * 60 + minutes), description: String(raw.description ?? "") || null, typeId: String(raw.typeId ?? "") || null, otherCharges: String(raw.otherCharges ?? "").trim() || 0 },
+        actorOf(u),
+      ),
+    "Time logged.",
+  );
+}
+
+export async function deleteLogAction(kind: OwnerKind, id: string, logId: string) {
+  return run(kind, id, (o, u) => deleteLog(o, logId, actorOf(u)));
+}
+
+/** Moves a task up or down on the record's Tasks tab. */
+export async function moveTaskAction(kind: OwnerKind, id: string, taskId: string, direction: "up" | "down") {
+  // Project tasks keep their date order (see src/lib/tasks/order.ts).
+  if (kind === "project") return { error: "Project tasks run in date order." };
+  return run(kind, id, () => moveTask(kind, id, taskId, direction));
+}

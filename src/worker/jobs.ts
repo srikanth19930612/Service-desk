@@ -1,0 +1,218 @@
+import { purgeAttempts } from "@/lib/auth/throttle";
+import { purgeNotifications } from "@/lib/notifications";
+import { db } from "@/lib/db";
+import { pollMailbox } from "@/lib/mail/inbound";
+import { processInboundEmails } from "@/lib/requests/inbound";
+import { sendAcknowledgementReminders, sendLoanDueNotices, sendDepartmentLoanDueNotices } from "@/lib/assets/follow-ups";
+import { sendExpiryReminders } from "@/lib/assets/reminders";
+import { autoRenewContracts, purgeTrashedContracts, raiseContractRequests, sendContractReminders } from "@/lib/contracts/service";
+import { runDueMaintenance } from "@/lib/maintenance/service";
+import { sendDueReminders } from "@/lib/reminders";
+import { runDueSchedules } from "@/lib/reports/schedules";
+import { archiveClosedRequests } from "@/lib/requests/archive";
+import { autoCloseResolved, checkSlaBreaches, sendUnpickedNotices } from "@/lib/requests/jobs";
+import { tickTimers } from "@/lib/automation/timers";
+import { deliverWebhooks } from "@/lib/automation/webhooks";
+import { sendTaskStartReminders } from "@/lib/tasks/reminders";
+import { sendTaskEndReminders } from "@/lib/tasks/end-reminders";
+import { sendApprovalReminders } from "@/lib/requests/service-extras";
+import { sendSolutionDateNotices } from "@/lib/solutions/notices";
+import { sendDowntimeNotices } from "@/lib/cmdb/downtimes";
+import { sendOverdueNotices } from "@/lib/purchases/notices";
+import { sendPaymentOverdueNotices } from "@/lib/purchases/mails";
+import { sendTaskOverdueNotices } from "@/lib/tasks/notices";
+import { purgeSystemLog } from "@/lib/system-log";
+import { runDueStatusSchedules } from "@/lib/requests/status-schedule";
+import { dailyEntraSync } from "@/lib/auth/entra-sync";
+import { watchSystem } from "@/lib/monitoring/alerts";
+
+export type ScheduledJob = {
+  name: string;
+  /** Cron expression (UTC). */
+  cron: string;
+  run: () => Promise<unknown>;
+  /** A result that counts as a failed run in the job's status, though nothing was thrown. */
+  failedOf?: (result: unknown) => string | null;
+};
+
+/** The mailbox read when its saved settings cannot be used: it returns, so it is not an error. */
+export function mailboxFailure(result: unknown): string | null {
+  const skipped = (result as { poll?: { skipped?: unknown } } | null)?.poll?.skipped;
+  return typeof skipped === "string" && skipped.startsWith("Incoming server settings cannot be used") ? skipped : null;
+}
+
+/** Periodic jobs. Each runs once per tick across all workers (pg-boss schedules). */
+export const JOBS: ScheduledJob[] = [
+  {
+    name: "maintenance.purge-sessions",
+    cron: "0 * * * *",
+    run: async () => {
+      const now = new Date();
+      const sessions = await db.session.deleteMany({ where: { expiresAt: { lt: now } } });
+      const tokens = await db.passwordResetToken.deleteMany({
+        where: { OR: [{ expiresAt: { lt: now } }, { usedAt: { not: null } }] },
+      });
+      return {
+        sessions: sessions.count,
+        resetTokens: tokens.count,
+        authAttempts: await purgeAttempts(now),
+        notifications: await purgeNotifications(now),
+        systemLog: await purgeSystemLog(now),
+      };
+    },
+  },
+  {
+    name: "mail.poll-and-process",
+    cron: "* * * * *",
+    run: async () => ({ poll: await pollMailbox(), process: await processInboundEmails() }),
+    failedOf: mailboxFailure,
+  },
+  {
+    name: "sla.check",
+    cron: "* * * * *",
+    run: () => checkSlaBreaches(),
+  },
+  {
+    // Requests waiting in a group with no technician: the group's picked technicians hear.
+    name: "requests.unpicked",
+    cron: "*/5 * * * *",
+    run: () => sendUnpickedNotices(),
+  },
+  {
+    // Status changes set for later (the Status Scheduler).
+    name: "requests.status-schedules",
+    cron: "* * * * *",
+    run: () => runDueStatusSchedules(),
+  },
+  {
+    name: "requests.auto-close",
+    cron: "15 * * * *",
+    run: () => autoCloseResolved(),
+  },
+  {
+    name: "requests.archive",
+    cron: "30 2 * * *",
+    run: () => archiveClosedRequests(),
+  },
+  {
+    name: "reports.scheduled",
+    cron: "*/5 * * * *",
+    run: () => runDueSchedules(),
+  },
+  {
+    name: "contracts.reminders",
+    cron: "0 3 * * *",
+    run: () => sendContractReminders(),
+  },
+  {
+    name: "contracts.requests",
+    cron: "10 3 * * *",
+    run: () => raiseContractRequests(),
+  },
+  {
+    name: "contracts.renewals",
+    cron: "20 3 * * *",
+    run: () => autoRenewContracts(),
+  },
+  {
+    // Contracts in the trash for more than 30 days go for good, as the reference's trash says.
+    name: "contracts.purge-trash",
+    cron: "30 3 * * *",
+    run: () => purgeTrashedContracts(),
+  },
+  {
+    name: "assets.expiry-reminders",
+    cron: "15 3 * * *",
+    run: () => sendExpiryReminders(),
+  },
+  {
+    name: "assets.loan-due",
+    cron: "50 * * * *",
+    run: () => sendLoanDueNotices(),
+  },
+  {
+    // Loans to departments: their head and the technicians picked on the department rule.
+    name: "assets.department-loan-due",
+    cron: "10 * * * *",
+    run: () => sendDepartmentLoanDueNotices(),
+  },
+  {
+    name: "assets.acknowledgement-reminders",
+    cron: "55 * * * *",
+    run: () => sendAcknowledgementReminders(),
+  },
+  {
+    name: "tasks.overdue",
+    cron: "20 * * * *",
+    run: () => sendTaskOverdueNotices(),
+  },
+  {
+    name: "purchases.overdue",
+    cron: "35 3 * * *",
+    run: () => sendOverdueNotices(),
+  },
+  {
+    // Invoices past their due date and not paid: their order's owner hears once per due date.
+    name: "purchases.payment-overdue",
+    cron: "40 3 * * *",
+    run: () => sendPaymentOverdueNotices(),
+  },
+  {
+    name: "cmdb.downtime-notices",
+    cron: "*/15 * * * *",
+    run: () => sendDowntimeNotices(),
+  },
+  {
+    name: "solutions.date-notices",
+    cron: "40 * * * *",
+    run: () => sendSolutionDateNotices(),
+  },
+  {
+    name: "maintenance.run",
+    cron: "*/5 * * * *",
+    run: () => runDueMaintenance(),
+  },
+  {
+    name: "reminders.send",
+    cron: "* * * * *",
+    run: () => sendDueReminders(),
+  },
+  {
+    name: "approvals.reminders",
+    cron: "5 * * * *",
+    run: () => sendApprovalReminders(),
+  },
+  {
+    name: "tasks.start-reminders",
+    cron: "*/5 * * * *",
+    run: () => sendTaskStartReminders(),
+  },
+  {
+    // The reference's Notify Before Schedule End.
+    name: "tasks.end-reminders",
+    cron: "*/5 * * * *",
+    run: () => sendTaskEndReminders(),
+  },
+  {
+    name: "automation.timers",
+    cron: "* * * * *",
+    run: () => tickTimers(),
+  },
+  {
+    name: "automation.webhooks",
+    cron: "* * * * *",
+    run: () => deliverWebhooks(),
+  },
+  {
+    // Phase 163: people from Microsoft Entra ID, when Setup turned the nightly sync on.
+    name: "users.entra-sync",
+    cron: "45 2 * * *",
+    run: () => dailyEntraSync(),
+  },
+  {
+    // Phase 166: the checks on Setup > System status; administrators hear of a problem once.
+    name: "system.watch",
+    cron: "*/5 * * * *",
+    run: () => watchSystem(),
+  },
+];

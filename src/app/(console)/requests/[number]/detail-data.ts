@@ -1,0 +1,43 @@
+import type { Prisma } from "@/generated/prisma/client";
+
+export const REQUEST_DETAIL_INCLUDE = {
+  requester: { select: { id: true, name: true, email: true, phone: true, mobile: true, jobTitle: true, isVip: true, customFields: true, department: { select: { name: true } }, site: { select: { name: true } } } },
+  technician: { select: { id: true, name: true } },
+  createdBy: { select: { name: true } },
+  cancelRequestedBy: { select: { name: true } },
+  statusSchedule: { include: { status: { select: { name: true } }, createdBy: { select: { name: true } } } },
+  editor: { select: { name: true } },
+  group: { select: { id: true, name: true } },
+  status: true,
+  priority: true,
+  impact: true,
+  urgency: true,
+  level: true,
+  mode: true,
+  requestType: true,
+  category: true,
+  subCategory: true,
+  item: true,
+  site: true,
+  department: true,
+  sla: true,
+  template: { select: { name: true, questions: true, lifeCycle: { select: { name: true } } } },
+  closureCode: true,
+  mergedInto: { select: { number: true, kind: true } },
+  mergedRequests: { select: { number: true, kind: true, subject: true } },
+  followers: { select: { userId: true, user: { select: { name: true } } } },
+  attachments: { where: { commentId: null }, orderBy: { createdAt: "asc" as const } },
+  // Parent and child requests: this request's parent, or its children (one level).
+  parentLink: { include: { to: { select: { id: true, number: true, kind: true, subject: true, status: { select: { name: true } } } } } },
+  childLinks: { orderBy: { createdAt: "asc" as const }, include: { from: { select: { id: true, number: true, kind: true, subject: true, status: { select: { name: true } } } } } },
+} satisfies Prisma.RequestInclude;
+
+export type RequestDetail = Prisma.RequestGetPayload<{ include: typeof REQUEST_DETAIL_INCLUDE }>;
+
+/** Releases and contracts linked to a request, as one viewer may see them; null when they cannot see that module at all. */
+export type RequestAssociations = {
+  releases: { releaseId: string; kind: string; release: { number: number; title: string; status: { name: string } } }[] | null;
+  contracts: { contractId: string; contract: { number: number; name: string; endDate: Date | null } }[] | null;
+  /** Purchase orders raised for the request (linked from the order's page). */
+  purchases?: { id: string; number: number; title: string; status: string }[] | null;
+};

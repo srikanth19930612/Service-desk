@@ -1,0 +1,412 @@
+// Purchase orders: draft -> pending approval -> approved -> ordered -> received.
+// Approvers need purchases.approve and can never approve their own order. Receiving creates
+// in-store assets for lines with a product, once, inside the same transaction.
+// Purchase orders have no group; SITE uses the order's site; GROUP is treated like OWN.
+import { DateTime } from "luxon";
+import { orderTotals, type LineAmounts, type OrderAmounts } from "./totals";
+import { formatMoney } from "@/lib/money";
+import { applyRecordFields } from "@/lib/record-fields";
+import * as z from "zod";
+import { Prisma } from "@/generated/prisma/client";
+import { createAsset } from "@/lib/assets/service";
+import { db } from "@/lib/db";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
+import { notifyOrderParties, notifyPurchaseRequester, notifyRequestTechnician } from "./notices";
+import { scopeFor } from "@/lib/permissions";
+import type { ScopedUser } from "@/lib/requests/scope";
+import { getSetting } from "@/lib/settings";
+import { isUsableCurrency, toBase } from "@/lib/currencies";
+
+type Tx = Prisma.TransactionClient;
+export type Actor = { id: string; name: string; type: "user" };
+
+export class PurchaseError extends Error {
+  constructor(
+    message: string,
+    public fieldErrors?: Record<string, string[]>,
+  ) {
+    super(message);
+  }
+}
+
+export function purchaseWhereFor(user: ScopedUser, action: string): Prisma.PurchaseOrderWhereInput | null {
+  const scope = scopeFor(user.grants, "purchases", action);
+  switch (scope) {
+    case "ALL":
+      return {};
+    case "SITE":
+      return { OR: [{ requestedById: user.id }, { siteId: { in: user.siteIds } }] };
+    case "GROUP":
+    case "OWN":
+      return { requestedById: user.id };
+    default:
+      return null;
+  }
+}
+
+export const PURCHASE_STATUS_LABEL = {
+  DRAFT: { label: "Draft", color: "#94a3b8" },
+  PENDING_APPROVAL: { label: "Waiting for approval", color: "#d97706" },
+  APPROVED: { label: "Approved", color: "#16a34a" },
+  REJECTED: { label: "Rejected", color: "#dc2626" },
+  ORDERED: { label: "Ordered", color: "#2563eb" },
+  PARTLY_RECEIVED: { label: "Partly received", color: "#7c3aed" },
+  RECEIVED: { label: "Received", color: "#475569" },
+  CLOSED: { label: "Closed", color: "#334155" },
+  CANCELLED: { label: "Cancelled", color: "#94a3b8" },
+} as const;
+
+const LineSchema = z.object({
+  productId: z.string().min(1).nullish(),
+  /** A service line (Setup > Services) instead of a product. */
+  serviceId: z.string().min(1).nullish(),
+  description: z.string().trim().min(1, { error: "Describe each line." }).max(300),
+  quantity: z.coerce.number().int().min(1, { error: "At least 1." }).max(10_000),
+  unitPrice: z.coerce.number().min(0, { error: "Not negative." }).max(100_000_000),
+  partNumber: z.string().trim().max(80).nullish(),
+  taxRate: z.coerce.number().min(0, { error: "Not negative." }).max(100, { error: "At most 100%." }).default(0),
+  /** Per line, as the reference books each item to its own cost center and GL code. */
+  costCenterId: z.string().min(1).nullish(),
+  glCodeId: z.string().min(1).nullish(),
+});
+const percent = z.coerce.number().min(0, { error: "Not negative." }).max(100, { error: "At most 100%." }).default(0);
+const money = z.coerce.number().min(-100_000_000).max(100_000_000).default(0);
+export const PurchaseSchema = z.object({
+  title: z.string().trim().min(1, { error: "Enter a title." }).max(200),
+  vendorId: z.string().min(1).nullish(),
+  /** The person who sees the order through (the requester is whoever raised it). */
+  ownerId: z.string().min(1).nullish(),
+  /** ISO code; empty means the organisation's currency. */
+  currency: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{3}$/, { error: "Use a three-letter currency code." })
+    .nullish(),
+  costCenterId: z.string().min(1).nullish(),
+  glCodeId: z.string().min(1).nullish(),
+  siteId: z.string().min(1).nullish(),
+  expectedAt: z.coerce.date().nullish(),
+  /** When the goods or services are needed. */
+  requiredBy: z.coerce.date().nullish(),
+  notes: z.string().trim().max(5000).nullish(),
+  lines: z.array(LineSchema).max(100),
+  discountPercent: percent,
+  shippingCost: money,
+  salesTaxPercent: percent,
+  additionalTaxPercent: percent,
+  costAdjustment: money,
+  shippingAddress: z.string().trim().max(1000).nullish(),
+  billingAddress: z.string().trim().max(1000).nullish(),
+  terms: z.string().trim().max(5000).nullish(),
+  place: z.string().trim().max(200).nullish(),
+  signingAuthority: z.string().trim().max(200).nullish(),
+});
+export type PurchaseInput = z.input<typeof PurchaseSchema>;
+
+function parse(input: unknown) {
+  const r = PurchaseSchema.safeParse(input);
+  if (!r.success) throw new PurchaseError(r.error.issues[0]?.message ?? "Check the order.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
+  return r.data;
+}
+
+async function audit(tx: Tx | typeof db, id: string, actor: { id: string | null; type: "user" | "system" }, action: string, changes?: object) {
+  await tx.auditLog.create({ data: { actorId: actor.id, actorType: actor.type, action, entityType: "PurchaseOrder", entityId: id, changes: (changes ?? undefined) as Prisma.InputJsonValue | undefined } });
+}
+
+export async function purchaseRef(number: number) {
+  return `${(await getSetting("operations")).purchasePrefix}${number}`;
+}
+
+/** Rows offered by the order form. */
+export const PURCHASE_LINE_ROWS = 8;
+
+/** The order's total cost (lines with their tax, discount, taxes, shipping, adjustment). */
+export const orderTotal = (lines: LineAmounts[], order: OrderAmounts = {}) => orderTotals(lines, order).total;
+
+/** Creates a draft, or replaces a draft's (or rejected order's) details and lines. */
+export async function savePurchase(id: string | null, input: PurchaseInput, actor: Actor, options: { custom?: Record<string, unknown> } = {}) {
+  const { lines, ...data } = parse(input);
+  return db.$transaction(async (tx) => {
+    if (data.currency && !(await isUsableCurrency(data.currency, tx))) {
+      const own = id ? (await tx.purchaseOrder.findUnique({ where: { id }, select: { currency: true } }))?.currency : null;
+      if (own !== data.currency) throw new PurchaseError("Choose a listed currency.", { currency: ["Add this currency under Setup > Currencies first."] });
+    }
+    const lineData = lines.map((l, i) => ({ ...l, unitPrice: new Prisma.Decimal(l.unitPrice.toFixed(2)), taxRate: new Prisma.Decimal(l.taxRate.toFixed(2)), sortOrder: i }));
+    if (!id) {
+      const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('po_number_seq')`;
+      const cf = await applyRecordFields(tx, "PURCHASE", options.custom, {});
+      if (cf?.errors) throw new PurchaseError("Check the highlighted fields.", cf.errors);
+      // Whether shipping is taxed is fixed now, so a later change of the default leaves this total alone.
+      const taxShipping = (await getSetting("operations", tx)).poTaxShipping;
+      const po = await tx.purchaseOrder.create({ data: { ...data, taxShipping, customFields: cf?.values ?? {}, number: Number(nextval), requestedById: actor.id, lines: { create: lineData } } });
+      await audit(tx, po.id, actor, "purchase.created");
+      return po;
+    }
+    const current = await tx.purchaseOrder.findUnique({ where: { id } });
+    if (!current) throw new PurchaseError("That order no longer exists.");
+    if (current.status !== "DRAFT" && current.status !== "REJECTED") throw new PurchaseError("Only draft or rejected orders can be changed.");
+    const cf = await applyRecordFields(tx, "PURCHASE", options.custom, current.customFields);
+    if (cf?.errors) throw new PurchaseError("Check the highlighted fields.", cf.errors);
+    await tx.purchaseLine.deleteMany({ where: { orderId: id } });
+    const po = await tx.purchaseOrder.update({
+      where: { id },
+      data: { ...data, ...(cf ? { customFields: cf.values } : {}), status: "DRAFT", decidedAt: null, decisionComment: null, approvedById: null, lines: { create: lineData } },
+    });
+    await audit(tx, id, actor, "purchase.updated");
+    return po;
+  });
+}
+
+/** Moves an order from one status to the next, refusing if someone else moved it first. */
+async function move(tx: Tx, id: string, from: string[], data: Prisma.PurchaseOrderUncheckedUpdateManyInput) {
+  const n = await tx.purchaseOrder.updateMany({ where: { id, status: { in: from as never } }, data });
+  if (n.count !== 1) throw new PurchaseError("This order has changed. Reload and try again.");
+}
+
+type OrderAmount = { total: number; currency: string | null };
+
+/**
+ * With the approver limit on (Purchase default values), only approvers whose limit reaches the
+ * order's total (or who have none) may approve it. Limits are amounts in the base currency: an
+ * order in a listed currency converts at its exchange rate; one in an unlisted currency is not
+ * limited.
+ */
+async function withinLimit(tx: Tx | typeof db, order: OrderAmount): Promise<Prisma.UserWhereInput> {
+  const ops = await getSetting("operations", tx);
+  if (!ops.poApproverLimit) return {};
+  const total = await toBase(order.total, order.currency, tx);
+  if (total === null) return {};
+  return { OR: [{ poApprovalLimit: null }, { poApprovalLimit: { gte: total } }] };
+}
+
+/** People who may decide a step: its own approvers, or anyone allowed to approve purchases, within their limit. */
+export async function stepApprovers(tx: Tx | typeof db, approverIds: string[], exclude: string, order: OrderAmount) {
+  const where: Prisma.UserWhereInput = approverIds.length
+    ? { id: { in: approverIds } }
+    : { roles: { some: { role: { permissions: { some: { module: "purchases", action: "approve" } } } } } };
+  return tx.user.findMany({ where: { AND: [where, await withinLimit(tx, order)], isActive: true, userType: "TECHNICIAN", id: { not: exclude } }, select: { email: true } });
+}
+
+async function askStep(tx: Tx, po: { id: string; number: number; title: string; requestedById: string; currency: string | null }, step: { levelName: string; approverIds: string[] }, total: number, actor: Actor) {
+  const approvers = await stepApprovers(tx, step.approverIds, po.requestedById, { total, currency: po.currency });
+  if (!approvers.length) return;
+  const ref = await purchaseRef(po.number);
+  const url = `${appUrl()}/purchases/${po.id}`;
+  await notifyEvent(
+    tx,
+    "purchase.approval.approver",
+    { "purchase.ref": ref, "purchase.title": po.title, "purchase.step": step.levelName, "purchase.total": formatMoney(total, po.currency ?? (await getSetting("operations")).currency), "actor.name": actor.name },
+    approvers.map((a) => a.email),
+    { entityType: "PurchaseOrder", entityId: po.id, link: { label: "Review it", url } },
+  );
+}
+
+/**
+ * The approval chain for an order of this total: first the default approvers (and the owner,
+ * when "PO owner as approver" is on) as one step, then every active level whose minimum it
+ * reaches, lowest first. Without either, one step that anyone allowed to approve purchases can
+ * take. The requester is never asked; a first step left with nobody is skipped (an empty list
+ * would open it to everyone).
+ */
+export async function approvalChain(tx: Tx | typeof db, total: number, po: { requestedById: string; ownerId: string | null }) {
+  const ops = await getSetting("operations", tx);
+  const named = [...new Set([...ops.poDefaultApproverIds, ...(ops.poOwnerApprover && po.ownerId ? [po.ownerId] : [])])].filter((id) => id !== po.requestedById);
+  const first = named.length ? await tx.user.findMany({ where: { id: { in: named }, isActive: true, userType: "TECHNICIAN" }, select: { id: true } }) : [];
+  const pre = first.length ? [{ levelName: "Default approvers", approverIds: first.map((u) => u.id) }] : [];
+  const levels = await tx.purchaseApprovalLevel.findMany({ where: { isActive: true }, orderBy: [{ minTotal: "asc" }, { sortOrder: "asc" }] });
+  const applicable = levels.filter((l) => Number(l.minTotal) <= total).map((l) => ({ levelName: l.name, approverIds: l.approverIds }));
+  return [...pre, ...applicable].length ? [...pre, ...applicable] : [{ levelName: "Approval", approverIds: [] as string[] }];
+}
+
+export async function submitPurchase(id: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { lines: true } });
+    if (!po) throw new PurchaseError("That order no longer exists.");
+    if (!po.lines.length) throw new PurchaseError("Add at least one line first.");
+    await move(tx, id, ["DRAFT"], { status: "PENDING_APPROVAL" });
+    const total = orderTotal(po.lines, po);
+    const chain = await approvalChain(tx, total, po);
+    // With approver limits, every step needs someone who may approve this total.
+    if ((await getSetting("operations", tx)).poApproverLimit) {
+      for (const c of chain) {
+        if (!(await stepApprovers(tx, c.approverIds, po.requestedById, { total, currency: po.currency })).length) {
+          throw new PurchaseError(`Nobody who may approve "${c.levelName}" has an approval limit that covers this order's total.`);
+        }
+      }
+    }
+    // A resubmitted order starts its chain again.
+    await tx.purchaseApproval.deleteMany({ where: { orderId: id } });
+    await tx.purchaseApproval.createMany({ data: chain.map((c, i) => ({ orderId: id, levelName: c.levelName, approverIds: c.approverIds, sortOrder: i })) });
+    await audit(tx, id, actor, "purchase.submitted", { detail: chain.map((c) => c.levelName).join(" → ") });
+    await askStep(tx, po, chain[0], total, actor);
+  });
+}
+
+/** May this person decide the order's current step? (They also need purchases.approve.) */
+export async function canDecideStep(orderId: string, userId: string) {
+  const po = await db.purchaseOrder.findUnique({ where: { id: orderId }, include: { lines: true } });
+  if (!po || po.status !== "PENDING_APPROVAL" || po.requestedById === userId) return false;
+  const step = await db.purchaseApproval.findFirst({ where: { orderId, status: "PENDING" }, orderBy: { sortOrder: "asc" } });
+  if (!step || (step.approverIds.length && !step.approverIds.includes(userId))) return false;
+  return mayApproveAmount(db, userId, { total: orderTotal(po.lines, po), currency: po.currency });
+}
+
+/** Within the person's approval limit (always, when limits are off). */
+async function mayApproveAmount(tx: Tx | typeof db, userId: string, order: OrderAmount) {
+  return (await tx.user.count({ where: { AND: [{ id: userId }, await withinLimit(tx, order)] } })) === 1;
+}
+
+/**
+ * Decides the order's current approval step. Callers check purchases.approve; this refuses the
+ * requester, people who are not approvers for the step, and orders not waiting. The last
+ * approval approves the order; a rejection at any step rejects it.
+ */
+export async function decidePurchase(id: string, approve: boolean, comment: string | null, actor: Actor) {
+  if (!approve && !comment?.trim()) throw new PurchaseError("Say why you reject it.", { comment: ["Say why you reject it."] });
+  await db.$transaction(async (tx) => {
+    const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { lines: true, requestedBy: { select: { email: true, isActive: true } } } });
+    if (!po) throw new PurchaseError("That order no longer exists.");
+    if (po.requestedById === actor.id) throw new PurchaseError("You cannot approve your own order.");
+    if (po.status !== "PENDING_APPROVAL") throw new PurchaseError("This order has changed. Reload and try again.");
+    let step = await tx.purchaseApproval.findFirst({ where: { orderId: id, status: "PENDING" }, orderBy: { sortOrder: "asc" } });
+    if (!step) {
+      // Orders submitted before approval chains existed: one implicit step.
+      step = await tx.purchaseApproval.create({ data: { orderId: id, levelName: "Approval", sortOrder: 0 } });
+    }
+    if (step.approverIds.length && !step.approverIds.includes(actor.id)) throw new PurchaseError(`Only the approvers for "${step.levelName}" can decide this step.`);
+    if (approve && !(await mayApproveAmount(tx, actor.id, { total: orderTotal(po.lines, po), currency: po.currency }))) {
+      throw new PurchaseError("This order's total is above your approval limit.");
+    }
+    // Guarded, so two approvers deciding at once cannot both win.
+    const claimed = await tx.purchaseApproval.updateMany({ where: { id: step.id, status: "PENDING" }, data: { status: approve ? "APPROVED" : "REJECTED", decidedById: actor.id, decidedAt: new Date(), comment: comment || null } });
+    if (claimed.count !== 1) throw new PurchaseError("This order has changed. Reload and try again.");
+    await audit(tx, id, actor, approve ? "purchase.step_approved" : "purchase.rejected", { detail: `${step.levelName}${comment ? `: ${comment}` : ""}` });
+
+    const next = approve ? await tx.purchaseApproval.findFirst({ where: { orderId: id, status: "PENDING" }, orderBy: { sortOrder: "asc" } }) : null;
+    if (next) {
+      await askStep(tx, po, next, orderTotal(po.lines, po), actor);
+      return;
+    }
+    await move(tx, id, ["PENDING_APPROVAL"], { status: approve ? "APPROVED" : "REJECTED", approvedById: actor.id, decidedAt: new Date(), decisionComment: comment || null });
+    if (approve) await audit(tx, id, actor, "purchase.approved");
+    else await notifyRequestTechnician(tx, po, "purchase.request.rejected", actor, comment);
+    let told: string | null = null;
+    if (po.requestedBy.isActive) {
+      const ref = await purchaseRef(po.number);
+      const url = `${appUrl()}/purchases/${id}`;
+      const sent = await notifyEvent(
+        tx,
+        "purchase.decided.requester",
+        { "purchase.ref": ref, "purchase.title": po.title, "purchase.decision": approve ? "approved" : "rejected", "purchase.comment": comment ? `Comment: ${comment}` : "", "actor.name": actor.name },
+        [po.requestedBy.email],
+        { entityType: "PurchaseOrder", entityId: id, link: { label: "Open the order", url } },
+      );
+      if (sent) told = po.requestedBy.email;
+    }
+    await notifyOrderParties(tx, id, approve ? "purchase.approved.parties" : "purchase.rejected.parties", actor, { "purchase.comment": comment ? `Comment: ${comment}` : "" }, [told]);
+  });
+}
+
+export async function markOrdered(id: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    await move(tx, id, ["APPROVED"], { status: "ORDERED", orderedAt: new Date() });
+    await audit(tx, id, actor, "purchase.ordered");
+    await notifyOrderParties(tx, id, "purchase.ordered.parties", actor);
+  });
+}
+
+/**
+ * Closes a received (or partly received) order: nothing more is expected. Purchase order
+ * closure rules (Setup > Closure rules) list what must be filled in first.
+ */
+export async function closePurchase(id: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { lines: { select: { costCenterId: true, glCodeId: true } } } });
+    if (!po) throw new PurchaseError("That order no longer exists.");
+    const rules = (await getSetting("closureRules", tx)).purchase.requiredFields;
+    const missing = [
+      rules.includes("requiredBy") && !po.requiredBy ? "a required-by date" : "",
+      rules.includes("costCenter") && po.lines.some((l) => !l.costCenterId) ? "a cost centre on every line" : "",
+      rules.includes("glCode") && po.lines.some((l) => !l.glCodeId) ? "a GL code on every line" : "",
+    ].filter(Boolean);
+    if (missing.length) throw new PurchaseError(`Add ${missing.join(", ")} before closing the order.`);
+    await move(tx, id, ["RECEIVED", "PARTLY_RECEIVED"], { status: "CLOSED", closedAt: new Date() });
+    await audit(tx, id, actor, "purchase.closed");
+    const told = await notifyPurchaseRequester(tx, po, "purchase.closed.requester", actor);
+    await notifyOrderParties(tx, id, "purchase.closed.parties", actor, {}, [told]);
+  });
+}
+
+export async function cancelPurchase(id: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const received = await tx.purchaseLine.count({ where: { orderId: id, receivedQty: { gt: 0 } } });
+    if (received) throw new PurchaseError("Goods have been received on this order; it cannot be cancelled.");
+    await move(tx, id, ["DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED", "ORDERED"], { status: "CANCELLED" });
+    await audit(tx, id, actor, "purchase.cancelled");
+    const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id } });
+    await notifyRequestTechnician(tx, po, "purchase.request.canceled", actor);
+    await notifyOrderParties(tx, id, "purchase.canceled.parties", actor);
+  });
+}
+
+/**
+ * Records goods received. Quantities never exceed what was ordered; the lines are locked so a
+ * double click cannot receive twice. Lines with a product become in-store assets.
+ */
+export async function receiveGoods(id: string, quantities: Record<string, number>, actor: Actor) {
+  const wanted = Object.entries(quantities).filter(([, q]) => q > 0);
+  if (!wanted.length) throw new PurchaseError("Enter how many arrived.");
+  return db.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`;
+      const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { lines: { include: { product: true } } } });
+      if (!po) throw new PurchaseError("That order no longer exists.");
+      if (po.status !== "ORDERED" && po.status !== "PARTLY_RECEIVED") throw new PurchaseError("Only ordered goods can be received.");
+      const inStore = await tx.assetState.findUnique({ where: { systemKey: "in_store" } });
+      let created = 0;
+      for (const [lineId, qty] of wanted) {
+        const line = po.lines.find((l) => l.id === lineId);
+        if (!line) throw new PurchaseError("That line is not on this order.");
+        if (!Number.isInteger(qty) || qty < 0) throw new PurchaseError("Quantities must be whole numbers.");
+        if (line.receivedQty + qty > line.quantity) throw new PurchaseError(`Only ${line.quantity - line.receivedQty} more of "${line.description}" are expected.`);
+        await tx.purchaseLine.update({ where: { id: line.id }, data: { receivedQty: { increment: qty } } });
+        if (line.productId) {
+          // The vendor's warranty for the product (its price list) dates each asset's warranty.
+          const terms = po.vendorId ? await tx.vendorItem.findFirst({ where: { vendorId: po.vendorId, productId: line.productId }, select: { periodMonths: true } }) : null;
+          const warrantyExpiry = terms?.periodMonths ? DateTime.now().plus({ months: terms.periodMonths }).toJSDate() : null;
+          for (let i = 0; i < qty; i++) {
+            const asset = await createAsset(
+              {
+                name: line.product?.name ?? line.description,
+                productId: line.productId,
+                vendorId: po.vendorId,
+                siteId: po.siteId,
+                purchaseDate: new Date(),
+                purchaseCost: Number(line.unitPrice),
+                warrantyExpiry,
+                stateId: inStore?.id ?? null,
+                notes: `Received on ${await purchaseRef(po.number)}`,
+              },
+              { id: actor.id, name: actor.name, type: "user" },
+              tx,
+              { acknowledge: false },
+            );
+            await tx.asset.update({ where: { id: asset.id }, data: { purchaseLineId: line.id } });
+            created++;
+          }
+        }
+      }
+      const lines = await tx.purchaseLine.findMany({ where: { orderId: id } });
+      const complete = lines.every((l) => l.receivedQty >= l.quantity);
+      await tx.purchaseOrder.update({ where: { id }, data: { status: complete ? "RECEIVED" : "PARTLY_RECEIVED" } });
+      await audit(tx, id, actor, "purchase.received", { detail: `${wanted.reduce((s, [, q]) => s + q, 0)} item(s) received, ${created} asset(s) added` });
+      // Every receipt that leaves goods still to come is "partly received"; the last one is "received".
+      await notifyRequestTechnician(tx, po, complete ? "purchase.request.received" : "purchase.request.partly", actor);
+      if (complete) await notifyPurchaseRequester(tx, po, "purchase.received.requester", actor);
+      return { created, complete };
+    },
+    { timeout: 120_000, maxWait: 10_000 },
+  );
+}

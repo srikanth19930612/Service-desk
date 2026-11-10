@@ -1,0 +1,500 @@
+"use client";
+
+import { AlarmClock, ArrowDown, ArrowUp, ChevronDown, Eye, Mail, Pause, Pencil, Search, Shield, StickyNote } from "lucide-react";
+import Link from "next/link";
+import { useActionState, useState, type MouseEvent, type ReactNode } from "react";
+import { ListToolbar, ModuleIcon } from "@/components/screens";
+import { Badge, Button, cx, listToolButton, pillStyle, rowIconLink } from "@/components/ui";
+import type { ColumnKey } from "@/lib/requests/list-columns";
+import type { SortKey } from "@/lib/requests/queries";
+import { bulkAction } from "./actions";
+
+export type RequestRow = {
+  id: string;
+  number: number;
+  ref: string;
+  kind: "INCIDENT" | "SERVICE_REQUEST";
+  subject: string;
+  requester: string;
+  requesterVip: boolean;
+  technician: string | null;
+  technicianOnline: boolean;
+  group: string | null;
+  status: { name: string; color: string | null };
+  priority: { name: string; color: string | null } | null;
+  dueBy: string | null;
+  overdue: boolean;
+  paused: boolean;
+  created: string;
+  category: string | null;
+  site: string | null;
+  lastActivity: string;
+  /** Assigned to the viewer, with activity since they last opened it: shown in bold. */
+  unread?: boolean;
+  /** The split view with this request in the preview pane. */
+  quickViewHref: string;
+};
+
+type Option = { value: string; label: string };
+
+/** Fields "Edit" can set on the selected requests, and where their choices come from. */
+const EDIT_FIELDS = {
+  priorityId: { label: "Priority", source: "priority" },
+  categoryId: { label: "Category", source: "category" },
+  siteId: { label: "Site", source: "site" },
+  requestTypeId: { label: "Request type", source: "requestType" },
+  levelId: { label: "Level", source: "level" },
+  modeId: { label: "Mode", source: "mode" },
+  impactId: { label: "Impact", source: "impact" },
+  urgencyId: { label: "Urgency", source: "urgency" },
+} as const;
+/** "Status" is offered first in the Edit panel; it runs the bulk status change instead of a field edit. */
+type EditField = keyof typeof EDIT_FIELDS | "statusId";
+
+type Panel = "edit_field" | "assign" | "close" | "link" | null;
+
+const formId = "request-bulk-actions";
+const control = "h-8 rounded-md border border-sd-input bg-white px-2 text-[0.8125rem]";
+const th = "h-10 whitespace-nowrap px-3 font-medium";
+const td = "px-3 py-2.5 align-middle";
+const NEED_ONE = "Select at least one request.";
+const NEED_TWO = "Select at least two requests.";
+
+/** A column head that sorts the list, with an arrow on the active sort. */
+function SortHead({ label, href, arrow }: { label: string; href: string; arrow: "down" | "up" | null }) {
+  return (
+    <Link href={href} className="inline-flex items-center gap-1 hover:text-indigo-700">
+      {label}
+      {arrow === "down" ? <ArrowDown className="h-3 w-3" aria-hidden /> : arrow === "up" ? <ArrowUp className="h-3 w-3" aria-hidden /> : null}
+    </Link>
+  );
+}
+
+/**
+ * The request list: a toolbar of actions on the selected rows (as the reference's), the
+ * rows with quick links, and the page range and icon tools on the right. The server page
+ * builds the Columns menu, the search, the New button, the paging and the icon tools.
+ */
+export function RequestTable({
+  rows,
+  options,
+  trash,
+  askAcknowledgement = false,
+  columns,
+  columnsMenu,
+  search,
+  newButton,
+  paging,
+  tools,
+  sort,
+  columnSearch,
+}: {
+  rows: RequestRow[];
+  options: Record<"status" | "group" | "technician" | "priority" | "category" | "site" | "requestType" | "level" | "mode" | "impact" | "urgency" | "closureCode", Option[]>;
+  trash: boolean;
+  /** Closure rule: ask whether the requesters accepted the fixes when closing in bulk. */
+  askAcknowledgement?: boolean;
+  columns: { key: ColumnKey; label: string }[];
+  /** The column chooser, first on the toolbar. */
+  columnsMenu?: ReactNode;
+  /** The toolbar search. */
+  search?: ReactNode;
+  /** The New request split button (left out in the trash and for people who cannot create). */
+  newButton?: ReactNode;
+  /** "1 - 25 of 120" with the arrows. */
+  paging?: ReactNode;
+  /** Icon tools after the paging (export, rows per page). */
+  tools?: ReactNode;
+  /** The current sort and where each sortable head leads. */
+  sort: { current: SortKey; number: string; due: string; created: string };
+  /**
+   * Search in columns: the query parameter of each searchable column ("id" and "subject"
+   * included), the values in use, hidden fields carrying the rest of the list's query, and
+   * the address without any column search.
+   */
+  columnSearch?: { params: Record<string, string>; values: Record<string, string>; hidden: ReactNode; clearHref: string };
+}) {
+  const show = new Set(columns.map((c) => c.key));
+  const searchingNow = Boolean(columnSearch && Object.keys(columnSearch.values).length);
+  const [searching, setSearching] = useState(searchingNow);
+  const searchBox = (key: string, label: string) =>
+    columnSearch?.params[key] ? (
+      <input
+        form="column-search"
+        name={columnSearch.params[key]}
+        defaultValue={columnSearch.values[key] ?? ""}
+        aria-label={`Search ${label}`}
+        maxLength={100}
+        className="h-7 w-full min-w-16 rounded border border-sd-input bg-white px-1.5 text-[0.8667rem] font-normal text-sd-text"
+      />
+    ) : null;
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [panel, setPanel] = useState<Panel>(null);
+  const [field, setField] = useState<EditField>("priorityId");
+  // A note shown in the message line instead of submitting (nothing or too little selected).
+  const [hint, setHint] = useState<string | null>(null);
+  const [state, action, pending] = useActionState(bulkAction, undefined);
+  const all = rows.length > 0 && selected.size === rows.length;
+  const select = (next: Set<string>) => {
+    setSelected(next);
+    setHint(null);
+  };
+  const toggle = (id: string) => {
+    const n = new Set(selected);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    select(n);
+  };
+  const open = (p: Exclude<Panel, null>) => {
+    if (selected.size === 0) {
+      setHint(NEED_ONE);
+      return;
+    }
+    setHint(null);
+    setPanel((x) => (x === p ? null : p));
+  };
+  /** Stops a submit with too few rows ticked (or a declined question) and says why. */
+  const guard = (min: 1 | 2, question?: string) => (e: MouseEvent) => {
+    if (selected.size < min) {
+      e.preventDefault();
+      setHint(min === 2 ? NEED_TWO : NEED_ONE);
+      return;
+    }
+    setHint(null);
+    if (question && !window.confirm(question)) e.preventDefault();
+  };
+  const status = field === "statusId";
+  const valueOptions = status ? options.status : (options[EDIT_FIELDS[field].source] as Option[]);
+
+  return (
+    <div>
+      {/* The toolbar sits outside the bulk form, so the column chooser and the search keep their
+          own forms; the submit buttons reach the bulk form through their form attribute. */}
+      <ListToolbar paging={paging} tools={tools}>
+        {columnsMenu}
+        {search}
+        {trash ? (
+          <button type="submit" form={formId} name="op" value="restore" className={listToolButton} disabled={pending} onClick={guard(1)}>
+            Restore
+          </button>
+        ) : (
+          <>
+            {newButton}
+            <button type="button" onClick={() => open("edit_field")} className={listToolButton} aria-expanded={panel === "edit_field"}>
+              Edit
+            </button>
+            <button type="submit" form={formId} name="op" value="pickup" className={listToolButton} disabled={pending} onClick={guard(1)}>
+              Pick up
+            </button>
+            <button type="button" onClick={() => open("close")} className={listToolButton} aria-expanded={panel === "close"}>
+              Close
+            </button>
+            <button type="submit" form={formId} name="op" value="merge" className={listToolButton} disabled={pending} onClick={guard(2, "Merge the selected requests into the oldest one?")}>
+              Merge
+            </button>
+            <button type="button" onClick={() => open("link")} className={listToolButton} aria-expanded={panel === "link"}>
+              Link
+            </button>
+            <button type="button" onClick={() => open("assign")} className={listToolButton} aria-expanded={panel === "assign"}>
+              Assign
+              <ChevronDown className="h-3 w-3" aria-hidden />
+            </button>
+            <button type="submit" form={formId} name="op" value="trash" className={listToolButton} disabled={pending} onClick={guard(1, "Move the selected requests to the trash?")}>
+              Delete
+            </button>
+          </>
+        )}
+        {selected.size > 0 ? <span className="ml-1 text-[0.8rem] text-sd-muted">{selected.size} selected</span> : null}
+      </ListToolbar>
+
+      <form id={formId} action={action}>
+        {[...selected].map((id) => (
+          <input key={id} type="hidden" name="ids" value={id} />
+        ))}
+        {panel ? (
+          <div className="flex flex-wrap items-center gap-2 border-y border-sd-border bg-sd-canvas px-4 py-2.5 text-[0.8667rem] md:px-6">
+            <input type="hidden" name="op" value={panel === "edit_field" ? (status ? "status" : "edit_field") : panel} />
+            {panel === "edit_field" ? (
+              <>
+                <span>Set</span>
+                {/* The status goes as the value of the "status" action, so the field is not sent with it. */}
+                <select name={status ? undefined : "field"} value={field} onChange={(e) => setField(e.target.value as EditField)} aria-label="Field" className={control}>
+                  <option value="statusId">Status</option>
+                  {Object.entries(EDIT_FIELDS).map(([k, f]) => (
+                    <option key={k} value={k}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+                <span>to</span>
+                <select name="value" key={field} aria-label="Value" className={`${control} min-w-44`} defaultValue="">
+                  <option value="" disabled>
+                    — choose —
+                  </option>
+                  {status ? null : <option value="none">— Clear —</option>}
+                  {valueOptions.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : null}
+            {panel === "assign" ? (
+              <>
+                <label className="flex items-center gap-1">
+                  Technician
+                  <select name="technicianId" aria-label="Technician to assign" className={`${control} min-w-40`} defaultValue="">
+                    <option value="">— keep —</option>
+                    <option value="none">— Unassign —</option>
+                    {options.technician.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex items-center gap-1">
+                  Group
+                  <select name="groupId" aria-label="Group to assign" className={`${control} min-w-40`} defaultValue="">
+                    <option value="">— keep —</option>
+                    <option value="none">— No group —</option>
+                    {options.group.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            ) : null}
+            {panel === "close" ? (
+              <>
+                <select name="closureCodeId" aria-label="Closure code" className={control} defaultValue="">
+                  <option value="">— Closure code —</option>
+                  {options.closureCode.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                <input name="comments" aria-label="Closure comments" placeholder="Closure comments" className={`${control} min-w-64`} />
+                {askAcknowledgement ? (
+                  <label className="flex items-center gap-1 text-[0.8rem] text-slate-700">
+                    <input type="checkbox" name="acknowledged" /> The requesters accepted the fixes
+                  </label>
+                ) : null}
+              </>
+            ) : null}
+            {panel === "link" ? (
+              <>
+                <span className="text-[0.8rem] text-slate-700">The oldest request stays the parent; the others are linked to it.</span>
+                <input name="comments" aria-label="Link comments" placeholder="Comments (optional)" maxLength={1000} className={`${control} min-w-64`} />
+              </>
+            ) : null}
+            <Button type="submit" disabled={pending} onClick={guard(panel === "link" ? 2 : 1)}>
+              {pending ? "Working…" : "Apply to selected"}
+            </Button>
+            <button type="button" onClick={() => setPanel(null)} className="text-sd-muted hover:underline">
+              Cancel
+            </button>
+          </div>
+        ) : null}
+        {hint ? (
+          <p role="alert" className="px-4 py-2 text-[0.8667rem] text-red-600 md:px-6">
+            {hint}
+          </p>
+        ) : state?.error ? (
+          <p role="alert" className="px-4 py-2 text-[0.8667rem] text-red-600 md:px-6">
+            {state.error}
+          </p>
+        ) : state?.ok ? (
+          <p role="status" className="px-4 py-2 text-[0.8667rem] text-green-700 md:px-6">
+            {state.message}
+          </p>
+        ) : null}
+      </form>
+
+      <div className="overflow-x-auto">
+        {columnSearch ? (
+          <form id="column-search" action="/requests" className="hidden">
+            {columnSearch.hidden}
+          </form>
+        ) : null}
+        <table className="min-w-full text-[0.8667rem] text-sd-text">
+          <thead className="border-y border-sd-border text-left text-xs font-medium text-sd-muted">
+            <tr>
+              <th className={cx(th, "w-9")}>
+                <input type="checkbox" aria-label="Select all" checked={all} onChange={() => select(all ? new Set() : new Set(rows.map((r) => r.id)))} />
+              </th>
+              <th className={cx(th, "w-[8.25rem]")}>
+                <span className="sr-only">Quick actions</span>
+                {columnSearch ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearching(!searching)}
+                    aria-pressed={searching}
+                    aria-label="Search in columns"
+                    title="Search in columns"
+                    className={cx("-my-1 rounded p-1 hover:bg-slate-200", searching || searchingNow ? "text-indigo-700" : "text-sd-muted")}
+                  >
+                    <Search className="h-4 w-4" aria-hidden />
+                  </button>
+                ) : null}
+              </th>
+              <th className={th}>
+                <SortHead label="ID" href={sort.number} arrow={sort.current === "number" ? "down" : null} />
+              </th>
+              <th className={th}>Subject</th>
+              {columns.map((c) => (
+                <th key={c.key} className={th}>
+                  {c.key === "dueBy" ? (
+                    <SortHead label={c.label} href={sort.due} arrow={sort.current === "due" ? "up" : null} />
+                  ) : c.key === "created" ? (
+                    <SortHead label={c.label} href={sort.created} arrow={sort.current === "newest" ? "down" : sort.current === "oldest" ? "up" : null} />
+                  ) : (
+                    c.label
+                  )}
+                </th>
+              ))}
+            </tr>
+            {columnSearch && searching ? (
+              <tr data-column-search>
+                <th className={th} />
+                <th className={th}>
+                  <div className="flex items-center gap-2">
+                    <button form="column-search" className="h-7 rounded bg-indigo-600 px-3 text-[0.8rem] font-medium text-white hover:bg-indigo-700">
+                      Go
+                    </button>
+                    {searchingNow ? (
+                      <Link href={columnSearch.clearHref} className="text-[0.8rem] font-normal text-sd-muted hover:underline">
+                        Clear
+                      </Link>
+                    ) : null}
+                  </div>
+                </th>
+                <th className={th}>{searchBox("id", "ID")}</th>
+                <th className={th}>{searchBox("subject", "Subject")}</th>
+                {columns.map((c) => (
+                  <th key={c.key} className={th}>
+                    {searchBox(c.key, c.label)}
+                  </th>
+                ))}
+              </tr>
+            ) : null}
+          </thead>
+          <tbody className="divide-y divide-sd-border">
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={4 + columns.length} className="px-4 py-10 text-center text-sd-muted">
+                  No requests match.
+                </td>
+              </tr>
+            ) : (
+              rows.map((r) => (
+                <tr key={r.id} className={selected.has(r.id) ? "bg-indigo-50/60" : "hover:bg-slate-50"}>
+                  <td className={td}>
+                    <input type="checkbox" aria-label={`Select ${r.ref}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
+                  </td>
+                  <td className={cx(td, "whitespace-nowrap")}>
+                    <div className="-my-0.5 flex items-center gap-1.5">
+                      <Link href={`/requests/${r.number}/edit`} aria-label={`Edit ${r.ref}`} title="Edit" className={rowIconLink}>
+                        <Pencil className="h-4 w-4" aria-hidden />
+                      </Link>
+                      <Link href={`/requests/${r.number}?compose=reply#composer`} aria-label={`Reply to ${r.ref}`} title="Reply" className={rowIconLink}>
+                        <Mail className="h-4 w-4" aria-hidden />
+                      </Link>
+                      <Link href={`/requests/${r.number}?compose=note#composer`} aria-label={`Add a note to ${r.ref}`} title="Add note" className={rowIconLink}>
+                        <StickyNote className="h-4 w-4" aria-hidden />
+                      </Link>
+                      {trash ? null : (
+                        <Link href={r.quickViewHref} aria-label={`Quick view of ${r.ref}`} title="Quick view" className={rowIconLink}>
+                          <Eye className="h-4 w-4" aria-hidden />
+                        </Link>
+                      )}
+                    </div>
+                  </td>
+                  <td className={cx(td, "whitespace-nowrap font-mono text-[0.75rem] text-sd-ref")}>{r.ref}</td>
+                  <td className={cx(td, "min-w-[16rem] max-w-md")}>
+                    <div className="flex items-start gap-2">
+                      {/* Outside the link, so the link's name stays the subject. */}
+                      <span className="mt-px flex shrink-0">
+                        <ModuleIcon module={r.kind === "INCIDENT" ? "incident" : "service"} />
+                      </span>
+                      {r.unread ? <span className="sr-only">Unread: </span> : null}
+                      {r.unread ? <span aria-hidden className="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-600" /> : null}
+                      <Link href={`/requests/${r.number}`} className={cx("text-sd-title hover:text-indigo-700 hover:underline hover:underline-offset-2", r.unread ? "font-semibold" : "font-normal")}>
+                        {r.subject}
+                      </Link>
+                    </div>
+                  </td>
+                  {show.has("requester") ? (
+                    <td className={cx(td, "whitespace-nowrap")}>
+                      <span className="inline-flex items-center gap-1.5">
+                        {r.requesterVip ? (
+                          <span role="img" aria-label="VIP" title="VIP" className="inline-flex">
+                            <Shield className="h-3.5 w-3.5 fill-violet-600 text-violet-600" aria-hidden />
+                          </span>
+                        ) : null}
+                        {r.requester}
+                      </span>
+                    </td>
+                  ) : null}
+                  {show.has("technician") ? (
+                    <td className={cx(td, "whitespace-nowrap")}>
+                      {r.technician ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span aria-hidden title={r.technicianOnline ? "Online" : "Offline"} className={cx("h-[7px] w-[7px] shrink-0 rounded-full", r.technicianOnline ? "bg-sd-ok" : "bg-slate-300")} />
+                          {r.technician}
+                        </span>
+                      ) : (
+                        <span className="text-sd-text">Unassigned</span>
+                      )}
+                    </td>
+                  ) : null}
+                  {show.has("group") ? <td className={cx(td, "whitespace-nowrap")}>{r.group ?? "—"}</td> : null}
+                  {show.has("status") ? (
+                    <td className={cx(td, "whitespace-nowrap")}>
+                      <span className="inline-flex items-center gap-1.5">
+                        {r.overdue ? (
+                          <span role="img" aria-label="Overdue" title="Overdue" className="inline-flex">
+                            <AlarmClock className="h-3.5 w-3.5 text-red-600" aria-hidden />
+                          </span>
+                        ) : null}
+                        {r.paused ? (
+                          <span role="img" aria-label="SLA paused" title="SLA paused" className="inline-flex text-sd-muted">
+                            <Pause className="h-3 w-3" aria-hidden />
+                          </span>
+                        ) : null}
+                        <span className="inline-flex h-[1.375rem] items-center gap-1.5 rounded-full px-2 text-xs font-medium" style={pillStyle(r.status.color ?? "#64748b")}>
+                          <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: r.status.color ?? "#64748b" }} />
+                          {r.status.name}
+                        </span>
+                      </span>
+                    </td>
+                  ) : null}
+                  {show.has("priority") ? (
+                    <td className={cx(td, "whitespace-nowrap")}>
+                      {r.priority ? (
+                        <Badge color={r.priority.color} shape="square">
+                          {r.priority.name}
+                        </Badge>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  ) : null}
+                  {show.has("dueBy") ? <td className={cx(td, "whitespace-nowrap")}>{r.dueBy ?? "—"}</td> : null}
+                  {show.has("created") ? <td className={cx(td, "whitespace-nowrap")}>{r.created}</td> : null}
+                  {show.has("category") ? <td className={td}>{r.category ?? "—"}</td> : null}
+                  {show.has("site") ? <td className={td}>{r.site ?? "—"}</td> : null}
+                  {show.has("lastActivity") ? <td className={cx(td, "whitespace-nowrap")}>{r.lastActivity}</td> : null}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

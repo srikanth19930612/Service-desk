@@ -1,0 +1,188 @@
+import { Mail, Reply, StickyNote } from "lucide-react";
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { ActionForm, FieldError } from "@/components/action-form";
+import { ConversationTimeline, TimelineEntry } from "@/components/screens";
+import { TemplatePicker } from "@/components/template-picker";
+import { Card, Field, Input, rowIconLink } from "@/components/ui";
+import type { FilledTemplate } from "@/lib/requests/response-templates";
+import { db } from "@/lib/db";
+import { formatDateTime } from "@/lib/time";
+import { postComment } from "../actions";
+import type { RequestDetail } from "../detail-data";
+import { ComposerKind, ConversationFilter } from "./composer-kind";
+import { MentionBody } from "./mention-body";
+import { MENTION, mentionCandidates } from "@/lib/requests/mentions";
+import { FileDrop } from "@/components/file-drop";
+
+type CommentKind = "REPLY" | "REQUESTER_MESSAGE" | "NOTE";
+
+const KIND_LABEL: Record<CommentKind, string> = { REPLY: "Reply", REQUESTER_MESSAGE: "From requester", NOTE: "Note" };
+
+export async function ConversationsTab({
+  request,
+  canReply,
+  notePublicByDefault,
+  noteEmailTechnician,
+  timeZone,
+  templates = [],
+  compose = null,
+  hide = [],
+  viewerId,
+}: {
+  request: RequestDetail;
+  canReply: boolean;
+  notePublicByDefault: boolean;
+  noteEmailTechnician?: boolean;
+  timeZone?: string;
+  templates?: FilledTemplate[];
+  /** ?compose=: the composer opens only when asked for, as a reply or a note. */
+  compose?: "reply" | "note" | null;
+  /** ?hide=: the kinds of message left out ("emails", "notes"). */
+  hide?: string[];
+  /** The person looking: left out of the @ suggestions. */
+  viewerId: string;
+}) {
+  const hidden = new Set(hide);
+  const kinds: CommentKind[] = [...(hidden.has("emails") ? [] : (["REPLY", "REQUESTER_MESSAGE"] as const)), ...(hidden.has("notes") ? [] : (["NOTE"] as const))];
+  const comments = kinds.length
+    ? await db.requestComment.findMany({
+        where: { requestId: request.id, kind: { in: kinds } },
+        orderBy: { createdAt: "asc" },
+        include: { author: { select: { name: true } }, attachments: true },
+      })
+    : [];
+  // Names of the people the notes really mention, so only those are shown as mentions.
+  const mentionIds = [...new Set(comments.flatMap((c) => c.mentionIds))];
+  const [mentionedNames, candidates] = await Promise.all([
+    mentionIds.length ? db.user.findMany({ where: { id: { in: mentionIds } }, select: { id: true, name: true } }) : [],
+    compose === "note" ? mentionCandidates(request.id, viewerId) : [],
+  ]);
+  const base = `/requests/${request.number}`;
+  // Icon links under each message. Their names come from hidden text, not aria-label, so they
+  // never match a search by label such as "Message" or "Add a note".
+  const footer = (
+    <div className="-mb-1 mt-2 flex items-center gap-1">
+      {canReply ? (
+        <Link href={`${base}?compose=reply#composer`} title="Reply to this message" className={rowIconLink}>
+          <Reply className="h-4 w-4" aria-hidden />
+          <span className="sr-only">Reply to this message</span>
+        </Link>
+      ) : null}
+      <Link href={`${base}?compose=note#composer`} title="Add a note about this message" className={rowIconLink}>
+        <StickyNote className="h-4 w-4" aria-hidden />
+        <span className="sr-only">Add a note about this message</span>
+      </Link>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-[1.0625rem] font-extrabold text-sd-title">Conversations</h2>
+        <ConversationFilter key={[...hidden].sort().join(",")} action={base} hide={[...hidden]} keep={compose ? { compose } : undefined} />
+      </div>
+
+      {compose ? (
+        <Card id="composer" className="p-5 ring-2 ring-indigo-100">
+          <ActionForm action={postComment.bind(null, request.id)} submitLabel="Send" className="space-y-3">
+            <ComposerKind canReply={canReply} notePublicByDefault={notePublicByDefault} noteEmailTechnician={noteEmailTechnician} initial={compose === "note" ? "NOTE" : "REPLY"} />
+            <TemplatePicker target="body" templates={templates} label="Insert reply template" />
+            <Field label="Message" name="body">
+              <MentionBody people={candidates} />
+              <FieldError name="body" />
+            </Field>
+            <Field label="Attachments" name="files">
+              <FileDrop id="files" />
+              <FieldError name="files" />
+            </Field>
+            {canReply ? (
+              <Field label="CC (replies only)" name="cc">
+                <Input name="cc" placeholder="Extra addresses, comma separated" />
+                <FieldError name="cc" />
+              </Field>
+            ) : null}
+          </ActionForm>
+        </Card>
+      ) : null}
+
+      <ConversationTimeline>
+        <TimelineEntry
+          icon={<Mail className="h-3.5 w-3.5" aria-hidden />}
+          label="Description"
+          header={
+            <>
+              <span className="font-semibold text-sd-title">{request.requester.name}</span>
+              <span>-</span>
+              <span>{formatDateTime(request.createdAt, timeZone)}</span>
+            </>
+          }
+          footer={footer}
+        >
+          {/* Plain text only: request content is never rendered as HTML. */}
+          {request.description || <span className="text-slate-400">No description.</span>}
+        </TimelineEntry>
+        {comments.map((c) => (
+          <TimelineEntry
+            key={c.id}
+            icon={c.kind === "NOTE" ? <StickyNote className="h-3.5 w-3.5" aria-hidden /> : <Mail className="h-3.5 w-3.5" aria-hidden />}
+            label={KIND_LABEL[c.kind]}
+            note={c.kind === "NOTE"}
+            // The desk's replies and notes sit on the right; the requester's messages on the left.
+            mine={c.kind !== "REQUESTER_MESSAGE"}
+            header={
+              <>
+                <span className="font-semibold text-sd-title">{c.author?.name ?? c.authorEmail ?? "Unknown"}</span>
+                <span>-</span>
+                <span>{formatDateTime(c.createdAt, timeZone)}</span>
+                {c.kind === "NOTE" ? <span>{c.isPublic ? "· visible to requester" : "· internal"}</span> : null}
+                {c.emailMessageId ? <span>· by email</span> : null}
+                {c.ccAddresses.length ? <span>· cc {c.ccAddresses.join(", ")}</span> : null}
+              </>
+            }
+            footer={
+              <>
+                {c.attachments.length ? (
+                  <ul className="mt-2 flex flex-wrap gap-2 text-xs">
+                    {c.attachments.map((a) => (
+                      <li key={a.id}>
+                        <a href={`/attachments/${a.id}`} className="inline-flex items-center rounded-full bg-white px-2.5 py-1 font-semibold text-indigo-700 shadow-card hover:underline">
+                          {a.fileName}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {footer}
+              </>
+            }
+          >
+            {c.kind === "NOTE" ? <MentionText text={c.body} names={new Set(mentionedNames.filter((u) => c.mentionIds.includes(u.id)).map((u) => u.name))} /> : c.body}
+          </TimelineEntry>
+        ))}
+      </ConversationTimeline>
+    </div>
+  );
+}
+
+/** A note's text with its real mentions marked; any other @[Name] reads as plain @Name. */
+function MentionText({ text, names }: { text: string; names: Set<string> }) {
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(MENTION)) {
+    parts.push(text.slice(last, m.index));
+    const name = m[1].trim();
+    parts.push(
+      names.has(name) ? (
+        <span key={m.index} data-mention className="rounded bg-indigo-50 px-0.5 font-medium text-indigo-700">
+          @{name}
+        </span>
+      ) : (
+        `@${name}`
+      ),
+    );
+    last = m.index + m[0].length;
+  }
+  parts.push(text.slice(last));
+  return <>{parts}</>;
+}

@@ -1,0 +1,284 @@
+// Turns received emails into new requests or replies on existing ones.
+import { activeFilterRules, FILTER_KIND_LABEL, matchFilter } from "@/lib/mail/filter";
+import type { EmailMessage } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { appUrl, requestIdFromReferences } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
+import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
+import { getSetting } from "@/lib/settings";
+import type { StoredFile } from "@/lib/storage";
+import { numberFromSubject } from "./ref";
+import { loopReason, splitQuoted, stripQuotedReply, viaMailingList } from "./email-utils";
+import { loadUserContext } from "@/lib/auth/user-context";
+import { allowedOnCreate, applyCommandsToRequest, noteSkipped, resolveCommands, type Skipped } from "./email-command-apply";
+import { parseEmailCommands } from "./email-commands";
+import { addComment, createRequest, type Actor } from "./service";
+import { replyOutcome } from "./reopen";
+import { linkRequestAsset } from "@/lib/cmdb/links";
+import { ownAddresses } from "@/lib/mail/server";
+import { senderRefusal, type SenderAuth } from "@/lib/mail/sender-auth";
+
+/**
+ * Finds the request an email replies to, trying in order:
+ * 1. an outbound email of ours whose Message-ID appears in In-Reply-To / References,
+ * 2. the request thread root id in those headers,
+ * 3. a reference tag such as [INC-42] in the subject.
+ */
+async function findRequestForEmail(msg: EmailMessage, settings: { incidentPrefix: string; servicePrefix: string }) {
+  const include = { status: true, requester: true } as const;
+  const ids = `${msg.inReplyTo ?? ""} ${msg.references ?? ""}`.match(/<[^<>\s]+>/g) ?? [];
+  if (ids.length) {
+    const ours = await db.emailMessage.findFirst({
+      where: { direction: "OUTBOUND", entityType: "Request", messageId: { in: ids } },
+      orderBy: { createdAt: "desc" },
+      select: { entityId: true },
+    });
+    if (ours?.entityId) {
+      const r = await db.request.findUnique({ where: { id: ours.entityId }, include });
+      if (r) return r;
+    }
+  }
+  const rootId = requestIdFromReferences(msg.inReplyTo, msg.references);
+  if (rootId) {
+    const r = await db.request.findUnique({ where: { id: rootId }, include });
+    if (r) return r;
+  }
+  const number = numberFromSubject(msg.subject, settings);
+  return number ? db.request.findUnique({ where: { number }, include }) : null;
+}
+
+/** The record of our outbound email this message replies to, when it is not a request. */
+async function otherEntityReply(msg: EmailMessage) {
+  const ids = `${msg.inReplyTo ?? ""} ${msg.references ?? ""}`.match(/<[^<>\s]+>/g) ?? [];
+  if (!ids.length) return null;
+  const ours = await db.emailMessage.findFirst({
+    where: { direction: "OUTBOUND", messageId: { in: ids }, entityType: { not: null } },
+    orderBy: { createdAt: "desc" },
+    select: { entityType: true, entityId: true },
+  });
+  return ours?.entityType && ours.entityType !== "Request" ? { type: ours.entityType.toLowerCase(), id: ours.entityId } : null;
+}
+
+/** Problem emails (automatic ones, and those sent with "Send notification"). */
+const PROBLEM_EMAIL_TYPES = new Set(["problem", "problemnotification"]);
+
+/**
+ * A reply to one of a problem's emails: kept on the problem as a response (its text only;
+ * attachments are not shown there) and its technician hears of it, unless they sent it.
+ */
+async function problemResponse(msg: EmailMessage, problemId: string, bodyText: string, fromName: string | null) {
+  const problem = await db.problem.findUnique({ where: { id: problemId }, select: { id: true, number: true, title: true, isDeleted: true, technician: { select: { email: true, isActive: true } } } });
+  if (!problem || problem.isDeleted) return null;
+  const from = msg.fromAddress.toLowerCase();
+  if (problem.technician?.isActive && problem.technician.email.toLowerCase() !== from) {
+    const ref = `${(await getSetting("itsm")).problemPrefix}${problem.number}`;
+    await notifyEvent(
+      db,
+      "problem.response.technician",
+      { "problem.ref": ref, "problem.title": problem.title, "comment.body": stripQuotedReply(bodyText).slice(0, 5000), "actor.name": fromName?.trim() || from },
+      [problem.technician.email],
+      { entityType: "Problem", entityId: problem.id, link: { label: "Open the problem", url: `${appUrl()}/problems/${problem.number}?tab=conversations` } },
+    );
+  }
+  return problem.id;
+}
+
+/**
+ * "New request by email rejected": the sender hears why, at most once per email and once an
+ * hour per sender. Only for reasons a person can act on; never for loops (checked before),
+ * automated senders or mail the filter blocked (mostly spam, often with forged senders).
+ */
+async function tellRejected(msg: EmailMessage, reason: string) {
+  const from = msg.fromAddress.toLowerCase();
+  if (!from.includes("@") || viaMailingList(msg)) return;
+  const already = await db.emailMessage.count({
+    where: { direction: "OUTBOUND", entityType: "EmailRejection", OR: [{ entityId: msg.id }, { toAddresses: { has: from }, createdAt: { gt: new Date(Date.now() - 3_600_000) } }] },
+  });
+  if (already) return;
+  // Tagged with its own type: a reply to it is ignored, so it can never earn another one.
+  await notifyEvent(db, "request.email_rejected.sender", { "email.subject": msg.subject.slice(0, 200), "email.reason": reason.toLowerCase() }, [from], { entityType: "EmailRejection", entityId: msg.id, link: null, autoReply: true });
+}
+
+/**
+ * "Email reply received": the person who replied by email hears that it was added, at most
+ * once an hour per request. Sent as an automatic answer.
+ */
+async function sendReplyReceipt(requestId: string, to: string) {
+  const recent = await db.emailMessage.count({
+    where: { direction: "OUTBOUND", entityType: "Request", entityId: requestId, headers: { path: ["auto-submitted"], equals: "auto-replied" }, createdAt: { gt: new Date(Date.now() - 3_600_000) } },
+  });
+  if (recent) return;
+  const full = await db.request.findUnique({ where: { id: requestId }, include: NOTIFY_INCLUDE });
+  if (!full) return;
+  await notifyRequest(db, "request.reply_receipt.requester", full, [to], await getSetting("requests"), {}, { autoReply: true });
+}
+
+export async function processInboundEmails(batch = 50) {
+  const messages = await db.emailMessage.findMany({
+    where: { direction: "INBOUND", status: "RECEIVED" },
+    orderBy: { createdAt: "asc" },
+    take: batch,
+  });
+  let processed = 0;
+  for (const msg of messages) {
+    try {
+      const result = await processOne(msg);
+      await db.emailMessage.update({
+        where: { id: msg.id },
+        data: result.ignored
+          ? { status: "IGNORED", note: result.ignored }
+          : result.problemId
+            ? { status: "PROCESSED", entityType: "ProblemResponse", entityId: result.problemId }
+            : { status: "PROCESSED", entityType: "Request", entityId: result.requestId },
+      });
+      processed++;
+    } catch (err) {
+      await db.emailMessage.update({
+        where: { id: msg.id },
+        data: { status: "FAILED", note: String(err instanceof Error ? err.message : err).slice(0, 1000) },
+      });
+    }
+  }
+  return { processed };
+}
+
+async function processOne(msg: EmailMessage): Promise<{ requestId?: string; problemId?: string; ignored?: string }> {
+  // The desk's own addresses (Setup > Mail addresses): never a sender of requests, never copied.
+  const own = await ownAddresses();
+  const loop = loopReason(msg, own);
+  if (loop) return { ignored: loop };
+
+  // Phase 161 (SEC-02): a forged From line must not post as a requester or a technician. The
+  // receiving server's DMARC, DKIM and SPF results, kept when the mail was stored, decide.
+  const auth = ((msg.headers ?? {}) as { senderAuth?: SenderAuth }).senderAuth ?? "none";
+  const refused = senderRefusal(auth, (await getSetting("mail")).senderCheck);
+  if (refused) return { ignored: refused };
+
+  // Replies to problem, change, release or knowledge-base emails are not new requests.
+  const other = await otherEntityReply(msg);
+  const headers = (msg.headers ?? {}) as { fromName?: string | null; attachments?: StoredFile[] };
+  if (other && PROBLEM_EMAIL_TYPES.has(other.type) && other.id) {
+    const problemId = await problemResponse(msg, other.id, msg.textBody ?? "", headers.fromName ?? null);
+    if (problemId) return { problemId };
+  }
+  if (other) return { ignored: `Reply to a ${other.type} email; not turned into a request.` };
+
+  const settings = await getSetting("requests");
+  const files = headers.attachments ?? [];
+  const from = msg.fromAddress.toLowerCase();
+  const sender = await db.user.findUnique({ where: { email: from } });
+
+  // Email commands: only for active technicians, and only when switched on. From anyone else
+  // the text stays as it is and nothing is applied.
+  const commandUser = settings.emailCommands && sender?.userType === "TECHNICIAN" && sender.isActive ? await loadUserContext(sender.id) : null;
+  // Commands come only from what the technician wrote now, never from quoted or forwarded
+  // text below it, which may have been written by someone else.
+  const { fresh, quoted } = splitQuoted(msg.textBody ?? "");
+  const parsed = commandUser ? parseEmailCommands(msg.subject, fresh, { marker: settings.emailCommandMarker, delimiter: settings.emailCommandDelimiter }) : null;
+  const subjectText = parsed ? parsed.subject : msg.subject;
+  const bodyText = parsed ? [parsed.body, quoted].filter(Boolean).join("\n\n") : (msg.textBody ?? "");
+
+  // 1. Reply to an existing request?
+  const existing = await findRequestForEmail(msg, settings);
+
+  if (existing && !existing.isDeleted) {
+    const allowed =
+      from === existing.requester.email.toLowerCase() ||
+      existing.emailsToNotify.map((e) => e.toLowerCase()).includes(from) ||
+      sender?.userType === "TECHNICIAN";
+    // What the reply does follows the request settings (see ./reopen). A new request is raised
+    // only when email may raise one here; otherwise the reply stays on this request, never lost.
+    const technician = sender?.userType === "TECHNICIAN";
+    let outcome = replyOutcome(existing, settings, { by: technician ? "TECHNICIAN" : "REQUESTER", byEmail: true });
+    if (outcome.action === "NEW_REQUEST" && !(settings.createFromEmail && !matchFilter(await activeFilterRules(), { from, subject: msg.subject }))) {
+      outcome = { action: "KEEP", notify: true };
+    }
+    if (allowed && outcome.action !== "NEW_REQUEST") {
+      const actor: Actor = sender ? { id: sender.id, name: sender.name, type: "user" } : { id: null, name: from, type: "user" };
+      const stripped = stripQuotedReply(bodyText);
+      // An email that only carried commands adds no empty note.
+      if (stripped || files.length || !parsed?.commands.length) {
+        const body = stripped || "(empty message)";
+        await addComment(
+          existing.id,
+          technician
+            ? { kind: "NOTE", body, isPublic: true, emailMessageId: msg.messageId ?? undefined, byEmail: true, outcome }
+            : { kind: "REQUESTER_MESSAGE", body, authorEmail: from, emailMessageId: msg.messageId ?? undefined, byEmail: true, outcome },
+          actor,
+          files,
+        );
+        if (sender?.userType !== "TECHNICIAN" && !viaMailingList(msg)) await sendReplyReceipt(existing.id, from);
+      }
+      if (parsed && commandUser && (parsed.commands.length || parsed.ignoredCount)) {
+        const resolved = await resolveCommands(parsed.commands, existing);
+        const skipped = await applyCommandsToRequest(existing.id, resolved, commandUser, actor);
+        if (parsed.ignoredCount) skipped.push({ raw: `${parsed.ignoredCount} more`, reason: "At most 30 commands are read from one email." });
+        await noteSkipped(existing.id, skipped, actor);
+      }
+      return { requestId: existing.id };
+    }
+    // Otherwise fall through and raise a new request.
+  }
+
+  // 2. New request.
+  if (!settings.createFromEmail) {
+    await tellRejected(msg, "Requests are not logged from email");
+    return { ignored: "Creating requests from email is turned off" };
+  }
+  const blocked = matchFilter(await activeFilterRules(), { from, subject: msg.subject });
+  if (blocked) return { ignored: `Blocked by the mail filter (${FILTER_KIND_LABEL[blocked.kind].toLowerCase()} "${blocked.value}")` };
+  let requester = sender;
+  if (!requester) {
+    if (!settings.acceptUnknownSenders) {
+      await tellRejected(msg, "Your address is not known to the service desk");
+      return { ignored: "Sender is not a known user" };
+    }
+    requester = await db.user.create({
+      data: {
+        email: from,
+        name: headers.fromName?.trim() || from.split("@")[0],
+        userType: "REQUESTER",
+        // Created from email: no portal sign-in until an admin enables it.
+        loginEnabled: false,
+        roles: { create: { role: { connect: { name: "Requester" } } } },
+      },
+    });
+  }
+  if (!requester.isActive) {
+    await tellRejected(msg, "Your account is not active");
+    return { ignored: "Sender account is inactive" };
+  }
+
+  const actor: Actor = { id: requester.id, name: requester.name, type: "user" };
+  let commandFields: Record<string, string> = {};
+  let customFields: Record<string, string> = {};
+  let skipped: Skipped[] = [];
+  if (parsed && commandUser && parsed.commands.length) {
+    const resolved = await resolveCommands(parsed.commands);
+    const allowedFields = allowedOnCreate(resolved, commandUser);
+    commandFields = allowedFields.patch;
+    customFields = resolved.custom;
+    skipped = [...resolved.skipped, ...allowedFields.skipped];
+  }
+  if (parsed?.ignoredCount) skipped.push({ raw: `${parsed.ignoredCount} more`, reason: "At most 30 commands are read from one email." });
+  const created = await createRequest(
+    {
+      kind: "INCIDENT",
+      subject: subjectText.replace(/^((re|fw|fwd):\s*)+/i, "").slice(0, 250) || "(no subject)",
+      description: bodyText,
+      requesterId: requester.id,
+      emailsToNotify: msg.ccAddresses.filter((a) => !own.includes(a) && a !== from).slice(0, 20),
+      ...commandFields,
+      ...(Object.keys(customFields).length ? { customFields } : {}),
+    },
+    actor,
+    { source: "email", files, email: { to: msg.toAddresses, cc: msg.ccAddresses } },
+  );
+  await noteSkipped(created.id, skipped, actor);
+  // Portal setting: the requester's own assets are included with requests raised by email.
+  if ((await getSetting("portal")).emailAssets) {
+    const assets = await db.asset.findMany({ where: { userId: requester.id, isDeleted: false }, orderBy: { tag: "asc" }, take: 20, select: { id: true } });
+    for (const a of assets) await linkRequestAsset(created.id, a.id, actor, true);
+  }
+  return { requestId: created.id };
+}

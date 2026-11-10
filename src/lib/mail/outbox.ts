@@ -1,0 +1,138 @@
+import { randomBytes } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { noticesForEmail } from "@/lib/notifications";
+import { MAX_MAIL_ATTACHMENT_BYTES, type StoredFile } from "@/lib/storage";
+import { nameSpan } from "@/lib/instance";
+
+type Tx = Prisma.TransactionClient | typeof db;
+
+export type OutgoingEmail = {
+  to: string[];
+  cc?: string[];
+  /** Blind copies: sent, never listed with the mail in the app. */
+  bcc?: string[];
+  /** Files already in storage; those over the mail limit are named in the text instead. */
+  attachments?: StoredFile[];
+  subject: string;
+  text: string;
+  html?: string;
+  entityType?: string;
+  entityId?: string;
+  inReplyTo?: string;
+  references?: string;
+  sendAfter?: Date;
+  /** Message-ID to use; generated when omitted so replies can be threaded even before sending. */
+  messageId?: string;
+  /** An automatic answer (a receipt, a rejection): sent with Auto-Submitted so other systems do not answer it. */
+  autoReply?: boolean;
+};
+
+/** Base URL of this app for links in emails. */
+export function appUrl() {
+  return process.env.APP_URL ?? "http://localhost:3000";
+}
+
+export function defaultFrom() {
+  return process.env.SMTP_FROM || "Service Desk <servicedesk@localhost>";
+}
+
+/** The address part of a "Name <address>" header (or the header itself). */
+export function addressOf(header: string) {
+  return (header.match(/<([^>]+)>/)?.[1] ?? header).trim().toLowerCase();
+}
+
+/** The From and Reply-To of one outgoing mail: the reply-back name on the configured address. */
+export function senderHeaders(fromAddress: string, mail: { replyBackName: string; replyTo: string | null }) {
+  return {
+    from: mail.replyBackName ? { name: mail.replyBackName, address: addressOf(fromAddress) } : fromAddress,
+    ...(mail.replyTo ? { replyTo: mail.replyTo } : {}),
+  };
+}
+
+/** Domain used in generated Message-IDs. */
+export function mailDomain() {
+  const from = defaultFrom().match(/@([^>\s]+)/)?.[1];
+  if (from) return from;
+  try {
+    return new URL(process.env.APP_URL ?? "http://localhost").hostname;
+  } catch {
+    return "localhost";
+  }
+}
+
+export function newMessageId(tag = "msg") {
+  return `<${tag}.${randomBytes(10).toString("hex")}@${mailDomain()}>`;
+}
+
+/** Stable thread root for a request; replies that reference it are matched back to the request. */
+export function requestThreadId(requestId: string) {
+  return `<request.${requestId}@${mailDomain()}>`;
+}
+
+/** Finds a request id in In-Reply-To / References headers. */
+export function requestIdFromReferences(...headers: (string | null | undefined)[]) {
+  for (const h of headers) {
+    const m = h?.match(/<request\.([a-z0-9]+)@/i);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+/**
+ * Queues an email in the outbox. The worker delivers it (with retries), so callers never
+ * block on SMTP and the email commits atomically with the change that caused it.
+ */
+export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
+  const to = [...new Set(email.to.map((a) => a.trim().toLowerCase()).filter(Boolean))];
+  if (to.length === 0) return null;
+  // Files go along while they fit the mail limit; the rest are named so nobody misses them.
+  const attachments: StoredFile[] = [];
+  const left: string[] = [];
+  let bytes = 0;
+  for (const f of email.attachments ?? []) {
+    if (bytes + f.size <= MAX_MAIL_ATTACHMENT_BYTES) {
+      attachments.push(f);
+      bytes += f.size;
+    } else left.push(f.fileName);
+  }
+  const note = left.length ? `\n\nNot attached (too large for email): ${left.join(", ")}.` : "";
+  // The same news in the app's bell, committed with the email.
+  await noticesForEmail(tx, { to, subject: email.subject, text: email.text, entityType: email.entityType, entityId: email.entityId }, appUrl());
+  return tx.emailMessage.create({
+    data: {
+      direction: "OUTBOUND",
+      status: "QUEUED",
+      fromAddress: defaultFrom(),
+      toAddresses: to,
+      ccAddresses: email.cc ?? [],
+      bccAddresses: [...new Set((email.bcc ?? []).map((a) => a.trim().toLowerCase()).filter(Boolean))],
+      attachments: attachments as unknown as Prisma.InputJsonValue,
+      subject: email.subject.slice(0, 500),
+      textBody: email.text + note,
+      htmlBody: email.html ?? null,
+      entityType: email.entityType ?? null,
+      entityId: email.entityId ?? null,
+      messageId: email.messageId ?? newMessageId(),
+      inReplyTo: email.inReplyTo ?? null,
+      references: email.references ?? null,
+      sendAfter: email.sendAfter ?? new Date(),
+      ...(email.autoReply ? { headers: { "auto-submitted": "auto-replied" } } : {}),
+    },
+  });
+}
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Wraps plain paragraphs in a minimal, email-client-safe HTML layout. */
+export function renderEmailHtml(title: string, paragraphs: string[], action?: { label: string; url: string }) {
+  const body = paragraphs.map((p) => `<p style="margin:0 0 12px">${escapeHtml(p)}</p>`).join("");
+  const button = action
+    ? `<p style="margin:20px 0"><a href="${escapeHtml(action.url)}" style="background:#4f46e5;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block">${escapeHtml(action.label)}</a></p>`
+    : "";
+  return `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#0f172a;background:#f8fafc;padding:24px">
+<div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:24px">
+<h2 style="margin:0 0 16px;font-size:18px">${escapeHtml(title)}</h2>${body}${button}
+<p style="margin:24px 0 0;color:#64748b;font-size:12px">${nameSpan()}</p></div></body></html>`;
+}

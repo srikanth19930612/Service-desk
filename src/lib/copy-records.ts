@@ -1,0 +1,266 @@
+// "Copy" actions on problems, changes, projects, assets and purchase orders (the reference's
+// Actions > Copy). Each copy goes through the module's own create function, so numbering,
+// checks, history and notifications apply as for any new record. Conversations, approvals,
+// work logs and files are not copied; additional field values are.
+import type * as z from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { linkedAssetIds } from "@/lib/assets/links";
+import { createAsset, AssetError, type AssetActor } from "@/lib/assets/service";
+import { ChangeSchema, ChangeError, createChange, type ChangeActor } from "@/lib/changes/service";
+import { createProblem, ProblemError, ProblemSchema, type ProblemActor } from "@/lib/problems/service";
+import { readRules, recomputeEffort } from "@/lib/projects/rules";
+import { ProjectError, saveProject, type Actor as ProjectActor } from "@/lib/projects/service";
+import { PurchaseError, savePurchase, type Actor as PurchaseActor } from "@/lib/purchases/service";
+import { recordWork } from "@/lib/work/items";
+
+type Row = Record<string, unknown>;
+
+/** The record's values for the schema's fields, minus the ones a copy starts without. */
+export function copyValues(schema: z.ZodObject, row: Row, skip: string[]): Row {
+  const out: Row = {};
+  for (const key of Object.keys(schema.shape)) {
+    if (skip.includes(key) || !(key in row)) continue;
+    const v = row[key];
+    // Decimals become plain numbers for the schemas.
+    out[key] = v !== null && typeof v === "object" && "toFixed" in (v as object) && !(v instanceof Date) ? Number(v) : v;
+  }
+  return out;
+}
+
+async function ciIds(kind: "problem" | "change", id: string) {
+  const live = { ci: { isDeleted: false } };
+  const rows = kind === "problem" ? await db.problemCi.findMany({ where: { problemId: id, ...live }, select: { ciId: true } }) : await db.changeCi.findMany({ where: { changeId: id, ...live }, select: { ciId: true } });
+  return rows.map((r) => r.ciId);
+}
+
+const COMMON_SKIP = ["status", "closureCodeId", "closureComments", "assetIds", "ciIds"];
+
+/** A new open problem with the same details, assets and CIs. */
+export async function copyProblem(id: string, actor: ProblemActor) {
+  const p = await db.problem.findUnique({ where: { id } });
+  if (!p || p.isDeleted) throw new ProblemError("That problem no longer exists.");
+  const values = copyValues(ProblemSchema, p as unknown as Row, [...COMMON_SKIP, "knownError", "resolution"]);
+  const copy = await createProblem({ ...(values as object), title: p.title, assetIds: await linkedAssetIds("problem", id), ciIds: await ciIds("problem", id) } as never, actor);
+  await db.$transaction(async (tx) => {
+    await tx.problem.update({ where: { id: copy.id }, data: { customFields: p.customFields as Prisma.InputJsonValue, templateId: p.templateId, lifeCycleId: p.lifeCycleId } });
+    await recordWork(tx, { kind: "problem", id: copy.id }, actor, "problem.copied_from", { detail: `#${p.number}` });
+    await recordWork(tx, { kind: "problem", id }, actor, "problem.copied", { detail: `#${copy.number}` });
+  });
+  return copy;
+}
+
+/**
+ * A new change at the first stage of a workflow, with the same details, assets and CIs. The
+ * workflow follows the same rules as a new change: only change approvers keep any workflow;
+ * for others the template's (while it still fits) or the change type's default applies, so a
+ * copy can never skip CAB evaluation. The template is kept only while it is active.
+ */
+export async function copyChange(id: string, actor: ChangeActor, options: { canChooseWorkflow?: boolean } = {}) {
+  const c = await db.change.findUnique({ where: { id } });
+  if (!c || c.isDeleted) throw new ChangeError("That change no longer exists.");
+  const values = copyValues(ChangeSchema, c as unknown as Row, COMMON_SKIP);
+  const template = c.templateId ? await db.changeTemplate.findFirst({ where: { id: c.templateId, isActive: true }, select: { id: true } }) : null;
+  // A workflow switched off since cannot start a new change; the copy then takes the template's or the default one.
+  if (!(await db.changeWorkflow.findFirst({ where: { id: c.workflowId, isActive: true }, select: { id: true } }))) delete values.workflowId;
+  const { change: copy } = await createChange({ ...(values as object), title: c.title, assetIds: await linkedAssetIds("change", id), ciIds: await ciIds("change", id) } as never, actor, {
+    canChooseWorkflow: options.canChooseWorkflow ?? false,
+    templateId: template?.id ?? null,
+  });
+  await db.$transaction(async (tx) => {
+    await tx.change.update({ where: { id: copy.id }, data: { customFields: c.customFields as Prisma.InputJsonValue } });
+    await recordWork(tx, { kind: "change", id: copy.id }, actor, "change.copied_from", { detail: `#${c.number}` });
+    await recordWork(tx, { kind: "change", id }, actor, "change.copied", { detail: `#${copy.number}` });
+  });
+  return copy;
+}
+
+/**
+ * A new planned project with the same details; with `withPlan`, also its milestones and tasks
+ * (open, at 0 %, keeping their owners and dates).
+ */
+export async function copyProject(id: string, actor: ProjectActor, options: { title?: string; withPlan?: boolean } = {}) {
+  const p = await db.project.findUnique({ where: { id }, include: { milestones: { orderBy: { sortOrder: "asc" } }, tasks: { orderBy: { sortOrder: "asc" } } } });
+  if (!p || p.isDeleted) throw new ProjectError("That project no longer exists.");
+  const copy = await saveProject(
+    null,
+    {
+      title: options.title?.trim() || `Copy of ${p.title}`.slice(0, 200),
+      description: p.description,
+      typeId: p.typeId,
+      ownerId: p.ownerId,
+      startDate: p.startDate,
+      endDate: p.endDate,
+      estimatedHours: p.estimatedHours,
+      priorityId: p.priorityId,
+      requesterId: p.requesterId,
+      departmentId: p.departmentId,
+      siteId: p.siteId,
+      estimatedCost: p.estimatedCost === null ? null : Number(p.estimatedCost),
+      projectedEnd: p.projectedEnd,
+    },
+    actor,
+  );
+  await db.$transaction(async (tx) => {
+    // The copy keeps the project's own rules (its Settings tab).
+    await tx.project.update({ where: { id: copy.id }, data: { customFields: p.customFields as Prisma.InputJsonValue, settings: p.settings as Prisma.InputJsonValue } });
+    if (options.withPlan) {
+      const ids = new Map<string, string>();
+      for (const m of p.milestones) {
+        // The plan is copied; the owner, status, actual dates and hours start afresh.
+        const row = await tx.projectMilestone.create({
+          data: { projectId: copy.id, title: m.title, description: m.description, priorityId: m.priorityId, startDate: m.startDate, dueDate: m.dueDate, estimatedHours: m.estimatedHours, sortOrder: m.sortOrder },
+        });
+        ids.set(m.id, row.id);
+      }
+      if (p.tasks.length) {
+        await tx.projectTask.createMany({
+          data: p.tasks.map((t) => ({
+            projectId: copy.id,
+            milestoneId: t.milestoneId ? (ids.get(t.milestoneId) ?? null) : null,
+            title: t.title,
+            description: t.description,
+            ownerId: t.ownerId,
+            startDate: t.startDate,
+            dueDate: t.dueDate,
+            estimatedHours: t.estimatedHours,
+            priorityId: t.priorityId,
+            taskTypeId: t.taskTypeId,
+            groupId: t.groupId,
+            additionalCost: t.additionalCost,
+            notifyBeforeMinutes: t.notifyBeforeMinutes,
+            notifyBeforeEndMinutes: t.notifyBeforeEndMinutes,
+            sortOrder: t.sortOrder,
+          })),
+        });
+      }
+    }
+    if (readRules(p.settings).aggregateEffort) await recomputeEffort(tx, copy.id);
+    await tx.auditLog.create({ data: { actorId: actor.id, actorType: "user", action: "project.copied_from", entityType: "Project", entityId: copy.id, changes: { detail: `#${p.number}` } } });
+  });
+  return copy;
+}
+
+/**
+ * Saves a project's milestones and tasks as a project template (Actions > Save as template).
+ * Dates become offsets in days from the project's start.
+ */
+export async function saveProjectAsTemplate(id: string, name: string, actor: ProjectActor) {
+  const n = name.trim();
+  if (!n) throw new ProjectError("Enter a name for the template.", { name: ["Enter a name."] });
+  const p = await db.project.findUnique({ where: { id }, include: { milestones: { orderBy: { sortOrder: "asc" } }, tasks: { orderBy: { sortOrder: "asc" } } } });
+  if (!p || p.isDeleted) throw new ProjectError("That project no longer exists.");
+  if (await db.projectTemplate.findUnique({ where: { name: n }, select: { id: true } })) throw new ProjectError("A template with that name already exists.", { name: ["Already used."] });
+  const day = 86_400_000;
+  const offset = (d: Date | null) => (d && p.startDate ? Math.max(0, Math.round((d.getTime() - p.startDate.getTime()) / day)) : null);
+  const milestoneTitle = new Map(p.milestones.map((m) => [m.id, m.title]));
+  const template = await db.projectTemplate.create({
+    data: {
+      name: n.slice(0, 200),
+      description: `Saved from project #${p.number}.`,
+      defaults: { title: p.title, ...(p.description ? { description: p.description } : {}), ...(p.estimatedHours !== null ? { estimatedHours: p.estimatedHours } : {}) },
+      milestones: p.milestones.map((m) => ({ title: m.title, offsetDays: offset(m.dueDate) })),
+      tasks: p.tasks.map((t) => ({
+        title: t.title,
+        milestone: t.milestoneId ? (milestoneTitle.get(t.milestoneId) ?? null) : null,
+        startOffsetDays: offset(t.startDate),
+        durationDays: t.startDate && t.dueDate ? Math.max(0, Math.round((t.dueDate.getTime() - t.startDate.getTime()) / day)) : null,
+        estimatedHours: t.estimatedHours,
+      })),
+    },
+  });
+  await db.auditLog.create({ data: { actorId: actor.id, actorType: "user", action: "project.saved_as_template", entityType: "Project", entityId: id, changes: { detail: template.name } } });
+  return template;
+}
+
+/**
+ * Copies of an asset (Actions > Copy asset): the same product, vendor, costs and details,
+ * each with its own name and a new tag; unassigned, without serial number or network
+ * addresses (those belong to one device).
+ */
+export async function copyAsset(id: string, names: string[], actor: AssetActor) {
+  const a = await db.asset.findUnique({ where: { id } });
+  if (!a || a.isDeleted) throw new AssetError("That asset no longer exists.");
+  const list = names.map((n) => n.trim()).filter(Boolean);
+  if (!list.length) throw new AssetError("Enter a name for each copy.", { names: ["Enter at least one name."] });
+  if (list.length > 50) throw new AssetError("Up to 50 copies at a time.", { names: ["Up to 50."] });
+  if (new Set(list.map((n) => n.toLowerCase())).size !== list.length) throw new AssetError("Each copy needs its own name.", { names: ["A name is repeated."] });
+  return db.$transaction(async (tx) => {
+    const created = [];
+    for (const name of list) {
+      const copy = await createAsset(
+        {
+          name,
+          productId: a.productId,
+          siteId: a.siteId,
+          location: a.location,
+          departmentId: a.departmentId,
+          vendorId: a.vendorId,
+          parentId: a.parentId,
+          purchaseDate: a.purchaseDate,
+          purchaseCost: a.purchaseCost === null ? null : Number(a.purchaseCost),
+          usefulLifeMonths: a.usefulLifeMonths,
+          depreciationMethod: a.depreciationMethod,
+          salvageValue: a.salvageValue === null ? null : Number(a.salvageValue),
+          warrantyExpiry: a.warrantyExpiry,
+          notes: a.notes,
+        },
+        actor,
+        tx,
+      );
+      await tx.asset.update({ where: { id: copy.id }, data: { customFields: a.customFields as Prisma.InputJsonValue, isLoanable: a.isLoanable } });
+      created.push(copy);
+    }
+    await tx.auditLog.create({ data: { actorId: actor.id, actorType: actor.type, action: "asset.copied", entityType: "Asset", entityId: id, changes: { detail: created.map((c) => c.tag).join(", ") } } });
+    return created;
+  });
+}
+
+/** A new draft purchase order with the same header and lines (Actions > Duplicate). */
+export async function duplicatePurchase(id: string, actor: PurchaseActor) {
+  const po = await db.purchaseOrder.findUnique({ where: { id }, include: { lines: { orderBy: { sortOrder: "asc" } } } });
+  if (!po) throw new PurchaseError("That purchase order no longer exists.");
+  const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
+  const copy = await savePurchase(
+    null,
+    {
+      title: po.title,
+      vendorId: po.vendorId,
+      ownerId: po.ownerId,
+      currency: po.currency,
+      costCenterId: po.costCenterId,
+      glCodeId: po.glCodeId,
+      siteId: po.siteId,
+      requiredBy: po.requiredBy,
+      expectedAt: po.expectedAt,
+      notes: po.notes,
+      discountPercent: num(po.discountPercent),
+      shippingCost: num(po.shippingCost),
+      salesTaxPercent: num(po.salesTaxPercent),
+      additionalTaxPercent: num(po.additionalTaxPercent),
+      costAdjustment: num(po.costAdjustment),
+      shippingAddress: po.shippingAddress,
+      billingAddress: po.billingAddress,
+      terms: po.terms,
+      place: po.place,
+      signingAuthority: po.signingAuthority,
+      lines: po.lines.map((l) => ({
+        productId: l.productId,
+        serviceId: l.serviceId,
+        description: l.description,
+        quantity: l.quantity,
+        unitPrice: Number(l.unitPrice),
+        partNumber: l.partNumber,
+        taxRate: Number(l.taxRate),
+        costCenterId: l.costCenterId,
+        glCodeId: l.glCodeId,
+      })),
+    },
+    actor,
+  );
+  await db.$transaction(async (tx) => {
+    await tx.purchaseOrder.update({ where: { id: copy.id }, data: { customFields: po.customFields as Prisma.InputJsonValue } });
+    await tx.auditLog.create({ data: { actorId: actor.id, actorType: "user", action: "purchase.duplicated_from", entityType: "PurchaseOrder", entityId: copy.id, changes: { detail: `#${po.number}` } } });
+  });
+  return copy;
+}

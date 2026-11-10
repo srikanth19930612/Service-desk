@@ -1,0 +1,552 @@
+"use server";
+
+import { zoneOf } from "@/lib/time";
+import { moveTask } from "@/lib/tasks/order";
+import { updateResources } from "@/lib/requests/resources";
+import { changeEditor } from "@/lib/requests/editors";
+import { askForInfo } from "@/lib/requests/need-info";
+import { acceptCancelFlag, rejectCancelFlag } from "@/lib/requests/cancel-flags";
+import { getSetting } from "@/lib/settings";
+
+import { fromLocalInput } from "@/lib/local-time";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import * as z from "zod";
+import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { formToObject, type FormState } from "@/lib/form";
+import { restoreArchived } from "@/lib/requests/archive";
+import { patchPermissionError } from "@/lib/requests/patch-permissions";
+import { readRecordFieldInput } from "@/lib/record-fields";
+import { readTaskFields, readTaskBase } from "@/lib/tasks/fields";
+import { oneRequestWhere } from "@/lib/requests/scope";
+import { linkContract, linkRelease, unlinkContract, unlinkRelease } from "@/lib/requests/associations";
+import { contractWhereFor } from "@/lib/contracts/service";
+import { releaseWhereFor } from "@/lib/releases/scope";
+import { addComment, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
+import { cancelStatusSchedule, checkStatusSchedule, readStatusSchedule, scheduleStatusChange } from "@/lib/requests/status-schedule";
+import {
+  addWorklog,
+  decideApproval,
+  deleteTask,
+  deleteWorklog,
+  mergeRequests,
+  saveTask,
+  submitForApproval,
+  toggleFollow,
+  toggleTimer,
+  autoStartTimer,
+  trashRequests,
+} from "@/lib/requests/service-extras";
+import { linkChildren, unlinkChild } from "@/lib/requests/links";
+import { requestWhereFor } from "@/lib/requests/scope";
+import { linkSolutionToRequest, sharedWith, solutionRef } from "@/lib/solutions/service";
+import { saveFiles, validateFiles } from "@/lib/storage";
+import { digitsRecordNumber, trailingRecordNumber } from "@/lib/record-number";
+
+const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
+
+/** Loads the request if the user may perform `action` on it; otherwise null. */
+async function guard(id: string, action: string) {
+  const user = await requireUser();
+  const where = oneRequestWhere(user, action, id);
+  const request = where ? await db.request.findFirst({ where, select: { id: true, number: true } }) : null;
+  return { user, request };
+}
+
+function fail(err: unknown): FormState {
+  if (err instanceof RequestError) return { error: err.message, fieldErrors: err.fieldErrors };
+  throw err;
+}
+
+const refresh = (number: number) => revalidatePath(`/requests/${number}`);
+
+export async function quickUpdate(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const raw = formToObject(formData);
+  // The properties panel's in-place editing can be switched off (Close and Cancel still use this).
+  if (raw.spotEdit && !(await getSetting("requests")).spotEdit) return { error: "Change the request with Edit." };
+  const patch: Record<string, string | null> = {};
+  for (const k of ["statusId", "priorityId", "groupId", "technicianId", "closureCodeId", "closureComments", "resolution"]) {
+    if (k in raw) patch[k] = String(raw[k] ?? "") || null;
+  }
+  // Close and Cancel from the action bar send only what they set.
+  for (const k of ["closureCodeId", "closureComments", "resolution"]) if (patch[k] === null) delete patch[k];
+  if (patch.statusId === null) delete patch.statusId;
+  const denied = await patchPermissionError(user, id, patch);
+  if (denied) return { error: denied };
+  // The status scheduler: a later status change set along with this one.
+  const schedule = readStatusSchedule({ on: formData.get("scheduleOn"), statusId: formData.get("scheduleStatusId"), at: formData.get("scheduleAt") }, zoneOf(user));
+  if (!schedule.ok) return { error: "Check the scheduled status change.", fieldErrors: schedule.fieldErrors };
+  try {
+    // The schedule is checked before the status change is saved, so a refusal leaves both undone.
+    if (schedule.value) await checkStatusSchedule(user, id, schedule.value);
+    await updateRequest(id, patch, actorOf(user), {
+      reason: String(raw.reason ?? "") || undefined,
+      acknowledged: formData.get("acknowledged") === "on",
+      // The First Call Resolution box, where the form showed it.
+      ...(formData.get("fcrAsked") ? { firstCallResolved: formData.get("firstCallResolved") === "on" } : {}),
+    });
+    if (schedule.value) await scheduleStatusChange(user, id, schedule.value);
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: schedule.value ? "Updated; the status change is scheduled." : "Updated." };
+}
+
+/** Cancels the request's scheduled status change. */
+export async function cancelStatusScheduleAction(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  await cancelStatusSchedule(user, id);
+  refresh(request.number);
+  return { ok: true, message: "Scheduled status change cancelled." };
+}
+
+export async function pickUp(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "assign");
+  if (!request) return { error: "You cannot assign this request." };
+  try {
+    await updateRequest(id, { technicianId: user.id }, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+}
+
+export async function resolveRequest(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const raw = formToObject(formData);
+  if (String(raw.target) === "save") return saveResolution(id, undefined, formData);
+  const { user, request } = await guard(id, "close");
+  if (!request) return { error: "You cannot close this request." };
+  const target = String(raw.target) === "closed" ? "closed" : "resolved";
+  const status = await db.status.findUniqueOrThrow({ where: { systemKey: target } });
+  try {
+    await updateRequest(
+      id,
+      {
+        statusId: status.id,
+        resolution: String(raw.resolution ?? "").trim() || null,
+        closureCodeId: String(raw.closureCodeId ?? "") || null,
+        closureComments: String(raw.closureComments ?? "").trim() || null,
+      },
+      actorOf(user),
+      { acknowledged: formData.get("acknowledged") === "on" },
+    );
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: target === "closed" ? "Request closed." : "Request resolved." };
+}
+
+export async function saveResolution(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  try {
+    await updateRequest(id, { resolution: String(formData.get("resolution") ?? "").trim() || null }, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Resolution saved." };
+}
+
+export async function postComment(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "view");
+  if (!request) return { error: "You cannot access this request." };
+  const kind = formData.get("kind") === "REPLY" ? "REPLY" : "NOTE";
+  if (kind === "REPLY") {
+    const canReply = oneRequestWhere(user, "edit", id);
+    if (!canReply || !(await db.request.findFirst({ where: canReply, select: { id: true } }))) return { error: "You cannot reply on this request." };
+  }
+  const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  const fileError = validateFiles(files);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
+  const cc = String(formData.get("cc") ?? "").split(/[,;\s]+/).filter(Boolean);
+  const bad = cc.filter((e) => !z.email().safeParse(e).success);
+  if (bad.length) return { fieldErrors: { cc: [`Not a valid address: ${bad.join(", ")}`] } };
+  try {
+    const stored = files.length ? await saveFiles(files) : [];
+    await addComment(
+      id,
+      {
+        kind,
+        body: String(formData.get("body") ?? ""),
+        isPublic: formData.get("isPublic") === "on",
+        cc,
+        mentionIds: kind === "NOTE" ? formData.getAll("mentionIds").map(String) : [],
+        ...(formData.get("emailTechnicianOffered") ? { emailTechnician: formData.get("emailTechnician") === "on" } : {}),
+      },
+      actorOf(user),
+      stored,
+    );
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: kind === "REPLY" ? "Reply sent." : "Note added." };
+}
+
+export async function follow(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "view");
+  if (!request) return { error: "Not found." };
+  await toggleFollow(id, user.id);
+  refresh(request.number);
+}
+
+export async function trash(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "delete");
+  if (!request) return { error: "You cannot delete this request." };
+  const { refused } = await trashRequests([id], actorOf(user));
+  // A business rule may keep it (abort), with its own message.
+  if (refused.length) return { error: refused[0].message };
+  revalidatePath("/requests");
+  redirect("/requests");
+}
+
+/** Brings an archived request back to the working lists (needs edit rights on it). */
+export async function unarchive(id: string): Promise<FormState> {
+  const user = await requireUser();
+  // The edit scope, counting archived requests (the normal edit scope leaves them out).
+  const where = oneRequestWhere(user, "edit", id, { includeArchived: true });
+  const request = where ? await db.request.findFirst({ where, select: { id: true, number: true } }) : null;
+  if (!request) return { error: "You cannot edit this request." };
+  try {
+    await restoreArchived(id, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true };
+}
+
+// Knowledge base -----------------------------------------------------------------
+
+/**
+ * Copies a published public solution into the resolution and records the link. The
+ * resolution is shown to the requester, so an internal solution is only linked.
+ */
+export async function applySolution(id: string, solutionId: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const solution = await db.solution.findFirst({ where: { id: solutionId, status: "APPROVED", isDeleted: false } });
+  if (!solution) return { error: "That solution is not published." };
+  if (!sharedWith(solution, { id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") })) return { error: "That solution is not shared with you." };
+  if (!solution.isPublic) {
+    await linkSolutionToRequest(id, solutionId);
+    refresh(request.number);
+    return { ok: true, message: "Internal solution linked. Its text was not copied, because requesters see the resolution." };
+  }
+  const current = await db.request.findUniqueOrThrow({ where: { id }, select: { resolution: true } });
+  const text = `${solution.title}\n\n${solution.content}\n\n(From ${solutionRef(solution.number, (await getSetting("solutions")).prefix)})`;
+  try {
+    await updateRequest(id, { resolution: current.resolution ? `${current.resolution}\n\n${text}` : text }, actorOf(user));
+    await linkSolutionToRequest(id, solutionId);
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Solution added to the resolution." };
+}
+
+// Tasks ------------------------------------------------------------------------
+
+export async function taskAction(id: string, taskId: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const raw = formToObject(formData);
+  try {
+    await saveTask(
+      id,
+      taskId,
+      {
+        title: String(raw.title ?? ""),
+        // Only what the form showed (its task layout): hidden fields keep their values.
+        ...readTaskBase(formData, (v) => fromLocalInput(v, zoneOf(user))),
+        status: (raw.status as never) || undefined,
+        ...readTaskFields(formData, zoneOf(user)),
+      },
+      actorOf(user),
+      { custom: readRecordFieldInput(formData) },
+    );
+  } catch (err) {
+    if (err instanceof z.ZodError) return { fieldErrors: z.flattenError(err).fieldErrors as Record<string, string[]> };
+    return fail(err);
+  }
+  refresh(request.number);
+  // The task's own page shows the same task.
+  revalidatePath("/tasks/[kind]/[id]", "page");
+  return { ok: true, message: "Task saved." };
+}
+
+export async function setTaskStatus(id: string, taskId: string, status: "OPEN" | "IN_PROGRESS" | "COMPLETED" | "CANCELED"): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const task = await db.requestTask.findFirstOrThrow({ where: { id: taskId, requestId: id } });
+  try {
+    await saveTask(id, taskId, { title: task.title, status }, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+}
+
+export async function removeTask(id: string, taskId: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  await deleteTask(id, taskId, actorOf(user));
+  refresh(request.number);
+}
+
+// Worklogs ---------------------------------------------------------------------
+
+export async function logTime(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const raw = formToObject(formData);
+  const minutes = Number(raw.hours || 0) * 60 + Number(raw.minutes || 0);
+  try {
+    await addWorklog(
+      id,
+      { minutes, description: String(raw.description ?? "") || null, worklogTypeId: String(raw.worklogTypeId ?? "") || null, otherCharges: String(raw.otherCharges ?? "").trim() || 0 },
+      actorOf(user),
+    );
+  } catch (err) {
+    if (err instanceof z.ZodError) return { fieldErrors: { minutes: ["Enter the time spent."] } };
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Time logged." };
+}
+
+export async function timer(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  await toggleTimer(id, actorOf(user));
+  refresh(request.number);
+}
+
+/** Opening the request as its technician starts their timer (Request settings). */
+export async function autoStartTimerAction(id: string): Promise<boolean> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return false;
+  return autoStartTimer(id, actorOf(user));
+}
+
+export async function removeWorklog(id: string, worklogId: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const log = await db.worklog.findFirst({ where: { id: worklogId, requestId: id } });
+  if (log && log.technicianId !== user.id && !user.grants.some((g) => g.module === "requests" && g.action === "delete")) {
+    return { error: "You can only delete your own time entries." };
+  }
+  await deleteWorklog(id, worklogId, actorOf(user));
+  refresh(request.number);
+}
+
+// Approvals --------------------------------------------------------------------
+
+export async function requestApproval(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const stages = [1, 2, 3].map((n) => formData.getAll(`stage${n}`).map(String).filter(Boolean));
+  try {
+    await submitForApproval(id, stages, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Sent for approval." };
+}
+
+export async function decide(id: string, approvalId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const asked = formData.get("decision");
+  const decision = asked === "REJECTED" ? "REJECTED" : asked === "NEED_INFO" ? "NEED_INFO" : "APPROVED";
+  const comment = String(formData.get("comment") ?? "");
+  try {
+    // Need more info: the comment is the question for the requester; the approval stays open.
+    if (decision === "NEED_INFO") await askForInfo(approvalId, comment, { id: user.id, name: user.name, type: "user" });
+    else await decideApproval(approvalId, decision, comment || null, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  const r = await db.request.findUnique({ where: { id }, select: { number: true } });
+  if (r) refresh(r.number);
+  revalidatePath("/approvals");
+  return { ok: true, message: decision === "APPROVED" ? "Approved." : decision === "REJECTED" ? "Rejected." : "Question sent to the requester." };
+}
+
+// Links and merge --------------------------------------------------------------
+
+export async function link(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const parts = String(formData.get("number") ?? "").split(/[,\s]+/).filter(Boolean);
+  const numbers = parts.map((p) => digitsRecordNumber(p));
+  if (!numbers.length) return { fieldErrors: { number: ["Enter a request number."] } };
+  if (numbers.some((n) => !n)) return { fieldErrors: { number: ["Enter request numbers, comma separated."] } };
+  // The children move under this request: they must be requests this user may edit.
+  const scope = requestWhereFor(user, "edit");
+  const rows = scope ? await db.request.findMany({ where: { AND: [scope, { number: { in: numbers as number[] } }] }, select: { id: true, number: true } }) : [];
+  const missing = (numbers as number[]).filter((n) => !rows.some((r) => r.number === n));
+  if (missing.length) return { fieldErrors: { number: [`No request you can edit with the number ${missing.join(", ")}.`] } };
+  try {
+    const { linked } = await linkChildren(id, rows.map((r) => r.id), String(formData.get("comment") ?? "") || null, actorOf(user), { strict: true });
+    for (const r of rows) refresh(r.number);
+    refresh(request.number);
+    return { ok: true, message: linked === 1 ? "1 request linked." : `${linked} requests linked.` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function unlink(id: string, otherId: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  // Either this request's parent (Detach) or one of its children.
+  const link = await db.requestLink.findFirst({ where: { OR: [{ fromId: id, toId: otherId }, { fromId: otherId, toId: id }] }, include: { from: { select: { number: true } }, to: { select: { number: true } } } });
+  if (!link) return { error: "Those requests are not linked." };
+  await unlinkChild(link.fromId, actorOf(user));
+  refresh(link.from.number);
+  refresh(link.to.number);
+}
+
+/** Associates a release, typed as "RL-12" or "12", that this person can see. */
+export async function linkReleaseAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const releaseNumber = trailingRecordNumber(String(formData.get("release") ?? ""));
+  if (!releaseNumber) return { fieldErrors: { release: ["Enter a release number, such as RL-4."] } };
+  const scope = releaseWhereFor(user, "view");
+  const release = scope ? await db.release.findFirst({ where: { AND: [scope, { number: releaseNumber }] }, select: { number: true } }) : null;
+  if (!release) return { fieldErrors: { release: ["No release with that number that you can see."] } };
+  try {
+    await linkRelease(id, release.number, actorOf(user), formData.get("kind") === "CAUSED" ? "CAUSED" : "INITIATED");
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Release linked." };
+}
+
+export async function unlinkReleaseAction(id: string, releaseId: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  await unlinkRelease(id, releaseId, actorOf(user));
+  refresh(request.number);
+}
+
+/** Records a vendor contract, typed as "CT-3" or "3", as invoked for this request. */
+export async function linkContractAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const contractNumber = trailingRecordNumber(String(formData.get("contract") ?? ""));
+  if (!contractNumber) return { fieldErrors: { contract: ["Enter a contract number, such as CT-3."] } };
+  const scope = contractWhereFor(user, "view");
+  const contract = scope ? await db.contract.findFirst({ where: { AND: [scope, { number: contractNumber }] }, select: { number: true } }) : null;
+  if (!contract) return { fieldErrors: { contract: ["No contract with that number that you can see."] } };
+  try {
+    await linkContract(id, contract.number, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Contract linked." };
+}
+
+export async function unlinkContractAction(id: string, contractId: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  await unlinkContract(id, contractId, actorOf(user));
+  refresh(request.number);
+}
+
+export async function mergeInto(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const numbers = String(formData.get("numbers") ?? "")
+    .split(/[,\s]+/)
+    .map((n) => digitsRecordNumber(n))
+    .filter((n): n is number => n !== null);
+  if (numbers.length === 0) return { fieldErrors: { numbers: ["Enter the numbers to merge into this request."] } };
+  const children = await db.request.findMany({ where: { number: { in: numbers }, isDeleted: false }, select: { id: true } });
+  const permitted = [];
+  for (const c of children) {
+    const w = oneRequestWhere(user, "edit", c.id);
+    if (w && (await db.request.findFirst({ where: w, select: { id: true } }))) permitted.push(c.id);
+  }
+  if (permitted.length === 0) return { fieldErrors: { numbers: ["None of those requests can be merged by you."] } };
+  try {
+    await mergeRequests(id, permitted, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: `${permitted.length} request(s) merged.` };
+}
+
+/** Accept the requester's cancel flag: the request is canceled (needs the right to close). */
+export async function acceptCancelFlagAction(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "close");
+  if (!request) return { error: "You cannot cancel this request." };
+  try {
+    await acceptCancelFlag(id, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+}
+
+/** Reject the requester's cancel flag, saying why; the request stays as it was. */
+export async function rejectCancelFlagAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  try {
+    await rejectCancelFlag(id, String(formData.get("reason") ?? ""), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "The request stays open." };
+}
+
+/** Hand the editor's update to someone else while the request waits for it. */
+export async function changeEditorAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const editorId = String(formData.get("editorId") ?? "");
+  if (!editorId) return { fieldErrors: { editorId: ["Choose the new editor."] } };
+  try {
+    await changeEditor(id, editorId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Editor changed." };
+}
+
+/** Change a service request's resources (the answers to its template's questions). */
+export async function updateResourcesAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  let result: { changed: number; restarted: boolean };
+  try {
+    result = await updateResources(id, formData, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: !result.changed ? "Nothing changed." : result.restarted ? "Resources saved. Approval starts again." : "Resources saved." };
+}
+
+/** Moves a task up or down on the request's Tasks tab. */
+export async function moveRequestTaskAction(id: string, taskId: string, direction: "up" | "down"): Promise<FormState> {
+  const { request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot change this request's tasks." };
+  await moveTask("request", id, taskId, direction);
+  refresh(request.number);
+}

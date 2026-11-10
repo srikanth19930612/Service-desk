@@ -1,0 +1,82 @@
+import Link from "next/link";
+import { Suspense, type ReactNode } from "react";
+import { AnnouncementBanner } from "@/components/announcement-banner";
+import type { RailItem } from "@/components/app-rail";
+import { HeaderTools, NotificationBell } from "@/components/header-tools";
+import { MenuCloser } from "@/components/menu-closer";
+import { PortalNav } from "@/components/portal-nav";
+import { UserMenu } from "@/components/user-menu";
+import type { CurrentUser } from "@/lib/auth/session";
+import { pendingApprovalCount } from "@/lib/my-approvals";
+import { unreadCount } from "@/lib/notifications";
+import { parseLinks } from "@/lib/portal";
+import { getSetting } from "@/lib/settings";
+
+/** One rail entry when `on`, none otherwise. */
+const when = (on: boolean, item: RailItem): RailItem[] => (on ? [item] : []);
+
+/**
+ * The self-service portal shell: a light top bar (the desk's name, search, notifications and
+ * the account menu) with the module tabs the administrator left on (Setup > Portal settings)
+ * underneath, all in one row. Only the tabs hide a switched-off module; its pages stay
+ * reachable by their address.
+ */
+export async function PortalShell({ user, children }: { user: CurrentUser; children: ReactNode }) {
+  const [kb, portal] = await Promise.all([getSetting("solutions"), getSetting("portal")]);
+  const pending = await pendingApprovalCount(user.id);
+  const unread = await unreadCount(user.id);
+  const tabs = new Set(portal.navTabs);
+  const main: RailItem[] = [
+    { href: "/portal", label: "Home", icon: "house", exact: true },
+    ...when(tabs.has("requests"), { href: "/portal/requests", label: "Requests", icon: "ticket" }),
+    ...when(tabs.has("catalog"), { href: "/portal/catalog", label: "Catalog", icon: "cart", also: ["/portal/new"] }),
+    ...when(kb.portalSearch && tabs.has("solutions"), { href: "/portal/solutions", label: "Solutions", icon: "book" }),
+    ...when(tabs.has("assets"), { href: "/portal/assets", label: "Assets", icon: "monitor" }),
+    // Shown while anything waits on the person (request approvals and CAB votes), even with the tab off.
+    ...when(tabs.has("approvals") || pending > 0, { href: "/approvals", label: "Approvals", icon: "check", count: pending }),
+    // Everything sits in the one row, extra links included: requesters never hunt under a More menu.
+    ...when(tabs.has("announcements"), { href: "/portal/announcements", label: "Announcements", icon: "megaphone" }),
+    ...when(portal.requesterReminders && tabs.has("reminders"), { href: "/portal/reminders", label: "Reminders", icon: "alarm" }),
+    ...parseLinks(portal.navLinks).map((l): RailItem => ({ ...l, icon: "link" })),
+  ];
+  const footerLinks = parseLinks(portal.footerLinks);
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <div className="sticky top-0 z-30 bg-sd-canvas/85 backdrop-blur-md">
+        <header className="flex h-16 items-center gap-3 px-3 md:px-6">
+          <Link href="/portal" className="mr-2 flex min-w-0 shrink items-center gap-2.5 text-[1rem] font-extrabold tracking-[-0.015em] text-sd-title">
+            <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.75rem] bg-linear-to-br from-indigo-600 to-indigo-400 text-[0.9375rem] font-extrabold text-white">
+              S
+            </span>
+            <span className="truncate">SVNT Help Center</span>
+          </Link>
+          <HeaderTools createItems={[]} searchAction="/portal/search" />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <NotificationBell href="/portal/notifications" unread={unread} />
+            <UserMenu name={user.name} email={user.email} links={user.userType === "TECHNICIAN" ? [{ href: "/", label: "Technician console" }] : undefined} />
+          </div>
+        </header>
+        <PortalNav items={main} />
+      </div>
+      <AnnouncementBanner audience="portal" viewer={user} />
+      <main className="mx-auto w-full min-w-0 max-w-[90rem] flex-1 px-4 pb-8 pt-3 md:px-6">{children}</main>
+      {portal.footerText || footerLinks.length ? (
+        <footer className="px-4 py-5 text-[0.8125rem] text-sd-muted md:px-6">
+          <div className="mx-auto flex max-w-[90rem] flex-wrap items-center gap-x-4 gap-y-1">
+            {portal.footerText ? <span>{portal.footerText}</span> : null}
+            {footerLinks.map((l) => (
+              <Link key={l.href} href={l.href} className="text-indigo-700 hover:underline">
+                {l.label}
+              </Link>
+            ))}
+          </div>
+        </footer>
+      ) : null}
+      {/* Closes the <details data-menu> drop-downs on a choice, Escape, a click outside or a navigation. */}
+      <Suspense fallback={null}>
+        <MenuCloser />
+      </Suspense>
+    </div>
+  );
+}

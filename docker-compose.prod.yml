@@ -1,0 +1,92 @@
+# Production stack on one host: PostgreSQL, migrations, web server, worker and Caddy for TLS.
+# Settings come from .env.deploy (copy .env.deploy.example; never commit it). Always pass it with
+# --env-file: the database and Caddy take only their own values from it, and compose stops with a
+# message when it is missing.
+#
+#   docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
+#   docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm migrate npm run db:seed   # first time only
+#
+# See docs/DEPLOYMENT.md for upgrades, backups and restores.
+name: servicedesk-prod
+
+# One image for all three app services. APP_VERSION (for example
+# `APP_VERSION=$(git describe --always --dirty) docker compose ... build`) is the version
+# Setup > System status shows; without it, package.json's.
+x-build: &build
+  context: .
+  args:
+    APP_VERSION: ${APP_VERSION:-}
+
+x-app: &app
+  image: servicedesk:latest
+  build: *build
+  env_file: .env.deploy
+  restart: unless-stopped
+  volumes:
+    - storage:/data/storage
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    # Only its own password, not the mail passwords or the settings key (SEC-13).
+    environment:
+      POSTGRES_USER: servicedesk
+      POSTGRES_DB: servicedesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run docker compose with --env-file .env.deploy}
+    # No published port: only the app containers reach the database.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U servicedesk -d servicedesk"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Applies pending migrations, then exits; web and worker wait for it.
+  migrate:
+    image: servicedesk:latest
+    build: *build
+    env_file: .env.deploy
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    expose:
+      - "3000"
+
+  worker:
+    <<: *app
+    command: ["node_modules/.bin/tsx", "src/worker/index.ts"]
+    # The worker serves no HTTP; the image health check does not apply.
+    healthcheck:
+      disable: true
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # Only the site name it serves (SEC-13).
+    environment:
+      DOMAIN: ${DOMAIN:?Run docker compose with --env-file .env.deploy}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+
+volumes:
+  pgdata:
+  storage:
+  caddy_data:
+  caddy_config:

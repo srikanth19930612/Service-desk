@@ -1,0 +1,235 @@
+# Deploying SVNT Service Desk
+
+This guide runs the service desk on one Linux server with Docker Compose. The stack in
+[`docker-compose.prod.yml`](../docker-compose.prod.yml) has five services:
+
+| Service | What it does |
+| --- | --- |
+| `db` | PostgreSQL 17. Not reachable from outside the server. |
+| `migrate` | Applies database migrations, then exits. `web` and `worker` wait for it. |
+| `web` | The Next.js app on port 3000 inside the Docker network. |
+| `worker` | Background jobs: email out and in, SLA timers, auto-close, scheduled reports, contract reminders, preventive maintenance. |
+| `caddy` | Takes HTTPS on ports 80 and 443, gets a certificate automatically, forwards to `web`. |
+
+One image (built from the [`Dockerfile`](../Dockerfile)) serves `web`, `worker` and
+`migrate`; it runs as the unprivileged `node` user.
+
+Every command below passes the settings file with `--env-file .env.deploy`. Compose stops with
+a message without it. The database receives only its own password from that file and Caddy
+only `DOMAIN`; `web`, `worker` and `migrate` receive the rest.
+
+## 1. What you need
+- A Linux server with Docker Engine and the Compose plugin (`docker compose version`).
+  2 CPUs and 4 GB of memory are enough for a few hundred technicians.
+- A DNS name (for example `servicedesk.example.com`) pointing at the server, with ports 80
+  and 443 open to your users. Caddy uses port 80 to obtain the certificate.
+- SMTP details for outgoing mail and, for email-to-request, an IMAP mailbox.
+
+## 2. First installation
+```bash
+git clone <repository> /opt/servicedesk && cd /opt/servicedesk
+cp .env.deploy.example .env.deploy
+chmod 600 .env.deploy
+```
+(The file is deliberately not called `.env.production`: Next.js reads that name by itself in
+any production build, so it would leak Docker-only settings into a local `npm start`.)
+
+Edit `.env.deploy`:
+- `DOMAIN` and `APP_URL`: the public name. `APP_URL` must start with `https://`: the app
+  refuses to start with `http://`, except on the server itself (`*.localhost`).
+- `POSTGRES_PASSWORD`: a long random value (`openssl rand -base64 32`), and the same value
+  inside `DATABASE_URL`.
+- `APP_TIME_ZONE` and `TZ`: your working time zone, the same in both.
+- `SMTP_*` / `IMAP_*`: your mail settings (section 4).
+- `SETTINGS_SECRET_KEY`: required. 32 random bytes as base64
+  (`openssl rand -base64 32`). It seals the mail server passwords, Microsoft secrets and
+  two-factor sign-in secrets kept in the database. Keep a copy with your backups, away from the
+  server: if it is lost, those have to be entered or set up again.
+- `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`: the first administrator.
+
+Check that the lock file installs on Linux, then start the stack and create the first
+administrator:
+```bash
+scripts/check-lockfile.sh
+docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
+docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm migrate npm run db:seed
+```
+Sign in at `https://<DOMAIN>` and change the administrator's password under Account. Then
+remove `SEED_ADMIN_PASSWORD` from `.env.deploy`; the seed never changes an existing
+administrator's password, so it is not needed again. The app warns at every start while it is
+still there.
+
+The web server and worker check their settings when they start and stop with a clear
+message if something is wrong (for example a missing `DATABASE_URL` or an unknown time
+zone). Look at `docker compose --env-file .env.deploy -f docker-compose.prod.yml logs web worker` if a service keeps
+restarting.
+
+## 3. Upgrading
+Back up first (section 5), then:
+```bash
+git pull
+scripts/check-lockfile.sh
+APP_VERSION=$(git describe --always --dirty) docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
+```
+`APP_VERSION` is the version Setup > System status shows; without it, it shows the version in
+`package.json`. `scripts/check-lockfile.sh` runs `npm ci --dry-run` in the Linux node image with only
+`package.json` and `package-lock.json`. It fails when the lock file lacks packages Linux needs
+(npm on Windows can drop them), before the image build would; the script says how to repair it.
+`migrate` applies new migrations before `web` and `worker` start again. Migrations only add
+or change what a release needs; they are applied in order and recorded in the database.
+
+## 4. Email
+- **Outgoing:** set `SMTP_HOST`, `SMTP_PORT` (587 for STARTTLS, 465 for TLS), `SMTP_USER`,
+  `SMTP_PASSWORD` and `SMTP_FROM`, or set the server in Setup > Mail server settings. With no
+  outgoing server, mail waits in the queue, unsent, and goes out once one is set; Setup and
+  the worker log say so.
+- **Incoming:** set `IMAP_*` to a mailbox used only by the service desk. New mail becomes a
+  request; replies are threaded onto their request. Turn new requests from email off in
+  Admin → Request settings if you only want replies.
+- **Check the settings** without sending anything:
+  ```bash
+  docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm migrate npm run mail:check
+  ```
+  Add `-- --send you@example.com` to also send one test email.
+- **Email commands** (technicians setting fields by email) are off by default. Turn them on
+  only if the mailbox rejects mail that fails sender checks (SPF, DKIM and DMARC); otherwise a
+  forged sender address could change requests.
+
+## 5. Backups and restores
+[`scripts/backup.sh`](../scripts/backup.sh) writes two files into `./backups`: a database
+dump (`db-<time>.dump`) and the attachments (`storage-<time>.tar.gz`). It checks the dump can
+be read, records the backup in the database (Setup > System status lists the newest, and
+warns when it is more than 2 days old), and keeps 14 days (`KEEP_DAYS`).
+```bash
+scripts/backup.sh
+# nightly, from cron:
+15 2 * * *  cd /opt/servicedesk && scripts/backup.sh >> backups/backup.log 2>&1
+```
+Copy `backups/` to another machine or to object storage as well. A backup on the same disk
+does not survive the loss of that disk.
+
+To restore (this replaces the current data, so it needs `--yes`):
+```bash
+scripts/restore.sh backups/db-<time>.dump backups/storage-<time>.tar.gz --yes
+```
+What happens:
+1. The backup is restored into a new, empty database (`servicedesk_restore`). If that
+   fails, nothing has changed and the app keeps running.
+2. The web server and worker stop, and the databases are swapped by renaming. The previous
+   database is kept as `servicedesk_old_<time>` in case you need it; the script prints the
+   command to drop it once you are satisfied.
+3. The attachments are replaced with the backup's.
+4. The stack starts with migrations first. Because the restored database holds exactly what
+   the backup holds, a backup from an older version is brought up to date.
+
+The job queue (schema `pgboss`) is not backed up: the worker recreates its schedules on
+start.
+
+**Restore drill.** Prove a backup restores without touching the live desk:
+```bash
+scripts/restore-drill.sh                       # the newest backup in ./backups
+DRILL_KEY_FILE=/safe/place/settings-key.env scripts/restore-drill.sh   # with the key copy you keep
+```
+- It restores the backup into a throwaway copy (`docker-compose.drill.yml`, project
+  `servicedesk-drill`): its own database and volumes, a web server on 127.0.0.1:3400, no
+  worker. The copy holds the live desk's mail servers and webhooks, and nothing in it may
+  send, poll or call out.
+- The checks:
+  - the database restores in one transaction, stopping at the first error;
+  - migrations bring it to this version;
+  - every attachment row has its file, and the archive's files all came back;
+  - the settings key opens the saved passwords and keys;
+  - the copy's health check and sign-in page answer.
+- It times the restore, writes `backups/drill-<backup>-<time>.md`, records the result on
+  Setup > System status, and removes the copy. It ends with 0 when the drill passed, 1 when not.
+- `DRILL_KEY_FILE` says where `SETTINGS_SECRET_KEY` is read from (default `.env.deploy`), never
+  printed. Point it at the copy you keep with the backups to prove that copy works.
+- `DRILL_IMAGE=<tag>` tries a newly built image on a backup before you upgrade.
+  `DRILL_RECORD=0` leaves no record.
+
+Run it before launch, now and then after that, and after every upgrade.
+
+## 6. Reverse proxy and TLS
+The bundled Caddy service gets and renews certificates for `DOMAIN` by itself and sets the
+headers the app needs. It serves HTTPS only and redirects `http://` to `https://`. If you
+already run nginx or a load balancer instead:
+- Forward `Host` and **`X-Forwarded-Host`** with the public name. Without it, every form is
+  rejected (the browser's origin no longer matches the host the app sees).
+- Forward `X-Forwarded-Proto` and set `X-Forwarded-For` to the client address.
+- Set `TRUSTED_PROXY_COUNT` to the number of proxies in front of the app (1 for one nginx
+  or Caddy). Sign-in throttling uses it to find the real client address.
+- Allow request bodies of at least 30 MB (attachments are up to 25 MB per request).
+
+[`deploy/nginx.conf.example`](../deploy/nginx.conf.example) shows a working nginx server
+block. Remove the `caddy` service from the compose file and publish `web` on
+`127.0.0.1:3000` in that case.
+
+## 7. Security in place
+- HTTPS only, with HSTS (`APP_URL` must start with `https://`); a Content Security Policy
+  with a per-request nonce; frames, MIME sniffing and referrers restricted.
+- Sessions in the database (only a hash of the token is stored), httpOnly, SameSite=Lax and
+  Secure cookies; 12 hours idle and 7 days at most.
+- Passwords hashed with bcrypt. Five wrong passwords from one address hold that address back
+  from the account for 15 minutes; twenty from anywhere lock the account for 15 minutes and
+  mail its owner. Thirty failed sign-ins from one address in 15 minutes pause sign-ins from
+  it, and one address can ask for at most 10 password reset emails an hour (3 per account per
+  15 minutes). Every failed sign-in gets the same answer.
+- Two-factor sign-in with an authenticator app, which Setup can require of administrators,
+  technicians or everyone (docs/TWO-FACTOR-SIGN-IN.md).
+- Every server action and file download checks the user's permissions and record scope;
+  sign-in redirects only go to pages on this site.
+- The database has no published port, and receives none of the app's secrets; attachments
+  live in a Docker volume and are only served through permission checks, always as
+  downloads.
+- Webhooks never call the server itself or the internal network (unless
+  `WEBHOOK_ALLOWED_HOSTS` allows it), and mail servers set in Setup cannot be the server itself
+  or a link-local address.
+
+Keep `.env.deploy` readable by root only, keep the server patched, and allow only ports
+22, 80 and 443 through the firewall.
+
+## 8. Monitoring and logs
+- **Setup > Data > System status** shows each check, every scheduled job's last run and last
+  error, the version, pending migrations and the newest backups. The worker runs the checks
+  every 5 minutes:
+  - the worker itself (a job started in the last 10 minutes);
+  - outgoing mail (mail waiting more than 30 minutes, or given up on in the last 24 hours);
+  - the incoming mailbox (3 failed reads in a row, or settings that cannot be used);
+  - the Microsoft Entra sync (the last run failed, or the nightly run is 2 days late);
+  - backups (the newest older than 2 days; none recorded 2 days after this check started);
+  - the attachment storage disk (85% full or more).
+- **Alerts.** A problem seen on two checks in a row is announced once to everyone whose role
+  may manage Setup > Data: in the bell and by mail. Outgoing mail problems go to the bell
+  only, since that mail would wait in the same queue. One more notice says when it is
+  resolved. The System log keeps both.
+- **From outside.** Nothing on the server can warn anyone when the whole server is down. Point
+  an outside uptime monitor at `https://<DOMAIN>/api/health?worker=required`: it answers 200
+  while the database answers and the worker ran a job in the last 10 minutes, and 503
+  otherwise. Plain `/api/health` answers 200 whenever the database answers (Docker's container
+  health check uses it) and says `"worker": "ok"`, `"late"` or `"unknown"`; neither tells
+  anything else.
+- Logs: `docker compose --env-file .env.deploy -f docker-compose.prod.yml logs -f web worker caddy`. The worker logs
+  one line per job run.
+- Admin → Audit log records sign-ins, failed sign-ins and administrative changes.
+- **Load test before launch.** `npm run load` starts a separate copy of this setup
+  (`docker-compose.load.yml`, its own database and ports on 127.0.0.1) and tests it with many
+  people at once; docs/LOAD-TEST.md has the steps. It never touches the production stack, and
+  it refuses a database it did not seed itself, so never restore a production backup into it.
+
+## 9. Time zone
+`APP_TIME_ZONE` is the default zone for dates where no site applies; `TZ` is the zone of the
+server processes, in which date-and-time form fields are read. Keep them equal. Sites,
+freeze windows and maintenance schedules carry their own zones on top of this.
+
+## 10. Troubleshooting
+| Symptom | Cause |
+| --- | --- |
+| Forms fail and the web log mentions server actions or origins | The proxy does not send `X-Forwarded-Host` (section 6). |
+| Everyone is told to wait after failed sign-ins | `TRUSTED_PROXY_COUNT` is wrong, so all users look like one address. |
+| `web` or `worker` restarts at once | A configuration error, for example an `http://` `APP_URL` or no `SETTINGS_SECRET_KEY`; the first log lines say which setting. |
+| Compose says to run with `--env-file .env.deploy` | The settings file was not passed; add `--env-file .env.deploy` to the command. |
+| The image build fails at `npm ci` | The lock file lacks packages Linux needs; run `scripts/check-lockfile.sh` and follow its repair line. |
+| System status says the worker is late | The `worker` container stopped or is stuck: `docker compose --env-file .env.deploy -f docker-compose.prod.yml logs worker`, then `restart worker`. |
+| System status says no backup is recorded | `scripts/backup.sh` is not in cron, or it cannot reach the database to record the backup (its log says so). |
+| Emails stay queued | No outgoing server is set: set `SMTP_HOST` or Setup > Mail server settings; run `npm run mail:check` (section 4). |
+| Times are an hour or more off | `TZ` / `APP_TIME_ZONE` differ or are unset (section 9). |

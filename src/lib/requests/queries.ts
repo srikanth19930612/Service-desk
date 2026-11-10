@@ -1,0 +1,319 @@
+// List queries for the technician console (views, filters, sorting).
+import { appTimeZone } from "@/lib/time";
+import { DateTime } from "luxon";
+import type { Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { requestWhereFor, type ScopedUser } from "./scope";
+import { pageNumber, recordNumber } from "@/lib/record-number";
+import { CriteriaSchema, type Criteria } from "./criteria";
+import { criteriaWhere } from "./criteria-where";
+
+export const VIEWS = {
+  open: "Open requests",
+  mine: "My open requests",
+  unassigned: "Unassigned",
+  overdue: "Overdue",
+  due_today: "Due today",
+  on_hold: "On hold",
+  pending_approval: "Pending approval",
+  created_today: "Created today",
+  awaiting: "Awaiting update",
+  cancel_flag: "Cancel flag raised",
+  waiting_editor: "Waiting for the editor",
+  following: "Following",
+  shared: "Shared with me",
+  approved_by_me: "Approved by me",
+  rejected_by_me: "Rejected by me",
+  updated_by_me: "Updated by me",
+  my_pending: "My pending requests or tasks",
+  from_maintenance: "From maintenance",
+  reportees: "Raised by my direct reportees",
+  completed: "Completed",
+  all: "All requests",
+  archived: "Archived requests",
+  trash: "Trash",
+} as const;
+export type ViewKey = keyof typeof VIEWS;
+
+export const SORTS = {
+  newest: { label: "Newest first", orderBy: { createdAt: "desc" } },
+  oldest: { label: "Oldest first", orderBy: { createdAt: "asc" } },
+  due: { label: "Due soonest", orderBy: { resolutionDueAt: { sort: "asc", nulls: "last" } } },
+  updated: { label: "Recently updated", orderBy: { lastActivityAt: "desc" } },
+  number: { label: "Number", orderBy: { number: "desc" } },
+} as const satisfies Record<string, { label: string; orderBy: Prisma.RequestOrderByWithRelationInput }>;
+export type SortKey = keyof typeof SORTS;
+
+/** The reference's "Requests updated during" choices; "" is all time (the default here). */
+export const RANGES = {
+  today: "Today",
+  yesterday: "Yesterday",
+  last7: "Last 7 days",
+  last30: "Last 30 days",
+  last_month: "Last month",
+  this_month: "This month",
+  custom: "Custom range",
+} as const;
+export type RangeKey = keyof typeof RANGES;
+
+/**
+ * Columns the list can search one by one (the reference's search row under the column heads):
+ * each value matches as "contains", ignoring case. Dates are not searched this way.
+ */
+export const COLUMN_SEARCH = ["id", "subject", "requester", "technician", "group", "status", "priority", "category", "site"] as const;
+export type ColumnSearchKey = (typeof COLUMN_SEARCH)[number];
+/** The query parameter for a column's search box. */
+export const columnSearchParam = (key: ColumnSearchKey) => `cs_${key}`;
+
+export type ListParams = {
+  view: ViewKey;
+  /** Search in columns: a value per column, all of them must match. */
+  cs: Partial<Record<ColumnSearchKey, string>>;
+  /** Updated during: a preset, or custom with `from` / `to` (yyyy-mm-dd, both days included). */
+  range: RangeKey | "";
+  from: string;
+  to: string;
+  /** The advanced filter's conditions (match all or any), or null. */
+  adv: Criteria | null;
+  /** Due by on this day (yyyy-mm-dd, the app's time zone): the availability chart's day links. */
+  due: string;
+  q: string;
+  statusId: string;
+  priorityId: string;
+  groupId: string;
+  technicianId: string;
+  kind: string;
+  /** Request template id, or "none" for requests without one. */
+  templateId: string;
+  /** Service category of the request's template ("template categories"). */
+  serviceCategoryId: string;
+  sort: SortKey;
+  page: number;
+  /** Rows per page: 10, 25, 50, 75 or 100 (the reference's choices). */
+  size: number;
+  /** List rows, a board with a column per status, cards, a split list with a preview, or by template. */
+  layout: "list" | "board" | "templates" | "card" | "split";
+  /** Split layout: the request shown in the preview pane. */
+  open: number | null;
+};
+
+const LAYOUTS = ["list", "board", "templates", "card", "split"] as const;
+
+export function parseListParams(sp: Record<string, string | string[] | undefined>): ListParams {
+  const s = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
+  const view = (s("view") in VIEWS ? s("view") : "open") as ViewKey;
+  const sort = (s("sort") in SORTS ? s("sort") : "newest") as SortKey;
+  const day = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) && DateTime.fromISO(v).isValid ? v : "");
+  const cs: ListParams["cs"] = {};
+  for (const key of COLUMN_SEARCH) {
+    const v = s(columnSearchParam(key)).trim().slice(0, 100);
+    if (v) cs[key] = v;
+  }
+  return {
+    view,
+    cs,
+    range: (s("range") in RANGES ? s("range") : "") as RangeKey | "",
+    from: day(s("from")),
+    to: day(s("to")),
+    adv: parseAdvanced(s("adv")),
+    due: day(s("due")),
+    q: s("q").trim(),
+    statusId: s("status"),
+    priorityId: s("priority"),
+    groupId: s("group"),
+    technicianId: s("technician"),
+    kind: s("kind"),
+    templateId: s("template"),
+    serviceCategoryId: s("service"),
+    sort,
+    page: pageNumber(s("page")),
+    size: [10, 25, 50, 75, 100].includes(Number(s("size"))) ? Number(s("size")) : 25,
+    layout: LAYOUTS.find((l) => l === s("layout")) ?? "list",
+    open: Number(s("open")) > 0 ? Number(s("open")) : null,
+  };
+}
+
+/** One condition per filled column search box. */
+export function columnSearchWhere(cs: ListParams["cs"]): Prisma.RequestWhereInput[] {
+  const has = (v: string) => ({ contains: v, mode: "insensitive" as const });
+  const out: Prisma.RequestWhereInput[] = [];
+  for (const key of COLUMN_SEARCH) {
+    const v = cs[key];
+    if (!v) continue;
+    switch (key) {
+      case "id": {
+        // The number, with or without its prefix ("INC-12", "#12", "12").
+        const digits = v.match(/\d+/)?.[0];
+        const n = digits && digits.length <= 9 ? Number(digits) : NaN;
+        out.push(Number.isFinite(n) ? { number: n } : { id: { in: [] } });
+        break;
+      }
+      case "subject":
+        out.push({ subject: has(v) });
+        break;
+      case "requester":
+        out.push({ requester: { OR: [{ name: has(v) }, { email: has(v) }] } });
+        break;
+      default:
+        out.push({ [key]: { name: has(v) } });
+    }
+  }
+  return out;
+}
+
+/** The advanced filter from its query parameter (JSON), or null when absent, empty or invalid. */
+function parseAdvanced(raw: string): Criteria | null {
+  if (!raw) return null;
+  try {
+    const r = CriteriaSchema.safeParse(JSON.parse(raw));
+    return r.success && r.data.conditions.length ? r.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The span a time range covers, in the app's time zone: [from, to). Null: no limit. */
+export function rangeSpan(p: Pick<ListParams, "range" | "from" | "to">, now = new Date()): { gte?: Date; lt?: Date } | null {
+  const today = DateTime.fromJSDate(now, { zone: ZONE }).startOf("day");
+  const span = (a: DateTime, b: DateTime) => ({ gte: a.toJSDate(), lt: b.toJSDate() });
+  switch (p.range) {
+    case "today":
+      return span(today, today.plus({ days: 1 }));
+    case "yesterday":
+      return span(today.minus({ days: 1 }), today);
+    case "last7":
+      return span(today.minus({ days: 6 }), today.plus({ days: 1 }));
+    case "last30":
+      return span(today.minus({ days: 29 }), today.plus({ days: 1 }));
+    case "this_month":
+      return span(today.startOf("month"), today.startOf("month").plus({ months: 1 }));
+    case "last_month":
+      return span(today.startOf("month").minus({ months: 1 }), today.startOf("month"));
+    case "custom": {
+      const out: { gte?: Date; lt?: Date } = {};
+      if (p.from) out.gte = DateTime.fromISO(p.from, { zone: ZONE }).startOf("day").toJSDate();
+      if (p.to) out.lt = DateTime.fromISO(p.to, { zone: ZONE }).startOf("day").plus({ days: 1 }).toJSDate();
+      return out.gte || out.lt ? out : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** Requests the person changed (anything but creating them), newest first; for "Updated by me". */
+export async function updatedByMeIds(userId: string) {
+  const rows = await db.$queryRaw<{ entityId: string }[]>`
+    SELECT "entityId" FROM "AuditLog"
+    WHERE "entityType" = 'Request' AND "actorId" = ${userId} AND "action" <> 'request.created' AND "entityId" IS NOT NULL
+    GROUP BY "entityId" ORDER BY max("createdAt") DESC LIMIT 2000`;
+  return rows.map((r) => r.entityId);
+}
+
+/** Requests raised by preventive maintenance schedules; for "From maintenance". */
+export async function maintenanceRequestIds() {
+  const rows = await db.auditLog.findMany({ where: { entityType: "Request", action: "maintenance.raised" }, select: { entityId: true }, orderBy: { createdAt: "desc" }, take: 2000 });
+  return rows.map((r) => r.entityId).filter((id): id is string => Boolean(id));
+}
+
+/** Ids some views need from other tables; the page looks them up before building the filter. */
+export type ListExtra = { updatedIds?: string[]; maintenanceIds?: string[] };
+
+const ZONE = appTimeZone();
+const inProgress = { status: { statusType: "IN_PROGRESS" as const } };
+
+/** Combines access scope, view and filters. Returns null when the user may not list requests. */
+export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date(), extra: ListExtra = {}): Prisma.RequestWhereInput | null {
+  const scope = requestWhereFor(user, "view");
+  if (!scope) return null;
+  // Trash lists deleted requests, so it needs the scope without the isDeleted filter.
+  const { isDeleted: _ignored, ...scopeWithoutDeleted } = scope;
+  void _ignored;
+  // Archived requests only show in their own view (and the trash).
+  const base: Prisma.RequestWhereInput =
+    p.view === "trash" ? { ...scopeWithoutDeleted, isDeleted: true } : p.view === "archived" ? { ...scope, archivedAt: { not: null } } : { ...scope, archivedAt: null };
+
+  const startOfDay = DateTime.fromJSDate(now, { zone: ZONE }).startOf("day");
+  const endOfDay = startOfDay.plus({ days: 1 });
+  const viewWhere: Record<ViewKey, Prisma.RequestWhereInput> = {
+    open: inProgress,
+    mine: { ...inProgress, technicianId: user.id },
+    unassigned: { ...inProgress, technicianId: null },
+    overdue: { ...inProgress, OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] },
+    due_today: { ...inProgress, resolutionDueAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } },
+    on_hold: { status: { statusType: "IN_PROGRESS", stopTimer: true } },
+    pending_approval: { approvalStatus: "PENDING", status: { statusType: "IN_PROGRESS" } },
+    created_today: { createdAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } },
+    // The requester wrote and no technician has replied since.
+    awaiting: { ...inProgress, awaitingSince: { not: null } },
+    // The requester asked to cancel (Phase 59), or the request waits for its editor (Phase 61).
+    cancel_flag: { ...inProgress, cancelRequestedAt: { not: null } },
+    waiting_editor: { ...inProgress, editorWaitingSince: { not: null } },
+    following: { followers: { some: { userId: user.id } } },
+    shared: { shares: { some: { userId: user.id } } },
+    approved_by_me: { approvalStages: { some: { approvals: { some: { approverId: user.id, status: "APPROVED" } } } } },
+    rejected_by_me: { approvalStages: { some: { approvals: { some: { approverId: user.id, status: "REJECTED" } } } } },
+    updated_by_me: { id: { in: extra.updatedIds ?? [] } },
+    // Open requests the person raised, or with an open task of theirs.
+    my_pending: { OR: [{ ...inProgress, requesterId: user.id }, { tasks: { some: { ownerId: user.id, status: { notIn: ["COMPLETED", "CANCELED"] } } } }] },
+    reportees: { requester: { reportingToId: user.id } },
+    from_maintenance: { id: { in: extra.maintenanceIds ?? [] } },
+    completed: { status: { statusType: "COMPLETED" } },
+    all: {},
+    archived: {},
+    trash: {},
+  };
+
+  const filters: Prisma.RequestWhereInput[] = [viewWhere[p.view]];
+  if (p.q) {
+    const n = recordNumber(p.q);
+    filters.push({
+      OR: [
+        { subject: { contains: p.q, mode: "insensitive" } },
+        { requester: { name: { contains: p.q, mode: "insensitive" } } },
+        { requester: { email: { contains: p.q, mode: "insensitive" } } },
+        ...(n ? [{ number: n }] : []),
+      ],
+    });
+  }
+  if (p.statusId) filters.push({ statusId: p.statusId });
+  if (p.priorityId) filters.push({ priorityId: p.priorityId });
+  if (p.groupId) filters.push({ groupId: p.groupId === "none" ? null : p.groupId });
+  if (p.technicianId) filters.push({ technicianId: p.technicianId === "none" ? null : p.technicianId });
+  if (p.kind === "INCIDENT" || p.kind === "SERVICE_REQUEST") filters.push({ kind: p.kind });
+  if (p.templateId) filters.push({ templateId: p.templateId === "none" ? null : p.templateId });
+  if (p.serviceCategoryId) filters.push({ template: { serviceCategoryId: p.serviceCategoryId } });
+  // "Updated during": the request's last activity falls in the span.
+  const span = rangeSpan(p, now);
+  if (span) filters.push({ lastActivityAt: span });
+  if (p.adv) filters.push(criteriaWhere(p.adv));
+  filters.push(...columnSearchWhere(p.cs));
+  if (p.due) {
+    const d = DateTime.fromISO(p.due, { zone: ZONE }).startOf("day");
+    filters.push({ resolutionDueAt: { gte: d.toJSDate(), lt: d.plus({ days: 1 }).toJSDate() } });
+  }
+  return { AND: [base, ...filters] };
+}
+
+export const LIST_INCLUDE = {
+  requester: { select: { name: true, email: true, isVip: true } },
+  technician: { select: { name: true } },
+  group: { select: { name: true } },
+  status: { select: { name: true, color: true, statusType: true, stopTimer: true } },
+  priority: { select: { name: true, color: true } },
+} satisfies Prisma.RequestInclude;
+
+/** True when the request is the viewer's and something happened since they last opened it (shown in bold). */
+export function isUnreadFor(viewerId: string, r: { technicianId: string | null; technicianSeenAt: Date | null; lastActivityAt: Date }) {
+  return r.technicianId === viewerId && (!r.technicianSeenAt || r.lastActivityAt > r.technicianSeenAt);
+}
+
+/** Records that the assigned technician has seen the request, without touching its "updated" time. */
+export async function markSeenByTechnician(requestId: string) {
+  await db.$executeRaw`UPDATE "Request" SET "technicianSeenAt" = now() WHERE "id" = ${requestId}`;
+}
+
+/** True when the resolution target has passed and the clock is still running. */
+export function isOverdueNow(r: { isOverdue: boolean; resolutionDueAt: Date | null; slaPausedAt: Date | null; status: { statusType: string } }, now = new Date()) {
+  if (r.status.statusType === "COMPLETED") return false;
+  return r.isOverdue || Boolean(r.resolutionDueAt && !r.slaPausedAt && r.resolutionDueAt < now);
+}

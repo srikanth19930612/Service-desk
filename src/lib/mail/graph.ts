@@ -1,0 +1,176 @@
+// Microsoft 365 through Microsoft Graph, signed in as an app registered in Microsoft Entra
+// (client credentials: tenant, client ID and secret; no person signs in). Mail is sent as MIME
+// with users/{mailbox}/sendMail, and read from a folder of the mailbox, as MIME too, so the same
+// parsing and threading as IMAP apply. The secret only ever goes to Microsoft's sign-in address.
+import { createHash } from "node:crypto";
+import nodemailer, { type Transporter } from "nodemailer";
+import type { Transport } from "nodemailer";
+
+export type GraphConnection = { tenant: string; clientId: string; secret: string; mailbox: string; cloud: "global" };
+
+/** A failure that retrying does not mend (the mail is too large): the mail fails at once. */
+export class PermanentMailError extends Error {
+  permanent = true;
+}
+
+/** Microsoft said to slow down: leave the rest for the next run. */
+export class GraphThrottledError extends Error {}
+
+export class GraphError extends Error {
+  constructor(
+    message: string,
+    public status?: number,
+  ) {
+    super(message);
+  }
+}
+
+/** Fixed addresses per cloud; the server configuration may point both elsewhere (tests and local stand-ins only). */
+export function graphEndpoints(cloud: "global" = "global") {
+  void cloud;
+  return {
+    login: (process.env.MICROSOFT_LOGIN_URL || "https://login.microsoftonline.com").replace(/\/$/, ""),
+    graph: (process.env.MICROSOFT_GRAPH_URL || "https://graph.microsoft.com").replace(/\/$/, ""),
+  };
+}
+
+const TIMEOUT_MS = 15_000;
+/** Graph refuses requests over 4 MB; the MIME goes base64-encoded, so this is the encoded size. */
+export const GRAPH_MAX_REQUEST_BYTES = 4 * 1024 * 1024;
+
+const tokens = new Map<string, { token: string; expires: number }>();
+const fingerprint = (c: GraphConnection) => createHash("sha256").update([c.cloud, c.tenant, c.clientId, c.secret, graphEndpoints(c.cloud).login].join("\n")).digest("hex");
+
+/** Forgets the tokens kept for these settings (a side was saved or cleared). */
+export function forgetGraphTokens() {
+  tokens.clear();
+}
+
+/** An app token for Graph; kept until a minute before it expires. Entra's own message (AADSTS...) is passed on. */
+export async function graphToken(c: GraphConnection): Promise<string> {
+  const key = fingerprint(c);
+  const held = tokens.get(key);
+  if (held && held.expires > Date.now() + 60_000) return held.token;
+  const { login, graph } = graphEndpoints(c.cloud);
+  let res: Response;
+  try {
+    res = await fetch(`${login}/${encodeURIComponent(c.tenant)}/oauth2/v2.0/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: c.clientId, client_secret: c.secret, scope: `${graph}/.default`, grant_type: "client_credentials" }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new GraphError(`Microsoft sign-in could not be reached (${err instanceof Error ? err.message : String(err)}).`);
+  }
+  const body = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string; error_description?: string };
+  if (!res.ok || !body.access_token) {
+    const why = body.error_description?.split(/\r?\n/)[0] ?? body.error ?? `HTTP ${res.status}`;
+    throw new GraphError(`Microsoft sign-in refused the app: ${why}`, res.status);
+  }
+  tokens.set(key, { token: body.access_token, expires: Date.now() + (body.expires_in ?? 3600) * 1000 });
+  return body.access_token;
+}
+
+/** The application permissions Entra put in the token (none when they are granted in Exchange instead). */
+export function tokenRoles(token: string): string[] {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as { roles?: unknown };
+    return Array.isArray(payload.roles) ? payload.roles.filter((r): r is string => typeof r === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+const user = (c: GraphConnection) => `/users/${encodeURIComponent(c.mailbox)}`;
+
+async function graphFetch(c: GraphConnection, path: string, init: RequestInit = {}): Promise<Response> {
+  const token = await graphToken(c);
+  let res: Response;
+  try {
+    res = await fetch(`${graphEndpoints(c.cloud).graph}/v1.0${path}`, {
+      ...init,
+      headers: { authorization: `Bearer ${token}`, ...(init.headers as Record<string, string> | undefined) },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new GraphError(`Microsoft Graph could not be reached (${err instanceof Error ? err.message : String(err)}).`);
+  }
+  if (res.status === 429) throw new GraphThrottledError("Microsoft Graph asked to slow down; the rest waits for the next run.");
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
+    const why = body.error?.message ?? body.error?.code ?? `HTTP ${res.status}`;
+    if (res.status === 413) throw new PermanentMailError(`Microsoft 365 refused the mail as too large (${why}).`);
+    throw new GraphError(`Microsoft Graph refused the request: ${why}`, res.status);
+  }
+  return res;
+}
+
+/** Sends one MIME message from the mailbox (it is kept in its Sent Items). */
+export async function sendMime(c: GraphConnection, mime: Buffer) {
+  const body = mime.toString("base64");
+  if (Buffer.byteLength(body) > GRAPH_MAX_REQUEST_BYTES) {
+    throw new PermanentMailError(`Too large for Microsoft 365: ${(Buffer.byteLength(body) / 1048576).toFixed(1)} MB once encoded, over Microsoft Graph's 4 MB per mail. Send the files another way, or use an SMTP server.`);
+  }
+  await graphFetch(c, `${user(c)}/sendMail`, { method: "POST", headers: { "content-type": "text/plain" }, body });
+}
+
+/** A nodemailer transport that sends through Graph, so delivery works as with SMTP. Bcc stays in the MIME: Graph takes the recipients from it. */
+export function graphTransport(c: GraphConnection): Transporter {
+  const transport: Transport<{ envelope: { from: string | false; to: string[] }; messageId: string }> = {
+    name: "microsoft-graph",
+    version: "1",
+    send(mail, callback) {
+      mail.message.keepBcc = true;
+      mail.message.build((err, mime) => {
+        if (err) return callback(err, undefined as never);
+        sendMime(c, mime).then(
+          () => callback(null, { envelope: mail.message.getEnvelope(), messageId: mail.message.messageId() }),
+          (e: Error) => callback(e, undefined as never),
+        );
+      });
+    },
+  };
+  return nodemailer.createTransport(transport) as unknown as Transporter;
+}
+
+/** Well-known folder names Graph takes as they are. */
+const WELL_KNOWN = new Set(["inbox", "archive", "junkemail", "deleteditems", "sentitems", "drafts"]);
+
+/** The folder's Graph id: a well-known name, else a folder of that display name at the top or inside the Inbox. */
+export async function folderId(c: GraphConnection, folder: string): Promise<string> {
+  const name = folder.trim();
+  if (WELL_KNOWN.has(name.toLowerCase().replace(/\s+/g, ""))) return name.toLowerCase().replace(/\s+/g, "");
+  const filter = `?$filter=${encodeURIComponent(`displayName eq '${name.replace(/'/g, "''")}'`)}&$select=id`;
+  for (const base of [`${user(c)}/mailFolders`, `${user(c)}/mailFolders/inbox/childFolders`]) {
+    const found = (await (await graphFetch(c, `${base}${filter}`)).json()) as { value?: { id: string }[] };
+    if (found.value?.[0]) return found.value[0].id;
+  }
+  throw new GraphError(`folder "${name}" not found in ${c.mailbox}`);
+}
+
+/** Signs in and opens the folder, reading nothing. */
+export async function graphFolderStatus(c: GraphConnection, folder: string) {
+  const id = await folderId(c, folder);
+  const f = (await (await graphFetch(c, `${user(c)}/mailFolders/${encodeURIComponent(id)}?$select=displayName,unreadItemCount`)).json()) as { displayName?: string; unreadItemCount?: number };
+  return { name: f.displayName ?? folder, unread: f.unreadItemCount ?? 0 };
+}
+
+/**
+ * Unread mail in the folder, oldest first, as MIME. Each is handed to `store`, and marked read
+ * only once it is stored, so nothing is lost when storing fails.
+ */
+export async function fetchUnreadMime(c: GraphConnection, folder: string, max: number, store: (mime: Buffer, graphId: string) => Promise<boolean>) {
+  const id = await folderId(c, folder);
+  const list = (await (
+    await graphFetch(c, `${user(c)}/mailFolders/${encodeURIComponent(id)}/messages?$filter=${encodeURIComponent("isRead eq false")}&$select=id,receivedDateTime&$top=${max}`)
+  ).json()) as { value?: { id: string; receivedDateTime?: string }[] };
+  const messages = [...(list.value ?? [])].sort((a, b) => (a.receivedDateTime ?? "").localeCompare(b.receivedDateTime ?? ""));
+  let stored = 0;
+  for (const m of messages) {
+    const mime = Buffer.from(await (await graphFetch(c, `${user(c)}/messages/${encodeURIComponent(m.id)}/$value`)).arrayBuffer());
+    if (await store(mime, m.id)) stored++;
+    await graphFetch(c, `${user(c)}/messages/${encodeURIComponent(m.id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ isRead: true }) });
+  }
+  return stored;
+}

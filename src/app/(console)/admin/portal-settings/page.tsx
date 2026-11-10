@@ -1,0 +1,176 @@
+import { ActionForm, FieldError } from "@/components/action-form";
+import { Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
+
+const SCOPES = [
+  { value: "department", label: "People in their department" },
+  { value: "site", label: "People at their site" },
+  { value: "all", label: "Everyone" },
+];
+import { requireAdmin } from "@/lib/auth/session";
+import { getSetting } from "@/lib/settings";
+import { saveSettingsForm } from "../request-settings/actions";
+
+export default async function PortalSettingsPage() {
+  await requireAdmin("admin.portal");
+  const [portal, survey] = await Promise.all([getSetting("portal"), getSetting("survey")]);
+  return (
+    <div className="space-y-8">
+      <PageHeader title="Portal settings" description="What requesters can do in the self-service portal, the knowledge base, and the satisfaction survey." />
+      <Card className="p-5">
+        <h2 className="mb-4 font-semibold">Self-service portal</h2>
+        <ActionForm action={saveSettingsForm.bind(null, "portal")}>
+          <Field label="Welcome text" name="welcomeText">
+            <Input name="welcomeText" defaultValue={portal.welcomeText} />
+            <FieldError name="welcomeText" />
+          </Field>
+          <Checkbox name="allowClose" label="Requesters can confirm a fix and close their resolved requests" defaultChecked={portal.allowClose} />
+          <Checkbox name="allowCancel" label="Requesters can cancel their open requests" defaultChecked={portal.allowCancel} />
+          <Checkbox name="showApprovals" label="Show approval progress to requesters" defaultChecked={portal.showApprovals} />
+          <Checkbox name="allowOnBehalf" label="Requesters can raise requests for other people" defaultChecked={portal.allowOnBehalf} />
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Raise requests on behalf of" name="onBehalfScope">
+              <Select name="onBehalfScope" defaultValue={portal.onBehalfScope} options={SCOPES} />
+            </Field>
+            <Field label="Cancelling" name="cancelMode">
+              <Select
+                name="cancelMode"
+                defaultValue={portal.cancelMode}
+                options={[
+                  { value: "direct", label: "Requesters cancel directly" },
+                  { value: "request", label: "Requesters ask the technician to cancel" },
+                ]}
+              />
+            </Field>
+            <Field label="Requesters edit their open requests" name="editOwn">
+              <Select
+                name="editOwn"
+                defaultValue={portal.editOwn}
+                options={[
+                  { value: "none", label: "No" },
+                  { value: "incident", label: "Incidents only" },
+                  { value: "service", label: "Service requests only" },
+                  { value: "both", label: "Incidents and service requests" },
+                ]}
+              />
+            </Field>
+          </div>
+          <Checkbox name="allowRecipients" label="Requesters can add people to keep informed when they reply" defaultChecked={portal.allowRecipients} />
+          <Field label="People they can add" name="recipientScope">
+            <Select name="recipientScope" defaultValue={portal.recipientScope} options={SCOPES} />
+          </Field>
+          <Checkbox name="requesterReminders" label="Requesters can set reminders on their requests" defaultChecked={portal.requesterReminders} />
+          <Checkbox name="hideDefaultTemplate" label="Do not show the default template to requesters" defaultChecked={portal.hideDefaultTemplate} />
+          <Checkbox name="emailAssets" label="Automatically include the assets of the requester when a request is created through email" defaultChecked={portal.emailAssets} />
+          <Checkbox name="allowProfileEdit" label="People can edit their own phone, mobile and job title" defaultChecked={portal.allowProfileEdit} />
+          <Checkbox name="showCosts" label="Show service costs to requesters in the catalog" defaultChecked={portal.showCosts} />
+          <Checkbox name="showCostsToApprovers" label="Show service costs to approvers" defaultChecked={portal.showCostsToApprovers} />
+          <fieldset>
+            <legend className="text-sm font-medium text-slate-700">Portal search looks in</legend>
+            <input type="hidden" name="searchModules" value="" />
+            <div className="mt-1 flex flex-wrap gap-4 text-sm">
+              {(
+                [
+                  ["announcements", "Announcements"],
+                  ["solutions", "Solutions"],
+                  ["templates", "Request templates"],
+                  ["requests", "Their own requests"],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} className="flex items-center gap-2">
+                  <input type="checkbox" name="searchModules" value={value} defaultChecked={portal.searchModules.includes(value)} />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend className="text-sm font-medium text-slate-700">Portal navigation (Home always shows)</legend>
+            <input type="hidden" name="navTabs" value="" />
+            <div className="mt-1 flex flex-wrap gap-4 text-sm">
+              {(
+                [
+                  ["catalog", "Catalog"],
+                  ["requests", "Requests"],
+                  ["assets", "Assets"],
+                  ["solutions", "Solutions"],
+                  ["announcements", "Announcements"],
+                  ["reminders", "Reminders"],
+                  ["approvals", "Approvals"],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} className="flex items-center gap-2">
+                  <input type="checkbox" name="navTabs" value={value} defaultChecked={portal.navTabs.includes(value)} />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-[0.8rem] text-sd-muted">
+              {
+                "Tabs appear in the requester's tab row, followed by the extra links. Solutions also needs the knowledge base switch below, Reminders the reminders switch above, and Approvals also shows whenever the person has approvals waiting."
+              }
+            </p>
+          </fieldset>
+          <Field label="Extra navigation links" name="navLinks" hint='One per line, as "Label | https://example.com". They appear at the end of the tab row.'>
+            <Textarea name="navLinks" rows={3} defaultValue={portal.navLinks} />
+            <FieldError name="navLinks" />
+          </Field>
+          <Field label="Footer text" name="footerText" hint="Shown under every portal page; empty for no footer.">
+            <Input name="footerText" defaultValue={portal.footerText} maxLength={500} />
+          </Field>
+          <Field label="Footer links" name="footerLinks" hint='One per line, as "Label | https://example.com".'>
+            <Textarea name="footerLinks" rows={3} defaultValue={portal.footerLinks} />
+            <FieldError name="footerLinks" />
+          </Field>
+          <Checkbox
+            name="showDepartmentRequests"
+            label="Requesters can read requests raised in their department (they cannot reply, close or cancel them; internal notes stay hidden)"
+            defaultChecked={portal.showDepartmentRequests}
+          />
+        </ActionForm>
+      </Card>
+      <p className="text-[0.8667rem] text-sd-muted">
+        The knowledge base (numbering, suggestions, approval, what requesters see) is set under{" "}
+        <a href="/admin/solution-settings" className="text-indigo-700 hover:underline">
+          Solution configuration
+        </a>
+        .
+      </p>
+      <Card className="p-5">
+        <h2 className="mb-4 font-semibold">Satisfaction survey</h2>
+        <ActionForm action={saveSettingsForm.bind(null, "survey")}>
+          <Checkbox name="enabled" label="Email a survey when a request is resolved or closed" defaultChecked={survey.enabled} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Send a survey" name="schedule">
+              <Select
+                name="schedule"
+                defaultValue={survey.schedule}
+                options={[
+                  { value: "EVERY", label: "Every time a request is completed" },
+                  { value: "NTH_ALL", label: "After every N requests completed" },
+                  { value: "NTH_REQUESTER", label: "After every N requests of a requester completed" },
+                ]}
+              />
+              <FieldError name="schedule" />
+            </Field>
+            <Field label="N (requests)" name="everyNth" hint="For the two counted choices; 1 = every request.">
+              <Input name="everyNth" type="number" min={1} max={100} defaultValue={survey.everyNth} />
+              <FieldError name="everyNth" />
+            </Field>
+            <Field label="Link valid for (days)" name="validDays">
+              <Input name="validDays" type="number" min={1} max={90} defaultValue={survey.validDays} />
+              <FieldError name="validDays" />
+            </Field>
+          </div>
+          <Field label="Introduction" name="intro">
+            <Textarea name="intro" rows={2} defaultValue={survey.intro} />
+            <FieldError name="intro" />
+          </Field>
+          <Field label="Thank-you message" name="thanks">
+            <Textarea name="thanks" rows={2} defaultValue={survey.thanks} />
+            <FieldError name="thanks" />
+          </Field>
+        </ActionForm>
+      </Card>
+    </div>
+  );
+}

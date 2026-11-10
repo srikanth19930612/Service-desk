@@ -1,0 +1,69 @@
+import { getCurrentUser } from "@/lib/auth/session";
+import { csvCell } from "@/lib/csv-out";
+import { db } from "@/lib/db";
+import { formatCustomValue, parseValues } from "@/lib/requests/custom-fields";
+import { buildListWhere, isOverdueNow, LIST_INCLUDE, maintenanceRequestIds, parseListParams, SORTS, updatedByMeIds } from "@/lib/requests/queries";
+import { formatRef } from "@/lib/requests/ref";
+import { getSetting } from "@/lib/settings";
+
+const MAX_ROWS = 10_000;
+
+
+export async function GET(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) return new Response("Unauthorized", { status: 401 });
+  // The console's export, with its technician, group and SLA columns: technicians only, as the
+  // request list is (Phase 161, SEC-09). Requesters see their requests in the portal.
+  if (user.userType !== "TECHNICIAN") return new Response("Forbidden", { status: 403 });
+  const params = parseListParams(Object.fromEntries(new URL(request.url).searchParams));
+  const extra = params.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : params.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {};
+  const where = buildListWhere(user, params, new Date(), extra);
+  if (!where) return new Response("Forbidden", { status: 403 });
+
+  const [settings, customDefs, rows] = await Promise.all([
+    getSetting("requests"),
+    db.customField.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
+    db.request.findMany({
+      where,
+      include: { ...LIST_INCLUDE, category: { select: { name: true } }, site: { select: { name: true } } },
+      orderBy: [SORTS[params.sort].orderBy, { number: "desc" }],
+      take: MAX_ROWS,
+    }),
+  ]);
+  const now = new Date();
+  const header = ["ID", "Subject", "Kind", "Requester", "Requester email", "Technician", "Group", "Site", "Category", "Status", "Priority", "Created", "Due by", "Overdue", "First response", "Resolved", "Closed", ...customDefs.map((d) => d.label)];
+  const lines = [header.map(csvCell).join(",")];
+  for (const r of rows) {
+    lines.push(
+      [
+        formatRef(r, settings),
+        r.subject,
+        r.kind === "INCIDENT" ? "Incident" : "Service request",
+        r.requester.name,
+        r.requester.email,
+        r.technician?.name,
+        r.group?.name,
+        r.site?.name,
+        r.category?.name,
+        r.status.name,
+        r.priority?.name,
+        r.createdAt,
+        r.resolutionDueAt,
+        isOverdueNow(r, now) ? "Yes" : "No",
+        r.firstRespondedAt,
+        r.resolvedAt,
+        r.closedAt,
+        ...customDefs.map((d) => formatCustomValue(d, parseValues(r.customFields)[d.key])),
+      ]
+        .map(csvCell)
+        .join(","),
+    );
+  }
+  return new Response("﻿" + lines.join("\r\n"), {
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="requests-${now.toISOString().slice(0, 10)}.csv"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}

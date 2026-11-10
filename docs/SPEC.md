@@ -1,0 +1,3486 @@
+# SVNT Service Desk — feature spec & build stages
+
+Built from a read-only audit of a reference service desk. Stack: Next.js 16 (App Router,
+TypeScript), PostgreSQL (Docker), Prisma, zod, Tailwind. Our own design and branding.
+
+## Stage 0 — Foundation (done)
+Done:
+- [x] Postgres via docker-compose, Prisma 7 schema + first migration + idempotent seed,
+  `.env.example`.
+- [x] Auth: email + password (bcrypt), DB-backed sessions (httpOnly cookie, hashed token,
+  12 h idle timeout, 7-day absolute cap), logout, account lockout after 5 failures, safe `next` redirect.
+- [x] Org model: regions, sites, departments, operational hours (per weekday), holiday
+  groups + holidays.
+- [x] Users: requesters + technicians, reporting manager, technician groups, user groups.
+- [x] Roles & permissions (module x action with scope all / site / group / own); system
+  roles Administrator, Site Administrator, Technician, Requester.
+- [x] Audit log helper (used by sign-in); health endpoint; security headers.
+- [x] Technician console shell + requester portal shell, role-based navigation.
+
+- [x] Password reset by email, invitations for new users, change password.
+- [x] Email outbox with SMTP delivery and retries (dev mode logs instead of sending).
+- [x] Background worker (`npm run worker`, pg-boss schedules + outbox loop).
+- [x] Admin screens: regions, sites, departments, operational hours, holiday groups,
+  technicians / requesters, roles (permission grid), technician groups, user groups,
+  audit log.
+- [x] Inbound email poller (IMAP -> stored messages; turning them into requests is Stage 1).
+- [x] Tests: unit (vitest) and end-to-end (Playwright, throwaway users with random passwords).
+
+## Stage 1 — Incident & service request core (built; see status below)
+- Lookups admin: category > subcategory > item, status (type + stop-timer + colour),
+  priority (colour), impact, urgency, priority matrix (+ override flag), level, mode,
+  request type, closure codes, task / worklog types.
+- Requests: list with saved views (my / open / overdue / due today / unassigned / on hold /
+  pending approval / followed...), filters, column chooser, bulk actions (assign, pick up,
+  close, merge, link, delete -> trash), export CSV.
+- Request form driven by templates; detail page with conversations (email replies,
+  notes public/private), details, tasks, approvals, worklogs + timer, history,
+  associations (linked requests), resolution, attachments.
+- SLA engine: criteria-matched SLAs, response/resolution due dates honouring operational
+  hours + holidays, stop-timer statuses, escalations (multi-level), violation flags.
+- Business rules (on create / edit / email): criteria -> set fields / assign / notify.
+- Technician auto-assign (round robin / load balancing, availability, exclusions).
+- Closure rules, reopen rules, approval settings, ID prefixes, advanced portal settings.
+- Notification rules + editable email templates with placeholders.
+- Technician home: My Summary counters + dashboard widgets (by technician, by priority,
+  by mode, SLA violations, approaching SLA, received / completed last 20 days).
+
+### Stage 1 status
+Built and tested (unit, integration and browser tests):
+- Lookups admin (statuses with system keys, priorities, impact, urgency, levels, modes, request types,
+  closure / task / worklog types), category tree, priority matrix, request settings (prefixes, reopen,
+  closure rules, approval statuses).
+- Requests: saved views, search, filters, sorting, paging, bulk pick-up / assign / status / trash /
+  restore, CSV export; create and edit forms driven by templates (defaults, hidden and required
+  fields, cascading category and group selects, attachments); detail page with conversations
+  (replies, public / internal notes), details and resolution, tasks, worklogs and timer,
+  multi-stage approvals, history, linked requests, merge, follow.
+- Engines: SLA (business hours, holidays, site time zones, pause / resume, re-match, escalations up to
+  four levels, overdue flags), business rules (conditions, set-field and email actions, cascade,
+  operational-hours windows), auto-assign (round robin / load balancing, leave, exclusions),
+  notification templates (13 events, editable, placeholders), auto-close of resolved requests.
+- Email: outbox with retries, Message-ID threading, inbound IMAP with loop protection and
+  requester creation.
+- Technician dashboard and "My approvals" (open to any signed-in user, so managers who are
+  requesters can approve).
+- Permissions: list, detail, export, bulk actions and attachment downloads all use one scoping
+  function; changing assignee or group needs "assign", completing a request needs "close".
+- Requester emails do not link to a portal page yet (`{{request.portalLink}}` is empty until
+  Stage 2); requesters reply by email.
+Not built in Stage 1 (form rules, reply / resolution templates, additional fields and email
+commands were added in Phase 7): details-page layout customisation.
+
+## Stage 2 — Self-service portal & service catalog (built; see status below)
+
+### Stage 2 status
+Built and tested (unit, integration and browser tests):
+- Requester portal: home (welcome, search, announcements, catalog tiles, recent requests),
+  catalog with search and categories, request forms with template questions and attachments,
+  "my requests" (open / closed), request page (public conversation only, replies with files,
+  approval progress, confirm-the-fix to close, cancel with reason), announcements.
+- Service catalog admin: service categories; template editor section for category, cost,
+  questions (7 answer types), up to three approval stages (manager, department head, named
+  people), automatic tasks (on submission / on approval) and visibility (user groups, sites,
+  departments).
+- Approvals start automatically for catalog requests; approval tasks are added on approval.
+- Satisfaction survey: settings (every Nth request, link validity, texts), questions,
+  public one-time survey link emailed on resolve / close, results page (response rate,
+  average score, answers and comments).
+- Portal settings: close, cancel, show approvals, raise on behalf of colleagues, show costs.
+Not built in Stage 2: nothing outstanding (form rules and reply / resolution templates came
+in Phase 7, portal knowledge-base search in Stage 3, department requests in Phase 8).
+
+## Stage 2 plan (original)
+- Requester portal: raise request from catalog, my requests, approvals, reply / close /
+  cancel, KB search, announcements, profile; portal permission settings.
+- Service categories, service request templates with resources (questions), multi-stage
+  approvals, auto-tasks, cost visibility, template visibility rules.
+- Form rules (show / hide / mandate / set value), reply & resolution templates.
+- Customer satisfaction survey (settings, questions, results).
+
+## Stage 3 — Knowledge base (Solutions) & announcements (built; see status below)
+
+### Stage 3 status
+Built and tested (unit, integration and browser tests):
+- Solutions with numbers (SOL-n), topic tree, keywords, plain-text content, attachments,
+  public/internal flag, review and expiry dates, views and helpful votes.
+- Workflow: draft, submit for approval, approve / send back with reason (emails the author;
+  approvers are anyone holding solutions.approve). Authors can revise their own article until
+  it is published; after that only editors can change it. Editing a published article
+  creates proposed changes (Phase 7): the published text stays live until they are
+  approved, unless the editor can approve. Approval can be switched off.
+- Postgres full-text search (title > keywords > content, any-word matching ranked by
+  relevance, safe against query injection), views: published, my drafts, pending, sent
+  back, due for review, expired, all, trash.
+- Requests: search solutions from a request, "use this" copies a public article into the
+  resolution and links it (internal articles are only linked, since requesters see the
+  resolution); "save this resolution as a solution".
+- Portal: knowledge base search and articles (public, published, unexpired only), helpful
+  votes, combined search of services and articles, suggestions while typing a problem.
+- Settings: approval required, review period, portal access. Announcements were built in
+  Stage 2.
+Not yet built: rich-text formatting, per-group visibility of internal articles. (Version
+history was added in Phase 7.)
+
+## Stage 3 plan (original)
+- Topic tree, solution approval workflow, visibility, review/expiry dates, votes,
+  create from resolution, portal search.
+
+## Stage 4 — Problem & Change management (+ Releases) (built; see status below)
+
+### Stage 4 status
+Built and tested (unit, integration and browser tests).
+- Problems (PB-n): details, analysis (impact, root cause, symptoms), solution (workaround,
+  resolution, known-error flag), status with closure code, linked requests (one problem per
+  request), notes, tasks, time spent, history, trash. Resolving or closing needs a root cause
+  and resolution (setting); a known error needs a workaround. The workaround shows on linked
+  requests in the console only, never in the portal. Problems can be raised from a request.
+- Changes (CH-n): types (with default workflow and an emergency flag), risk, reason, roles
+  (requester, owner, manager, implementer, reviewer, line manager, UAT owner), plans
+  (impact, rollout, backout, checklist), schedule and downtime, closure code.
+  - Stage engine: eight fixed stages; workflows choose which stages a change uses (normal,
+    emergency, standard without CAB). A change follows its type's default workflow; only
+    change approvers may pick another, so a major change cannot skip the CAB. Statuses per stage are admin-editable and email the
+    roles they list; the engine acts on built-in status keys, never names. Moving on needs
+    the stage's tasks finished; send-back needs a reason; cancelling needs a reason;
+    double submits are refused.
+  - CAB: boards with members; entering CAB evaluation starts a round with the members at that
+    moment; "every member" or "first decision" rule; rejecting needs a reason; a change sent
+    back before CAB gets a fresh round later. Members decide on /approvals, so they need no
+    console access.
+  - Freeze and maintenance windows (one-off, daily, weekly on chosen days, monthly; time
+    zone aware, emergency changes exempt): warn or block per setting; changes outside every
+    applicable maintenance window are flagged; overlapping changes are listed. Change calendar.
+  - Links to requests (started by / caused by), problems and releases.
+- Releases (RL-n): nine fixed stages on the same status engine, release roles, plans,
+  schedule, closure codes, linked changes; a release can be started from a change.
+- Shared: notes, tasks (per stage) and time entries in one set of tables with a database
+  check that each row has exactly one owner; history in the audit log; scoping functions per
+  module used by every page and action.
+- Technicians see all problems, changes and releases and can edit, assign and close those of
+  their groups (or where they hold a role). Emails link portal-only people to /approvals,
+  never to console pages. Email replies to problem / change / release / knowledge-base
+  notifications are ignored instead of becoming new requests.
+- Fixed along the way: forms no longer lose typed input when a save fails, and show the saved
+  values (including dropdowns) after a save; repeated forms on one page get unique field ids
+  so labels point at the right inputs.
+Not built in Stage 4: the visual workflow designer (workflows are stage checklists),
+approvals other than CAB for releases. (Purchase orders have approval chains since Phase 15.)
+(CI links came in Stage 5, change templates in Phase 8, problem templates in Phase 10,
+release templates in Phase 11. Date-time fields are read in the desk's time zone since
+Phase 11; before that some forms used the server's zone.)
+
+## Stage 5 — Assets & CMDB (built; see status below)
+
+### Stage 5 status
+Built and tested (unit, integration and browser tests). The reference portal could not be
+re-inspected for this stage; the design comes from the first-pass notes, so details are our
+own choices.
+- Lookups (admin "Assets & CMDB"): product types (IT, non-IT, component), products, vendors,
+  asset states with built-in keys, software titles, CI types (tree), relationship types.
+- Assets: unique tags (auto-numbered with a prefix when empty), unique serials, product,
+  state, site, location, department, assigned person, components (parent asset, loops
+  refused), vendor, purchase cost and date, warranty, straight-line book value, network
+  details, notes, trash, field history. Assigning puts an asset in use, returning puts it in
+  store, disposed or expired assets cannot be assigned. Views: in store, in use, on loan,
+  overdue loans, warranty ending, not yet confirmed.
+- Loans with due dates; acknowledgements: the assignee confirms or disputes receipt in the
+  portal ("My assets"); only the assignee can answer.
+- CSV import: validates every row first (products, states, sites, people by email; never
+  creates people), shows a preview, then writes all rows or none. Rows matching an existing
+  tag update only the cells filled in, and only assets the importer may edit. Confirmation
+  emails to assignees are off unless ticked.
+- Software and licences: licence types, seats, expiry, cost, vendor; seats given to an asset
+  or a person (never more than bought); installations; compliance view (seats bought vs
+  given vs installed, not-allowed software). Licence keys are masked; only asset admins
+  (admin.assets) can see or set them; they are never written to history.
+- CMDB: CIs (optionally one per asset, created with "Add to CMDB"; deleting the CI frees the
+  asset), relationships stored once
+  with a name and an inverse name, impact direction per relationship type, impact analysis
+  (cycles cut, depth and size capped), relationship map (server-drawn, up to 50 CIs, with a
+  table view).
+- Links: requests to assets; problems and changes to CIs. Changes show the CIs their work
+  could affect, and so does the CAB card on /approvals.
+- Permissions: technicians can view, add and edit assets (not delete); a GROUP grant on
+  assets means the user's sites. New admin area "admin.assets".
+Not built in Stage 5: discovery and scanning. (Assets received from purchase orders are
+linked to their order line since Stage 6; expiry reminders came in Phase 8; consumables,
+the asset type tree and bulk changes in Phase 11; asset groups and barcode / QR labels in
+Phase 12; physical audits, CI fields per type, dynamic groups and other depreciation
+methods in Phase 15.)
+
+## Stage 6 — Reports & analytics, Projects, Purchases, Contracts, Maintenance (built; see status below)
+- Report library + custom report builder, charts, scheduled reports.
+- Projects/milestones/tasks; purchase orders; contracts with renewal reminders;
+  preventive maintenance schedules.
+
+### Stage 6 status
+The reference portal could not be re-inspected; Stage 6 is designed from the first-pass
+notes.
+
+Built and tested (unit, integration and browser tests):
+- Reports over requests, problems, changes, releases, assets, survey responses and
+  solutions. Every report runs each module's own access rules for the person viewing it,
+  so a report never shows more than the module would; the reports permission only decides
+  who can use reports. Only fields defined in code can be used.
+- Report types: summary (one grouping, exact counts), matrix (two groupings), over time
+  (day / week / month in the first site's time zone, stated on the report) and lists of
+  records with links. Measures include clock-hour averages (resolution, first response),
+  survey score and totals (asset cost, solution views). Results that hit the row limit
+  say they are partial.
+- A built-in library of 18 reports (in code, so it updates with the app), a builder,
+  saved reports (private or shared; shared reports still run with each viewer's access),
+  CSV export with the formula guard, bar and column charts with a table next to each.
+- Scheduled report emails (daily, weekly, monthly): recipients must be active technicians
+  who can see the data; each gets the report as they would see it, as a short summary with
+  a sign-in link; each run is claimed once even with several workers.
+- Contracts (CT-n): type, vendor, owner, dates, value, covered assets; status from the dates
+  (not started, active, ending soon, ended); one reminder email per end date to the owner and
+  chosen technicians (changing the end date re-arms it); renewal creates a linked contract
+  starting the day after.
+- Purchase orders (PO-n): lines with optional products, cost centres and GL codes; draft,
+  approval (never by the person who raised it; rejecting needs a reason), ordered, received.
+  Receiving never exceeds the ordered quantity, cannot happen twice for the same items, and
+  turns product lines into in-store assets linked to the order line.
+- Preventive maintenance: schedules that raise a request (optionally from a template) or a
+  change (workflow from its change type) daily, weekly on chosen days, monthly or once, in a
+  stated time zone. Records go through the normal services (SLA, rules, auto-assign). After
+  downtime a schedule raises one record, then moves to its next future run; runs are claimed
+  once.
+- Projects (PRJ-n): status, manager, members with roles, milestones, tasks with dates,
+  owner, estimate and percent done; progress weighted by estimate; notes and time spent;
+  a Gantt timeline with a table next to it. Since Phase 38 statuses and member roles are
+  Setup lists: a member's project role decides what they may do (see Phase 38), and the
+  manager (or someone with projects edit at ALL, or a role with full control of projects)
+  changes the manager or the members.
+- Reports cover contracts and purchase orders too (22 library reports).
+- Navigation: one "Operations" entry for contracts, purchases, projects and maintenance.
+- Permissions: contracts, purchases (with approve), projects and maintenance modules.
+  Technicians read contracts and maintenance plans, raise purchase orders (not approve), and
+  create projects and edit those they belong to. Contracts, purchases and projects have no
+  group, so narrower grants mean "own" (owner, requester or member); purchases with SITE use
+  the delivery site.
+Purchase order forms hold up to 8 lines at a time (edit the order again to replace them).
+Not built in Stage 6: maintenance for tasks (only requests and changes), SQL / query
+reports. (Report drill-down came in Phase 14.)
+
+## Phase 7 — Remaining feature gaps (built; see status below)
+Designed from the first-pass notes.
+
+### Phase 7 status
+Built and tested (unit, integration and browser tests):
+- Reply and resolution templates (Admin → Templates): plain text with the same
+  placeholders as notification emails plus `{{me.name}}`, shown to all technicians or only
+  to chosen technician groups. Picking one only fills the reply box or the resolution box,
+  adding to any text already there; nothing is sent until the technician sends it.
+- Solution versions: every published state is a numbered version. Editing a published
+  article as someone who cannot approve creates one set of proposed changes (later edits
+  refine it); the published text stays live and searchable until an approver publishes the
+  changes or sends them back with a reason, and the author is emailed. The pending view lists
+  new articles and proposed changes. The article page shows a line-by-line comparison of the
+  proposal, the version list, a comparison of any old version with the published text, and
+  restore (which goes through the same approval rules and is recorded as "Restored from
+  version n"). A direct edit by an approver withdraws a waiting proposal. Attachments and
+  review / expiry dates are not versioned; date changes apply at once.
+
+- Additional request fields (Admin → Helpdesk): single-line and multi-line text, number,
+  date, pick list, multi-select list and check box, with a stable key and stable option keys
+  (renaming a label never changes stored values; the key and type are fixed once created,
+  and fields are made inactive rather than deleted). Each field can be mandatory and shown in
+  the portal; request templates can hide a field or make it mandatory. The request service
+  checks every value on every path: technicians must fill mandatory fields; requesters only
+  see and can only set portal fields (anything else they post is ignored, and they are not
+  asked for technician-only fields); email and automation (e.g. preventive maintenance) set
+  only what they name and are never blocked. Changes appear in request history with the
+  field label, values show on the request (portal fields also to the requester) and as extra
+  columns in the request CSV export. Reports group and filter by them since Phase 8.
+
+- Form rules (Admin → Templates): when conditions on the request's standard fields hold (the
+  same condition language as business rules), show, hide, make mandatory, make optional or
+  fill in standard and additional fields, for all requests, one kind, or one template. Rules
+  run in order and a later rule wins for the same field; they override the template's
+  settings, a hidden field is never mandatory, and fill-ins only fill empty fields (so they
+  never overwrite a choice). They apply in the browser while people type (console create
+  and edit forms, portal form) and again in the request service on submit, which drops
+  values of fields the rules hide and enforces the mandatory ones; evaluation is bounded to
+  five passes. Rules do not apply to email or automation, nor to quick updates from the
+  request page side panel. Conditions on additional fields came in Phase 8. Since
+  Phase 7 the console edit form also checks the fields the request's template marks
+  mandatory (before, only the create form did).
+
+- Email commands (Admin → Request settings, off by default): when the subject carries the
+  marker (default `##`), `@@Field=Value@@` pairs in the body set priority, status, category,
+  sub category, item, group, technician (by email or name), level, impact, urgency, mode,
+  request type, site and additional fields (by key or label; pick lists by option label).
+  Only active technicians' emails are read for commands; from anyone else the text is kept
+  as written. Commands run through the request service with the sender's own permissions
+  (edit scope, assign, close); a new request always starts open. Command text is removed
+  from the stored message, an email that only carried commands adds no empty note, at most
+  30 commands are read per email, and anything not applied (unknown field, unknown or
+  ambiguous value, missing permission, refused change) is listed in an internal note.
+  Because email senders can be forged, turn this on only when the mailbox rejects mail that
+  fails sender checks (SPF / DKIM / DMARC).
+
+Not built in Phase 7: versioned attachments. (Additional fields on problems, changes,
+releases and assets came in Phase 12.) (Conditions and reports on additional fields came in Phase 8.)
+
+## Phase 8 — Rounding out the gaps (built; see status below)
+Designed from the first-pass notes (the reference portal could not be opened again).
+
+### Phase 8 status
+Built and tested (unit, integration and browser tests):
+- Conditions on additional fields: SLAs, business rules, auto-assign exclusions and form rules
+  can test `cf.<key>` fields with every operator; a multi-select field matches "is" when it
+  holds one of the values and "is not" when it holds none, and text operators look at each
+  entry. Conditions are offered in all four editors, checked when saved (the field must exist
+  and be active), and evaluate as empty when a field later goes away. Business rules and
+  SLAs see the request's stored values on create and on edit.
+- Reports on additional fields: requests can be grouped by any additional field except
+  multi-line text (a multi-select groups by its combination of values), listed with them as
+  columns, and filtered by pick lists, multi-select lists and check boxes. Grouping reads
+  each row, so very large results carry the usual partial note.
+- Change templates (Admin → Problems, changes & releases): default values (classification,
+  CAB, services affected, impact, rollout, backout and checklist), a workflow and tasks tied
+  to stages, chosen when starting a change. A pre-approved template is a standard change: it
+  must use a workflow without CAB evaluation, and changes created from it get that workflow
+  without a change approver choosing it; other templates must use a workflow with CAB
+  evaluation. A change type's default workflow must include CAB evaluation (refused when the
+  type is saved, ignored at run time if an older type still points elsewhere, and existing
+  types were moved to the normal workflow by a migration), so choosing a type such as
+  "Standard" never skips CAB: that takes a pre-approved template or a change approver picking
+  the workflow. A sample pre-approved template, "Restart a service (standard change)", is
+  seeded. Preventive maintenance that raises changes uses the type's default, so those changes
+  now go through CAB evaluation too. The rule is checked when the template is saved and again when a change is
+  created (a workflow edited later cannot open a gap), and a change can never be switched
+  onto a template after it exists. Standard changes are marked on the change page.
+- Department requests in the portal (Admin → Portal settings, off by default): requesters
+  can read requests raised in their department on a "My department" tab; replying, closing,
+  cancelling and approvals stay with the request's own requester and whoever raised it, and
+  internal notes and their files stay hidden. The list, the request page and attachment
+  downloads share one visibility rule.
+- Expiry reminders (Admin → Asset settings): one daily email listing asset warranties and
+  software licences that end within the chosen number of days (30 by default, 0 turns them
+  off), to chosen technicians or else everyone who administers assets; each end date is
+  reminded once, and a changed date is reminded again. Disposed assets are left out.
+
+## Phase 9 — Search, quick create and notifications (built; see status below)
+From a fresh read-only walkthrough of the reference portal's header and home page.
+
+### Phase 9 status
+Built and tested (unit, integration and browser tests):
+- Global search (console header, `/` to focus, and `/search`): requests, problems, changes,
+  releases, solutions, assets, CIs, contracts, purchase orders, projects and (for user
+  administrators) people, each limited by the same scoping as that module's own list. A
+  reference such as `INC-42`, `ch 3` or a bare number finds the record and puts its module
+  first; "show all" opens the module list filtered by the words where the list supports it.
+- "New" quick-create menu (console header, `N` to open, Escape to close) with only the records
+  the person may create: request, problem, change, release, solution, asset, software
+  licence, CI, contract, purchase order, project, maintenance schedule, report, requester and
+  technician.
+- In-app notifications: every email the desk sends to a known, active person also leaves a
+  notice in their bell (console and portal), created in the same transaction. The notice
+  keeps the email's subject, first paragraph and its first link to this site as a path;
+  links to other sites and one-time secrets (password and survey links) are never copied,
+  and sign-in emails make no notice. Opening a notice marks it read; "Mark all as read"
+  clears the count. Read notices are purged after 90 days, unread ones after a year.
+- Phone layout: the role editor and operational-hours editor no longer scroll sideways, and
+  the console header wraps with the module tabs on their own row on small screens.
+- A UI deep check (`CRAWL=1`) opens every linked page as admin, technician and requester and
+  records error pages, console errors and sideways scrolling; the last run found only the
+  two layout issues above.
+
+Still pending against the reference (from the same walkthrough) after Phase 9: see the
+Phase 10 section for what it built; the remainder is listed there.
+
+## Phase 10 — Daily technician work (built; see status below)
+- Request tools in a "More actions" menu: print view (technicians only, opens in a new
+  tab), duplicate (a new request through the normal create path, linked both ways; no
+  conversation, tasks or files copied), convert between incident and service request
+  (refused once completed; reference changes, SLA matched again, history keeps both
+  references), forward (description and public conversation only, never internal notes
+  or files; recorded as an internal note). The reply composer says that Reply goes to the
+  requester and everyone in Emails to notify.
+- Checklists: admins keep checklists (one item per line, up to 100). A technician adds one
+  to a request; items are ticked and reopened with who and when, each in the history.
+  The request keeps its own copy, so later template edits do not change it.
+- Task templates: a title, description, task type, group and "due after N hours"; added
+  to a request's tasks with one click.
+- Reminders: a note and a time (read in the desk's time zone; future, within a year;
+  up to 200 waiting per person), optionally about a request. The worker sends each due
+  reminder once (email and bell notice, claimed in the same transaction); replies to a
+  reminder email never land on the request. My reminders page, home card, request menu.
+- Tasks page: tasks on requests, problems, changes, releases and projects in one list
+  (mine open / all open / all mine), each source filtered by its own module's access,
+  soonest due first, overdue marked.
+- Problem templates: starting values (title, description, priority, impact, urgency,
+  category, group, services affected) and tasks added on create; the problem records its
+  template. Inactive templates are refused.
+- Maintenance: a month calendar of when active schedules run (agenda list on phones), and
+  "Generate now" that raises one record outside the schedule (claimed, so a double click
+  raises one) without moving the next run.
+- Request list: column chooser (ID and subject always shown; three extra columns:
+  category, site, last activity) and saved views per person (up to 30; replaced by name;
+  stored through the list's own parser, so a view only holds filters the list knows).
+
+Still pending against the reference after Phase 10: see the Phase 11 section.
+
+## Phase 11 — Activities, release templates, asset tree, consumables (built)
+- Activities (our own design: the reference only names the module): standalone work for
+  the team, not tied to a request, problem, change or release, with an owner, a group, a
+  due time and a status. Every technician sees them; the owner, the creator and members of
+  the activity's group change them; only the creator deletes one. The owner is emailed
+  when given one. The Activities page also lists tasks from requests, problems, changes,
+  releases and projects (the Phase 10 Tasks page, which now redirects here).
+- Release templates: starting values (title, description, priority, risk, site, group,
+  services affected, roll-out and back-out plans; they fill only what the form leaves
+  empty) and tasks written as "Stage: task". Staged tasks gate leaving their stage like
+  tasks added by hand; a prefix that is not a release stage is refused when saving.
+- Asset tree beside the asset list: product kinds, then product types, with counts of the
+  assets the person can see (counted within their scope).
+- Bulk changes on the asset list (up to 50 at a time): assign to a person, return to store,
+  move to a site, set the department or the state. Each asset is re-checked against the
+  person's edit scope and changed through the normal asset rules (disposed assets cannot be
+  assigned, loans must be returned first); the result says which ones failed and why.
+  Assigning sends the person one confirmation email for the whole batch.
+- Consumables: stock kept by count with a unit, site, vendor, unit cost, reorder level and
+  usual order size. Receive, issue (to a person, optionally for a request, which notes it
+  in the request's history) and recount (with a reason). Every change is a movement row
+  written with the row locked, so stock equals the sum of its movements and never goes
+  below zero (also enforced by a database check). A low-stock email goes to asset
+  administrators once when stock reaches the reorder level, and again only after stock has
+  risen above it. Access follows the assets permission: ALL sees everything; SITE (and
+  GROUP) the person's sites, consumables without a site and their own; OWN their own.
+- Date-time fields on problems, changes, releases and request tasks are now shown and read
+  in the desk's time zone (`APP_TIME_ZONE`) rather than the server's.
+
+Still pending against the reference after Phase 11: see the Phase 12 section.
+
+## Phase 12 — Additional fields elsewhere, asset groups, labels, operations templates (built)
+- Additional fields on problems, changes, releases and assets (the same field types and
+  rules as request fields, set up per module under Admin). They show on the New and Edit
+  forms, on the record's page and in its history. Mandatory fields apply to those forms
+  only: section saves, stage moves and automation (maintenance schedules, goods receipt,
+  asset import, records raised from other records) leave stored values alone and are
+  never held up by them. Business rules, reports, search and CSV export do not see these
+  fields yet (request fields are unchanged).
+- Asset groups (static: members are added and removed by hand) with a section in the
+  asset tree, a group filter on the asset list and "Add to a group" among the bulk
+  actions. Adding and removing re-check the person's edit scope for each asset; counts
+  only include assets they can see.
+- Asset labels: a print page with each asset's name, a Code 128 barcode of its tag and a
+  QR code of its link, from the asset page (one), the asset list (the selected ones, up
+  to 60) or a group. Technicians only; assets are re-checked against the person's scope.
+  The QR code uses the qrcode-generator package (MIT, no dependencies); Code 128 is our
+  own small encoder.
+- Project templates: default title, description and hours, milestones and tasks with
+  dates counted in days from the project's start (undated when it has none). Tasks name
+  their milestone; unknown or duplicate milestone names are refused when saving.
+- Purchase order templates (header values and up to 8 lines, as many as the order form
+  has) and contract templates (values and a usual length in months; the end date is
+  counted in the desk's time zone). They prefill the New forms, whose own checks apply.
+- Project, purchase order and contract templates are managed under Assets & CMDB
+  (`admin.assets`); the fields for problems, changes, releases and assets under the
+  helpdesk settings (`admin.helpdesk`), next to the request fields.
+
+Still pending against the reference after Phase 12: see the Phase 13 section.
+
+## Phase 13 — Board, scheduler, timesheets, report folders (built)
+- Requests board: the list as a column per status, with the list's own scope, filters
+  and sort (up to 25 cards a column, with a link to the rest; completed statuses only
+  when they have requests). A card moves through the list's bulk status action, so
+  closure rules, history and SLA pauses apply as in the list. Saved views keep the
+  board. List rows and cards carry a stripe in the priority's colour (with the priority
+  in words as well).
+- Scheduler: "My week" (requests due, changes starting that the person owns or carries
+  out, tasks and activities due, reminders, leave) and "Team availability" (leave, site
+  holidays and per-day counts for each technician, up to 100, by group). Days are in the
+  desk's time zone; counts only include records the viewer can see; leave reasons are
+  shown to the person and to leave administrators (`admin.automation`) only.
+- Timesheets: a week of time per record and day, from request worklogs (by start time)
+  and time entries on problems, changes, releases and projects (by logged time); running
+  timers are left out. Everyone sees their own; seeing another technician's needs "all"
+  access to reports, and records the viewer cannot open are added up in one untitled
+  row. CSV export with the same rules.
+- Report folders for a person's own saved reports (move, delete leaves reports unfiled);
+  reports shared by others are listed under "Shared with me". Drill-down from a report to
+  its records beyond opening the listed records is still not built.
+- Scheduler and timesheet are linked from Home and Activities rather than the top bar.
+- Known upstream notice: the database driver warns about overlapping queries inside a
+  transaction. It comes from Prisma's PostgreSQL adapter, not our code; it needs a Prisma
+  update (pg 9 would make it an error), which is left for a deliberate upgrade.
+
+Still pending against the reference after Phase 13: see the Phase 14 section.
+
+## Phase 14 — Dashboards, more boards, template view, sharing, drill-down (built)
+- Editable dashboard: each person picks the Home widgets, their order and width (half or
+  full), or goes back to the standard layout. Widgets: my summary counters, open requests
+  by technician, by priority and by mode, due in the next 4 hours, overdue, unassigned,
+  requests received in the last 7 days, my reminders, my open tasks, problems and changes.
+  Each widget loads only its own data and counts only what the person may see.
+- Boards for problems (by status; a card moves through the same checks as the details
+  section, including the close permission and root-cause rules) and changes (by stage,
+  read-only, because stage moves have their own task and approval gates).
+- Requests "By template" view: the list grouped by request template, biggest first, with
+  a link to each group's full list (a template filter the list now understands).
+- Share: a request can be shared with technicians or requesters outside its usual
+  audience. They can read it (requesters see only the public conversation, in a "Shared
+  with me" tab of the portal; technicians in a "Shared with me" view) but not act on it;
+  sharing never widens edit, assign or delete rights. The person is emailed; sharing and
+  unsharing are in the history. Request pages now show edit and delete buttons only when
+  the person may do them on that record.
+- Report drill-down: every summary row and matrix cell opens the records behind it, with
+  the report's period, filters and the viewer's scope, as a table that can be exported.
+
+Still pending against the reference after Phase 14: see the Phase 15 section.
+
+## Phase 15 — Approval chains, depreciation, dynamic groups, audits, CI fields, resources (built)
+- Purchase approval chains: admins set approval levels with a minimum order total and,
+  optionally, named approvers. Submitting copies every active level the total reaches,
+  lowest first, onto the order; each step is decided in turn by its approvers (or anyone
+  allowed to approve purchases when it names none), never by the requester. A rejection at
+  any step rejects the order; resubmitting starts the chain again. Without levels an order
+  needs one approval, as before. The order page shows each step and who decided it.
+- Depreciation methods per asset: straight line, declining balance (twice the
+  straight-line rate on what is left, never below the salvage value) and sum of the years'
+  digits, all over the useful life in months; the asset page shows the method with the
+  book value.
+- Dynamic asset groups: a group can hold every asset meeting its conditions (kind of
+  asset, product type, product, state, site, department, vendor) instead of hand-picked
+  members. Counts, the asset list filter, labels and audits use the same rule.
+- Physical audits: start one for a site and/or group (the assets the person may edit,
+  disposed ones left out, up to 5000); scan or type tags to record them as found (assets
+  not expected are added and noted), mark missing by hand, close the audit to record the
+  rest as missing. Each result is in the asset's history.
+- CI fields per CI type: additional fields set up for a CI type also apply to its
+  sub-types. The New CI page asks for the type first and shows its fields; values only
+  apply for the type they were shown for, so changing a CI's type never wipes or blocks.
+- Project resources: per person, the open project tasks they own, the estimate still to
+  do (estimate less the percent done), overdue tasks and time logged, on each project's
+  Resources tab and across all planned, active and on-hold projects.
+
+Still pending against the reference after Phase 15: see the Phase 16 section.
+
+## Phase 16 — Dark mode and accent colours (built)
+- Each person chooses, on My account, a theme (follow the device, light or dark) and an
+  accent colour (indigo, blue, teal, violet or rose). The choice is applied on every page,
+  console and portal; signed-out pages follow the device.
+- Done in the stylesheet, not per page: the colour scales the app uses (slate, the accent,
+  red, amber, green, sky) swap their light and dark ends in dark mode, white surfaces
+  become dark ones, and mid-tone text turns lighter to stay readable. A browser test checks
+  that page text keeps at least WCAG AA contrast in dark mode on the main pages.
+- Colours chosen by admins (statuses, priorities) appear only as dots and stripes, so they
+  read on either background.
+
+Still pending against the reference after Phase 16: the reference screens not yet read in
+detail (template form designer, life-cycle editor, SLA escalations, report builder, asset
+and CMDB screens, workflow designer) need a read-only pass to confirm the details match.
+
+## Phase 17 — Life cycles, time in status, archive, request page extras (built)
+From the pin-to-pin review (items 1 to 4).
+- Request life cycles (Admin, Helpdesk): a named list of allowed status moves, each with
+  the fields it needs filled (technician, group, category, sub category, priority,
+  resolution, closure code, due date), the technician groups that may make it, and
+  whether only the assigned technician may. A request template picks one. From a status
+  the cycle covers, people may only make its listed moves and the status pickers on the
+  request page and edit page offer only those; statuses the cycle never mentions move
+  freely. A status change sent by email command counts as the sender's and is held to the
+  cycle. Automation (business rules, SLA and auto-close jobs) and the built-in flows (merge, approval hold, requester close or cancel) are not held back. The
+  reference edits cycles on a canvas; ours is a form.
+- Time in status: a request tab totals the clock time spent in each status from the
+  history, counting each return to a status as another stay.
+- Data archive: "Archive closed requests after N days" in request settings (0 = never). A
+  nightly job archives them; they leave every view except "Archived requests", become
+  read-only, and can be restored by anyone who may edit them. A requester writing back
+  brings one back automatically.
+- Request page: add or remove other technicians as followers; email the assigned
+  technician a message; a "Previous requests" panel lists the requester's last five other
+  requests the viewer may see.
+
+## Phase 18 — Delegation, own leave, online technicians, broadcasts, recent items (built)
+From the pin-to-pin review, items 5 to 8.
+- Approval delegation (My account, for everyone): hand your request approvals and CAB votes
+  to another person for a period (up to a year, one at a time). Both of you can decide
+  while it runs; the delegate sees them on My approvals marked "on behalf of", gets the
+  approval emails, and the history records who acted for whom. Delegations do not chain.
+  Purchase approval levels keep their own approver lists and are not delegated.
+- Leave: technicians add and remove their own leave on My account; admins still manage
+  everyone's. Each entry can have a type from the new "Unavailability types" list (seeded:
+  holiday, sick leave, training, personal, business trip). Auto-assign and the scheduler
+  already read leave.
+- Team page and header count: technicians with a session active in the last 10 minutes
+  are online (sessions refresh every 5 minutes), with their groups and open requests, and
+  who is on leave now. Also a dashboard widget.
+- Broadcast: technicians who may assign requests, and admins, send a message to all
+  technicians or one group; it lands in each bell and on the Team page. Audited.
+- Recent items: the header lists the last 10 requests, problems, changes, releases,
+  assets, CIs and projects the person opened. Only ids are kept and access is checked
+  again when the list is shown.
+
+## Phase 19 — The rest of the review list (built)
+From the pin-to-pin review, items 9 to 17.
+- Maintenance schedules can raise a task (an activity) as well as a request or a change.
+  A task needs a technician or a group to own it and is due a day after the run.
+- Home dashboard: filter every widget by site and/or group; new widgets "SLA violations
+  by technician" (last 30 days, resolution and response) and "Requests completed in the
+  last 20 days"; an "Awaiting my update" counter. A request awaits an update from the
+  moment its requester writes until a technician replies (notes do not count); the
+  "Awaiting update" request view lists them.
+- Additional fields now also on projects, contracts, purchase orders and solutions (same
+  admin screen). On a published solution they change at once, like the review date,
+  rather than waiting for the revision approval.
+- Problems: reminders (emailed with a link to the problem) and a printable page. The print
+  page lists only the linked requests the viewer may see.
+- Currency: chosen under Contract, purchase and project settings (INR by default) and used
+  for asset costs and book values, order totals and lines, contract values, approval
+  levels, approval emails and portal service costs. Report measures keep plain numbers.
+- Announcement types (outage, planned maintenance, news by default) shown as a label in
+  the portal; solution templates (name, title, outline, topic) offered on New solution.
+- Admin > Data > Mailbox: received, sent, waiting and failed emails with search and paging;
+  each opens as plain text (HTML is never rendered there); failed ones can be sent again.
+- Admin > Users > Import from CSV: check the file first, then every row is written or none.
+  People are matched by email and only filled-in cells change; technicians need roles;
+  roles, groups, sites and departments are matched by name; passwords are never imported
+  and new people can be emailed the usual invitation.
+- Text size (small, normal, large) on My account, next to theme and accent.
+
+Still pending against the reference: the screens the pin-to-pin review left out, and
+canvas-style editors (life cycles, workflows).
+
+## Phase 20 — Mail filter, SLA weekends, special hours, import wizard, user fields (built)
+From the second review (items 1 to 5).
+- Mail filter (Admin > Data): rules on the sender address, sender domain (sub-domains too)
+  or words in the subject. Matching mail never becomes a new request; it stays in the
+  mailbox as ignored with the rule named. Replies to existing requests are not filtered.
+- SLAs: "resolve irrespective of operational hours" now counts every hour of the day and,
+  like the reference, still skips weekends and holidays unless "including weekends" /
+  "including holidays" are ticked. Existing round-the-clock SLAs were migrated with both
+  ticked, so their due dates do not change.
+- Special operational hours: per calendar, different hours or a closed day on a date; they
+  replace that weekday's hours in SLA clocks.
+- Import data (Admin > Data): sites, departments (by name and site), technician groups,
+  categories (category, sub category and item trees), vendors, and past requests (with
+  their own dates and status, requester and technician by email, no emails or SLA). Check
+  first, then all rows or none; a sample file per kind. Import history lists every import
+  (these, users and assets) with file, counts and who ran it.
+- Additional fields on users (requesters and technicians): set on the admin user form and
+  shown on the request page with the requester.
+
+## Phase 21 — Organization roles, project types, closure rules, announcement templates (built)
+From the second review, items 6 to 9.
+- Organization roles (Admin > Organization): roles at organisation, region, site,
+  department or technician-group level (seeded: CEO, CIO, Regional Manager, Site Manager,
+  Department Head, Group Head), each held by one person per scope. Request templates can
+  name a role as an approver; the holder is found for the request's own site (and its
+  region), department and group, and a stage with nobody is skipped as before. Business
+  rules can email "role:Role name".
+- Project types (seeded: infrastructure, rollout, upgrade) chosen on the project form and
+  shown on the project. Project statuses and roles stay fixed (they drive permissions).
+- Closure rules (ITSM settings): optionally require a closure code to close a problem or
+  to complete a change or a release.
+- Announcement templates (title, message, type); a new announcement can start from one.
+
+## Phase 22 — Organisation look, navigation tabs, notification options (built)
+From the second review, items 10 to 12.
+- Admin > Organization > Appearance and navigation: the organisation's theme, accent and
+  text size, and whether people may choose their own. People's own choices now default to
+  "organisation default" (existing accounts on the old defaults were moved to it, so
+  nothing changed on screen).
+- Navigation tabs: the organisation sets the order of the console's top tabs and which go
+  under a More menu; technicians may set their own on My account and go back to the
+  organisation's. Home always stays in view; tabs a person cannot open never show.
+  At the owner's request:
+  - Requests also always stays in view. Its "under More" box is gone, and a saved
+    arrangement that folds it is ignored.
+  - A tab added after an arrangement was saved goes after the tab it follows by default, not
+    to the end.
+  - Requesters is one of the tabs, after Activities. It is the list from Setup > Users >
+    Requesters at `/requesters`, in the console's own frame, for people who may manage users
+    (the same right as Setup's list). A person's page opened from it leads back there.
+- Notifications: "Do not disturb" stops new bell notices (emails still arrive) and
+  "Delete all read" clears read notices.
+
+## Phase 23 — Request metrics and a larger report library (built)
+From the third review (items 1 to 3).
+- Every request now keeps counters as it changes: times reopened, times put on hold and
+  hours on hold, technician and group reassignments (the first assignment does not count),
+  number of updates, and first-call resolution (completed without a reassignment or a
+  reopening; reopening clears it). Existing requests start from zero.
+- Report data: these as measures, groups and filters on requests, plus first-response
+  violation, department, level and archived; new datasets for time spent on requests,
+  projects (estimated against logged hours, overdue) and asset loans; pending/completed
+  filters on problems and releases.
+- The report library grew from 22 to about 110 ready-made reports in 19 folders like the
+  reference's (requests, incidents, service requests, pending, completed, SLA violated,
+  request metrics, time spent, archived, survey, problems, changes, releases, assets,
+  asset loans, contracts, purchase, projects, solutions). Old report links still work.
+
+## Phase 24 — Costs, purchase order totals, invoices and payments (built)
+From the third review, items 4 to 6.
+- Technicians have a cost per hour (admin user form). Each time entry on a request,
+  problem, change, release or project gets a cost (time x that rate when logged; later rate
+  changes do not rewrite it) plus optional other charges. The time tabs show each entry's
+  cost and the total; reports sum it (cost of time by technician or category, project cost).
+- Purchase orders: part number and tax rate per line, discount %, shipping cost, sales tax
+  %, additional tax % and cost adjustment, worked out like the reference (line tax, then
+  discount, then taxes on the net, then shipping and adjustment). The total cost drives the
+  list, the approval levels and the reports. Shipping and billing addresses, terms, place
+  and signing authority are kept on the order.
+- Once an order is placed, invoices (vendor number, dates, amount) and payments (date,
+  amount, invoice, method) are recorded against it, with the amount still owed.
+
+## Phase 25 — Acknowledgements, allocation and replenishment views (built)
+From the third review, items 7 to 9.
+- Assets > Acknowledgements: every hand-over waiting for, accepted or refused by its
+  assignee, with their comment.
+- Assets > Allocation: who holds which assets, one row per person, filterable by department.
+- Assets > Replenishment: consumables at or below their reorder level with a suggested order
+  (the reorder quantity, else enough to reach twice the level). Ticked ones become draft
+  purchase orders, one per vendor, priced from the consumable's unit cost.
+
+## Phase 26 — Project details and associations, contract terms and relationships (built)
+From the fourth review.
+- Projects keep a code, priority, requester, department, site and estimated cost; the
+  actual cost is the cost of the time logged on them. Actual start is set the first time a
+  project becomes active and actual end when it is completed (reopening clears it).
+- The project list shows milestones and tasks done out of the total, and how many days a
+  late project is behind.
+- Associations tab: link requests and changes to a project by number; the request or change
+  shows the project it belongs to. Only records the viewer may see are listed or linked.
+- Contracts can have no end date (an indefinite term: always active, never reminded, no
+  renewal), a parent contract with its children listed, the sites they cover, and support
+  details. A missing end date without the indefinite box is still refused.
+
+## Phase 27 — More list actions, solution sharing, service category filter (built)
+From the fifth review.
+- Request list actions on the selected requests: edit a field (priority, category, site,
+  request type, level, mode, impact, urgency; a new category clears sub category and item),
+  close (with an optional closure code and comments, closure rules still apply), merge into
+  the oldest selected, and link to the oldest selected. Each request goes through the normal
+  update path, so rules, life cycles and permissions apply and refusals are listed.
+- Solutions can be shared with chosen technician groups (none ticked: every technician).
+  Others do not find or open them in lists, search, suggestions or on requests; the author
+  and approvers always can. The portal is unchanged (public articles only).
+- The request list filters by service category (of the request's template).
+
+## Phase 28 — Self-service portal settings (built)
+From the sixth review. All new settings are on Admin >
+Portal settings and are off (or unchanged) by default.
+- Raising requests on behalf of others: the people to choose from are the requester's
+  department, site or everyone; the server checks the chosen person against the same scope.
+- Cancelling: requesters either cancel directly, or only ask the technician to cancel (a
+  requester message on the request; the status does not change).
+- Requesters can edit the subject and description of their own open requests: off,
+  incidents only, service requests only, or both. Edits go through the normal update path.
+- The default template can be hidden from the portal catalog.
+- Requesters can set reminders on their own requests; they are listed on the request and
+  under My reminders, and the reminder email links to the portal, not the console.
+- Requesters can add people to keep informed when they reply, chosen from their
+  department, site or everyone; those people are added to the request's notify list.
+- Service costs can be shown to approvers on their approvals page (requesters already had
+  this in the catalog).
+- Portal search can be limited to any of announcements, solutions, templates and the
+  requester's own requests.
+- People can edit their own phone, mobile and job title on My account.
+
+## Phase 29 — Custom actions, triggers, timers, webhooks, notification rules per module (built)
+From the seventh review, the first with write access to the reference.
+- Custom actions (Admin > Custom actions): named, reusable steps on requests, in seven kinds.
+  Notification (recipients as in business rules, subject and message with placeholders);
+  field update (one or more fields, optionally only when empty); task (from a task template,
+  with a title, group, owner and due-hours override); checklist; approval (approvers, and
+  either everyone or anyone to approve: an "anyone" stage completes on the first approval);
+  webhook (URL, GET/POST/PUT/DELETE, headers and parameters with placeholders; query string
+  for GET and DELETE, JSON body otherwise); timer (wait for days/hours/minutes, optionally
+  counting only operational hours and standing still in stop-timer statuses; abort early on
+  conditions; run actions when it ends or aborts; cleared on closure).
+- Triggers (Admin > Triggers): when a request is created, edited or moved to the trash, at
+  any time or only within/outside operational hours, with optional conditions, run chosen
+  custom actions in order. Triggers fire after the change is committed, so they apply to
+  edits made through the form, portal, email and bulk actions; edits made by automation
+  itself do not fire them again, and actions started by actions stop after three levels.
+  What ran (and what failed) is written to the request's history as "Automation ran".
+- The worker ticks timers and makes webhook calls every minute. Webhook calls are logged
+  (status, error, duration) on the action's page, limited to 3000 a day, time out after ten
+  seconds, never follow redirects and may not call this server's own address; "Send a test"
+  makes one call with sample values. A running timer is one per action and request.
+- Custom menu (Admin > Custom menu): entries in a request's More actions menu that run a
+  custom action by hand (technicians who may edit the request).
+- Notification rules are now per module: the Admin > Notification rules page has a tab for
+  requests, problems, changes, releases, purchase orders, contracts and assets. The emails
+  those modules already sent (problem assigned, change status and roles, release status,
+  purchase approval asked and decided, contract ending, asset assigned, warranties and
+  licences ending) are now events with an on/off switch and an editable template. New
+  request events: cancelled (to the requester), edited by the requester and reopened by the
+  requester (to the technician), added as a follower, request shared.
+- Not built: schedules and custom functions (scripting), SMS, details page layouts.
+
+## Phase 30 — The reference's look (built)
+A visual rebuild of the console and portal on the reference's layout. Behaviour, routes,
+labels and accessible names are unchanged, so the browser tests still find everything.
+(Phase 36 later replaced it, and the Studio redesign replaced that: docs/REDESIGN.md.)
+- Design tokens in globals.css: the reference's palette as `sd-*` colours (rail `#262f36`,
+  canvas `#f7f9fa`, borders `#e6e6e6`, control borders `#ccd3de`, muted text `#515562`),
+  its blue (`#4588f0`) as the default accent, a 15px root so Tailwind's `text-sm` is the
+  reference's 13px, Roboto (the reference's fallback face) via next/font, and dark-mode
+  values for every token. Icons come from lucide-react.
+- Shell: a dark module rail on the left (icons with 11px labels, the current module darker,
+  "More" opening the modules moved out of the main list, Admin at the bottom; a horizontal
+  strip on phones) and a white 48px top bar (instance name, search, "New", recent,
+  online technicians, notifications, an avatar opening the account menu with sign-out).
+  Pages fill the canvas instead of a centred column.
+- The shared kit: 30px controls with 4px corners, white secondary buttons with the
+  reference's border, grey 39px table heads with 12px/600 text and 13px rows, status and
+  priority as a coloured dot before the name, cards with 8px corners, and forms whose labels
+  sit beside their controls when wrapped in `sd-form` (used by the request form).
+- Request list: the view name is the title with a drop-down of the standard and saved views;
+  export and "New request" on the right. Request page: a white action bar. Setup: a search
+  box and the groups in a four-column grid with icons on the home, the full tree in a left
+  panel on every setup page. Portal: a white bar with the same links and the avatar menu.
+- `e2e/visual.spec.ts` takes desktop screenshots of the main screens when `VISUAL=<folder>`
+  is set (with `E2E_DEV=1` against the dev server), for comparing against the reference.
+
+## Phase 31 — Sample data, production on this machine, and the reference's screens (in progress)
+- Sample data (`npm run db:seed:sample`): twelve people, twenty-four requests in every state
+  with replies, notes, worklogs and tasks, problems, changes, releases, projects with
+  milestones, assets, licences, CIs with relationships, purchase orders, contracts and
+  announcements, all created through the normal services and spread over two weeks. Setup
+  shows "Remove sample data" while it is loaded; the ids are kept in the `sampleData`
+  setting so removal is exact.
+- Production: the Docker stack runs on this machine as `servicedesk.localhost`, over HTTPS
+  with Caddy's local certificate and over plain HTTP for use without the certificate step
+  (`deploy/Caddyfile` serves both; remove the `http://` block on a public server). The
+  default theme is light.
+- The reference's screens, beyond the shell of Phase 30:
+  - Request list: a toolbar of actions on the selected rows (New request, Edit, Pick up,
+    Assign (technician and/or group), Status, Close with closure code, Merge, Link, Delete;
+    Restore in the trash), the page range with previous/next and rows per page (25, 50,
+    100) on the right, icon toggles for list / board / by template, and edit and reply icons
+    on every row.
+  - Request page: a white action bar (back, Edit, Close and Cancel with their own small
+    forms, Pick up, Assign, Print, Follow, Move to trash; More actions on the right), the
+    reference's title line (grey reference before the subject, status beside it, a
+    one-line summary under it) and a Properties panel of label/value rows with inline
+    status, priority, technician and group, plus request id, site, category, template,
+    tasks and checklists done/total, reminders, approval status, attachments and the due
+    date as "Delayed by …" once missed; the linked-requests block sits under
+    "Associations".
+  - Home: a row of sections (Dashboard, Scheduler, Tasks, Reminders, Team) under the top
+    bar, the title "Helpdesk Dashboard" with Customise and New, widgets as cards with a
+    header strip, and open requests by mode as a donut.
+  - New request: the fields in two columns under "Request details", "Requester details"
+    and "Subject and description".
+  - Screen archetypes (`src/components/screens.tsx`), so the whole console reads the same
+    way: every module list sits on `ListScreen` (the view name as the title with the other
+    views in a drop-down, layout toggles and New on the right, a toolbar with Filter, the
+    actions on selected rows and the page range), every module record on `RecordScreen`
+    (action bar with a back control, module icon, reference and title, badges, a meta line,
+    tabs, a properties column where the module has one), and the request forms on
+    `FormScreen` (header bar, sticky footer with the buttons). Every other page's
+    `PageHeader` is the same white header bar with the back control folded into it, so
+    setup and secondary pages match without their own rework. Filters live behind the
+    Filter button and open by themselves when one is applied.
+- The record fields from the eighth review were built in Phase 32.
+
+## Phase 32 — The records' fields from the eighth review
+Every field the reference's "new record" forms have and ours lacked, end to
+end: schema (Phase 31), services, forms, record pages and tests.
+- Assets involved on problems, changes and releases, and CIs involved on releases: a
+  multi-select on the form (`InvolvedFields`), an Assets tab on the record with link and
+  unlink by tag, the set kept by `syncAssets` / `syncCis` with a history line naming the
+  tags, and only assets or CIs the person can see are ever linked.
+- Releases: type (a new "Release types" lookup under Setup), impact, urgency, category /
+  sub category / item and reason for change, shown in the overview's properties.
+- Changes: a change approver role beside the other roles (notified like them).
+- Projects: the manager's own % completed and a projected end, with actual hours and cost
+  summed from the project's time entries on the record.
+- Purchase orders: an owner, a currency per order (three-letter code; amounts on the order
+  and in approval mail are shown in it), and a cost centre and GL code per line.
+- Contracts: addresses outside the desk to remind, "raise a request N days before the end"
+  (a service request for the owner, once per end date, by the `contracts.requests` job),
+  auto-renewal by a prolongation period (`contracts.renewals` renews ended contracts as the
+  system, copying the settings), and software licences bought under a contract (chosen on
+  the licence, listed on the contract).
+- People: first and last name, description, VIP (shown on the request's requester card),
+  "can see direct reports' requests" for requesters (read-only, in the console scope and
+  the portal) and an SMS mail address for technicians; the CSV import takes "first name"
+  and "last name" columns.
+- Release types start with Major, Minor, Standard and Emergency (seeded; `seedReleases`).
+- Solutions: internal comments for technicians (housekeeping, never versioned nor shown in
+  the portal) and user groups that limit who may read a public article in the portal
+  (search and the article page honour them).
+- Consumables: batch / lot tracking (a receipt names its lot and expiry; an issue takes
+  from a named lot or the earliest-expiring lots first; a recount leaves lots alone), a
+  barcode and a location, with the lots listed on the consumable.
+- Tests: `src/lib/phase32.int.test.ts` (ten scenarios through the services) and
+  `e2e/phase32.spec.ts`.
+
+## Phase 33 — The side-by-side review's missing pieces
+The missing rows of the side-by-side review that a service desk notices first, built end to end with tests
+(`src/lib/phase33.int.test.ts`, `e2e/phase33.spec.ts`).
+- Request list: the views "Approved by me", "Rejected by me", "Updated by me" (any history
+  line of mine other than the creation), "My pending requests or tasks" (my open requests,
+  or open tasks of mine) and "From maintenance" (requests a schedule raised; the schedule
+  writes a `maintenance.raised` history line, so only requests raised from Phase 33 on are
+  listed); card and split layouts (a card grid, or a
+  compact list with the chosen request previewed beside it: properties and the last five
+  conversation entries) next to list, board and by-template; row quick actions to add a
+  note and to open the quick view. The export honours the same views.
+- Make announcement from a request (More actions, for portal admins): opens a new
+  announcement with the request's subject and description filled in.
+- Associations on a request: releases and invoked contracts, linked by number from the
+  Associations card (only records the person can see), with history lines on the request
+  and on the release or contract; the release's Requests tab and the contract page list
+  the requests back. Each list shows only records the viewer may see: links to a release or
+  contract in the trash, or outside the viewer's scope, stay hidden (deleting one for good
+  drops its links), and the Releases or Contracts part is left out for people without that
+  module.
+- Portal navigation and footer (Setup > Self-service portal): which tabs show (Home always
+  does), extra navigation links, footer text and footer links, the links written one per
+  line as "Label | URL" (web addresses or pages here only, ten at most).
+- Notification rules for projects (member added, status change, task assigned), solutions
+  (sent for review, decided), the CMDB (CI changed, to its owner) and tasks (assigned, on
+  requests, problems, changes, releases and projects), editable per event like the others.
+- Setup lookups: downtime types (picked in the change form's schedule, shown on the change),
+  manufacturers (picked on products and software titles; the names typed before became
+  rows in the migration) and software categories (office suite, database, ...). The software
+  title's old "category" (licensed / freeware / prohibited) is now its type, as the
+  reference calls it. Seeded by `seedChanges` and `seedAssets`.
+- Additional fields for tasks (one set shared by tasks on requests, problems, changes and
+  releases; project tasks are not covered yet) and for software licences, through the RecordField rules:
+  mandatory ones hold only the form that showed them.
+- Not in this phase, still missing then: closure rules for purchase orders and
+  tasks, problem and asset life cycles, form rules for problems / changes / releases,
+  services and service types, licence types as a list, vendor additional fields, report
+  settings, translations and details page layouts.
+
+## Phase 34 — The rules from the deep review (backend)
+The rule-type gaps of the deep review, built end to end with tests
+(`src/lib/phase34.int.test.ts`, `e2e/phase34.spec.ts`).
+- Tasks: one set of fields for every kind of task (request tasks, tasks on problems,
+  changes and releases, project tasks and standalone tasks): priority, task type, group,
+  scheduled and actual start / end, estimated effort, % completed, additional cost and
+  "notify before scheduled start" (a worker job, `tasks.start-reminders`, tells the owner once
+  per start). Tasks can be edited in place ("Edit details"). Task templates carry the same
+  fields and name the modules they are offered in (`src/lib/tasks/fields.ts`).
+- Closure rules (Setup > Closure rules, one tab per module, `src/lib/closure-rules.ts`):
+  requests (mandatory standard and additional fields, worklog, attachments, checklists done,
+  "confirm the requester accepted the fix", mandatory closure comments, and moving the
+  request to Resolved / Closed on its own when every task or checklist is finished);
+  problems (mandatory fields, tasks closed, at least one change / changes closed, at least
+  one request, closure comments); changes and releases per stage (fields that must be filled
+  before the record leaves the stage or completes); purchase orders (required by, cost centre
+  and GL code before closing; orders gain a Closed status and a required-by date); tasks
+  (mandatory fields before completing). People are held back; automation never is.
+- Life cycles for problems and assets beside the request ones (Setup > Life cycles): allowed
+  moves with button text, required fields and groups for problems (attached to problem
+  templates and shown as transition buttons on the problem, with "Revoke life cycle"), and
+  allowed state moves per product type for assets (the asset form offers only those; bulk
+  "modify state" is checked too; built-in flows such as assigning and loans are not).
+- Form rules for problems, changes and releases (Setup > Form rules, one tab per module):
+  rules per template, on the new and / or edit form, with conditions on the fields those
+  forms have; applied in the browser and again by the save actions
+  (`src/lib/form-rule-modules.ts`).
+- Request settings: ask for a reason when the status changes (to an on-hold status or to
+  any, optionally mandatory); no worklogs on closed requests, problems, changes, releases and
+  projects. ITSM settings: lock closed changes (no more tasks, notes or time).
+- Approval settings: approve automatically when the approver is the requester or the
+  technician, or approved an earlier stage; tell the other approvers when one acts; daily
+  reminders at a set hour for up to N days (`approvals.reminders`).
+- Notifications: events can ship switched off (`defaultEnabled: false`); new request events
+  (assigned / updated / public note to the requester, copied addresses on create / resolve /
+  close, followers on updates and conversations, removed as a follower, group on updates,
+  another approver acted, approval reminder); a junk notification filter silences requests
+  matching conditions.
+- Request list view "Raised by my direct reportees".
+
+## Phase 35 — Lists, links and record actions from the deep review
+The list, link and action gaps of the deep review, with tests
+(`src/lib/phase35.test.ts`, `src/lib/phase35.int.test.ts`, `e2e/phase35.spec.ts`).
+- Setup lists: software licence types (track by computer, user or client access licence;
+  installations single, volume, unlimited or OEM; perpetual; free; optionally one
+  manufacturer; ten defaults). A licence's type decides how it counts (unlimited is a site
+  licence without a seat count, single is one seat). Service types (five defaults) and
+  services (type, part number, GL code, cost), ordered on purchase order lines next to
+  products. New rows in any Setup list start active.
+- Purchase order defaults in the contract, purchase and project settings: sales tax, cost
+  centre, signing authority, shipping and billing address, terms and remarks fill every new
+  order (a purchase order template's values win). A request template can be chosen for the
+  request raised before a contract ends.
+- Copy actions: copy a problem (with its assets and CIs), a change (from the first stage of
+  its workflow; only change approvers keep any workflow, others get the template's or the
+  change type's, so a copy never skips CAB), a project (optionally with its milestones and tasks) or save a project as a
+  project template, copy an asset under one or more new names, and duplicate a purchase
+  order as a new draft (`src/lib/copy-records.ts`).
+- Links (`src/lib/record-links.ts`): changes linked to changes; a release under a parent
+  release, with its sub releases (no loops); problems that started or were caused by a release.
+- Asset actions: mark as loanable (a setting can lend only loanable assets), email the
+  assigned user, raise a request from the asset (the user is the requester and the asset is
+  linked), and the asset's age.
+- Problem actions: email the technicians or requesters of the linked requests (one email
+  per requester, without the console link), or any addresses. New events: the group on a new problem, the technician when a request is
+  attached or detached, and the requests' technicians and requesters when the problem closes
+  (those two ship switched off). Changes: people removed from a role, and the owner when a
+  request or problem is linked.
+- Request maintenance carries site, category, sub category, item, impact, urgency, level,
+  mode, request type and emails to notify (the category chain is checked on save, with what
+  the template fills in), and fills `$date`, `$day`, `$month`, `$year`,
+  `$time` and `$schedule` in the subject and description, in the schedule's time zone.
+- Request settings: replies reopen only requests in the completed statuses ticked; the data
+  archive takes statuses, counts days from closing or raising, and skips chosen templates.
+- Solutions: approvers may be stopped from approving their own articles, which covers anyone
+  who changed the text since it was last published (articles and proposed revisions keep the
+  list); suggestions on the new request forms can be switched off. Announcements: banner across the console and the
+  portal, priority, and a view count on each announcement's page. Unavailability types say
+  whether they count as leave.
+
+## Phase 36 — The reference's screens, piece by piece (UI)
+Our screens were put beside the reference's (light theme, list layout), the reference's
+structure was measured from its computed styles, and every console module was moved onto a
+rebuilt kit. e2e/visual.spec.ts (with e2e/visual-data.ts) takes the screenshots for the
+comparison.
+- Header: icon-only search, New, recent, team, bell and a Setup gear (the rail's Admin entry
+  moved there), as in the reference.
+- Lists: the view name opens the views; filters and search are icons; a toolbar of small
+  neutral buttons with a split New button whose caret lists the templates; problems, changes
+  and releases use two-line rows (icon, reference, title, then a "Label : value" meta line)
+  with a task progress ring, and gain bulk Delete, Pick up and Assign (checked per record);
+  requests show the incident or service request icon, a VIP shield and presence dots.
+- Records: one white card with the action group (Edit, Close, Cancel, Pick up, Assign, Print),
+  an Actions menu with grouped entries, previous / next arrows, the 40px module icon, a meta
+  line with chips, tabs, and a read-only Properties panel with Associations and counts.
+  Requests show the conversation as a timeline with Emails / Notes filters; the composer opens
+  from "Reply all" or "Add note". Problems have the status band with their life-cycle moves;
+  changes and releases have the stage navigator on the left with the record's sections below
+  it; assets show a breadcrumb and their age.
+- Assets and CMDB: a tree panel on the left with search; Setup: the tree, breadcrumb and a
+  row of tabs for each group's lists, statuses grouped by type, and the home grid of groups.
+- Home: Dashboard, Scheduler, Tech Availability Chart, Tasks, Reminders and Announcements
+  tabs; the dashboard's widgets follow the reference (requests by technician, by mode, last
+  seven days, SLA violations by technician), with the counters below them.
+- Forms: a back arrow and the template picker at the top right, side-labelled fields in two
+  columns at the reference's sizes, and a sticky footer.
+
+## Phase 37 — The requester portal on the console's frame (UI)
+The reference gives requesters the console's own frame with fewer modules, so the portal
+left its centred top menu and moved onto the Phase 36 kit. The rules a requester lives by
+did not change.
+- Frame: the dark module rail with Home and the tabs the administrator left on in Setup >
+  Portal settings (Requests, Catalog, Solutions, Assets, Approvals, Announcements, Reminders
+  and the extra links; since the Studio redesign all in one tab row with no More menu, which
+  scrolls sideways when the window is narrow), and the white top bar with the help centre's name, a
+  search that looks in the portal, the bell and the account menu (technicians find
+  "Technician console" there). Approvals carries a badge with what waits on the person and
+  shows whenever something waits, even with its tab off. A tab switched off only leaves the
+  rail; its page still opens by its address. My approvals and My account open in the portal
+  frame for requesters and in the console for technicians.
+- Home: a hero with "Hello, <first name>", the welcome text, a search that names what it
+  looks in, and up to three tiles (report an issue, service request, knowledge base). Under
+  it, My summary (Pending, On hold, Completed, Awaiting update, To confirm; Approvals waiting
+  for approvers), Announcements and My assets, each shown with its tab. Every summary number
+  opens the requests list with the same filter, so the number is the list's total.
+- Catalog: a tree of service categories (each with an icon chosen in Setup) beside the list
+  of services the requester may use, with search.
+- New request: the side-labelled form with the template picker and a sticky footer. "Report
+  an issue" on one of the requester's assets fills the subject and links the asset to the new
+  incident; anyone else's asset on the address is ignored, here and on submit.
+- Requests: the list screen with the requester's views, search, summary filters and the
+  split "Raise a request" button. The request page is a record card: back arrow, an action
+  group holding only what the requester may do (Edit, Cancel or Ask to cancel, Reopen),
+  reminders under Actions, a green band to confirm a fix, a read-only Properties panel, the
+  public conversation as a timeline with the composer above it, and an Approvals tab when
+  the request has approval stages.
+- Solutions, announcements, my assets, notifications, reminders and search are list screens;
+  articles and announcements are record cards. Pending asset receipts sit in a band above
+  the assets table.
+- Rules: Approvals in the portal count CAB votes as well as request approvals (a requester
+  on a CAB reaches the decision without the tab); "To confirm" (resolved, waiting for the
+  requester) stands in for the reference's "Pending Clarification"; and the summary shows
+  Approvals in place of Tasks, which requesters never open.
+- Fixed on review: an approval on a request that was canceled, closed or resolved meanwhile
+  (or put in the trash) no longer waits, counts or reminds, and deciding it from a page left
+  open is refused (approving used to move a canceled request back to Open). The console's
+  Approvals tab, the Pending approval view and the portal's labels say the same; a finished
+  request cannot be sent for approval ("Reopen the request"), and reopening one makes its
+  approval wait again. The console's My approvals tile counts CAB votes too, as /approvals
+  lists them. Article files
+  follow the article: requesters download them only when its page would show it to them
+  (knowledge base open to the portal, their user groups). Portal searches and addresses read
+  record numbers through one helper, so a 10-digit number matches nothing instead of failing
+  the page. The rail's More menu is no longer clipped by the rail, in the console too.
+
+## Phase 38 — CI states, project statuses and project roles as Setup lists
+Three lists that were fixed in code became Setup lists, as in the reference (read
+2026-10-20). Change roles and release roles, with their per-stage View / Edit / Approve
+grid, are the next phase: they need a server-side stage check we do not have yet.
+- CI states (Setup > CMDB > CI states): name, description, type Active or End of life,
+  colour, order, active. Built-ins: Operational (new CIs start here), Non-operational,
+  Maintenance, Planned (ours, for the old Planned value) and Decommissioned (end of life).
+  End-of-life CIs keep their history and existing links, but the "CIs involved" picker,
+  linking by name and new relationships refuse them. The CMDB list has a State filter (any
+  state, in service, end of life) and a State column.
+- Project statuses (Setup > Project management > Project statuses): name, description,
+  type Pending or Completed, colour, order, active. Built-ins: Open, In progress, On hold,
+  Closed and Canceled. Open and closed views, "days late", reports and the closed-project
+  time rule go by the type. Actual start is set the first time a project leaves Open
+  (Canceled does not start it); actual end on a completed status other than Canceled.
+  Saved project reports filtered by the old codes were moved to the new statuses.
+- Project roles (Setup > Project management > Project roles): a grid of Projects,
+  Milestones and Tasks against Full control, View, Add, Edit and Delete, and what members
+  with the role see: all projects, their projects, the milestones they own, or the tasks
+  they own. Built-ins: Project admin (all projects), Project manager, Team leader (their
+  milestones), Team member (tasks) and Stakeholder (ours, read only). Old members became
+  Project manager, Team member or Stakeholder.
+- Rules: the Setup permission role still gates the module (without projects edit, a role
+  cannot edit); the project manager and the creator keep full control; members get their
+  role's grid; full control of projects lets a member manage the people. Milestones have an
+  owner, who must be a member. Notes and time on a project go with editing it or its tasks.
+- Built-in states, statuses and roles can be renamed or switched off but not deleted, and a
+  value in use cannot be deleted. At least one active in-service CI state and one active
+  pending project status always remain.
+- Not done: the role grid's "advanced" project-settings permissions (we have no project
+  settings screen for members), and filtering My tasks, search and reports by a role's
+  milestone or task visibility (they follow project visibility).
+
+## Phase 39 — Change and release roles, stage by stage
+The reference's change roles and release roles (read 2026-10-20) became Setup lists with a
+grid of View, Edit and Approve per stage.
+- Setup > Problems, changes & releases > Change roles / Release roles: name, description,
+  who may play the role (all users or technicians only), the stage grid, "allow editing
+  earlier stages until approved", order and active. Built-ins are the record's own fields
+  (change: requester, owner, manager, implementer, reviewer, line manager, UAT owner,
+  change approver and the CAB; release: requester, manager, engineer, development lead,
+  QA manager, UAT owner, reviewer) with grids like the reference's; they can be renamed and
+  changed, not deleted. Custom roles get a field on the change or release form (a
+  technician list, or a person picker for roles anyone may play) and a line in the Roles
+  section.
+- Who may edit a stage: people with edit rights over every change (or release) in Setup are
+  not limited. Someone holding a role on the record may edit the stages their roles allow:
+  the current one, later ones, and earlier ones while a role allows "edit earlier stages"
+  and the change is not approved by the CAB. Everyone else keeps the rights their Setup role
+  gives. Requester and CAB member only add rights, so a technician who raises a change or
+  sits on the board still works on it as before. The server checks this on every edit:
+  the form, planning and closure, stage notes, statuses, moves, cancel, links, notes, tasks
+  and time. Stage notes and tasks of a stage a role cannot view are hidden from its holder.
+- Approve: a stage waits for a sign-off when the record has someone in a role that may
+  approve it. They sign off from the record's status band or from My approvals (people who
+  are not technicians use My approvals); the person moving the record on gives the sign-off
+  when their role may. Sending the record back clears the sign-offs of the stages it goes
+  back over. The CAB stage keeps CAB voting. Waiting sign-offs count in the approvals badges.
+- Custom role holders count as the record's own people (the change approver now does too),
+  get status emails when a status names their role, and change role emails tell them when
+  they gain or lose a custom role.
+- Not done: reports or form rules on custom roles. "Filter users by criteria" came in
+  Phase 133, the release role's two approval switches in Phase 135.
+
+## Phase 40 — Unread requests, and numbers that cannot fail a page
+- Unread requests: in the request list, a request assigned to the viewer is in bold (with an
+  "Unread" label for screen readers) when something happened on it since they last opened
+  it. Opening the request marks it read without counting as an update; the technician's own
+  replies, notes and changes leave it read. Requests assigned before this phase count as
+  read. (Request.technicianSeenAt against lastActivityAt.)
+- Record numbers: every console address (/requests/n, /problems/n, /changes/n, /releases/n,
+  /solutions/n and the print pages), every list search, every "link by number" field and
+  incoming email subjects read numbers through one helper (src/lib/record-number.ts), so a
+  number longer than the database holds matches nothing (404, "no match" or a new request)
+  instead of failing. List pages cap ?page= at 100,000 for the same reason: a page number of
+  1e20 made the database offset overflow.
+
+## Phase 41 — Reminders and announcements on problems, changes and releases
+- Reminders: changes and releases get a Reminders tab with the same form as requests and
+  problems (problems keep theirs in the Actions menu). A reminder belongs to the person who
+  set it; the reminders page and the email it sends link back to the change or release.
+- Announcements: problems, changes and releases get an Announcements tab listing what was
+  announced about the record (access level, when it shows, who made it), and a form that
+  starts from the record's title and description: message, show from / until, type,
+  priority, public (portal) or technicians only, banner, and "Email to" addresses that get
+  it by email straight away. Adding or deleting one is noted in the record's history; for
+  changes and releases it needs the right to edit the current stage. On the announcement's
+  own page technicians see which record it was made from. Deleting the record leaves its
+  announcements in place, unlinked.
+
+## Phase 42 — Reminders the reference's way, and the request's own tabs
+- Reminders: the form is Summary, Date and "Email me before" (Never, 15, 30 or 45 minutes,
+  1, 2, 6 or 12 hours, 1 or 2 days, 1 week, plus our "At the time"); Never is the default.
+  At its time a reminder shows in the person's bell; with an email choice, the worker also
+  emails it that long ahead (an email at the time stands in for the bell notice), straight
+  away when that moment has already passed. People on "do not disturb" get no bell notice.
+  Reminders set before this phase keep emailing at their time.
+- A reminder stays open, and listed, until the person marks it completed or deletes it.
+  Lists (Home > Reminders, the portal's reminders, each record's Reminders tab) have the
+  reference's toolbar: New reminder, Delete, and "Modify reminder state to" Completed / Open
+  on the ticked rows; columns Summary, Date, (Module and Link on the Home list; "General"
+  when not about a record), Email me before, State. Views: All, Completed and Incomplete
+  reminders. The pencil opens an edit page; a new date or email choice makes it ring again,
+  and an unchanged past date may stay. Completed reminders are neither emailed nor shown in
+  the bell; past-due open ones do not count towards the 200 waiting.
+- Requests get Reminders and Announcements tabs, and problems a Reminders tab (the Actions
+  menus keep their reminder entry). A request's announcement starts from its subject and
+  description, needs edit rights on the request, and is noted in its history; the Actions
+  menu's "Make an announcement" now opens that tab for anyone who may edit the request
+  (before, only portal admins, through Setup).
+
+## Phase 43 — Announcements: access levels, sharing, comments and followers
+- Access level replaces "show to requesters": Private (technicians only, the reference's
+  default), Public (the portal too) or Shared, which needs "Share with": all technicians
+  (ticked by default), technician groups and user groups. Existing announcements kept what
+  they had: shown to requesters became Public, console-only became Private.
+- One rule decides who reads an announcement, used by every list, page, banner, search and
+  record tab: technicians read Private and Public ones, their own, and Shared ones shared
+  with all technicians or a group they are in; requesters (and anyone in the portal) read
+  Public ones and Shared ones shared with a user group they are in. A record's
+  Announcements tab lists only those the viewer may read.
+- Comments under each announcement (console and portal), plain text, with one level of
+  replies (a reply to a reply joins the same comment). Technicians choose "Show this
+  comment to requesters" and can switch it later (the lock); a requester's own comments
+  stay with the desk until a technician shows them, though they always see their own.
+  Authors, and people who manage announcements, edit and delete comments; deleting one
+  deletes its replies.
+- Follow / Following on each announcement (unfollowing asks first). Commenting follows it.
+  Followers get an email and a bell notice for new comments, replies, edits and deletions,
+  and when the announcement is edited in Setup; each follower is checked against what they
+  may still read, so desk-only comments never reach requesters.
+- Home > Announcements has the reference's columns: the announcement with its line of
+  details (created by, banner, start and end dates, priority, type, views, following),
+  Module (the record it was made from), Access level and Comments; people who manage
+  announcements get New announcement and Delete. The portal list shows Following.
+
+## Phase 44 — Problem approvals and conversations
+- Approvals tab on problems, as in the reference: "Add approval level" takes a name, a rule
+  and approvers (active technicians), and "Save and send". Levels go out one after another:
+  a level is sent once the one before it is approved. Rules: Anyone (one approval approves,
+  one rejection rejects, as request approvals do), Everyone (all must approve, any
+  rejection rejects), First response (the first decision decides).
+- The problem's Approval status (shown in its properties) follows the levels: Not
+  configured, Pending, Approved, or Rejected at the first rejected level, after which
+  nothing more is sent and no level can be added until the rejected one is deleted. A level
+  that is not approved can be deleted, which sends the next one. A new level after an
+  approval makes it Pending again.
+- Approvers (and people they delegated approvals to) decide on the tab or under My
+  approvals, which also counts problem approvals in its badge and the dashboard tile.
+  Approvals wait only while the problem is open (not deleted, resolved, closed or canceled)
+  and come back if it is reopened or restored. Approvers are emailed when their level is
+  sent; the problem's technician and whoever added levels hear the outcome. Every step is
+  in the problem's history.
+- Conversations tab replaces Notes: notes, the emails sent with "Send notification" (moved
+  here from the Requests tab) and system notifications in one timeline, oldest first, with
+  the reference's filter (Emails, System notifications, Notes; Emails and Notes by default).
+  Emails sent to requesters one by one read as one entry. Notifications sent before this
+  phase show as system notifications. Old links to the Notes tab open Conversations.
+
+## Phase 45 — Solution configuration and solution comments
+- Setup > Solution configuration, as in the reference's Solution Management > Configuration:
+  the solution ID prefix (letters and digits with an optional hyphen; "SOL-" by default,
+  used in every list, page, search, report and email) and the starting solution ID (the
+  next number; it only moves forward, never below a number already used), then: approvers
+  may approve their own solutions; only approved solutions in technicians' suggestions and
+  resolution picks; no suggested solutions on the request forms; no comments from
+  requesters; Solutions hidden from requesters; solution versioning (when off, published
+  states are not kept as versions and Restore is not offered; versions kept earlier stay);
+  plus approval of new and changed solutions and the review period. These moved here from
+  the portal settings page.
+- Solution pages have the reference's tabs under the article: Comments (with All and
+  Private comment views), Keywords, Associations (requests that refer to it) and History.
+  The solutions list shows each solution's comment count.
+- Comments work as on announcements: plain text, one level of replies, Edit and Delete for
+  the author (and for solution approvers), and a lock that shows a comment to requesters.
+  Technicians comment on the solutions they may see; requesters comment on the published
+  public articles they may read in the portal (unless switched off) and see the comments
+  shown to requesters plus their own, which stay with the desk until a technician shows
+  them. The solution's author is emailed about comments from others. The review forms'
+  field is now called "Review comment".
+
+## Phase 46 — Change notification rules
+- The Changes tab of Setup > Notification rules now has the reference's rules (in our own
+  words): new change created and change closed (to the technicians picked on the rule),
+  problem or request detached (to the change owner), request linked or detached (to its
+  requester), change associated with or detached from a project (to the project owner, from
+  the project's page), CI downtime scheduled or canceled (to the owners of the change's
+  CIs; CIs have owners, not a "managed by"), approval action on a change (to the change
+  manager, owner and approver and the CAB members; off by default), and change edited during
+  or after CAB evaluation (to the change roles picked on the rule). The existing rules (role
+  given or taken away, record linked, status entered) stay.
+- Rules that need recipients show a picker on their page (active technicians, or the change
+  roles including custom ones and CAB); the list says "nobody picked yet" until someone is.
+  Nobody is ever told about their own action, and people who are not technicians never get a
+  console link: requesters get their request's portal address, other people no link.
+- Definitions: "closed" is moving to the completed status (canceling does not count);
+  downtime is "scheduled" when its window is set or moved, "canceled" when it is cleared or
+  the change is canceled (not when it goes to the trash), and a CI added while a window is
+  set tells that CI's owner; an "approval action" is a CAB vote or a stage sign-off; "edited
+  during or after CAB evaluation" is a real edit by a person while the change is at or past
+  the CAB stage of its own workflow (stage moves and system edits do not count; workflows
+  without CAB never trigger it).
+
+## Phase 47 — Request notification rules, and responses to problem emails
+- The Requests tab of Setup > Notification rules gains the reference's remaining rules that
+  need no new feature: to the requester, email reply received (an automatic answer, at most
+  one an hour per request), request approved or rejected, SLA changed (when an update moves
+  the request onto another SLA; the mail gives the new due date), and canceled request
+  reopened; to the sender, new request by email rejected (creating from email switched off,
+  unknown sender, inactive account; never for mail the filter blocked, for automatic or
+  mailing-list mail, at most once per email and once an hour per sender); request canceled
+  and canceled request reopened to technicians picked on the rule (a reopen also tells the
+  request's technician); follower added or removed (to the request's technician); and "an
+  approver acted", to the people picked: who sent it for approval (by default) and the
+  requester. Mails to requesters carry the portal's address of their request.
+- The followers' one rule became the reference's three: technician replied, requester
+  replied, note added (a saved copy of the old rule carries over to all three). Followers are
+  technicians, so notes reach them.
+- Automatic answers (the receipt, the rejection) go out marked Auto-Submitted, and mail that
+  came through a mailing list is never answered automatically (it can still become a
+  request, since a support address can be a group mailbox).
+- Problems: a reply to one of a problem's emails is kept on the problem as a response (shown
+  under Emails in its Conversations, text only; attachments are not shown there) and the
+  problem's technician is told ("New response received"), unless they sent it.
+- Not built yet (they need features of their own): request editors ("waiting for update"),
+  'Need More Info' on approvals, cancel flags, @mentions in notes, "left unpicked" reminders
+  for groups, and organizational-role approval gaps.
+
+## Phase 48 — Release notification rules
+- The Releases tab of Setup > Notification rules gains the reference's rules: release given
+  to its requester, its engineer and its manager (each its own rule), other release role
+  given (built-in and custom roles), release role taken away; approval action on a release
+  (a stage sign-off; to the release manager and engineer; off by default); request,
+  problem and change associated with or detached from a release (to the release engineer
+  and the request's technician, the problem's technician or the change owner); release
+  deployment in progress and completed (entering and leaving the Deployment stage; to the
+  release engineer and the owners of the release's changes); and "Release updated" (edits
+  by a person, to the release roles picked on the rule, custom ones included).
+- As with changes, nobody hears of their own action and people who are not technicians get
+  no console link. Roles given when the release is created count too.
+- Projects and milestones associated with a release, and their rules, came in Phase 127;
+  the rule about a change's downtime approved in a release in Phase 132.
+
+## Phase 49 — Project notification rules, milestones and project comments
+- The Projects tab of Setup > Notification rules gains the reference's twenty rules, all
+  switched off as the reference ships them: project given to its owner, and the owner it was
+  taken from told; comment added, edited, deleted, replied to and reply edited on a project
+  (to its owner); the owner of the change that started a project told when the project is
+  closed or canceled; milestone given to its owner, and the previous owner told; project
+  owner told when a milestone closes, when the last one closes, when one is rescheduled and
+  when its projected end changes; milestone owner told when theirs is rescheduled; and the
+  five comment rules on milestones (to the milestone owner). Nobody hears of their own action.
+- Milestones are full records, as in the reference: description, schedule start and end,
+  actual start and end, owner (a project member), status (one of the project statuses;
+  Closed and Canceled finish it), priority, estimated and actual hours and projected end, on
+  a page of their own with Details, Tasks, Comments and History, Edit, Close / Reopen and
+  Delete (its tasks stay on the project). The Plan tab's quick add and owner picker remain.
+- Projects and milestones have comment threads with one level of replies. Anyone who sees
+  the project comments on it; a milestone's thread goes with seeing that milestone. Authors
+  change their own comments; people who manage the project's members change any.
+- A change linked to a project is either the one that started it (one per project) or one
+  the project caused, as in the reference's Associations.
+- Not built: the milestone's Time sheet tab (time is logged on the project), milestone order
+  editing, @mentions in comments, and attachments on milestones.
+
+## Phase 50 — Solution notification rules
+- The Solutions tab of Setup > Notification rules gains the reference's rules, the new ones
+  switched off as the reference ships them: solution approved, to the other technicians who
+  wrote it (the reference's "notify technicians when a solution is approved" has no picker;
+  this is our reading, and the author keeps the existing approved-or-sent-back rule);
+  solution created or edited, and comment added or edited, to the technicians picked on the
+  rule; and four dated rules to the picked technicians and the topic owner: review coming up
+  and expiry coming up ("notify N days before", a box on the rule; empty or 0 sends nothing),
+  review date reached and expired. The mail to a solution's author about new comments, which
+  was always sent, is now the rule "Comment on your solution" (on by default).
+- Every save of the edit form counts as "edited", the review and expiry dates and sharing
+  included; proposed changes to a published solution count too.
+- Everyone told must be able to open the solution: an active technician with the Solutions
+  view permission, in one of its shared groups unless they approve solutions or wrote it.
+  Nobody hears of their own action.
+- Dated notices: an hourly worker job looks at published (approved, not deleted) solutions,
+  sends each notice once for a given date and stamps it, whether or not the rule is on, so
+  switching a rule on later does not send old news; a new date sends it again.
+- Solution topics have an owner (Solutions > Topics: on the Add topic form, defaulting to the
+  person adding it, and on each topic's row). The reference names a topic owner but shows no
+  field for it. Existing topics have no owner until one is set.
+- Not built: forwarding a solution by email (the reference's "Solution Forward" template).
+
+## Phase 51 — Asset notification rules
+- The Assets tab of Setup > Notification rules gains the reference's rules. The new ones are
+  switched off, as the reference ships them:
+  - prohibited software found on a machine (to the technicians picked on the rule, and to
+    the machine's user), for a new installation only;
+  - asset assigned (the plain notice, sent when no confirmation is asked; the existing
+    "please confirm" mail stays as it was), asset taken back, the confirmation still waiting
+    (every 1 to 7 days, from the worker), the person received it or did not (to picked
+    technicians, with what they said);
+  - asset added to or removed from a department (to its head);
+  - consumable given to someone;
+  - asset lent, returned and loan extended (to the borrower), and "loan due back": N days
+    before or after the due date, to the borrower and the picked technicians, repeated every
+    1 to 7 days until the asset is returned (or once). A loan can now be extended on the
+    asset's Loans tab; extending starts the notices over.
+- Two rules replace the single warranty-and-licence reminder and the Asset settings fields
+  that drove it: "Warranty ending soon" and "Licence ending soon", each with its own days and
+  technicians. A data migration gives existing installations the same days, people (an empty
+  list meant every asset administrator, so they are written in) and on/off state. A new
+  installation starts with both off and no days, as the reference ships them.
+- The low-stock mail for consumables is the rule "Stock below its reorder level" (on). Until
+  it is saved it still goes to the asset administrators; after that to the technicians picked
+  on it. The reference's rule is about asset quantities in store; ours watches consumables'
+  reorder levels, the stock we track.
+- The borrower gets their own "loan due back" mail (with a portal link unless they are a
+  technician); the picked technicians get one together.
+- Bulk updates and imports send one mail per person and rule, listing the assets. Lending and
+  returning do not set off the assigned / taken-back rules. Nobody hears of their own action;
+  requesters get portal links.
+- Not built: loans to departments and consumables allocated to departments, or edited
+  afterwards, and their rules.
+
+## Phase 52 — CI downtimes and the CMDB notification rules
+- CIs have downtimes, as in the reference: a Downtimes tab on each CI to add, edit (scheduled
+  and actual times, type, description) and delete them. It also lists the downtimes planned
+  on the CI's changes, which stay on the change ("From: Change").
+- CIs have a "Managed by" person beside the owner (CI form, page and history).
+- The CMDB tab of Setup > Notification rules gains the reference's three rules, switched off:
+  downtime scheduled for a CI (a new downtime, or one whose scheduled window moves), about to
+  start and about to end. Each goes to the people picked on the rule and, when picked, the
+  CI's "Owned by" and "Managed by". The "before" time is in hours, one when left empty; the
+  reference shows no lead time, so the box is ours. A worker job every 15 minutes sends each
+  notice once per scheduled time and marks it even while the rule is off.
+- Downtimes planned on a change keep their own rule on the change tab (Phase 46); the CMDB
+  rules cover CI downtimes. Owners and managers who are not technicians get no console link;
+  nobody hears of their own action.
+- Not built: one downtime covering several CIs entered at once.
+
+## Phase 53 — Purchase notification rules
+- A purchase order can be linked to the service request it is for (the reference's
+  "associated service request"): on the order's page, by request number, by whoever may
+  change the order and can see the request; incidents are refused. The request lists its
+  orders in its Associations panel. Duplicating an order does not copy the link.
+- The Purchase tab of Setup > Notification rules gains the reference's rules:
+  - purchase order overdue, on as in the reference: an approved, ordered or partly received
+    order whose required-by date has passed; to its owner, or to the person who raised it
+    when it has no owner (ours: the reference names only the owner). A daily worker job
+    sends it once per date; orders already overdue when this shipped count as told.
+  - to the technician of the order's service request (off): the order rejected, received,
+    partly received (every receipt that leaves goods still to come) and canceled;
+  - to the person who raised it (off): the order received and closed. "Approved or rejected"
+    stays the one rule it was (on), where the reference has one for each.
+- Nobody hears of their own action.
+
+## Phase 54 — Task notification rules
+- The Task tab of Setup > Notification rules gains the reference's rules for every kind of
+  task (request tasks; problem, change and release tasks; project tasks), switched off as
+  the reference ships them:
+  - the previous owner when a task goes to someone else; the owner when it is rescheduled
+    (its start or deadline moves); the person who added it when it closes (completed or
+    canceled; project tasks close at 100%); the technicians of a group it is given to (not
+    the task's owner, who has the "assigned" mail);
+  - overdue: an open task past its deadline, to its owner, else its group's technicians;
+  - the owner of the record it belongs to when a task is rescheduled, completed, when the
+    last open task finishes (canceled ones count as finished) and when one is overdue:
+    request and problem technician, change owner, release manager (our reading), project
+    owner and, for a task in a milestone, the milestone's owner.
+- A task's deadline is its scheduled end, else its due date (project tasks: due date). An
+  hourly worker job sends overdue notices once per deadline, for records not in the trash;
+  tasks already overdue when this shipped count as told.
+- Project tasks now remember who added them; older ones, and those from templates and
+  copies, have no one to tell when they close.
+- Template plans, merges and reminders send none of these; nobody hears of their own action.
+- Not built: task comments, time spent on a task, preceding tasks (dependencies) and their
+  rules, and a reminder before the scheduled end.
+
+## Phase 55 — Task pages and task comments
+- Every task has a page of its own, as in the reference (/tasks/request|work|project/<id>):
+  Details (owner, group, priority, schedule, actual times, progress, description, the record
+  it belongs to), Comments and History. Task titles on Activities and on each record's Tasks
+  tab open it; the record stays one click away. Tasks are still edited on the record's Tasks
+  tab (Edit, Close, Pick up and the worklog timer on the task page come with Phase 56).
+- The page is open to technicians who may view the record the task belongs to (project
+  tasks: also the project role's view of tasks); requesters never see it.
+- Task comments, with one level of replies: anyone who sees the task comments; authors change
+  their own; people who may edit the record change any. Comments go with their task.
+- The five comment rules of the Task tab (off, as the reference ships them) tell the task's
+  owner of comments added, edited, deleted, replied to and replies edited, never of their own.
+- A task's History lists what happened to it from Phase 55 on: added, updated, status
+  changes, closed, comments.
+
+## Phase 56 — Preceding tasks, time on tasks, and actions on the task page
+- Task dependency tab: the tasks a task waits on (added from the other tasks of the same
+  record; a task cannot wait on itself, on another record's task, or in a loop) and the tasks
+  that wait on it. Waiting only informs: it never stops anyone starting or closing a task. Our
+  list replaces the reference's project-wide dependency diagram. Template plans and copied
+  projects do not copy the links.
+- Worklogs tab: time logged on the task (hours and minutes, worklog type, other charges,
+  description), with its time spent and charges. It goes through the record's own time code,
+  so it counts on the record too, and stays on the record when the task is deleted.
+- Close (completed, through the record's own task code and closure rules; project tasks reach
+  100%), Pick up (the task becomes the person's) and Delete (its comments and links go with
+  it; back to the record) on the task page, for whoever may change the record's tasks.
+- Three Task rules, off as the reference ships them: the owner when time is logged on their
+  task by someone else; the owner, and the group's technicians, when the last task it waits
+  on finishes (canceled counts as finished).
+
+## Phase 57 — Contract mails, notes and cancellation
+- Contract page tabs: Details (what the page showed before), Conversations and History.
+- Cancel Contract (Actions menu, for whoever may edit it) asks for a reason. A canceled
+  contract shows as Canceled with the date and reason, gets no more expiry reminders,
+  requests or automatic renewals, and cannot be renewed by hand or invoked on a request. Canceled contracts have
+  their own list view and leave the current one.
+- Add Note keeps a note on the contract. Email the Owner and Email the Vendor open a form
+  filled from the Contract Owner / Contract Vendor templates (Setup > Notification rules,
+  editable there, with no on/off switch since people send them themselves). The address
+  is the contract's own active owner or its vendor's email; the menu item is hidden when
+  there is none, and the form cannot change it.
+- Conversations: every mail sent about the contract (rules and the two forms) and its
+  notes, newest first, for anyone who may view the contract.
+- Three Contract rules, on as the reference ships them: canceled (owner, technicians to
+  notify and the outside addresses), note added (owner and technicians to notify, not
+  outside addresses), renewed automatically (all of them; not sent when renewing by
+  hand). The person acting is never mailed; outside addresses get no console link (the
+  expiry reminder now follows the same rule).
+
+## Phase 58 — Purchase order mails, notes and Conversations
+- Purchase order page tabs: Details (what the page showed before), Conversations and
+  History.
+- "PO owner and approvers": the owner (who raised the order, when it has no owner) and
+  everyone on its approval steps (the named approvers, else whoever decided the step);
+  active technicians only, never the person acting. They hear, by templates on as the
+  reference ships them, when the order is approved, rejected (with the reason), placed
+  with the vendor, closed or canceled, and when an invoice or a payment is recorded.
+- Send approval reminder (Actions menu, for whoever raised the order or may edit it, while
+  it waits): the approvers of the step it waits on, at most once an hour.
+- Payment overdue (worker, daily): an invoice past its due date that is not paid (its own
+  payments do not cover it and the order's payments do not cover everything invoiced).
+  The owner hears once per due date; invoices already overdue when this shipped were
+  marked as told.
+- Add Note keeps a note on the order and tells the owner and approvers. Email the PO Owner
+  and Email the PO Vendor open a form filled from their templates; the address is the
+  order's own owner or its vendor's email and the form cannot change it.
+- Conversations: every mail sent about the order and its notes, newest first, for anyone
+  who may view the order.
+
+## Phase 59 — Group notices, unpicked requests, cancel flags
+- Technician groups (Setup > Technician groups) pick who hears of their requests, as the
+  reference's "Select technician(s) for notifications": when a new request is added, when
+  a request is left unpicked (after a wait in days, hours and minutes) and when a request
+  is updated. Each needs its rule on too. Picked technicians must be members and are
+  checked again when mailing; with nobody picked the notice goes to the group email or
+  every active member, which is what every existing group keeps.
+- Left unpicked (worker, every five minutes; rule off as in the reference): open requests
+  in a group with no technician for longer than the group's wait, counted from when the
+  request came into the group. The group's picked technicians hear once per group; moving
+  the request to another group starts its wait again. Turning the notice on for a group,
+  with the rule already on, covers the requests already waiting there; requests whose
+  wait passed while the rule was off are marked without a mail.
+- Cancel flags: with Cancelling set to "Requesters ask the technician to cancel", the
+  portal's Ask to cancel raises a flag (with the optional reason) instead of posting a
+  message. The request page shows it with Accept and cancel (the right to close; the
+  usual status change, life cycle and mails) and Reject (a reason; the right to edit).
+  The flag goes when the request is completed by any route. Rules: cancel flag raised (the
+  request's technician, else its group, and the technicians picked; on) and cancellation
+  refused (the requester; off).
+- Chosen technicians on a new request and on closing (rules with technician pickers). A
+  technician already told of a new request as its technician or its group is not told
+  twice.
+
+## Phase 60 — Need more info on approvals, @mentions in notes
+- Need more info: a third choice beside Approve and Reject (on My pending approvals and the
+  request's Approvals tab), with the comment as the question for the requester. The
+  approval stays pending and can still be decided without an answer; one open question at
+  a time, and another may follow an answer. The requester answers on their request in the
+  portal; the answer is kept with the approval and in the history, not as a requester
+  message (so it neither reopens the request nor mails as a reply). Whoever asked (and the
+  approver, when someone deciding for them asked) is told. Daily approval reminders pause
+  while a question waits. Rules, on as in the reference: the requester asked, the approver
+  told of the answer. Request approvals only: change and CAB approvals do not have it. The
+  answer is given on the request in the portal: replying to the mail only adds a message
+  to the request (the mail says so), and requesters without portal access cannot answer,
+  so the approver decides without it.
+- @mentions: in a note, typing @ suggests the technicians who may see the request; picking
+  one writes @[Name]. Only those still named in the note, active and able to see the
+  request are mentioned (names typed by hand mention nobody, and never the author). They
+  get the "mentioned in a note" mail (on) and not the generic note mails as well. Notes
+  show their mentions marked in the console and as plain @Name in the portal and print.
+  Notes cannot be edited, so mentions are only made when a note is added.
+
+## Phase 61 — Request editors
+- A request template can carry an Editor field (off, optional or required). On the portal
+  form the requester then names someone who fills in more details before the request goes
+  ahead: a person they may involve (the portal's "people to keep informed" scope), not a
+  technician and not themselves. A required editor is enforced in the portal only.
+- The request starts On Hold (the SLA clock stops) and waits for the editor; the editor is
+  told (on) and the requester may be (off). Template approvals wait too, and start when the
+  wait ends, however it ends short of completing the request (the editor's update, or a
+  technician moving the request on). No "Status changed" mails go out for these moves.
+- The editor reads the request in the portal (replying, closing and cancelling stay with
+  the requester), finds it under "Waiting for my update", and updates it once: the subject
+  and details. It then opens (or goes for approval), and the requester and technician may
+  be told (both off).
+- Technicians may hand the update to someone else while it waits: the old editor (off) and
+  the new one are told, and the old one can no longer read it.
+- The wait ends when the request leaves On Hold any other way (a technician resumes,
+  closes or cancels it). A requester's message does not resume it, and the unpicked notice
+  skips it meanwhile.
+- The flow follows the reference's published admin guide for the editor; the labels on its
+  screens may differ. Not built: the editor filling in additional fields, and a "Waiting update" count
+  on the portal home (the view shows only while something waits).
+
+## Phase 62 — Service request resources, restarting approval, request list views
+- Resources: technicians who may edit a service request change the answers to its
+  template's questions (Details tab, Edit resources) while it is open, checked as the
+  portal checks them; History lists the answers that changed.
+- Approval Settings: "Restart the approval of a service request after its resources are
+  updated" (off, as in the reference). With it on, changed answers on a request that went
+  for its template's approvals replace those approval stages (decided or not; the earlier
+  decisions stay in History, not on the Approvals tab) and ask the template's approvers
+  again. Approvals asked by hand are left alone, and tasks the template adds on approval are
+  not added twice when the request is approved again.
+- "Approvers missing from organisation roles" is now a listed rule with a technician
+  picker: the request's technician (else its group) and the technicians picked hear when a
+  template's approval workflow finds nobody to ask, at raising or when approvals start
+  later (after the editor's update).
+- Request list views: "Cancel flag raised" and "Waiting for the editor".
+
+## Phase 63 — Contract tabs
+- The contract page has the reference's tabs: Details, Associations, Renewals, Contract
+  Relationship, Conversations, Contract Usage and History.
+- Associations: Assets, Software Licenses and Purchase Orders. Assets and purchase orders
+  are associated (by tag or number, among those the person may see) and dissociated there;
+  a purchase order shows the contracts it is associated with.
+- Renewals: the whole chain the contract belongs to (from any contract in it), with each
+  renewal's term, cost, when it was renewed and by whom ("Automatically" for automatic
+  renewals), and Renew Contract.
+- Contract Relationship: the parent and the child contracts; Select Parent Contract and
+  Associate Child Contract (also in the Actions menu), and taking a child out. A contract
+  cannot become part of itself at any depth, from these tabs or the edit form; both
+  contracts' histories note a child added or removed.
+- Contract Usage: the requests that invoked the contract, newest first.
+- The side panel adds days to expire, the vendor's details and the association counts.
+
+## Phase 64 — Task end reminders, task order, task timers
+- Notify before the scheduled end (the reference's Notify Before Schedule End): the same
+  choices as before the start, on request, problem, change, release and project tasks and
+  activities. The owner hears once per end (rule "Task ending soon", on); a new end re-arms
+  it; closed tasks and tasks with no owner are skipped, and the task is marked even when the
+  rule is off. A project task ends on its due date, which has no time: a short choice such as
+  an hour before is sent the evening before.
+- Task order: move up / move down on a request's, problem's, change's or release's Tasks
+  tab, for whoever may change its tasks (a change's or release's task moves within its
+  stage). Project tasks keep their date order.
+- A timer per task: Start timer / Stop timer on the task page, one per person per task, for
+  whoever may log time on it. Stopping logs the time (a minute at least) on the task like
+  the Worklogs form, through the record's own time code; deleting the task drops its timers.
+
+## Phase 65 — Editing a task on its own page
+- Edit on the task page opens the task's own form, the one its record's Tasks tab uses
+  (request tasks, problem / change / release tasks, project tasks), saved by the same
+  action: the same rights, checks and history apply, and both pages show the change. The
+  three forms now live in shared components, so the Tasks tabs and the task page cannot
+  drift apart.
+- A problem's, change's or release's task end reminder links to its task page.
+
+## Phase 66 — Department loans and consumable allocations
+- An asset can be lent to a department instead of a person (exactly one of the two, checked
+  in the database too). The asset goes in use, but its user and department stay as they
+  were: the loan says who has it, so the "added to a department" rule does not fire as well.
+  It cannot be assigned or trashed while on loan, and a department that has borrowed assets
+  cannot be deleted (it is kept for the loan history).
+- New rules (off until turned on): asset lent to a department and returned (to its head),
+  and "department loan due back" (to its head and the technicians picked on the rule, with
+  its own days before or after and its own repeat). The people rule no longer looks at
+  department loans. Extending a department's loan tells nobody, as in the reference.
+- A department's loans show in nobody's portal; the loans report names the department as
+  the borrower and can be grouped by department.
+- A consumable can be issued to a department (its head told). An issue's amount can be
+  changed afterwards: a new "Allocation changed" movement records the difference against
+  the issue and stock moves by it (never below 0 in stock or given); the person, or the
+  department's head, is told the amounts before and after. Not for consumables kept by
+  batch, whose lots would not follow.
+
+## Phase 67 — Parent and child requests
+- Linked requests are now the reference's parent and children, one level: a parent shows
+  how many requests are linked and lists them (with the link comment and a remove button
+  each); a child shows "Linked to" its parent with Detach only, and cannot take children.
+- Attach on a request takes several numbers and a comment; they become its children. The
+  requests list's Link (two or more selected) keeps the oldest as the parent, or that
+  request's parent when it is a child, with a comment.
+- As in the reference, a request that is linked again moves: a child of another parent
+  moves to the new one, and a parent that becomes a child brings its children along (so
+  one level always holds). The requests involved are locked first so two links at once
+  cannot build a second level, and the database refuses a second parent or a request as
+  its own parent. Only requests the person may edit can be picked; children that come
+  along with a picked parent move with it.
+- History on the child and the parent ("#27 linked to #28 · comment", and detaching); children
+  that come along with a moved parent get an entry too.
+- Duplicate makes the copy a child of the original (of its parent, when it is a child).
+- Closure rule "All child requests must be closed" (off by default): a parent cannot be
+  resolved or closed while a child is open, by anyone or any automation, and the message
+  names the open children. Merging a parent whose children are open is refused too while
+  the rule is on; with it off, the children keep pointing at the merged parent.
+
+## Phase 68 — Request settings: replies, reopening, notes, spot edit, worklog timer
+- One rule decides what a reply does (src/lib/requests/reopen.ts), used by the email intake,
+  every comment and the portal's "your reply reopens this" notice, so they always agree:
+  - On hold: a requester's reply moves it to the chosen status, from any on-hold status or
+    only the ones picked; technicians' email replies too when allowed. A request waiting for
+    its editor stays on hold.
+  - Completed, in the statuses picked (none: any but Canceled): reopen it; reopen it within
+    N days, otherwise raise a new request; keep it as conversation and tell the technician;
+    or raise a new request. The other completed statuses: reopen with their own status, or
+    keep the reply quietly on the request (no mail to the technician).
+  - Technicians' email replies reopen completed requests (as a requester's would) only when
+    allowed, and never raise a new request in their name: they stay as notes.
+  - A new request is raised by email only when email may raise one (switched on, not
+    blocked by the mail filter); otherwise the reply stays on the request, never lost. In
+    the portal "raise a new request" keeps the reply on the request.
+  - Change from before: with nothing picked, a reply to a canceled request no longer raises
+    a new request; it is kept quietly on it (the reference's default for the remaining
+    statuses). Pick "Reopen it" for the other statuses to reopen them instead.
+- First response: a technician's reply from an email client counts by its own switch; a
+  note visible to the requester by the existing one.
+- Notes: "Email the technician" on every note, ticked by default per Request settings; when
+  unticked the note-to-technician mail is not sent.
+- Spot edit can be switched off: the properties panel then only shows values (the action
+  refuses in-place changes too; Close and Cancel are unaffected).
+- A request can open on Details instead of Conversations.
+- Worklog timer: logs clock time, or only the site's operational hours (at least a minute);
+  task timers (Phase 64) keep counting clock time. "Start the timer when the technician
+  opens their request" starts it from the open page (not on a link prefetch), only for the
+  assigned technician on a request not completed, and never twice.
+
+## Phase 69 — Purchase default values: tax on shipping, approvers, approval limits
+- Tax shipping: sales tax is worked on the shipping cost too. As in the reference it is a
+  default, not a box on the order; it is fixed on each order when it is created, so changing
+  it later leaves existing orders' totals alone (the order shows "Sales tax (incl.
+  shipping)"). Additional tax stays on the net amount (the reference ties the option to
+  the sales tax). A duplicated order is a new order, so it takes the current default.
+- Approver(s): the technicians picked are asked first on every order, as their own step
+  "Default approvers" before the approval levels. "PO owner as approver" adds the order's
+  owner to that step. The requester is never asked; a step left with nobody is skipped (an
+  empty step would be open to anyone allowed to approve purchases).
+- Enable PO approver limit: each technician has an approval limit (Users: Unlimited, or up
+  to an amount), the order total up to which they may approve. With limits on, only
+  approvers within their limit may approve a step (the approve buttons, the decision, the
+  approval and reminder mails all follow it; rejecting is not limited), and an order whose
+  step nobody may approve at its total is refused when submitted, with the step named.
+  Limits are amounts in the default currency; orders in another currency are not limited.
+  An order cannot be edited while it waits for approval, so its total stays as approved.
+- The reference's "Purchase Order Approver" box on a technician is our "approve" permission
+  for purchases (Roles).
+
+## Phase 70 — Request maintenance: status, impact details, assets, attachments, resolution
+- A request maintenance schedule now takes the rest of the reference's request form: the
+  status each request starts in (open, in-progress or on-hold ones; a completed status is
+  refused, it would skip the work), impact details, assets (linked to every request raised;
+  only assets the person may see can be picked, and assets trashed later are left out), a
+  resolution each request starts with, and attachments.
+- The schedule keeps its own copies of its files and copies them onto every request it
+  raises, so deleting a request's file never touches another request or the schedule.
+  Removing a file from the schedule, deleting the schedule, or switching it to a change or
+  task schedule removes the schedule's own copies; requests already raised keep theirs.
+
+## Phase 71 — One downtime for several CIs
+- The downtime form has "CIs involved", as in the reference: it starts with the CI whose tab
+  it is on, and one downtime then covers every CI picked. Only CIs the person may change can
+  be picked (CIs already on the downtime stay). Each CI's Downtimes tab shows it, with the
+  other CIs linked.
+- Editing from any of its CIs changes it for all; CIs added or taken off get a history entry
+  each, and the people of CIs newly covered hear of it as of a new downtime. Deleting it
+  takes it off every CI (the confirmation says so).
+- The tab has the reference's views by state: all, scheduled (not started), active (started,
+  not ended) and completed (ended), with counts, and a Duration column (the actual time once
+  ended, else the planned one).
+- The reference's "Downtime Summary" and the period filter on the tab came in Phase 123.
+
+## Phase 72 — Milestone order and time sheets
+- Milestones run in the project's milestone order (shown as "Milestone order" on the
+  milestone, and as numbers on the project page). People who may change milestones move one
+  up or down there (the reference's Organize); the order is renumbered as it moves and
+  closes up when one is deleted, and a new milestone goes last. Two moves at once cannot leave
+  two milestones on one place. Change from before: the project page lists milestones in this
+  order, no longer by due date.
+- A milestone has a Time sheet tab, as in the reference: per member, the time logged on the
+  milestone's tasks (those the person may see), their own charges, other charges and the
+  total, with a total row. The project's time tab opens with the same summary for the
+  project's own time and its tasks', above the list of entries.
+- The time sheet's "Export as PDF" came in Phase 125.
+
+## Phase 73 — Forward and print a solution; mail with attachments and Bcc
+- Outgoing mail can carry files and blind copies. Files are the ones already in storage
+  (not copied) and are streamed when the mail is sent; one removed before sending is left
+  out and noted on the mail. A mail carries at most 18 MB of files (about 25 MB once
+  encoded); files beyond that are named in the text instead. Bcc is sent but never shown
+  with the mail in the app or in a record's history. A mail with neither goes out as before.
+- Request replies now send their files to the requester (and the reply's copies); notes and
+  other mails are unchanged.
+- Solutions have Forward, as in the reference: To, Cc, Bcc (20 people in all), subject and
+  message filled from the "Forward solution" template (Notification rules > Solutions, like
+  Email the Owner), and attachments. The link is the portal page for published public
+  solutions, else the console page. Technicians who may see the solution can forward it;
+  the history says to whom (not the blind copies). Files uploaded for a forward are kept
+  with the mail that was sent; when sending fails they are removed again.
+- Solutions have Print: a page for paper with the same access as the solution page.
+
+## Phase 74 — Business rules on delete, abort and custom actions
+- A business rule can run when a request is created, edited and now also deleted (moved to
+  the trash), as in the reference.
+- New actions, as in the reference: "Abort" refuses the create, edit or delete with the
+  rule's own message (later rules do not run; nothing of that rule happens), and "Run custom
+  actions" runs the picked custom actions once the change is saved, as triggers do.
+- An abort stops what people do (the forms, the portal, email, bulk actions); changes made
+  by the system (schedules, automatic closing, SLA work) are never stopped by a rule. A
+  request raised by email that a rule refuses is not created; the mail is marked failed with
+  the rule's message.
+- On delete, a rule's emails, custom actions and abort apply; field changes do not (the
+  request is going to the trash). Deleting several requests at once keeps the ones a rule
+  refuses and says which and why; the request page shows the rule's message.
+
+## Phase 75 — Service request SLA picked on the form; technicians as requesters
+- Request settings, as in the reference, "While creating a service request": use condition
+  based SLAs (as before, the default), use the SLA selected by the user, or use both; with
+  both, a switch makes the condition based SLA win when the two differ.
+- With the user's choice on, new and edited service requests have an SLA field (the active
+  service request SLAs of the request's site and of every site). The picked SLA stays while
+  other fields change; clearing it hands the request back to the conditions (with both) or
+  leaves it without an SLA (user only). An incident SLA cannot be picked; incidents always
+  follow the conditions.
+- "Include technicians in the list of requesters" (on by default, as in the reference): when
+  off, the requester picker of the request forms lists requesters only, and the forms refuse
+  a technician as a new requester (one already on a request stays).
+- Checked: our change and release pages have no in-place editing, so the reference's
+  "disable spot edit when a form rule is set" holds already (every change goes through Edit).
+
+## Phase 76 — Quick incident
+- Request settings: "Enable 'Quick incident' for technicians" (off by default, as in the
+  reference). When on, technicians who may create requests have "Quick incident (Alt+Q)" at
+  the top of the New menu, and Alt+Q opens it anywhere in the console.
+- The dialog asks for the requester (the requester list follows the technicians switch),
+  site, subject and description, and raises an incident with the default incident template,
+  through the same checks, rules, SLA and notices as the full form; the new incident opens.
+- "Add more details »" carries what was typed to the full New incident form.
+
+## Phase 77 — Request list: advanced filter, updated during, page sizes
+- Advanced filter (the reference's custom view conditions): conditions on any request field
+  or additional field with the shared condition editor (is, is not, contains, starts with,
+  is empty...), matching all or any of them. They travel in the address (so "Save this
+  view" keeps them, and the CSV export follows them); a broken or empty filter is ignored.
+- "Updated during", as in the reference: today, yesterday, last 7 days, last 30 days, last
+  month, this month or a custom range of days, on the request's last activity, in the app's
+  time zone. All time stays the default here, so no open request drops out of the list
+  unnoticed.
+- Rows per page: 10, 25, 50, 75 or 100, the reference's choices.
+
+## Phase 78 — Drag-and-drop attachments, hide empty fields, row reply
+- Every attachment field (new and edited requests, replies and notes, the portal's new
+  request and reply, solutions and their forwarding, maintenance) is a "Drag and drop files
+  here" box with the file picker inside. Dropped files join the picked ones; the list under
+  the box names each with its size and can take one out. Limits stay as before.
+- The request's Details tab has a "Hide empty fields" switch: rows with no value drop out.
+  The choice is kept in a cookie, so the next request opens the same way.
+- The reply icon on a request list row opens the reply composer, as the reference's does.
+- Audit rows found already built: assets on the create form, the overdue figure on the side
+  panel, problem reminders and approvals.
+
+## Phase 79 — Tech Availability Chart
+- Home > Tech Availability Chart opens on a month, as in the reference: a row per technician
+  (a dot shows who is online), a column per day, previous / this / next month, and site,
+  group and technician filters. The week view stays behind a Month / Week switch.
+- Each day shows the open requests due for that technician (as the reference counts them),
+  shades weekends (non-working days of the technician's site's operational hours, Saturday
+  and Sunday when none apply) and holidays of the site's holiday group, and marks
+  unavailability with a bar: red for leave (a type marked leave, or no type), amber for
+  other unavailability, or the type's own colour. Leave wins when a day has both. Reasons
+  and type names stay visible only to the technician and to leave managers.
+- A day opens "Mark unavailability" (the leave form, filled for that technician and the
+  whole day: the admin leave page for leave managers, My account for your own row) and
+  "View details" (the request list filtered to that technician and due day; the list keeps
+  the new due-day filter as a removable chip, in saved views and the CSV export).
+- Fixed: the admin leave form listed unavailability types under Technician and technicians
+  under Type.
+
+## Phase 80 — Search in columns, technician availability
+- Search in columns, as in the reference: the search icon in the request list's head opens
+  a row of boxes under ID, subject and the searchable columns shown (requester, technician,
+  group, status, priority, category, site). Each box matches as "contains", ignoring case
+  (requester by name or email; ID by number, with or without its prefix), and all filled
+  boxes must match. Go applies them; Clear drops them. They travel in the address, so saved
+  views and the CSV export keep them. Dates are not searched this way.
+- Request settings > Configure technician availability (the reference's three choices):
+  set by technician (their own mark), set by system (leave, as before and the default), or
+  set by system with the technician able to override it. Technicians see their availability
+  in the account menu with "Mark me unavailable / available" and "Clear my mark" when their
+  mark counts. Auto-assign, when it considers availability, follows the same rule, and the
+  Team page lists technicians who marked themselves unavailable. Changes are in the audit log.
+
+## Phase 81 — Checklist item library
+- Setup > Checklist items (also linked from Checklists and task templates): the items
+  checklists are built from, each with an additional input, as in the reference: none, a
+  text field, a numeric field or radio buttons (2 to 20 options). Items can be added one by
+  one or imported from a CSV file (item name, input, options separated by "|"; names
+  already in the library are skipped and bad rows reported).
+- Checklists use library items by reference, up to 25 each. In the editor each line names
+  an item (a new name adds one to the library, without input) and "Add existing items"
+  picks more. Renaming an item or changing its choices shows in every checklist that has
+  it; deleting it takes it out of them. The existing checklists' lines moved into the
+  library with the migration.
+- On a request the checklist is a copy taken when it is added, so later library edits leave
+  it alone. An item with an input asks for its value before it can be done (a number for a
+  numeric field, one of the options for radio buttons); the value shows beside the item and
+  in the history, and stays if the item is undone.
+
+## Phase 82 — Currencies and exchange rates
+- Setup > Currencies, as in the reference: the base currency (from Contract, purchase and
+  project settings, starred, rate 1) and the other currencies purchase orders may use, each
+  with its name, symbol and exchange rate (how many units of it one unit of the base
+  currency buys). Currencies come from the ISO list; the symbol defaults to the usual one.
+  Rates are changed in place ("configure exchange rate"); a currency can be removed.
+- A purchase order picks its currency from that list (empty: the base currency). Saving an
+  order in an unlisted currency is refused, except that an order keeps a code that has since
+  been removed. An order in another currency also shows its total in the base currency at
+  today's rate.
+- Approval limits are amounts in the base currency: an order in a listed currency is
+  converted at its rate before the limit applies; one in an unlisted currency is not limited
+  (as before).
+
+## Phase 83 — Licence details and downgrade rights
+- A software licence also records, as in the reference: whether it is an organisation
+  licence (it then has no site), the site it is allocated to, the department it was
+  purchased for, and its renewal type (monthly, quarterly, biannual, annual, custom). The
+  changes show in the licence's history.
+- Downgrade rights: on the licence page, other software titles the licence may also cover,
+  each once and each with its own key. Keys are secrets like the licence's own: only asset
+  admins set and see them, and they never reach the history.
+- Compliance counts them: a title's installations use its own unexpired licences first; the
+  seats left over cover installations of titles the licence has downgrade rights to, in the
+  order the rights were added, so no seat counts twice. The compliance table shows how many
+  installations were covered that way.
+
+## Phase 84 — Satisfaction levels, vendor additional fields
+- Setup > Satisfaction levels, as in the reference: the answers a survey rating question
+  offers, from bad at the top to good at the bottom (2 to 10 named levels; very poor, poor,
+  OK, good, excellent by default). Levels can be added at the good end, renamed, moved up or
+  down and deleted. The survey shows them as the rating's choices.
+- An answer keeps the level's name and how many levels there were, so changing the levels
+  later leaves earlier answers as they were. Each rating is scored on 1 to 5 whatever the
+  number of levels (the lowest level 1, the highest 5), so averages stay comparable; the
+  results page shows the level's name and its place ("3 of 5").
+- Additional fields for vendors (Setup > Additional fields > Vendors): shown and checked on
+  the vendor form like other records' fields. Any Setup list can carry them the same way.
+
+## Phase 85 — Instance settings
+- Setup > Instance settings, as in the reference: the desk's name (shown in the top bar, on
+  the sign-in page, in page titles and at the foot of the mails sent), a description, a logo
+  and the start day of the week (Monday, Saturday or Sunday). The time zone (from the server
+  configuration) and the currency are shown there too.
+- The logo is a PNG, JPEG, GIF or WebP image of 512 KB at most, checked by its bytes (SVG
+  and anything else is refused, whatever the file claims). It shows in the top bar and on
+  the sign-in page, served publicly with its checked type; a new logo replaces the old file,
+  and it can be removed.
+- Mails mark the name in their footer, and the outbox puts in the current name when it
+  sends, so a renamed desk signs every mail with its new name.
+- Weeks in the scheduler, timesheets (and their CSV export) and the maintenance calendar
+  start on the chosen day.
+
+## Phase 86 — Audit log filters and export
+- Setup > Audit log, as in the reference: a free-text filter over operations, record types
+  and people (a record id matches whole; "system" finds automatic entries), the record type,
+  and a time range (all, today, yesterday, last 7 or 30 days, this or last month, or a
+  custom range of days, in the app's time zone). Newest or oldest first; entries are grouped
+  under the day they happened on.
+- Export CSV downloads the filtered entries (up to 50,000; times in UTC, with who, their
+  email, the operation, the record and the recorded details). Same access as the page.
+
+## Phase 87 — Export data
+- Setup > Export data, as in the reference: export the records of one or more modules (the
+  report data sets: requests, problems, changes, releases, assets, solutions, contracts,
+  purchase orders, projects, surveys, worklogs, loans), optionally only those created within
+  a range of days, as CSV or XLSX. Each module gives every column of its data set, newest
+  first, at most 3,000 rows, with the exporter's own access (records they cannot see are left
+  out; modules they cannot read are not offered).
+- One module as CSV is one file; several are a ZIP with a CSV per module; XLSX is one
+  workbook with a sheet per module (bold, frozen header row; numbers as numbers).
+- Each export is a job in the list below the form: the file to download, when, who, the
+  modules with their row counts and range, and its status (a failure shows its reason).
+  Deleting a job removes its file. Files are served only to people who manage data.
+- The ZIP and XLSX files are written by small built-in writers (no new dependency).
+
+## Phase 88 — System log
+- Setup > System log, as in the reference: what the system did on its own. Each scheduled job
+  logs a line when it changed something ("Scheduled data archiving ran: archived 3.") and an
+  error when it fails, with the error as the probable cause; a mail given up after every
+  retry is logged as an error with the mail server's answer. Each entry has its module, sub
+  module, action, type (info or error), time and who caused it (the system).
+- Filters: text over the message, sub module and cause; type; module; time range (presets or
+  custom days). Entries can be ticked and deleted, or every entry the filters show deleted;
+  Export CSV follows the filters. Entries are kept 90 days (the hourly clean-up job drops
+  older ones).
+- Fixed: every Export CSV link (requests, reports, timesheets, audit log, system log) is now a
+  plain download link. As a client-side navigation it left the page waiting, so the next
+  action on the page (a delete, a save) never finished.
+
+## Phase 89 — Email requests with assets, archive exclusions
+- Portal settings > "Automatically include the assets of the requester when a request is
+  created through email", as in the reference: a request raised from an email gets the
+  requester's assets (those assigned to them, up to 20) linked, each noted in its history and
+  the asset's. Off by default.
+- Data archive: "Exclude requests", as in the reference: requests matching these conditions
+  (any request field or additional field, all or any) are never archived, besides the
+  templates already excluded.
+- Settings forms now take conditions from the criteria editor (sent as JSON).
+
+## Phase 90 — Mail server settings and mail addresses
+- Setup > Mail settings > Mail server settings, as in the reference: the support address and
+  the outgoing (SMTP) and incoming (IMAP) servers as the server configuration sets them
+  (host, port, sign-in name; never a password), with "Test connection", which signs in to
+  both and reports back without sending or reading mail.
+- "Reply back name" (the sender name on the desk's mail; empty keeps the name in SMTP_FROM)
+  and "Reply-To address" (one of the mail addresses), applied when mail is sent, so mail
+  already queued follows the latest choice. The sending address itself stays the configured
+  one, so sender checks (SPF) keep passing.
+- Incoming settings: "Accept emails from unknown users" and "Disable new request creation
+  through email", the same options as on Request settings (saving one page changes only
+  these two of them).
+- Mail addresses: the support address, addresses added in Setup (aliases or forwards that
+  reach the support mailbox; at most 20) and the technician groups' addresses. Mail from an
+  added address is never turned into a request and is never copied on one; the Reply-To
+  address cannot be removed while it is chosen.
+- Not done: routing incoming mail by the address it was sent to, and servers or passwords set
+  from the UI (they stay in the server configuration). (Servers and passwords set in Setup came
+  in Phase 159.)
+
+## Phase 91 — Dashboard trend and SLA widgets
+- "Requests last week", as in the reference: a line for each of requests received, requests
+  whose resolution target fell that day and was missed, and requests resolved or closed, per
+  day; its menu switches to this week (from the instance's first weekday), this month or last
+  month, keeping the site and group filter.
+- "Requests approaching SLA violation": open requests on the clock, not yet overdue, due
+  within 60, 60–120 and 120–180 minutes.
+- "SLA violated requests" and "Unassigned and open requests": each against all open
+  requests, linking to the matching lists.
+- "Requests received" now covers the last 20 days, as in the reference.
+- The standard layout follows the reference's Helpdesk dashboard order, with the counters
+  after it; layouts people saved are kept.
+
+## Phase 92 — Vendor prices for products and services
+- "Associated vendors" on a product and on a service, as in the reference: each vendor's
+  price and tax rate, the warranty (products) or service period (services) in years and
+  months, a maintenance vendor (products) and comments; one price per vendor and item. The
+  vendor's page lists the products and services it sells, at their prices.
+- A purchase order line whose price is left empty takes the order vendor's price for the
+  item, with that vendor's tax rate unless a tax rate was entered, else the item's cost, as
+  the reference fills a line it adds. An entered price is kept, with the tax entered, so
+  saving an order again never changes its lines.
+- Prices and costs are in the base currency; an order in another listed currency gets them
+  converted with its exchange rate (before, the item cost was copied unconverted).
+- Our addition: goods received from the vendor get a warranty end date that many months
+  after receipt.
+
+## Phase 93 — Report settings
+- Reports > Report settings (admins with Data setup), as in the reference, with its defaults:
+  - tabular column sizes: small text, large text (subjects, titles, descriptions), date and
+    number columns, in pixels;
+  - disable links in reports (record links, drill-down from summaries and matrices);
+  - the text for empty values ("Not Assigned"), also used for records without the grouped
+    value; left empty, groups keep their own word (such as Unassigned);
+  - matrix cell width and height;
+  - the date format and the group date format (days and weeks of reports over time), in the
+    reference's symbols (d M y h H m s E a z, words in single quotes). Other letters are
+    refused when saving.
+- Scheduled report emails use the same dates and empty values. CSV exports stay as they were
+  (ISO dates, empty cells), for spreadsheets.
+- Left out: font size, title on every page and one group per page, which only shape a printed
+  or PDF report; there is no print layout here.
+
+## Phase 94 — Asset fields by product type
+- An asset field can belong to one product type, as the reference's product type Fields tab
+  does; without one it shows on every asset. Setup > Additional fields (assets) shows each
+  field's product type, fixed once created.
+- A product type's page lists its own fields and adds one for it ("New field for this type"),
+  coming back to the type once saved.
+- New asset: the product type is chosen first ("Type of asset to add"); the form then offers
+  that type's products and shows the fields for every asset followed by the type's own. The
+  asset's edit form and page show its product type's fields.
+- Values are read for the type the form showed; when the asset's product is of another type,
+  only the fields for every asset are taken, so a mandatory field of another type never
+  blocks, and stored values are kept.
+- Not done: sub-types inheriting their parent type's fields (our product types are not a tree).
+
+## Phase 95 — Routing mail by the address it was sent to
+- A request raised by email keeps the addresses the email was sent to and copied to, shown on
+  the request as "Emailed to" and "Email copied to".
+- Conditions gain "To (email address)" and "Cc (email address)", as the reference's business
+  rule columns To and Cc: is, is not, is empty, is not empty, ignoring case. So a business rule
+  routes mail sent to one support address (an added mail address, or a group's) to its group,
+  and SLAs, triggers, auto-assign exclusions, the junk filter, the archive and the request
+  list's conditions can use them too.
+- Requests typed in, or raised before this phase, have no addresses.
+
+## Phase 96 — Navigation menu styles
+- As the reference's Layout personalization: the console's module menu can be a sidebar
+  (icons and labels, as before), a lite sidebar (icons only, each named with a tooltip) or a
+  bar along the top, on a charcoal black or polar white background.
+- Setup > Appearance sets the organisation's choice; technicians pick their own on My account
+  (or follow the organisation) when people may choose their own look. On phones every style
+  is the strip along the top.
+
+## Phase 97 — Request details page layout
+- Setup > Layouts > Request details page, as the reference's technician layout: the order of
+  a request's tabs and which go under a More menu (Conversations and Details stay first and in
+  view), the order of the Details tab's blocks (the request itself, problem, changes, projects,
+  assets) and of the side panel (properties, associations, the requester's previous requests;
+  associations right after properties share its card). By order numbers, not drag and drop.
+- "Allow technicians to edit their layout": each technician arranges their own from "Arrange
+  this page" on a request, or goes back to the organisation's. Switched off, everyone sees the
+  organisation's layout and personal ones are kept for later.
+- A tab under More still opens by its link (?tab=), and the More menu then names it.
+- The standard layout is the page as before.
+- Not done: a requester layout (the portal's request page has only Conversations and
+  Approvals) and the order of the properties inside the panel.
+
+## Phase 98 — Date and time format
+- Setup > Instance settings > "Date and time format": the reference's list of date and time
+  patterns (Oct 25, 2026 11:38 AM; 25-10-2026 11:38:01; 2026-10-25 11:38:01 and others), each
+  shown with the current time, or the standard form (25 Oct 2026, 11:38 am).
+- Every date and time shown with the shared formatter follows it: pages, the mails sent and
+  what the worker writes. Each process keeps the choice in memory and refreshes it on every
+  page and worker job; saving applies at once where it is saved. Reports keep their own formats
+  (Report settings); date-only labels (calendars, charts) keep theirs.
+- Not done: a format per person, and the language.
+
+## Phase 99 — Grouped lists and printed reports
+- A list of records can be grouped by one of its data set's fields ("Group the list by"), as
+  the reference's grouped reports: a heading with each group's name and count, groups by name
+  with records lacking the value last, each newest first. Its CSV leads with the group.
+- "Print preview" on every report opens it laid out for paper, as the reference does: the
+  desk's logo and name, the report's title, who ran it and when, the period, then its table,
+  with a Print button.
+- Report settings gain the reference's print options: font size, title on every page (the
+  title heads each printed page) and one group per page (each group of a grouped list starts
+  a new page).
+
+## Phase 100 — Task layouts
+- Setup > Templates > Task layouts, as the reference's Task Layout: named layouts that place
+  the task form's fields in up to four titled sections, or leave them out, by section and
+  order number (not drag and drop). The additional fields move as one block.
+- One layout is the default; until one is saved, the standard arrangement (the forms as they
+  were) is the default. Making another layout the default moves it; the default cannot be
+  deleted; deleting a layout sends its templates back to the default.
+- A task template can name a layout ("Task layout"). A task added from the template (by hand
+  or by a custom action) records the template, and its form follows that layout; every other
+  request task, and the tasks of problems, changes and releases, use the default. On the add
+  form every section after the first stays under "More details".
+- A field a layout hides keeps its value when the task is saved: task forms send only the
+  fields they show, and saving writes only those.
+- Not done: project tasks and standalone tasks keep their own forms; no new fields from the
+  layout page; Status and Attachments are not placed on the form.
+
+## Phase 101 — Request form layout
+- A request template has a Form layout, as the reference's template form designer (the
+  technician view): the form's fields in up to six sections, each with an optional title and
+  a left and right column, placed by section, column and order number (not drag and drop).
+  Equal order numbers keep the standard order. A section with nothing on the right is one
+  wide column. The additional fields move as one block.
+- The technicians' new request and edit forms follow the layout of the request's template;
+  a template without one (all of them until changed) shows the form as it was. A layout only
+  arranges: every field stays on the form, the Hidden and Required columns still decide what
+  shows and what must be filled in, and form rules still find the fields they show or hide.
+- A layout arranged exactly as the standard form is stored as none; "Back to the standard
+  form" clears a saved one. A layout naming unknown fields keeps only the known ones, and
+  any field it leaves out is added to the end of the last section, so no field is lost.
+- Not done: the requester portal's form is unchanged; no new fields from the designer.
+
+## Phase 102 — Requester view of a template
+- A request template has a Requester view, as the reference's template designer: the form
+  requesters fill in on the portal. It picks which fields they see (request type, impact,
+  impact details, urgency, priority, site, category, sub category, item, emails to notify,
+  subject, description, attachments, the additional fields and the service's questions),
+  places them in up to six titled sections of two columns by order number, and can leave
+  any of the standard ones read-only: the template's default shows and is kept.
+- Subject, the additional fields and the service's questions are always on the form (they
+  check their own required fields). Request for, the Editor field and the asset a request is
+  raised from stay at the top. A template without a requester view shows the portal form
+  as it was; "Back to the usual portal form" clears one.
+- The portal reads only the fields the requester view lets the requester fill in; anything
+  else posted is ignored and the template's default stands. Required (the template's column)
+  is checked for those fields only. A field the template hides stays hidden on the portal
+  too and keeps its default even if a value is posted, unless a form rule shows it. This
+  changes the usual portal form too: a template that hides Description for technicians now
+  hides it from requesters (no template shown to requesters did, 2026-10-25).
+- A template's default sub category or item that does not belong to the category the
+  requester picked is dropped rather than refused, since the requester cannot change it.
+- The portal page is sent only the lists its fields need; technicians, groups, statuses and
+  SLAs never reach a requester's browser.
+- Not done: status, mode, level, group, technician, SLA and assets are not offered to
+  requesters; drag and drop; the portal's request page still shows its own set of fields.
+
+## Phase 103 — Requester layout of the request page
+- Setup > Layouts > Request details page has a Requester layout, as the reference's: the
+  properties requesters see in the side panel of a request on the portal, ticked from a list
+  (request ID, status, request type, technician, requester, dates, approval status,
+  attachments, priority, group, site, category, sub category, item, impact, urgency, level,
+  mode, SLA, due dates, created by, department, template, editor), at most 20, ordered by
+  place numbers. The standard layout is the panel as it was.
+- A Requester details card can be switched on and placed before or after the properties. It
+  shows the requester's name and department; email, phone and job title only on the viewer's
+  own requests, since colleagues in the department can open each other's requests.
+- Requester and Approval status show where they apply, whatever the layout: Requester on a
+  request raised for someone else, Approval status on the viewer's own request when the
+  portal shows approvals and the request has them.
+- Saved as a setting of its own; the technicians' layout and personal-layout switch are not
+  touched. The page loads only the names it shows.
+- Not done: tab order and Details blocks for requesters (the portal page has Conversations
+  and Approvals only); additional fields as properties; drag and drop.
+
+## Phase 104 — A person's own date and time format
+- My account has "My date and time format", as the reference's Personalize: the same list of
+  patterns as Instance settings, each shown with the current time, or the organisation's
+  format (the default). Technicians and requesters both have it.
+- Every page a person opens shows dates and times in their format; everyone else's pages,
+  the mails sent and what the worker writes keep the organisation's. The format is held per
+  request (set when the session is read), so people on different formats never see each
+  other's.
+- Not done: a time zone per person (date and time fields in forms are shown and read in the
+  organisation's zone), the language, and the reference's separate date-only format.
+
+## Phase 105 — Drag and drop in the layout designers
+- The layout designers put their rows in order by dragging a row's handle, or with the up and
+  down arrow keys on it, as the reference's designers are dragged: a template's form layout
+  and requester view, task layouts, the request details page (tabs, Details blocks, side
+  panel) and the requester layout (properties, cards). The rows are listed in the layout's
+  order.
+- After a move every row's order number is renumbered from the top, so the numbers still say
+  what is saved and can still be typed (touch devices, or to place several at once).
+- A dropped row takes the section and column of the row it lands by (the one above it, or
+  below at the top), when that is one of its choices, so what is saved is what is shown.
+  Fixed rows (Title, Conversations, Details) do not move and nothing goes above them. A
+  screen reader hears where the row went.
+- Not done: the reference's canvas (dragging into empty sections or between columns side by
+  side); dragging on touch screens.
+
+## Phase 106 — Properties in the request page's side panel
+- The request details page layout (Setup, and a technician's own) picks the properties in the
+  side panel's Properties card and their order, as the reference's Manage Fields: today's
+  rows (request ID, status, life cycle, priority, technician, group and site, tasks,
+  checklists, reminders, approval status, attachments, due by, SLA, response and resolution
+  due, paused since, resolved, closed) and request type, category, sub category, item,
+  impact, urgency, level, mode, created on, created by, department and template. Ticked and
+  dragged (or numbered) on the layout page.
+- Status, Priority, Technician and Group stay editable in place wherever they are put (when
+  spot edit is on); a property left out is not sent, so saving never clears it. Paused
+  since, Resolved and Closed show only when they apply.
+- A layout saved before this shows today's properties.
+- Additional fields as properties came in Phase 107, the reference's limit of 20 in Phase 138.
+
+## Phase 107 — Additional fields as panel properties
+- Both side panel layouts offer the additional fields as properties, as the reference's
+  Manage Fields lists them: the technicians' panel (Setup and a technician's own layout) any
+  active field, the requester layout only active fields shown in the portal, within its
+  twenty.
+- A property shows the field's value as the Details tab does, or a dash when empty. A field
+  that is switched off later, or taken out of the portal, stops showing at once; the layout
+  keeps it, and the layout page lists it again if it comes back.
+
+## Phase 108 — Standalone activities follow the task layout
+- The new and edit forms of standalone activities (Activities) are drawn from the default
+  task layout, as request, problem, change and release tasks are: its sections, titles and
+  field order, and the fields it leaves out. Status stays after the fields on the edit form.
+- Saving reads only the fields the form showed, so a field the layout hides keeps its value.
+  Someone who may edit an activity sees only the form, so a hidden field's value is not on
+  the page until the layout shows it again.
+- Not done: project tasks keep their own form (milestone, done %, hours); activities have no
+  additional fields, so the additional fields block shows nothing for them.
+
+## Phase 109 — Requester layout: tabs and Details blocks
+- The requester layout (Setup > Layouts > Request details page) orders the tabs of a request
+  on the portal, as the reference's Tab Order: Conversations always first; Details and
+  Resolution when ticked; Approvals where the requester may see approvals and the request has
+  them. The standard layout is today's page (Conversations and Approvals).
+- The Details tab shows the reference's Details Order blocks, in the layout's order: the
+  request properties (the panel's, as a grid), the description, the resource details of a
+  service request and the additional fields shown in the portal.
+- The Resolution tab shows the resolution once the request is resolved or completed (until
+  then it may be a technician's draft), else "No resolution yet."
+- Not done: Tasks, Checklists, Reminders, Announcements and History tabs for requesters; the
+  help card.
+
+## Phase 110 — Survey translations and preview
+- Setup > Survey translations lists the survey's translations, one per language, with who
+  created and last updated each and when; each can be enabled, disabled or deleted. The form
+  has a box for each active question, each satisfaction level and each page message (heading,
+  welcome, comment box, Yes, No, send button, thanks, and the messages for missing answers, an
+  answered survey, an expired link and a link that is not valid), with the default text beside
+  it. A blank box shows the default text.
+- Level translations are kept by the level's default name, so moving a level keeps its
+  translation, even while the form is open; a renamed or new level shows its default name
+  until translated again. Saving keeps the texts of questions that are inactive at the time.
+- The survey page shows the language picked on the page, else the first of the browser's
+  languages that an enabled translation has (an English preference keeps the default texts).
+  Links at the top switch languages. Arabic and Hebrew read right to left.
+- Answers are always stored with the default question texts and level names, so results,
+  scores and reports are the same whatever language the survey was answered in.
+- Setup > Survey preview shows the survey read-only, in the default texts or any translation,
+  a disabled one too, so it can be checked before it is enabled.
+- Not done: a personal language (it would come before the browser's); the survey email in
+  the requester's language.
+
+## Phase 111 — Requester layout: every tab, and More
+- The requester layout offers the reference's nine tabs in its order: Conversations (always
+  first), Details, Tasks, Checklists, Resolution, Reminders, Approvals, Announcements and
+  History. A ticked tab shows; any but Conversations can be put under a More menu.
+- Approvals shows where requesters see approvals and the request has them; Reminders on the
+  requester's own requests when the portal allows reminders (the tab and the actions menu
+  share the same form and list).
+- Tasks: each task's title, status, owner, scheduled start and end and how far done; no
+  descriptions, costs, estimates or additional fields. Checklists: each checklist's items and
+  whether they are done, read-only.
+- Announcements: those made from the request that the requester may read on the portal and
+  that are running now, each linking to its portal page.
+- History: an allow-list of events (raised, updates, replies, the requester's messages, asking
+  to cancel and the answer, the editor's events, resource details, and approval events where
+  requesters see approvals). An update shows only changes to the subject, the description and
+  the properties the requester layout shows; status names read as on the portal ("Waiting"),
+  Resolved as itself.
+  Notes, time spent, automation, SLA escalations, links, the resolution, closure details and
+  the like never show; an update with nothing left to show is left out.
+- Not done: requesters do not act on tasks or checklists from these tabs. History keeps the
+  status names recorded at the time, so a status renamed since shows its old name as it was.
+
+## Phase 112 — Task layouts: copies, and project tasks
+- Setup > Task layouts has "Copy a layout": the source (the standard arrangement while no
+  default is saved, else any saved layout) and a name. A blank name gives "<source> copy",
+  numbered when that is taken. The copy keeps the sections, fields and comments and is never
+  the default. "Copy" goes back to the list; "Copy and edit" opens the copy.
+- Project task forms (the project's Tasks tab and a task's own page) follow the default task
+  layout, as every other task form does. The project task's own fields stand in: Due is its
+  due date, Scheduled start its start date, % completed its progress ("Done (%)"), Estimated
+  effort its estimate in hours; Milestone always follows the Title; Scheduled end is not
+  shown (a project task has none). The add form folds the later sections under "More
+  details".
+- Saving a project task from a form that hides a field keeps that field's value: the edit
+  starts from the task as it is and takes only what the form sent. A new task without a
+  progress field starts at 0%.
+- Not done: a layout per project task (they have no template). Additional fields on project
+  tasks came in Phase 124, new fields from the layout page in Phase 117.
+
+## Phase 113 — Requester view: status, mode, level, group, technician and assets
+- A template's Requester view (Setup > Templates) also offers Status, Mode, Level, Group,
+  Technician and Assets, as the reference's Requester View does. Each but Assets can be left
+  read-only (the template's default shows and anything posted for it is ignored).
+- The portal form offers the open statuses only (never a completed one), and sends the
+  status, group and technician lists to the browser only when the view shows them. The Assets
+  field lists the requester's own assets (those in their name); each picked one is checked to
+  be theirs before it is linked, as a request raised from an asset already was.
+- What a requester fills in is taken as on the technicians' form: a group or technician they
+  pick stays, a category's default group or technician fills only what is empty, template
+  approvals and an editor still set the status they need. The service checks what was posted,
+  since the browser's lists are no guard: each id must be an active row, a status an open one,
+  a technician an active technician of the group when one is set; otherwise the field is
+  refused. A read-only field's list holds only the template's default, and only the shown
+  fields' defaults go to the browser.
+- Not done: the SLA and the date fields (Created, Due by, Responded, Completed) for
+  requesters; the reference's "New" tab that adds fields from the designer.
+
+## Phase 114 — Form layouts place additional fields one by one
+- A template's form layout (the technicians' form) and its requester view (the portal form)
+  list each active additional field as a designer row of its own ("<label> (additional
+  field)"; the requester view lists those shown in the portal). Placed in a section, the
+  field sits there like any other; "With the additional fields" (the default) leaves it in
+  the Additional fields block, which shows the ones not placed on their own.
+- A placed field keeps everything it had: its required mark and template overrides, the
+  form rules that show or hide it, its value when a request is edited. A field that is
+  switched off later is dropped before the sections are drawn, so no empty section or column
+  shows. The form, a client component, gets only what its inputs need of each field.
+- Stored as "cf.<key>" items among the layout's fields, so an old layout reads as before.
+- Not done: service questions move as a block (task layouts place their additional fields
+  one by one since Phase 115).
+
+## Phase 115 — Task layouts place additional fields one by one
+- A task layout (Setup > Task layouts) lists each additional field of tasks as a row of its
+  own ("<label> (additional field)"). Placed in a section it sits there like any other field;
+  "With the additional fields" (the default) leaves it in the block, which shows the ones not
+  placed on their own. Stored as "cf.<key>" among the layout's fields.
+- Every task form that follows a layout shows a placed field where the layout puts it, with
+  its required mark and help, and saves its value as before (the form marks that it showed
+  additional fields, as the block does). Standalone activities and project tasks have no
+  additional fields, so a placed field is simply not drawn there.
+
+## Phase 116 — Requester view: Request for and the Editor field placed like any field
+- A template's requester view lists "Request for" and "Editor" as rows of their own, as the
+  reference's Requester Details section does. Both are pinned: they cannot be left out, only
+  moved to another section, column or place. Request for shows where the portal allows raising
+  for others; the Editor field where the template has it (required when it says so).
+- The usual portal form keeps them at the top, and a requester view saved before they could be
+  placed shows them at the top too. An asset the request is raised from is named where the
+  Assets field sits, or at the top when the view has no Assets field (the hidden asset id
+  travels with it either way).
+
+## Phase 117 — New additional fields from the designers
+- Under a template's designers and under a task layout's fields, "New additional field" makes
+  a field without leaving the page, as the reference's "New" tab does: a label, a type (single
+  line, multi line, number, date, pick list, multi-select, checkbox), the options of a pick
+  list one per line, and for request fields whether requesters see it. The key comes from the
+  label, numbered when taken.
+- The field is created in Setup > Additional fields (a request field) or as a task field, the
+  page reloads and the field is listed as a designer row to place; unsaved layout changes are
+  lost, as the card says. A pick list without options, or a blank label, is refused.
+
+## Phase 118 — Mails to one person in their own date and time format
+- A mail sent to one person alone shows its dates in that person's own format (My account),
+  else the organisation's: personal reminders ("Set for", "Due"), and the task start and end
+  reminders sent to a task's owner. A format no longer offered falls back to the organisation's.
+- Mails to several people (request notifications, announcements, downtimes, scheduled reports)
+  keep the organisation's format, since one mail goes to all of them.
+
+## Phase 119 — A person's own time zone
+- My account offers "My time zone" (any zone the runtime knows, or the organisation's). On
+  that person's pages every date and time shows in their zone, and the date-and-time fields
+  they fill in (reminders, leave, announcements, task schedules, change and release plans,
+  CI downtimes, problem due dates, delegations) are read in it; the mails sent to them alone
+  show their zone too.
+- Server actions parse with the zone of the signed-in person they load, not the request's
+  render cache, so a value typed in one zone is never read in another.
+- Working hours, SLAs, week and day boundaries, schedules and calendars keep the organisation's
+  or the site's zone, as the reference's business logic does; mails to several people keep the
+  organisation's zone. `User.timeZone` (migration phase119_personal_time_zone).
+
+## Phase 120 — The request's dates on the form
+- The technicians' form layout offers the request's five date fields, as the reference's
+  designer does: Created date, Due by date and Response due date to set by hand, Responded
+  time and Completed time only shown. The standard form has them in a section of their own
+  after the subject, description and attachments; a layout stored earlier gets them at its end.
+- They show on the edit form only (a new request has no dates), as date-and-time fields in
+  the viewer's zone (Phase 119); one posted back as it was shown stays as it was. A typed due
+  date wins over the SLA's computed one and clears the overdue flag; a stopped clock keeps the
+  time left to it. The history records "Due by", "Response due by" and "Created date".
+- Not done: the reference's requester view offers the same fields for the requester's edit
+  form, which the portal does not have.
+
+## Phase 121 — Mails to several people, each in their own format and zone
+- A mail to several people goes out once per date format and time zone among its readers
+  (My account): the addresses are grouped by what their people chose, each copy is rendered
+  for its group, and people who chose nothing share the organisation's copy with any
+  addresses of nobody known. The cc and bcc ride with that first copy only
+  (`src/lib/mail/personal.ts`: `groupByPersonal`, `enqueueEmailFor`).
+- Rendered this way: request notifications (the due date, in the person's zone, else the
+  site's), the generic event mails (CI downtimes), record announcements and a request
+  forwarded by mail; a scheduled report, sent to one person, follows them too.
+- Not done: no language choice; a copy's HTML and subject are the same words for everyone.
+
+## Phase 122 — Requesters edit on the requester view
+- "Edit" on a requester's own open request (when Portal settings allow it for its kind) opens
+  `/portal/requests/<n>/edit`: the template's requester view, as the reference's requester
+  edit form. The fields the view lets the requester change are read, a read-only field shows
+  the request's own value and keeps it, additional fields shown in the portal are edited,
+  and the request's dates (Created, Due by, Response due, Responded, Completed) only show.
+- The requester view offers those five date fields like any other; the usual portal form has
+  them in a section of their own, which the new-request form skips.
+- The edit is held to the view as a new request is: a hidden field keeps its value, choices are
+  checked (an active row, an open status, a technician of the group), required fields and form
+  rules apply; the history notes "Edited by the requester".
+- Service questions and attachments joined the edit form in Phase 126.
+
+## Phase 123 — The Downtimes tab's period and Downtime Summary
+- A CI's Downtimes tab shows a period, as the reference's time filter: last 7, 30 or 90 days
+  (back from now), last week (starting on the instance's day), last month, quarter or year,
+  all, or a custom range of dates in the viewer's zone. Only the downtimes that touch it are
+  listed and counted in the views, by their actual times once known, else the planned ones;
+  a change's planned downtime follows the same rule.
+- "Downtime summary" adds the period up: total time, uptime and downtime as bars with their
+  share and length. The time down is the union of the downtimes' windows clipped to the
+  period, so an hour two downtimes share counts once; "All" runs from the earliest downtime,
+  and a period that runs on into the future stops now (`src/lib/cmdb/downtime-summary.ts`).
+
+## Phase 124 — Additional fields on project tasks
+- A project task's form (the project's Tasks tab and the task's own page) shows the task
+  module's additional fields as any task form does: placed by the default task layout on
+  their own, the rest in the Additional fields block. What is typed there is saved with the
+  task (required ones checked), and a form that did not show them (a layout that hides them)
+  keeps what the task had; `ProjectTask.customFields` already held them.
+- Not done: a layout per project task (they have no template).
+
+## Phase 125 — Time sheets exported as PDF
+- A project's Time tab and a milestone's Time sheet tab carry "Export as PDF", as the
+  reference's do: a print page (`/print/projects/<id>/time-sheet`,
+  `/print/projects/<id>/milestones/<m>/time-sheet`) with the same summary per member and the
+  totals, headed by the project (and milestone), dated, with a Print button. It opens for the
+  people who may see the project or the milestone and sums the same time as the tab: the
+  project's sheet all of the project's time, the milestone's the time on the tasks the person
+  may see.
+
+## Phase 126 — The requester's edit form: answers and files
+- The portal's edit form shows the service's questions with the answers given, to answer
+  again (required ones still required, the same checks as on a new request), and the
+  attachment box where the requester view places Attachments; files added join the
+  request's, which the form names.
+- The update records each changed answer in the history under the question's label, and the
+  files added under "Attachments"; an edit that changes nothing writes nothing. Files are
+  removed from storage when the update is refused.
+
+## Phase 127 — Projects and milestones that started a release
+- A release's Associations gain the reference's "Projects that initiated release" and
+  "Milestones that initiated release": a Projects section links a project by its number
+  (one the person may see), a Milestones section picks a milestone of the linked projects;
+  both list owner, status and schedule, unlink, and count in the properties panel.
+- The project's Associations tab lists the releases it or its milestones started (read-only:
+  the link is made from the release). Linking and unlinking go into the history of both
+  records, and the notification rules "Project / Milestone associated with (detached from) a
+  release" tell the release engineer and the project's or milestone's owner, nobody of their
+  own action. Migration phase127_release_projects: `ReleaseProjectLink`, `ReleaseMilestoneLink`.
+
+## Phase 128 — Requests on a release: started it, or caused by it
+- A request's link to a release carries the reference's relation: "Started this release"
+  (the default) or "Caused by this release". The release's Requests section attaches a
+  request by its number with the relation, lists it and unlinks it; the panel counts the two
+  kinds apart, as the reference's "Requests that initiated" and "Requests caused by" rows.
+- The request's Associations panel picks the relation when it adds a release and shows it on
+  each release listed. Linking the same pair again only changes the relation.
+  Migration phase128_release_request_kind: `RequestRelease.kind`.
+
+## Phase 129 — Create a service request from an incident
+- An incident's Actions menu has the reference's "Create service request": pick an active
+  service template and the new request form opens with it, the incident's requester filled
+  in and a note naming the incident. The request created there is linked under the incident
+  (or under the incident's parent, as links go), with the comment "Created from this request".
+- The form accepts `?from=<id>` only for a request the person may see; the link is made only
+  when the request still is.
+
+## Phase 130 — A new release from a request
+- A request's Releases row offers "New release started by this request" (the reference's
+  "New" on Releases caused by request) to people who may create releases. The new release
+  form opens with the request's subject and description, says which request it starts from
+  and keeps it when another template is picked; the release created there is linked to the
+  request as one the request started, as "Raise a change" and "New problem" already do for
+  changes and problems.
+- The link is made only for a request the person may still see.
+
+## Phase 131 — When the survey is sent
+- The survey settings offer the reference's three schedules: every time a request is
+  completed, after every N requests completed across the desk, or after every N requests of
+  a requester completed (the only way before, so installations keep it). N is the request
+  count for the two counted ones; completed means resolved or closed, cancelled ones aside.
+- A request still gets one survey at most, and only while the survey is switched on.
+- The reference's survey translations have no survey email, so the survey email stays in the
+  default language, as there.
+
+## Phase 132 — A release's downtimes
+- A release's Planning has the reference's Downtime list: the release's own downtimes
+  (description, type, scheduled start and end, and the CIs involved, picked among the
+  release's CIs or none) and, read-only, the downtimes planned in its changes; an Origin
+  column says Release or Change. The people who may edit the Planning stage add, change and
+  delete them; the history notes it.
+- A release's downtime is kept with the CIs' downtimes, so each CI involved lists it on its
+  Downtimes tab (origin "Release", linked to the release, without Edit or Delete there), counts
+  it in the period and the Downtime summary, and its owner and manager get the usual
+  downtime mails. A trashed release's downtimes leave the CIs' tabs and the reminders; deleting
+  the release removes them.
+- Notification rule "Downtime planned in a change approved in its release": when the release
+  moves on from Planning (after the stage's sign-off, where a release role must give one),
+  the owner of each of its changes with a planned downtime is told. Since Phase 134 the stage
+  cannot be left before its approval levels are approved, so that is the reference's moment.
+- The reference form's "Services affected" and "Associated changes" came in Phase 136.
+  Migration phase132_release_downtimes: `CiDowntime.releaseId`.
+
+## Phase 133 — Who may play a change or release role
+- A change or release role, built-in or custom, has the reference's "Filter users based on
+  criteria": departments, sites and organization roles (any of those picked) and VIP users
+  only; every criterion set must hold. Ticked off, the criteria go.
+- They are checked when someone is newly given the role: the built-in role fields when a
+  change or release is created or edited, and the custom roles on the record. Whoever already
+  holds the role keeps it, through any other edit. The pickers still list everyone; a person
+  outside the criteria is refused with the role's name.
+- Not done: the reference's "Login user" and "Request approver" criteria.
+  Migration phase133_role_user_filter: `StageRole.userFilter`.
+
+## Phase 134 — Approvals on a release's stages
+- Each release stage before Closure has the reference's Approvals: "Add approval level" takes
+  a name, a rule (Anyone, Everyone, First response, as on problems) and approvers (active
+  technicians), and "Save and send". A stage's levels go out one after another while the
+  release is in that stage; levels added to a later stage wait until the release gets there.
+- The release cannot move on from a stage while any of its levels waits or was rejected; a
+  rejection stops the stage (no new level) until the rejected level is deleted. Sending the
+  release back keeps the levels' decisions (the sign-offs it goes back over are cleared).
+- Approvers and their delegates decide on the stage card or under My approvals, which counts
+  release approvals in its badge. Approvers are emailed when their level is sent; the release
+  manager and engineer hear of every decision through the rule "Approval action on a release"
+  (off unless switched on, as before). Each step is in
+  the release's history. The rule outcome is shared with problem approvals.
+- Who adds and deletes levels: the people who may edit that stage (Setup > Release roles), on
+  the current stage or a later one; since Phase 135 their role must allow it as well.
+  Migration phase134_release_approvals: `ReleaseApprovalLevel`, `ReleaseApproval`.
+
+## Phase 135 — Release roles: who adds and deletes approvals
+- A release role has the reference's "Allow to add or edit approvals" and "Allow to delete
+  approvals". Someone holding release roles adds approval levels on a stage they edit only
+  when one of those roles allows it, and deletes levels likewise; the stage card offers only
+  what they may do, and the server checks the same.
+- People with full release edit rights, and people holding no role on the release, keep both,
+  as they keep editing every stage. The release manager and engineer allow both (set by the
+  migration, so nobody loses what Phase 134 gave them); other roles start without. Change
+  roles have no such switches (changes have no approval levels).
+  Migration phase135_release_role_approvals: `StageRole.addApprovals`, `deleteApprovals`.
+
+## Phase 136 — A release downtime's services and changes
+- A release's downtime takes the reference form's last two fields: "Services affected", as
+  text (as the release's own field is), and "Associated changes", picked among the release's
+  changes the person may see. The Downtime list shows both under the description; an edit
+  replaces the changes picked, and a change taken off the release can no longer be picked.
+  Migration phase136_release_downtime_changes: `CiDowntime.servicesAffected`, `CiDowntimeChange`.
+
+## Phase 137 — Approvals on a change's stages
+- A change's stages get the reference's Approvals, as release stages did in Phase 134: levels
+  with a rule and approvers, sent one after another while the change is in that stage (levels
+  for a later stage wait until it gets there), holding the stage until approved; a rejection
+  stops it until the rejected level is deleted, and sending the change back keeps decisions.
+- CAB evaluation keeps CAB voting, so it has no levels, and Close has none. The stages the
+  change's workflow skips are not offered.
+- Approvers and their delegates decide on the stage card or under My approvals, which counts
+  them; approvers are emailed when their level is sent, and each decision is told through
+  "Approval action on a change" (as sign-offs and CAB decisions are). The people who may edit
+  the stage add and delete levels (change roles have no approval switches here). The stage
+  card is shared with releases. Migration phase137_change_approvals: `ChangeApprovalLevel`,
+  `ChangeApproval`.
+
+## Phase 138 — At most twenty properties in the technicians' panel
+- The technicians' side panel shows at most 20 properties, as the reference's Manage Fields
+  allows (the requester layout already had its twenty): the layout page (Setup, and a
+  technician's own) says so and refuses more when saving, and a layout saved with more keeps
+  its first twenty.
+
+## Phase 139 — A problem's Associations tab
+- The problem page gets the reference's Associations tab, which takes the place of the Requests
+  tab (old `?tab=requests` links land on it). It lists, in the reference's order:
+  - Associated incidents: linked and unlinked by number, as before.
+  - Associated changes: attached by number and detached. "New change" opens a blank change form
+    that keeps the problem when the template changes, and the change made there is linked to
+    the problem.
+  - Releases caused by problem (the releases the problem started): attached by number and
+    detached. "New release" opens a blank release form, and the release made there is linked
+    as one the problem started.
+  - Release that initiated problem: one release at most, as the reference's single-choice
+    picker. Setting it from the problem replaces the release named before. A release page that
+    tries to mark the problem as caused by a second release is refused and pointed to the
+    problem, since replacing it there would change another release.
+- The person edits the problem and sees the change or release, as on the change and release
+  pages. History is written on both records, and the release engineer is told when a link is
+  added or taken off.
+- The side panel's association counts lead to the tab.
+
+## Phase 140 — Parent and child changes
+- Linked changes become the reference's parent and child changes. A change with no links
+  offers "Attach parent change" (one change) and "Attach child changes" (one or more numbers at
+  once). Both take an optional comment, which goes into the history of both changes.
+- A child has one parent, and a change is a parent or a child, never both (one level, as in
+  the reference). Once a change has a parent, it shows that one change with Detach and offers
+  nothing more. Once it has children, it lists them, each with Detach, and takes more. A link
+  that would break these rules is refused with the reason. Either end may detach.
+- The record header shows a "Parent change" or "Child change" badge. The side panel count
+  reads "Linked parent change", "Linked child changes", or "Linked changes" when there are
+  none.
+- The side panel also counts projects apart: "Projects caused by change" (projects the change
+  started) and "Project that initiated the change".
+- Migration phase140_parent_child_changes: a link's from-change is the parent and its
+  to-change the child, so links made before keep their direction (the change they were made
+  from is the parent). A child linked to more than one change keeps only its earliest link,
+  then `ChangeLink.toId` becomes unique. Older chains, if any, are left as they are; new ones
+  are refused.
+
+## Phase 141 — Release calendar
+- The release list's layout switch gets the reference's calendar (`/releases/calendar`), by
+  month (whole weeks from the instance's first day of the week) or by week. Previous and next
+  buttons, Today and a month picker move it.
+- Each release with a schedule is a bar from its scheduled start to its scheduled end, in the
+  viewer's time zone. A release with only one of the two dates is drawn on that day. Bars that
+  overlap stack, and a bar running on past the week shows « or ». Hovering or focusing a bar
+  shows a card with the template, reference, title, status and stage, schedule, created time
+  and type. The bar opens the release.
+- Bars take their release type's colour, with grey for releases with no type. A legend of the
+  types sits under the calendar. Release types get a colour in Setup, and the four default
+  types take the change types' colours (migration phase141_release_type_colors).
+- The calendar filters by site and by services affected, which matches the release's text,
+  since services affected is free text here. "Reset all filters" clears both.
+- On small screens the period's releases show as a list.
+
+## Phase 142 — Change calendar by month and week
+- The change calendar becomes the reference's month and week grid, the same as the release
+  calendar (Phase 141). The two now share the grid, the navigation and the period rules.
+  Earlier `?days=` links still open it, on the current month.
+- "Showing" picks the scheduled changes, or the freeze and maintenance windows:
+  - Changes are bars in their change type's colour. The hover card shows the template,
+    reference, title, status and stage, the start of the description, the schedule, the
+    created time, the approval status (CAB's decision, or "Pre-approved" for a standard
+    change that skips CAB) and the change type.
+  - Windows are red (freeze) or green (maintenance) bars for each time they recur. The card
+    says which change types the window applies to, and people who manage Setup can open it.
+- Filters: site and services affected, as on the release calendar. "Release schedule" draws the
+  releases of the period over the changes, with a dashed border.
+- The Approved changes panel lists the approved and pre-approved changes scheduled in a period.
+  The periods are the reference's: today, this week, next week, this month, next month, and the
+  next 7, 15 or 30 days.
+- The change page's Scheduler button opens the calendar on the change's week.
+
+## Phase 143 — Workflow execution view; release Scheduler and Workflow
+- Changes and releases get the reference's read-only workflow execution view
+  (`/changes/N/workflow`, `/releases/N/workflow`), opened from the Workflow menu. It shows
+  Start, then each stage of the record's workflow with its statuses, then End. The current
+  stage and status are marked. Releases run the standard stages, as releases have no workflows
+  of their own here.
+- "Highlight executed path" fades the stages and statuses the record has not been through. The
+  path is read back from the record's history: it starts in the first stage on that stage's
+  default status, follows each status change, and takes each stage's default status on a move
+  or a send-back. Changes made before this phase follow the same history, so their path shows
+  too.
+- The release page gets the Scheduler and Workflow buttons the change page has. Scheduler
+  opens the release calendar on the release's week. Workflow lists the stages, with the current
+  one marked, and links to the execution view.
+- The reference's drag-and-drop workflow designer is still not built (see the audit).
+
+## Phase 144 — Actions on the solution list
+- The solution list gets the reference's row checkboxes and toolbar actions on the selected
+  solutions:
+  - Share: the technician groups that see them (none ticked: all technicians).
+  - Approve actions: Approve, or Reject with a reason, for those waiting for approval.
+  - Move: to a topic, or out of any topic.
+  - Delete: to the trash. In the trash view, Restore.
+- Each solution is checked as on its own page. Share and Move need the right to edit it (an
+  author may edit their own until it is published). Approve and Reject need the approve
+  permission, and Delete and Restore the delete permission. The person must be able to see the
+  solution. Those that cannot be changed are skipped and counted.
+- Share and Move apply at once, like the reference, also on published solutions: sharing and
+  the topic only file the article, so they are not sent for approval. A proposal waiting for
+  approval moves with its article. Both write a history entry, and neither touches a solution
+  in the trash.
+- Each row shows who the solution is shared with ("Shared to").
+- On every list with actions on selected rows, a toolbar menu (Share, Assign and the like)
+  closes once its action is done. The solution list's menus open one at a time.
+
+## Phase 145 — Project Gantt chart
+- The project list has a Gantt view (/projects/gantt), the reference's Project Gantt Chart: every
+  project of the view is a row that opens to its milestones, and each milestone to its tasks.
+  Tasks outside a milestone sit under the project. Columns: Title, Start date, Duration. Expand
+  all and Collapse all open or close every row.
+- Bars: projects in green with their % done (the manager's own figure, else the tasks'
+  progress), milestones in orange with theirs, tasks in blue. A row with a missing start or end
+  says "Not scheduled". Hovering or focusing a bar shows its card: status, priority, scheduled
+  and actual dates, owner and % done; the bar opens the record.
+- The toolbar picks the projects shown (all, open, mine, closed), the projects and milestones to
+  narrow to, and the tasks: all, overdue, pending or completed.
+- Time settings: the chart follows scheduled time, actual time or both (two bars per row,
+  actual below and lighter); a date range; zoom by day, week or month (the reference also has
+  hours and years); "Exclude holidays and weekends" leaves those days out of the timeline, as in
+  the reference, using the default holiday list. Duration stays in calendar days, from the
+  earliest start to the latest end. Weekends are shaded by day.
+- The settings live in the address (the reference keeps them per person).
+- Each row's gear menu adds under it or edits it: a project adds a milestone or a task or is
+  edited, a milestone adds a task or is edited, a task is edited. Deleting stays on the record.
+- Who sees what: the projects of the list's scope, and inside each the milestones and tasks the
+  person's project role shows them (a team leader their own milestones and their tasks, a
+  member limited to tasks only their own), as on the project. A task of theirs under a
+  milestone they are not shown hangs under the project. At most 100 projects are drawn; the
+  page says when there are more.
+- The chart opens scrolled to today's line, as the reference does. A range longer than the zoom
+  draws (400 days by day, about three years by week, ten by month) keeps today in view unless a
+  start date was typed, and says how many earlier and later days are left out.
+- Scheduled dates are calendar days as the project pages show them; actual dates are moments,
+  read in the person's time zone, as is today's line.
+
+## Phase 146 — Delete, import and feeds on the project list
+- Rows of the project list can be ticked (one at a time or all) for Delete, as in the reference.
+  Delete with nothing ticked says to select a project; otherwise it asks first, then deletes
+  each selected project the person may delete (as on the project) and counts the others. Any
+  list's bulk actions now ask their question only when something is ticked.
+- Import projects (for those who manage data) opens the import wizard on its new Projects
+  module, as the reference's Import Project(s) opens Setup > Import Data. The columns are the
+  reference's: Project ID, Title, Description, Project Code, Project Requester, Owner, Priority,
+  Status, Project Type, Scheduled Start / End Time, Actual Start / End Time, Estimated Hours,
+  Estimated Cost, Projected End Time, Percentage Completion, Site, Department, Project Template.
+  Its column names are read as the reference writes them; its sample's people, types and
+  Project IDs are its own, so that file only fits a desk that has them.
+  - A row whose Project ID is an existing project's number (with or without its prefix)
+    updates it, changing only the cells filled in; any other row adds a project with the next
+    number. The owner must be a technician and becomes the project manager; with no owner the
+    importer is. People are matched by email or name, statuses, priorities, types, sites,
+    departments and templates by name ("Onhold" finds "On hold"); "N/A" and "-" are empty.
+  - Scheduled and projected dates are calendar days; actual dates are moments in the desk's
+    time zone. Actual hours and cost (from the work logged), Created By, Created Time and
+    Deleted Time are not read. Each row is checked first and nothing is written unless all are
+    fine; the history of each project says which file it came from.
+  - The reference's import modes (update only, delete and add, ignore duplicates) and its xls,
+    xlsx and Microsoft Project files are not offered: CSV, added or updated.
+- Project feeds opens a panel of the latest 50 happenings across the projects the person may
+  see (the projects' and milestones' history): what happened, its detail, the project (or
+  milestone) linked, and who did it when. A search narrows it to projects by title or number.
+  In a project where the person's role shows only some milestones or tasks, entries about
+  milestones and tasks are left out. Project comments are not in the feed (they keep no
+  history here); the reference lists comments added and deleted.
+
+## Phase 147 — A project's own schedule and closure rules
+- Each project has a Settings tab, as in the reference, with nine switches (all off for a new
+  project; a copy keeps them). Anyone who may edit the project turns them on or off; each change
+  is in the project's history ("Settings changed") and its feed. The rules are applied by the
+  project, milestone and task saves, not by the forms.
+- Schedule settings:
+  - Strict project management: milestones and tasks need both a scheduled start and end, inside
+    the project's schedule (compared by day). It cannot be turned on while the project has no
+    schedule or anything lies outside it or misses a date (the reference refuses it the same
+    way); while on, the project keeps a start and end and cannot shrink past its milestones and
+    tasks.
+  - Auto-schedule child entities: a new scheduled start of the project moves its milestones and
+    tasks by as much (each task once); a new start of a milestone moves its tasks. With Strict
+    on, a move that would take tasks outside the project is refused and nothing moves. Moved
+    items send no notices.
+  - Aggregate estimated effort: a milestone's estimated hours are the sum of its tasks', the
+    project's the sum of all its tasks' (none given: empty), worked out when it is turned on and
+    after every task or milestone save and task deletion. The project and milestone forms show
+    the field read-only with a note, as the reference greys it out.
+- Closure settings ("closing" is a completed status other than Canceled):
+  - Restrict operations on a completed entity: a completed project or milestone, or a task at
+    100 %, or anything under a completed project or milestone, takes only a status (for tasks,
+    progress) change; nothing new is added under a completed project or milestone. Deleting,
+    comments, members and time logging are not restricted (the reference still offers Delete).
+  - Auto-close child entities: closing a project closes its open milestones (the Closed status)
+    and tasks (100 %); closing a milestone completes its open tasks. Each gets the closing moment
+    as its actual end where it had none (its actual start, if that is later). They are written
+    directly: no notices, no task closure rules, no actual time of their own.
+  - Prevent closure with open child entities: a project cannot close while a milestone or task
+    is open, nor a milestone while one of its tasks is. Turning it on turns auto-close off and
+    the other way round, after a question, as in the reference.
+  - Calculate actual time from child entities: on closing, a project takes the earliest actual
+    start and latest actual end of its milestones and tasks, a milestone those of its tasks and
+    its actual hours from the time logged on them. The project's actual hours stay the time
+    logged on it. Auto-close runs first, so closed children count.
+  - Calculate actual cost on closure: on closing, the project's actual cost becomes its tasks'
+    additional cost plus the cost of the time logged on it, kept on the project (shown in place
+    of the cost logged) until the next closing works it out again.
+  - Clear actual end time on re-open: reopening a project, milestone or task clears its actual
+    end. Otherwise a reopened project keeps its actual end, as in the reference (until now it
+    was always cleared); closing again sets a new one. The details page and the Gantt chart's
+    actual bars show the kept end.
+- With Restrict on, a completed item is reopened from its edit form, saved as shown. To make
+  that work, field history now compares a stored decimal (estimated cost) by value: before, a
+  project with a cost logged an "Estimated cost" change on every save.
+- Projects updated by the import wizard (Phase 146) are written as imported: the rules above
+  do not check them.
+
+## Phase 148 — A project's Summary tab and side panel
+- A project opens on its Plan tab as before; a Summary tab comes first, as in the reference,
+  with six cards: tasks and milestones by due date (on track, overdue), tasks and milestones
+  completed (on time, late), tasks by status and milestones by status. They count what the
+  person sees of the project (a role limited to its own milestones or tasks counts those).
+  - Overdue: open, and the day of its scheduled end has passed (due today is on track; no end
+    counts as on track). Late: completed after the day it was due, the actual end read in the
+    viewer's time zone. Completing a task or closing a milestone now records its actual end
+    (now, or its actual start if later) unless one was given, as the reference's closed items
+    all carry one; items completed earlier without one count as on time.
+  - The reference draws pies; each card here is one split bar with a legend naming every part
+    with its count and share, as the dashboard widgets do (the dataviz rules: a two-part whole
+    reads better as a bar, and colour never stands alone). On track and on time are green,
+    overdue red, late orange; task statuses take the first categorical colours; milestones wear
+    their project status's colour.
+- The side panel gains a Progress card under Properties: due date (the scheduled end), the days
+  ahead of it or late past it while the project is open, milestones and tasks completed out of
+  all with their share; My tasks (the person's own tasks in the project: total, pending,
+  completed); and the association counts (requests, the change that started it, changes it
+  caused, releases it started, releases its milestones started), each linking to the
+  Associations tab.
+
+## Phase 149 — A project's tasks as a board
+- The project's Tasks tab switches between List and Board, as the reference opens a Kanban of
+  the project's tasks. The board takes the reference's settings (kept in the address):
+  - View: all tasks, my tasks, my pending tasks, my completed tasks, or one milestone's tasks.
+  - Group by: priority (the default; Unassigned first, then the active priorities in order,
+    with their colour), status (Open, In progress, Completed) or owner (Unassigned, then the
+    project's members). A task whose priority is no longer active, or whose owner left the
+    project, shows in a column of its own ("High (inactive)", "Ravi (not a member)") that is
+    not offered as a place to move to. Overdue on a card is counted as on the Summary tab.
+  - Sort by task order (the default), title, scheduled start or end, % completed, actual start
+    or end, additional cost, created date, owner or priority, ascending or descending; empty
+    values go last.
+- A card names its milestone, title (to the task's page), status, scheduled end (marked when
+  overdue), progress and owner. Those who may edit tasks move a card with its "Move to" choice,
+  as on the other boards (no dragging; it works from the keyboard): moving sets the priority,
+  the owner, or the progress (Open 0 %, Completed 100 %, In progress keeps a progress between,
+  else 1 %, since a project task's status follows its progress). The move goes through the
+  task's own save: the project's rules (Phase 147), closure rules, history and notices apply.
+  A move to an inactive priority or to someone outside the project is refused, and a role that
+  sees only its own tasks cannot hand a card to someone else.
+- It shows what the person sees of the project. The reference's display density and its
+  column filters are not offered.
+
+## Phase 150 — A project's resource timeline
+- The project's Resources tab opens with the reference's Resource Management: a row per
+  project member (then anyone else owning a task here, as "(not a member)"), each with the
+  open tasks they own as bars on a timeline. Completed and canceled tasks take no time, as in
+  the reference. The settings are kept in the address:
+  - Zoom: Hours (one day by the hour; the default), Days (seven days), Weeks (the four weeks
+    from the start of the week, as the instance's first weekday sets it) or Months (two months
+    by the day), from a chosen day or today; the arrows move a whole window.
+  - Bar colour: priority (the priority's own colour, "Not assigned" grey), status, task type
+    (the five categorical colours in the types' order, the rest as "Other task types") or none.
+    Bar text keeps the ink colour; the colour is on the bar.
+  - Project members: up to ten, else everyone. Unassigned adds a row of the tasks without an
+    owner, headed by their count. Unscheduled lists each row's tasks that lack a scheduled start
+    or a later scheduled end (the reference's demo had none to show).
+- Working time is the project site's calendar (its operational hours, special days and
+  holidays), else the desk's default one, as the SLA clock uses. A row shows "Load – used/
+  available h" for the window. Each day (Days) or week (Weeks) has a flag with the time left
+  free, or the time over when a person's tasks overlap beyond the working time; a fully used
+  day has none. The reference's demo gives the oracle the tests use: a task from Tuesday 11:20
+  to Thursday 11:20 on 09:00–18:00 days is 18 of 45 hours, leaving 2h 20m and 6h 40m free.
+- The cells are shaded as working time, non-working hours, weekends and holidays, with a legend
+  of the flags, the shading and the bar colours. A bar is cut at the window's edge (marked ‹ or
+  ›), opens the task, and its tooltip names the status, priority, scheduled and actual times,
+  owner and milestone. The old per-person table follows as "Open work by person".
+- It counts only what the person sees of the project: a role limited to its own tasks sees
+  only their load. The reference's drag-and-drop rescheduling is not offered.
+
+## Phase 151 — The Activities queue
+- Activities becomes the reference's queue of a technician's work: the requests they are the
+  technician of and the tasks they own (on requests, problems, changes, releases, projects and
+  standalone activities), in one list. Its views are the reference's: My Pending Activities (the
+  default), All My Activities, My Group Pending Activities (pending work of the person's
+  technician groups, whoever has it) and My Pending & Group Unassigned (theirs, and their groups'
+  pending work nobody has); All Pending Activities is ours, everything pending they may see.
+  Pending means a request in an in-progress status, or a task open, in progress or on hold.
+  Earlier links (`?view=mine-any`) still open.
+- Showing: all activities, only requests or only tasks. The time filter is on the time each was
+  created, with the reference's eleven choices (last 30 days by default; last 24 hours, this or
+  last week, month, quarter or year, the last 90 or 365 days); weeks start on the instance's
+  first weekday and days follow the person's time zone. The reference's tooltips on 3 November
+  2026 are the tests' oracle (last 30 days is 4 October to 3 November).
+- The list shows each activity with its reference (requests), who created it ("System" for a
+  task with no creator), when, the task's Associated Module (Request, Problem, Change, Release,
+  Milestone, Project or General), its status and priority, and the record a task belongs to; the
+  Due By column shows the date as a small calendar leaf with the weekday and time (on the 24-hour
+  clock when the date format chosen uses one), red when late (a request by its SLA, paused
+  clocks included).
+- The board groups the same activities by status, priority, owner or module. Status columns are
+  every status the shown kinds can take, by name; a completed task sits under Closed, as in the
+  reference, while its card keeps "Completed". Cards carry the reference's heading ("Incident
+  Request ID: INC-33", "Milestone Task"), the creator and time, priority and owner, and more in
+  the Comfort density. Both layouts sort by any of the reference's twelve columns, either way.
+- Each kind of record keeps its own module's scoping; archived and deleted requests are left
+  out. Each kind shows its newest 500 in the period, and the page says when one was cut. The
+  reference's drag-and-drop between columns, its Manage Status pinning and its list column
+  chooser are not offered: moving a request card would change its status outside the request's
+  life cycle and closure rules. (All three came in Phase 156, each move through the record's own
+  checks.)
+
+## Phase 152 — Maintenance as the reference lists and shows it
+- Each maintenance schedule has an ID numbered per kind, as the reference's: RQM- for requests,
+  CHM- for changes and TKM- for tasks (read from the reference by making a task maintenance and
+  deleting it again). Existing schedules are numbered in the order they were made; a schedule
+  moved to another kind takes the next number of that kind.
+- Every run is logged: when, whether scheduled or by Generate now, and the record it raised or
+  why it raised nothing. A schedule whose last run raised nothing shows as Failed until a run
+  succeeds or the schedule is saved again. Earlier runs are taken from the schedules' history
+  when the migration runs: requests and changes by their number, a task by its title among the
+  activities made within two minutes of the run; a task that cannot be matched keeps its run
+  without a link.
+- States, one per schedule: Suspended (turned off), Failed, Completed (no run left), Active.
+  Suspend and Activate turn a schedule off and on from the list or the record; activating works
+  out the next run from now, so a run missed while suspended does not fire at once.
+- The list follows the reference: one module at a time (Requests, Changes, Tasks), filtered by
+  state, by site (the site a request schedule sets, else its group's) and, for requests, by
+  incident or service. Its columns are the reference's for each module (ID, subject, created
+  time, schedule type, next schedule and state; change owner, priority and change type for
+  changes; priority, owner and group for tasks). Each row has a menu (Edit, Suspend or
+  Activate, Delete) and a Generate now button; ticked rows are deleted together. The calendar
+  layout is unchanged.
+- The record has the reference's tabs: Details (the schedule's form for those who may change
+  it, its fields for the others), Generated Requests, Changes or Tasks, and History. The
+  generated records show their ID, subject, requester, technician or owner, due date, status
+  and creation, filtered by All, Today, the last 7 or 30 days, this month or last month; each is
+  shown only to those who may see it in its own module, and the rest are counted. Beside it, a
+  month calendar marks the days a record was raised and the runs still to come, in the viewer's
+  time zone, with the schedule's frequency, next schedule, last run and run count.
+- Not built: the reference's Template View and column chooser on the list, row colours, the
+  custom date range on the Generated tab, the Yearly frequency, and the record's Tasks tab
+  (tasks added to each request raised). (All built since: Phases 154, 155 and 158.)
+
+## Phase 153 — Draft contracts, the reference's contract views and the trash
+- The new contract form has the reference's Save Draft beside the save button. A draft shows a
+  DRAFT tag and the Draft status, and triggers nothing: no expiry reminder, no request before
+  expiry, no auto-renewal; it cannot be renewed or canceled (delete it instead). Mark as Active
+  (on the record) or a plain save of the draft's form makes it an ordinary contract. A draft
+  whose end date has already passed is refused until its end date is moved ahead, so its
+  renewal and request do not fire the moment it becomes active.
+- Statuses read as the reference's: Draft, Yet to be Active, Active, Expired, Canceled; our
+  "Ending soon" stays for a contract inside its own reminder period.
+- The list has the reference's views, read from its own sample contracts on 4 November 2026:
+  All Contracts (the default; contracts since renewed are left out), Open Contracts (active ones
+  only), Expired Contracts, All Contracts (Including Renewed), contracts expired in the last 7
+  days, expiring in the next 7 or 30 days, Yet To Be Active, Draft and Canceled. Earlier links
+  (`current`, `ending`, `ended`) still open. Every view is a database filter, so the list pages
+  and counts correctly; contracts are listed newest first with the reference's columns
+  (Contract ID, Name, Active From, Active Till or Indefinite, Status, Contract Vendor).
+- Ticked contracts are deleted to the trash together. Trashed Contracts (for those who may
+  delete contracts, within their own scope) lists them with when each was deleted; Restore puts
+  them back and Delete removes them for good. As the reference's trash says, a contract left
+  there for 30 days is deleted for good by a daily job; those already in the trash count from
+  their last change.
+- Not built: the reference's list column chooser.
+
+## Phase 154 — Yearly maintenance, the record's Tasks tab and a custom period
+Built from the gaps Phase 152 left; the reference could not be opened this time, so the details
+below are ours where the reference was not read.
+- Repeats: Yearly (same date) joins Once, Daily, Weekly and Monthly, every 1 to 10 years. A run
+  keeps the first run's time in the schedule's zone; a schedule started on 29 February runs in
+  leap years only, as a monthly one skips months without its day. The list's Schedule Type and
+  the record's Frequency read Yearly; the frequency says "every 2 years" and so on.
+- A request maintenance has a Tasks tab: the tasks added to each request it raises, in order
+  (up to 20). Each has a title, description, group, owner (an active technician, of the group
+  when one is set), priority, task type, estimated effort and a due time counted in hours from
+  the run. Tasks are added, edited, moved up or down and removed there, or copied from a task
+  template offered for requests (its title, group, priority, type, effort and due time; the
+  request's task then keeps the template, for its task layout). Adding, changing and removing a
+  task are on the schedule's History.
+- Each request raised gets the tasks through the normal task service, so owners are told and
+  the request's history lists them. An owner no longer active is left out and the task goes to
+  its group; a task that still cannot be added is noted on the schedule's History, and the
+  request stands. A schedule moved from requests to changes or tasks drops its task list.
+- The Generated tab has a Custom period with From and To days (the viewer's days, either one
+  may be left open; days the wrong way round are swapped). It lives in the address, so it can
+  be reloaded and shared.
+- Not built: the reference's Template View, column chooser and row colours on the list.
+  (The chooser came in Phase 155, the Template View and row colours in Phase 158.)
+
+## Phase 155 — Column chooser on the contract and maintenance lists
+Built from the gaps Phases 152 and 153 left; the reference could not be opened this time, so which
+extra columns are offered is our choice, from each record's own fields.
+- The contract list and each of the maintenance modules have a Columns menu on the toolbar. It
+  is open to everyone who can see the list, as it changes only what they see.
+- The record's ID and name are always shown. Contracts also offer Owner, Contract Type, Value and
+  Created Time. Maintenance also offers Technician (Change Owner on changes, Owner on tasks), Group,
+  Priority, Created Time, Last run and Runs, Requester on requests and changes, and Change Type on
+  changes; whichever of these a module did not show before starts switched off. A list nobody has
+  chosen for looks as it did.
+- The choice is the person's own and is kept on their user record, per list, so it stays on every
+  view of that list and on later visits; each maintenance module keeps its own. Reset puts one
+  list back to its standard columns. Columns keep a fixed order. Trashed Contracts keeps its own
+  fixed columns.
+- Not built: dragging columns into another order, Template View and row colours on the
+  maintenance list, and a chooser on Activities, whose list is one Activity column and Due By.
+  (Column order and the Activities chooser came in Phase 156, the Template View and row colours
+  in Phase 158.)
+
+## Phase 156 — Moving cards on the Activities board, its columns and the list's details
+Seen in the reference on 7 November 2026 (its board, Manage panel and list column chooser were
+tried and put back as they were).
+- Board cards are dragged to another column, or moved with each card's "Move to" choice (the
+  keyboard way). By status a card takes that status; by priority, that priority (Unassigned
+  clears it); by owner, that technician (Unassigned clears it). By module nothing moves, and the
+  board says so. Each move says what changed ("Status updated to In Progress") or why it could
+  not be made, and the card stays where it was.
+- Phase 151 left drag out because a move could bypass a request's life cycle and closure rules.
+  It cannot: every move goes through the record's own code with the checks its page makes. A
+  request needs its edit right, the assign right to change the technician and the close right to
+  complete it; the life cycle, the closure rules and the status reason apply as on the request;
+  a request with a group goes only to a technician of that group (the reference refuses the
+  same). A task needs its record's task rights, and the task closure rules apply.
+- A request moved to a status that completes it, or that asks for a reason in the request
+  settings, opens that status's dialog first ("Status - Closed"): resolution (used when the
+  request has none yet), closure code and comments, the requester's acknowledgement when the
+  closure rules ask for it, and the reason. Cancel leaves the request as it was.
+- Tasks keep their own five statuses: one moved to a status only requests have (Resolved,
+  Pending Verification and the like) is refused, where the reference's shared statuses take it.
+  A project task's status follows its % complete, so it moves only to Open (0%) or Closed (100%).
+- The columns follow the reference: by priority, Unassigned first and then the priorities by
+  name; by owner, Unassigned first and then every active technician by name, empty ones too; by
+  module just Requests and Tasks. Priority and owner columns are keyed by id.
+- Each person arranges the board's columns, per grouping, kept on their user record: a column is
+  pinned from its header or the Manage panel ("Manage Status", "Manage Priority" and so on),
+  which also searches, puts the columns in order (drag or the arrow keys) and, for owners,
+  removes a column and adds it back (also from the column's own Remove). Pinned columns come
+  first and stay in view while the others scroll; an unpinned column keeps its place, as in the
+  reference, until "Sort by name" or Reset.
+- The list has the reference's column chooser for the details under each activity: Status and
+  Priority at first, and Group, Owner/Technician, Scheduled End Time, Scheduled Start Time and
+  Site to add, each shown as "Label : value" ("-" when blank), in the order the person puts them.
+  The column choosers of contracts and maintenance now keep that order too.
+- Not built: the reference's First Call Resolution box and "Schedule status change" in the status
+  dialog (requests have neither), the Online Technicians filter when adding an owner column, a
+  time filter of the board's own, and a page size and refresh setting for the list.
+
+## Phase 157 — The status dialog's Status Scheduler and First Call Resolution
+Seen in the reference on 7 November 2026: its request status dialog ("Status - On Hold") has a
+Status Scheduler (Comments, "Schedule status change", To and On), and its closing dialog a First
+Call Resolution (FCR) box. Nothing was saved there.
+- A request's status change can set a later one: tick "Schedule status change", pick the status
+  To and the date and time On (the person's own time zone, in the future). It is offered with
+  the status change in the request's properties and in the Activities board's status dialog,
+  which now opens for any request status move, as the reference's does.
+- A request has one scheduled change at a time; setting another replaces it. It needs the rights
+  the change itself needs (the close right for a completing status). The request shows it in a
+  band ("Status change scheduled: to On Hold on 8 Nov 2026, 9:00 am (set by ...)") with Cancel
+  schedule, and its history records it being set and cancelled.
+- The worker makes it within a minute of the time, as the person who set it, so the life cycle,
+  the closure rules and the status mails apply as if they had made it then. A change the request
+  already has is just cleared; one on a request deleted or archived since is dropped. One the
+  request's rules refuse is not made, nor one whose author is no longer active (the system never
+  makes it in their place): the band says so and why, the history records it, and it waits to be
+  cancelled or set again. The schedule is checked before the status change it comes with is
+  saved, so a refused schedule leaves the request as it was.
+- Closing a request asks First Call Resolution: in the Close action, in the properties' status
+  change (it counts when the new status closes the request) and in the board's closing dialog.
+  It is ticked at first when the request was never reopened or reassigned (what was worked out
+  before), and the person's answer is what reports count. Bulk close from the list, the portal
+  and the system's own closes keep working it out.
+- Not built: the reference's free "Comments" on a status change beyond the reason that the
+  request settings ask for.
+
+## Phase 158 — The maintenance list's Template View and row colours
+Seen in the reference on 7 November 2026: its maintenance list's Template View, and its Row Color
+Settings menu and editor on each module (a default colour was tried in the editor's preview and
+cancelled; nothing was saved there).
+- The list has the reference's three layouts: List View, Template View and the calendar. In the
+  Template View each schedule takes two lines: its ID and name, then what the module's record
+  says first (requests: Created Time and Requester Name; changes: Created Time, Priority and
+  Change Type; tasks: Created Time, Priority and Owner), with the fixed columns Schedule Type,
+  Next Schedule and Maintenance State (State on changes and tasks). The column chooser is for the
+  List View; the Template View keeps its own columns. The layout is in the address and is kept
+  when switching modules, filtering and paging. (This is not the requests list's "By template" grouping of Phase 14.)
+- Row colours, as the reference's Row Color Settings: a menu on the toolbar with two switches
+  (row colours in the list, and in the Template View too, which only turns on while the first is
+  on) and a summary of what is set, and an editor with a preview. The rows are coloured by one
+  field: requests by Status, Priority, Category or Level; changes by Change Type; tasks by
+  Priority. Each value may have its own colour; the default colour goes on every other row. The
+  colour fills the background of the columns picked under Applies to (none picked: every column,
+  the box and the actions included) at the chosen opacity; the text keeps its colour unless the
+  colour is strong (60% or more), when it turns dark or white, whichever reads better.
+- A schedule is coloured by the value it sets itself, as its cells show: a status, category or
+  level left to its template counts as none and takes the default colour. A value turned off since
+  keeps its colour and is offered in the editor marked inactive; one deleted is ignored.
+- The colours are each person's own, per module, kept on their user record (our choice: the
+  reference does not say). Saving the editor turns row colours on; Reset forgets the module's
+  colours. Anyone who can open the list may set them, as they change only what that person sees.
+- Not built: the reference's other colour fields on changes (Workflow, Template and Change Risk)
+  and tasks (Status and Task Type), which our maintenance schedules do not set; and its separate
+  colours for the light and dark display modes (ours show the same in both).
+
+## Phase 159 — Mail servers set in Setup
+Asked for to test email-to-request locally. The reference's own page offers its built-in mailbox
+with "Deactivate Account" to set up another server (its confirmation was read and answered No);
+its admin guide lists IMAP, POP, Exchange Web Services and Microsoft Graph for incoming mail,
+SMTP, Exchange Web Services and Graph for outgoing, each with a password or OAuth.
+- Setup > Mail server settings has a form for the outgoing (SMTP) and the incoming (IMAP) server:
+  server name or IP address, port, security (SSL/TLS, STARTTLS or None), user name and password;
+  the outgoing server's email address (the support address mail is sent from; an outgoing server
+  may take mail without signing in) and the incoming server's folder. A saved server is used
+  instead of the server configuration's (SMTP_* and IMAP_*), which stays as the fallback: "Use
+  the server configuration" forgets the saved one and its password. The summary says which one is
+  in use ("Saved here" or "Server configuration").
+- Test connection on each form signs in with what was typed, saving nothing, and reports why it
+  failed; the page-wide Test connection checks the two servers in use. A server that does not
+  answer is given up after 15 seconds.
+- Passwords are sealed (AES-256-GCM) under SETTINGS_SECRET_KEY, a key kept only in the server
+  configuration (32 random bytes as base64); they are never sent to the browser and never shown
+  again. Without the key passwords cannot be saved (the page says so; servers can still be tested,
+  and an outgoing server without sign-in saved), and the servers warn at start; a key that is not
+  32 bytes stops them. If the key changes, saved passwords have to be entered again: the page,
+  Test connection and the worker say so, and no queued mail loses a try meanwhile.
+- A saved password is kept when its field is left empty only for the same server, port, security
+  and user name: changing any of them needs the password typed again, so a saved password is never
+  sent to a server someone has just typed in, nor over a less protected connection (for Test
+  connection too). Saves are in the audit log with
+  whether the password changed, never the password.
+- Sending, fetching, the "is it our own mail" checks (the support address and the incoming user
+  name are the desk's own: mail from them never becomes a request) and `npm run mail:check` all
+  use the servers in use, so a save takes effect at once, without restarting the worker.
+- For development, docker-compose.mail.yml runs a local test mail server (GreenMail) and a
+  webmail (Roundcube); docs/LOCAL-MAIL.md says how to raise requests by mail with it.
+- Not built: POP, Exchange Web Services and Microsoft Graph, OAuth sign-in (Microsoft 365 and
+  Google no longer take a password for IMAP), a fetch interval of the admin's choice (mail is read
+  every minute), an alternate outgoing server, and the reference's built-in mailbox. (Microsoft
+  365 through Graph came in Phase 160.)
+
+## Phase 160 — Microsoft 365 mail through Microsoft Graph
+Asked for by the user. The reference's admin guide offers Microsoft Graph for incoming and
+outgoing mail, signing in as an app (application access) by default; this follows that.
+- Each side of Setup > Mail server settings has a Server type: an SMTP (outgoing) or IMAP
+  (incoming) server as in Phase 159, or **Microsoft 365**: the directory (tenant) ID or domain,
+  the application (client) ID, the client secret and the mailbox, and for incoming mail the folder
+  (Inbox, or a folder's name at the top of the mailbox or inside the Inbox). The desk signs in as
+  that app registered in Microsoft Entra (client credentials); no person signs in. Servers saved
+  in Phase 159 read back as SMTP and IMAP.
+- Sending posts each mail as MIME to the mailbox's sendMail, from the mailbox (kept in its Sent
+  Items); Bcc stays in the MIME, as Graph takes the recipients from it. Reading takes the
+  folder's unread mail as MIME, oldest first, into the same pipeline as IMAP (attachments,
+  threading, loop checks), and marks each read only once it is kept. The mailbox is the desk's own
+  address: mail from it never becomes a request.
+- Test connection signs the app in (and names Mail.Send when Entra put it in the token; with
+  Exchange's RBAC for Applications it is not there and is checked when the first mail goes) and,
+  for reading, opens the folder and counts its unread mail. Entra's and Graph's reasons are shown
+  as they come (AADSTS codes for a wrong or expired secret; "folder not found").
+- The client secret is sealed like a password (SETTINGS_SECRET_KEY) and never shown again. Left
+  empty it is kept only for the same tenant, application and mailbox, so it only goes to the app
+  it was made for; switching a side between Microsoft 365 and a server never reuses the other's
+  password or secret. The secret only ever goes to Microsoft's sign-in address; the addresses can
+  be moved (MICROSOFT_LOGIN_URL, MICROSOFT_GRAPH_URL) only in the server configuration, for tests.
+- A mail over Graph's 4 MB per request (about 3 MB before encoding) fails at once, with the reason
+  in the System log, instead of being retried. When Graph asks to slow down, reading stops and
+  the rest waits for the next run. Tokens are kept until a minute before they expire and dropped
+  when a side is saved or cleared.
+- docs/MICROSOFT-365.md gives the Entra and Exchange steps: register the app, a client secret
+  (and its expiry), and the mailbox limited with RBAC for Applications (Application Mail.Send and
+  Application Mail.ReadWrite on a scope holding the support mailbox), not tenant-wide Entra grants.
+- Tested against a stand-in for Microsoft's sign-in and Graph only; not yet against a real tenant.
+- Not built: national clouds (US Government, China), certificate sign-in instead of a secret,
+  delegated (a person's) sign-in, mail over 4 MB through Graph's upload sessions, Exchange Web
+  Services, and Gmail.
+
+## Phase 161 — Security hardening
+From the security review and local penetration test of 2026-11-08
+(docs/security/2026-11-08-review.md, kept inside the team). Each line names its finding.
+- Webhooks (SEC-01): a custom action's URL may not point at this server or the internal network
+  (loopback, private, link-local, carrier-grade NAT, unique-local, multicast, and the IPv4-mapped
+  and numeric forms of them). Host names are checked by the addresses they resolve to as the
+  connection is made, so a public name pointing inside, or a DNS answer that changes after the
+  check, is refused too. Credentials in the URL are refused (they belong in a header). Whoever runs
+  the server may allow internal hosts and ranges with WEBHOOK_ALLOWED_HOSTS (names and CIDR
+  ranges); Setup cannot. The mail server tests still reach internal hosts, as mail servers often
+  are (SEC-16 stays as it is). Each call is capped at 10 seconds in all and ends at the answer's
+  status, so a slow or endless endpoint cannot hold up the calls queued behind it.
+- Webhook header values (SEC-14) are sealed with SETTINGS_SECRET_KEY in the action, its audit
+  entry and each logged call, and opened only to make the call or for the admin editing the
+  action. Without the key they are kept as before. Rows written before Phase 161 (actions not
+  saved since, earlier logged calls and audit entries) stay as they were; an action is sealed
+  when next saved. A header that can no longer be opened fails that call with its reason and
+  never stops a request from saving.
+- Received mail (SEC-02): when a mail is stored, the verdict of the receiving server's top
+  Authentication-Results header is kept with it: Microsoft 365's composite verdict (compauth)
+  when there is one, which passes forwarded mail it trusts; else DMARC; else DKIM or SPF. Setup > Mail
+  server settings > Sender check: "Refuse mail that failed the sender checks" (the default),
+  "Accept only mail that passed", or "Off". A refused mail is listed as ignored with its reason
+  and never becomes a request, a reply or a technician's note; Setup > Mailbox lists it with the
+  reason. The strict choice can refuse unsigned mail from the desk's own organisation. "Trusted
+  mail server" names the
+  authserv-id whose header counts, so one a sender adds lower down is never read. Mail servers
+  that add no results (such as the local test server, or a bare IMAP host) are not checked at
+  all: the protection needs a receiving server that writes Authentication-Results.
+- Mail libraries (SEC-03): nodemailer 10.2.1 and mailparser 3.12.4 (the address parser
+  advisories), and fast-uri 3.1.9 through an override; npm audit of what ships finds nothing.
+- Sign-in (SEC-08): five failures from one address hold sign-in to that account back from that
+  address for 15 minutes; the account itself is locked only after twenty failures from anywhere
+  in 15 minutes, and its owner is told by mail. Every failed sign-in, whatever the reason, gets
+  one answer, so the page no longer tells which accounts exist. A successful sign-in or a new
+  password forgets the failures. Audit entries: login.failed, login.held_back, login.locked.
+  Holding back by address needs the real client address behind the proxy: on go-live, after one
+  failed sign-in through Caddy, check the address on the audit entry.
+- Client address (SEC-10, SEC-11): sessions record the address our proxy saw, not the first
+  X-Forwarded-For entry. With TRUSTED_PROXY_COUNT empty the app trusts one proxy in production
+  and none elsewhere, so a client of `next dev` can no longer choose the address it is throttled
+  by.
+- The console's request export (SEC-09) answers technicians only.
+- Uploads and mail attachments (SEC-12) also refuse web pages (.html, .htm, .mht...), more
+  script and installer types (.vbe, .reg, .url, .msix...) and disk images (.iso, .img, .vhd).
+- The development database (SEC-05) is published on 127.0.0.1 only. Its default password
+  stays, now reachable from this machine alone.
+- Deferred to the go-live configuration: per-container secrets (SEC-13, it changes the deploy
+  commands), HTTPS with HSTS (SEC-06), SETTINGS_SECRET_KEY in .env.deploy (SEC-07). Two-factor
+  sign-in (SEC-04) is its own phase.
+- e2e/security.spec.ts holds the review's signed-in checks as regression tests.
+
+## Phase 162 — Sign in with Microsoft (Microsoft Entra ID)
+Asked for by the owner for go-live: the organisation uses Microsoft 365. Single sign-on, one
+tenant; user sync from Entra is Phase 163.
+- Setup > Users & permissions > Sign in with Microsoft:
+  - the directory (tenant) ID and the application (client) ID, both GUIDs (a domain name, `common` or `organizations` is refused, so the issuer and tenant can be checked exactly);
+  - the client secret, sealed with SETTINGS_SECRET_KEY, never shown again, and kept when left empty only for the same tenant and application;
+  - "Offer Sign in with Microsoft";
+  - "Create a requester account for someone of the organisation who has none" (off by default);
+  - Password sign-in: everyone (the default), or only administrators (Setup rights). Administrators always keep their password, so Setup stays reachable.
+
+  The page shows the redirect URI to register, built from APP_URL. Saving needs every field when the feature is turned on; a secret is required again when the tenant or application changes.
+- The sign-in page shows "Sign in with Microsoft" when the feature is on and complete. It is a plain link to /auth/entra/start, which redirects to Microsoft (a form post would meet the CSP's form-action rule). The flow is the authorization code flow with the client secret and PKCE (S256), with state and nonce. A short sealed cookie (10 minutes, path /auth/entra, HttpOnly, SameSite=Lax) carries them, and is read once by /auth/entra/callback. The default query response mode is used, since form_post would arrive as a cross-site POST without the cookie.
+- The ID token is checked:
+  - RS256 only, against the tenant's published keys (fetched again once for an unknown key, and daily);
+  - the exact v2.0 issuer, the application as audience, the tenant, the expiry and not-before times (with five minutes of clock leeway), and the nonce;
+  - an object ID present.
+
+  Guests (an idp other than the issuer) are refused.
+- Accounts are linked by the Entra object ID (User.entraOid, unique). The first sign-in links an account whose email equals the token's user name (preferred_username, the UPN the tenant's administrators set). The email claim is never used, as Microsoft advises. An account already linked to another Entra user, or turned off, is refused. Created accounts are requesters with the Requester role and no password.
+- Any failure returns to /login?sso=<code> with one of the desk's own messages (cancelled, state, config, token, guest, no_account, disabled, linked_elsewhere, unavailable). Microsoft's own text never reaches the page. It goes to the audit log, with entries login.entra, user.entra_linked, user.entra_created, login.entra_refused, login.entra_failed and login.password_refused.
+- Signing out ends the desk's session only. docs/MICROSOFT-ENTRA-SIGN-IN.md gives the Entra steps (including "Assignment required"), with Microsoft's pages as sources.
+- Tested against a stand-in for Microsoft's token and key endpoints only; not yet against a real tenant.
+- Not built: user sync from Entra (Phase 163), sign-in to several tenants, certificate credentials instead of a secret, single sign-out, SAML.
+
+## Phase 163 — Sync users from Microsoft Entra ID
+Second half of the Entra work (Phase 162 was sign-in).
+- Setup > Sign in with Microsoft > Sync users from Entra. It uses the same app (tenant, client ID, sealed secret), even while sign-in is off, through Microsoft Graph with application permissions: User.Read.All, and GroupMember.Read.All for one group. The options:
+  - a group by its object ID (members of nested groups too; empty is the whole tenant);
+  - add Entra users without an account, as requesters with the Requester role and no password (off at first: a first run with no group would add every member of the tenant);
+  - update profiles;
+  - turn off leavers;
+  - a nightly run (job users.entra-sync, 02:45 UTC).
+
+  "Sync now" runs it at once. The page shows the last run: when, what it did, the accounts it could not match, and Microsoft's reason when refused (a 403 names the permissions to grant).
+- Graph is read page by page (999 a page; the next link is followed only on Graph's own address). The group's members are read with `ConsistencyLevel: eventual` and `$count`. Everything is read before anything changes, so a refused, unreachable or throttled fetch changes nothing. A failure while the changes are written leaves that run partly applied; the next run finishes it. When most users come back without a user name (the app may read the group but not users), the run stops and names User.Read.All.
+- Matching is as at sign-in: by the Entra object ID once linked, else once by user name (UPN) equal to the desk email. A desk account linked to another Entra user is left alone and listed. Guests (userType Guest, #EXT# names) and users without a name are skipped. Disabled Entra users are not added.
+- Profiles: the name, job title, first business phone, mobile and employee ID are copied, and a department the desk already has, matched by name (a name used in more than one site matches none). An empty Entra value clears nothing. Email addresses are never changed.
+- Leavers: a linked, active account whose Entra user is disabled is turned off at once. One that is deleted or out of the group is turned off only when two runs in a row miss it, because a group read through Graph's advanced queries can lag behind recent changes. The misses are kept between runs. A turned-off account's sessions end, and an audit entry is written (user.entra_turned_off). A user Graph returned is never read as missing, even one the sync skips. Accounts with Setup rights are never turned off by a sync. A run that would turn off more than a quarter of the linked active accounts (at least 5) turns off none and says so. Nobody is turned back on by a sync.
+- The plan (planSync) is pure and unit-tested; the run is tested against a stand-in for Microsoft's sign-in and Graph, not yet against a real tenant.
+- Not built: turning accounts back on, technicians or roles from Entra groups, managers (reporting to), photos, delta queries.
+
+## Phase 164 — Two-factor sign-in
+After the right password, a person who uses two-factor sign-in types a six-digit code from an authenticator app (Microsoft Authenticator, Google Authenticator and others), so a stolen password alone does not open the account.
+- Codes follow RFC 6238 as the apps make them: HMAC-SHA1, six digits, a new code every 30 seconds. One step either side is accepted, for a phone clock a little off. Each code works once: the last accepted step is kept, and only a later step passes. Two sign-ins sent at once with the same code cannot both pass. Tested against the RFC's own test vectors.
+- The secret is 160 random bits, sealed with SETTINGS_SECRET_KEY. Without that key, two-factor sign-in cannot be set up.
+- Recovery codes: ten one-time codes (10 characters each), shown once when it is turned on, to copy or save as a file. Only their SHA-256 hashes are kept, so they still work if the server's key is lost. Using one mails the owner with how many are left. New ones can be made in My account; the old set then stops working.
+- Sign-in: with the right password and two-factor on, the person is not signed in yet. A sealed cookie, sent only to the sign-in pages (path /login), holds the half-finished sign-in for 10 minutes. It is tied to the account as it was: a new password, or two-factor turned on, off or reset since, and it no longer works. The code page (/login/two-factor) asks for a code from the app or a recovery code. The session starts, and the sign-in is recorded, only after the code. What to ask is read from the account each time, never from the cookie.
+- Wrong codes: five for one account in 15 minutes, from anywhere, stop code checks for that account until the window passes. App codes and recovery codes count together, at sign-in and in My account. Each wrong code also counts towards the address's sign-in limit and writes an audit entry (two_factor.code_failed).
+- My account > Two-factor sign-in:
+  - set it up: a QR code and the key to type by hand, then the current password (when the account has one, so an open session alone cannot bind another phone) and the first code from the app. A second submit of the same setup changes nothing. The desk's name is cut to 30 characters in the app, so the link always fits a QR code; should it not, only the key is shown;
+  - turning it on signs out the person's other sessions;
+  - make new recovery codes, with a code from the app or a recovery code;
+  - turn it off, with a code (not while a Setup rule requires it for that person).
+
+  The owner is mailed when it is turned on or off.
+- Setup > Two-factor sign-in (Users & permissions): who must use it. The choices are nobody (the default), people with Setup rights, all technicians, or everyone. The page shows how many use it and how many the rule covers who have not set it up. Someone covered who has not set it up is asked to set the app up right after the password, at their next sign-in, and is signed in once the first code is accepted; the recovery codes are shown then. Whoever first signs in with the password then binds the app, so administrators should set up their own app in My account before choosing a rule. A rule is refused while SETTINGS_SECRET_KEY is missing. If the key goes missing later, people still to set up are let in with an audit entry (login.two_factor_unavailable) rather than locked out.
+- "Setup rights" means a role that manages any part of Setup. One shared test now serves three places: passwords kept for administrators beside Microsoft sign-in, the Entra sync never turning them off, and this rule.
+- Reset: on a technician's or requester's page in Setup, "Reset two-factor sign-in" turns it off for someone who lost their phone and recovery codes. It signs them out everywhere, mails them and writes an audit entry (two_factor.reset). The page says when two-factor sign-in is on.
+- Sign in with Microsoft does not ask for this code: Microsoft's own multi-factor rules (Conditional Access) apply there.
+- Not built: passkeys (WebAuthn), codes by mail or text message, remembering a device, a code for API keys.
+
+## Phase 165 — Go-live hardening
+The configuration and build changes the security review left for go-live (SEC-06, 07, 13 and 16), and two causes of failed builds. docs/GO-LIVE-PLAN.md lists what remains.
+- **HTTPS only (SEC-06).** Caddy serves the site over HTTPS only and redirects `http://` (308). The app refuses to start in production with an `http://` APP_URL, except on this machine (localhost, 127.0.0.1, [::1] and `*.localhost`); a name that only contains "localhost" does not count. With an https APP_URL, the app sends HSTS (Phase 161).
+- **Required settings (SEC-07).** In production the app does not start without a valid SETTINGS_SECRET_KEY, since mail passwords, Microsoft secrets and two-factor secrets all depend on it. Elsewhere it is a warning. Production warns at every start while SEED_ADMIN_PASSWORD is still set.
+- **Each container gets only its own secrets (SEC-13).** The database container receives only its user, database name and password; Caddy only DOMAIN; the app containers (web, worker, migrate) the whole `.env.deploy`. Compose reads the values with `--env-file .env.deploy` and stops with a message when it is missing. The backup and restore scripts pass it.
+- **Unsent mail is not "Sent".** In production, with no outgoing server (Setup or SMTP_HOST), the outbox claims nothing: mail waits, queued, and goes out once a server is set. Setup > Mail server settings says so in an alert, the worker logs the reason once, and the start-up warning names it. Development still logs the mail and marks it sent, to work offline.
+- **Fonts in the repository.** Plus Jakarta Sans (the Studio look's face, from the redesign) and Geist Mono, latin, are kept in `src/app/fonts` with their SIL Open Font License texts, and loaded with `next/font/local`. The build no longer downloads from Google Fonts, which had failed builds.
+- **OpenSSL in the image.** Every stage installs it, so Prisma no longer warns that it cannot find it.
+- **Lock-file check.** `scripts/check-lockfile.sh` runs `npm ci --dry-run` on Linux with only package.json and package-lock.json. A lock file written by npm on Windows without Linux-only packages fails it before the image build would.
+- **Mail servers in Setup (SEC-16).** In production, "Test connection" and saving refuse an SMTP or IMAP server on this machine (loopback, `*.localhost`) or at a link-local address (169.254.0.0/16, fe80::/10: cloud metadata), checking every address a name resolves to. Internal addresses stay allowed, since an on-site mail server is common. WEBHOOK_ALLOWED_HOSTS can allow a host. Development allows everything, for a local test mail server.
+
+## Phase 166 — Watching the running desk
+
+The desk now says when it stops working quietly: a stopped worker, mail that does not go out or come in, a failed Entra sync, old backups or a full disk. docs/GO-LIVE-PLAN.md listed it before launch.
+
+- **Job status and heartbeat.** Every scheduled job run is recorded per job (`JobStatus`), with its start, last success, last failure, last error and failed runs in a row. The newest start is the worker's heartbeat. A mailbox read whose saved settings cannot be used returns without an error, so it counts as a failed run in the status but writes no System log line every minute.
+- **Checks** (`src/lib/monitoring/checks.ts`, pure rules; `gather.ts` reads the facts):
+  - **Background worker:** a problem when no job started in 10 minutes.
+  - **Outgoing mail:** a problem when mail has waited more than 30 minutes (since it was due, or since it was queued if it is being retried), or mail was given up on in the last 24 hours. Mail set to go later is not waiting.
+  - **Incoming mailbox:** a problem after 3 failed reads in a row, or when its settings cannot be used. Not watched without an incoming server.
+  - **Microsoft Entra sync:** a problem when the last run failed, or the nightly run is more than 48 hours old. Not watched when the sync is not used.
+  - **Backups:** a problem when the newest is more than 2 days old. In production, none recorded counts once the check has been running for 2 days (from the Phase 166 migration). Elsewhere, not watched until one is recorded.
+  - **Attachment storage disk:** a problem from 85% full; unknown when it cannot be read.
+- **The system watch** (job `system.watch`, every 5 minutes):
+  - A problem seen on two runs in a row is announced once to the active people who can sign in and whose role may manage Setup > Data, and once more when it clears. Each check's state (`MonitorState`) keeps it to one notice each way, claimed atomically.
+  - Announcements come by mail, which leaves the same notice in the bell, and open with the problem itself. Outgoing mail problems come in the bell alone. The worker check is never announced: the worker cannot report its own absence.
+  - Both announcements are written to the System log. "Unknown" changes nothing.
+- **Setup > Data > System status:**
+  - the checks, with the time a problem started and was announced, and who hears;
+  - every job's last run and error;
+  - the version (`APP_VERSION`, from the image build, else package.json), Node.js, applied, pending and failed migrations;
+  - the 5 newest backups;
+  - the outside health address.
+  - "Check now" runs one round of the watch.
+- **Backups recorded.** `scripts/backup.sh` writes a `BackupRun` row (name, database and attachment sizes) with psql after checking the dump. A backup that cannot be recorded is still kept, with a warning.
+- **`/api/health`** adds `"worker": "ok" | "late" | "unknown"` and still answers 200 while the database answers, so the container health check is unchanged. `?worker=required`, for an outside uptime monitor, answers 503 when the worker is late or has never run. Nothing else is told to the public.
+- **Image version.** The Dockerfile takes `APP_VERSION` as a build argument (last, so the other layers are reused), and `docker-compose.prod.yml` passes it to all three app services.
+- **Tests:** unit tests for every rule, the health answer and the mailbox failure; an integration test for job status, the heartbeat, one announcement each way, bell-only and silent checks, recorded backups, migrations and the health route; a browser test of the page, a stale backup announced once and resolved, and the health answers.
+
+## Phase 167 — Load test kit
+
+A kit that tests the desk with many people at once before launch. docs/GO-LIVE-PLAN.md listed it as a check before people use the desk; docs/LOAD-TEST.md says how to run it.
+
+- **The copy** (`docker-compose.load.yml`, project `servicedesk-load`):
+  - production's image as built, with its own database, migrations, web server and worker, and its own volumes;
+  - the web server on 127.0.0.1:3300, the database on 127.0.0.1:55433;
+  - never builds the image or fetches one of that name (`pull_policy: never`);
+  - settings in `.env.load`, made once by the kit with fresh secrets and gitignored; `.env.load.example` shows its shape.
+- **`npm run load -- up | prepare | run | cleanup | down`** (`scripts/load/cli.ts`). The kit reads only `.env.load` (or `LOAD_ENV_FILE`), never `.env` or `.env.deploy`.
+- **The mark.** Every database change the kit makes first checks a Setting row (`loadTest.copy`). Only `up` writes it, right after seeding an empty copy. A copy that holds people but has no mark is refused, so a restored production backup is never touched.
+- **People and history** (`prepare`, `src/lib/load/kit.ts`):
+  - technicians (Technician role, a "Load test" group) and requesters, under `@load.test`, with no password;
+  - requests raised through `createRequest`, spread over the past 365 days, seven in every ten closed by position (so even a few leave some open);
+  - running it again tops up to the numbers asked for.
+- **The run** (`scripts/load/runner.ts`):
+  - **People at once.** Each simulated person has a session the kit opens; only its hash is stored, and it is closed at the end. They open weighted pages (technicians: list, request, home, search, solutions, assets, reports; requesters: portal home, their requests, one request, catalog, solutions) with a pause of half to one and a half times `--think`. A ramp adds people step by step and keeps the technicians' share.
+  - **Real pages only.** Redirects are not followed: a redirect to sign-in, an error, or a page without the account menu is a failure, never a fast success. Failed pages are counted, not timed.
+  - **Writing** (`scripts/load/writers.ts`): headless Chromium contexts, signed in by cookie, raise a request from the portal's "Something not working" tile and add a note to an open request in the group, alternately.
+  - **Mail coming in.** Test mails (with a passing Authentication-Results header) go through `storeInbound` at `--mail-per-minute`. The time to become a request is the request's creation minus the mail's arrival. At the end the run waits up to `--drain` seconds for the worker.
+- **The report** (`src/lib/load/plan.ts`, pure). Percentiles by nearest rank, per step and per page; writing per action; mail counts and times. The verdict uses the targets: 95 in 100 pages within 1.5 s, under 1 in 100 failing, writing within 5 s, mail within 3 minutes. It names the most people at once that met the page targets, and lists the run's limits. `load-results/<time>/report.md` and `results.json`; the command ends with 2 when the run did not pass.
+- **Clean-up** removes the kit's people (sessions, roles, group memberships and bell notifications go with them) and every request they raised or worked, with the audit, notification, recent-item and mail rows that point at those requests by id. It also removes the test mails, mail to the kit's people, and the group.
+- **Tests:** unit tests for page choice, the signed-in check, percentiles, steps, the verdict, the report, options, the test mail and the settings file. An integration test covers the refusal without the mark, prepare (twice), real sessions, test mail into requests and a clean-up that leaves every count as it was. A browser test runs the command line against the development server: prepare, readers and a writer with no failed page, the report, and clean-up.
+
+## Phase 168 — Restore drill
+
+Proves a backup really restores, without touching the live desk, and keeps a record. docs/GO-LIVE-PLAN.md (setup step 7) asks for one before launch; docs/DEPLOYMENT.md (section 5) says how.
+
+- **`scripts/restore-drill.sh [db-*.dump storage-*.tar.gz]`**, the newest backup in `BACKUP_DIR` by default.
+- **The copy** (`docker-compose.drill.yml`, project `servicedesk-drill`, always called by that fixed name):
+  - production's image (`DRILL_IMAGE` for another build), its own database (no published port) and volumes;
+  - a web server on 127.0.0.1:3400;
+  - no worker, because a restored desk holds the live desk's mail servers, webhooks and Microsoft settings;
+  - removed in the script's exit trap, also after a failure, and any copy left from an earlier run is removed at the start. There is no option to keep it.
+- **Settings.** A temporary file (`umask 077`) holds:
+  - the copy's own random database password;
+  - `TRUSTED_PROXY_COUNT=0` and the time zone;
+  - `SETTINGS_SECRET_KEY`, read from `DRILL_KEY_FILE` (default `.env.deploy`) and never printed. With no key, the copy gets a made-up one (production will not start without one), and the report says no key was given.
+  - Under Git Bash the file's Windows path is passed to Docker.
+- **Steps, timed:**
+  1. Check the archive (`gzip -t`) and the dump (`pg_restore --list`).
+  2. Restore the database in one transaction, stopping at the first error, into an empty database.
+  3. Extract the attachments into the copy's storage.
+  4. Run `migrate deploy`, which brings an older backup to this version.
+  5. Start the web server and wait for `/api/health`, then check `/login`.
+  6. Run the checks inside the copy (`src/lib/drill/cli.ts`).
+- **Checks** (`src/lib/drill/check.ts`, read only):
+  - counts, kept for the record and never a failure;
+  - migrations applied, pending and failed;
+  - every `Attachment` row's file is present, and the storage holds as many files as the archive;
+  - every sealed value (`v1:` and at least 29 bytes of base64) in Setting rows, two-factor secrets, custom actions' webhook headers and logged webhook calls opens with the key given. Only how many is counted, never the content.
+- **Verdict** (`src/lib/drill/verdict.ts`, pure). A drill fails on:
+  - failed or pending migrations;
+  - a health check or sign-in page that did not answer;
+  - missing files;
+  - sealed values that do not open, or no key given while some exist.
+
+  When the backup holds no sealed value, a note says the key was not tested. A key that did not open adds a note to keep the key with the backups.
+- **Report and record.** The script writes `drill-<backup>-<time>.md` beside the backups. It records a `RestoreDrill` row (numbered by the database, like `BackupRun`) on the live desk with psql through `PROD_COMPOSE`, which is used for nothing else. The INSERT comes from the copy with its quotes doubled, and a failure before the copy can check itself writes a short one; `DRILL_RECORD=0` skips it. The script ends with 0 when the drill passed, 1 when not.
+- **Setup > System status** lists the newest five drills: when, backup, Passed or Failed, restore time and the one-line detail.
+- **Tests:**
+  - unit tests for the sealed-value finder, the verdict, the summary, the report, the record's SQL and the timings;
+  - an integration test with a planted attachment with its file and one without, and two sealed values (one sealed with the key, one with another), counted exactly; the record's INSERT runs in Postgres;
+  - a browser test of the status page's drills, newest first;
+  - a real drill on a backup of the load test copy: it passed in 20 s, brought the backup from 115 to 116 migrations, found the attachment and opened the sealed value. With a wrong key it failed, naming the value it could not open.
+
+## Go-live (built; see docs/DEPLOYMENT.md)
+- Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
+  stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for
+  the database and attachments, health checks, and Caddy for automatic TLS. Tried end to
+  end on a local stack, including a form submitted through the proxy.
+- Configuration: the web server and worker check their settings at start (database, app
+  URL, time zones, proxy count, mail) and refuse to start on errors. One time zone setting
+  (`APP_TIME_ZONE`, else `TZ`) replaces the scattered defaults. The unused `SESSION_SECRET`
+  was removed from the examples.
+- Security: same-site-only sign-in redirects (the old prefix check let `/\host` through);
+  per-address throttling of failed sign-ins and reset emails, using the client address the
+  trusted proxy saw; nonce-based Content Security Policy on every page, HSTS over https;
+  a sweep of every server action and route handler for authentication and record scope
+  (all authenticate except sign-in, sign-out, password reset, survey and health, which are
+  public by design); `npm audit` of production dependencies (no findings, 2026-10-18).
+- Operations: backup and restore scripts (database dump plus attachments, verified,
+  retention; restore into a fresh database then swap, keeping the previous one; tried on
+  the local stack, including a table created after the backup), `npm run mail:check`.
+- Not done: off-site copy of backups (site-specific), monitoring beyond the health endpoint,
+  a smaller image (the image carries full runtime dependencies so one image fits all three
+  roles).
+
+## Out of scope unless requested
+Network discovery probes / SCCM, AI chatbot & predictive features, custom-function
+scripting / marketplace, telephony, sandbox. These need separate decisions.
+
+## Audit coverage
+Read in detail: navigation, requests (list / form / detail), the full setup tree,
+helpdesk lookups, SLA list and SLA editor (escalation detail not expanded: unconfirmed),
+roles, business rules (list + editor), life cycles list, auto-assign, closure rules,
+approval settings, advanced portal settings, requester portal settings, service catalog,
+incident templates list, technician groups, sites, operational hours, holiday groups,
+mail server settings, email command, survey settings, schedules, problems, changes,
+solutions, assets, reports.
+
+Deliberately not inspected: Notification Rules (the page only offers a one-time,
+irreversible setup step), "Remove sample data" and "Quick setup".
+
+Problems, changes and releases had a second pass (`07-problems-changes-releases.md`):
+stage and status lists, CAB, risk, roles, workflows list, freeze windows. The visual
+workflow designer itself was not opened.
+
+Still to read before their stage starts: incident / service request template form
+designer, life-cycle editor, SLA escalation detail, report builder. Asset and CMDB screens
+were not re-inspected (see `08-assets-cmdb.md`).

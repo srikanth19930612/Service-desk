@@ -1,0 +1,355 @@
+// Run by global setup/teardown through tsx (the Prisma client is ESM).
+// Usage: tsx e2e/db-tasks.ts setup|teardown  (setup reads passwords from env)
+import "dotenv/config";
+import { rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import bcrypt from "bcryptjs";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../src/generated/prisma/client";
+import { E2E_ADMIN_EMAIL, E2E_DOMAIN, E2E_EDITOR_EMAIL, E2E_OTHER_EMAIL, E2E_REQUESTER_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
+
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
+
+async function cleanup() {
+  await db.backupRun.deleteMany({ where: { name: { startsWith: "E2E-" } } });
+  await db.restoreDrill.deleteMany({ where: { backupName: { startsWith: "E2E-" } } });
+  const users = await db.user.findMany({ where: { email: { endsWith: E2E_DOMAIN } }, select: { id: true } });
+  const ids = users.map((u) => u.id);
+  const reqs = await db.request.findMany({ where: { OR: [{ requesterId: { in: ids } }, { subject: { startsWith: "E2E " } }] }, select: { id: true } });
+  const reqIds = reqs.map((r) => r.id);
+  await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
+  await db.emailMessage.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
+  await db.request.deleteMany({ where: { id: { in: reqIds } } });
+  const problems = await db.problem.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
+  const problemIds = problems.map((p) => p.id);
+  await db.auditLog.deleteMany({ where: { entityType: "Problem", entityId: { in: problemIds } } });
+  await db.emailMessage.deleteMany({ where: { entityType: "Problem", entityId: { in: problemIds } } });
+  await db.problem.deleteMany({ where: { id: { in: problemIds } } });
+  const changes = await db.change.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
+  const changeIds = changes.map((c) => c.id);
+  await db.auditLog.deleteMany({ where: { entityType: "Change", entityId: { in: changeIds } } });
+  await db.emailMessage.deleteMany({ where: { entityType: "Change", entityId: { in: changeIds } } });
+  await db.change.deleteMany({ where: { id: { in: changeIds } } });
+  const releases = await db.release.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
+  const releaseIds = releases.map((r) => r.id);
+  await db.auditLog.deleteMany({ where: { entityType: "Release", entityId: { in: releaseIds } } });
+  await db.emailMessage.deleteMany({ where: { entityType: "Release", entityId: { in: releaseIds } } });
+  await db.release.deleteMany({ where: { id: { in: releaseIds } } });
+  await db.changeWindow.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  const pos = await db.purchaseOrder.findMany({ where: { OR: [{ title: { startsWith: "E2E " } }, { title: { startsWith: "Restock: E2E " } }] }, select: { id: true } });
+  const contracts = await db.contract.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
+  const projects = await db.project.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true, milestones: { select: { id: true } } } });
+  const schedules = await db.maintenanceSchedule.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
+  const ops = [...pos, ...contracts, ...projects, ...projects.flatMap((p) => p.milestones), ...schedules].map((r) => r.id);
+  // Assets received on test orders carry product names, so find them through the order.
+  const received = await db.asset.findMany({ where: { purchaseLine: { orderId: { in: pos.map((p) => p.id) } } }, select: { id: true } });
+  await db.auditLog.deleteMany({ where: { entityId: { in: [...ops, ...received.map((a) => a.id)] } } });
+  await db.emailMessage.deleteMany({ where: { entityId: { in: [...ops, ...received.map((a) => a.id)] } } });
+  await db.asset.deleteMany({ where: { id: { in: received.map((a) => a.id) } } });
+  await db.purchaseOrder.deleteMany({ where: { id: { in: pos.map((p) => p.id) } } });
+  await db.contract.updateMany({ where: { id: { in: contracts.map((c) => c.id) } }, data: { renewedFromId: null } });
+  await db.contract.deleteMany({ where: { id: { in: contracts.map((c) => c.id) } } });
+  await db.project.deleteMany({ where: { id: { in: projects.map((p) => p.id) } } });
+  await db.maintenanceSchedule.deleteMany({ where: { id: { in: schedules.map((s) => s.id) } } });
+  const reports = await db.report.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
+  await db.emailMessage.deleteMany({ where: { entityType: "Report", entityId: { in: reports.map((r) => r.id) } } });
+  await db.report.deleteMany({ where: { id: { in: reports.map((r) => r.id) } } });
+  const assets = await db.asset.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
+  const cis = await db.ci.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
+  const licenses = await db.softwareLicense.findMany({ where: { name: { startsWith: "E2E " } }, select: { id: true } });
+  const stage5 = [...assets, ...cis, ...licenses].map((r) => r.id);
+  await db.auditLog.deleteMany({ where: { entityId: { in: stage5 } } });
+  await db.emailMessage.deleteMany({ where: { entityId: { in: stage5 } } });
+  await db.ci.deleteMany({ where: { id: { in: cis.map((c) => c.id) } } });
+  await db.ciDowntime.deleteMany({ where: { description: { startsWith: "E2E " } } });
+  // Task history lines whose task is gone (tasks go with the records deleted above).
+  await db.$executeRaw`DELETE FROM "AuditLog" a WHERE a."entityType" = 'Task'
+    AND NOT EXISTS (SELECT 1 FROM "RequestTask" t WHERE t.id = a."entityId")
+    AND NOT EXISTS (SELECT 1 FROM "WorkTask" t WHERE t.id = a."entityId")
+    AND NOT EXISTS (SELECT 1 FROM "ProjectTask" t WHERE t.id = a."entityId")`;
+  await db.softwareLicense.deleteMany({ where: { id: { in: licenses.map((l) => l.id) } } });
+  await db.asset.updateMany({ where: { id: { in: assets.map((a) => a.id) } }, data: { parentId: null } });
+  await db.asset.deleteMany({ where: { id: { in: assets.map((a) => a.id) } } });
+  await db.cab.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  // Setup lists made by the Phase 38 tests, once nothing uses them.
+  await db.projectRole.deleteMany({ where: { name: { startsWith: "E2E " }, members: { none: {} } } });
+  await db.projectStatus.deleteMany({ where: { name: { startsWith: "E2E " }, projects: { none: {} } } });
+  await db.ciState.deleteMany({ where: { name: { startsWith: "E2E " }, cis: { none: {} } } });
+  await db.businessRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.trigger.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.customMenuItem.deleteMany({ where: { label: { startsWith: "E2E " } } });
+  await db.customAction.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.announcement.deleteMany({ where: { title: { startsWith: "E2E " } } });
+  // Reminders stay listed until completed, so leftovers would pile up across runs.
+  await db.reminder.deleteMany({ where: { note: { startsWith: "E2E " } } });
+  // Change and release roles made by the tests (unique names, so retries do not collide).
+  await db.stageRole.deleteMany({ where: { name: { startsWith: "E2E " }, systemKey: null } });
+  await db.responseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.changeTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  // Failed sign-ins from earlier local runs would otherwise count towards the per-IP throttle.
+  await db.authAttempt.deleteMany({ where: { ip: { in: ["unknown", "127.0.0.1", "::1"] } } });
+  await db.formRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.customField.deleteMany({ where: { label: { startsWith: "E2E " } } });
+  await db.requestTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.lifeCycle.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.orgRole.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.importRun.deleteMany({ where: { fileName: { startsWith: "e2e-" } } });
+  await db.mailFilterRule.deleteMany({ where: { note: { startsWith: "E2E " } } });
+  await db.notification.deleteMany({ where: { entityType: "Broadcast", body: { startsWith: "E2E " } } });
+  await db.checklistTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.checklistItemDef.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.taskTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  // Phase 100: task layouts made by the specs (their templates go back to the default).
+  await db.taskLayout.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.problemTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.releaseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.activity.deleteMany({ where: { title: { startsWith: "E2E " } } });
+  await db.consumable.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.recordField.deleteMany({ where: { label: { startsWith: "E2E " } } });
+  await db.downtimeType.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.formRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.problemLifeCycle.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.assetLifeCycle.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.softwareLicenseType.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.service.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.manufacturer.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.softwareCategory.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.assetGroup.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.projectTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.purchaseTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.contractTemplate.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.vendor.deleteMany({ where: { name: "E2E Contract vendor" } });
+  await db.vendor.deleteMany({ where: { name: { startsWith: "E2E P84 " } } });
+  // Phase 92: a vendor's price for a product (the prices go with them).
+  await db.vendor.deleteMany({ where: { name: { startsWith: "E2E P92 " } } });
+  await db.product.deleteMany({ where: { name: { startsWith: "E2E P92 " }, assets: { none: {} } } });
+  // Phase 94: a product type with fields of its own (the fields go with it).
+  await db.product.deleteMany({ where: { name: { startsWith: "E2E P94 " }, assets: { none: {} } } });
+  await db.productType.deleteMany({ where: { name: { startsWith: "E2E P94 " }, products: { none: {} } } });
+  await db.reportFolder.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.assetAudit.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.purchaseApprovalLevel.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.savedView.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  const sols = await db.solution.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
+  await db.auditLog.deleteMany({ where: { entityType: "Solution", entityId: { in: sols.map((s) => s.id) } } });
+  await db.emailMessage.deleteMany({ where: { entityType: "Solution", entityId: { in: sols.map((s) => s.id) } } });
+  await db.solution.deleteMany({ where: { id: { in: sols.map((s) => s.id) } } });
+  await db.solutionTopic.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  // Votes on seeded articles by throwaway users go with the users.
+  await db.sla.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.technicianGroup.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.site.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  await db.department.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  // Export jobs the test users made, with their files (a failed run can leave one behind).
+  const exports = await db.dataExport.findMany({ where: { createdById: { in: ids } }, select: { storageKey: true } });
+  const root = path.resolve(process.env.STORAGE_DIR || "./storage");
+  for (const e of exports) if (e.storageKey) await rm(path.join(root, e.storageKey), { force: true });
+  await db.dataExport.deleteMany({ where: { createdById: { in: ids } } });
+  await db.systemLog.deleteMany({ where: { message: { startsWith: "E2E " } } });
+  await db.user.deleteMany({ where: { id: { in: ids } } });
+  await db.role.deleteMany({ where: { name: { startsWith: "E2E " } } });
+}
+
+async function setup() {
+  await cleanup();
+  // Two System log entries to filter, tick and delete.
+  await db.systemLog.createMany({
+    data: [
+      { message: "E2E system log info: archived 3", module: "E2E", subModule: "Data archiving", action: "Run" },
+      { message: "E2E system log error: mail failed", module: "E2E", subModule: "Outgoing", action: "Send", type: "ERROR", probableCause: "E2E 550 mailbox unavailable" },
+    ],
+  });
+  // A service with questions, for changing a request's resources.
+  await db.requestTemplate.create({
+    data: {
+      name: "E2E P62 Laptop request",
+      kind: "SERVICE_REQUEST",
+      questions: [
+        { id: "model", label: "Laptop model", type: "SELECT", required: true, options: ["Small", "Large"] },
+        { id: "notes", label: "Anything else", type: "TEXT", required: false },
+      ],
+    },
+  });
+  // A vendor with an address, for Email the Vendor on a contract.
+  await db.vendor.create({ data: { name: "E2E Contract vendor", contactName: "E2E Vendor contact", email: "vendor-desk@e2e.test" } });
+  await db.vendor.create({ data: { name: "E2E P92 Vendor" } });
+  await db.product.create({ data: { name: "E2E P94 Scan 3000", productType: { create: { name: "E2E P94 Scanner" } } } });
+  await db.product.create({ data: { name: "E2E P92 Router", cost: "100.00", productType: { connect: { id: (await db.productType.findFirstOrThrow({ where: { kind: "IT" } })).id } } } });
+  const [adminRole, requesterRole, techRole] = await Promise.all([
+    db.role.findUniqueOrThrow({ where: { name: "Administrator" } }),
+    db.role.findUniqueOrThrow({ where: { name: "Requester" } }),
+    db.role.findUniqueOrThrow({ where: { name: "Technician" } }),
+  ]);
+  await db.user.create({
+    data: {
+      email: E2E_ADMIN_EMAIL,
+      name: "E2E Admin",
+      userType: "TECHNICIAN",
+      passwordHash: await bcrypt.hash(process.env.E2E_ADMIN_PASSWORD!, 10),
+      roles: { create: { roleId: adminRole.id } },
+    },
+  });
+  const requester = await db.user.create({
+    data: {
+      email: E2E_REQUESTER_EMAIL,
+      name: "E2E Requester",
+      userType: "REQUESTER",
+      passwordHash: await bcrypt.hash(process.env.E2E_REQUESTER_PASSWORD!, 10),
+      roles: { create: { roleId: requesterRole.id } },
+    },
+  });
+  const tech = await db.user.create({
+    data: {
+      email: E2E_TECH_EMAIL,
+      name: "E2E Tech",
+      userType: "TECHNICIAN",
+      passwordHash: await bcrypt.hash(process.env.E2E_TECH_PASSWORD!, 10),
+      roles: { create: { roleId: techRole.id } },
+    },
+  });
+  const groupA = await db.technicianGroup.create({ data: { name: "E2E Group A", members: { create: { userId: tech.id } } } });
+  const groupB = await db.technicianGroup.create({ data: { name: "E2E Group B" } });
+
+  // Fixed requests for access tests: one in each group.
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  for (const [subject, groupId] of [
+    ["E2E visible to group A", groupA.id],
+    ["E2E hidden from group A", groupB.id],
+  ] as const) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    await db.request.create({ data: { number: Number(nextval), subject, requesterId: requester.id, groupId, statusId: open.id } });
+  }
+
+  // A role that may edit requests but not assign or close them, and edit (not approve) solutions.
+  const editorRole = await db.role.create({
+    data: {
+      name: "E2E Editor",
+      permissions: {
+        create: [
+          { module: "requests", action: "view" },
+          { module: "requests", action: "edit" },
+          { module: "requests", action: "create" },
+          // Edits published solutions but cannot approve them.
+          { module: "solutions", action: "view" },
+          { module: "solutions", action: "edit" },
+        ],
+      },
+    },
+  });
+  await db.user.create({
+    data: {
+      email: E2E_EDITOR_EMAIL,
+      name: "E2E Editor",
+      userType: "TECHNICIAN",
+      passwordHash: await bcrypt.hash(process.env.E2E_EDITOR_PASSWORD!, 10),
+      roles: { create: { roleId: editorRole.id } },
+    },
+  });
+
+  // A colleague in the same department, for isolation and "raise on behalf" tests.
+  const department = await db.department.create({ data: { name: "E2E Department" } });
+  await db.user.update({ where: { id: requester.id }, data: { departmentId: department.id } });
+  await db.user.create({
+    data: {
+      email: E2E_OTHER_EMAIL,
+      name: "E2E Colleague",
+      userType: "REQUESTER",
+      departmentId: department.id,
+      passwordHash: await bcrypt.hash(process.env.E2E_OTHER_PASSWORD!, 10),
+      roles: { create: { roleId: requesterRole.id } },
+    },
+  });
+
+  // A template that makes the e2e additional field mandatory, so the field never blocks the
+  // default templates other tests use.
+  await db.requestTemplate.create({
+    data: {
+      name: "E2E Laptop check",
+      description: "Laptop problems with an asset tag",
+      kind: "INCIDENT",
+      showToRequester: true,
+      fieldConfig: { "cf.e2e_asset": { required: true } },
+    },
+  });
+
+  // A request waiting for the requester's approval (requesters can be approvers).
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  await db.request.create({
+    data: {
+      number: Number(nextval),
+      subject: "E2E needs approval",
+      requesterId: requester.id,
+      statusId: open.id,
+      approvalStatus: "PENDING",
+      approvalStages: { create: { stage: 1, isActive: true, approvals: { create: { approverId: requester.id } } } },
+    },
+  });
+}
+
+/**
+ * A throwaway requester only one spec signs in as (security.spec.ts locks its sign-in), with the
+ * password in E2E_TMP_PASSWORD. The run's cleanup removes it with the other e2e users.
+ */
+async function throwawayUser(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const role = await db.role.findUniqueOrThrow({ where: { name: "Requester" } });
+  await db.user.deleteMany({ where: { email } });
+  await db.user.create({ data: { email, name: "E2E Throwaway", userType: "REQUESTER", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+}
+
+/** Phase 166: a recorded backup this many hours old (as scripts/backup.sh records one), named "E2E-…". */
+async function backupRun(name: string | undefined, hoursAgo: string | undefined) {
+  if (!name?.startsWith("E2E-")) throw new Error("Only E2E- backups.");
+  await db.backupRun.create({ data: { name, at: new Date(Date.now() - Number(hoursAgo ?? 0) * 3_600_000), dbBytes: BigInt(2_500_000), filesBytes: BigInt(40_000) } });
+}
+
+const clearBackupRuns = () => db.backupRun.deleteMany({ where: { name: { startsWith: "E2E-" } } }).then(() => undefined);
+
+/**
+ * Phase 167: the development database marked as a load test copy while the kit's spec runs ("on",
+ * with a settings file for the kit that points at this database; the address is never printed),
+ * and unmarked again ("off"). The kit refuses any database without the mark.
+ */
+async function loadCopy(state: string | undefined, envFile: string | undefined) {
+  const key = "loadTest.copy";
+  if (state === "off") {
+    await db.setting.deleteMany({ where: { key } });
+    return;
+  }
+  if (state !== "on" || !envFile) throw new Error("Usage: load-copy on <settings file> | load-copy off");
+  await writeFile(envFile, `LOAD_HOST_DATABASE_URL="${process.env.DATABASE_URL}"\nLOAD_TARGET="http://localhost:${process.env.PORT || 3100}"\n`, { mode: 0o600 });
+  const value = { markedAt: new Date().toISOString(), by: "e2e" };
+  await db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+}
+
+/** Phase 168: a recorded restore drill (as scripts/restore-drill.sh records one), named "E2E-…"; "drills-clear" removes them. */
+async function restoreDrill(name: string | undefined, ok: string | undefined, seconds: string | undefined) {
+  if (!name?.startsWith("E2E-")) throw new Error("Only E2E- drills.");
+  const passed = ok === "ok";
+  await db.restoreDrill.create({
+    data: { backupName: name, ok: passed, seconds: Number(seconds ?? 30), summary: passed ? `Restored and working in ${seconds} s.` : "Failed: The settings key given does not open 2 of 2 in Setup settings (mail servers, Microsoft)." },
+  });
+}
+
+const task = process.argv[2];
+(task === "setup"
+  ? setup()
+  : task === "user"
+    ? throwawayUser(process.argv[3])
+    : task === "backup"
+      ? backupRun(process.argv[3], process.argv[4])
+      : task === "backups-clear"
+        ? clearBackupRuns()
+        : task === "load-copy"
+          ? loadCopy(process.argv[3], process.argv[4])
+          : task === "drill"
+            ? restoreDrill(process.argv[3], process.argv[4], process.argv[5])
+            : task === "drills-clear"
+              ? db.restoreDrill.deleteMany({ where: { backupName: { startsWith: "E2E-" } } }).then(() => undefined)
+              : cleanup())
+  .then(() => db.$disconnect())
+  .catch(async (e) => {
+    console.error(e);
+    await db.$disconnect();
+    process.exit(1);
+  });

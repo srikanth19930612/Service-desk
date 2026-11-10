@@ -1,0 +1,45 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import * as z from "zod";
+import { audit } from "@/lib/audit";
+import { requireAdmin } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { dbErrorToState, parseForm, zCheckbox, zText, type FormState } from "@/lib/form";
+
+const Schema = z.object({
+  name: zText(80),
+  minTotal: z.coerce.number({ error: "Enter an amount." }).min(0, { error: "Zero or more." }).max(1_000_000_000),
+  sortOrder: z.coerce.number().int().min(0).max(9999).default(0),
+  isActive: zCheckbox,
+});
+
+const LIST = "/admin/purchase-approvals";
+
+export async function saveApprovalLevel(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.assets");
+  const parsed = parseForm(Schema, formData);
+  if (!parsed.ok) return parsed.state;
+  // Approvers must be active technicians; anything else posted is dropped.
+  const asked = [...new Set(formData.getAll("approverIds").map(String))];
+  const valid = asked.length ? await db.user.findMany({ where: { id: { in: asked }, isActive: true, userType: "TECHNICIAN" }, select: { id: true } }) : [];
+  const data = { ...parsed.data, minTotal: parsed.data.minTotal.toFixed(2), approverIds: valid.map((u) => u.id) };
+  try {
+    const row = id ? await db.purchaseApprovalLevel.update({ where: { id }, data }) : await db.purchaseApprovalLevel.create({ data });
+    await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "PurchaseApprovalLevel", entityId: row.id, changes: { name: data.name, minTotal: data.minTotal } });
+  } catch (err) {
+    return dbErrorToState(err);
+  }
+  revalidatePath(LIST);
+  redirect(LIST);
+}
+
+export async function deleteApprovalLevel(id: string): Promise<FormState> {
+  const admin = await requireAdmin("admin.assets");
+  // Orders already submitted keep the steps they were given.
+  await db.purchaseApprovalLevel.delete({ where: { id } });
+  await audit({ actorId: admin.id, action: "delete", entityType: "PurchaseApprovalLevel", entityId: id });
+  revalidatePath(LIST);
+  redirect(LIST);
+}

@@ -1,0 +1,190 @@
+// "Notify before scheduled start": tells a task's owner a set time before the task is due to
+// start. Runs every few minutes (worker job tasks.start-reminders) over the four task tables.
+// Each task is reminded once per scheduled start; moving the start re-arms the reminder.
+import { db } from "@/lib/db";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
+import { formatDateTimeFor } from "@/lib/time";
+
+type Due = {
+  id: string;
+  title: string;
+  start: Date;
+  notifyBeforeMinutes: number;
+  owner: { name: string; email: string; isActive: boolean; dateTimeFormat: string | null } | null;
+  parent: string;
+  url: string;
+  entity: { entityType: string; entityId: string };
+  mark: () => Promise<unknown>;
+};
+
+const OPEN = {
+  notIn: ["COMPLETED", "CANCELED"] as ("COMPLETED" | "CANCELED")[],
+};
+const ownerSel = { select: { name: true, email: true, isActive: true, dateTimeFormat: true } };
+
+/** Tasks whose reminder time has come and that were not reminded for this start yet. */
+async function dueTasks(now: Date): Promise<Due[]> {
+  // The longest choice is a week, so nothing starting more than a week ahead can be due.
+  const horizon = new Date(now.getTime() + 7 * 24 * 60 * 60_000);
+  const recent = new Date(now.getTime() - 60 * 60_000);
+  const window = { gte: recent, lte: horizon };
+  const base = {
+    notifyBeforeMinutes: { not: null },
+    status: OPEN,
+    ownerId: { not: null },
+  };
+  const [requestTasks, workTasks, activities, projectTasks] = await Promise.all(
+    [
+      db.requestTask.findMany({
+        where: { ...base, scheduledStart: window },
+        include: { owner: ownerSel, request: { select: { number: true } } },
+      }),
+      db.workTask.findMany({
+        where: { ...base, scheduledStart: window },
+        include: {
+          owner: ownerSel,
+          problem: { select: { number: true } },
+          change: { select: { number: true } },
+          release: { select: { number: true } },
+        },
+      }),
+      db.activity.findMany({
+        where: { ...base, scheduledStart: window },
+        include: { owner: ownerSel },
+      }),
+      db.projectTask.findMany({
+        where: { ...base, startDate: window },
+        include: { owner: ownerSel, project: { select: { title: true } } },
+      }),
+    ],
+  );
+  const out: Due[] = [];
+  for (const t of requestTasks) {
+    if (
+      !t.scheduledStart ||
+      t.startRemindedFor?.getTime() === t.scheduledStart.getTime()
+    )
+      continue;
+    const start = t.scheduledStart;
+    out.push({
+      id: t.id,
+      title: t.title,
+      start,
+      notifyBeforeMinutes: t.notifyBeforeMinutes!,
+      owner: t.owner,
+      parent: `request #${t.request.number}`,
+      url: `${appUrl()}/requests/${t.request.number}?tab=tasks`,
+      entity: { entityType: "Request", entityId: t.requestId },
+      mark: () =>
+        db.requestTask.update({
+          where: { id: t.id },
+          data: { startRemindedFor: start },
+        }),
+    });
+  }
+  for (const t of workTasks) {
+    if (
+      !t.scheduledStart ||
+      t.startRemindedFor?.getTime() === t.scheduledStart.getTime()
+    )
+      continue;
+    const start = t.scheduledStart;
+    const [kind, number, entityType, entityId] = t.problem
+      ? ["problem", t.problem.number, "Problem", t.problemId!]
+      : t.change
+        ? ["change", t.change.number, "Change", t.changeId!]
+        : ["release", t.release!.number, "Release", t.releaseId!];
+    out.push({
+      id: t.id,
+      title: t.title,
+      start,
+      notifyBeforeMinutes: t.notifyBeforeMinutes!,
+      owner: t.owner,
+      parent: `${kind} ${number}`,
+      url: `${appUrl()}/${kind}s/${number}?tab=tasks`,
+      entity: {
+        entityType: entityType as string,
+        entityId: entityId as string,
+      },
+      mark: () =>
+        db.workTask.update({
+          where: { id: t.id },
+          data: { startRemindedFor: start },
+        }),
+    });
+  }
+  for (const t of activities) {
+    if (
+      !t.scheduledStart ||
+      t.startRemindedFor?.getTime() === t.scheduledStart.getTime()
+    )
+      continue;
+    const start = t.scheduledStart;
+    out.push({
+      id: t.id,
+      title: t.title,
+      start,
+      notifyBeforeMinutes: t.notifyBeforeMinutes!,
+      owner: t.owner,
+      parent: "an activity",
+      url: `${appUrl()}/activities/${t.id}`,
+      entity: { entityType: "Activity", entityId: t.id },
+      mark: () =>
+        db.activity.update({
+          where: { id: t.id },
+          data: { startRemindedFor: start },
+        }),
+    });
+  }
+  for (const t of projectTasks) {
+    if (!t.startDate || t.startRemindedFor?.getTime() === t.startDate.getTime())
+      continue;
+    const start = t.startDate;
+    out.push({
+      id: t.id,
+      title: t.title,
+      start,
+      notifyBeforeMinutes: t.notifyBeforeMinutes!,
+      owner: t.owner,
+      parent: `project ${t.project.title}`,
+      url: `${appUrl()}/projects/${t.projectId}?tab=tasks`,
+      entity: { entityType: "Project", entityId: t.projectId },
+      mark: () =>
+        db.projectTask.update({
+          where: { id: t.id },
+          data: { startRemindedFor: start },
+        }),
+    });
+  }
+  return out.filter(
+    (t) => t.start.getTime() - t.notifyBeforeMinutes * 60_000 <= now.getTime(),
+  );
+}
+
+/** Sends the start reminders that are due; returns how many tasks were reminded. */
+export async function sendTaskStartReminders(now = new Date()) {
+  let sent = 0;
+  for (const t of await dueTasks(now)) {
+    if (t.owner?.isActive) {
+      await notifyEvent(
+        db,
+        "task.start.owner",
+        {
+          "task.title": t.title,
+          "task.parent": t.parent,
+          "task.start": formatDateTimeFor(t.owner, t.start),
+          "user.name": t.owner.name,
+          "task.dueBy": "",
+          "actor.name": "",
+        },
+        [t.owner.email],
+        { ...t.entity, link: { label: "Open the task", url: t.url } },
+      );
+      sent++;
+    }
+    // Marked even when nobody could be told, so the task is not looked at again for this start.
+    await t.mark();
+  }
+  return sent;
+}

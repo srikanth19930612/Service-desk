@@ -1,0 +1,252 @@
+import { saveProfile } from "@/app/portal/actions";
+import Link from "next/link";
+import { requireUser } from "@/lib/auth/session";
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
+import { appTimeZone, dateTimeFormatExample, formatDateTime } from "@/lib/time";
+import { leaveDayDefaults } from "@/lib/leave";
+import { ACCENTS, FONT_SIZES, NAV_BACKGROUNDS, NAV_STYLES, THEMES } from "@/lib/appearance";
+import { NavTabsForm } from "@/components/nav-tabs-form";
+import { parseNavLayout } from "@/lib/nav-tabs";
+import { getSetting } from "@/lib/settings";
+import { db } from "@/lib/db";
+import { addDelegationAction, addMyLeave, endDelegationAction, removeMyLeave, saveAppearance, saveMyDateTimeFormat, saveMyTabs, saveMyTimeZone } from "./actions";
+import { DATE_TIME_FORMATS } from "@/lib/date-format";
+import { instanceSettings } from "@/lib/instance";
+import { ChangePasswordForm } from "./change-password-form";
+import { cookies } from "next/headers";
+import { groupSecret } from "@/lib/auth/totp";
+import { openSetup, qrDataUrl, requiredForUser, SETUP_COOKIE } from "@/lib/auth/two-factor";
+import { canSealSecrets } from "@/lib/secret-box";
+import { TwoFactorPanel } from "./two-factor-panel";
+
+export default async function AccountPage({ searchParams }: PageProps<"/account">) {
+  const user = await requireUser();
+  // ?leave=yyyy-mm-dd: the availability chart's "Mark unavailability" on your own row.
+  const leaveDay = leaveDayDefaults((await searchParams).leave);
+  const now = new Date();
+  const isTechnician = user.userType === "TECHNICIAN";
+  const [look, given, received, leave, types, org, navSetting, portalSettings, me] = await Promise.all([
+    db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true, uiFontSize: true, uiNav: true, uiNavBg: true, navTabs: true } }),
+    db.approvalDelegation.findMany({ where: { delegatorId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegate: { select: { name: true, email: true } } } }),
+    db.approvalDelegation.findMany({ where: { delegateId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegator: { select: { name: true } } } }),
+    isTechnician ? db.technicianUnavailability.findMany({ where: { userId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { type: { select: { name: true } } } }) : [],
+    isTechnician ? db.unavailabilityType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
+    getSetting("appearance"),
+    getSetting("navigation"),
+    getSetting("portal"),
+    db.user.findUnique({ where: { id: user.id }, select: { phone: true, mobile: true, jobTitle: true, dateTimeFormat: true, timeZone: true } }),
+  ]);
+  const instance = await instanceSettings();
+  // Phase 164: two-factor sign-in, and the secret being set up if the person started that.
+  const [twoFactor, twoFactorRequired] = await Promise.all([
+    db.user.findUniqueOrThrow({ where: { id: user.id }, select: { totpEnabledAt: true, recoveryCodes: true, passwordHash: true } }),
+    requiredForUser(user.id, user.userType),
+  ]);
+  const setupSecret = twoFactor.totpEnabledAt ? null : openSetup((await cookies()).get(SETUP_COOKIE)?.value, user.id);
+  const setup = setupSecret ? { qr: await qrDataUrl(setupSecret, user.email, instance.name), key: groupSecret(setupSecret) } : null;
+  const orgDefault = (label: string) => ({ value: "", label: `Organisation default (${label})` });
+  return (
+    <>
+      {/* First on the page, so the header bar reaches the edges of the content area. */}
+      <PageHeader title="My account" />
+      <div className="max-w-3xl">
+        <dl className="grid grid-cols-[8rem_1fr] gap-y-1 text-sm">
+          <dt className="text-slate-500">Name</dt>
+          <dd>{user.name}</dd>
+          <dt className="text-slate-500">Email</dt>
+          <dd>{user.email}</dd>
+        </dl>
+        {portalSettings.allowProfileEdit ? (
+          <>
+            <h2 className="mt-8 mb-4 text-lg font-semibold">My details</h2>
+            <ActionForm action={saveProfile} submitLabel="Save details" className="grid max-w-3xl gap-3 sm:grid-cols-3">
+              <Field label="Phone" name="phone" id="profile-phone">
+                <Input id="profile-phone" name="phone" defaultValue={me?.phone ?? ""} maxLength={50} />
+              </Field>
+              <Field label="Mobile" name="mobile" id="profile-mobile">
+                <Input id="profile-mobile" name="mobile" defaultValue={me?.mobile ?? ""} maxLength={50} />
+              </Field>
+              <Field label="Job title" name="jobTitle" id="profile-job">
+                <Input id="profile-job" name="jobTitle" defaultValue={me?.jobTitle ?? ""} maxLength={100} />
+              </Field>
+            </ActionForm>
+          </>
+        ) : null}
+        <h2 className="mt-8 mb-4 text-lg font-semibold">Date and time format</h2>
+        <ActionForm action={saveMyDateTimeFormat} submitLabel="Save format" className="max-w-md space-y-3">
+          <Field label="My date and time format" name="dateTimeFormat" hint="How dates and times show on your pages, and in the mails sent to you alone.">
+            <Select
+              name="dateTimeFormat"
+              defaultValue={me?.dateTimeFormat ?? ""}
+              options={[
+                { value: "", label: `Organisation's format (${dateTimeFormatExample(instance.dateTimeFormat, now)})` },
+                ...DATE_TIME_FORMATS.map((f) => ({ value: f, label: dateTimeFormatExample(f, now) })),
+              ]}
+            />
+          </Field>
+        </ActionForm>
+        <ActionForm action={saveMyTimeZone} submitLabel="Save time zone" className="mt-4 max-w-md space-y-3">
+          <Field label="My time zone" name="timeZone" hint="The zone your pages show times in, and the one your date-and-time fields are read in. Working hours and schedules keep the organisation's or the site's zone.">
+            <Select
+              name="timeZone"
+              defaultValue={me?.timeZone ?? ""}
+              options={[{ value: "", label: `Organisation's zone (${appTimeZone()})` }, ...["UTC", ...Intl.supportedValuesOf("timeZone")].map((tz) => ({ value: tz, label: tz }))]}
+            />
+          </Field>
+        </ActionForm>
+        <h2 className="mt-8 mb-4 text-lg font-semibold">Appearance</h2>
+        {org.allowPersonal ? (
+          <ActionForm action={saveAppearance} submitLabel="Save appearance" className="max-w-md space-y-3">
+            <Field label="Theme" name="uiTheme">
+              <Select name="uiTheme" defaultValue={look?.uiTheme ?? ""} options={[orgDefault(THEMES[org.theme]), ...Object.entries(THEMES).map(([value, label]) => ({ value, label }))]} />
+            </Field>
+            <Field label="Accent colour" name="uiAccent">
+              <Select name="uiAccent" defaultValue={look?.uiAccent ?? ""} options={[orgDefault(ACCENTS[org.accent]), ...Object.entries(ACCENTS).map(([value, label]) => ({ value, label }))]} />
+            </Field>
+            <Field label="Text size" name="uiFontSize">
+              <Select name="uiFontSize" defaultValue={look?.uiFontSize ?? ""} options={[orgDefault(FONT_SIZES[org.fontSize]), ...Object.entries(FONT_SIZES).map(([value, label]) => ({ value, label }))]} />
+            </Field>
+            {isTechnician ? (
+              <>
+                <Field label="Navigation menu" name="uiNav">
+                  <Select name="uiNav" defaultValue={look?.uiNav ?? ""} options={[orgDefault(NAV_STYLES[org.navStyle]), ...Object.entries(NAV_STYLES).map(([value, label]) => ({ value, label }))]} />
+                </Field>
+                <Field label="Navigation background" name="uiNavBg">
+                  <Select name="uiNavBg" defaultValue={look?.uiNavBg ?? ""} options={[orgDefault(NAV_BACKGROUNDS[org.navBackground]), ...Object.entries(NAV_BACKGROUNDS).map(([value, label]) => ({ value, label }))]} />
+                </Field>
+              </>
+            ) : null}
+          </ActionForm>
+        ) : (
+          <p className="text-sm text-slate-600">Your organisation sets the theme, colour and text size for everyone.</p>
+        )}
+        {isTechnician && org.allowPersonal ? (
+          <>
+            <h2 className="mt-8 mb-2 text-lg font-semibold">Navigation tabs</h2>
+            <p className="mb-3 text-sm text-slate-600">Choose the order of the tabs at the top and which ones go under More. Home and Requests always stay in view.</p>
+            <NavTabsForm
+              action={saveMyTabs}
+              layout={parseNavLayout(look?.navTabs) ?? parseNavLayout(navSetting)}
+              submitLabel="Save tabs"
+              extra={
+                look?.navTabs ? (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="reset" value="1" /> Go back to the organisation&apos;s tabs
+                  </label>
+                ) : null
+              }
+            />
+          </>
+        ) : null}
+
+        <h2 className="mt-8 mb-2 text-lg font-semibold">Approval delegation</h2>
+        <p className="mb-3 text-sm text-slate-600">
+          While you are away, someone else can decide your request approvals and CAB votes. You can still decide them yourself; the history shows who acted.
+        </p>
+        {given.length ? (
+          <Table head={["Delegated to", "From", "Until", ""]}>
+            {given.map((d) => (
+              <tr key={d.id}>
+                <Td>
+                  {d.delegate.name} <span className="text-xs text-slate-500">{d.delegate.email}</span>
+                </Td>
+                <Td>{formatDateTime(d.startsAt)}</Td>
+                <Td>{formatDateTime(d.endsAt)}</Td>
+                <Td className="text-right">
+                  <ConfirmButton action={endDelegationAction.bind(null, d.id)} label={d.startsAt > now ? "Remove" : "End now"} variant="ghost" />
+                </Td>
+              </tr>
+            ))}
+          </Table>
+        ) : null}
+        <ActionForm action={addDelegationAction} submitLabel="Delegate approvals" className="mt-3 grid max-w-3xl gap-3 sm:grid-cols-2">
+          <Field label="Delegate to (email)" name="delegateEmail">
+            <Input name="delegateEmail" type="email" autoComplete="off" />
+            <FieldError name="delegateEmail" />
+          </Field>
+          <Field label="Reason (optional)" name="reason">
+            <Input name="reason" maxLength={200} />
+          </Field>
+          <Field label="From" name="startsAt" id="delegation-from">
+            <Input id="delegation-from" name="startsAt" type="datetime-local" />
+            <FieldError name="startsAt" />
+          </Field>
+          <Field label="Until" name="endsAt" id="delegation-until">
+            <Input id="delegation-until" name="endsAt" type="datetime-local" />
+            <FieldError name="endsAt" />
+          </Field>
+        </ActionForm>
+        {received.length ? (
+          <div className="mt-4 text-sm">
+            <h3 className="font-medium">Covering for</h3>
+            <ul className="mt-1 list-inside list-disc text-slate-700">
+              {received.map((d) => (
+                <li key={d.id}>
+                  {d.delegator.name}, {formatDateTime(d.startsAt)} – {formatDateTime(d.endsAt)}
+                </li>
+              ))}
+            </ul>
+            <Link href="/approvals" className="text-indigo-700 underline">
+              Open my approvals
+            </Link>
+          </div>
+        ) : null}
+
+        {isTechnician ? (
+          <>
+            <h2 id="my-leave" className="mt-8 mb-2 text-lg font-semibold">My leave</h2>
+            <p className="mb-3 text-sm text-slate-600">Auto-assign skips you while you are away, and the scheduler shows it.</p>
+            {leave.length ? (
+              <Table head={["Type", "From", "Until", "Reason", ""]}>
+                {leave.map((e) => (
+                  <tr key={e.id}>
+                    <Td>{e.type?.name ?? ""}</Td>
+                    <Td>{formatDateTime(e.startsAt)}</Td>
+                    <Td>{formatDateTime(e.endsAt)}</Td>
+                    <Td>{e.reason ?? ""}</Td>
+                    <Td className="text-right">
+                      <ConfirmButton action={removeMyLeave.bind(null, e.id)} label="Remove" variant="ghost" />
+                    </Td>
+                  </tr>
+                ))}
+              </Table>
+            ) : null}
+            <ActionForm action={addMyLeave} submitLabel="Add leave" className="mt-3 grid max-w-3xl gap-3 sm:grid-cols-2">
+              <Field label="Type" name="typeId" id="leave-type">
+                <Select id="leave-type" name="typeId" options={types.map((t) => ({ value: t.id, label: t.name }))} placeholder="— None —" />
+                <FieldError name="typeId" />
+              </Field>
+              <Field label="Reason (optional)" name="reason" id="leave-reason">
+                <Input id="leave-reason" name="reason" maxLength={200} />
+              </Field>
+              <Field label="Away from" name="startsAt" id="leave-from">
+                <Input id="leave-from" name="startsAt" type="datetime-local" defaultValue={leaveDay?.startsAt} />
+                <FieldError name="startsAt" />
+              </Field>
+              <Field label="Back on" name="endsAt" id="leave-until">
+                <Input id="leave-until" name="endsAt" type="datetime-local" defaultValue={leaveDay?.endsAt} />
+                <FieldError name="endsAt" />
+              </Field>
+            </ActionForm>
+          </>
+        ) : null}
+
+        <h2 className="mt-8 mb-4 text-lg font-semibold">Change password</h2>
+        <ChangePasswordForm />
+
+        <h2 id="two-factor" className="mt-8 mb-4 text-lg font-semibold">
+          Two-factor sign-in
+        </h2>
+        <TwoFactorPanel
+          enabledAt={twoFactor.totpEnabledAt ? formatDateTime(twoFactor.totpEnabledAt) : null}
+          codesLeft={twoFactor.recoveryCodes.length}
+          required={twoFactorRequired}
+          setup={setup}
+          canSeal={canSealSecrets()}
+          hasPassword={Boolean(twoFactor.passwordHash)}
+        />
+      </div>
+    </>
+  );
+}

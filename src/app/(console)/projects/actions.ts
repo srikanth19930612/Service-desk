@@ -1,0 +1,277 @@
+"use server";
+
+import { linkToProject, unlinkFromProject } from "@/lib/projects/links";
+import { readRecordFieldInput } from "@/lib/record-fields";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { copyProject, saveProjectAsTemplate } from "@/lib/copy-records";
+import { db } from "@/lib/db";
+import { formToObject, type FormState } from "@/lib/form";
+import { addMilestone, moveMilestone, setMilestoneOwner, toggleMilestone } from "@/lib/projects/milestones";
+import {
+  defaultMemberRoleId,
+  deleteTask,
+  ProjectError,
+  projectAccess,
+  saveProject,
+  saveProjectRule,
+  saveTask,
+  seesMilestone,
+  seesTask,
+  setMember,
+  trashProject,
+  type Actor,
+  type ProjectAccess,
+} from "@/lib/projects/service";
+import { moveBoardTask } from "@/lib/projects/board-move";
+import { RULE_KEYS, type RuleKey } from "@/lib/projects/rules";
+import { recordNumber } from "@/lib/record-number";
+import { readTaskFields } from "@/lib/tasks/fields";
+
+const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
+function fail(err: unknown): FormState {
+  if (err instanceof ProjectError) return { error: err.message, fieldErrors: err.fieldErrors };
+  throw err;
+}
+const text = (formData: FormData, k: string) => (String(formData.get(k) ?? "").trim() === "" ? null : String(formData.get(k)).trim());
+
+export async function saveProjectAction(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const access = id ? await projectAccess(user, id) : null;
+  if (id ? !access?.projects.edit : !can(user, "projects", "create")) return { error: "You cannot change projects." };
+  const raw = formToObject(formData);
+  const s = (k: string) => (String(raw[k] ?? "").trim() === "" ? null : String(raw[k]).trim());
+  if (id && s("ownerId")) {
+    const current = await db.project.findUnique({ where: { id }, select: { ownerId: true } });
+    if (current?.ownerId !== s("ownerId") && !access?.manageMembers) return { error: "Only the project manager can hand the project to someone else." };
+  }
+  let projectId: string;
+  try {
+    projectId = (
+      await saveProject(
+        id,
+        {
+          title: s("title") ?? "",
+          description: s("description"),
+          statusId: s("statusId"),
+          // Only an active type; anything else posted is dropped.
+          typeId: s("typeId") ? ((await db.projectType.findFirst({ where: { id: s("typeId")!, isActive: true }, select: { id: true } }))?.id ?? null) : null,
+          ownerId: s("ownerId"),
+          percentComplete: s("percentComplete"),
+          projectedEnd: s("projectedEnd") as never,
+          startDate: s("startDate") as never,
+          endDate: s("endDate") as never,
+          estimatedHours: s("estimatedHours"),
+          code: s("code"),
+          priorityId: s("priorityId"),
+          requesterId: s("requesterId"),
+          departmentId: s("departmentId"),
+          siteId: s("siteId"),
+          estimatedCost: s("estimatedCost"),
+        },
+        actorOf(user),
+        { templateId: s("templateId") ?? undefined, custom: readRecordFieldInput(formData) },
+      )
+    ).id;
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/projects");
+  redirect(`/projects/${projectId}`);
+}
+
+/**
+ * Runs one change to a project when the person's rights allow it (`allowed` gets their access
+ * and returns whether this change is theirs to make).
+ */
+async function step(id: string, allowed: (a: ProjectAccess, u: CurrentUser) => boolean | Promise<boolean>, fn: (u: CurrentUser) => Promise<unknown>, message?: string): Promise<FormState> {
+  const user = await requireUser();
+  const access = await projectAccess(user, id);
+  if (!access || !(await allowed(access, user))) return { error: "You cannot change this project." };
+  try {
+    await fn(user);
+  } catch (err) {
+    return fail(err);
+  }
+  // The layout too: the milestone pages under the project.
+  revalidatePath(`/projects/${id}`, "layout");
+  // Task pages show the same tasks.
+  revalidatePath("/tasks/[kind]/[id]", "page");
+  return { ok: true, message };
+}
+
+const milestoneOf = (projectId: string, milestoneId: string | null) =>
+  milestoneId ? db.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, select: { ownerId: true } }) : Promise.resolve(null);
+const taskOf = (projectId: string, taskId: string) => db.projectTask.findFirst({ where: { id: taskId, projectId }, select: { ownerId: true, milestone: { select: { ownerId: true } } } });
+
+/** The Settings tab: turns one of the project's own rules on or off (for those who may edit the project). */
+export async function projectRuleAction(id: string, key: RuleKey, on: boolean): Promise<FormState> {
+  if (!RULE_KEYS.includes(key)) return { error: "Unknown setting." };
+  return step(id, (a) => a.projects.edit, (u) => saveProjectRule(id, key, on, actorOf(u)), on ? "Turned on." : "Turned off.");
+}
+
+export async function memberAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const userId = text(formData, "userId");
+  if (!userId) return { fieldErrors: { userId: ["Choose a person."] } } satisfies FormState;
+  const roleId = text(formData, "roleId") ?? (await defaultMemberRoleId());
+  if (!roleId) return { fieldErrors: { roleId: ["Choose a role."] } } satisfies FormState;
+  return step(id, (a) => a.manageMembers, (u) => setMember(id, userId, roleId, actorOf(u)), "Member saved.");
+}
+
+export async function removeMemberAction(id: string, userId: string): Promise<FormState> {
+  return step(id, (a) => a.manageMembers, (u) => setMember(id, userId, null, actorOf(u)));
+}
+
+export async function milestoneAction(id: string, _: FormState, formData: FormData) {
+  const due = text(formData, "dueDate");
+  const ownerId = text(formData, "ownerId");
+  return step(
+    id,
+    // Someone who sees only their own milestones adds milestones they own.
+    (a, u) => a.milestones.add && seesMilestone(a, u.id, { ownerId }),
+    (u) => addMilestone(id, text(formData, "title") ?? "", due ? new Date(`${due}T00:00:00Z`) : null, actorOf(u), ownerId),
+    "Milestone added.",
+  );
+}
+
+export async function toggleMilestoneAction(id: string, milestoneId: string) {
+  return step(
+    id,
+    async (a, u) => {
+      const m = await milestoneOf(id, milestoneId);
+      return a.milestones.edit && Boolean(m) && seesMilestone(a, u.id, m!);
+    },
+    (u) => toggleMilestone(id, milestoneId, actorOf(u)),
+  );
+}
+
+/** "Organize": one place up or down in the project's milestone order. */
+export async function moveMilestoneAction(id: string, milestoneId: string, direction: "up" | "down") {
+  return step(
+    id,
+    async (a, u) => {
+      const m = await milestoneOf(id, milestoneId);
+      return a.milestones.edit && !a.limit && Boolean(m) && seesMilestone(a, u.id, m!);
+    },
+    (u) => moveMilestone(id, milestoneId, direction, actorOf(u)),
+  );
+}
+
+export async function milestoneOwnerAction(id: string, milestoneId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const ownerId = text(formData, "ownerId");
+  return step(
+    id,
+    async (a, u) => {
+      const m = await milestoneOf(id, milestoneId);
+      return a.milestones.edit && Boolean(m) && seesMilestone(a, u.id, m!) && seesMilestone(a, u.id, { ownerId });
+    },
+    (u) => setMilestoneOwner(id, milestoneId, ownerId, actorOf(u)),
+    "Milestone owner saved.",
+  );
+}
+
+export async function taskAction(id: string, taskId: string | null, _: FormState, formData: FormData) {
+  const day = (k: string) => {
+    const v = text(formData, k);
+    return v ? new Date(`${v}T00:00:00Z`) : null;
+  };
+  // Only what the form showed (the task layout may hide a field): the rest keeps its value.
+  const input: Record<string, unknown> = readTaskFields(formData);
+  if (formData.has("title")) input.title = text(formData, "title") ?? "";
+  for (const k of ["description", "milestoneId", "ownerId", "estimatedHours"]) if (formData.has(k)) input[k] = text(formData, k);
+  for (const k of ["startDate", "dueDate"]) if (formData.has(k)) input[k] = day(k);
+  if (formData.has("percent")) input.percent = text(formData, "percent") ?? 0;
+  return step(
+    id,
+    async (a, u) => {
+      const t = taskId ? await taskOf(id, taskId) : null;
+      if (taskId) {
+        if (!a.tasks.edit || !t || !seesTask(a, u.id, t)) return false;
+      } else if (!a.tasks.add) return false;
+      // The task must stay among the ones this person sees (a hidden field keeps what it had).
+      const ownerId = formData.has("ownerId") ? text(formData, "ownerId") : (t?.ownerId ?? null);
+      const milestone = formData.has("milestoneId") ? await milestoneOf(id, text(formData, "milestoneId")) : (t?.milestone ?? null);
+      return seesTask(a, u.id, { ownerId, milestone });
+    },
+    (u) => saveTask(id, taskId, input as Parameters<typeof saveTask>[2], actorOf(u), { custom: readRecordFieldInput(formData) }),
+    taskId ? "Task saved." : "Task added.",
+  );
+}
+
+/** The task board's "Move to": the priority, owner or progress the chosen column stands for. */
+export async function moveTaskAction(id: string, taskId: string, group: string, _: FormState, formData: FormData): Promise<FormState> {
+  return step(id, (a) => a.tasks.edit, (u) => moveBoardTask(u, id, taskId, group, text(formData, "value")), "Task moved.");
+}
+
+export async function deleteTaskAction(id: string, taskId: string) {
+  return step(
+    id,
+    async (a, u) => {
+      const t = await taskOf(id, taskId);
+      return a.tasks.delete && Boolean(t) && seesTask(a, u.id, t!);
+    },
+    (u) => deleteTask(id, taskId, actorOf(u)),
+  );
+}
+
+export async function trashProjectAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await projectAccess(user, id))?.projects.delete) return { error: "You cannot delete this project." };
+  await trashProject(id, actorOf(user));
+  revalidatePath("/projects");
+  redirect("/projects");
+}
+
+/** Phase 146: Delete on the project list, for the selected projects the person may delete. */
+export async function bulkDeleteProjectsAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const ids = [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
+  if (!ids.length) return { error: "Select at least one project to delete." };
+  if (ids.length > 100) return { error: "Select at most 100 projects at a time." };
+  let done = 0;
+  for (const id of ids) {
+    if (!(await projectAccess(user, id))?.projects.delete) continue;
+    await trashProject(id, actorOf(user));
+    done++;
+  }
+  revalidatePath("/projects");
+  if (!done) return { error: "You cannot delete the selected projects." };
+  const skipped = ids.length - done;
+  return { ok: true, message: `${done} project(s) deleted.${skipped ? ` ${skipped} could not be deleted.` : ""}` };
+}
+
+export async function linkProjectAction(id: string, kind: "request" | "change", _: FormState, formData: FormData): Promise<FormState> {
+  const number = recordNumber(String(formData.get("number") ?? "")) ?? 0;
+  const relation = formData.get("relation") === "INITIATED" ? "INITIATED" : "CAUSED";
+  return step(id, (a) => a.projects.edit, (u) => linkToProject(id, kind, number, u, relation), kind === "request" ? "Request linked." : "Change linked.");
+}
+
+export async function unlinkProjectAction(id: string, kind: "request" | "change", recordId: string): Promise<FormState> {
+  return step(id, (a) => a.projects.edit, (u) => unlinkFromProject(id, kind, recordId, u));
+}
+
+export async function copyProjectAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await projectAccess(user, id)) || !can(user, "projects", "create")) return { error: "You cannot copy this project." };
+  let copyId: string;
+  try {
+    copyId = (await copyProject(id, actorOf(user), { title: String(formData.get("title") ?? ""), withPlan: formData.get("withPlan") === "on" })).id;
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/projects");
+  redirect(`/projects/${copyId}`);
+}
+
+export async function saveProjectAsTemplateAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await projectAccess(user, id)) || !can(user, "admin.assets", "manage")) return { error: "You cannot save project templates." };
+  try {
+    await saveProjectAsTemplate(id, String(formData.get("name") ?? ""), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/admin/operations-templates");
+  return { ok: true, message: "Saved as a project template." };
+}

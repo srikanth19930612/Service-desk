@@ -1,0 +1,64 @@
+# The load test copy (Phase 167): production's image with its own database, web server and worker,
+# reachable from this machine only. It never builds or re-tags the image production runs from, and
+# shares no volume with production. Started and stopped by the kit (docs/LOAD-TEST.md):
+#
+#   npm run load -- up        npm run load -- down [--wipe]
+#
+# Settings come from .env.load, which the kit makes with the copy's own secrets.
+name: servicedesk-load
+
+x-app: &app
+  image: servicedesk:latest
+  # Use the image built for production on this machine; never fetch one of that name from a registry.
+  pull_policy: never
+  env_file: .env.load
+  restart: "no"
+  volumes:
+    - storage:/data/storage
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: "no"
+    environment:
+      POSTGRES_USER: servicedesk
+      POSTGRES_DB: servicedesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run docker compose with --env-file .env.load}
+    # On this machine only: the kit makes people and reads the timings through it.
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U servicedesk -d servicedesk"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    image: servicedesk:latest
+    pull_policy: never
+    env_file: .env.load
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:3300:3000"
+
+  worker:
+    <<: *app
+    command: ["node_modules/.bin/tsx", "src/worker/index.ts"]
+    healthcheck:
+      disable: true
+
+volumes:
+  pgdata:
+  storage:

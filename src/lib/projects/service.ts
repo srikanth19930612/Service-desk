@@ -1,0 +1,606 @@
+// Projects with members, milestones and tasks. Notes and time entries use the shared work
+// tables. Projects have no site or group: anything narrower than ALL means "a member", and a
+// member's project role (Setup > Project management > Project roles) decides what they may do.
+import { applyRecordFields } from "@/lib/record-fields";
+import { notifyTaskSaved, shapeOfProjectTask } from "@/lib/tasks/notices";
+import * as z from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { appUrl } from "@/lib/mail/outbox";
+import { notifyEvent } from "@/lib/notify-event";
+import { scopeFor } from "@/lib/permissions";
+import { diffFields } from "@/lib/requests/history";
+import type { ScopedUser } from "@/lib/requests/scope";
+import { getSetting } from "@/lib/settings";
+import { planDates, projectTemplateDefaults, templateMilestones, templateTasks } from "./templates";
+import { completeMessage, missingToComplete, TaskFieldsSchema } from "@/lib/tasks/fields";
+import { FULL_PERMISSIONS, mergePermissions, NO_PERMISSIONS, type Ops, type RolePermissions } from "./permissions";
+import {
+  changedFields,
+  childActuals,
+  closeChildren,
+  closing,
+  closingCost,
+  complete,
+  endingAt,
+  EXCLUSIVE,
+  openChildren,
+  readRules,
+  recomputeEffort,
+  ruleLabel,
+  scheduleProblem,
+  scheduleProblems,
+  shiftChildren,
+  type RuleKey,
+} from "./rules";
+
+type Tx = Prisma.TransactionClient;
+export type Actor = { id: string; name: string; type: "user" };
+
+export class ProjectError extends Error {
+  constructor(
+    message: string,
+    public fieldErrors?: Record<string, string[]>,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Projects a person may view, edit or delete (the project itself, for lists and the record's
+ * header). The module grant comes first; below ALL, the project manager and the creator count,
+ * and a member counts when their role allows that operation on projects. A role that sees all
+ * projects (`user.projectWide`) reaches every project for what it allows.
+ */
+export function projectWhereFor(user: ScopedUser, action: string): Prisma.ProjectWhereInput | null {
+  const scope = scopeFor(user.grants, "projects", action);
+  if (!scope) return null;
+  if (scope === "ALL") return { isDeleted: false };
+  const op = action === "view" ? "view" : action === "delete" ? "delete" : "edit";
+  if (user.projectWide?.projects[op]) return { isDeleted: false };
+  const role = op === "view" ? {} : { role: { permissions: { path: ["projects", op], equals: true } } };
+  return { isDeleted: false, OR: [{ ownerId: user.id }, { createdById: user.id }, { members: { some: { userId: user.id, ...role } } }] };
+}
+
+/** What one person may do in one project. `limit` narrows the milestones and tasks they see. */
+export type ProjectAccess = {
+  projects: Ops;
+  milestones: Ops;
+  tasks: Ops;
+  /** Change the manager and the members. */
+  manageMembers: boolean;
+  /** null: everything; "milestones": the milestones they own and their tasks; "tasks": the tasks they own. */
+  limit: null | "milestones" | "tasks";
+};
+
+const copyPerms = (p: RolePermissions): RolePermissions => ({ projects: { ...p.projects }, milestones: { ...p.milestones }, tasks: { ...p.tasks } });
+
+/** A person's rights in a project, or null when they may not see it. */
+export async function projectAccess(user: ScopedUser, projectId: string): Promise<ProjectAccess | null> {
+  const viewScope = scopeFor(user.grants, "projects", "view");
+  if (!viewScope) return null;
+  const p = await db.project.findUnique({
+    where: { id: projectId },
+    select: { isDeleted: true, ownerId: true, createdById: true, members: { where: { userId: user.id }, select: { role: { select: { permissions: true, visibility: true } } } } },
+  });
+  if (!p || p.isDeleted) return null;
+  const role = p.members[0]?.role ?? null;
+  const wide = user.projectWide ?? null;
+  const lead = p.ownerId === user.id || p.createdById === user.id;
+  if (!(viewScope === "ALL" || lead || role || wide?.projects.view)) return null;
+  const editScope = scopeFor(user.grants, "projects", "edit");
+  const deleteScope = scopeFor(user.grants, "projects", "delete");
+  const perms = copyPerms(editScope === "ALL" || lead ? FULL_PERMISSIONS : role || wide ? mergePermissions([role?.permissions, wide].filter(Boolean)) : NO_PERMISSIONS);
+  // Full control of projects in the role is what lets a member manage people, delete grant or not.
+  const fullControl = perms.projects.full;
+  for (const area of ["projects", "milestones", "tasks"] as const) {
+    if (viewScope === "ALL") perms[area].view = true;
+    // The module grants cap what a role may do.
+    if (!editScope) perms[area] = { ...perms[area], full: false, add: false, edit: false, delete: false };
+  }
+  perms.projects.view = true;
+  if (!deleteScope) perms.projects = { ...perms.projects, full: false, delete: false };
+  const fullView = editScope === "ALL" || lead || viewScope === "ALL" || (!role && Boolean(wide));
+  return {
+    ...perms,
+    manageMembers: Boolean(editScope) && (editScope === "ALL" || p.ownerId === user.id || fullControl),
+    limit: fullView ? null : role?.visibility === "MILESTONES" ? "milestones" : role?.visibility === "TASKS" ? "tasks" : null,
+  };
+}
+
+/** Whether a milestone is in what the person sees of the project. */
+export function seesMilestone(access: ProjectAccess, userId: string, m: { ownerId: string | null }) {
+  return access.limit !== "milestones" || m.ownerId === userId;
+}
+
+/** Whether a task is in what the person sees of the project. */
+export function seesTask(access: ProjectAccess, userId: string, t: { ownerId: string | null; milestone?: { ownerId: string | null } | null }) {
+  if (access.limit === "tasks") return t.ownerId === userId;
+  if (access.limit === "milestones") return t.ownerId === userId || t.milestone?.ownerId === userId;
+  return true;
+}
+
+/** The status new projects start in: Open while it is active, else the first active pending status. */
+export async function defaultProjectStatusId(tx: Tx | typeof db = db) {
+  const open = await tx.projectStatus.findFirst({ where: { systemKey: "open", isActive: true }, select: { id: true } });
+  if (open) return open.id;
+  const first = await tx.projectStatus.findFirst({ where: { isActive: true, statusType: "PENDING" }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true } });
+  if (!first) throw new ProjectError("Set up an active pending project status first (Setup > Project management > Project statuses).");
+  return first.id;
+}
+
+/** Status choices on the project form: the active ones, plus the project's own when it was switched off. */
+export async function projectStatusOptions(currentId?: string | null) {
+  const rows = await db.projectStatus.findMany({
+    where: { OR: [{ isActive: true }, ...(currentId ? [{ id: currentId }] : [])] },
+    orderBy: [{ statusType: "desc" }, { sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true },
+  });
+  return rows.map((r) => ({ value: r.id, label: r.name }));
+}
+
+/** Role choices for members: the active roles, plus `keep` (roles members already hold). */
+export async function projectRoleOptions(keep: string[] = []) {
+  const rows = await db.projectRole.findMany({ where: { OR: [{ isActive: true }, { id: { in: keep } }] }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } });
+  return rows.map((r) => ({ value: r.id, label: r.name }));
+}
+
+/** The role the project manager holds as a member: the built-in Project manager role. */
+export async function managerRoleId(tx: Tx) {
+  const role = await tx.projectRole.findUnique({ where: { systemKey: "manager" }, select: { id: true } });
+  if (!role) throw new ProjectError("The Project manager role is missing.");
+  return role.id;
+}
+
+/** The project's member roles in a default order, for the Members tab and the default for new members. */
+export async function defaultMemberRoleId(tx: Tx | typeof db = db) {
+  const member = await tx.projectRole.findFirst({ where: { systemKey: "member", isActive: true }, select: { id: true } });
+  return member?.id ?? (await tx.projectRole.findFirst({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true } }))?.id ?? null;
+}
+
+const optDate = z.coerce.date().nullish();
+export const ProjectSchema = z
+  .object({
+    title: z.string().trim().min(1, { error: "Enter a title." }).max(200),
+    description: z.string().trim().max(20_000).nullish(),
+    /** A project status (Setup > Project management); left out: the default on create, unchanged on edit. */
+    statusId: z.string().min(1).nullish(),
+    typeId: z.string().min(1).nullish(),
+    ownerId: z.string().min(1).nullish(),
+    startDate: optDate,
+    endDate: optDate,
+    estimatedHours: z.coerce.number().int().min(0).max(1_000_000).nullish(),
+    code: z.string().trim().max(60).nullish(),
+    priorityId: z.string().min(1).nullish(),
+    requesterId: z.string().min(1).nullish(),
+    departmentId: z.string().min(1).nullish(),
+    siteId: z.string().min(1).nullish(),
+    estimatedCost: z.coerce.number().min(0).max(1_000_000_000_000).nullish(),
+    /** The manager's own figure; the task-based progress is shown beside it. */
+    percentComplete: z.coerce.number().int().min(0).max(100).nullish(),
+    projectedEnd: optDate,
+  })
+  .refine((p) => !p.startDate || !p.endDate || p.endDate >= p.startDate, { path: ["endDate"], error: "The end is before the start." });
+export type ProjectInput = z.input<typeof ProjectSchema>;
+
+export const TaskSchema = z
+  .object({
+    title: z.string().trim().min(1, { error: "Enter a title." }).max(200),
+    description: z.string().trim().max(5000).nullish(),
+    milestoneId: z.string().min(1).nullish(),
+    ownerId: z.string().min(1).nullish(),
+    startDate: optDate,
+    dueDate: optDate,
+    percent: z.coerce.number().int().min(0).max(100).default(0),
+    estimatedHours: z.coerce.number().int().min(0).max(100_000).nullish(),
+    // The task fields every kind of task shares (start / due / percent / estimate above stand in for the rest).
+    ...TaskFieldsSchema.pick({ priorityId: true, taskTypeId: true, groupId: true, actualStart: true, actualEnd: true, additionalCost: true, notifyBeforeMinutes: true, notifyBeforeEndMinutes: true }).shape,
+  })
+  .refine((t) => !t.startDate || !t.dueDate || t.dueDate >= t.startDate, { path: ["dueDate"], error: "Due before it starts." })
+  .refine((t) => !t.actualStart || !t.actualEnd || t.actualEnd >= t.actualStart, { path: ["actualEnd"], error: "The actual end is before the start." });
+export type TaskInput = z.input<typeof TaskSchema>;
+
+const TRACKED: Record<string, { label: string; ref?: string }> = {
+  title: { label: "Title" },
+  description: { label: "Description" },
+  statusId: { label: "Status", ref: "projectStatus" },
+  ownerId: { label: "Project manager", ref: "user" },
+  startDate: { label: "Starts" },
+  endDate: { label: "Ends" },
+  estimatedHours: { label: "Estimated hours" },
+  code: { label: "Project code" },
+  priorityId: { label: "Priority", ref: "priority" },
+  requesterId: { label: "Requester", ref: "user" },
+  departmentId: { label: "Department", ref: "department" },
+  siteId: { label: "Site", ref: "site" },
+  estimatedCost: { label: "Estimated cost" },
+  percentComplete: { label: "% completed" },
+  projectedEnd: { label: "Projected end" },
+};
+
+/** Hours and cost logged on the project's time entries: the reference's "actual hours" and "actual cost". */
+export async function projectActuals(projectId: string) {
+  const agg = await db.timeEntry.aggregate({ where: { projectId }, _sum: { minutes: true, cost: true } });
+  return { hours: Math.round(((agg._sum.minutes ?? 0) / 60) * 100) / 100, cost: Number(agg._sum.cost ?? 0) };
+}
+
+type StatusKind = { systemKey: string | null; statusType: "PENDING" | "COMPLETED" };
+/** A status that finishes the project with an actual end: completed, but not Canceled. */
+const finishes = (s: StatusKind) => s.statusType === "COMPLETED" && s.systemKey !== "canceled";
+
+/**
+ * Actual start is set the first time the project leaves Open (Canceled does not start it);
+ * actual end when it reaches a completed status other than Canceled. Going back to another
+ * status keeps the actual end, unless the project's "Clear actual end time on re-open" is on
+ * (`clearOnReopen`). Pure.
+ */
+export function actualDates(before: { status: StatusKind; actualStart: Date | null; actualEnd: Date | null } | null, status: StatusKind, now: Date, clearOnReopen = false) {
+  const started = status.systemKey !== "open" && status.systemKey !== "canceled";
+  return {
+    actualStart: before?.actualStart ?? (started ? now : null),
+    actualEnd: finishes(status) ? (before && finishes(before.status) ? (before.actualEnd ?? now) : now) : clearOnReopen ? null : (before?.actualEnd ?? null),
+  };
+}
+
+/** A status picked on the form: it must exist and be active, unless the project already has it. */
+async function pickStatus(tx: Tx, statusId: string, currentId?: string) {
+  const s = await tx.projectStatus.findUnique({ where: { id: statusId }, select: { id: true, name: true, systemKey: true, statusType: true, isActive: true } });
+  if (!s || (!s.isActive && s.id !== currentId)) throw new ProjectError("Check the highlighted fields.", { statusId: ["Choose an active status."] });
+  return s;
+}
+
+function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
+  const r = schema.safeParse(input);
+  if (!r.success) throw new ProjectError("Check the highlighted fields.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
+  return r.data;
+}
+
+async function audit(tx: Tx | typeof db, id: string, actor: Actor, action: string, changes?: object) {
+  await tx.auditLog.create({ data: { actorId: actor.id, actorType: "user", action, entityType: "Project", entityId: id, changes: (changes ?? undefined) as Prisma.InputJsonValue | undefined } });
+}
+
+export async function projectRef(number: number) {
+  return `${(await getSetting("operations")).projectPrefix}${number}`;
+}
+
+export async function saveProject(id: string | null, input: ProjectInput, actor: Actor, options: { templateId?: string; custom?: Record<string, unknown> } = {}) {
+  const template = !id && options.templateId ? await db.projectTemplate.findFirst({ where: { id: options.templateId, isActive: true } }) : null;
+  if (!id && options.templateId && !template) throw new ProjectError("That project template is no longer available.");
+  // Template values fill what the form left empty.
+  const filled: Record<string, unknown> = { ...input };
+  for (const [k, v] of Object.entries(template ? projectTemplateDefaults(template.defaults) : {})) if (filled[k] === undefined || filled[k] === null || filled[k] === "") filled[k] = v;
+  const data = parse(ProjectSchema, filled);
+  return db.$transaction(async (tx) => {
+    if (!id) {
+      const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('project_number_seq')`;
+      const ownerId = data.ownerId ?? actor.id;
+      const cf = await applyRecordFields(tx, "PROJECT", options.custom, {});
+      if (cf?.errors) throw new ProjectError("Check the highlighted fields.", cf.errors);
+      const status = await pickStatus(tx, data.statusId ?? (await defaultProjectStatusId(tx)));
+      const p = await tx.project.create({
+        data: {
+          ...data,
+          statusId: status.id,
+          ...actualDates(null, status, new Date()),
+          customFields: cf?.values ?? {},
+          ownerId,
+          templateId: template?.id ?? null,
+          number: Number(nextval),
+          createdById: actor.id,
+          members: { create: { userId: ownerId, roleId: await managerRoleId(tx) } },
+        },
+      });
+      await audit(tx, p.id, actor, "project.created", template ? { detail: `From template "${template.name}".` } : undefined);
+      await notifyOwners(tx, p, null, actor);
+      if (template) {
+        // Milestones first, so tasks can point at them by title.
+        const plan = planDates(data.startDate ?? null, templateMilestones(template.milestones), templateTasks(template.tasks));
+        const ids = new Map<string, string>();
+        for (const [i, m] of plan.milestones.entries()) {
+          const row = await tx.projectMilestone.create({ data: { projectId: p.id, title: m.title, dueDate: m.dueDate, sortOrder: i } });
+          ids.set(m.title, row.id);
+        }
+        if (plan.tasks.length) {
+          await tx.projectTask.createMany({
+            data: plan.tasks.map((t, i) => ({
+              projectId: p.id,
+              title: t.title,
+              milestoneId: t.milestone ? (ids.get(t.milestone) ?? null) : null,
+              startDate: t.startDate,
+              dueDate: t.dueDate,
+              estimatedHours: t.estimatedHours,
+              sortOrder: i,
+            })),
+          });
+        }
+      }
+      return p;
+    }
+    const current = await tx.project.findUnique({ where: { id }, include: { status: { select: { systemKey: true, statusType: true } } } });
+    if (!current || current.isDeleted) throw new ProjectError("That project no longer exists.");
+    const rules = readRules(current.settings);
+    const status = await pickStatus(tx, data.statusId ?? current.statusId, current.statusId);
+    // Estimated hours added up from the tasks are not typed in.
+    if (rules.aggregateEffort) data.estimatedHours = current.estimatedHours;
+    const changes = await diffFields(tx, TRACKED, current, { ...data, statusId: status.id });
+    const cf = await applyRecordFields(tx, "PROJECT", options.custom, current.customFields);
+    if (cf?.errors) throw new ProjectError("Check the highlighted fields.", cf.errors);
+    if (cf) changes.push(...cf.changes);
+    const others = changes.filter((c) => c.field !== "statusId");
+    if (rules.restrictCompleted && complete(current.status) && others.length) {
+      throw new ProjectError(`This project is complete: only its status can change, not ${others.map((c) => c.label).join(", ")}.`);
+    }
+    const now = new Date();
+    const closesNow = closing(status) && !closing(current.status);
+    if (closesNow && rules.preventOpenClosure) {
+      const open = await openChildren(tx, id);
+      if (open) throw new ProjectError(`Close the project's open milestones and tasks first (${open} open).`, { statusId: [`${open} open milestones or tasks.`] });
+    }
+    const startDate = data.startDate === undefined ? current.startDate : data.startDate;
+    const endDate = data.endDate === undefined ? current.endDate : data.endDate;
+    // Auto-schedule: a new start moves the milestones and tasks by as much.
+    if (rules.autoSchedule && current.startDate && startDate) await shiftChildren(tx, id, startDate.getTime() - current.startDate.getTime());
+    if (rules.strict) {
+      if (!startDate || !endDate) throw new ProjectError("Strict project management needs a schedule start and end.", { startDate: ["Give the schedule start and end."] });
+      const outside = await scheduleProblems(tx, id, { startDate, endDate });
+      if (outside) throw new ProjectError(`${outsideCount(outside)} outside this schedule.`, { startDate: [`${outsideCount(outside)} outside this schedule.`] });
+    }
+    if (closesNow && rules.autoClose) await closeChildren(tx, id, now);
+    const actual = actualDates(current, status, now, rules.clearActualEndOnReopen);
+    if (closesNow && rules.actualTimeFromChildren) {
+      const span = await childActuals(tx, id);
+      if (span.start) actual.actualStart = span.start;
+      if (span.end) actual.actualEnd = span.end;
+    }
+    const cost = closesNow && rules.actualCostOnClosure ? { actualCost: await closingCost(tx, id) } : {};
+    const p = await tx.project.update({ where: { id }, data: { ...data, statusId: status.id, ...actual, ...cost, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
+    if (data.ownerId) {
+      const roleId = await managerRoleId(tx);
+      await tx.projectMember.upsert({ where: { projectId_userId: { projectId: id, userId: data.ownerId } }, update: { roleId }, create: { projectId: id, userId: data.ownerId, roleId } });
+    }
+    if (changes.length) await audit(tx, id, actor, "project.updated", { changes });
+    if (p.ownerId !== current.ownerId) await notifyOwners(tx, p, current.ownerId, actor);
+    if (status.id !== current.statusId && (status.systemKey === "closed" || status.systemKey === "canceled")) await notifyInitiatingChange(tx, p, status.name, actor);
+    if (status.id !== current.statusId) {
+      // Members and stakeholders hear about a status change (not the person who made it).
+      const members = await tx.projectMember.findMany({ where: { projectId: id, NOT: { userId: actor.id } }, include: { user: { select: { email: true, isActive: true } } } });
+      await notifyEvent(
+        tx,
+        "project.status.members",
+        { "project.ref": await projectRef(current.number), "project.title": p.title, "project.status": status.name, "actor.name": actor.name },
+        members.filter((m) => m.user.isActive).map((m) => m.user.email),
+        { entityType: "Project", entityId: id, link: { label: "Open the project", url: `${appUrl()}/projects/${id}` } },
+      );
+    }
+    return p;
+  });
+}
+
+const projectLink = (id: string) => ({ label: "Open the project", url: `${appUrl()}/projects/${id}` });
+const outsideCount = (n: number) => (n === 1 ? "1 milestone or task would be" : `${n} milestones or tasks would be`);
+
+/**
+ * Turns one of the project's own rules on or off (its Settings tab). Strict project management
+ * is refused while a milestone or task lies outside the schedule or misses a scheduled date;
+ * auto-close and "prevent closure" turn each other off; added-up effort is worked out at once.
+ */
+export async function saveProjectRule(projectId: string, key: RuleKey, on: boolean, actor: Actor) {
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${projectId} FOR UPDATE`;
+    const p = await tx.project.findUnique({ where: { id: projectId }, select: { settings: true, isDeleted: true, startDate: true, endDate: true } });
+    if (!p || p.isDeleted) throw new ProjectError("That project no longer exists.");
+    const rules = readRules(p.settings);
+    if (rules[key] === on) return rules;
+    if (on && key === "strict") {
+      if (!p.startDate || !p.endDate) throw new ProjectError("Give the project a schedule start and end first.");
+      const n = await scheduleProblems(tx, projectId, p);
+      if (n) throw new ProjectError(`${n === 1 ? "1 milestone or task is" : `${n} milestones or tasks are`} outside the project schedule or without a scheduled start and end. Fix them first.`);
+    }
+    const next = { ...rules, [key]: on };
+    const other = on ? EXCLUSIVE[key] : undefined;
+    const turnedOff = other && next[other] ? other : null;
+    if (turnedOff) next[turnedOff] = false;
+    await tx.project.update({ where: { id: projectId }, data: { settings: next } });
+    if (on && key === "aggregateEffort") await recomputeEffort(tx, projectId);
+    await audit(tx, projectId, actor, "project.settings", { detail: `${on ? "Turned on" : "Turned off"}: ${ruleLabel(key)}${turnedOff ? `. Turned off: ${ruleLabel(turnedOff)}` : ""}` });
+    return next;
+  });
+}
+
+/**
+ * The project rules for a new owner: they hear the project is theirs, and the owner it was taken
+ * from hears who has it now. Nobody hears of their own change.
+ */
+async function notifyOwners(tx: Tx, p: { id: string; number: number; title: string; ownerId: string | null }, previousOwnerId: string | null, actor: Actor) {
+  if (!p.ownerId) return;
+  const people = new Map((await tx.user.findMany({ where: { id: { in: [p.ownerId, previousOwnerId].filter((x): x is string => Boolean(x)) } }, select: { id: true, name: true, email: true, isActive: true } })).map((u) => [u.id, u]));
+  const values = { "project.ref": await projectRef(p.number), "project.title": p.title, "owner.name": people.get(p.ownerId)?.name ?? "", "actor.name": actor.name };
+  for (const [event, userId] of [
+    ["project.assigned", p.ownerId],
+    ["project.reassigned", previousOwnerId],
+  ] as const) {
+    const u = userId && userId !== actor.id ? people.get(userId) : null;
+    if (u?.isActive) await notifyEvent(tx, event, { ...values, "user.name": u.name }, [u.email], { entityType: "Project", entityId: p.id, link: projectLink(p.id) });
+  }
+}
+
+/** A project started by a change is closed or canceled: that change's owner hears of it. */
+async function notifyInitiatingChange(tx: Tx, p: { id: string; number: number; title: string }, statusName: string, actor: Actor) {
+  const link = await tx.projectChange.findFirst({
+    where: { projectId: p.id, kind: "INITIATED" },
+    select: { change: { select: { number: true, title: true, owner: { select: { id: true, name: true, email: true, isActive: true } } } } },
+  });
+  const owner = link?.change.owner;
+  if (!link || !owner?.isActive || owner.id === actor.id) return;
+  await notifyEvent(
+    tx,
+    "project.closed.changeOwner",
+    {
+      "project.ref": await projectRef(p.number),
+      "project.title": p.title,
+      "project.status": statusName,
+      "change.ref": `${(await getSetting("itsm")).changePrefix}${link.change.number}`,
+      "change.title": link.change.title,
+      "user.name": owner.name,
+      "actor.name": actor.name,
+    },
+    [owner.email],
+    { entityType: "Project", entityId: p.id, link: projectLink(p.id) },
+  );
+}
+
+/** Adds a member, changes their role (a project role id), or removes them (`roleId` null). */
+export async function setMember(projectId: string, userId: string, roleId: string | null, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerId: true } });
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { name: true, email: true, isActive: true } });
+    if (!user?.isActive) throw new ProjectError("Choose an active person.");
+    if (!roleId) {
+      if (p.ownerId === userId) throw new ProjectError("The project manager stays a member. Change the manager first.");
+      await tx.projectMember.deleteMany({ where: { projectId, userId } });
+      await audit(tx, projectId, actor, "project.member_removed", { detail: user.name });
+    } else {
+      const existing = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId, userId } }, select: { roleId: true } });
+      const role = await tx.projectRole.findUnique({ where: { id: roleId }, select: { id: true, name: true, isActive: true } });
+      if (!role || (!role.isActive && role.id !== existing?.roleId)) throw new ProjectError("Check the highlighted fields.", { roleId: ["Choose an active role."] });
+      await tx.projectMember.upsert({ where: { projectId_userId: { projectId, userId } }, update: { roleId }, create: { projectId, userId, roleId } });
+      await audit(tx, projectId, actor, "project.member_set", { detail: `${user.name} (${role.name})` });
+      if (!existing && userId !== actor.id) {
+        const proj = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { number: true, title: true } });
+        await notifyEvent(
+          tx,
+          "project.member.added",
+          { "project.ref": await projectRef(proj.number), "project.title": proj.title, "project.role": role.name, "user.name": user.name, "actor.name": actor.name },
+          [user.email],
+          { entityType: "Project", entityId: projectId, link: { label: "Open the project", url: `${appUrl()}/projects/${projectId}` } },
+        );
+      }
+    }
+  });
+}
+
+export async function saveTask(projectId: string, taskId: string | null, input: Partial<TaskInput>, actor: Actor, options: { custom?: Record<string, unknown> } = {}) {
+  // An edit starts from the task as it is: a form that left a field out (a task layout hides it) keeps its value.
+  const current = taskId ? await db.projectTask.findFirst({ where: { id: taskId, projectId } }) : null;
+  if (taskId && !current) throw new ProjectError("That task no longer exists.");
+  const data = parse(TaskSchema, {
+    ...(current
+      ? {
+          title: current.title,
+          description: current.description,
+          milestoneId: current.milestoneId,
+          ownerId: current.ownerId,
+          startDate: current.startDate,
+          dueDate: current.dueDate,
+          percent: current.percent,
+          estimatedHours: current.estimatedHours,
+          priorityId: current.priorityId,
+          taskTypeId: current.taskTypeId,
+          groupId: current.groupId,
+          actualStart: current.actualStart,
+          actualEnd: current.actualEnd,
+          additionalCost: current.additionalCost,
+          notifyBeforeMinutes: current.notifyBeforeMinutes,
+          notifyBeforeEndMinutes: current.notifyBeforeEndMinutes,
+        }
+      : {}),
+    ...input,
+  } as TaskInput);
+  return db.$transaction(async (tx) => {
+    const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { settings: true, startDate: true, endDate: true, status: { select: { statusType: true, systemKey: true } } } });
+    const rules = readRules(project.settings);
+    const milestone = data.milestoneId ? await tx.projectMilestone.findFirst({ where: { id: data.milestoneId, projectId }, select: { done: true } }) : null;
+    if (data.milestoneId && !milestone) throw new ProjectError("That milestone is not part of this project.");
+    // The task module's additional fields, when the form showed them (a form without keeps them).
+    const cf = await applyRecordFields(tx, "TASK", options.custom, current?.customFields ?? {});
+    if (cf?.errors) throw new ProjectError("Check the highlighted fields.", cf.errors);
+    const custom = cf ? { customFields: cf.values } : {};
+    const status = data.percent >= 100 ? "COMPLETED" : data.percent > 0 ? "IN_PROGRESS" : "OPEN";
+    if (rules.restrictCompleted) {
+      if (!current && (complete(project.status) || milestone?.done)) throw new ProjectError("Tasks cannot be added to a completed project or milestone.");
+      const parentDone = current?.milestoneId ? Boolean((await tx.projectMilestone.findUnique({ where: { id: current.milestoneId }, select: { done: true } }))?.done) : false;
+      if (current && (complete(project.status) || parentDone || current.status === "COMPLETED") && (changedFields(current, data, ["percent"]).length || cf?.changes.length)) {
+        throw new ProjectError("This task is complete, or its project or milestone is: only its progress can change.");
+      }
+    }
+    if (rules.strict) {
+      const why = scheduleProblem(project, { startDate: data.startDate ?? null, dueDate: data.dueDate ?? null });
+      if (why) throw new ProjectError(why, { dueDate: [why] });
+    }
+    if (rules.clearActualEndOnReopen && current?.status === "COMPLETED" && status !== "COMPLETED") data.actualEnd = null;
+    // Completing a task records when, unless an actual end was given (the reference does the same).
+    const stamp = (before: string | null) => (status === "COMPLETED" && before !== "COMPLETED" && !data.actualEnd ? { actualEnd: endingAt(new Date(), data.actualStart) } : {});
+    // A new owner (other than the person saving) is told.
+    const notifyOwner = async (previousOwnerId: string | null) => {
+      if (!data.ownerId || data.ownerId === actor.id || data.ownerId === previousOwnerId) return;
+      const [owner, proj] = await Promise.all([
+        tx.user.findUnique({ where: { id: data.ownerId }, select: { name: true, email: true, isActive: true } }),
+        tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { number: true, title: true } }),
+      ]);
+      if (!owner?.isActive) return;
+      await notifyEvent(
+        tx,
+        "project.task.assigned",
+        { "project.ref": await projectRef(proj.number), "project.title": proj.title, "task.title": data.title, "user.name": owner.name, "actor.name": actor.name },
+        [owner.email],
+        { entityType: "Project", entityId: projectId, link: { label: "Open the project", url: `${appUrl()}/projects/${projectId}?tab=tasks` } },
+      );
+    };
+    // Task closure rules: a person finishing a task must have filled the mandatory fields.
+    const checkClosable = async (before: Record<string, unknown> | null) => {
+      if (status !== "COMPLETED" || before?.status === "COMPLETED") return;
+      const merged = { ...(before ?? {}), ...data };
+      const missing = missingToComplete(
+        { ...merged, scheduledStart: merged.startDate as Date | null, scheduledEnd: merged.dueDate as Date | null, estimatedMinutes: merged.estimatedHours ? Number(merged.estimatedHours) * 60 : null },
+        (await getSetting("closureRules", tx)).task.requiredFields,
+      );
+      if (missing.length) throw new ProjectError(completeMessage(missing), { percent: [completeMessage(missing)] });
+    };
+    if (taskId) {
+      const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
+      if (!t) throw new ProjectError("That task no longer exists.");
+      await checkClosable(t);
+      const updated = await tx.projectTask.update({ where: { id: taskId }, data: { ...data, status, ...custom, ...stamp(t.status) } });
+      await notifyTaskSaved(tx, "project", projectId, shapeOfProjectTask(t), shapeOfProjectTask(updated), actor, updated.id);
+      await audit(tx, projectId, actor, "project.task_updated", { detail: `${data.title} (${data.percent}%)` });
+      await notifyOwner(t.ownerId);
+      if (rules.aggregateEffort) await recomputeEffort(tx, projectId);
+      return t;
+    }
+    await checkClosable(null);
+    const n = await tx.projectTask.count({ where: { projectId } });
+    const t = await tx.projectTask.create({ data: { ...data, status, projectId, sortOrder: n, createdById: actor.id, ...custom, ...stamp(null) } });
+    await notifyTaskSaved(tx, "project", projectId, null, shapeOfProjectTask(t), actor, t.id);
+    await audit(tx, projectId, actor, "project.task_added", { detail: data.title });
+    await notifyOwner(null);
+    if (rules.aggregateEffort) await recomputeEffort(tx, projectId);
+    return t;
+  });
+}
+
+export async function deleteTask(projectId: string, taskId: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
+    if (!t) throw new ProjectError("That task no longer exists.");
+    await tx.taskTimer.deleteMany({ where: { taskId } });
+    await tx.projectTask.delete({ where: { id: taskId } });
+    await audit(tx, projectId, actor, "project.task_deleted", { detail: t.title });
+    const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { settings: true } });
+    if (readRules(p.settings).aggregateEffort) await recomputeEffort(tx, projectId);
+  });
+}
+
+export async function trashProject(id: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    await tx.project.update({ where: { id }, data: { isDeleted: true } });
+    await audit(tx, id, actor, "project.deleted");
+  });
+}
+
+/** Overall progress: tasks weighted by estimate when given, else equally. Pure. */
+export function projectProgress(tasks: { percent: number; estimatedHours: number | null }[]) {
+  if (!tasks.length) return 0;
+  const weight = (t: { estimatedHours: number | null }) => (t.estimatedHours && t.estimatedHours > 0 ? t.estimatedHours : 1);
+  const total = tasks.reduce((s, t) => s + weight(t), 0);
+  return Math.round(tasks.reduce((s, t) => s + weight(t) * t.percent, 0) / total);
+}

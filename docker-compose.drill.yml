@@ -1,0 +1,52 @@
+# The restore drill's throwaway copy (Phase 168): production's image and a backup restored into its
+# own empty database, with its own volumes. scripts/restore-drill.sh starts it, checks it and
+# removes it; do not start it by hand.
+#
+# There is deliberately no worker: a restored desk holds the live desk's mail servers, webhooks and
+# Microsoft settings, and nothing in the copy may send, poll or call out. The web server listens on
+# this machine only, the database on no port at all.
+name: servicedesk-drill
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: "no"
+    environment:
+      POSTGRES_USER: servicedesk
+      POSTGRES_DB: servicedesk
+      POSTGRES_PASSWORD: ${DRILL_DB_PASSWORD:?Run scripts/restore-drill.sh, not docker compose}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U servicedesk -d servicedesk"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  # The image production runs; DRILL_IMAGE names another build to try a new version on a backup first.
+  migrate:
+    image: ${DRILL_IMAGE:-servicedesk:latest}
+    pull_policy: never
+    env_file: ${DRILL_ENV_FILE:?Run scripts/restore-drill.sh, not docker compose}
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: ${DRILL_IMAGE:-servicedesk:latest}
+    pull_policy: never
+    env_file: ${DRILL_ENV_FILE:?Run scripts/restore-drill.sh, not docker compose}
+    restart: "no"
+    ports:
+      - "127.0.0.1:3400:3000"
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  storage:

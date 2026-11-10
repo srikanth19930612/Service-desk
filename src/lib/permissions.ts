@@ -1,0 +1,107 @@
+// Catalogue of permission modules and actions. Roles grant (module, action, scope) triples.
+// Keep keys stable: they are stored in RolePermission rows.
+
+export const MODULES = {
+  requests: ["view", "create", "edit", "delete", "assign", "close", "approve"],
+  problems: ["view", "create", "edit", "delete", "assign", "close"],
+  changes: ["view", "create", "edit", "delete", "assign", "close", "approve"],
+  releases: ["view", "create", "edit", "delete", "assign", "close"],
+  solutions: ["view", "create", "edit", "delete", "approve"],
+  assets: ["view", "create", "edit", "delete"],
+  reports: ["view", "create", "edit", "delete"],
+  contracts: ["view", "create", "edit", "delete"],
+  purchases: ["view", "create", "edit", "delete", "approve"],
+  projects: ["view", "create", "edit", "delete"],
+  maintenance: ["view", "edit"],
+  "admin.organization": ["manage"],
+  "admin.users": ["manage"],
+  "admin.helpdesk": ["manage"],
+  "admin.automation": ["manage"],
+  "admin.templates": ["manage"],
+  "admin.portal": ["manage"],
+  "admin.data": ["manage"],
+  "admin.assets": ["manage"],
+} as const satisfies Record<string, readonly string[]>;
+
+export type ModuleKey = keyof typeof MODULES;
+export type ActionKey<M extends ModuleKey> = (typeof MODULES)[M][number];
+export type Scope = "ALL" | "SITE" | "GROUP" | "OWN";
+
+export const ALL_PERMISSIONS = Object.entries(MODULES).flatMap(([module, actions]) =>
+  actions.map((action) => ({ module, action })),
+);
+
+/** System roles created by the seed. Their permission sets are defined here. */
+export const SYSTEM_ROLES: {
+  name: string;
+  description: string;
+  grants: { module: string; action: string; scope: Scope }[];
+}[] = [
+  {
+    name: "Administrator",
+    description: "Full access to every module and all admin settings.",
+    grants: ALL_PERMISSIONS.map((p) => ({ ...p, scope: "ALL" })),
+  },
+  {
+    name: "Site Administrator",
+    description: "Administers the sites they are assigned to.",
+    grants: ALL_PERMISSIONS.map((p) => ({ ...p, scope: "SITE" })),
+  },
+  {
+    name: "Technician",
+    description: "Works requests assigned to their groups; reads the knowledge base.",
+    grants: [
+      ...MODULES.requests
+        .filter((a) => a !== "delete")
+        .map((action) => ({ module: "requests", action, scope: "GROUP" as Scope })),
+      // Problems, changes and releases: see everything, work on their groups' records
+      // (and records they hold a role on) end to end, including assigning and closing.
+      ...(["problems", "changes", "releases"] as const).flatMap((module) => [
+        { module, action: "view", scope: "ALL" as Scope },
+        { module, action: "create", scope: "ALL" as Scope },
+        ...(["edit", "assign", "close"] as const).map((action) => ({ module, action, scope: "GROUP" as Scope })),
+      ]),
+      { module: "solutions", action: "view", scope: "ALL" },
+      { module: "solutions", action: "create", scope: "ALL" },
+      // Technicians deploy and track hardware and software; deleting stays with admins.
+      { module: "assets", action: "view", scope: "ALL" },
+      { module: "assets", action: "create", scope: "ALL" },
+      { module: "assets", action: "edit", scope: "ALL" },
+      // Reports never widen access: every dataset is scoped by its own module.
+      { module: "reports", action: "view", scope: "ALL" },
+      { module: "reports", action: "create", scope: "ALL" },
+      // Operations: read contracts and maintenance plans, raise purchase orders (not approve
+      // them), and work on projects they are members of.
+      { module: "contracts", action: "view", scope: "ALL" },
+      { module: "purchases", action: "view", scope: "ALL" },
+      { module: "purchases", action: "create", scope: "ALL" },
+      { module: "projects", action: "view", scope: "ALL" },
+      { module: "projects", action: "create", scope: "ALL" },
+      { module: "projects", action: "edit", scope: "OWN" },
+      { module: "maintenance", action: "view", scope: "ALL" },
+    ],
+  },
+  {
+    name: "Requester",
+    description: "Self-service portal access: raise and follow their own requests.",
+    grants: [
+      { module: "requests", action: "view", scope: "OWN" },
+      { module: "requests", action: "create", scope: "OWN" },
+      { module: "solutions", action: "view", scope: "ALL" },
+    ],
+  },
+];
+
+export type Grant = { module: string; action: string; scope: Scope };
+
+const SCOPE_RANK: Record<Scope, number> = { OWN: 0, GROUP: 1, SITE: 2, ALL: 3 };
+
+/** Returns the widest scope granted for (module, action), or null when not granted. */
+export function scopeFor(grants: Grant[], module: string, action: string): Scope | null {
+  let best: Scope | null = null;
+  for (const g of grants) {
+    if (g.module !== module || g.action !== action) continue;
+    if (!best || SCOPE_RANK[g.scope] > SCOPE_RANK[best]) best = g.scope;
+  }
+  return best;
+}

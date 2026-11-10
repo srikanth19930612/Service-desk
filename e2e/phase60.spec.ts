@@ -79,7 +79,8 @@ test("a note mentions a technician picked with @", async ({ page }) => {
   await expect(page.getByRole("listbox", { name: "People to mention" }).getByRole("option", { name: "E2E Tech", exact: true })).toBeVisible();
   await box.press("Enter");
   await box.pressSequentially("at the cable.");
-  await expect(box).toHaveValue("E2E please look @[E2E Tech] at the cable.");
+  // A rich-text editor since Phase 169: the mention reads as the server's @[Name] token.
+  await expect(box).toHaveText("E2E please look @[E2E Tech] at the cable.");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Note added.")).toBeVisible();
   await expect(page.locator("[data-mention]", { hasText: "@E2E Tech" })).toBeVisible();

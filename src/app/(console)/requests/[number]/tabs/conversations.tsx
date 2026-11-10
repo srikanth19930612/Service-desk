@@ -11,9 +11,10 @@ import { formatDateTime } from "@/lib/time";
 import { postComment } from "../actions";
 import type { RequestDetail } from "../detail-data";
 import { ComposerKind, ConversationFilter } from "./composer-kind";
-import { MentionBody } from "./mention-body";
-import { MENTION, mentionCandidates } from "@/lib/requests/mentions";
+import { markMentionsHtml, MENTION, mentionCandidates } from "@/lib/requests/mentions";
 import { FileDrop } from "@/components/file-drop";
+import { RichText } from "@/components/rich-text";
+import { RichTextEditor } from "@/components/rich-text-editor";
 
 type CommentKind = "REPLY" | "REQUESTER_MESSAGE" | "NOTE";
 
@@ -88,8 +89,8 @@ export async function ConversationsTab({
           <ActionForm action={postComment.bind(null, request.id)} submitLabel="Send" className="space-y-3">
             <ComposerKind canReply={canReply} notePublicByDefault={notePublicByDefault} noteEmailTechnician={noteEmailTechnician} initial={compose === "note" ? "NOTE" : "REPLY"} />
             <TemplatePicker target="body" templates={templates} label="Insert reply template" />
-            <Field label="Message" name="body">
-              <MentionBody people={candidates} />
+            <Field label="Message" name="body" hint="In a note, type @ to mention a technician.">
+              <RichTextEditor name="body" rows={5} mentionPeople={candidates} mentionWhenKind="NOTE" />
               <FieldError name="body" />
             </Field>
             <Field label="Attachments" name="files">
@@ -119,8 +120,8 @@ export async function ConversationsTab({
           }
           footer={footer}
         >
-          {/* Plain text only: request content is never rendered as HTML. */}
-          {request.description || <span className="text-slate-400">No description.</span>}
+          {/* Only the sanitized formatting is rendered as HTML (src/components/rich-text.tsx). */}
+          {request.description ? <RichText html={request.descriptionHtml} text={request.description} /> : <span className="text-slate-400">No description.</span>}
         </TimelineEntry>
         {comments.map((c) => (
           <TimelineEntry
@@ -157,7 +158,13 @@ export async function ConversationsTab({
               </>
             }
           >
-            {c.kind === "NOTE" ? <MentionText text={c.body} names={new Set(mentionedNames.filter((u) => c.mentionIds.includes(u.id)).map((u) => u.name))} /> : c.body}
+            {c.bodyHtml ? (
+              <RichText html={c.bodyHtml} decorate={c.kind === "NOTE" ? (h) => markMentionsHtml(h, new Set(mentionedNames.filter((u) => c.mentionIds.includes(u.id)).map((u) => u.name))) : undefined} />
+            ) : c.kind === "NOTE" ? (
+              <MentionText text={c.body} names={new Set(mentionedNames.filter((u) => c.mentionIds.includes(u.id)).map((u) => u.name))} />
+            ) : (
+              c.body
+            )}
           </TimelineEntry>
         ))}
       </ConversationTimeline>

@@ -3,10 +3,14 @@ import { FormFooter } from "@/components/screens";
 import { Button, ButtonLink, Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
 import type { TopicNode } from "@/lib/solutions/topics";
 import { FileDrop } from "@/components/file-drop";
+import { RichTextEditor } from "@/components/rich-text-editor";
+import { editorHtml } from "@/lib/rich-text/text";
 
 type Values = {
   title?: string;
   content?: string;
+  /** The content's formatting (Phase 169). */
+  contentHtml?: string | null;
   keywords?: string[];
   topicId?: string | null;
   isPublic?: boolean;
@@ -67,8 +71,8 @@ export function SolutionForm({
           <Input name="keywords" defaultValue={(values.keywords ?? []).join(", ")} />
         </Field>
       </div>
-      <Field label="Solution" name="content" hint="Plain text. Use numbered lines for steps.">
-        <Textarea name="content" rows={16} defaultValue={values.content} className="font-mono text-sm" />
+      <Field label="Solution" name="content" hint="Use a numbered list for steps.">
+        <RichTextEditor name="content" rows={16} initialHtml={editorHtml(values.content, values.contentHtml)} />
         <FieldError name="content" />
       </Field>
       <Field label="Internal comments" name="internalComments" hint="For technicians only; never shown in the portal and not part of the published text.">

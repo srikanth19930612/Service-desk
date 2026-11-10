@@ -11,6 +11,7 @@ import { formatDateTime } from "@/lib/time";
 import { recordNumber } from "@/lib/record-number";
 import { HelpfulButtons } from "./helpful";
 import { SolutionComments } from "@/components/solution-comments";
+import { RichText } from "@/components/rich-text";
 
 /**
  * A published article as the requester sees it: the text, its files, the vote and the comments
@@ -66,7 +67,7 @@ export default async function PortalSolution({ params }: PageProps<"/portal/solu
       }
     >
       {/* Plain text only: never rendered as HTML. */}
-      <div className="text-[0.8667rem] leading-relaxed whitespace-pre-wrap text-sd-text">{solution.content}</div>
+      <RichText html={solution.contentHtml} text={solution.content} className="text-[0.8667rem] leading-relaxed text-sd-text" />
       {solution.attachments.length ? (
         <ul className="flex flex-wrap gap-2 text-[0.8rem]">
           {solution.attachments.map((a) => (

@@ -9,6 +9,7 @@ import { getSetting } from "@/lib/settings";
 import { removeFiles, type StoredFile } from "@/lib/storage";
 import { notifySolutionApproved, notifySolutionChanged } from "./notices";
 import { anyWordQuery } from "./search-query";
+import { htmlFor } from "@/lib/rich-text/sanitize";
 
 export type Actor = { id: string | null; name: string; type: "user" | "system" };
 
@@ -46,6 +47,8 @@ const optionalDate = z
 export const SolutionInputSchema = z.object({
   title: z.string().trim().min(1, { error: "Enter a title." }).max(250),
   content: z.string().trim().min(1, { error: "Write the solution." }).max(100_000),
+  /** Phase 169: the editor's formatting of `content`; cleaned and checked against it (htmlFor). Omitted: kept while the text is unchanged. */
+  contentHtml: z.string().nullish(),
   keywords: z
     .string()
     .optional()
@@ -87,8 +90,9 @@ const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 // Versions ----------------------------------------------------------------------
 
 type Tx = Prisma.TransactionClient;
-type Snapshot = { title: string; content: string; keywords: string[]; topicId: string | null; isPublic: boolean };
-const snapshotOf = (s: Snapshot): Snapshot => ({ title: s.title, content: s.content, keywords: s.keywords, topicId: s.topicId, isPublic: s.isPublic });
+/** The versioned text of an article; its formatting is part of it (Phase 169). */
+type Snapshot = { title: string; content: string; contentHtml?: string | null; keywords: string[]; topicId: string | null; isPublic: boolean };
+const snapshotOf = (s: Snapshot): Snapshot => ({ title: s.title, content: s.content, contentHtml: s.contentHtml ?? null, keywords: s.keywords, topicId: s.topicId, isPublic: s.isPublic });
 const sameSnapshot = (a: Snapshot, b: Snapshot) => JSON.stringify(snapshotOf(a)) === JSON.stringify(snapshotOf(b));
 
 /** Next version number. Locks the solution row so two approvals cannot take the same number. */
@@ -151,6 +155,7 @@ export async function createSolution(
       const s = await tx.solution.create({
         data: {
           ...parsed.data,
+          contentHtml: htmlFor(parsed.data.content, parsed.data.contentHtml),
           customFields: cf?.values ?? {},
           sharedGroupIds: options.sharedGroupIds ?? [],
           userGroupIds: options.userGroupIds ?? [],
@@ -198,7 +203,9 @@ export async function updateSolution(
   if (current.isDeleted) throw new SolutionError("This solution is in the trash.");
   // With "approve own" off, an approver's own edits wait for another approver.
   const direct = !settings.requireApproval || (options.canApprove && settings.approveOwn);
-  const { reviewAt, expiresAt, internalComments, ...content } = parsed.data;
+  const { reviewAt, expiresAt, internalComments, contentHtml: postedHtml, ...text } = parsed.data;
+  // The formatting goes with the text: as posted, or (a caller that sends none) the stored one while the text is unchanged.
+  const content = { ...text, contentHtml: htmlFor(text.content, postedHtml !== undefined ? postedHtml : text.content === current.content ? current.contentHtml : null) };
   // Additional fields, like the review and expiry dates, the internal comments and who may
   // read the article, are housekeeping: they apply at once.
   const cf = await applyRecordFields(db, "SOLUTION", options.custom, current.customFields);
@@ -256,6 +263,7 @@ export async function updateSolution(
       where: { id },
       data: {
         ...parsed.data,
+        contentHtml: content.contentHtml,
         ...housekeeping,
         status,
         // Everyone who changes the text before it is published is remembered ("approve own").
@@ -348,7 +356,7 @@ export async function restoreVersion(solutionId: string, version: number, actor:
   const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
   return updateSolution(
     solutionId,
-    { title: old.title, content: old.content, keywords: old.keywords.join(", "), topicId: old.topicId ?? "", isPublic: old.isPublic, reviewAt: day(current.reviewAt), expiresAt: day(current.expiresAt) },
+    { title: old.title, content: old.content, contentHtml: old.contentHtml, keywords: old.keywords.join(", "), topicId: old.topicId ?? "", isPublic: old.isPublic, reviewAt: day(current.reviewAt), expiresAt: day(current.expiresAt) },
     actor,
     { canApprove: options.canApprove, note: `Restored from version ${version}` },
   );

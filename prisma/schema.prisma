@@ -892,6 +892,9 @@ model Request {
   kind                    RequestKind          @default(INCIDENT)
   subject                 String
   description             String?
+  /// Phase 169: the description's formatting (sanitized HTML); null for plain text. A write of
+  /// `description` alone clears it (database trigger), so it never shows an older text.
+  descriptionHtml         String?
   requesterId             String
   requester               User                 @relation("RequestRequester", fields: [requesterId], references: [id])
   createdById             String?
@@ -935,6 +938,8 @@ model Request {
   emailCc                 String[]             @default([])
 
   resolution      String?
+  /// Phase 169: the resolution's formatting, kept like descriptionHtml.
+  resolutionHtml  String?
   closureCodeId   String?
   closureCode     ClosureCode? @relation(fields: [closureCodeId], references: [id], onDelete: SetNull)
   closureComments String?
@@ -1038,6 +1043,8 @@ model RequestComment {
   /// Sender address for messages from unknown senders.
   authorEmail    String?
   body           String
+  /// Phase 169: the reply's or note's formatting (sanitized HTML); null for plain text.
+  bodyHtml       String?
   toAddresses    String[]     @default([])
   ccAddresses    String[]     @default([])
   emailMessageId String?
@@ -1396,6 +1403,8 @@ model Announcement {
   id                  String                 @id @default(cuid())
   title               String
   body                String
+  /// Phase 169: the message's formatting (sanitized HTML); null for plain text.
+  bodyHtml            String?
   typeId              String?
   type                AnnouncementType?      @relation(fields: [typeId], references: [id], onDelete: SetNull)
   /// Private: technicians only; Public: the portal too; Shared: the groups in `shares`.
@@ -1517,8 +1526,10 @@ model Solution {
   /// Display number (SOL-n) from the solution_number_seq sequence.
   number           Int                      @unique
   title            String
-  /// Plain text with line breaks; never rendered as HTML.
+  /// The plain text: search, keywords and exports read it.
   content          String
+  /// Phase 169: the formatting (sanitized HTML, the only HTML ever shown); null for plain text.
+  contentHtml      String?
   /// Additional field values (RecordField, module SOLUTION).
   customFields     Json                     @default("{}")
   keywords         String[]                 @default([])
@@ -3827,6 +3838,8 @@ model SolutionRevision {
   status           RevisionStatus @default(PENDING)
   title            String
   content          String
+  /// Phase 169: the revision's formatting, copied to the solution when it is approved.
+  contentHtml      String?
   keywords         String[]       @default([])
   topicId          String?
   isPublic         Boolean        @default(false)

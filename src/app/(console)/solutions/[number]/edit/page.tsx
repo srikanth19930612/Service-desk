@@ -32,7 +32,7 @@ export default async function EditSolutionPage({ params }: PageProps<"/solutions
   // Further edits refine the waiting proposal (or the author's sent-back one) instead of
   // starting again from the published text.
   const base = pending ?? (sentBack?.authorId === user.id ? sentBack : null);
-  const values = published && !direct && base ? { ...solution, title: base.title, content: base.content, keywords: base.keywords, topicId: base.topicId, isPublic: base.isPublic } : solution;
+  const values = published && !direct && base ? { ...solution, title: base.title, content: base.content, contentHtml: base.contentHtml, keywords: base.keywords, topicId: base.topicId, isPublic: base.isPublic } : solution;
   const note = !published
     ? undefined
     : direct

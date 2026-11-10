@@ -19,6 +19,7 @@ import { forwardDraft } from "@/lib/solutions/forward";
 import { DiffView, MetaChanges } from "@/components/diff-view";
 import { recordNumber } from "@/lib/record-number";
 import { FileDrop } from "@/components/file-drop";
+import { RichText } from "@/components/rich-text";
 
 type Snap = { title: string; keywords: string[]; topicId: string | null; isPublic: boolean };
 
@@ -209,7 +210,7 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
 
       <Card className="p-5">
         {/* Plain text only: never rendered as HTML. */}
-        <div className="text-sm leading-relaxed whitespace-pre-wrap">{solution.content}</div>
+        <RichText html={solution.contentHtml} text={solution.content} className="text-sm leading-relaxed" />
         <RecordFieldValues module="SOLUTION" values={solution.customFields} />
         {solution.attachments.length ? (
           <ul className="mt-4 flex flex-wrap gap-2 text-xs">

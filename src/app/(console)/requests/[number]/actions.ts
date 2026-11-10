@@ -43,6 +43,8 @@ import { requestWhereFor } from "@/lib/requests/scope";
 import { linkSolutionToRequest, sharedWith, solutionRef } from "@/lib/solutions/service";
 import { saveFiles, validateFiles } from "@/lib/storage";
 import { digitsRecordNumber, trailingRecordNumber } from "@/lib/record-number";
+import { richFromHtml, takeRichText } from "@/lib/rich-text/sanitize";
+import { escapeHtml, textToHtml } from "@/lib/rich-text/text";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -117,8 +119,9 @@ export async function pickUp(id: string): Promise<FormState> {
 }
 
 export async function resolveRequest(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  if (String(formData.get("target")) === "save") return saveResolution(id, undefined, formData);
+  const resolutionHtml = takeRichText(formData, "resolution");
   const raw = formToObject(formData);
-  if (String(raw.target) === "save") return saveResolution(id, undefined, formData);
   const { user, request } = await guard(id, "close");
   if (!request) return { error: "You cannot close this request." };
   const target = String(raw.target) === "closed" ? "closed" : "resolved";
@@ -133,7 +136,7 @@ export async function resolveRequest(id: string, _: FormState, formData: FormDat
         closureComments: String(raw.closureComments ?? "").trim() || null,
       },
       actorOf(user),
-      { acknowledged: formData.get("acknowledged") === "on" },
+      { acknowledged: formData.get("acknowledged") === "on", ...(resolutionHtml !== undefined ? { html: { resolution: resolutionHtml } } : {}) },
     );
   } catch (err) {
     return fail(err);
@@ -145,8 +148,11 @@ export async function resolveRequest(id: string, _: FormState, formData: FormDat
 export async function saveResolution(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };
+  const resolutionHtml = takeRichText(formData, "resolution");
   try {
-    await updateRequest(id, { resolution: String(formData.get("resolution") ?? "").trim() || null }, actorOf(user));
+    await updateRequest(id, { resolution: String(formData.get("resolution") ?? "").trim() || null }, actorOf(user), {
+      ...(resolutionHtml !== undefined ? { html: { resolution: resolutionHtml } } : {}),
+    });
   } catch (err) {
     return fail(err);
   }
@@ -168,6 +174,7 @@ export async function postComment(id: string, _: FormState, formData: FormData):
   const cc = String(formData.get("cc") ?? "").split(/[,;\s]+/).filter(Boolean);
   const bad = cc.filter((e) => !z.email().safeParse(e).success);
   if (bad.length) return { fieldErrors: { cc: [`Not a valid address: ${bad.join(", ")}`] } };
+  const bodyHtml = takeRichText(formData, "body");
   try {
     const stored = files.length ? await saveFiles(files) : [];
     await addComment(
@@ -175,6 +182,7 @@ export async function postComment(id: string, _: FormState, formData: FormData):
       {
         kind,
         body: String(formData.get("body") ?? ""),
+        bodyHtml,
         isPublic: formData.get("isPublic") === "on",
         cc,
         mentionIds: kind === "NOTE" ? formData.getAll("mentionIds").map(String) : [],
@@ -240,10 +248,12 @@ export async function applySolution(id: string, solutionId: string): Promise<For
     refresh(request.number);
     return { ok: true, message: "Internal solution linked. Its text was not copied, because requesters see the resolution." };
   }
-  const current = await db.request.findUniqueOrThrow({ where: { id }, select: { resolution: true } });
-  const text = `${solution.title}\n\n${solution.content}\n\n(From ${solutionRef(solution.number, (await getSetting("solutions")).prefix)})`;
+  const current = await db.request.findUniqueOrThrow({ where: { id }, select: { resolution: true, resolutionHtml: true } });
+  // Both keep their formatting: the resolution so far, then the solution's title, text and reference.
+  const added = `<p><strong>${escapeHtml(solution.title)}</strong></p>${solution.contentHtml || textToHtml(solution.content)}${textToHtml(`(From ${solutionRef(solution.number, (await getSetting("solutions")).prefix)})`)}`;
+  const combined = richFromHtml(`${current.resolutionHtml || textToHtml(current.resolution)}${added}`);
   try {
-    await updateRequest(id, { resolution: current.resolution ? `${current.resolution}\n\n${text}` : text }, actorOf(user));
+    await updateRequest(id, { resolution: combined.text || null }, actorOf(user), { html: { resolution: combined.html } });
     await linkSolutionToRequest(id, solutionId);
   } catch (err) {
     return fail(err);

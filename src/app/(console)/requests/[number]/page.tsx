@@ -481,7 +481,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
       ) : tab === "reminders" ? (
         <RecordReminders kind="request" recordId={request.id} userId={user.id} />
       ) : tab === "announcements" ? (
-        <RecordAnnouncements kind="request" recordId={request.id} viewer={user} canEdit={canEdit} defaults={{ title: request.subject, body: request.description }} />
+        <RecordAnnouncements kind="request" recordId={request.id} viewer={user} canEdit={canEdit} defaults={{ title: request.subject, body: request.description, bodyHtml: request.descriptionHtml }} />
       ) : tab === "history" ? (
         <HistoryTab requestId={request.id} timeZone={tz} />
       ) : (

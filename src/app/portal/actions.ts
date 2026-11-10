@@ -19,6 +19,7 @@ import { addComment, createRequest, RequestError, updateRequest, type Actor } fr
 import { getSetting } from "@/lib/settings";
 import { rateSolution } from "@/lib/solutions/service";
 import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
+import { takeRichText } from "@/lib/rich-text/sanitize";
 
 function fail(err: unknown): FormState {
   if (err instanceof RequestError) return { error: err.message, fieldErrors: err.fieldErrors };
@@ -51,6 +52,7 @@ export async function submitPortalRequest(templateId: string, _: FormState, form
 
   // The template's requester view: only the fields it lets the requester fill in are read.
   const layout = requesterLayoutOf(template.requesterLayout);
+  const descriptionHtml = takeRichText(formData, "description");
   const { fields, badEmails } = readRequesterFields(layout, (name) => (typeof formData.get(name) === "string" ? (formData.get(name) as string) : null));
   const subject = String(formData.get("subject") ?? "").trim();
   const { answers, errors } = readAnswers(parseQuestions(template.questions), formData);
@@ -76,7 +78,15 @@ export async function submitPortalRequest(templateId: string, _: FormState, form
         customFields: readCustomInput(formToObject(formData)),
       },
       actor,
-      { source: "portal", files: stored, answers, editorId: editorId || null, portalFields: requesterEditable(layout) },
+      {
+        source: "portal",
+        files: stored,
+        answers,
+        editorId: editorId || null,
+        portalFields: requesterEditable(layout),
+        // Formatting only for a description the requester view lets them write.
+        html: "description" in fields ? { description: descriptionHtml } : undefined,
+      },
     );
     // Raised from one of the requester's own assets, or with some picked on the form (when the
     // requester view has the Assets field): each is checked to be theirs, then linked.
@@ -128,10 +138,11 @@ export async function portalReply(id: string, _: FormState, formData: FormData):
     if (!scope) return { fieldErrors: { recipients: ["You cannot add people here."] } };
     added = (await db.user.findMany({ where: { AND: [scope, { id: { in: asked } }] }, select: { email: true } })).map((u) => u.email);
   }
+  const bodyHtml = takeRichText(formData, "body");
   try {
     const stored = files.length ? await saveFiles(files) : [];
     const actor: Actor = { id: user.id, name: user.name, type: "user" };
-    await addComment(id, { kind: "REQUESTER_MESSAGE", body: String(formData.get("body") ?? "") }, actor, stored);
+    await addComment(id, { kind: "REQUESTER_MESSAGE", body: String(formData.get("body") ?? ""), bodyHtml }, actor, stored);
     const merged = [...new Set([...request.emailsToNotify, ...added])];
     if (merged.length !== request.emailsToNotify.length) await updateRequest(id, { emailsToNotify: merged }, actor, { reason: "Requester added people to keep informed", freeMove: true });
   } catch (err) {
@@ -192,6 +203,7 @@ export async function portalEdit(id: string, _: FormState, formData: FormData): 
   const portal = await getSetting("portal");
   if (!mayEditOwn(portal.editOwn, request.kind) || request.status.statusType === "COMPLETED") return { error: "This request cannot be edited now." };
   const layout = requesterLayoutOf(request.template?.requesterLayout);
+  const descriptionHtml = takeRichText(formData, "description");
   const { fields, badEmails } = readRequesterFields(layout, (name) => (typeof formData.get(name) === "string" ? (formData.get(name) as string) : null));
   const subject = String(formData.get("subject") ?? "").trim();
   // The service's questions are answered again on the form; files are added when the view shows Attachments.
@@ -209,7 +221,15 @@ export async function portalEdit(id: string, _: FormState, formData: FormData): 
       id,
       { subject, ...fields, customFields: readCustomInput(formToObject(formData)) },
       { id: user.id, name: user.name, type: "user" },
-      { reason: "Edited by the requester", audience: "portal", form: true, portalFields: requesterEditable(layout), answers, files: stored },
+      {
+        reason: "Edited by the requester",
+        audience: "portal",
+        form: true,
+        portalFields: requesterEditable(layout),
+        answers,
+        files: stored,
+        ...("description" in fields && descriptionHtml !== undefined ? { html: { description: descriptionHtml } } : {}),
+      },
     );
   } catch (err) {
     if (stored.length) await removeFiles(stored);

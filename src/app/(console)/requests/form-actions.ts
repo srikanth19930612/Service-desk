@@ -18,6 +18,7 @@ import { createRequest, RequestError, updateRequest, type Actor, type RequestFie
 import { parseQuestions, readAnswers } from "@/lib/requests/catalog";
 import { saveFiles, validateFiles } from "@/lib/storage";
 import { getSetting } from "@/lib/settings";
+import { takeRichText } from "@/lib/rich-text/sanitize";
 
 const ID_FIELDS = [
   "requesterId", "technicianId", "groupId", "siteId", "statusId", "priorityId", "impactId", "urgencyId",
@@ -53,6 +54,7 @@ function errorState(err: unknown): FormState {
 export async function createRequestAction(templateId: string | null, kind: "INCIDENT" | "SERVICE_REQUEST", _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   if (!user.grants.some((g) => g.module === "requests" && g.action === "create")) return { error: "You cannot create requests." };
+  const descriptionHtml = takeRichText(formData, "description");
   const { fields, badEmails } = toFields(formToObject(formData));
   if (badEmails.length) return { fieldErrors: { emailsToNotify: [`Not a valid address: ${badEmails.join(", ")}`] } };
   const notRequester = await requesterError((fields as Record<string, unknown>).requesterId);
@@ -70,7 +72,12 @@ export async function createRequestAction(templateId: string | null, kind: "INCI
   try {
     const stored = files.length ? await saveFiles(files) : [];
     const customFields = readCustomInput(formToObject(formData));
-    const created = await createRequest({ ...(fields as RequestFields), kind, templateId, customFields }, actor, { source: "console", files: stored, answers });
+    const created = await createRequest({ ...(fields as RequestFields), kind, templateId, customFields }, actor, {
+      source: "console",
+      files: stored,
+      answers,
+      html: { description: descriptionHtml },
+    });
     number = created.number;
     // The asset the request was raised from and the ones picked on the form (20 at most):
     // each is linked only when the person can see it.
@@ -101,6 +108,7 @@ export async function quickIncidentAction(_: FormState, formData: FormData): Pro
   const user = await requireUser();
   if (user.userType !== "TECHNICIAN" || !user.grants.some((g) => g.module === "requests" && g.action === "create")) return { error: "You cannot create requests." };
   if (!(await getSetting("requests")).quickIncident) return { error: "Quick incident is switched off." };
+  const descriptionHtml = takeRichText(formData, "description");
   const s = (k: string) => String(formData.get(k) ?? "").trim();
   if (!s("requesterId")) return { fieldErrors: { requesterId: ["Choose a requester."] } };
   const notRequester = await requesterError(s("requesterId"));
@@ -111,7 +119,7 @@ export async function quickIncidentAction(_: FormState, formData: FormData): Pro
     const created = await createRequest(
       { kind: "INCIDENT", templateId: template?.id ?? null, requesterId: s("requesterId"), siteId: s("siteId") || null, subject: s("subject"), description: s("description") || null },
       { id: user.id, name: user.name, type: "user" },
-      { source: "console" },
+      { source: "console", html: { description: descriptionHtml } },
     );
     number = created.number;
   } catch (err) {
@@ -124,6 +132,7 @@ export async function updateRequestAction(id: string, _: FormState, formData: Fo
   const user = await requireUser();
   const where = oneRequestWhere(user, "edit", id);
   if (!where || !(await db.request.findFirst({ where, select: { id: true } }))) return { error: "You cannot edit this request." };
+  const descriptionHtml = takeRichText(formData, "description");
   const { fields, badEmails } = toFields(formToObject(formData));
   if (badEmails.length) return { fieldErrors: { emailsToNotify: [`Not a valid address: ${badEmails.join(", ")}`] } };
   // Only fields present in the form are changed.
@@ -159,7 +168,11 @@ export async function updateRequestAction(id: string, _: FormState, formData: Fo
   if (denied) return { error: denied };
   let number: number;
   try {
-    const updated = await updateRequest(id, patch, { id: user.id, name: user.name, type: "user" }, { form: true, acknowledged: formData.get("acknowledged") === "on" });
+    const updated = await updateRequest(id, patch, { id: user.id, name: user.name, type: "user" }, {
+      form: true,
+      acknowledged: formData.get("acknowledged") === "on",
+      ...(descriptionHtml !== undefined ? { html: { description: descriptionHtml } } : {}),
+    });
     number = updated.number;
   } catch (err) {
     return errorState(err);

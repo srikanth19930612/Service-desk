@@ -9,6 +9,7 @@ import { formatRef } from "./ref";
 import { evaluateCriteria, type CriteriaSubject } from "./criteria";
 import { getSetting } from "@/lib/settings";
 import type { StoredFile } from "@/lib/storage";
+import { sanitizeRichHtml } from "@/lib/rich-text/sanitize";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -64,7 +65,15 @@ export async function notifyRequest(
   to: (string | null | undefined)[],
   prefixes: { incidentPrefix: string; servicePrefix: string },
   extra: Record<string, string | null | undefined> = {},
-  options: { cc?: string[]; overrideSubject?: string; overrideBody?: string; autoReply?: boolean; attachments?: StoredFile[] } = {},
+  options: {
+    cc?: string[];
+    overrideSubject?: string;
+    overrideBody?: string;
+    autoReply?: boolean;
+    attachments?: StoredFile[];
+    /** Formatted values (Phase 169) for placeholders in `extra`, such as comment.body: sanitized HTML. */
+    htmlValues?: Record<string, string | null | undefined>;
+  } = {},
 ): Promise<string[]> {
   const recipients = [...new Set(to.filter((x): x is string => Boolean(x)).map((x) => x.toLowerCase()))];
   if (recipients.length === 0) return [];
@@ -83,6 +92,7 @@ export async function notifyRequest(
   }
 
   const thread = requestThreadId(request.id);
+  const htmlValues = { "request.description": request.descriptionHtml, "request.resolution": request.resolutionHtml, ...options.htmlValues };
   // One mail per date format and zone among the readers (My account), each rendered for them.
   await enqueueEmailFor(
     {
@@ -99,11 +109,24 @@ export async function notifyRequest(
       const values = placeholderValues(request, prefixes, extra, person);
       const subject = renderTemplate(subjectTpl, values).replace(/\s+/g, " ").trim();
       const text = renderTemplate(bodyTpl, values);
-      return { subject, text, html: renderEmailHtml(subject, text.split(/\n{2,}/)) };
+      return { subject, text, html: renderEmailHtml(subject, htmlParagraphs(bodyTpl, values, htmlValues)) };
     },
     tx,
   );
   return recipients;
+}
+
+/**
+ * The HTML mail's paragraphs (Phase 169): a template paragraph that is only the placeholder of
+ * a formatted field (comment.body, request.description, request.resolution) carries that
+ * field's formatting, cleaned again here; every other paragraph is plain text, as before.
+ */
+export function htmlParagraphs(template: string, values: Record<string, string | null | undefined>, htmlValues: Record<string, string | null | undefined>) {
+  return template.split(/\n{2,}/).flatMap((p): (string | { html: string })[] => {
+    const only = /^\s*\{\{\s*([\w.]+)\s*\}\}\s*$/.exec(p);
+    const html = only && htmlValues[only[1]] ? sanitizeRichHtml(htmlValues[only[1]] as string) : "";
+    return html ? [{ html }] : renderTemplate(p, values).split(/\n{2,}/);
+  });
 }
 
 

@@ -8,10 +8,12 @@ import type { CustomValues, FormFieldDef } from "@/lib/requests/custom-fields";
 import { FieldError } from "@/components/action-form";
 import { RequiredMark } from "@/components/form-rules-runner";
 import { UserPicker } from "@/components/user-picker";
-import { Field, Input, Select, Textarea } from "@/components/ui";
+import { Field, Input, Select } from "@/components/ui";
 import type { FieldConfig } from "@/lib/requests/form-fields";
 import type { RequestOptions } from "@/lib/requests/options";
 import { FileDrop } from "@/components/file-drop";
+import { RichTextEditor } from "@/components/rich-text-editor";
+import { editorHtml } from "@/lib/rich-text/text";
 
 type Values = Record<string, string | string[] | null | undefined>;
 /** The request's dates for the edit form: datetime-local values for the ones set by hand, text for the ones only shown. */
@@ -281,7 +283,7 @@ export function RequestFields({
         return wrap(
           "description",
           <Field label={label("description", "Description")} name="description" hint={portal ? "What happened, what you expected, and anything you already tried." : undefined}>
-            <Textarea name="description" rows={portal ? 6 : 8} defaultValue={v("description")} disabled={readOnly.includes("description")} />
+            <RichTextEditor name="description" rows={portal ? 6 : 8} initialHtml={editorHtml(v("description"), v("descriptionHtml"))} disabled={readOnly.includes("description")} />
             <FieldError name="description" />
           </Field>,
         );

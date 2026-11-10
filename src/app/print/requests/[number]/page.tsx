@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
-import { plainMentions } from "@/lib/requests/mentions";
+import { markMentionsHtml, plainMentions } from "@/lib/requests/mentions";
+import { RichText } from "@/components/rich-text";
 import { PrintButton } from "@/components/print-button";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -63,11 +64,11 @@ export default async function PrintRequestPage({ params }: PageProps<"/print/req
         {row("Due by", r.resolutionDueAt ? formatDateTime(r.resolutionDueAt, tz) : null)}
       </dl>
       <h2 className="mb-1 font-semibold">Description</h2>
-      <p className="mb-5 whitespace-pre-wrap">{r.description || "—"}</p>
+      {r.description ? <RichText html={r.descriptionHtml} text={r.description} className="mb-5" /> : <p className="mb-5">—</p>}
       {r.resolution ? (
         <>
           <h2 className="mb-1 font-semibold">Resolution</h2>
-          <p className="mb-5 whitespace-pre-wrap">{r.resolution}</p>
+          <RichText html={r.resolutionHtml} text={r.resolution} className="mb-5" />
         </>
       ) : null}
       {r.tasks.length ? (
@@ -91,7 +92,7 @@ export default async function PrintRequestPage({ params }: PageProps<"/print/req
               {c.author?.name ?? c.authorEmail ?? "Unknown"} · {formatDateTime(c.createdAt, tz)} ·{" "}
               {c.kind === "NOTE" ? (c.isPublic ? "public note" : "internal note") : c.kind === "REPLY" ? "reply" : "from requester"}
             </p>
-            <p className="whitespace-pre-wrap">{plainMentions(c.body)}</p>
+            {c.bodyHtml ? <RichText html={c.bodyHtml} decorate={(h) => markMentionsHtml(h, new Set())} /> : <p className="whitespace-pre-wrap">{plainMentions(c.body)}</p>}
           </li>
         ))}
       </ol>

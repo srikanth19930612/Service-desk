@@ -8,6 +8,7 @@ import { STATUS_BADGE } from "@/lib/solutions/labels";
 import { sharedWith, solutionRef } from "@/lib/solutions/service";
 import { loadTopicTree } from "@/lib/solutions/topics";
 import { formatDateTime } from "@/lib/time";
+import { RichText } from "@/components/rich-text";
 
 /** A printable solution (the reference's Print): the same access as the solution page, laid out for paper. */
 export default async function PrintSolutionPage({ params }: PageProps<"/print/solutions/[number]">) {
@@ -47,7 +48,7 @@ export default async function PrintSolutionPage({ params }: PageProps<"/print/so
         {row("Keywords", s.keywords.join(", "))}
       </dl>
       {/* Plain text only, as on the solution page. */}
-      <p className="mb-5 leading-relaxed whitespace-pre-wrap">{s.content}</p>
+      <RichText html={s.contentHtml} text={s.content} className="mb-5 leading-relaxed" />
       <p className="text-xs text-slate-400">Printed {formatDateTime(new Date())}</p>
     </main>
   );

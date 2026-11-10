@@ -28,6 +28,7 @@ import {
 } from "@/lib/solutions/service";
 import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
 import { ForwardError, forwardSolution } from "@/lib/solutions/forward";
+import { takeRichText } from "@/lib/rich-text/sanitize";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -37,10 +38,13 @@ function fail(err: unknown): FormState {
 }
 
 function readInput(formData: FormData): SolutionInput {
+  // The editor's formatting: cleaned, and its text put in place of the posted text.
+  const contentHtml = takeRichText(formData, "content");
   const raw = formToObject(formData);
   return {
     title: String(raw.title ?? ""),
     content: String(raw.content ?? ""),
+    contentHtml,
     keywords: String(raw.keywords ?? ""),
     topicId: String(raw.topicId ?? ""),
     isPublic: raw.isPublic === "on",

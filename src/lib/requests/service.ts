@@ -30,8 +30,27 @@ import { createApprovalStages, createTemplateTasks, planApprovals } from "./temp
 import { runTriggers } from "@/lib/automation/triggers";
 import { runCustomActions } from "@/lib/automation/run";
 import { requestCloseErrors } from "@/lib/closure-rules";
+import { htmlFor } from "@/lib/rich-text/sanitize";
 
 type Tx = Prisma.TransactionClient;
+
+/** Phase 169: the editor's formatting of the description and the resolution (sanitized HTML; null clears it). */
+export type RequestHtml = { description?: string | null; resolution?: string | null };
+
+/**
+ * The formatting to store: kept only while its text is still the field's final text. A form
+ * rule or business rule may have set another text, and then the plain one wins. Fields the
+ * caller sent no HTML for are left to the database, which clears stale formatting itself.
+ */
+function htmlColumns(html: RequestHtml | undefined, values: Record<string, unknown>) {
+  const out: { descriptionHtml?: string | null; resolutionHtml?: string | null } = {};
+  for (const k of ["description", "resolution"] as const) {
+    const h = html?.[k];
+    if (h === undefined) continue;
+    out[`${k}Html`] = htmlFor(String(values[k] ?? ""), h);
+  }
+  return out;
+}
 
 export type Actor = { id: string | null; name: string; type: "user" | "system" };
 export const SYSTEM_ACTOR: Actor = { id: null, name: "System", type: "system" };
@@ -410,6 +429,8 @@ export async function createRequest(
     email?: { to: string[]; cc: string[] };
     /** The portal: the standard fields the template's requester view let the requester fill in. */
     portalFields?: readonly string[];
+    /** The rich-text editor's formatting (Phase 169). */
+    html?: RequestHtml;
   } = {},
 ) {
   const parsed = RequestFieldsSchema.safeParse(input);
@@ -551,6 +572,7 @@ export async function createRequest(
           kind: data.kind,
           subject: data.subject,
           description: (f.description as string) ?? null,
+          ...htmlColumns(options.html, { description: f.description, resolution: data.resolution }),
           templateId: template?.id ?? null,
           requesterId: requester.id,
           createdById: actor.id,
@@ -678,6 +700,8 @@ export async function updateRequest(
     noTriggers?: boolean;
     /** No "Status changed" mail to the requester: the caller's own mails say what happened. */
     quietStatus?: boolean;
+    /** The rich-text editor's formatting (Phase 169); saved even when only the formatting changed. */
+    html?: RequestHtml;
   } = {},
 ) {
   let ruleActions: RuleOutcome["custom"] = [];
@@ -709,10 +733,13 @@ export async function updateRequest(
     const audience = options.audience ?? (actor.type === "system" ? "system" : "console");
     let config = parseFieldConfig(before.template?.fieldConfig);
     let customRaw = customInput;
+    // A field put back to its stored value (below) keeps its stored formatting too.
+    const html: RequestHtml = { ...options.html };
     if (options.form) {
       const pre = { ...next };
       const form = await applyFormRules(tx, audience, before.kind, before.templateId, config, defs, next, customInput ?? {}, (k) => {
         delete changes[k];
+        delete html[k as keyof RequestHtml];
         next[k] = (before as unknown as Snapshot)[k];
       });
       // Fill-ins count as changes (so the SLA is matched again when they touch its fields).
@@ -722,8 +749,9 @@ export async function updateRequest(
       // The portal: a field the template hides (and no rule shows) keeps its value, whatever was posted.
       if (audience === "portal") {
         for (const k of options.portalFields ?? []) {
-          if (config[k]?.hidden && k in changes) {
+          if (config[k]?.hidden && (k in changes || k in html)) {
             delete changes[k];
+            delete html[k as keyof RequestHtml];
             next[k] = (before as unknown as Snapshot)[k];
           }
         }
@@ -893,6 +921,7 @@ export async function updateRequest(
       itemId: (next.itemId as string) ?? null,
       emailsToNotify: (next.emailsToNotify as string[]) ?? [],
       resolution: (next.resolution as string) ?? null,
+      ...htmlColumns(html, next),
       closureCodeId: (next.closureCodeId as string) ?? null,
       closureComments: (next.closureComments as string) ?? null,
       ...(typed.createdAt ? { createdAt: typed.createdAt } : {}),
@@ -919,7 +948,13 @@ export async function updateRequest(
       fieldChanges.push({ field: "attachments", label: "Attachments", from: null, to: options.files.map((f) => f.fileName).join(", ") });
       data.attachments = { create: options.files.map((f) => ({ ...f, uploadedById: actor.id })) };
     }
-    if (fieldChanges.length === 0) return loadNotifiable(tx, id);
+    if (fieldChanges.length === 0) {
+      // Only the formatting changed (the words did not): it is saved, with no history entry.
+      const formatting = htmlColumns(html, next);
+      const reformatted = Object.entries(formatting).some(([k, v]) => (before as unknown as Record<string, unknown>)[k] !== v);
+      if (reformatted) await tx.request.update({ where: { id }, data: formatting });
+      return loadNotifiable(tx, id);
+    }
     if (customInput) data.customFields = afterCustom;
     Object.assign(
       data,
@@ -1012,6 +1047,8 @@ export async function updateRequest(
 export type CommentInput = {
   kind: "REPLY" | "NOTE" | "REQUESTER_MESSAGE";
   body: string;
+  /** The editor's formatting of `body` (Phase 169): sanitized HTML whose text is `body`. */
+  bodyHtml?: string | null;
   isPublic?: boolean;
   cc?: string[];
   authorEmail?: string;
@@ -1033,6 +1070,8 @@ export type CommentInput = {
 export async function addComment(requestId: string, input: CommentInput, actor: Actor, files: StoredFile[] = []) {
   const body = input.body.trim();
   if (!body && files.length === 0) throw new RequestError("Write a message.", { body: ["Write a message."] });
+  // The formatting is kept only when its text is the message's.
+  const bodyHtml = htmlFor(body, input.bodyHtml);
   try {
     return await db.$transaction(async (tx) => {
       const now = new Date();
@@ -1056,6 +1095,7 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
           authorId: actor.id,
           authorEmail: input.authorEmail ?? null,
           body,
+          bodyHtml,
           ccAddresses: input.cc ?? [],
           emailMessageId: input.emailMessageId ?? null,
           mentionIds: mentioned.map((m) => m.id),
@@ -1097,26 +1137,29 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
 
       const full = await loadNotifiable(tx, requestId);
       const extra = { "actor.name": actor.name, "comment.body": input.kind === "NOTE" ? plainMentions(body) : body };
+      // Mails carry the message's formatting where the template gives it a paragraph of its own.
+      const htmlValues = { "comment.body": bodyHtml && input.kind === "NOTE" ? plainMentions(bodyHtml) : bodyHtml };
       // The people mentioned hear by their own mail, and not again by the note mails below.
-      const told = new Set(await notifyRequest(tx, "request.mention.user", full, mentioned.map((m) => m.email), settings, extra));
+      const told = new Set(await notifyRequest(tx, "request.mention.user", full, mentioned.map((m) => m.email), settings, extra, { htmlValues }));
       const untold = (to: string[]) => to.filter((e) => !told.has(e.toLowerCase()));
       if (input.kind === "REPLY") {
         // The files sent with the reply go with the requester's mail (and its copies).
         await notifyRequest(tx, "request.reply.requester", full, [full.requester.email], settings, extra, {
           cc: [...new Set([...(input.cc ?? []), ...full.emailsToNotify])],
           attachments: files,
+          htmlValues,
         });
       } else if (input.kind === "REQUESTER_MESSAGE") {
         // A reply kept quietly on a request in one of the "remaining" completed statuses tells nobody.
         const quiet = outcome?.action === "KEEP" && !outcome.notify;
         const to = quiet ? [] : full.technician ? [full.technician.email] : full.groupId ? await groupAddresses(tx, full.groupId) : [];
-        await notifyRequest(tx, reopened ? "request.reopened_by_requester.technician" : "request.requester_message.technician", full, to, settings, extra);
+        await notifyRequest(tx, reopened ? "request.reopened_by_requester.technician" : "request.requester_message.technician", full, to, settings, extra, { htmlValues });
       } else if (full.technician && full.technicianId !== actor.id && input.emailTechnician !== false) {
-        await notifyRequest(tx, "request.note.technician", full, untold([full.technician.email]), settings, extra);
+        await notifyRequest(tx, "request.note.technician", full, untold([full.technician.email]), settings, extra, { htmlValues });
       }
-      if (input.kind === "NOTE" && isPublic) await notifyRequest(tx, "request.note.requester", full, [full.requester.email], settings, extra);
+      if (input.kind === "NOTE" && isPublic) await notifyRequest(tx, "request.note.requester", full, [full.requester.email], settings, extra, { htmlValues });
       const followersEvent = input.kind === "REPLY" ? "request.reply.followers" : input.kind === "REQUESTER_MESSAGE" ? "request.requester_message.followers" : "request.note.followers";
-      await notifyRequest(tx, followersEvent, full, untold(await followerAddresses(tx, requestId, actor.id)), settings, extra);
+      await notifyRequest(tx, followersEvent, full, untold(await followerAddresses(tx, requestId, actor.id)), settings, extra, { htmlValues });
       return comment;
     });
   } catch (err) {

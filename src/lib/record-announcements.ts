@@ -12,6 +12,7 @@ import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { recordWork } from "@/lib/work/items";
 import { formatDateTimeFor } from "@/lib/time";
+import { sanitizeRichHtml } from "@/lib/rich-text/sanitize";
 
 export type RecordKind = "request" | "problem" | "change" | "release";
 const FIELD = { request: "requestId", problem: "problemId", change: "changeId", release: "releaseId" } as const;
@@ -66,7 +67,8 @@ export async function announcementAbout(a: { requestId?: string | null; problemI
 export async function addRecordAnnouncement(
   kind: RecordKind,
   record: RecordRow,
-  data: z.output<typeof AnnouncementSchema> & { typeId: string | null; priorityId: string | null },
+  /** bodyHtml: the message's formatting (Phase 169), already cleaned with htmlFor. */
+  data: z.output<typeof AnnouncementSchema> & { typeId: string | null; priorityId: string | null; bodyHtml?: string | null },
   actor: { id: string; name: string },
   emailTo: string[],
   shares: AnnouncementShares = { shareAllTechnicians: false, technicianGroupIds: [], userGroupIds: [] },
@@ -82,10 +84,12 @@ export async function addRecordAnnouncement(
         { to: emailTo, entityType: "Announcement", entityId: a.id },
         (person) => {
           const lines = [a.body, `From ${formatDateTimeFor(person, a.startsAt)}${a.endsAt ? ` until ${formatDateTimeFor(person, a.endsAt)}` : ""}.`, `About ${ref}.`];
+          // The message keeps its formatting in the HTML part (cleaned again here).
+          const body = a.bodyHtml ? sanitizeRichHtml(a.bodyHtml) : "";
           return {
             subject: `Announcement: ${a.title.slice(0, 150)}`,
             text: `${a.title}\n\n${lines.join("\n\n")}`,
-            html: renderEmailHtml(a.title, lines, a.access === "PUBLIC" ? { label: "Open the announcement", url: `${appUrl()}/portal/announcements/${a.id}` } : undefined),
+            html: renderEmailHtml(a.title, body ? [{ html: body }, ...lines.slice(1)] : lines, a.access === "PUBLIC" ? { label: "Open the announcement", url: `${appUrl()}/portal/announcements/${a.id}` } : undefined),
           };
         },
         tx,

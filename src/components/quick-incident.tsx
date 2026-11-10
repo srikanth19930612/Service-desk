@@ -4,8 +4,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { quickIncidentAction } from "@/app/(console)/requests/form-actions";
 import { ActionForm, FieldError } from "./action-form";
-import { Field, Input, Select, Textarea } from "./ui";
+import dynamic from "next/dynamic";
+import { Field, Input, Select } from "./ui";
 import { UserPicker } from "./user-picker";
+
+// The header carries this dialog on every console page: the editor loads only when it opens.
+const RichTextEditor = dynamic(() => import("./rich-text-editor").then((m) => m.RichTextEditor), { ssr: false });
 
 /**
  * The reference's Quick Incident (Request settings): a short form for technicians, opened from
@@ -60,7 +64,7 @@ export function QuickIncident({ open, onClose, sites }: { open: boolean; onClose
             <FieldError name="subject" />
           </Field>
           <Field label="Description" name="description" id="quick-description">
-            <Textarea id="quick-description" name="description" rows={5} />
+            <RichTextEditor id="quick-description" name="description" rows={5} />
           </Field>
           <button type="button" onClick={moreDetails} className="text-sm text-indigo-700 hover:underline">
             Add more details »

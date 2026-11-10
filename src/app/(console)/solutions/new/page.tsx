@@ -23,11 +23,11 @@ export default async function NewSolutionPage({ searchParams }: PageProps<"/solu
   const template = typeof sp.template === "string" ? templates.find((t) => t.id === sp.template) : undefined;
 
   // "Create solution from request": start from its subject and resolution.
-  let from: { id: string; subject: string; resolution: string | null } | null = null;
+  let from: { id: string; subject: string; resolution: string | null; resolutionHtml: string | null } | null = null;
   const fromNumber = recordNumber(sp.fromRequest) ?? 0;
   const scope = requestWhereFor(user, "view");
   if (fromNumber && scope) {
-    from = await db.request.findFirst({ where: { AND: [scope, { number: fromNumber }] }, select: { id: true, subject: true, resolution: true } });
+    from = await db.request.findFirst({ where: { AND: [scope, { number: fromNumber }] }, select: { id: true, subject: true, resolution: true, resolutionHtml: true } });
   }
   // The same rule as the service: with "approve own" off, an approver's text also waits.
   const direct = !settings.requireApproval || (can(user, "solutions", "approve") && settings.approveOwn);
@@ -53,6 +53,7 @@ export default async function NewSolutionPage({ searchParams }: PageProps<"/solu
           // A request's own subject and resolution win over the template's outline.
           title: from?.subject ?? template?.title,
           content: from?.resolution || template?.content || "",
+          contentHtml: from?.resolution ? from.resolutionHtml : null,
           keywords: template?.keywords,
           topicId: template?.topicId,
         }}

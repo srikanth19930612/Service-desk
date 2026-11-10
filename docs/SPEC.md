@@ -119,8 +119,8 @@ Built and tested (unit, integration and browser tests):
   votes, combined search of services and articles, suggestions while typing a problem.
 - Settings: approval required, review period, portal access. Announcements were built in
   Stage 2.
-Not yet built: rich-text formatting, per-group visibility of internal articles. (Version
-history was added in Phase 7.)
+Not yet built: per-group visibility of internal articles. (Version history was added in
+Phase 7, rich-text formatting in Phase 169.)
 
 ## Stage 3 plan (original)
 - Topic tree, solution approval workflow, visibility, review/expiry dates, votes,
@@ -3438,6 +3438,28 @@ Proves a backup really restores, without touching the live desk, and keeps a rec
   - an integration test with a planted attachment with its file and one without, and two sealed values (one sealed with the key, one with another), counted exactly; the record's INSERT runs in Postgres;
   - a browser test of the status page's drills, newest first;
   - a real drill on a backup of the load test copy: it passed in 20 s, brought the backup from 115 to 116 migrations, found the attachment and opened the sealed value. With a wrong key it failed, naming the value it could not open.
+
+## Phase 169 — Rich-text editor
+
+Formatted text where the reference offers it on requests and articles: a request's description and resolution, replies and notes (console and portal), solutions and announcements. Problems, changes, releases, tasks and templates keep plain text for now.
+
+- **The editor** (`src/components/rich-text-editor.tsx`, TipTap 3, MIT, pinned):
+  - bold, italic, underline, strikethrough, bulleted and numbered lists, quotes, inline code, links (web and mail addresses only) and Clear formatting, from a toolbar ("Formatting") and the usual shortcuts; headings (two sizes) by typing `## ` or `### ` at the start of a line;
+  - @ mentions in notes, as before: the person's id goes with the note, and the text carries the same `@[Name]` token the server checks;
+  - pasted text keeps what the editor knows and loses the rest. Pasted images are dropped: inline images are not built (attachments carry files).
+- **What it posts.** The plain text under the field's own name, and `<name>Html` with the formatting. Form rules, required checks, set-value actions and the reply and resolution templates work as with a text box. A form reset (after sending) empties it again.
+- **Storage.** Each field keeps its plain text and gains a nullable `…Html` column: `Request.descriptionHtml` and `resolutionHtml`, `RequestComment.bodyHtml`, `Solution.contentHtml`, `SolutionRevision.contentHtml` and `Announcement.bodyHtml`. Search, conditions, business rules, exports, history, notification variables and reports read the plain text, as before. Old rows have no HTML and show as before.
+- **Safety** (`src/lib/rich-text/sanitize.ts`):
+  - The server cleans the HTML with sanitize-html and derives the plain text from it; the browser's own text is never kept. Allowed: the editor's tags, `href` with http, https or mailto (other schemes, entity-spelled ones included, are removed), and `rel="noopener noreferrer nofollow"` with `target="_blank"` set on every link. Scripts, styles, frames, drawings, images, event handlers and style attributes go.
+  - The formatting is kept only when its text is the stored text (`htmlFor`), so a form rule or business rule that sets another text drops it.
+  - Pages show it through one component (`src/components/rich-text.tsx`), which cleans it again; the sanitizer never reaches the browser.
+- **Stale formatting.** A database trigger clears a field's HTML whenever its plain text is written without it: inbound mail, email commands, business rules, imports, raw SQL. An edit that only changes the formatting is saved (with no history entry), and an edit that leaves the text as it was keeps it.
+- **Where it shows:** the request's conversation, details, portal page and print page; the resolution in the console and the portal; solutions in the console, the portal and print; announcements. Previews (request preview, approvals, lists) stay plain text.
+- **Mail.** A template paragraph that is only `{{comment.body}}`, `{{request.description}}` or `{{request.resolution}}` carries that field's formatting in the HTML part of the mail; the text part, and every other paragraph, stay plain. An announcement mailed from a record carries its formatting too. Inbound mail stays plain text.
+- **Carried along:** a solution's revision carries its formatting, approving it publishes it, and restoring a version brings it back; "Save this resolution as a solution", a solution added to the resolution, and an announcement made from a request start from the formatted text. "Add more details" from Quick incident carries the text only.
+- **Not built:** inline images, tables, text colours, rich text in the request editor's Details box, the approval and need-more-info boxes, and on problems, changes, releases, tasks and templates.
+- Migration `phase169_rich_text`: the six columns and the triggers.
+- **Tests:** unit tests for the sanitizer (script, style, svg, frame, `onerror`, `javascript:` in several spellings, protocol-relative links), plain text from HTML and back, `htmlFor`, mail paragraphs and mention marking; an integration test for each save path, formatting-only edits, formatting that does not match its text, the trigger through the service, Prisma and raw SQL, a formatted reply's mail, and a solution revision approved with its formatting; browser tests for a formatted description and reply seen by the requester in the portal, HTML forged around the editor and cleaned by the server, and a solution's numbered steps.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

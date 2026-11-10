@@ -99,7 +99,8 @@ test("internal solutions are linked to a request, never copied into the resoluti
   await expect(row.getByText("Internal: not shown to the requester")).toBeVisible();
   await row.getByRole("button", { name: "Link only" }).click();
   await expect(page.getByText("used to resolve")).toBeVisible();
-  await expect(page.getByLabel("Resolution", { exact: true })).not.toHaveValue(/vault/);
+  // The resolution is a rich-text editor (Phase 169): its text, not a value.
+  await expect(page.getByLabel("Resolution", { exact: true })).not.toHaveText(/vault/);
 });
 
 test("search finds published solutions and a technician applies one to a request", async ({ page }) => {
@@ -119,7 +120,7 @@ test("search finds published solutions and a technician applies one to a request
   await expect(page.getByRole("link", { name: /Clear a paper jam/ })).toBeVisible();
   await page.getByRole("button", { name: "Use this" }).first().click();
   await expect(page.getByText("used to resolve")).toBeVisible();
-  await expect(page.getByLabel("Resolution", { exact: true })).toHaveValue(/Switch the printer off/);
+  await expect(page.getByLabel("Resolution", { exact: true })).toHaveText(/Switch the printer off/);
   await expect(page.getByRole("link", { name: "Save this resolution as a solution" })).toBeVisible();
 });
 
@@ -224,7 +225,7 @@ test("an edit to a published solution waits for approval while the published tex
   const content = editor2.getByLabel("Solution", { exact: true });
   await expect(async () => {
     await content.fill("Hold the hook switch for five seconds.");
-    await expect(content).toHaveValue("Hold the hook switch for five seconds.", { timeout: 1000 });
+    await expect(content).toHaveText("Hold the hook switch for five seconds.", { timeout: 1000 });
   }).toPass();
   await editor2.getByRole("button", { name: "Propose changes for approval" }).click();
   await expect(editor2.getByRole("heading", { name: "Proposed changes waiting for approval" })).toBeVisible();
@@ -238,6 +239,6 @@ test("an edit to a published solution waits for approval while the published tex
   await editor2.goto(url);
   await expect(editor2.getByText("were sent back: Say which model this applies to.")).toBeVisible();
   await editor2.goto(`${url}/edit`);
-  await expect(editor2.getByLabel("Solution", { exact: true })).toHaveValue("Hold the hook switch for five seconds.");
+  await expect(editor2.getByLabel("Solution", { exact: true })).toHaveText("Hold the hook switch for five seconds.");
   await ctx2.close();
 });

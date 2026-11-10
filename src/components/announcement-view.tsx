@@ -4,6 +4,7 @@ import { BackButton, MetaSep, ModuleIcon, PropertiesPanel, PropRow, RecordScreen
 import { Badge } from "@/components/ui";
 import { formatDateTime } from "@/lib/time";
 import { ACCESS_LABEL, sharedWithNames, type openAnnouncement } from "@/lib/announcements";
+import { RichText } from "@/components/rich-text";
 
 /**
  * One announcement as a record page, shared by the console and the portal; `back` leads to the
@@ -83,7 +84,7 @@ export function AnnouncementView({
         </PropertiesPanel>
       }
     >
-      <p className="text-[0.8667rem] whitespace-pre-wrap text-sd-text">{a.body}</p>
+      <RichText html={a.bodyHtml} text={a.body} className="text-[0.8667rem] text-sd-text" />
       {discussion}
     </RecordScreen>
   );

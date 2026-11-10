@@ -30,14 +30,16 @@ test("reply and resolution templates fill the text box with the request's detail
   await newRequest(page, "E2E monitor flickers");
   await page.getByRole("link", { name: "Reply all", exact: true }).click();
   await page.getByLabel("Insert reply template").selectOption({ label: "E2E Reply ack" });
-  await expect(page.getByLabel("Message")).toHaveValue("Hello E2E Requester, we are on E2E monitor flickers.");
+  // The message box is a rich-text editor (Phase 169): its text, not a value.
+  await expect(page.getByLabel("Message")).toHaveText("Hello E2E Requester, we are on E2E monitor flickers.");
   // Nothing is sent until the user sends it.
   await expect(page.getByText("Reply sent.")).toHaveCount(0);
 
   await page.getByRole("link", { name: "Details" }).click();
   await page.getByLabel("Resolution", { exact: true }).fill("Swapped the cable.");
   await page.getByLabel("Insert resolution template").selectOption({ label: "E2E Resolution done" });
-  await expect(page.getByLabel("Resolution", { exact: true })).toHaveValue("Swapped the cable.\n\nSorted by E2E Admin.");
+  // The template's text follows as a paragraph of its own.
+  await expect(page.getByLabel("Resolution", { exact: true }).locator("p")).toHaveText(["Swapped the cable.", "Sorted by E2E Admin."]);
 });
 
 test("additional fields: admins define them, templates make them mandatory, requesters see only portal fields", async ({ page, browser }) => {

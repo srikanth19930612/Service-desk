@@ -71,7 +71,7 @@ export default async function PortalEditRequestPage({ params }: PageProps<"/port
       <ActionForm action={portalEdit.bind(null, request.id)} className="sd-form space-y-6" hideSubmit hideMessages>
         <RequestFields
           options={options}
-          values={{ ...current, emailsToNotify: request.emailsToNotify }}
+          values={{ ...current, descriptionHtml: request.descriptionHtml, emailsToNotify: request.emailsToNotify }}
           config={config}
           requester={null}
           showAttachments

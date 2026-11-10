@@ -119,22 +119,69 @@ to the server.
 
 ## 3. Prepare the server
 
-Over SSH, as the admin user (I will give these as a command sheet to paste):
+Over SSH, as the admin user set when the VM was made. Paste each block in turn: each ends with
+a check, and each is safe to run again.
 
-1. Server time zone: `sudo timedatectl set-timezone Asia/Kolkata`. Cron times are then local.
-2. Updates: `sudo apt update && sudo apt full-upgrade`, then automatic security updates
-   (`unattended-upgrades`), with automatic reboots at a quiet hour (for example 03:30). Docker
-   and the stack come back by themselves after a reboot.
-3. Docker Engine and the Compose plugin, from Docker's own apt repository, enabled at boot. Add
-   the admin user to the `docker` group, so the commands below run without `sudo`.
-4. Docker log rotation in `/etc/docker/daemon.json`. Without it the container logs grow until
-   the disk is full:
-   ```json
-   { "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "5" } }
-   ```
-5. The Azure CLI, for the backup copies. Check that the VM's identity works:
-   `az login --identity`.
-6. `/opt/servicedesk`, owned by the admin user.
+**3.1 Time zone and updates.** Cron times are then local.
+```bash
+sudo timedatectl set-timezone Asia/Kolkata
+sudo apt-get update && sudo apt-get -y full-upgrade
+timedatectl | grep "Time zone"
+```
+
+**3.2 Automatic security updates, with restarts at 03:30.** Ubuntu installs security updates
+by itself already; this lets it restart the server when an update needs it, at a quiet hour,
+after the 02:15 backup. Docker and the desk start again by themselves.
+```bash
+sudo apt-get install -y unattended-upgrades
+printf '%s\n' 'Unattended-Upgrade::Automatic-Reboot "true";' 'Unattended-Upgrade::Automatic-Reboot-Time "03:30";' | sudo tee /etc/apt/apt.conf.d/52servicedesk-reboot
+apt-config dump | grep Automatic-Reboot
+```
+
+**3.3 Docker Engine and Compose,** from Docker's own repository, as Docker's install guide
+gives it.
+```bash
+sudo apt-get install -y ca-certificates curl git
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo usermod -aG docker "$USER"
+```
+Sign out and in again, so the `docker` group applies, then check:
+```bash
+docker run --rm hello-world && docker compose version
+```
+
+**3.4 Docker log rotation.** Without it the container logs grow until the disk is full. It
+applies to containers made after it, so it comes before step 4.
+```bash
+echo '{ "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "5" } }' | sudo tee /etc/docker/daemon.json
+sudo systemctl restart docker
+docker info --format '{{.LoggingDriver}}'
+```
+The check prints `json-file`.
+
+**3.5 Azure CLI and the VM's identity,** for the backup copies (step 8). The install line is
+Microsoft's own.
+```bash
+curl -fsSL 'https://azurecliprod.blob.core.windows.net/$root/deb_install.sh' | sudo bash
+az login --identity --allow-no-subscriptions --only-show-errors > /dev/null && echo "identity OK"
+az storage blob list --account-name <storage-account> --container-name servicedesk-backups --auth-mode login --output table
+```
+The last line lists the container, still empty. "AuthorizationPermissionMismatch" means the
+role from step 1 is missing, or not applied yet (that can take a few minutes).
+
+**3.6 The desk's folder, and an SSH check.**
+```bash
+sudo install -d -o "$USER" -g "$USER" /opt/servicedesk
+sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '
+```
+Expect `passwordauthentication no`, and `permitrootlogin` set to `no` or
+`without-password`.
 
 The Azure network security group is the firewall. Do not rely on `ufw` for Docker's ports:
 Docker writes its own rules around it.
@@ -237,22 +284,35 @@ Staff who sign in with Microsoft follow your Entra multi-factor rules instead.
 
 ## 8. Backups off the server, and the restore drill
 
-1. I add a short script, `scripts/backup-offsite.sh`. It uploads the night's two backup files
-   to the storage container with the VM's identity (`az storage blob upload --auth-mode login`),
-   and I test it on the server. Cron, nightly:
-   ```cron
-   15 2 * * *  cd /opt/servicedesk && scripts/backup.sh >> backups/backup.log 2>&1 && scripts/backup-offsite.sh >> backups/backup.log 2>&1
+1. `scripts/backup-offsite.sh` copies the backups off the server:
+   - It signs in as the VM's identity, so no storage key is kept on the server.
+   - It uploads the backup files the container does not have yet. It never overwrites one, so
+     it works under the retention policy and is safe to run again.
+   - It checks that the newest backup arrived whole (the same size as on the server).
+   - It writes the outcome to Setup > System log: an ERROR line when it failed, with the reason.
+2. Run both by hand once:
+   ```bash
+   cd /opt/servicedesk && scripts/backup.sh && BACKUP_STORAGE_ACCOUNT=<storage-account> scripts/backup-offsite.sh
    ```
-2. Run it once by hand. Then check that the files are in the container and that Setup > System
-   status lists the backup.
-3. **Restore drill.** Bring the kept `settings-key.env` to the server for the run
+   Then check:
+   - the two files are in the container (Azure portal, or the `az storage blob list` line from
+     step 3.5);
+   - Setup > System status lists the backup;
+   - Setup > System log has the off-site line.
+3. Nightly, with `crontab -e` as the admin user (one line):
+   ```cron
+   15 2 * * *  cd /opt/servicedesk && scripts/backup.sh >> backups/backup.log 2>&1 && BACKUP_STORAGE_ACCOUNT=<storage-account> scripts/backup-offsite.sh >> backups/backup.log 2>&1
+   ```
+   Look at Setup > System log on the first mornings. The System status alerts know about the
+   backups on the server, not the copies.
+4. **Restore drill.** Bring the kept `settings-key.env` to the server for the run
    (`chmod 600`), then delete it again:
    ```bash
    cd /opt/servicedesk && DRILL_KEY_FILE=$HOME/settings-key.env scripts/restore-drill.sh
    ```
    It must pass, and System status lists it. This proves both the backup and the copy of the
    key.
-4. Once: download one backup from the container to another machine and check that it opens
+5. Once: download one backup from the container to another machine and check that it opens
    (`pg_restore --list`). A backup that only ever went up was never tried coming back.
 
 ## 9. The outside uptime monitor

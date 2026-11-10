@@ -20,6 +20,9 @@ import { getSetting } from "@/lib/settings";
 import { cookies } from "next/headers";
 import { HideEmptyFields } from "@/components/hide-empty-fields";
 import { HIDE_EMPTY_COOKIE } from "@/lib/hide-empty";
+import { RichText } from "@/components/rich-text";
+import { RichTextEditor } from "@/components/rich-text-editor";
+import { editorHtml } from "@/lib/rich-text/text";
 
 /** A row that takes both columns of a DetailSection (long text). */
 function WideRow({ label, children }: { label: string; children: ReactNode }) {
@@ -176,7 +179,7 @@ export async function DetailsTab({
           <ActionForm action={resolveRequest.bind(null, request.id)} submitLabel="Apply" className="space-y-3">
             <TemplatePicker target="resolution" templates={resolutionTemplates} label="Insert resolution template" />
             <Field label="Resolution" name="resolution">
-              <Textarea name="resolution" rows={5} defaultValue={request.resolution ?? ""} />
+              <RichTextEditor name="resolution" rows={5} initialHtml={editorHtml(request.resolution, request.resolutionHtml)} />
               <FieldError name="resolution" />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -213,7 +216,7 @@ export async function DetailsTab({
             <FieldError name="closureComments" />
           </ActionForm>
         ) : (
-          <p className="text-sm whitespace-pre-wrap">{request.resolution || "No resolution yet."}</p>
+          request.resolution ? <RichText html={request.resolutionHtml} text={request.resolution} className="text-sm" /> : <p className="text-sm">No resolution yet.</p>
         )}
         {canWriteSolution && request.resolution ? (
           <Link href={`/solutions/new?fromRequest=${request.number}`} className="mt-3 inline-block text-sm text-indigo-700 hover:underline">

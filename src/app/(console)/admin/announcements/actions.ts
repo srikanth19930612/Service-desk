@@ -9,15 +9,22 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { parseForm, type FormState } from "@/lib/form";
+import { htmlFor, takeRichText } from "@/lib/rich-text/sanitize";
 
 export async function saveAnnouncement(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin("admin.portal");
+  const bodyHtml = takeRichText(formData, "body");
   const parsed = parseForm(announcementSchema(zoneOf(admin)), formData);
   if (!parsed.ok) return parsed.state;
   const shared = await readShares(parsed.data.access, formData);
   if (shared.error) return { fieldErrors: { shareWith: [shared.error] } };
   // Type and priority: only active ones; anything else posted is dropped.
-  const data = { ...parsed.data, startsAt: parsed.data.startsAt!, ...(await announcementLookups(formData)) };
+  const data = {
+    ...parsed.data,
+    ...(bodyHtml !== undefined ? { bodyHtml: htmlFor(parsed.data.body, bodyHtml) } : {}),
+    startsAt: parsed.data.startsAt!,
+    ...(await announcementLookups(formData)),
+  };
   const row = await db.$transaction(async (tx) => {
     const r = id ? await tx.announcement.update({ where: { id }, data }) : await tx.announcement.create({ data: { ...data, createdById: admin.id } });
     await saveShares(tx, r.id, shared.shares);

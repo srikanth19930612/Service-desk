@@ -2,7 +2,7 @@
 // form that starts from the record's title and description.
 import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, Card, Checkbox, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
+import { Badge, Card, Checkbox, Field, Input, Select, Table, Td } from "@/components/ui";
 import { addRecordAnnouncementAction, deleteRecordAnnouncementAction } from "@/app/(console)/record-announcement-actions";
 import { db } from "@/lib/db";
 import { toLocalInput } from "@/lib/local-time";
@@ -11,6 +11,8 @@ import { AnnouncementAccessFields } from "@/components/announcement-access-field
 import { shareOptions } from "@/lib/announcement-form";
 import { ACCESS_LABEL, type AnnouncementReader } from "@/lib/announcements";
 import { formatDateTime } from "@/lib/time";
+import { RichTextEditor } from "@/components/rich-text-editor";
+import { editorHtml } from "@/lib/rich-text/text";
 
 export async function RecordAnnouncements({
   kind,
@@ -22,7 +24,8 @@ export async function RecordAnnouncements({
   kind: RecordKind;
   recordId: string;
   canEdit: boolean;
-  defaults: { title: string; body: string | null };
+  /** The form's starting text: the record's title and description (with its formatting, when it has one). */
+  defaults: { title: string; body: string | null; bodyHtml?: string | null };
   viewer: AnnouncementReader;
 }) {
   const [rows, types, priorities, groups] = await Promise.all([
@@ -67,7 +70,7 @@ export async function RecordAnnouncements({
               <FieldError name="title" />
             </Field>
             <Field label="Message" name="body" id={`${idp}-body`}>
-              <Textarea name="body" id={`${idp}-body`} rows={5} defaultValue={(defaults.body ?? "").slice(0, 10_000)} />
+              <RichTextEditor name="body" id={`${idp}-body`} rows={5} initialHtml={editorHtml((defaults.body ?? "").slice(0, 10_000), defaults.bodyHtml)} />
               <FieldError name="body" />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">

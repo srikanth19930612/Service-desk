@@ -125,9 +125,12 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** Wraps plain paragraphs in a minimal, email-client-safe HTML layout. */
-export function renderEmailHtml(title: string, paragraphs: string[], action?: { label: string; url: string }) {
-  const body = paragraphs.map((p) => `<p style="margin:0 0 12px">${escapeHtml(p)}</p>`).join("");
+/**
+ * Wraps paragraphs in a minimal, email-client-safe HTML layout. A paragraph is plain text
+ * (escaped here) or `{ html }`: formatted text that was sanitized when it was saved (Phase 169).
+ */
+export function renderEmailHtml(title: string, paragraphs: (string | { html: string })[], action?: { label: string; url: string }) {
+  const body = paragraphs.map((p) => (typeof p === "string" ? `<p style="margin:0 0 12px">${escapeHtml(p)}</p>` : `<div style="margin:0 0 12px">${p.html}</div>`)).join("");
   const button = action
     ? `<p style="margin:20px 0"><a href="${escapeHtml(action.url)}" style="background:#4f46e5;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block">${escapeHtml(action.label)}</a></p>`
     : "";

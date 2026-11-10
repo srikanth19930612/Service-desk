@@ -176,7 +176,7 @@ export function Field({
 }) {
   return (
     <div className="field">
-      <label htmlFor={id ?? name} className="field-label block text-[0.8125rem] font-semibold text-sd-text">
+      <label id={`${id ?? name}-label`} htmlFor={id ?? name} className="field-label block text-[0.8125rem] font-semibold text-sd-text">
         {label}
       </label>
       <div className="field-control min-w-0">

@@ -1,4 +1,6 @@
-import { plainMentions } from "@/lib/requests/mentions";
+import { markMentionsHtml, plainMentions } from "@/lib/requests/mentions";
+import { RichText } from "@/components/rich-text";
+import { RichTextEditor } from "@/components/rich-text-editor";
 import { openInfoQuestions } from "@/lib/requests/need-info";
 import { Mail, StickyNote } from "lucide-react";
 import Link from "next/link";
@@ -345,7 +347,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                 </div>
                 <div className="min-w-0 flex-1 space-y-2 px-4 py-3">
                   <p className="text-[0.8667rem] font-semibold text-sd-text">We think this is fixed.</p>
-                  {request.resolution ? <p className="whitespace-pre-wrap text-[0.8667rem] text-sd-text">{request.resolution}</p> : null}
+                  {request.resolution ? <RichText html={request.resolutionHtml} text={request.resolution} className="text-[0.8667rem] text-sd-text" /> : null}
                   <div className="flex flex-wrap items-center gap-3">
                     <ActionForm action={portalCloseOrCancel.bind(null, request.id, "close")} submitLabel="Yes, it is fixed" className="flex flex-col gap-2">
                       <span className="sr-only">Confirm the fix</span>
@@ -359,7 +361,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
             ) : showResolution ? (
               <div className="rounded bg-sd-panel px-4 py-3">
                 <div className="text-[0.8rem] text-sd-muted">Resolution</div>
-                <p className="mt-1 whitespace-pre-wrap text-[0.8667rem] text-sd-text">{request.resolution}</p>
+                <RichText html={request.resolutionHtml} text={request.resolution} className="mt-1 text-[0.8667rem] text-sd-text" />
               </div>
             ) : null}
           </div>
@@ -406,8 +408,12 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
             ) : b === "description" ? (
               <section key={b} className="space-y-2">
                 <h2 className="text-[1.0667rem] font-semibold text-sd-title">Description</h2>
-                {/* Plain text only: request content is never rendered as HTML. */}
-                <p className="whitespace-pre-wrap text-[0.8667rem]">{request.description || <span className="text-slate-400">No description.</span>}</p>
+                {/* Only the sanitized formatting is rendered as HTML (src/components/rich-text.tsx). */}
+                {request.description ? (
+                  <RichText html={request.descriptionHtml} text={request.description} className="text-[0.8667rem]" />
+                ) : (
+                  <p className="text-[0.8667rem] text-slate-400">No description.</p>
+                )}
               </section>
             ) : b === "resources" ? (
               hasAnswers ? (
@@ -442,7 +448,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
           <h2 className="text-[1.0667rem] font-semibold text-sd-title">Resolution</h2>
           {/* Shown once the request is resolved; until then it may be a technician's draft. */}
           {(completed || request.status.systemKey === "resolved") && request.resolution ? (
-            <p className="whitespace-pre-wrap text-[0.8667rem]">{request.resolution}</p>
+            <RichText html={request.resolutionHtml} text={request.resolution} className="text-[0.8667rem]" />
           ) : (
             <p className="text-[0.8667rem] text-sd-muted">No resolution yet.</p>
           )}
@@ -479,7 +485,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                   }
                   name="body"
                 >
-                  <Textarea name="body" rows={4} />
+                  <RichTextEditor name="body" rows={4} />
                   <FieldError name="body" />
                 </Field>
                 <Field label="Attachments" name="files">
@@ -538,8 +544,8 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                 ) : null
               }
             >
-              {/* Plain text only: request content is never rendered as HTML. */}
-              {request.description || <span className="text-slate-400">No description.</span>}
+              {/* Only the sanitized formatting is rendered as HTML (src/components/rich-text.tsx). */}
+              {request.description ? <RichText html={request.descriptionHtml} text={request.description} /> : <span className="text-slate-400">No description.</span>}
             </TimelineEntry>
             {request.comments.map((c) => (
               <TimelineEntry
@@ -557,7 +563,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                 }
                 footer={c.attachments.length ? <Files files={c.attachments} className="mt-2" /> : null}
               >
-                {plainMentions(c.body)}
+                {c.bodyHtml ? <RichText html={c.bodyHtml} decorate={(h) => markMentionsHtml(h, new Set())} /> : plainMentions(c.body)}
               </TimelineEntry>
             ))}
           </ConversationTimeline>

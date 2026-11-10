@@ -13,6 +13,7 @@ import { addRecordAnnouncement, deleteRecordAnnouncement, type RecordKind } from
 import { oneReleaseWhere } from "@/lib/releases/scope";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { stageRights } from "@/lib/stage-roles";
+import { htmlFor, takeRichText } from "@/lib/rich-text/sanitize";
 
 /** The record when the person may edit it (for changes and releases, its current stage too). */
 async function editableRecord(user: CurrentUser, kind: RecordKind, id: string) {
@@ -37,13 +38,14 @@ export async function addRecordAnnouncementAction(kind: RecordKind, recordId: st
   const user = await requireUser();
   const record = await editableRecord(user, kind, recordId);
   if (!record) return { error: `You cannot add announcements to this ${kind}.` };
+  const bodyHtml = takeRichText(formData, "body");
   const parsed = parseForm(announcementSchema(zoneOf(user)), formData);
   if (!parsed.ok) return parsed.state;
   const emailTo = readEmailTo(formData.get("emailTo"));
   if (emailTo.error) return { fieldErrors: { emailTo: [emailTo.error] } };
   const shared = await readShares(parsed.data.access, formData);
   if (shared.error) return { fieldErrors: { shareWith: [shared.error] } };
-  await addRecordAnnouncement(kind, record, { ...parsed.data, ...(await announcementLookups(formData)) }, user, emailTo.emails, shared.shares);
+  await addRecordAnnouncement(kind, record, { ...parsed.data, bodyHtml: htmlFor(parsed.data.body, bodyHtml), ...(await announcementLookups(formData)) }, user, emailTo.emails, shared.shares);
   revalidatePath(`/${kind}s/${record.number}`);
   revalidatePath("/portal");
   return { ok: true, message: emailTo.emails.length ? `Announcement added and emailed to ${emailTo.emails.length}.` : "Announcement added." };

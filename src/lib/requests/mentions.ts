@@ -5,6 +5,7 @@ import { loadUserContext } from "@/lib/auth/user-context";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { oneRequestWhere } from "./scope";
+import { escapeHtml } from "@/lib/rich-text/text";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -13,6 +14,22 @@ export const MENTION = /@\[([^\]\n]{1,120})\]/g;
 
 /** The text as it reads in a mail: @[Name] becomes @Name. */
 export const plainMentions = (text: string) => text.replace(MENTION, "@$1");
+
+/** @[Name] inside sanitized HTML: never across a tag (no < or > inside the brackets). */
+const MENTION_IN_HTML = /@\[([^\]\n<>]{1,120})\]/g;
+const unescapeHtml = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+
+/**
+ * A formatted note (Phase 169) as shown: its real mentions marked, any other @[Name] read as
+ * plain @Name. Works on cleaned HTML and escapes every name it writes back.
+ */
+export function markMentionsHtml(html: string, names: Set<string>) {
+  return html.replace(MENTION_IN_HTML, (_, raw: string) => {
+    const name = unescapeHtml(raw).trim();
+    const shown = escapeHtml(name);
+    return names.has(name) ? `<span data-mention class="rounded bg-indigo-50 px-0.5 font-medium text-indigo-700">@${shown}</span>` : `@${shown}`;
+  });
+}
 
 async function mayView(tx: Tx, userId: string, requestId: string) {
   const ctx = await loadUserContext(userId);

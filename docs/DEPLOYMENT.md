@@ -106,7 +106,8 @@ scripts/backup.sh
 15 2 * * *  cd /opt/servicedesk && scripts/backup.sh >> backups/backup.log 2>&1
 ```
 Copy `backups/` to another machine or to object storage as well. A backup on the same disk
-does not survive the loss of that disk.
+does not survive the loss of that disk. On Azure, `scripts/backup-offsite.sh` uploads them to a
+storage container with the VM's own identity (docs/SERVER-SETUP-AZURE.md, step 8).
 
 To restore (this replaces the current data, so it needs `--yes`):
 ```bash

@@ -64,5 +64,6 @@ test("text size, dashboard filter, mailbox, problem print and reminders, solutio
 
   await page.goto("/solutions/new");
   await pickTemplate(page, "How-to article");
-  await expect(page.getByLabel("Solution")).toHaveValue(/Symptoms:/);
+  // A rich-text editor since Phase 169: its text, not a value.
+  await expect(page.getByLabel("Solution", { exact: true })).toHaveText(/Symptoms:/);
 });

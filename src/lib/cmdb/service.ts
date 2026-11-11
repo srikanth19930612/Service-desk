@@ -23,9 +23,13 @@ export class CmdbError extends Error {
   }
 }
 
-export function ciWhereFor(user: ScopedUser, action: string): Prisma.CiWhereInput | null {
+/**
+ * The CIs `user` may `action`. `includeDeleted` keeps deleted CIs in (baselines show the CIs
+ * they captured even after they were deleted; a deleted CI keeps its owner and site).
+ */
+export function ciWhereFor(user: ScopedUser, action: string, options: { includeDeleted?: boolean } = {}): Prisma.CiWhereInput | null {
   const scope = scopeFor(user.grants, "assets", action);
-  const base: Prisma.CiWhereInput = { isDeleted: false };
+  const base: Prisma.CiWhereInput = options.includeDeleted ? {} : { isDeleted: false };
   switch (scope) {
     case "ALL":
       return base;

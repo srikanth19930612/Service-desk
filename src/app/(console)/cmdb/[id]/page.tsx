@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, ModuleIcon, RecordScreen } from "@/components/screens";
+import { baselineConfigWhereFor } from "@/lib/cmdb/baselines";
 import { canManageViews } from "@/lib/cmdb/business-views";
 import { HistoryTab } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
@@ -23,6 +24,7 @@ const TABS = [
   ["downtimes", "Downtimes"],
   ["map", "Map"],
   ["impact", "Impact"],
+  ["baselines", "Baselines"],
   ["history", "History"],
 ] as const;
 
@@ -144,6 +146,8 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
           view={typeof sp.dt === "string" ? sp.dt : "all"}
           period={{ key: isDowntimePeriod(sp.period) ? sp.period : DEFAULT_DOWNTIME_PERIOD, from: typeof sp.from === "string" ? sp.from : null, to: typeof sp.to === "string" ? sp.to : null }}
         />
+      ) : tab === "baselines" ? (
+        <BaselinesTab ciId={id} user={user} />
       ) : tab === "history" ? (
         <HistoryTab entity={{ type: "Ci", id }} labels={HISTORY_LABELS} />
       ) : (
@@ -484,6 +488,46 @@ async function RelationshipsTab({ ciId, canEdit, user, types }: { ciId: string; 
           </ul>
         </Card>
       ) : null}
+    </div>
+  );
+}
+
+/** The baselines that captured this CI, newest first, each with a way to compare it with now. */
+async function BaselinesTab({ ciId, user }: { ciId: string; user: ScopeUser }) {
+  const configs = baselineConfigWhereFor(user);
+  const rows = configs
+    ? await db.baselineCi.findMany({
+        where: { ciId, baseline: { configuration: configs } },
+        orderBy: { baseline: { createdAt: "desc" } },
+        take: 100,
+        select: { baseline: { select: { version: true, name: true, createdAt: true, configuration: { select: { id: true, name: true } } } } },
+      })
+    : [];
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-slate-600">Baselines that captured this CI. Compare one with the CI as it is now to see what changed since.</p>
+      <Table head={["Baseline configuration", "Baseline", "Taken on", ""]} empty="No baseline has captured this CI yet.">
+        {rows.map(({ baseline: b }) => (
+          <tr key={`${b.configuration.id}-${b.version}`}>
+            <Td>
+              <Link href={`/cmdb/baselines/${b.configuration.id}`} className="text-indigo-700 hover:underline">
+                {b.configuration.name}
+              </Link>
+            </Td>
+            <Td>
+              <Link href={`/cmdb/baselines/${b.configuration.id}/versions/${b.version}`} className="text-indigo-700 hover:underline">
+                Version {b.version} · {b.name}
+              </Link>
+            </Td>
+            <Td className="whitespace-nowrap">{formatDateTime(b.createdAt)}</Td>
+            <Td className="text-right">
+              <Link href={`/cmdb/baselines/${b.configuration.id}/versions/${b.version}/cis/${ciId}`} className="text-indigo-700 hover:underline" aria-label={`Compare version ${b.version} of ${b.configuration.name} with now`}>
+                Compare with now
+              </Link>
+            </Td>
+          </tr>
+        ))}
+      </Table>
     </div>
   );
 }

@@ -294,6 +294,9 @@ model User {
   cisManaged                 Ci[]                       @relation("CiManager")
   businessViewsCreated       BusinessView[]             @relation("BusinessViewCreatedBy")
   businessViewsUpdated       BusinessView[]             @relation("BusinessViewUpdatedBy")
+  baselineConfigsCreated     BaselineConfiguration[]    @relation("BaselineConfigCreatedBy")
+  baselineConfigsUpdated     BaselineConfiguration[]    @relation("BaselineConfigUpdatedBy")
+  baselinesCreated           Baseline[]                 @relation("BaselineCreatedBy")
   ciDowntimesCreated         CiDowntime[]               @relation("CiDowntimeCreatedBy")
   problemApprovalLevelsAdded ProblemApprovalLevel[]     @relation("ProblemApprovalLevelAuthor")
   releaseApprovalLevelsAdded ReleaseApprovalLevel[]     @relation("ReleaseApprovalLevelAuthor")
@@ -2985,6 +2988,7 @@ model Ci {
   updatedAt    DateTime         @updatedAt
   releases     ReleaseCi[]
   businessViews BusinessView[]
+  baselines    BaselineCi[]
 
   @@index([ciTypeId])
   @@index([isDeleted, name])
@@ -3017,8 +3021,80 @@ model BusinessView {
   updatedBy   User?              @relation("BusinessViewUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
+  baselineConfigurations BaselineConfiguration[]
 
   @@index([baseCiId])
+}
+
+enum BaselineKind {
+  /// The CIs matching `conditions`.
+  CONFIGURATION
+  /// The CIs a business view draws.
+  BUSINESS_VIEW
+}
+
+/// A baseline configuration (CMDB > Baseline configurations): which CIs a baseline captures.
+/// CONFIGURATION: `conditions` is a list of { ciTypeId, stateId?, siteId?, nameContains? }; a
+/// CI is in when it matches any one of them (its type or a type under it, and every value
+/// given). BUSINESS_VIEW: the CIs `businessView` draws when the baseline is taken; a deleted
+/// view leaves the configuration unable to take new baselines until another is picked.
+/// Baselines are taken only while `isEnabled` is on.
+model BaselineConfiguration {
+  id             String        @id @default(cuid())
+  name           String        @unique
+  description    String?
+  kind           BaselineKind  @default(CONFIGURATION)
+  conditions     Json          @default("[]")
+  businessViewId String?
+  businessView   BusinessView? @relation(fields: [businessViewId], references: [id], onDelete: SetNull)
+  isEnabled      Boolean       @default(true)
+  createdById    String?
+  createdBy      User?         @relation("BaselineConfigCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedById    String?
+  updatedBy      User?         @relation("BaselineConfigUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  baselines      Baseline[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([businessViewId])
+}
+
+/// A baseline: the CIs a configuration matched at one moment, each with its fields and
+/// relationships as they were then. Versions count up from 1 within the configuration.
+model Baseline {
+  id              String                @id @default(cuid())
+  configurationId String
+  configuration   BaselineConfiguration @relation(fields: [configurationId], references: [id], onDelete: Cascade)
+  version         Int
+  name            String
+  description     String?
+  createdById     String?
+  createdBy       User?                 @relation("BaselineCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime              @default(now())
+  cis             BaselineCi[]
+
+  @@unique([configurationId, version])
+}
+
+/// One CI as a baseline captured it. `fields` is a list of { key, label, section, raw, text }:
+/// `raw` is what is compared (ids for state, owner, site and the like, the stored value for
+/// additional fields), `text` what is shown, so renaming a state is not a change.
+/// `relationships` is a list of { key, typeId, label, otherId, otherName }, `key` being
+/// "typeId:out|in:otherId". Who may see a captured CI follows the CI as it is now, deleted
+/// or not (a deleted CI keeps its owner and site).
+model BaselineCi {
+  id            String   @id @default(cuid())
+  baselineId    String
+  baseline      Baseline @relation(fields: [baselineId], references: [id], onDelete: Cascade)
+  ciId          String
+  ci            Ci       @relation(fields: [ciId], references: [id], onDelete: Cascade)
+  name          String
+  typeName      String
+  fields        Json     @default("[]")
+  relationships Json     @default("[]")
+
+  @@unique([baselineId, ciId])
+  @@index([ciId])
 }
 
 /// A planned outage of CIs (the CI's Downtimes tab). Downtimes planned on a change stay on

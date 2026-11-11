@@ -188,6 +188,16 @@ export async function viewCis(scope: Prisma.CiWhereInput, ciIds: string[], editS
 export async function viewGraphFor(user: ScopedUser, view: { baseCiId: string; expanded: string[] }) {
   const scope = ciWhereFor(user, "view");
   if (!scope) throw new CmdbError("You cannot see the CMDB.");
+  const { graph, adjacency } = await viewGraphIn(scope, view);
+  const cis = await viewCis(scope, graph.nodes, ciWhereFor(user, "edit"));
+  return { graph, adjacency, cis };
+}
+
+/**
+ * The view's graph through the CIs in `scope`: a person's access, or every CI in the CMDB
+ * (`{ isDeleted: false }`) when a baseline captures the view.
+ */
+export async function viewGraphIn(scope: Prisma.CiWhereInput, view: { baseCiId: string; expanded: string[] }) {
   const open = new Set(view.expanded);
   const adjacency = new Map<string, ViewEdge[]>();
   for (let round = 0; round < 100; round++) {
@@ -197,9 +207,7 @@ export async function viewGraphFor(user: ScopedUser, view: { baseCiId: string; e
     const loaded = await edgesFor(scope, missing);
     for (const id of missing) adjacency.set(id, loaded.get(id) ?? []);
   }
-  const graph = visibleGraph(view.baseCiId, open, (id) => adjacency.get(id));
-  const cis = await viewCis(scope, graph.nodes, ciWhereFor(user, "edit"));
-  return { graph, adjacency, cis };
+  return { graph: visibleGraph(view.baseCiId, open, (id) => adjacency.get(id)), adjacency };
 }
 
 export type AssociationCount = { open: number; total: number } | null;

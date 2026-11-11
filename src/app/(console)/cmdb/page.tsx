@@ -6,6 +6,7 @@ import { AutoSubmitSelect, ToolbarSearch } from "@/components/screens-client";
 import { TreePanel, type TreeNode } from "@/components/tree-panel";
 import { Badge, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
+import { baselineConfigWhereFor } from "@/lib/cmdb/baselines";
 import { businessViewWhereFor } from "@/lib/cmdb/business-views";
 import { ciWhereFor } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
@@ -62,7 +63,8 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
     AND: [scope, q ? { name: { contains: q, mode: "insensitive" } } : {}, type ? { ciTypeId: type } : {}, stateWhere],
   };
   const viewsWhere = businessViewWhereFor(user);
-  const [rows, total, types, perType, states, viewCount] = await Promise.all([
+  const configsWhere = baselineConfigWhereFor(user);
+  const [rows, total, types, perType, states, viewCount, configCount] = await Promise.all([
     db.ci.findMany({
       where,
       orderBy: { name: "asc" },
@@ -75,6 +77,7 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
     db.ci.groupBy({ by: ["ciTypeId"], where: scope, _count: { _all: true } }),
     db.ciState.findMany({ orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, type: true } }),
     viewsWhere ? db.businessView.count({ where: viewsWhere }) : 0,
+    configsWhere ? db.baselineConfiguration.count({ where: configsWhere }) : 0,
   ]);
   const counts = new Map(perType.map((r) => [r.ciTypeId, r._count._all]));
   const chosen = types.find((t) => t.id === type);
@@ -96,6 +99,7 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
           nodes={[
             { key: "all", label: "All CIs", href: "/cmdb", count: all, icon: "all", current: !type },
             { key: "business-views", label: "Business views", href: "/cmdb/business-views", count: viewCount, icon: "network" },
+            { key: "baselines", label: "Baseline configurations", href: "/cmdb/baselines", count: configCount, icon: "layers" },
             ...typeNodes(types, counts, type),
           ]}
         />

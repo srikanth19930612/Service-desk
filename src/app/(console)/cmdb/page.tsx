@@ -6,6 +6,7 @@ import { AutoSubmitSelect, ToolbarSearch } from "@/components/screens-client";
 import { TreePanel, type TreeNode } from "@/components/tree-panel";
 import { Badge, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
+import { businessViewWhereFor } from "@/lib/cmdb/business-views";
 import { ciWhereFor } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 import { pageNumber } from "@/lib/record-number";
@@ -60,7 +61,8 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
   const where: Prisma.CiWhereInput = {
     AND: [scope, q ? { name: { contains: q, mode: "insensitive" } } : {}, type ? { ciTypeId: type } : {}, stateWhere],
   };
-  const [rows, total, types, perType, states] = await Promise.all([
+  const viewsWhere = businessViewWhereFor(user);
+  const [rows, total, types, perType, states, viewCount] = await Promise.all([
     db.ci.findMany({
       where,
       orderBy: { name: "asc" },
@@ -72,6 +74,7 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
     db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, parentId: true } }),
     db.ci.groupBy({ by: ["ciTypeId"], where: scope, _count: { _all: true } }),
     db.ciState.findMany({ orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, type: true } }),
+    viewsWhere ? db.businessView.count({ where: viewsWhere }) : 0,
   ]);
   const counts = new Map(perType.map((r) => [r.ciTypeId, r._count._all]));
   const chosen = types.find((t) => t.id === type);
@@ -90,7 +93,11 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
           searchLabel="Search CI types"
           phoneSummary="Browse by CI type"
           currentStyle="bold"
-          nodes={[{ key: "all", label: "All CIs", href: "/cmdb", count: all, icon: "all", current: !type }, ...typeNodes(types, counts, type)]}
+          nodes={[
+            { key: "all", label: "All CIs", href: "/cmdb", count: all, icon: "all", current: !type },
+            { key: "business-views", label: "Business views", href: "/cmdb/business-views", count: viewCount, icon: "network" },
+            ...typeNodes(types, counts, type),
+          ]}
         />
       }
     >

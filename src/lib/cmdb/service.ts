@@ -172,13 +172,22 @@ export async function createCiForAsset(assetId: string, ciTypeId: string, actor:
   });
 }
 
-/** Soft-deletes a CI and frees its asset, so the asset can be added to the CMDB again later. */
+/**
+ * Soft-deletes a CI and frees its asset, so the asset can be added to the CMDB again later.
+ * Business views built on the CI go with it: they cannot be opened without their base CI.
+ */
 export async function retireCi(id: string, actor: CmdbActor) {
   await db.$transaction(async (tx) => {
-    const ci = await tx.ci.findUnique({ where: { id }, include: { asset: { select: { tag: true } } } });
+    const ci = await tx.ci.findUnique({ where: { id }, include: { asset: { select: { tag: true } }, businessViews: { select: { id: true, name: true } } } });
     if (!ci) throw new CmdbError("That CI no longer exists.");
     await tx.ci.update({ where: { id }, data: { isDeleted: true, assetId: null } });
     await audit(tx, id, actor, "ci.deleted", ci.asset ? { detail: `Was asset ${ci.asset.tag}` } : undefined);
+    if (ci.businessViews.length) {
+      await tx.businessView.deleteMany({ where: { baseCiId: id } });
+      await tx.auditLog.createMany({
+        data: ci.businessViews.map((v) => ({ actorId: actor.id, actorType: actor.type, action: "businessView.deleted", entityType: "BusinessView", entityId: v.id, changes: { detail: `${v.name} (its base CI ${ci.name} was deleted)` } })),
+      });
+    }
   });
 }
 
@@ -198,6 +207,42 @@ export async function addRelationship(fromId: string, toId: string, typeId: stri
     await tx.ciRelationship.create({ data: { fromId, toId, typeId } });
     await audit(tx, fromId, actor, "ci.related", { detail: `${type.name} ${to.name}` });
     await audit(tx, toId, actor, "ci.related", { detail: `${type.inverseName} ${from.name}` });
+  });
+}
+
+/**
+ * One relationship type from `sourceId` to each CI in `otherIds` (or from each to it, for
+ * `direction` "in"), in one transaction. Relationships that already exist are skipped and
+ * named in the result; a CI gone or at end of life stops the whole lot.
+ */
+export async function addRelationships(sourceId: string, otherIds: string[], typeId: string, direction: "out" | "in", actor: CmdbActor) {
+  const others = [...new Set(otherIds)].filter(Boolean);
+  if (!others.length) throw new CmdbError("Check the highlighted fields.", { otherIds: ["Pick at least one CI."] });
+  if (others.includes(sourceId)) throw new CmdbError("A CI cannot relate to itself.");
+  return db.$transaction(async (tx) => {
+    // One query at a time: a transaction runs on a single connection.
+    const source = await tx.ci.findUnique({ where: { id: sourceId }, include: { state: { select: { type: true } } } });
+    const type = await tx.relationshipType.findUnique({ where: { id: typeId } });
+    const targets = await tx.ci.findMany({ where: { id: { in: others } }, include: { state: { select: { type: true } } } });
+    if (!source || source.isDeleted || targets.length !== others.length || targets.some((t) => t.isDeleted)) throw new CmdbError("That CI no longer exists.");
+    if (source.state.type === "END_OF_LIFE" || targets.some((t) => t.state.type === "END_OF_LIFE")) throw new CmdbError(END_OF_LIFE_MESSAGE);
+    if (!type?.isActive) throw new CmdbError("Check the highlighted fields.", { typeId: ["Choose a relationship type."] });
+    const added: string[] = [];
+    const skipped: string[] = [];
+    for (const other of targets.sort((a, b) => a.name.localeCompare(b.name))) {
+      const [fromId, toId] = direction === "out" ? [sourceId, other.id] : [other.id, sourceId];
+      const exists = await tx.ciRelationship.findUnique({ where: { fromId_toId_typeId: { fromId, toId, typeId } }, select: { id: true } });
+      if (exists) {
+        skipped.push(other.name);
+        continue;
+      }
+      await tx.ciRelationship.create({ data: { fromId, toId, typeId } });
+      const [from, to] = direction === "out" ? [source, other] : [other, source];
+      await audit(tx, fromId, actor, "ci.related", { detail: `${type.name} ${to.name}` });
+      await audit(tx, toId, actor, "ci.related", { detail: `${type.inverseName} ${from.name}` });
+      added.push(other.name);
+    }
+    return { added, skipped };
   });
 }
 

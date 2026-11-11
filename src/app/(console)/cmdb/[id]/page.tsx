@@ -5,7 +5,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
-import { ActionGroup, ActionsMenu, BackButton, groupItem, ModuleIcon, RecordScreen } from "@/components/screens";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, ModuleIcon, RecordScreen } from "@/components/screens";
+import { canManageViews } from "@/lib/cmdb/business-views";
 import { HistoryTab } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
 import { ciWhereFor, impactAnalysis, neighbourhood } from "@/lib/cmdb/service";
@@ -35,6 +36,8 @@ const HISTORY_LABELS = {
   "ci.downtime_updated": "Downtime changed",
   "ci.downtime_deleted": "Downtime deleted",
   "ci.downtime_removed": "Taken off a downtime",
+  "release.linked": "Linked to a release",
+  "release.unlinked": "Unlinked from a release",
   "problem.linked": "Linked to a problem",
   "problem.unlinked": "Unlinked from a problem",
   "change.linked": "Linked to a change",
@@ -58,11 +61,13 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
   await trackView(user.id, "Ci", ci.id);
   const editScope = ciWhereFor(user, "edit");
   const deleteScope = ciWhereFor(user, "delete");
-  const [canEdit, canDelete, types] = await Promise.all([
+  const [canEdit, canDelete, types, views] = await Promise.all([
     editScope ? db.ci.count({ where: { AND: [editScope, { id }] } }).then(Boolean) : false,
     deleteScope ? db.ci.count({ where: { AND: [deleteScope, { id }] } }).then(Boolean) : false,
     db.relationshipType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+    db.businessView.count({ where: { baseCiId: id } }),
   ]);
+  const makeViews = canManageViews(user);
 
   return (
     <RecordScreen
@@ -79,9 +84,21 @@ export default async function CiPage({ params, searchParams }: PageProps<"/cmdb/
         </>
       }
       menu={
-        canDelete ? (
+        canDelete || makeViews ? (
           <ActionsMenu>
-            <ConfirmButton action={retireCiAction.bind(null, id)} label="Delete" variant="menu" confirm="Delete this CI and hide its relationships?" />
+            {makeViews ? <MenuItem href={`/cmdb/business-views/new?ci=${id}`}>New business view</MenuItem> : null}
+            {canDelete ? (
+              <ConfirmButton
+                action={retireCiAction.bind(null, id)}
+                label="Delete"
+                variant="menu"
+                confirm={
+                  views
+                    ? `Delete this CI and hide its relationships? ${views === 1 ? "The business view built on it is" : `The ${views} business views built on it are`} deleted too.`
+                    : "Delete this CI and hide its relationships?"
+                }
+              />
+            ) : null}
           </ActionsMenu>
         ) : null
       }

@@ -292,6 +292,8 @@ model User {
   taskTimers                 TaskTimer[]                @relation("TaskTimerUser")
   purchaseNotes              PurchaseNote[]             @relation("PurchaseNoteAuthor")
   cisManaged                 Ci[]                       @relation("CiManager")
+  businessViewsCreated       BusinessView[]             @relation("BusinessViewCreatedBy")
+  businessViewsUpdated       BusinessView[]             @relation("BusinessViewUpdatedBy")
   ciDowntimesCreated         CiDowntime[]               @relation("CiDowntimeCreatedBy")
   problemApprovalLevelsAdded ProblemApprovalLevel[]     @relation("ProblemApprovalLevelAuthor")
   releaseApprovalLevelsAdded ReleaseApprovalLevel[]     @relation("ReleaseApprovalLevelAuthor")
@@ -2982,9 +2984,41 @@ model Ci {
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
   releases     ReleaseCi[]
+  businessViews BusinessView[]
 
   @@index([ciTypeId])
   @@index([isDeleted, name])
+}
+
+enum BusinessViewLayout {
+  /// Placed by hand; CIs not yet placed fan out around the base CI.
+  FREE
+  LEFT_RIGHT
+  TOP_DOWN
+}
+
+/// A business view (CMDB > Business views): a saved diagram of the CIs around one base CI.
+/// It shows the relationships of the CIs in `expanded` (CI ids), starting from the base CI;
+/// a CI is drawn when it can be reached from the base through expanded CIs. `positions`
+/// holds where CIs were put in the free layout, as { ciId: { x, y } }. Each person sees only
+/// the CIs their CMDB access allows; saving keeps the entries for CIs the saver cannot see.
+model BusinessView {
+  id          String             @id @default(cuid())
+  name        String             @unique
+  description String?
+  baseCiId    String
+  baseCi      Ci                 @relation(fields: [baseCiId], references: [id], onDelete: Cascade)
+  layout      BusinessViewLayout @default(FREE)
+  expanded    String[]           @default([])
+  positions   Json               @default("{}")
+  createdById String?
+  createdBy   User?              @relation("BusinessViewCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedById String?
+  updatedBy   User?              @relation("BusinessViewUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([baseCiId])
 }
 
 /// A planned outage of CIs (the CI's Downtimes tab). Downtimes planned on a change stay on

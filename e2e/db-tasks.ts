@@ -60,6 +60,10 @@ async function cleanup() {
   const stage5 = [...assets, ...cis, ...licenses].map((r) => r.id);
   await db.auditLog.deleteMany({ where: { entityId: { in: stage5 } } });
   await db.emailMessage.deleteMany({ where: { entityId: { in: stage5 } } });
+  // Business views (Phase 170) would go with their base CI; their history rows go first.
+  const views = await db.businessView.findMany({ where: { OR: [{ name: { startsWith: "E2E " } }, { baseCiId: { in: cis.map((c) => c.id) } }] }, select: { id: true } });
+  await db.auditLog.deleteMany({ where: { entityType: "BusinessView", entityId: { in: views.map((v) => v.id) } } });
+  await db.businessView.deleteMany({ where: { id: { in: views.map((v) => v.id) } } });
   await db.ci.deleteMany({ where: { id: { in: cis.map((c) => c.id) } } });
   await db.ciDowntime.deleteMany({ where: { description: { startsWith: "E2E " } } });
   // Task history lines whose task is gone (tasks go with the records deleted above).

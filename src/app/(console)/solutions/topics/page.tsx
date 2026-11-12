@@ -35,7 +35,7 @@ export default async function TopicsPage() {
               {t.name} <span className="text-xs text-slate-400">({count.get(t.id) ?? 0})</span>
             </Link>
             <div className="flex items-center gap-2">
-              <ActionForm action={setTopicOwnerAction.bind(null, t.id)} submitLabel="Set owner" className="flex items-end gap-2">
+              <ActionForm action={setTopicOwnerAction.bind(null, t.id)} submitLabel="Set owner" className="flex flex-wrap items-end gap-2">
                 <label className="sr-only" htmlFor={`topic-owner-${t.id}`}>
                   Owner of {t.name}
                 </label>

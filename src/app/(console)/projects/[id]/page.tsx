@@ -414,7 +414,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                     </span>
                   ) : null}
                   {access.milestones.edit && !access.limit ? (
-                    <ActionForm action={milestoneOwnerAction.bind(null, id, m.id)} submitLabel="Set owner" className="flex items-end gap-2">
+                    <ActionForm action={milestoneOwnerAction.bind(null, id, m.id)} submitLabel="Set owner" className="flex flex-wrap items-end gap-2">
                       <label className="sr-only" htmlFor={`ms-owner-${m.id}`}>
                         Owner of {m.title}
                       </label>
@@ -747,7 +747,7 @@ async function ProjectAssociations({ projectId, canEdit }: { projectId: string; 
             ))}
         </Table>
         {canEdit ? (
-          <ActionForm action={linkProjectAction.bind(null, projectId, "request")} submitLabel="Link request" className="flex items-end gap-2">
+          <ActionForm action={linkProjectAction.bind(null, projectId, "request")} submitLabel="Link request" className="flex flex-wrap items-end gap-2">
             <Field label="Request number" name="number" id="link-request">
               <Input id="link-request" name="number" placeholder="e.g. 42" className="w-32" />
               <FieldError name="number" />
@@ -776,7 +776,7 @@ async function ProjectAssociations({ projectId, canEdit }: { projectId: string; 
             ))}
         </Table>
         {canEdit ? (
-          <ActionForm action={linkProjectAction.bind(null, projectId, "change")} submitLabel="Link change" className="flex items-end gap-2">
+          <ActionForm action={linkProjectAction.bind(null, projectId, "change")} submitLabel="Link change" className="flex flex-wrap items-end gap-2">
             <Field label="Change number" name="number" id="link-change">
               <Input id="link-change" name="number" placeholder="e.g. 7" className="w-32" />
               <FieldError name="number" />

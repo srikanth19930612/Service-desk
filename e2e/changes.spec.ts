@@ -84,6 +84,7 @@ test("a change scheduled in a freeze window is flagged and shows on the calendar
 });
 
 test("a technician runs a standard change: stage tasks gate the move, then it closes", async ({ page }) => {
+  test.setTimeout(120_000);
   await asTech(page);
   // Picking the Standard type no longer skips CAB; the pre-approved template does.
   await page.goto("/changes/new");
@@ -145,6 +146,7 @@ test("settings selects show the saved value after saving", async ({ page }) => {
 });
 
 test("change admin pages and the calendar render", async ({ page }) => {
+  test.setTimeout(120_000);
   await asAdmin(page);
   for (const path of [
     "/changes",

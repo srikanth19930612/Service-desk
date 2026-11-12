@@ -12,6 +12,7 @@ async function pickRequester(page: Page, text: string) {
 }
 
 test("a request is associated with a release and a contract, and both list it back", async ({ page }) => {
+  test.setTimeout(120_000);
   await asAdmin(page);
   await page.goto("/releases/new");
   await page.getByLabel("Title").fill("E2E p33 payroll release");

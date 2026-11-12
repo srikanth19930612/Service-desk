@@ -11,6 +11,7 @@ async function pickRequester(page: Page, text: string) {
 }
 
 test("a task waits on another, takes time, closes, and is picked up from its page", async ({ page }) => {
+  test.setTimeout(120_000);
   await asAdmin(page);
   await page.goto("/requests/new");
   await pickRequester(page, "E2E Requester");

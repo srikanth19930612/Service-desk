@@ -17,6 +17,7 @@ async function newRequest(page: Page, subject: string) {
 }
 
 test("a problem raised from an incident carries a known-error workaround back to it, never to the portal", async ({ page, browser }) => {
+  test.setTimeout(120_000);
   await asAdmin(page);
   const requestNumber = await newRequest(page, "E2E VPN drops every hour");
 

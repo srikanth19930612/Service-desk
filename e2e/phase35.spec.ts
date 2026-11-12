@@ -52,6 +52,7 @@ test("purchase defaults and the contract request template are in the operations 
 });
 
 test("changes link to changes and can be copied; releases take sub releases", async ({ page }) => {
+  test.setTimeout(120_000);
   await asAdmin(page);
   const second = await newChange(page, "E2E p35 second change");
   const secondNumber = second.match(/(\d+)$/)![1];

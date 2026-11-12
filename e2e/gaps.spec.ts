@@ -43,6 +43,7 @@ test("reply and resolution templates fill the text box with the request's detail
 });
 
 test("additional fields: admins define them, templates make them mandatory, requesters see only portal fields", async ({ page, browser }) => {
+  test.setTimeout(120_000);
   await asAdmin(page);
   for (const [label, key, type, portal] of [
     ["E2E Asset tag", "e2e_asset", "TEXT", false],

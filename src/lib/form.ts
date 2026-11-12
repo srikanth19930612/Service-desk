@@ -2,7 +2,8 @@ import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 
 export type FormState =
-  | { ok?: boolean; message?: string; error?: string; fieldErrors?: Record<string, string[] | undefined> }
+  /** `notes`: lines under the message, such as the records a list action could not change and why. */
+  | { ok?: boolean; message?: string; error?: string; fieldErrors?: Record<string, string[] | undefined>; notes?: string[] }
   | undefined;
 
 /** Reads a FormData into a plain object; repeated keys (multi-selects) become arrays. */

@@ -334,7 +334,35 @@ async function loadOpen(tx: Tx, id: string) {
   return current;
 }
 
-export async function setReleaseStatus(id: string, statusId: string, comment: string | null, actor: ReleaseActor) {
+/** A closure code and closing comments given with a close (the list's Close): each left out stays as it is. */
+export type ReleaseClosure = { closureCodeId?: string | null; closureComments?: string | null };
+
+/**
+ * The closure fields to write with a status move, and their history lines. A closure code must
+ * be active, unless it is the one the release already has.
+ */
+async function closureUpdate(tx: Tx, current: { closureCodeId: string | null; closureComments: string | null }, closure: ReleaseClosure | undefined) {
+  const data: { closureCodeId?: string | null; closureComments?: string | null } = {};
+  const changes: { field: string; label: string; from: string | null; to: string | null }[] = [];
+  if (!closure) return { data, changes, codeId: current.closureCodeId };
+  if (closure.closureCodeId !== undefined && closure.closureCodeId !== current.closureCodeId) {
+    const [code, old] = await Promise.all([
+      closure.closureCodeId ? tx.releaseClosureCode.findUnique({ where: { id: closure.closureCodeId } }) : null,
+      current.closureCodeId ? tx.releaseClosureCode.findUnique({ where: { id: current.closureCodeId } }) : null,
+    ]);
+    if (closure.closureCodeId && !code?.isActive) throw new ReleaseError("Choose an active closure code.", { closureCodeId: ["Choose an active closure code."] });
+    data.closureCodeId = closure.closureCodeId;
+    changes.push({ field: "closureCodeId", label: "Closure code", from: old?.name ?? null, to: code?.name ?? null });
+  }
+  const comments = closure.closureComments?.trim() || null;
+  if (closure.closureComments !== undefined && comments !== (current.closureComments ?? null)) {
+    data.closureComments = comments;
+    changes.push({ field: "closureComments", label: "Closure comments", from: current.closureComments, to: comments });
+  }
+  return { data, changes, codeId: data.closureCodeId !== undefined ? data.closureCodeId : current.closureCodeId };
+}
+
+export async function setReleaseStatus(id: string, statusId: string, comment: string | null, actor: ReleaseActor, closure?: ReleaseClosure) {
   await db.$transaction(async (tx) => {
     const current = await loadOpen(tx, id);
     const status = await tx.stageStatus.findUnique({ where: { id: statusId } });
@@ -343,19 +371,24 @@ export async function setReleaseStatus(id: string, statusId: string, comment: st
     }
     if (status.id === current.statusId) return;
     const finishing = status.systemKey === "closure.completed" || status.systemKey === "closure.cancelled";
+    // Written in the same move as the status, so a refused close leaves them as they were.
+    const close = await closureUpdate(tx, current, closure);
     if (status.systemKey === "closure.completed" && (await openTaskCount(tx, owner(id))) > 0) {
       throw new ReleaseError("Complete or cancel every task before completing the release.");
     }
-    if (status.systemKey === "closure.completed" && !current.closureCodeId && (await getSetting("itsm", tx)).releaseRequireClosureCode) {
+    if (status.systemKey === "closure.completed" && !close.codeId && (await getSetting("itsm", tx)).releaseRequireClosureCode) {
       throw new ReleaseError("Set a closure code (Edit) before completing the release.");
     }
     if (status.systemKey === "closure.completed") {
       const missing = await stageExitErrors(tx, "release", current, current.stage);
       if (missing) throw new ReleaseError(`Fill in ${missing.join(", ")} before completing the release.`);
     }
-    await moveGuarded(tx, current, { statusId: status.id, statusComment: comment, completedAt: finishing ? new Date() : null });
+    await moveGuarded(tx, current, { statusId: status.id, statusComment: comment, completedAt: finishing ? new Date() : null, ...close.data });
     const from = await tx.stageStatus.findUniqueOrThrow({ where: { id: current.statusId } });
-    await recordWork(tx, owner(id), actor, "release.status", { changes: [{ field: "statusId", label: "Status", from: from.name, to: status.name }], detail: comment ?? undefined });
+    await recordWork(tx, owner(id), actor, "release.status", {
+      changes: [{ field: "statusId", label: "Status", from: from.name, to: status.name }, ...close.changes],
+      detail: comment ?? undefined,
+    });
     await notify(tx, id, status, actor, comment);
   });
 }
@@ -427,13 +460,14 @@ export async function approveReleaseStage(id: string, comment: string | null, ac
   });
 }
 
-export async function cancelRelease(id: string, comment: string, actor: ReleaseActor) {
+export async function cancelRelease(id: string, comment: string, actor: ReleaseActor, closure?: ReleaseClosure) {
   if (!comment.trim()) throw new ReleaseError("Say why the release is cancelled.", { comment: ["Say why the release is cancelled."] });
   await db.$transaction(async (tx) => {
     const current = await loadOpen(tx, id);
     const status = await statusFor(tx, "closure.cancelled");
-    await moveGuarded(tx, current, { stage: "closure", statusId: status.id, statusComment: comment, completedAt: new Date() });
-    await recordWork(tx, owner(id), actor, "release.cancelled", { detail: comment });
+    const close = await closureUpdate(tx, current, closure);
+    await moveGuarded(tx, current, { stage: "closure", statusId: status.id, statusComment: comment, completedAt: new Date(), ...close.data });
+    await recordWork(tx, owner(id), actor, "release.cancelled", { detail: comment, ...(close.changes.length ? { changes: close.changes } : {}) });
     await notify(tx, id, status, actor, comment);
   });
 }

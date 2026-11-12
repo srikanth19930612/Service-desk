@@ -1,87 +1,101 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
 import type { Prisma } from "@/generated/prisma/client";
+import { ListCloseMenu } from "@/components/list-close-menu";
+import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { RecordBoard } from "@/components/record-board";
-import { CalendarDays, ChevronDown, List, Network, Settings, SquareKanban, StickyNote } from "lucide-react";
+import { CalendarDays, ChevronDown, LayoutList, List, Network, Settings, SquareKanban, StickyNote } from "lucide-react";
 import { ListScreen, listToolButton, ModuleIcon, NewSplitButton, Paging, RecordCell, rowIconLink, TaskRing, ViewSelector } from "@/components/screens";
 import { BulkForm, ToolbarSearch } from "@/components/screens-client";
 import { SelectAll } from "@/components/select-all";
+import { TableSettings } from "@/components/table-settings";
 import { Badge, cx, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
+import { CHANGE_SORTS, CHANGE_VIEWS, changeViewOrder, changeViewWhere, isChangeView, type ChangeView } from "@/lib/changes/list";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { CHANGE_STAGE_ICON, CHANGE_STAGE_LABEL, CHANGE_STAGES, type ChangeStageKey } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
+import { listColumnsFor } from "@/lib/list-columns-store";
+import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { bulkChangeAction } from "./actions";
 import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 
-const VIEWS = {
-  open: "Open changes",
-  mine: "My changes",
-  cab: "Waiting for CAB",
-  upcoming: "Scheduled changes",
-  closed: "Closed changes",
-  all: "All changes",
-  trash: "Trash",
-} as const;
-type View = keyof typeof VIEWS;
-const PAGE_SIZE = 25;
 /** The bulk form the toolbar buttons and row checkboxes belong to. */
 const FORM = "changes-bulk";
 
 const layoutLink = (on: boolean) => cx("flex w-[2rem] items-center justify-center", on ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50");
 const assignSelect = "mt-1 block h-[1.7333rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8rem] text-sd-text focus:border-indigo-500 focus:outline-none";
 
+/** What each List view column needs loaded. */
+const COLUMN_INCLUDE: Record<string, Prisma.ChangeInclude> = {
+  owner: { owner: { select: { name: true } } },
+  category: { category: { select: { name: true } } },
+  priority: { priority: { select: { name: true, color: true } } },
+  changeType: { changeType: { select: { name: true, color: true } } },
+  status: { status: { select: { name: true } } },
+  workflow: { workflow: { select: { name: true } } },
+  requester: { requester: { select: { name: true } } },
+  manager: { manager: { select: { name: true } } },
+  group: { group: { select: { name: true } } },
+  site: { site: { select: { name: true } } },
+  risk: { risk: { select: { name: true, color: true } } },
+  impact: { impact: { select: { name: true } } },
+  urgency: { urgency: { select: { name: true } } },
+  template: { template: { select: { name: true } } },
+};
+
+/** Changes raised by maintenance schedules (MaintenanceRun rows; the change may since be deleted). */
+async function maintenanceChangeIds() {
+  const runs = await db.maintenanceRun.findMany({ where: { recordType: "CHANGE", recordId: { not: null } }, select: { recordId: true }, distinct: ["recordId"] });
+  return runs.map((r) => r.recordId!);
+}
+
 export default async function ChangesPage({ searchParams }: PageProps<"/changes">) {
   const user = await requireUser();
   const scope = changeWhereFor(user, "view");
   if (!scope) redirect("/forbidden");
   const sp = await searchParams;
-  const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "open") as View;
+  const view: ChangeView = isChangeView(sp.view) ? sp.view : "open";
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const page = pageNumber(sp.page);
   const now = new Date();
-  const board = sp.layout === "board" && sp.view !== "trash";
+  // Cards (the reference's Template view) unless the List view's table or the board is asked for.
+  const board = sp.layout === "board" && view !== "trash";
+  const table = !board && sp.layout === "table";
+  const size = pageSizeOf(sp.size);
+  const sort = sortKeyOf(CHANGE_SORTS, sp.sort);
+  const dir = sortDirOf(sp.dir) ?? "desc";
 
-  const mine: Prisma.ChangeWhereInput = {
-    OR: [{ ownerId: user.id }, { managerId: user.id }, { implementerId: user.id }, { reviewerId: user.id }, { uatOwnerId: user.id }, { requesterId: user.id }],
-  };
-  const byView: Record<View, Prisma.ChangeWhereInput> = {
-    open: { completedAt: null },
-    mine: { AND: [mine, { completedAt: null }] },
-    cab: { cabStatus: "PENDING", completedAt: null },
-    upcoming: { completedAt: null, scheduledEnd: { gte: now } },
-    closed: { completedAt: { not: null } },
-    all: {},
-    trash: {},
-  };
   const deleteScope = changeWhereFor(user, "delete");
   const editScope = changeWhereFor(user, "edit");
   const canDelete = Boolean(deleteScope);
   const canCreate = can(user, "changes", "create");
   // Pick up and Assign change who works on a change, so they need the assign permission too.
   const canAssign = Boolean(editScope) && can(user, "changes", "assign");
-  const bulk = !board && (view === "trash" ? canDelete : canDelete || canAssign);
+  const canClose = Boolean(editScope) && can(user, "changes", "close");
+  const bulk = !board && (view === "trash" ? canDelete : canDelete || canAssign || canClose);
   const base: Prisma.ChangeWhereInput = view === "trash" ? (deleteScope ? { ...deleteScope, isDeleted: true } : { id: "-" }) : scope;
   const num = trailingRecordNumber(q);
   const search: Prisma.ChangeWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
-  const where: Prisma.ChangeWhereInput = { AND: [base, byView[view], search] };
-  const [rows, total, settings, templates, people] = await Promise.all([
-    db.change.findMany({
-      where,
-      orderBy: view === "upcoming" ? { scheduledStart: "asc" } : { createdAt: "desc" },
-      take: PAGE_SIZE,
-      skip: (page - 1) * PAGE_SIZE,
-      include: {
+  const viewWhere = changeViewWhere(view, { userId: user.id, now, maintenanceIds: view === "maintenance" ? await maintenanceChangeIds() : [] });
+  const where: Prisma.ChangeWhereInput = { AND: [base, viewWhere, search] };
+  const orderBy = (sort ? orderFor(CHANGE_SORTS[sort], dir) : changeViewOrder(view)) as Prisma.ChangeOrderByWithRelationInput[];
+  const columns = table ? await listColumnsFor(user.id, "changes") : [];
+  const include: Prisma.ChangeInclude = table
+    ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
+    : {
         changeType: { select: { name: true, color: true } },
         status: { select: { name: true } },
         priority: { select: { name: true, color: true } },
         template: { select: { name: true } },
         workflow: { select: { name: true } },
         tasks: { select: { status: true } },
-      },
-    }),
+      };
+  const [rows, total, settings, templates, people, closureCodes] = await Promise.all([
+    db.change.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
     db.change.count({ where }),
     getSetting("itsm"),
     canCreate ? db.changeTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
@@ -91,6 +105,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
           db.technicianGroup.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
         ])
       : null,
+    bulk && canClose && view !== "trash" ? db.changeClosureCode.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
   ]);
   // The gear (edit) shows only on open rows the person may edit.
   const editable = new Set(
@@ -98,29 +113,39 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
       ? (await db.change.findMany({ where: { AND: [editScope, { completedAt: null, id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id)
       : [],
   );
-  const qs = (patch: Record<string, string | number>) => {
-    const p = new URLSearchParams({ view, ...(q ? { q } : {}), ...(board ? { layout: "board" } : {}) });
-    for (const [k, v] of Object.entries(patch)) p.set(k, String(v));
+  const keep = { view, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
+  const qs = (patch: Record<string, string | number | null>) => {
+    const p = new URLSearchParams(keep);
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === null) p.delete(k);
+      else p.set(k, String(v));
+    }
     return `?${p}`;
   };
+  const prefix = settings.changePrefix;
+  const showBulk = bulk && !board;
 
   return (
     <ListScreen
       selector={
         <ViewSelector
-          title={VIEWS[view]}
+          title={CHANGE_VIEWS[view]}
           label="Change views"
           current={view}
-          views={(Object.keys(VIEWS) as View[]).filter((v) => v !== "trash" || deleteScope).map((v) => ({ key: v, label: VIEWS[v], href: `/changes${qs({ view: v, page: 1 })}` }))}
+          views={(Object.keys(CHANGE_VIEWS) as ChangeView[]).filter((v) => v !== "trash" || deleteScope).map((v) => ({ key: v, label: CHANGE_VIEWS[v], href: `/changes${qs({ view: v, page: null })}` }))}
         />
       }
       right={
         <nav aria-label="Layout" className="inline-flex h-[1.7333rem] divide-x divide-sd-input overflow-hidden rounded border border-sd-input bg-white">
-          <Link href={`/changes${qs({ layout: "list", page: 1 })}`} aria-current={!board ? "page" : undefined} title="List view" className={layoutLink(!board)}>
+          <Link href={`/changes${qs({ layout: "table", page: null })}`} aria-current={table ? "page" : undefined} title="List view" className={layoutLink(table)}>
             <List className="h-4 w-4" aria-hidden />
-            <span className="sr-only">List</span>
+            <span className="sr-only">List view</span>
           </Link>
-          <Link href={`/changes${qs({ layout: "board", page: 1 })}`} aria-current={board ? "page" : undefined} title="Board view" className={layoutLink(board)}>
+          <Link href={`/changes${qs({ layout: null, page: null })}`} aria-current={!board && !table ? "page" : undefined} title="Template view" className={layoutLink(!board && !table)}>
+            <LayoutList className="h-4 w-4" aria-hidden />
+            <span className="sr-only">Template view</span>
+          </Link>
+          <Link href={`/changes${qs({ layout: "board", page: null })}`} aria-current={board ? "page" : undefined} title="Board view" className={layoutLink(board)}>
             <SquareKanban className="h-4 w-4" aria-hidden />
             <span className="sr-only">Board</span>
           </Link>
@@ -132,7 +157,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
       }
       toolbar={
         <>
-          <ToolbarSearch label="Search changes" value={q} keep={{ view, layout: board ? "board" : "" }} />
+          <ToolbarSearch label="Search changes" value={q} keep={{ view, layout: board ? "board" : table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "" }} />
           {canCreate ? (
             <NewSplitButton
               href="/changes/new"
@@ -194,74 +219,183 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
               </details>
             </>
           ) : null}
+          {bulk && view !== "trash" && canClose ? <ListCloseMenu form={FORM} noun="change" closeStage="Close" codes={closureCodes} /> : null}
         </>
       }
-      paging={!board ? <Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/changes${qs({ page: n })}`} /> : null}
+      paging={!board ? <Paging total={total} page={page} size={size} hrefFor={(n) => `/changes${qs({ page: n })}`} /> : null}
+      tools={
+        !board ? (
+          <>
+            {table ? <ListColumnsMenu list="changes" shown={columns} /> : null}
+            <TableSettings
+              action="/changes"
+              sorts={CHANGE_SORTS}
+              sort={sort}
+              dir={dir}
+              size={size}
+              keep={{ view, q, layout: table ? "table" : "" }}
+              defaultOrder={view === "upcoming" ? "The view's order (soonest first)" : "The view's order (newest first)"}
+            />
+          </>
+        ) : null
+      }
     >
       {board ? (
         <div className="p-4 md:p-6">
           <p className="mb-2 text-xs text-slate-500">Changes move between stages from their own page, where each stage&apos;s tasks and approvals are checked.</p>
-          <RecordBoard label="Changes by stage" columns={await changeColumns(where, settings.changePrefix, `/changes${qs({ layout: "list", page: 1 })}`)} />
+          <RecordBoard label="Changes by stage" columns={await changeColumns(where, prefix, `/changes${qs({ layout: null, page: null })}`)} />
         </div>
       ) : (
         <>
-          {bulk ? <BulkForm id={FORM} action={bulkChangeAction} confirm={{ trash: "Move the selected changes to the trash?" }} /> : null}
-          <Table flush head={[bulk ? <SelectAll name="ids" form={FORM} label="Select all changes" /> : "", "Changes", "Status", "Tasks"]} empty="No changes here.">
-            {rows.map((c) => {
-              const ref = `${settings.changePrefix}${c.number}`;
-              const done = c.tasks.filter((t) => t.status === "COMPLETED").length;
-              const StageIcon = CHANGE_STAGE_ICON[c.stage as ChangeStageKey] ?? CHANGE_STAGE_ICON.submission;
-              return (
-                <tr key={c.id}>
-                  <Td className="w-[1%] whitespace-nowrap">
-                    <div className="flex items-center gap-1">
-                      {bulk ? <input type="checkbox" form={FORM} name="ids" value={c.id} aria-label={`Select ${ref}`} className="mr-1 h-4 w-4 accent-indigo-600" /> : null}
-                      {editable.has(c.id) ? (
-                        <Link href={`/changes/${c.number}/edit`} aria-label={`Edit ${ref}`} title="Edit" className={rowIconLink}>
-                          <Settings className="h-4 w-4" aria-hidden />
+          {showBulk ? <BulkForm id={FORM} action={bulkChangeAction} confirm={{ trash: "Move the selected changes to the trash?" }} /> : null}
+          {table ? (
+            <Table
+              flush
+              head={[showBulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all changes" /> : "", "Change ID", "Title", ...columns.map((c) => c.label)]}
+              empty="No changes here."
+            >
+              {rows.map((c) => {
+                const ref = `${prefix}${c.number}`;
+                return (
+                  <tr key={c.id}>
+                    <Td className="w-[1%]">{showBulk ? <input type="checkbox" form={FORM} name="ids" value={c.id} aria-label={`Select ${ref}`} className="h-4 w-4 accent-indigo-600" /> : null}</Td>
+                    <Td className="whitespace-nowrap font-mono text-[0.8125rem] text-sd-ref">
+                      <Link href={`/changes/${c.number}`} className="hover:text-indigo-700">
+                        {ref}
+                      </Link>
+                    </Td>
+                    <Td className="min-w-[14rem]">
+                      <Link href={`/changes/${c.number}`} className="font-semibold text-sd-title hover:text-indigo-700">
+                        {c.title}
+                      </Link>
+                    </Td>
+                    {columns.map((col) => (
+                      <Td key={col.key} className="whitespace-nowrap">
+                        {changeCell(col.key, c as unknown as ChangeRow)}
+                      </Td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </Table>
+          ) : (
+            <Table flush head={[showBulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all changes" /> : "", "Changes", "Status", "Tasks"]} empty="No changes here.">
+              {rows.map((raw) => {
+                const c = raw as unknown as CardRow;
+                const ref = `${prefix}${c.number}`;
+                const done = c.tasks.filter((t) => t.status === "COMPLETED").length;
+                const StageIcon = CHANGE_STAGE_ICON[c.stage as ChangeStageKey] ?? CHANGE_STAGE_ICON.submission;
+                return (
+                  <tr key={c.id}>
+                    <Td className="w-[1%] whitespace-nowrap">
+                      <div className="flex items-center gap-1">
+                        {showBulk ? <input type="checkbox" form={FORM} name="ids" value={c.id} aria-label={`Select ${ref}`} className="mr-1 h-4 w-4 accent-indigo-600" /> : null}
+                        {editable.has(c.id) ? (
+                          <Link href={`/changes/${c.number}/edit`} aria-label={`Edit ${ref}`} title="Edit" className={rowIconLink}>
+                            <Settings className="h-4 w-4" aria-hidden />
+                          </Link>
+                        ) : null}
+                        <Link href={`/changes/${c.number}?tab=notes`} aria-label={`Notes of ${ref}`} title="Notes" className={rowIconLink}>
+                          <StickyNote className="h-4 w-4" aria-hidden />
                         </Link>
-                      ) : null}
-                      <Link href={`/changes/${c.number}?tab=notes`} aria-label={`Notes of ${ref}`} title="Notes" className={rowIconLink}>
-                        <StickyNote className="h-4 w-4" aria-hidden />
-                      </Link>
-                      <Link href={`/changes/${c.number}?tab=links`} aria-label={`Associations of ${ref}`} title="Associations" className={rowIconLink}>
-                        <Network className="h-4 w-4" aria-hidden />
-                      </Link>
-                    </div>
-                  </Td>
-                  {/* From md up, w-full with max-w-0 gives the record column the free width and truncates its meta line; phones scroll sideways. */}
-                  <Td className="w-full md:max-w-0">
-                    <RecordCell
-                      icon={<ModuleIcon module="change" />}
-                      reference={ref}
-                      title={c.title}
-                      href={`/changes/${c.number}`}
-                      meta={[
-                        { label: "Priority", value: c.priority ? <Badge color={c.priority.color} shape="square">{c.priority.name}</Badge> : "-" },
-                        { label: "Change type", value: c.changeType ? <Badge color={c.changeType.color} shape="square">{c.changeType.name}</Badge> : "-" },
-                        { label: "Template", value: c.template?.name ?? "-" },
-                        { label: "Workflow", value: c.workflow.name },
-                      ]}
-                    />
-                  </Td>
-                  <Td className="w-48">
-                    <div className="text-[0.8667rem] text-sd-text">{c.status.name}</div>
-                    <div className="mt-1 flex items-center gap-1 text-[0.8rem] text-sd-muted">
-                      <StageIcon className="h-3 w-3 shrink-0" aria-hidden />
-                      <span>{CHANGE_STAGE_LABEL[c.stage] ?? c.stage}</span>
-                    </div>
-                  </Td>
-                  <Td className="w-44 py-2">
-                    <TaskRing done={done} total={c.tasks.length} />
-                  </Td>
-                </tr>
-              );
-            })}
-          </Table>
+                        <Link href={`/changes/${c.number}?tab=links`} aria-label={`Associations of ${ref}`} title="Associations" className={rowIconLink}>
+                          <Network className="h-4 w-4" aria-hidden />
+                        </Link>
+                      </div>
+                    </Td>
+                    {/* From md up, w-full with max-w-0 gives the record column the free width and truncates its meta line; phones scroll sideways. */}
+                    <Td className="w-full md:max-w-0">
+                      <RecordCell
+                        icon={<ModuleIcon module="change" />}
+                        reference={ref}
+                        title={c.title}
+                        href={`/changes/${c.number}`}
+                        meta={[
+                          { label: "Priority", value: c.priority ? <Badge color={c.priority.color} shape="square">{c.priority.name}</Badge> : "-" },
+                          { label: "Change type", value: c.changeType ? <Badge color={c.changeType.color} shape="square">{c.changeType.name}</Badge> : "-" },
+                          { label: "Template", value: c.template?.name ?? "-" },
+                          { label: "Workflow", value: c.workflow.name },
+                        ]}
+                      />
+                    </Td>
+                    <Td className="w-48">
+                      <div className="text-[0.8667rem] text-sd-text">{c.status.name}</div>
+                      <div className="mt-1 flex items-center gap-1 text-[0.8rem] text-sd-muted">
+                        <StageIcon className="h-3 w-3 shrink-0" aria-hidden />
+                        <span>{CHANGE_STAGE_LABEL[c.stage] ?? c.stage}</span>
+                      </div>
+                    </Td>
+                    <Td className="w-44 py-2">
+                      <TaskRing done={done} total={c.tasks.length} />
+                    </Td>
+                  </tr>
+                );
+              })}
+            </Table>
+          )}
         </>
       )}
     </ListScreen>
   );
+}
+
+type Named = { name: string } | null;
+type CardRow = {
+  id: string;
+  number: number;
+  title: string;
+  stage: string;
+  status: { name: string };
+  priority: { name: string; color: string | null } | null;
+  changeType: { name: string; color: string | null } | null;
+  template: Named;
+  workflow: { name: string };
+  tasks: { status: string }[];
+};
+type ChangeRow = {
+  stage: string;
+  createdAt: Date;
+  completedAt: Date | null;
+  scheduledStart: Date | null;
+  scheduledEnd: Date | null;
+  priority?: { name: string; color: string | null } | null;
+  changeType?: { name: string; color: string | null } | null;
+  risk?: { name: string; color: string | null } | null;
+} & Partial<Record<"owner" | "category" | "status" | "workflow" | "requester" | "manager" | "group" | "site" | "impact" | "urgency" | "template", Named>>;
+
+const dash = <span className="text-slate-400">—</span>;
+const when = (d: Date | null) => (d ? formatDateTime(d) : dash);
+
+/** One List view cell. */
+function changeCell(key: string, c: ChangeRow): ReactNode {
+  switch (key) {
+    case "priority":
+    case "changeType":
+    case "risk": {
+      const v = c[key];
+      return v ? (
+        <Badge color={v.color} shape="square">
+          {v.name}
+        </Badge>
+      ) : (
+        dash
+      );
+    }
+    case "stage":
+      return CHANGE_STAGE_LABEL[c.stage] ?? c.stage;
+    case "scheduledStart":
+      return when(c.scheduledStart);
+    case "scheduledEnd":
+      return when(c.scheduledEnd);
+    case "created":
+      return when(c.createdAt);
+    case "completed":
+      return when(c.completedAt);
+    default: {
+      const v = c[key as "owner"];
+      return v?.name ?? (key === "owner" ? <span className="text-sd-muted">Unassigned</span> : dash);
+    }
+  }
 }
 
 const PER_COLUMN = 25;

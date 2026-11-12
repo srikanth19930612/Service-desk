@@ -1,4 +1,4 @@
-// The column choosers of the contract, maintenance and Activities lists: which columns each list
+// The column choosers of the contract, maintenance, Activities, change and release lists: which columns each list
 // can show, and each person's own choice of them, in the order they put them. The record's ID
 // and name are always shown.
 export type ListColumn = { key: string; label: string; default: boolean };
@@ -76,6 +76,56 @@ export const LIST_COLUMN_SETS = {
       { key: "scheduledEnd", label: "Scheduled End Time", default: false },
       { key: "scheduledStart", label: "Scheduled Start Time", default: false },
       { key: "site", label: "Site", default: false },
+    ],
+  },
+  // The change and release List views (Phase 172): the reference's columns first, as it shows them.
+  changes: {
+    path: "/changes",
+    always: "Change ID and Title",
+    columns: [
+      { key: "owner", label: "Change owner", default: true },
+      { key: "category", label: "Category", default: true },
+      { key: "priority", label: "Priority", default: true },
+      { key: "changeType", label: "Change type", default: true },
+      { key: "stage", label: "Stage", default: true },
+      { key: "status", label: "Status", default: true },
+      { key: "workflow", label: "Workflow", default: true },
+      { key: "requester", label: "Change requester", default: false },
+      { key: "manager", label: "Change manager", default: false },
+      { key: "group", label: "Group", default: false },
+      { key: "site", label: "Site", default: false },
+      { key: "risk", label: "Risk", default: false },
+      { key: "impact", label: "Impact", default: false },
+      { key: "urgency", label: "Urgency", default: false },
+      { key: "template", label: "Template", default: false },
+      { key: "scheduledStart", label: "Scheduled start", default: false },
+      { key: "scheduledEnd", label: "Scheduled end", default: false },
+      { key: "created", label: "Created time", default: false },
+      { key: "completed", label: "Completed time", default: false },
+    ],
+  },
+  releases: {
+    path: "/releases",
+    always: "Release ID and Title",
+    columns: [
+      { key: "type", label: "Type", default: true },
+      { key: "stage", label: "Stage", default: true },
+      { key: "status", label: "Status", default: true },
+      { key: "priority", label: "Priority", default: true },
+      { key: "engineer", label: "Release engineer", default: true },
+      { key: "scheduledEnd", label: "Scheduled end", default: true },
+      { key: "manager", label: "Release manager", default: false },
+      { key: "requester", label: "Release requester", default: false },
+      { key: "category", label: "Category", default: false },
+      { key: "group", label: "Group", default: false },
+      { key: "site", label: "Site", default: false },
+      { key: "risk", label: "Risk", default: false },
+      { key: "impact", label: "Impact", default: false },
+      { key: "urgency", label: "Urgency", default: false },
+      { key: "template", label: "Template", default: false },
+      { key: "scheduledStart", label: "Scheduled start", default: false },
+      { key: "created", label: "Created time", default: false },
+      { key: "completed", label: "Completed time", default: false },
     ],
   },
   "maintenance.tasks": {

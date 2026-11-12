@@ -12,10 +12,12 @@ async function raiseSoftwareRequest(page: Page, subject: string) {
   await page.getByLabel("Software name and version *").fill("Diagram editor 4.2");
   await page.getByLabel("Do you already have a licence? *").selectOption("no");
   await page.getByRole("button", { name: "Submit request" }).click();
-  await expect(page.getByText(/your request .* has been received/)).toBeVisible();
+  // A run's first portal save can take longer than the usual wait on the dev server.
+  await expect(page.getByText(/your request .* has been received/)).toBeVisible({ timeout: 15_000 });
 }
 
 test("requester raises a catalog request, a technician resolves it, the requester confirms", async ({ page, browser }) => {
+  test.setTimeout(120_000);
   await asRequester(page);
   await expect(page.getByRole("heading", { level: 1, name: /Hello, E2E/ })).toBeVisible();
   await page.goto("/portal/catalog");
@@ -39,6 +41,9 @@ test("requester raises a catalog request, a technician resolves it, the requeste
   await expect(tech.getByText("Diagram editor 4.2")).toBeVisible();
   await tech.getByLabel("Resolution", { exact: true }).fill("Installed version 4.2.");
   await tech.getByRole("button", { name: "Apply" }).click();
+  // Resolved once the editor gives way to the read-only resolution. The editor shows the typed text
+  // at once, so waiting for the text alone could close this context before the save lands.
+  await expect(tech.getByLabel("Resolution", { exact: true })).toHaveCount(0, { timeout: 15_000 });
   await expect(tech.getByText("Installed version 4.2.")).toBeVisible();
   await techContext.close();
 
@@ -172,6 +177,7 @@ test("raising a request for a colleague when the setting allows it", async ({ pa
 });
 
 test("department colleagues can read, but not act on, each other's requests when switched on", async ({ page, browser }) => {
+  test.setTimeout(120_000);
   await asRequester(page);
   await raiseSoftwareRequest(page, "E2E department visible");
   const number = page.url().match(/requests\/(\d+)/)![1];

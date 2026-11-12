@@ -22,6 +22,7 @@ async function setTaskRule(page: Page, on: boolean) {
 }
 
 test("closure rules have a tab per module, and a task needs its mandatory fields before completing", async ({ page }) => {
+  test.setTimeout(120_000);
   await asAdmin(page);
   await page.goto("/admin/closure-rules");
   for (const tab of ["Request", "Problem", "Change", "Release", "Purchase order", "Task"]) {

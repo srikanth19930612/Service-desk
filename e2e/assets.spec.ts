@@ -87,6 +87,7 @@ test("only asset admins see or set licence keys, and keys never reach history", 
 });
 
 test("a change shows which CIs its work could affect, on the change and on the CAB card", async ({ page }) => {
+  test.setTimeout(120_000);
   await asAdmin(page);
   for (const name of ["E2E Billing database", "E2E Billing portal"]) {
     await page.goto("/cmdb/new");

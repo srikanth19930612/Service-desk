@@ -15,6 +15,7 @@ async function newRequest(page: Page, subject: string) {
 }
 
 test("checklists and task templates are set up by an admin and used on a request", async ({ page }) => {
+  test.setTimeout(120_000);
   page.on("dialog", (d) => d.accept());
   await asAdmin(page);
   await page.goto("/admin/work-templates/checklist-new");

@@ -418,7 +418,7 @@ async function LoansTab({ assetId, canEdit, canLend, loanDays }: { assetId: stri
             <Td className="text-right">
               {canEdit && !l.returnedAt ? (
                 <div className="flex flex-wrap items-end justify-end gap-2">
-                  <ActionForm action={extendLoanAction.bind(null, assetId, l.id)} submitLabel="Extend loan" className="flex items-end gap-2">
+                  <ActionForm action={extendLoanAction.bind(null, assetId, l.id)} submitLabel="Extend loan" className="flex flex-wrap items-end gap-2">
                     <label className="sr-only" htmlFor={`extend-${l.id}`}>
                       New due date
                     </label>

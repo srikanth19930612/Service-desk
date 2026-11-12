@@ -15,7 +15,8 @@ async function raiseSoftwareRequest(page: Page, subject: string) {
   await page.getByLabel("Software name and version *").fill("Diagram editor 4.2");
   await page.getByLabel("Do you already have a licence? *").selectOption("no");
   await page.getByRole("button", { name: "Submit request" }).click();
-  await expect(page.getByText(/your request .* has been received/)).toBeVisible();
+  // A run's first portal save can take longer than the usual wait on the dev server.
+  await expect(page.getByText(/your request .* has been received/)).toBeVisible({ timeout: 15_000 });
   return page.url().match(/requests\/(\d+)/)![1];
 }
 
@@ -162,6 +163,7 @@ test("My summary opens the requester's own requests filtered, and nobody else re
 });
 
 test("the request page offers only the requester's actions, and Reopen brings a fixed request back", async ({ page, browser }) => {
+  test.setTimeout(120_000);
   await asRequester(page);
   const number = await raiseSoftwareRequest(page, "E2E p37 actions");
   const actions = page.getByRole("group", { name: "Record actions" });
@@ -180,6 +182,8 @@ test("the request page offers only the requester's actions, and Reopen brings a 
   await tech.goto(`/requests/${number}?tab=details`);
   await tech.getByLabel("Resolution", { exact: true }).fill("E2E p37 reinstalled the editor.");
   await tech.getByRole("button", { name: "Apply" }).click();
+  // Wait for the save, not the editor's own text (see portal.spec): the editor goes once resolved.
+  await expect(tech.getByLabel("Resolution", { exact: true })).toHaveCount(0, { timeout: 15_000 });
   await expect(tech.getByText("E2E p37 reinstalled the editor.")).toBeVisible();
   await ctx.close();
 

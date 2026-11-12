@@ -39,6 +39,7 @@ import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { deleteReleaseDowntime, saveReleaseDowntime } from "@/lib/releases/downtimes";
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 import { trailingRecordNumber } from "@/lib/record-number";
+import { getSetting } from "@/lib/settings";
 
 const actorOf = (u: CurrentUser): ReleaseActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -263,6 +264,63 @@ function bulkValue(formData: FormData, key: string): string | null | undefined {
  * The list toolbar's actions on the ticked releases (op: trash, restore, pickup or assign). Each
  * release is checked the way its own page's action checks it; releases that fail are skipped.
  */
+/**
+ * Close on the list, as for changes: each selected release through its own page's checks; Completed
+ * only for releases in their Closure stage, Cancelled for any open release with a comment. Each
+ * release that is not closed is named with the reason.
+ */
+async function bulkClose(user: CurrentUser, ids: string[], formData: FormData): Promise<FormState> {
+  if (!can(user, "releases", "close")) return { error: "You cannot close releases." };
+  const as = String(formData.get("closeAs") ?? "");
+  if (as !== "completed" && as !== "cancelled") return { error: "Choose Completed or Cancelled." };
+  const comment = String(formData.get("closeComment") ?? "").trim();
+  if (as === "cancelled" && !comment) return { error: "Say why the releases are cancelled (Status comment)." };
+  const code = String(formData.get("closureCodeId") ?? "");
+  const comments = String(formData.get("closureComments") ?? "").trim();
+  // Left empty, the closure code and comments stay as each release has them.
+  const closure = { ...(code ? { closureCodeId: code } : {}), ...(comments ? { closureComments: comments } : {}) };
+  const actor = actorOf(user);
+  const [rows, completed, { releasePrefix }] = await Promise.all([
+    db.release.findMany({ where: { id: { in: ids }, isDeleted: false }, orderBy: { number: "asc" }, select: { id: true, number: true, stage: true, completedAt: true } }),
+    db.stageStatus.findFirst({ where: { module: "RELEASE", systemKey: "closure.completed" }, select: { id: true } }),
+    getSetting("itsm"),
+  ]);
+  const notes: string[] = [];
+  let done = 0;
+  for (const r of rows) {
+    const ref = `${releasePrefix}${r.number}`;
+    if (!(await guard(user, r.id, "edit"))) {
+      notes.push(`${ref}: you cannot change it.`);
+      continue;
+    }
+    if (r.completedAt) {
+      notes.push(`${ref}: it is already closed.`);
+      continue;
+    }
+    try {
+      if (as === "completed") {
+        if (r.stage !== "closure" || !completed) {
+          notes.push(`${ref}: it is not in its Closure stage yet; move it there from its page.`);
+          continue;
+        }
+        await setReleaseStatus(r.id, completed.id, comment || null, actor, closure);
+      } else {
+        await cancelRelease(r.id, comment, actor, closure);
+      }
+      done++;
+    } catch (err) {
+      if (!(err instanceof ReleaseError)) throw err;
+      notes.push(`${ref}: ${err.message}`);
+    }
+  }
+  const missing = ids.length - rows.length;
+  if (missing) notes.push(`${missing === 1 ? "1 release no longer exists" : `${missing} releases no longer exist`}.`);
+  revalidatePath("/releases");
+  const verb = as === "completed" ? "completed" : "cancelled";
+  if (!done) return { error: `No release was ${verb}.`, notes };
+  return { ok: true, message: `${done} ${done === 1 ? "release" : "releases"} ${verb}.${notes.length ? ` ${notes.length} not:` : ""}`, notes };
+}
+
 export async function bulkReleaseAction(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const ids = [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
@@ -270,6 +328,7 @@ export async function bulkReleaseAction(_: FormState, formData: FormData): Promi
   if (ids.length > BULK_LIMIT) return { error: `Select at most ${BULK_LIMIT} releases at a time.` };
   const op = String(formData.get("op") ?? "");
   const actor = actorOf(user);
+  if (op === "close") return bulkClose(user, ids, formData);
 
   let scope: Prisma.ReleaseWhereInput | null;
   let apply: (id: string) => Promise<unknown>;

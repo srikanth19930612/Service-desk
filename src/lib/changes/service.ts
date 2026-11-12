@@ -521,7 +521,35 @@ async function moveGuarded(tx: Tx, current: { id: string; stage: string; statusI
   if (n.count !== 1) throw new ChangeError("Someone else just updated this change. Reload and try again.");
 }
 
-export async function setStatus(id: string, statusId: string, comment: string | null, actor: ChangeActor) {
+/** A closure code and closing comments given with a close (the list's Close): each left out stays as it is. */
+export type ChangeClosure = { closureCodeId?: string | null; closureComments?: string | null };
+
+/**
+ * The closure fields to write with a status move, and their history lines. A closure code must
+ * be active, unless it is the one the change already has.
+ */
+async function closureUpdate(tx: Tx, current: { closureCodeId: string | null; closureComments: string | null }, closure: ChangeClosure | undefined) {
+  const data: { closureCodeId?: string | null; closureComments?: string | null } = {};
+  const changes: { field: string; label: string; from: string | null; to: string | null }[] = [];
+  if (!closure) return { data, changes, codeId: current.closureCodeId };
+  if (closure.closureCodeId !== undefined && closure.closureCodeId !== current.closureCodeId) {
+    const [code, old] = await Promise.all([
+      closure.closureCodeId ? tx.changeClosureCode.findUnique({ where: { id: closure.closureCodeId } }) : null,
+      current.closureCodeId ? tx.changeClosureCode.findUnique({ where: { id: current.closureCodeId } }) : null,
+    ]);
+    if (closure.closureCodeId && !code?.isActive) throw new ChangeError("Choose an active closure code.", { closureCodeId: ["Choose an active closure code."] });
+    data.closureCodeId = closure.closureCodeId;
+    changes.push({ field: "closureCodeId", label: "Closure code", from: old?.name ?? null, to: code?.name ?? null });
+  }
+  const comments = closure.closureComments?.trim() || null;
+  if (closure.closureComments !== undefined && comments !== (current.closureComments ?? null)) {
+    data.closureComments = comments;
+    changes.push({ field: "closureComments", label: "Closure comments", from: current.closureComments, to: comments });
+  }
+  return { data, changes, codeId: data.closureCodeId !== undefined ? data.closureCodeId : current.closureCodeId };
+}
+
+export async function setStatus(id: string, statusId: string, comment: string | null, actor: ChangeActor, closure?: ChangeClosure) {
   await db.$transaction(async (tx) => {
     const current = await tx.change.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ChangeError("That change no longer exists.");
@@ -532,19 +560,24 @@ export async function setStatus(id: string, statusId: string, comment: string | 
     }
     if (status.id === current.statusId) return;
     const finishing = status.systemKey === "close.completed" || status.systemKey === "close.cancelled";
+    // Written in the same move as the status, so a refused close leaves them as they were.
+    const close = await closureUpdate(tx, current, closure);
     if (status.systemKey === "close.completed" && (await openTaskCount(tx, owner(id))) > 0) {
       throw new ChangeError("Complete or cancel every task before completing the change.");
     }
-    if (status.systemKey === "close.completed" && !current.closureCodeId && (await getSetting("itsm", tx)).changeRequireClosureCode) {
+    if (status.systemKey === "close.completed" && !close.codeId && (await getSetting("itsm", tx)).changeRequireClosureCode) {
       throw new ChangeError("Set a closure code (Edit) before completing the change.");
     }
     if (status.systemKey === "close.completed") {
       const missing = await stageExitErrors(tx, "change", current, current.stage);
       if (missing) throw new ChangeError(`Fill in ${missing.join(", ")} before completing the change.`);
     }
-    await moveGuarded(tx, current, { statusId: status.id, statusComment: comment, completedAt: finishing ? new Date() : null });
+    await moveGuarded(tx, current, { statusId: status.id, statusComment: comment, completedAt: finishing ? new Date() : null, ...close.data });
     const from = await tx.stageStatus.findUniqueOrThrow({ where: { id: current.statusId } });
-    await recordWork(tx, owner(id), actor, "change.status", { changes: [{ field: "statusId", label: "Status", from: from.name, to: status.name }], detail: comment ?? undefined });
+    await recordWork(tx, owner(id), actor, "change.status", {
+      changes: [{ field: "statusId", label: "Status", from: from.name, to: status.name }, ...close.changes],
+      detail: comment ?? undefined,
+    });
     await enteredStatus(tx, id, status, actor, comment);
     if (status.systemKey === "close.completed") await notifyPickedTechnicians(tx, "change.closed.picked", id, actor);
   });
@@ -632,18 +665,19 @@ export async function sendBack(id: string, target: string, comment: string, acto
   });
 }
 
-export async function cancelChange(id: string, comment: string, actor: ChangeActor) {
+export async function cancelChange(id: string, comment: string, actor: ChangeActor, closure?: ChangeClosure) {
   if (!comment.trim()) throw new ChangeError("Say why the change is cancelled.", { comment: ["Say why the change is cancelled."] });
   await db.$transaction(async (tx) => {
     const current = await tx.change.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ChangeError("That change no longer exists.");
     if (current.completedAt) throw new ChangeError("This change is already closed.");
     const status = await statusFor(tx, "close.cancelled");
-    await moveGuarded(tx, current, { stage: "close", statusId: status.id, statusComment: comment, completedAt: new Date() });
+    const close = await closureUpdate(tx, current, closure);
+    await moveGuarded(tx, current, { stage: "close", statusId: status.id, statusComment: comment, completedAt: new Date(), ...close.data });
     if (current.downtimeStart || current.downtimeEnd) await notifyCiOwners(tx, id, false, actor);
     await tx.cabRound.updateMany({ where: { changeId: id, isCurrent: true, status: "PENDING" }, data: { isCurrent: false } });
     await settleChangeApprovals(tx, id, actor);
-    await recordWork(tx, owner(id), actor, "change.cancelled", { detail: comment });
+    await recordWork(tx, owner(id), actor, "change.cancelled", { detail: comment, ...(close.changes.length ? { changes: close.changes } : {}) });
     await enteredStatus(tx, id, status, actor, comment);
   });
 }

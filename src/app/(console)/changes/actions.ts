@@ -38,6 +38,7 @@ import { copyChange } from "@/lib/copy-records";
 import { linkChanges, unlinkChanges } from "@/lib/record-links";
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 import { trailingRecordNumber } from "@/lib/record-number";
+import { getSetting } from "@/lib/settings";
 
 const actorOf = (u: CurrentUser): ChangeActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -306,6 +307,7 @@ export async function bulkChangeAction(_: FormState, formData: FormData): Promis
   if (ids.length > BULK_LIMIT) return { error: `Select at most ${BULK_LIMIT} changes at a time.` };
   const op = String(formData.get("op") ?? "");
   const actor = actorOf(user);
+  if (op === "close") return bulkClose(user, ids, formData);
 
   let scope: Prisma.ChangeWhereInput | null;
   let apply: (id: string) => Promise<unknown>;
@@ -347,6 +349,65 @@ export async function bulkChangeAction(_: FormState, formData: FormData): Promis
   if (!done) return { error: firstError ?? "You cannot change the selected changes." };
   const skipped = ids.length - done;
   return { ok: true, message: `${done} change(s) updated.${skipped ? ` ${skipped} could not be changed.` : ""}` };
+}
+
+/**
+ * Close on the list: each selected change, one at a time, through the same checks as its own page
+ * (edit scope, change roles for its stage, the close permission). Completed is for changes already
+ * in the Close stage (tasks, closure code and closure rules are checked); Cancelled is for any open
+ * change and needs a comment. The closure code and comments are written with the close, or not at
+ * all. Each change that is not closed is named with the reason.
+ */
+async function bulkClose(user: CurrentUser, ids: string[], formData: FormData): Promise<FormState> {
+  if (!can(user, "changes", "close")) return { error: "You cannot close changes." };
+  const as = String(formData.get("closeAs") ?? "");
+  if (as !== "completed" && as !== "cancelled") return { error: "Choose Completed or Cancelled." };
+  const comment = String(formData.get("closeComment") ?? "").trim();
+  if (as === "cancelled" && !comment) return { error: "Say why the changes are cancelled (Status comment)." };
+  const code = String(formData.get("closureCodeId") ?? "");
+  const comments = String(formData.get("closureComments") ?? "").trim();
+  // Left empty, the closure code and comments stay as each change has them.
+  const closure = { ...(code ? { closureCodeId: code } : {}), ...(comments ? { closureComments: comments } : {}) };
+  const actor = actorOf(user);
+  const [rows, completed, { changePrefix }] = await Promise.all([
+    db.change.findMany({ where: { id: { in: ids }, isDeleted: false }, orderBy: { number: "asc" }, select: { id: true, number: true, stage: true, completedAt: true } }),
+    db.stageStatus.findFirst({ where: { module: "CHANGE", systemKey: "close.completed" }, select: { id: true } }),
+    getSetting("itsm"),
+  ]);
+  const notes: string[] = [];
+  let done = 0;
+  for (const c of rows) {
+    const ref = `${changePrefix}${c.number}`;
+    if (!(await guard(user, c.id, "edit"))) {
+      notes.push(`${ref}: you cannot change it.`);
+      continue;
+    }
+    if (c.completedAt) {
+      notes.push(`${ref}: it is already closed.`);
+      continue;
+    }
+    try {
+      if (as === "completed") {
+        if (c.stage !== "close" || !completed) {
+          notes.push(`${ref}: it is not in its Close stage yet; move it there from its page.`);
+          continue;
+        }
+        await setStatus(c.id, completed.id, comment || null, actor, closure);
+      } else {
+        await cancelChange(c.id, comment, actor, closure);
+      }
+      done++;
+    } catch (err) {
+      if (!(err instanceof ChangeError)) throw err;
+      notes.push(`${ref}: ${err.message}`);
+    }
+  }
+  const missing = ids.length - rows.length;
+  if (missing) notes.push(`${missing === 1 ? "1 change no longer exists" : `${missing} changes no longer exist`}.`);
+  revalidatePath("/changes");
+  const verb = as === "completed" ? "completed" : "cancelled";
+  if (!done) return { error: `No change was ${verb}.`, notes };
+  return { ok: true, message: `${done} ${done === 1 ? "change" : "changes"} ${verb}.${notes.length ? ` ${notes.length} not:` : ""}`, notes };
 }
 
 /** Parses "INC-12", "PB-3", "#12" or "12". */

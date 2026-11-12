@@ -1,13 +1,20 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CalendarDays, ChevronDown, List, Network, Settings, StickyNote } from "lucide-react";
+import type { ReactNode } from "react";
+import { CalendarDays, ChevronDown, LayoutList, List, Network, Settings, StickyNote } from "lucide-react";
 import type { Prisma } from "@/generated/prisma/client";
+import { ListCloseMenu } from "@/components/list-close-menu";
+import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { ListScreen, listToolButton, ModuleIcon, NewSplitButton, Paging, RecordCell, rowIconLink, TaskRing, ViewSelector } from "@/components/screens";
 import { BulkForm, ToolbarSearch } from "@/components/screens-client";
 import { SelectAll } from "@/components/select-all";
+import { TableSettings } from "@/components/table-settings";
 import { Badge, Table, Td, cx } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { listColumnsFor } from "@/lib/list-columns-store";
+import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
+import { isReleaseView, RELEASE_SORTS, RELEASE_VIEWS, releaseViewOrder, releaseViewWhere, type ReleaseView } from "@/lib/releases/list";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { RELEASE_STAGE_ICON, RELEASE_STAGE_LABEL, type ReleaseStageKey } from "@/lib/releases/stages";
 import { getSetting } from "@/lib/settings";
@@ -15,59 +22,73 @@ import { formatDateTime } from "@/lib/time";
 import { bulkReleaseAction } from "./actions";
 import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 
-const VIEWS = { open: "Open releases", mine: "My releases", closed: "Closed releases", all: "All releases", trash: "Trash" } as const;
-type View = keyof typeof VIEWS;
-const PAGE_SIZE = 25;
 /** The bulk form the toolbar buttons and row checkboxes belong to. */
 const FORM = "releases-bulk";
 
 const assignSelect = "mt-1 block h-[1.7333rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8rem] text-sd-text focus:border-indigo-500 focus:outline-none";
+const layoutLink = (on: boolean) => cx("flex w-[2rem] items-center justify-center", on ? "bg-indigo-50 text-indigo-700" : "text-sd-muted hover:bg-slate-50");
+
+/** What each List view column needs loaded. */
+const COLUMN_INCLUDE: Record<string, Prisma.ReleaseInclude> = {
+  type: { type: { select: { name: true } } },
+  status: { status: { select: { name: true } } },
+  priority: { priority: { select: { name: true, color: true } } },
+  engineer: { engineer: { select: { name: true } } },
+  manager: { manager: { select: { name: true } } },
+  requester: { requester: { select: { name: true } } },
+  category: { category: { select: { name: true } } },
+  group: { group: { select: { name: true } } },
+  site: { site: { select: { name: true } } },
+  risk: { risk: { select: { name: true, color: true } } },
+  impact: { impact: { select: { name: true } } },
+  urgency: { urgency: { select: { name: true } } },
+  template: { template: { select: { name: true } } },
+};
 
 export default async function ReleasesPage({ searchParams }: PageProps<"/releases">) {
   const user = await requireUser();
   const scope = releaseWhereFor(user, "view");
   if (!scope) redirect("/forbidden");
   const sp = await searchParams;
-  const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "open") as View;
+  const view: ReleaseView = isReleaseView(sp.view) ? sp.view : "open";
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const page = pageNumber(sp.page);
-  const byView: Record<View, Prisma.ReleaseWhereInput> = {
-    open: { completedAt: null },
-    mine: { completedAt: null, OR: [{ managerId: user.id }, { engineerId: user.id }, { devHeadId: user.id }, { qaManagerId: user.id }, { uatOwnerId: user.id }, { reviewerId: user.id }] },
-    closed: { completedAt: { not: null } },
-    all: {},
-    trash: {},
-  };
+  // Cards (the reference's Template view) unless the List view's table is asked for.
+  const table = sp.layout === "table";
+  const size = pageSizeOf(sp.size);
+  const sort = sortKeyOf(RELEASE_SORTS, sp.sort);
+  const dir = sortDirOf(sp.dir) ?? "desc";
   const deleteScope = releaseWhereFor(user, "delete");
   const editScope = releaseWhereFor(user, "edit");
   const canDelete = Boolean(deleteScope);
   const canCreate = can(user, "releases", "create");
   // Pick up and Assign change who works on a release, so they need the assign permission too.
   const canAssign = Boolean(editScope) && can(user, "releases", "assign");
-  const bulk = view === "trash" ? canDelete : canDelete || canAssign;
+  const canClose = Boolean(editScope) && can(user, "releases", "close");
+  const bulk = view === "trash" ? canDelete : canDelete || canAssign || canClose;
   const base: Prisma.ReleaseWhereInput = view === "trash" ? (deleteScope ? { ...deleteScope, isDeleted: true } : { id: "-" }) : scope;
   const num = trailingRecordNumber(q);
   const search: Prisma.ReleaseWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
-  const where: Prisma.ReleaseWhereInput = { AND: [base, byView[view], search] };
-  const [rows, total, settings, templates, technicians] = await Promise.all([
-    db.release.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: PAGE_SIZE,
-      skip: (page - 1) * PAGE_SIZE,
-      include: {
+  const where: Prisma.ReleaseWhereInput = { AND: [base, releaseViewWhere(view, { userId: user.id }), search] };
+  const orderBy = (sort ? orderFor(RELEASE_SORTS[sort], dir) : releaseViewOrder(view)) as Prisma.ReleaseOrderByWithRelationInput[];
+  const columns = table ? await listColumnsFor(user.id, "releases") : [];
+  const include: Prisma.ReleaseInclude = table
+    ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
+    : {
         status: { select: { name: true } },
         priority: { select: { name: true, color: true } },
         type: { select: { name: true } },
         category: { select: { name: true } },
         engineer: { select: { name: true } },
         tasks: { select: { status: true } },
-      },
-    }),
+      };
+  const [rows, total, settings, templates, technicians, closureCodes] = await Promise.all([
+    db.release.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
     db.release.count({ where }),
     getSetting("itsm"),
     canCreate ? db.releaseTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
     bulk && canAssign && view !== "trash" ? db.user.findMany({ where: { userType: "TECHNICIAN", isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
+    bulk && canClose && view !== "trash" ? db.releaseClosureCode.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
   ]);
   // The gear (edit) shows only on open rows the person may edit.
   const editable = new Set(
@@ -75,11 +96,16 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
       ? (await db.release.findMany({ where: { AND: [editScope, { completedAt: null, id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id)
       : [],
   );
-  const qs = (patch: Record<string, string | number>) => {
-    const p = new URLSearchParams({ view, ...(q ? { q } : {}) });
-    for (const [k, v] of Object.entries(patch)) p.set(k, String(v));
+  const keep = { view, ...(q ? { q } : {}), ...(table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
+  const qs = (patch: Record<string, string | number | null>) => {
+    const p = new URLSearchParams(keep);
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === null) p.delete(k);
+      else p.set(k, String(v));
+    }
     return `?${p}`;
   };
+  const prefix = settings.releasePrefix;
   const personSelect = (name: string, label: string, none: string) => (
     <label className="block text-[0.8rem] text-sd-muted">
       {label}
@@ -99,20 +125,24 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
     <ListScreen
       selector={
         <ViewSelector
-          title={VIEWS[view]}
+          title={RELEASE_VIEWS[view]}
           label="Release views"
           current={view}
-          views={(Object.keys(VIEWS) as View[]).filter((v) => v !== "trash" || deleteScope).map((v) => ({ key: v, label: VIEWS[v], href: `/releases${qs({ view: v, page: 1 })}` }))}
+          views={(Object.keys(RELEASE_VIEWS) as ReleaseView[]).filter((v) => v !== "trash" || deleteScope).map((v) => ({ key: v, label: RELEASE_VIEWS[v], href: `/releases${qs({ view: v, page: null })}` }))}
         />
       }
       right={
-        // The list, or the release calendar (Phase 141); releases have no board.
+        // The List view's table, the cards (Template view), or the release calendar (Phase 141); releases have no board.
         <nav aria-label="Layout" className="inline-flex h-[1.7333rem] divide-x divide-sd-input overflow-hidden rounded border border-sd-input bg-white">
-          <Link href={`/releases${qs({ page: 1 })}`} aria-current="page" title="List view" className="flex w-[2rem] items-center justify-center bg-indigo-50 text-indigo-700">
+          <Link href={`/releases${qs({ layout: "table", page: null })}`} aria-current={table ? "page" : undefined} title="List view" className={layoutLink(table)}>
             <List className="h-4 w-4" aria-hidden />
-            <span className="sr-only">List</span>
+            <span className="sr-only">List view</span>
           </Link>
-          <Link href="/releases/calendar" title="Calendar view" className="flex w-[2rem] items-center justify-center text-sd-muted hover:bg-slate-50">
+          <Link href={`/releases${qs({ layout: null, page: null })}`} aria-current={table ? undefined : "page"} title="Template view" className={layoutLink(!table)}>
+            <LayoutList className="h-4 w-4" aria-hidden />
+            <span className="sr-only">Template view</span>
+          </Link>
+          <Link href="/releases/calendar" title="Calendar view" className={layoutLink(false)}>
             <CalendarDays className="h-4 w-4" aria-hidden />
             <span className="sr-only">Calendar</span>
           </Link>
@@ -120,7 +150,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
       }
       toolbar={
         <>
-          <ToolbarSearch label="Search releases" value={q} keep={{ view }} />
+          <ToolbarSearch label="Search releases" value={q} keep={{ view, layout: table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "" }} />
           {canCreate ? (
             <NewSplitButton
               href="/releases/new"
@@ -160,64 +190,166 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
               </details>
             </>
           ) : null}
+          {bulk && view !== "trash" && canClose ? <ListCloseMenu form={FORM} noun="release" closeStage="Closure" codes={closureCodes} /> : null}
         </>
       }
-      paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/releases${qs({ page: n })}`} />}
+      paging={<Paging total={total} page={page} size={size} hrefFor={(n) => `/releases${qs({ page: n })}`} />}
+      tools={
+        <>
+          {table ? <ListColumnsMenu list="releases" shown={columns} /> : null}
+          <TableSettings
+            action="/releases"
+            sorts={RELEASE_SORTS}
+            sort={sort}
+            dir={dir}
+            size={size}
+            keep={{ view, q, layout: table ? "table" : "" }}
+            defaultOrder={view === "scheduled" ? "The view's order (soonest first)" : "The view's order (newest first)"}
+          />
+        </>
+      }
     >
       {bulk ? <BulkForm id={FORM} action={bulkReleaseAction} confirm={{ trash: "Move the selected releases to the trash?" }} /> : null}
-      <Table flush head={[bulk ? <SelectAll name="ids" form={FORM} label="Select all releases" /> : "", "Release", "Status", "Release engineer", "Tasks"]} empty="No releases here.">
-        {rows.map((r) => {
-          const ref = `${settings.releasePrefix}${r.number}`;
-          const done = r.tasks.filter((t) => t.status === "COMPLETED").length;
-          const StageIcon = RELEASE_STAGE_ICON[r.stage as ReleaseStageKey] ?? RELEASE_STAGE_ICON.submission;
-          return (
-            <tr key={r.id}>
-              <Td className="w-[1%] whitespace-nowrap">
-                <div className="flex items-center gap-1">
-                  {bulk ? <input type="checkbox" form={FORM} name="ids" value={r.id} aria-label={`Select ${ref}`} className="mr-1 h-4 w-4 accent-indigo-600" /> : null}
-                  {editable.has(r.id) ? (
-                    <Link href={`/releases/${r.number}/edit`} aria-label={`Edit ${ref}`} title="Edit" className={rowIconLink}>
-                      <Settings className="h-4 w-4" aria-hidden />
+      {table ? (
+        <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all releases" /> : "", "Release ID", "Title", ...columns.map((c) => c.label)]} empty="No releases here.">
+          {rows.map((r) => {
+            const ref = `${prefix}${r.number}`;
+            return (
+              <tr key={r.id}>
+                <Td className="w-[1%]">{bulk ? <input type="checkbox" form={FORM} name="ids" value={r.id} aria-label={`Select ${ref}`} className="h-4 w-4 accent-indigo-600" /> : null}</Td>
+                <Td className="whitespace-nowrap font-mono text-[0.8125rem] text-sd-ref">
+                  <Link href={`/releases/${r.number}`} className="hover:text-indigo-700">
+                    {ref}
+                  </Link>
+                </Td>
+                <Td className="min-w-[14rem]">
+                  <Link href={`/releases/${r.number}`} className="font-semibold text-sd-title hover:text-indigo-700">
+                    {r.title}
+                  </Link>
+                </Td>
+                {columns.map((col) => (
+                  <Td key={col.key} className="whitespace-nowrap">
+                    {releaseCell(col.key, r as unknown as ReleaseRow)}
+                  </Td>
+                ))}
+              </tr>
+            );
+          })}
+        </Table>
+      ) : (
+        <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all releases" /> : "", "Release", "Status", "Release engineer", "Tasks"]} empty="No releases here.">
+          {rows.map((raw) => {
+            const r = raw as unknown as CardRow;
+            const ref = `${prefix}${r.number}`;
+            const done = r.tasks.filter((t) => t.status === "COMPLETED").length;
+            const StageIcon = RELEASE_STAGE_ICON[r.stage as ReleaseStageKey] ?? RELEASE_STAGE_ICON.submission;
+            return (
+              <tr key={r.id}>
+                <Td className="w-[1%] whitespace-nowrap">
+                  <div className="flex items-center gap-1">
+                    {bulk ? <input type="checkbox" form={FORM} name="ids" value={r.id} aria-label={`Select ${ref}`} className="mr-1 h-4 w-4 accent-indigo-600" /> : null}
+                    {editable.has(r.id) ? (
+                      <Link href={`/releases/${r.number}/edit`} aria-label={`Edit ${ref}`} title="Edit" className={rowIconLink}>
+                        <Settings className="h-4 w-4" aria-hidden />
+                      </Link>
+                    ) : null}
+                    <Link href={`/releases/${r.number}?tab=notes`} aria-label={`Notes of ${ref}`} title="Notes" className={rowIconLink}>
+                      <StickyNote className="h-4 w-4" aria-hidden />
                     </Link>
-                  ) : null}
-                  <Link href={`/releases/${r.number}?tab=notes`} aria-label={`Notes of ${ref}`} title="Notes" className={rowIconLink}>
-                    <StickyNote className="h-4 w-4" aria-hidden />
-                  </Link>
-                  <Link href={`/releases/${r.number}?tab=changes`} aria-label={`Associations of ${ref}`} title="Associations" className={rowIconLink}>
-                    <Network className="h-4 w-4" aria-hidden />
-                  </Link>
-                </div>
-              </Td>
-              {/* From md up, w-full with max-w-0 gives the record column the free width and truncates its meta line; phones scroll sideways. */}
-              <Td className="w-full md:max-w-0">
-                <RecordCell
-                  icon={<ModuleIcon module="release" />}
-                  reference={ref}
-                  title={r.title}
-                  href={`/releases/${r.number}`}
-                  meta={[
-                    { label: "Priority", value: r.priority ? <Badge color={r.priority.color} shape="square">{r.priority.name}</Badge> : "-" },
-                    { label: "Type", value: r.type?.name ?? "-" },
-                    { label: "Scheduled end", value: r.scheduledEnd ? formatDateTime(r.scheduledEnd) : "-" },
-                    { label: "Category", value: r.category?.name ?? "-" },
-                  ]}
-                />
-              </Td>
-              <Td className="w-48">
-                <div className="text-[0.8667rem] text-sd-text">{r.status.name} /</div>
-                <div className="mt-1 flex items-center gap-1 text-[0.8rem] text-sd-muted">
-                  <StageIcon className="h-3 w-3 shrink-0" aria-hidden />
-                  <span>{RELEASE_STAGE_LABEL[r.stage] ?? r.stage}</span>
-                </div>
-              </Td>
-              <Td className="w-48 text-[0.8667rem] text-sd-text">{r.engineer?.name ?? "-"}</Td>
-              <Td className="w-44 py-2">
-                <TaskRing done={done} total={r.tasks.length} />
-              </Td>
-            </tr>
-          );
-        })}
-      </Table>
+                    <Link href={`/releases/${r.number}?tab=changes`} aria-label={`Associations of ${ref}`} title="Associations" className={rowIconLink}>
+                      <Network className="h-4 w-4" aria-hidden />
+                    </Link>
+                  </div>
+                </Td>
+                {/* From md up, w-full with max-w-0 gives the record column the free width and truncates its meta line; phones scroll sideways. */}
+                <Td className="w-full md:max-w-0">
+                  <RecordCell
+                    icon={<ModuleIcon module="release" />}
+                    reference={ref}
+                    title={r.title}
+                    href={`/releases/${r.number}`}
+                    meta={[
+                      { label: "Priority", value: r.priority ? <Badge color={r.priority.color} shape="square">{r.priority.name}</Badge> : "-" },
+                      { label: "Type", value: r.type?.name ?? "-" },
+                      { label: "Scheduled end", value: r.scheduledEnd ? formatDateTime(r.scheduledEnd) : "-" },
+                      { label: "Category", value: r.category?.name ?? "-" },
+                    ]}
+                  />
+                </Td>
+                <Td className="w-48">
+                  <div className="text-[0.8667rem] text-sd-text">{r.status.name} /</div>
+                  <div className="mt-1 flex items-center gap-1 text-[0.8rem] text-sd-muted">
+                    <StageIcon className="h-3 w-3 shrink-0" aria-hidden />
+                    <span>{RELEASE_STAGE_LABEL[r.stage] ?? r.stage}</span>
+                  </div>
+                </Td>
+                <Td className="w-48 text-[0.8667rem] text-sd-text">{r.engineer?.name ?? "-"}</Td>
+                <Td className="w-44 py-2">
+                  <TaskRing done={done} total={r.tasks.length} />
+                </Td>
+              </tr>
+            );
+          })}
+        </Table>
+      )}
     </ListScreen>
   );
+}
+
+type Named = { name: string } | null;
+type CardRow = {
+  id: string;
+  number: number;
+  title: string;
+  stage: string;
+  scheduledEnd: Date | null;
+  status: { name: string };
+  priority: { name: string; color: string | null } | null;
+  type: Named;
+  category: Named;
+  engineer: Named;
+  tasks: { status: string }[];
+};
+type ReleaseRow = {
+  stage: string;
+  createdAt: Date;
+  completedAt: Date | null;
+  scheduledStart: Date | null;
+  scheduledEnd: Date | null;
+  priority?: { name: string; color: string | null } | null;
+  risk?: { name: string; color: string | null } | null;
+} & Partial<Record<"type" | "status" | "engineer" | "manager" | "requester" | "category" | "group" | "site" | "impact" | "urgency" | "template", Named>>;
+
+const dash = <span className="text-slate-400">—</span>;
+const when = (d: Date | null) => (d ? formatDateTime(d) : dash);
+
+/** One List view cell. */
+function releaseCell(key: string, r: ReleaseRow): ReactNode {
+  switch (key) {
+    case "priority":
+    case "risk": {
+      const v = r[key];
+      return v ? (
+        <Badge color={v.color} shape="square">
+          {v.name}
+        </Badge>
+      ) : (
+        dash
+      );
+    }
+    case "stage":
+      return RELEASE_STAGE_LABEL[r.stage] ?? r.stage;
+    case "scheduledStart":
+      return when(r.scheduledStart);
+    case "scheduledEnd":
+      return when(r.scheduledEnd);
+    case "created":
+      return when(r.createdAt);
+    case "completed":
+      return when(r.completedAt);
+    default: {
+      const v = r[key as "engineer"];
+      return v?.name ?? (key === "engineer" ? <span className="text-sd-muted">Unassigned</span> : dash);
+    }
+  }
 }

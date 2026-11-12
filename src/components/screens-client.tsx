@@ -112,6 +112,8 @@ export function BulkForm({
     const result = await action(prev, formData);
     if (result?.ok) {
       form.current?.reset();
+      // Every box joined to the form goes back to its default, "Select all" included (it has no default tick).
+      for (const el of form.current?.elements ?? []) if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = el.defaultChecked;
       // Done: close the toolbar menus that hold this form's controls (Share, Assign, ...).
       document.querySelectorAll<HTMLDetailsElement>("details[open]").forEach((d) => {
         if (d.querySelector(`[form="${id}"]`)) d.open = false;
@@ -140,6 +142,13 @@ export function BulkForm({
         <p role="status" className="px-4 py-2 text-[0.8667rem] text-green-700 md:px-6">
           {state.message}
         </p>
+      ) : null}
+      {state?.notes?.length ? (
+        <ul data-item="bulk-notes" className="list-disc space-y-0.5 px-4 pb-2 pl-9 text-[0.8667rem] text-amber-800 md:px-6 md:pl-11">
+          {state.notes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
       ) : null}
     </>
   );

@@ -1,0 +1,70 @@
+// The release list's views and sortable columns. Pure, like the change list's.
+import type { Prisma } from "@/generated/prisma/client";
+import type { SortColumn } from "@/lib/list-table";
+
+/**
+ * The views, in the order the selector lists them; open, mine, closed, all and trash are older
+ * than Phase 172. The reference also has Deployed and Failed releases, which need close
+ * statuses we do not have.
+ */
+export const RELEASE_VIEWS = {
+  open: "Open releases",
+  mine: "My open releases",
+  allMine: "All my releases",
+  unassigned: "Unassigned releases",
+  scheduled: "Scheduled releases",
+  unscheduled: "Unscheduled releases",
+  cancelled: "Cancelled releases",
+  closed: "Closed releases",
+  all: "All releases",
+  trash: "Trash",
+} as const;
+export type ReleaseView = keyof typeof RELEASE_VIEWS;
+export const isReleaseView = (v: unknown): v is ReleaseView => typeof v === "string" && Object.hasOwn(RELEASE_VIEWS, v);
+
+/** Releases the person works on: as manager, engineer, development head, QA manager, UAT owner or reviewer. */
+export const myReleases = (userId: string): Prisma.ReleaseWhereInput => ({
+  OR: [{ managerId: userId }, { engineerId: userId }, { devHeadId: userId }, { qaManagerId: userId }, { uatOwnerId: userId }, { reviewerId: userId }],
+});
+
+const OPEN: Prisma.ReleaseWhereInput = { completedAt: null };
+
+/** The filter for a view. Trash is the page's own (deleted releases), so it adds nothing here. */
+export function releaseViewWhere(view: ReleaseView, ctx: { userId: string }): Prisma.ReleaseWhereInput {
+  switch (view) {
+    case "open":
+      return OPEN;
+    case "mine":
+      return { AND: [OPEN, myReleases(ctx.userId)] };
+    case "allMine":
+      return myReleases(ctx.userId);
+    case "unassigned":
+      // Our reading: no release engineer, the role that does the work.
+      return { AND: [OPEN, { engineerId: null }] };
+    case "scheduled":
+      return { AND: [OPEN, { scheduledStart: { not: null } }] };
+    case "unscheduled":
+      return { AND: [OPEN, { scheduledStart: null }] };
+    case "cancelled":
+      return { status: { systemKey: "closure.cancelled" } };
+    case "closed":
+      return { completedAt: { not: null } };
+    case "all":
+    case "trash":
+      return {};
+  }
+}
+
+export const releaseViewOrder = (view: ReleaseView): Prisma.ReleaseOrderByWithRelationInput[] =>
+  view === "scheduled" ? [{ scheduledStart: { sort: "asc", nulls: "last" } }, { number: "desc" }] : [{ createdAt: "desc" }, { number: "desc" }];
+
+/** Columns the list can be sorted by (Table settings). */
+export const RELEASE_SORTS = {
+  number: { label: "Release ID", field: "number" },
+  title: { label: "Title", field: "title" },
+  created: { label: "Created time", field: "createdAt" },
+  updated: { label: "Last updated time", field: "updatedAt" },
+  scheduledStart: { label: "Scheduled start", field: "scheduledStart", nullable: true },
+  scheduledEnd: { label: "Scheduled end", field: "scheduledEnd", nullable: true },
+  completed: { label: "Completed time", field: "completedAt", nullable: true },
+} satisfies Record<string, SortColumn>;

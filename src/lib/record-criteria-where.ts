@@ -1,0 +1,160 @@
+// Custom view conditions as a database filter (server only: it names Prisma's JSON null).
+import { Prisma } from "@/generated/prisma/client";
+import { dateSpan, isCustomField, type Clock, type Condition, type Criteria, type CustomKind, type CustomKinds, type FieldCatalogue, type Operator, type Where } from "./record-criteria";
+
+const valuesOf = (v: Condition["value"]) => (Array.isArray(v) ? v : v === undefined || v === "" ? [] : [v]).filter(Boolean);
+
+/** A filter on a path such as ["title"] or ["requester", "name"]. */
+function onPath(path: string[], filter: unknown): Where {
+  return path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), filter) as Where;
+}
+
+function textWhere(path: string[], op: Operator, v: string, nullable: boolean): Where {
+  const i = { mode: "insensitive" as const };
+  const at = (f: unknown) => onPath(path, f);
+  // A relation's text (["requester", "name"]) is empty when the relation is.
+  const empty = path.length > 1 ? { [path[0]]: null } : { OR: [{ [path[0]]: null }, { [path[0]]: "" }] };
+  switch (op) {
+    case "is":
+      return at({ equals: v, ...i });
+    case "isNot":
+      return nullable ? { OR: [{ NOT: at({ equals: v, ...i }) }, empty] } : { NOT: at({ equals: v, ...i }) };
+    case "contains":
+      return at({ contains: v, ...i });
+    case "notContains":
+      return nullable ? { OR: [{ NOT: at({ contains: v, ...i }) }, empty] } : { NOT: at({ contains: v, ...i }) };
+    case "startsWith":
+      return at({ startsWith: v, ...i });
+    case "endsWith":
+      return at({ endsWith: v, ...i });
+    case "isEmpty":
+      return empty;
+    case "isNotEmpty":
+      return { NOT: empty };
+    default:
+      return {};
+  }
+}
+
+function dateWhere(column: string, op: Operator, vs: string[], clock: Clock): Where {
+  if (op === "isEmpty") return { [column]: null };
+  if (op === "isNotEmpty") return { NOT: { [column]: null } };
+  const a = dateSpan(vs[0] ?? "", clock);
+  if (!a) return { id: { in: [] } };
+  // "Is not" and "not between" keep records with no date, as "is not" does elsewhere.
+  const orEmpty = (w: Where): Where => ({ OR: [w, { [column]: null }] });
+  switch (op) {
+    case "is":
+      return { [column]: { gte: a.start, lt: a.end } };
+    case "isNot":
+      return orEmpty({ NOT: { [column]: { gte: a.start, lt: a.end } } });
+    case "gt":
+      return { [column]: { gte: a.end } };
+    case "lt":
+      return { [column]: { lt: a.start } };
+    case "gte":
+      return { [column]: { gte: a.start } };
+    case "lte":
+      return { [column]: { lt: a.end } };
+    case "between":
+    case "notBetween": {
+      const b = dateSpan(vs[1] ?? "", clock);
+      if (!b) return { id: { in: [] } };
+      // Either order: from the earlier start to the later end.
+      const start = a.start < b.start ? a.start : b.start;
+      const end = a.end > b.end ? a.end : b.end;
+      const inside = { [column]: { gte: start, lt: end } };
+      return op === "between" ? inside : orEmpty({ NOT: inside });
+    }
+    default:
+      return {};
+  }
+}
+
+/**
+ * An additional field (customFields JSON), by how its value is kept: text matches on the text, an
+ * option key is equal, a multi-select holds the key, a number is equal as a number, a ticked box is
+ * `true` (an unticked one has no value).
+ */
+function customWhere(key: string, kind: CustomKind, op: Operator, v: string): Where {
+  const path = [key];
+  // Never filled (no such key, read as null) or emptied, as the request conditions read it.
+  const blank = { OR: [{ customFields: { path, equals: "" } }, { customFields: { path, equals: Prisma.AnyNull } }, { customFields: { path, equals: [] } }] };
+  // A record without the value compares as unknown, which NOT alone would leave out: "is not"
+  // and "not ticked" keep it, as "is not" does for the other columns.
+  const notOrBlank = (w: Where): Where => ({ OR: [{ NOT: w }, blank] });
+  if (kind === "flag") {
+    const ticked = { customFields: { path, equals: true } };
+    return v === "true" ? ticked : notOrBlank(ticked);
+  }
+  const holds =
+    kind === "multi"
+      ? { customFields: { path, array_contains: [v] } }
+      : kind === "number"
+        ? Number.isFinite(Number(v))
+          ? { customFields: { path, equals: Number(v) } }
+          : { id: { in: [] } }
+        : { customFields: { path, equals: v } };
+  switch (op) {
+    case "is":
+      return holds;
+    case "isNot":
+      return notOrBlank(holds);
+    case "contains":
+      return { customFields: { path, string_contains: v } };
+    case "notContains":
+      return notOrBlank({ customFields: { path, string_contains: v } });
+    case "startsWith":
+      return { customFields: { path, string_starts_with: v } };
+    case "endsWith":
+      return { customFields: { path, string_ends_with: v } };
+    case "isEmpty":
+      return blank;
+    case "isNotEmpty":
+      return { NOT: blank };
+    default:
+      return {};
+  }
+}
+
+/** One condition as a filter. Conditions are checked (`parseCriteria`) before they get here. */
+export function conditionWhere(c: Condition, fields: FieldCatalogue, clock: Clock, custom: CustomKinds = {}): Where {
+  const vs = valuesOf(c.value);
+  if (isCustomField(c.field)) return customWhere(c.field.slice(3), custom[c.field.slice(3)] ?? "text", c.operator, vs[0] ?? "");
+  const field = fields[c.field];
+  switch (field.kind) {
+    case "text":
+      return textWhere(field.path, c.operator, vs[0] ?? "", field.nullable !== false);
+    case "date":
+      return dateWhere(field.column, c.operator, vs, clock);
+    case "flag":
+      return { [field.column]: vs[0] === "true" };
+    case "rule": {
+      const any = { OR: vs.map(field.where) };
+      return c.operator === "isNot" ? { NOT: any } : any;
+    }
+    case "ref":
+    case "choice": {
+      const nullable = field.kind === "ref" && field.nullable !== false;
+      switch (c.operator) {
+        case "is":
+          return { [field.column]: { in: vs } };
+        case "isNot":
+          return nullable ? { OR: [{ [field.column]: { notIn: vs } }, { [field.column]: null }] } : { [field.column]: { notIn: vs } };
+        case "isEmpty":
+          return { [field.column]: null };
+        case "isNotEmpty":
+          return { NOT: { [field.column]: null } };
+        default:
+          return {};
+      }
+    }
+  }
+}
+
+/** All the conditions (match all) or any of them; no conditions filter nothing. */
+export function criteriaWhere(criteria: Criteria, fields: FieldCatalogue, clock: Clock, custom: CustomKinds = {}): Where {
+  if (!criteria.conditions.length) return {};
+  const parts = criteria.conditions.map((c) => conditionWhere(c, fields, clock, custom));
+  return criteria.match === "any" ? { OR: parts } : { AND: parts };
+}

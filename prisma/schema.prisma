@@ -4250,9 +4250,13 @@ model SavedView {
   params    String   @default("")
   columns   String[] @default([])
   sortOrder Int      @default(0)
+  /// Shown to everyone who sees the list (the change and release lists' public custom views);
+  /// otherwise only to its owner.
+  isPublic  Boolean  @default(false)
   createdAt DateTime @default(now())
 
   @@unique([userId, module, name])
+  @@index([module, isPublic])
 }
 
 /// A starting point for a problem: default values and tasks.

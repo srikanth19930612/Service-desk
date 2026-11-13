@@ -1,0 +1,221 @@
+// Custom views on the change and release lists (the reference's "New custom view"): conditions on
+// a record's columns, matched all together or any of them. Pure: a list passes its field
+// catalogue, the time, the time zone and the first day of the week, and gets back a filter.
+// A public view comes from another person, so everything read here is checked and capped.
+// Safe for the browser: the filter itself is built in record-criteria-where.ts.
+import { DateTime } from "luxon";
+import * as z from "zod";
+
+export type Option = { value: string; label: string };
+/** A filter on one record (a Prisma where object of the list's model). */
+export type Where = Record<string, unknown>;
+
+/**
+ * A column a condition can test.
+ * - text: free text on `path` (a column, or a relation's column such as ["requester", "name"]);
+ * - ref: a record id in `column`, its choices from the page's `source` list;
+ * - choice: a fixed value in `column` (the stage), from `options`;
+ * - date: a date and time in `column`;
+ * - flag: yes or no in `column`;
+ * - rule: values the list turns into a filter itself (`where`), such as the approval state.
+ */
+export type CriteriaField =
+  | { kind: "text"; label: string; path: string[]; nullable?: boolean }
+  | { kind: "ref"; label: string; column: string; source: string; nullable?: boolean }
+  | { kind: "choice"; label: string; column: string; options: Option[] }
+  | { kind: "date"; label: string; column: string; nullable?: boolean }
+  | { kind: "flag"; label: string; column: string }
+  | { kind: "rule"; label: string; options: Option[]; where: (value: string) => Where };
+export type FieldCatalogue = Record<string, CriteriaField>;
+
+export const OPERATORS = {
+  is: "is",
+  isNot: "is not",
+  contains: "contains",
+  notContains: "does not contain",
+  startsWith: "starts with",
+  endsWith: "ends with",
+  isEmpty: "is empty",
+  isNotEmpty: "is not empty",
+  gt: "after",
+  lt: "before",
+  gte: "on or after",
+  lte: "on or before",
+  between: "between",
+  notBetween: "not between",
+} as const;
+export type Operator = keyof typeof OPERATORS;
+const operatorKeys = Object.keys(OPERATORS) as [Operator, ...Operator[]];
+
+const TEXT_OPS: Operator[] = ["is", "isNot", "contains", "notContains", "startsWith", "endsWith", "isEmpty", "isNotEmpty"];
+const DATE_OPS: Operator[] = ["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween", "isEmpty", "isNotEmpty"];
+
+/** An additional field of the list's module, by its key: `cf.<key>`. */
+export const CUSTOM_FIELD = /^cf\.[a-z][a-z0-9_]{0,39}$/;
+export const isCustomField = (f: string) => CUSTOM_FIELD.test(f);
+
+/**
+ * How an additional field keeps its value (the shared custom field parser): text (also dates,
+ * as yyyy-mm-dd), one option key, a list of option keys, a JSON number, or `true` when ticked.
+ */
+export type CustomKind = "text" | "choice" | "multi" | "number" | "flag";
+/** The module's active additional fields, by key. */
+export type CustomKinds = Readonly<Record<string, CustomKind>>;
+
+/** The operators an additional field takes. */
+export function customOperators(kind: CustomKind): Operator[] {
+  switch (kind) {
+    case "text":
+      return TEXT_OPS;
+    case "flag":
+      return ["is"];
+    default:
+      return ["is", "isNot", "isEmpty", "isNotEmpty"];
+  }
+}
+
+/** The operators a column takes (the reference's, in plain words). */
+export function operatorsFor(field: CriteriaField | undefined): Operator[] {
+  if (!field) return TEXT_OPS; // additional fields: see customOperators
+  switch (field.kind) {
+    case "text":
+      return field.nullable === false ? TEXT_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty") : TEXT_OPS;
+    case "date":
+      return field.nullable === false ? DATE_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty") : DATE_OPS;
+    case "ref":
+      return field.nullable === false ? ["is", "isNot"] : ["is", "isNot", "isEmpty", "isNotEmpty"];
+    case "choice":
+    case "rule":
+      return ["is", "isNot"];
+    case "flag":
+      return ["is"];
+  }
+}
+
+export const needsValue = (op: Operator) => op !== "isEmpty" && op !== "isNotEmpty";
+
+/** Relative periods a date condition can name instead of a day (the reference's list). */
+export const PERIODS = {
+  today: "Today",
+  yesterday: "Yesterday",
+  this_week: "This week",
+  last_week: "Last week",
+  this_month: "This month",
+  last_month: "Last month",
+  this_quarter: "This quarter",
+  last_quarter: "Last quarter",
+  this_year: "This year",
+  last_year: "Last year",
+  last_7_days: "Last 7 days",
+  last_30_days: "Last 30 days",
+  last_90_days: "Last 90 days",
+} as const;
+export type Period = keyof typeof PERIODS;
+export const isPeriod = (v: string): v is Period => Object.hasOwn(PERIODS, v);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+export type Clock = { now: Date; zone: string; /** 1 = Monday ... 7 = Sunday */ firstWeekday: number };
+
+/**
+ * The span a date value names, from its start to the start of the next day (or period). A day is
+ * yyyy-mm-dd in the desk's time zone; "Last N days" are today and the N - 1 days before it, as the
+ * request list counts them. Null for anything else.
+ */
+export function dateSpan(value: string, clock: Clock): { start: Date; end: Date } | null {
+  const today = DateTime.fromJSDate(clock.now, { zone: clock.zone }).startOf("day");
+  const span = (a: DateTime, b: DateTime) => ({ start: a.toJSDate(), end: b.toJSDate() });
+  if (DAY.test(value)) {
+    const d = DateTime.fromISO(value, { zone: clock.zone });
+    return d.isValid ? span(d.startOf("day"), d.startOf("day").plus({ days: 1 })) : null;
+  }
+  if (!isPeriod(value)) return null;
+  const week = today.minus({ days: (today.weekday - clock.firstWeekday + 7) % 7 });
+  const month = today.startOf("month");
+  const quarter = today.startOf("quarter");
+  const year = today.startOf("year");
+  switch (value) {
+    case "today":
+      return span(today, today.plus({ days: 1 }));
+    case "yesterday":
+      return span(today.minus({ days: 1 }), today);
+    case "this_week":
+      return span(week, week.plus({ weeks: 1 }));
+    case "last_week":
+      return span(week.minus({ weeks: 1 }), week);
+    case "this_month":
+      return span(month, month.plus({ months: 1 }));
+    case "last_month":
+      return span(month.minus({ months: 1 }), month);
+    case "this_quarter":
+      return span(quarter, quarter.plus({ quarters: 1 }));
+    case "last_quarter":
+      return span(quarter.minus({ quarters: 1 }), quarter);
+    case "this_year":
+      return span(year, year.plus({ years: 1 }));
+    case "last_year":
+      return span(year.minus({ years: 1 }), year);
+    case "last_7_days":
+      return span(today.minus({ days: 6 }), today.plus({ days: 1 }));
+    case "last_30_days":
+      return span(today.minus({ days: 29 }), today.plus({ days: 1 }));
+    case "last_90_days":
+      return span(today.minus({ days: 89 }), today.plus({ days: 1 }));
+  }
+}
+
+const text = z.string().trim().max(200);
+export const ConditionSchema = z.object({
+  field: z.string().max(60),
+  operator: z.enum(operatorKeys),
+  value: z.union([text, z.array(text).max(50)]).optional(),
+});
+export const CriteriaSchema = z.object({
+  match: z.enum(["all", "any"]).default("all"),
+  conditions: z.array(ConditionSchema).max(20).default([]),
+});
+export type Condition = z.infer<typeof ConditionSchema>;
+export type Criteria = z.infer<typeof CriteriaSchema>;
+
+const valuesOf = (v: Condition["value"]) => (Array.isArray(v) ? v : v === undefined || v === "" ? [] : [v]).filter(Boolean);
+
+/** Whether a condition can be used as it stands: a known column, its operator, and a value when one is needed. */
+export function conditionProblem(c: Condition, fields: FieldCatalogue, custom: CustomKinds): string | null {
+  const kind = isCustomField(c.field) && Object.hasOwn(custom, c.field.slice(3)) ? custom[c.field.slice(3)] : undefined;
+  if (isCustomField(c.field) ? !kind : !Object.hasOwn(fields, c.field)) return "That column is not on this list.";
+  const field = kind ? undefined : fields[c.field];
+  if (!(kind ? customOperators(kind) : operatorsFor(field)).includes(c.operator)) return "That operator does not apply to the column.";
+  if (!needsValue(c.operator)) return null;
+  const vs = valuesOf(c.value);
+  if (!vs.length) return "Enter a value.";
+  if (kind === "number" && !Number.isFinite(Number(vs[0]))) return "Enter a number.";
+  if (kind === "flag" && !["true", "false"].includes(vs[0])) return "Pick ticked or not ticked.";
+  if (field?.kind === "date") {
+    const want = c.operator === "between" || c.operator === "notBetween" ? 2 : 1;
+    if (vs.length !== want || vs.some((v) => !DAY.test(v) && !isPeriod(v))) return want === 2 ? "Pick both dates." : "Pick a date or a period.";
+  }
+  if (field?.kind === "flag" && !["true", "false"].includes(vs[0])) return "Pick yes or no.";
+  return null;
+}
+
+/**
+ * Reads conditions from JSON (the address or a saved view): anything malformed is dropped, so a
+ * stale or hand-made view filters by what is still valid. `dropped` counts what was left out.
+ */
+export function parseCriteria(raw: unknown, fields: FieldCatalogue, custom: CustomKinds): { criteria: Criteria; dropped: number } {
+  let json = raw;
+  if (typeof raw === "string") {
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      return { criteria: { match: "all", conditions: [] }, dropped: 0 };
+    }
+  }
+  const parsed = CriteriaSchema.safeParse(json);
+  if (!parsed.success) return { criteria: { match: "all", conditions: [] }, dropped: 1 };
+  const kept = parsed.data.conditions.filter((c) => conditionProblem(c, fields, custom) === null);
+  return { criteria: { match: parsed.data.match, conditions: kept }, dropped: parsed.data.conditions.length - kept.length };
+}
+
+/** The address parameter for conditions applied without saving. */
+export const CRITERIA_PARAM = "cv";
+export const criteriaParam = (criteria: Criteria) => JSON.stringify(criteria);

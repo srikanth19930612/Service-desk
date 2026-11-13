@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import type { Prisma } from "@/generated/prisma/client";
+import { CustomViewBuilder } from "@/components/custom-view-builder";
+import { CustomViewList } from "@/components/custom-view-list";
 import { ListCloseMenu } from "@/components/list-close-menu";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { RecordBoard } from "@/components/record-board";
@@ -14,12 +16,14 @@ import { Badge, cx, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { CHANGE_SORTS, CHANGE_VIEWS, changeViewOrder, changeViewWhere, isChangeView, type ChangeView } from "@/lib/changes/list";
 import { changeWhereFor } from "@/lib/changes/scope";
+import { customViewState } from "@/lib/custom-view-page";
 import { CHANGE_STAGE_ICON, CHANGE_STAGE_LABEL, CHANGE_STAGES, type ChangeStageKey } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { saveCustomViewAction } from "../custom-view-actions";
 import { bulkChangeAction } from "./actions";
 import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 
@@ -58,10 +62,15 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   const scope = changeWhereFor(user, "view");
   if (!scope) redirect("/forbidden");
   const sp = await searchParams;
-  const view: ChangeView = isChangeView(sp.view) ? sp.view : "open";
+  const now = new Date();
+  // A custom view (saved, or applied without saving) is the view: it starts from every change the
+  // person may see, as the reference's custom views do; the trash stays out of it.
+  const cvs = await customViewState("changes", user.id, sp, now);
+  const custom = cvs.active;
+  const view: ChangeView = custom ? "all" : isChangeView(sp.view) ? sp.view : "open";
+  const viewKeep: Record<string, string> = custom ? cvs.keep : { view };
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const page = pageNumber(sp.page);
-  const now = new Date();
   // Cards (the reference's Template view) unless the List view's table or the board is asked for.
   const board = sp.layout === "board" && view !== "trash";
   const table = !board && sp.layout === "table";
@@ -80,7 +89,9 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   const base: Prisma.ChangeWhereInput = view === "trash" ? (deleteScope ? { ...deleteScope, isDeleted: true } : { id: "-" }) : scope;
   const num = trailingRecordNumber(q);
   const search: Prisma.ChangeWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
-  const viewWhere = changeViewWhere(view, { userId: user.id, now, maintenanceIds: view === "maintenance" ? await maintenanceChangeIds() : [] });
+  const viewWhere = custom
+    ? (cvs.where as Prisma.ChangeWhereInput)
+    : changeViewWhere(view, { userId: user.id, now, maintenanceIds: view === "maintenance" ? await maintenanceChangeIds() : [] });
   const where: Prisma.ChangeWhereInput = { AND: [base, viewWhere, search] };
   const orderBy = (sort ? orderFor(CHANGE_SORTS[sort], dir) : changeViewOrder(view)) as Prisma.ChangeOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "changes") : [];
@@ -113,7 +124,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
       ? (await db.change.findMany({ where: { AND: [editScope, { completedAt: null, id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id)
       : [],
   );
-  const keep = { view, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
+  const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
     const p = new URLSearchParams(keep);
     for (const [k, v] of Object.entries(patch)) {
@@ -128,12 +139,32 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   return (
     <ListScreen
       selector={
-        <ViewSelector
-          title={CHANGE_VIEWS[view]}
-          label="Change views"
-          current={view}
-          views={(Object.keys(CHANGE_VIEWS) as ChangeView[]).filter((v) => v !== "trash" || deleteScope).map((v) => ({ key: v, label: CHANGE_VIEWS[v], href: `/changes${qs({ view: v, page: null })}` }))}
-        />
+        <div className="flex items-center gap-1">
+          <ViewSelector
+            title={custom ? (cvs.saved?.name ?? "Custom view") : CHANGE_VIEWS[view]}
+            label="Change views"
+            current={custom ? undefined : view}
+            views={(Object.keys(CHANGE_VIEWS) as ChangeView[])
+              .filter((v) => v !== "trash" || deleteScope)
+              .map((v) => ({ key: v, label: CHANGE_VIEWS[v], href: `/changes${qs({ view: v, saved: null, cv: null, page: null })}` }))}
+            saved={<CustomViewList module="changes" views={cvs.views} current={cvs.saved?.id} hrefFor={(id, edit) => `/changes${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`} />}
+          />
+          <CustomViewBuilder
+            key={`${JSON.stringify(cvs.keep)}${cvs.editing ? "-edit" : ""}`}
+            module="changes"
+            fields={cvs.fields}
+            initial={{
+              // Editing keeps the name; otherwise the open view's conditions are a start for a new one.
+              name: cvs.editing ? (cvs.saved?.name ?? "") : "",
+              criteria: cvs.criteria ?? { match: "all", conditions: [] },
+              isPublic: cvs.editing ? Boolean(cvs.saved?.isPublic) : true,
+            }}
+            keep={{ layout: board ? "board" : table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "" }}
+            action={saveCustomViewAction.bind(null, "changes", cvs.editing ? (cvs.saved?.id ?? null) : null)}
+            open={cvs.editing}
+            editing={cvs.editing}
+          />
+        </div>
       }
       right={
         <nav aria-label="Layout" className="inline-flex h-[1.7333rem] divide-x divide-sd-input overflow-hidden rounded border border-sd-input bg-white">
@@ -157,7 +188,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
       }
       toolbar={
         <>
-          <ToolbarSearch label="Search changes" value={q} keep={{ view, layout: board ? "board" : table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "" }} />
+          <ToolbarSearch label="Search changes" value={q} keep={{ ...viewKeep, layout: board ? "board" : table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "" }} />
           {canCreate ? (
             <NewSplitButton
               href="/changes/new"
@@ -233,13 +264,20 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
               sort={sort}
               dir={dir}
               size={size}
-              keep={{ view, q, layout: table ? "table" : "" }}
+              keep={{ ...viewKeep, q, layout: table ? "table" : "" }}
               defaultOrder={view === "upcoming" ? "The view's order (soonest first)" : "The view's order (newest first)"}
             />
           </>
         ) : null
       }
     >
+      {cvs.missing || cvs.dropped ? (
+        <p role="status" className="mx-4 mt-3 rounded-md bg-amber-50 px-3 py-2 text-[0.8667rem] text-amber-900 md:mx-6">
+          {cvs.missing
+            ? "That view is no longer available: it was deleted, or it is someone else's private view."
+            : `${cvs.dropped === 1 ? "One condition of this view no longer applies and is" : `${cvs.dropped} conditions of this view no longer apply and are`} left out.`}
+        </p>
+      ) : null}
       {board ? (
         <div className="p-4 md:p-6">
           <p className="mb-2 text-xs text-slate-500">Changes move between stages from their own page, where each stage&apos;s tasks and approvals are checked.</p>

@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { CalendarDays, ChevronDown, LayoutList, List, Network, Settings, StickyNote } from "lucide-react";
 import type { Prisma } from "@/generated/prisma/client";
+import { CustomViewBuilder } from "@/components/custom-view-builder";
+import { CustomViewList } from "@/components/custom-view-list";
 import { ListCloseMenu } from "@/components/list-close-menu";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { ListScreen, listToolButton, ModuleIcon, NewSplitButton, Paging, RecordCell, rowIconLink, TaskRing, ViewSelector } from "@/components/screens";
@@ -11,6 +13,7 @@ import { SelectAll } from "@/components/select-all";
 import { TableSettings } from "@/components/table-settings";
 import { Badge, Table, Td, cx } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
+import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
@@ -19,6 +22,7 @@ import { releaseWhereFor } from "@/lib/releases/scope";
 import { RELEASE_STAGE_ICON, RELEASE_STAGE_LABEL, type ReleaseStageKey } from "@/lib/releases/stages";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { saveCustomViewAction } from "../custom-view-actions";
 import { bulkReleaseAction } from "./actions";
 import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 
@@ -50,7 +54,12 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   const scope = releaseWhereFor(user, "view");
   if (!scope) redirect("/forbidden");
   const sp = await searchParams;
-  const view: ReleaseView = isReleaseView(sp.view) ? sp.view : "open";
+  // A custom view (saved, or applied without saving) is the view: every release the person may
+  // see, filtered by its conditions; the trash stays out of it.
+  const cvs = await customViewState("releases", user.id, sp);
+  const custom = cvs.active;
+  const view: ReleaseView = custom ? "all" : isReleaseView(sp.view) ? sp.view : "open";
+  const viewKeep: Record<string, string> = custom ? cvs.keep : { view };
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const page = pageNumber(sp.page);
   // Cards (the reference's Template view) unless the List view's table is asked for.
@@ -69,7 +78,8 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   const base: Prisma.ReleaseWhereInput = view === "trash" ? (deleteScope ? { ...deleteScope, isDeleted: true } : { id: "-" }) : scope;
   const num = trailingRecordNumber(q);
   const search: Prisma.ReleaseWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
-  const where: Prisma.ReleaseWhereInput = { AND: [base, releaseViewWhere(view, { userId: user.id }), search] };
+  const viewWhere = custom ? (cvs.where as Prisma.ReleaseWhereInput) : releaseViewWhere(view, { userId: user.id });
+  const where: Prisma.ReleaseWhereInput = { AND: [base, viewWhere, search] };
   const orderBy = (sort ? orderFor(RELEASE_SORTS[sort], dir) : releaseViewOrder(view)) as Prisma.ReleaseOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "releases") : [];
   const include: Prisma.ReleaseInclude = table
@@ -96,7 +106,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
       ? (await db.release.findMany({ where: { AND: [editScope, { completedAt: null, id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id)
       : [],
   );
-  const keep = { view, ...(q ? { q } : {}), ...(table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
+  const keep = { ...viewKeep, ...(q ? { q } : {}), ...(table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
     const p = new URLSearchParams(keep);
     for (const [k, v] of Object.entries(patch)) {
@@ -124,12 +134,32 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   return (
     <ListScreen
       selector={
-        <ViewSelector
-          title={RELEASE_VIEWS[view]}
-          label="Release views"
-          current={view}
-          views={(Object.keys(RELEASE_VIEWS) as ReleaseView[]).filter((v) => v !== "trash" || deleteScope).map((v) => ({ key: v, label: RELEASE_VIEWS[v], href: `/releases${qs({ view: v, page: null })}` }))}
-        />
+        <div className="flex items-center gap-1">
+          <ViewSelector
+            title={custom ? (cvs.saved?.name ?? "Custom view") : RELEASE_VIEWS[view]}
+            label="Release views"
+            current={custom ? undefined : view}
+            views={(Object.keys(RELEASE_VIEWS) as ReleaseView[])
+              .filter((v) => v !== "trash" || deleteScope)
+              .map((v) => ({ key: v, label: RELEASE_VIEWS[v], href: `/releases${qs({ view: v, saved: null, cv: null, page: null })}` }))}
+            saved={<CustomViewList module="releases" views={cvs.views} current={cvs.saved?.id} hrefFor={(id, edit) => `/releases${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`} />}
+          />
+          <CustomViewBuilder
+            key={`${JSON.stringify(cvs.keep)}${cvs.editing ? "-edit" : ""}`}
+            module="releases"
+            fields={cvs.fields}
+            initial={{
+              // Editing keeps the name; otherwise the open view's conditions are a start for a new one.
+              name: cvs.editing ? (cvs.saved?.name ?? "") : "",
+              criteria: cvs.criteria ?? { match: "all", conditions: [] },
+              isPublic: cvs.editing ? Boolean(cvs.saved?.isPublic) : true,
+            }}
+            keep={{ layout: table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "" }}
+            action={saveCustomViewAction.bind(null, "releases", cvs.editing ? (cvs.saved?.id ?? null) : null)}
+            open={cvs.editing}
+            editing={cvs.editing}
+          />
+        </div>
       }
       right={
         // The List view's table, the cards (Template view), or the release calendar (Phase 141); releases have no board.
@@ -150,7 +180,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
       }
       toolbar={
         <>
-          <ToolbarSearch label="Search releases" value={q} keep={{ view, layout: table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "" }} />
+          <ToolbarSearch label="Search releases" value={q} keep={{ ...viewKeep, layout: table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "" }} />
           {canCreate ? (
             <NewSplitButton
               href="/releases/new"
@@ -203,12 +233,19 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
             sort={sort}
             dir={dir}
             size={size}
-            keep={{ view, q, layout: table ? "table" : "" }}
+            keep={{ ...viewKeep, q, layout: table ? "table" : "" }}
             defaultOrder={view === "scheduled" ? "The view's order (soonest first)" : "The view's order (newest first)"}
           />
         </>
       }
     >
+      {cvs.missing || cvs.dropped ? (
+        <p role="status" className="mx-4 mt-3 rounded-md bg-amber-50 px-3 py-2 text-[0.8667rem] text-amber-900 md:mx-6">
+          {cvs.missing
+            ? "That view is no longer available: it was deleted, or it is someone else's private view."
+            : `${cvs.dropped === 1 ? "One condition of this view no longer applies and is" : `${cvs.dropped} conditions of this view no longer apply and are`} left out.`}
+        </p>
+      ) : null}
       {bulk ? <BulkForm id={FORM} action={bulkReleaseAction} confirm={{ trash: "Move the selected releases to the trash?" }} /> : null}
       {table ? (
         <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all releases" /> : "", "Release ID", "Title", ...columns.map((c) => c.label)]} empty="No releases here.">

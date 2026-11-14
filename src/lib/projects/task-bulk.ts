@@ -28,22 +28,34 @@ export async function bulkProjectTasks(user: CurrentUser, projectId: string, raw
   // Closing a closed task, or picking up one's own, changes nothing and is not counted either way.
   let nothingToDo = 0;
   let reason: string | undefined;
-  for (const t of rows.filter((r) => seesTask(access, user.id, r))) {
-    if ((op === "close" && t.status === "COMPLETED") || (op === "pickup" && t.ownerId === user.id)) {
-      nothingToDo++;
-      continue;
+  // In the order selected (the tab's order).
+  let pending = rows.filter((r) => seesTask(access, user.id, r)).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  pending = pending.filter((t) => {
+    const noop = (op === "close" && t.status === "COMPLETED") || (op === "pickup" && t.ownerId === user.id);
+    if (noop) nothingToDo++;
+    return !noop;
+  });
+  // Close goes round again while it gets somewhere: a task selected before one it waits on (Phase 183)
+  // closes once that one has, so a whole chain closes in any order.
+  while (pending.length) {
+    const refused: typeof pending = [];
+    reason = undefined;
+    for (const t of pending) {
+      try {
+        if (op === "close") await closeTask(user, "project", t.id);
+        else if (op === "pickup") await pickUpTask(user, "project", t.id);
+        else if (op === "owner") await moveBoardTask(user, projectId, t.id, "owner", value);
+        else if (op === "milestone") await setProjectTaskMilestone(user, t.id, value === NOBODY ? null : value);
+        else await deleteTaskFromPage(user, "project", t.id);
+        done++;
+      } catch (err) {
+        if (!(err instanceof ProjectError) && !(err instanceof TaskActionError)) throw err;
+        refused.push(t);
+        reason ??= err instanceof ProjectError ? (Object.values(err.fieldErrors ?? {})[0]?.[0] ?? err.message) : err.message;
+      }
     }
-    try {
-      if (op === "close") await closeTask(user, "project", t.id);
-      else if (op === "pickup") await pickUpTask(user, "project", t.id);
-      else if (op === "owner") await moveBoardTask(user, projectId, t.id, "owner", value);
-      else if (op === "milestone") await setProjectTaskMilestone(user, t.id, value === NOBODY ? null : value);
-      else await deleteTaskFromPage(user, "project", t.id);
-      done++;
-    } catch (err) {
-      if (!(err instanceof ProjectError) && !(err instanceof TaskActionError)) throw err;
-      reason ??= err instanceof ProjectError ? (Object.values(err.fieldErrors ?? {})[0]?.[0] ?? err.message) : err.message;
-    }
+    if (op !== "close" || refused.length === pending.length) break;
+    pending = refused;
   }
   const skipped = ids.length - nothingToDo - done;
   if (!done && !skipped) return { ok: true, message: op === "close" ? "The selected tasks are already closed." : "The selected tasks are already yours." };

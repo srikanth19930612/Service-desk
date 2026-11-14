@@ -237,7 +237,7 @@ async function Dependencies({ kind, ctx, canEdit }: { kind: "request" | "work" |
             </Field>
           </ActionForm>
         ) : null}
-        <p className="text-[0.8rem] text-slate-500">The owner hears when every task it waits on is finished. Waiting does not stop anyone starting or closing it.</p>
+        <p className="text-[0.8rem] text-slate-500">It cannot be closed until every task it waits on is closed or canceled; its owner hears when they are. Starting it early is allowed.</p>
       </section>
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">Dependent tasks</h2>

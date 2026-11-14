@@ -13,6 +13,7 @@ import { diffFields } from "@/lib/requests/history";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { removeFiles } from "@/lib/storage";
+import { dependencyMessage, openPredecessors } from "@/lib/tasks/dependency";
 import { planDates, projectTemplateDefaults, templateMilestones, templateTasks } from "./templates";
 import { completeMessage, missingToComplete, TaskFieldsSchema } from "@/lib/tasks/fields";
 import { FULL_PERMISSIONS, mergePermissions, NO_PERMISSIONS, type Ops, type RolePermissions } from "./permissions";
@@ -556,6 +557,11 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
         (await getSetting("closureRules", tx)).task.requiredFields,
       );
       if (missing.length) throw new ProjectError(completeMessage(missing), { percent: [completeMessage(missing)] });
+      // Phase 183: nor while a task it waits on is still open (a new task waits on none).
+      if (before && actor.type === "user") {
+        const open = await openPredecessors(tx, "project", String(before.id));
+        if (open.length) throw new ProjectError(dependencyMessage(open), { percent: [dependencyMessage(open)] });
+      }
     };
     if (taskId) {
       const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });

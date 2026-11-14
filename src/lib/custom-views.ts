@@ -1,4 +1,4 @@
-// Custom views of the change and release lists: a name, conditions, and who sees them (the
+// Custom views of the change, release and problem lists: a name, conditions, and who sees them (the
 // reference's "Make this view as a private custom view"; unticked, everyone who sees the list
 // does). Kept in SavedView next to the request list's views, with the conditions as `cv=<json>`.
 import { db } from "@/lib/db";

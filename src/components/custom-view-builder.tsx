@@ -1,13 +1,13 @@
 "use client";
 
-// The reference's "New custom view" on the change and release lists: a name, rows of column,
+// The reference's "New custom view" on the change, release and problem lists: a name, rows of column,
 // operator and value joined by AND or OR, and whether the view is private. Apply filters the
 // list through its address; Save keeps the view and opens it.
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { ListFilterPlus, Minus, Plus } from "lucide-react";
 import { cx } from "@/components/ui";
-import type { BuilderField } from "@/lib/custom-view-catalogues";
+import type { BuilderField, ViewModule } from "@/lib/custom-view-catalogues";
 import type { FormState } from "@/lib/form";
 import { CRITERIA_PARAM, needsValue, OPERATORS, PERIODS, type Condition, type Criteria, type Operator } from "@/lib/record-criteria";
 
@@ -53,7 +53,7 @@ export function CustomViewBuilder({
   open = false,
   editing = false,
 }: {
-  module: "changes" | "releases";
+  module: ViewModule;
   fields: BuilderField[];
   initial: { name: string; criteria: Criteria; isPublic: boolean };
   /** The list's layout, rows per page and order, kept by Apply and Save. */

@@ -1,4 +1,4 @@
-// The column choosers of the contract, maintenance, Activities, change and release lists: which columns each list
+// The column choosers of the contract, maintenance, Activities, change, release and problem lists: which columns each list
 // can show, and each person's own choice of them, in the order they put them. The record's ID
 // and name are always shown.
 export type ListColumn = { key: string; label: string; default: boolean };
@@ -126,6 +126,34 @@ export const LIST_COLUMN_SETS = {
       { key: "scheduledStart", label: "Scheduled start", default: false },
       { key: "created", label: "Created time", default: false },
       { key: "completed", label: "Completed time", default: false },
+    ],
+  },
+  // The problem List view (Phase 174): the reference's five columns first, then its others that have a field here.
+  problems: {
+    path: "/problems",
+    always: "Problem ID and Title",
+    columns: [
+      { key: "reportedBy", label: "Reported by", default: true },
+      { key: "technician", label: "Technician", default: true },
+      { key: "category", label: "Category", default: true },
+      { key: "priority", label: "Priority", default: true },
+      { key: "status", label: "Status", default: true },
+      { key: "approval", label: "Approval status", default: false },
+      { key: "closed", label: "Closed date", default: false },
+      { key: "closureCode", label: "Closure code", default: false },
+      { key: "created", label: "Created date", default: false },
+      { key: "due", label: "Due by date", default: false },
+      { key: "group", label: "Group", default: false },
+      { key: "impact", label: "Impact", default: false },
+      { key: "item", label: "Item", default: false },
+      { key: "knownError", label: "Known error", default: false },
+      { key: "lifeCycle", label: "Life cycle", default: false },
+      { key: "site", label: "Site", default: false },
+      { key: "subCategory", label: "Sub category", default: false },
+      { key: "template", label: "Template", default: false },
+      { key: "updated", label: "Updated date", default: false },
+      { key: "urgency", label: "Urgency", default: false },
+      { key: "resolved", label: "Resolved date", default: false },
     ],
   },
   "maintenance.tasks": {

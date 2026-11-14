@@ -7,14 +7,22 @@ import { changeWhereFor } from "@/lib/changes/scope";
 import { catalogueOf, customKindsOf, isViewModule, type ViewModule } from "@/lib/custom-view-fields";
 import { CustomViewError, deleteCustomView, saveCustomView } from "@/lib/custom-views";
 import type { FormState } from "@/lib/form";
+import { problemWhereFor } from "@/lib/problems/scope";
 import { parseCriteria } from "@/lib/record-criteria";
 import { releaseWhereFor } from "@/lib/releases/scope";
+
+type User = Awaited<ReturnType<typeof requireUser>>;
+/** Each list's own view scope: a list it misses is a type error, never another list's scope. */
+const CAN_SEE: Record<ViewModule, (user: User) => boolean> = {
+  changes: (user) => Boolean(changeWhereFor(user, "view")),
+  releases: (user) => Boolean(releaseWhereFor(user, "view")),
+  problems: (user) => Boolean(problemWhereFor(user, "view")),
+};
 
 /** Only people who may see the list keep views of it. */
 async function viewer(module: ViewModule) {
   const user = await requireUser();
-  const scope = module === "changes" ? changeWhereFor(user, "view") : releaseWhereFor(user, "view");
-  return scope ? user : null;
+  return CAN_SEE[module](user) ? user : null;
 }
 
 /** The list's own settings that ride along to the saved view (layout, rows per page, order). */

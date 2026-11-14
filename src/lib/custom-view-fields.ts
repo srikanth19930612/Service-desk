@@ -7,7 +7,7 @@ import type { CustomKind, CustomKinds, Option } from "@/lib/record-criteria";
 import { RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
 import { parseOptions } from "@/lib/requests/custom-fields";
 
-export { CHANGE_CRITERIA, PROBLEM_CRITERIA, PROJECT_CRITERIA, RELEASE_CRITERIA, catalogueOf, isViewModule, type BuilderField, type ViewModule } from "@/lib/custom-view-catalogues";
+export { CHANGE_CRITERIA, PROBLEM_CRITERIA, PROJECT_CRITERIA, PURCHASE_CRITERIA, RELEASE_CRITERIA, catalogueOf, isViewModule, type BuilderField, type ViewModule } from "@/lib/custom-view-catalogues";
 
 /** Additional fields of the module that conditions can test (active ones). */
 async function customFieldsOf(module: ViewModule) {
@@ -99,6 +99,11 @@ async function sources(module: ViewModule): Promise<Record<string, Option[]>> {
         db.department.findMany(byName),
       ]);
       return { ...shared, projectStatus: named(projectStatus), projectType: named(projectType), projectTemplate: named(projectTemplate), department: named(department) };
+    }
+    case "purchases": {
+      // The order status is a fixed list in the catalogue itself.
+      const [vendor, costCenter, glCode] = await Promise.all([db.vendor.findMany(byName), db.costCenter.findMany(byName), db.glCode.findMany(byName)]);
+      return { ...shared, vendor: named(vendor), costCenter: named(costCenter), glCode: named(glCode) };
     }
   }
 }

@@ -1,4 +1,4 @@
-// The column choosers of the contract, maintenance, Activities, change, release, problem and project lists: which columns each list
+// The column choosers of the contract, maintenance, Activities, change, release, problem, project and purchase order lists: which columns each list
 // can show, and each person's own choice of them, in the order they put them. The record's ID
 // and name are always shown.
 export type ListColumn = { key: string; label: string; default: boolean };
@@ -183,6 +183,29 @@ export const LIST_COLUMN_SETS = {
       { key: "site", label: "Site", default: false },
       { key: "tasks", label: "Tasks", default: false },
       { key: "updated", label: "Updated time", default: false },
+    ],
+  },
+  // The purchase order List view (Phase 180): the reference's six columns first, then the order's other fields.
+  purchases: {
+    path: "/purchases",
+    always: "PO # and Name",
+    columns: [
+      { key: "requestedBy", label: "Requested by", default: true },
+      { key: "vendor", label: "Vendor", default: true },
+      { key: "created", label: "Created date", default: true },
+      { key: "requiredBy", label: "Required by", default: true },
+      { key: "status", label: "Status", default: true },
+      { key: "total", label: "Total cost", default: true },
+      { key: "approvedBy", label: "Approved by", default: false },
+      { key: "closed", label: "Closed date", default: false },
+      { key: "costCenter", label: "Cost center", default: false },
+      { key: "expected", label: "Expected date", default: false },
+      { key: "glCode", label: "GL code", default: false },
+      { key: "ordered", label: "Ordered date", default: false },
+      { key: "owner", label: "Owner", default: false },
+      { key: "request", label: "Service request", default: false },
+      { key: "site", label: "Site", default: false },
+      { key: "updated", label: "Updated date", default: false },
     ],
   },
   "maintenance.tasks": {

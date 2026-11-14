@@ -1,13 +1,14 @@
-// The change, release, problem and project lists' custom view columns (the reference's "New custom
+// The change, release, problem, project and purchase order lists' custom view columns (the reference's "New custom
 // view" columns that have something behind them here). No database: the filters and tests use them as they are.
 import { APPROVED_CHANGE } from "@/lib/changes/list";
 import { CHANGE_STAGES } from "@/lib/changes/stages";
 import { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES } from "@/lib/problems/labels";
+import { PURCHASE_STATUS_LABEL, PURCHASE_STATUSES } from "@/lib/purchases/labels";
 import type { CriteriaField, CustomKind, FieldCatalogue, Option } from "@/lib/record-criteria";
 import { RELEASE_STAGES } from "@/lib/releases/stages";
 
 /** The lists with custom views, as kept in SavedView.module. */
-export const VIEW_MODULES = ["changes", "releases", "problems", "projects"] as const;
+export const VIEW_MODULES = ["changes", "releases", "problems", "projects", "purchases"] as const;
 export type ViewModule = (typeof VIEW_MODULES)[number];
 export const isViewModule = (v: unknown): v is ViewModule => typeof v === "string" && (VIEW_MODULES as readonly string[]).includes(v);
 
@@ -154,11 +155,35 @@ export const PROJECT_CRITERIA: FieldCatalogue = {
   updatedAt: date("Updated time", "updatedAt", false),
 };
 
-const CATALOGUES: Record<ViewModule, FieldCatalogue> = { changes: CHANGE_CRITERIA, releases: RELEASE_CRITERIA, problems: PROBLEM_CRITERIA, projects: PROJECT_CRITERIA };
+/**
+ * The purchase order list's columns (Phase 180). The status is the order's own list; the people
+ * (who asked for it, its owner, who decided) are matched by name. Left out: the total cost
+ * (worked out from the lines, not stored) and the reference's item-level cost center and GL code
+ * (ours are the order's).
+ */
+export const PURCHASE_CRITERIA: FieldCatalogue = {
+  title: { kind: "text", label: "Name", path: ["title"], nullable: false },
+  status: { kind: "choice", label: "Status", column: "status", options: PURCHASE_STATUSES.map((s) => ({ value: s, label: PURCHASE_STATUS_LABEL[s].label })) },
+  vendorId: ref("Vendor", "vendorId", "vendor"),
+  requestedBy: { kind: "text", label: "Requested by", path: ["requestedBy", "name"], nullable: false },
+  owner: { kind: "text", label: "Owner", path: ["owner", "name"] },
+  approvedBy: { kind: "text", label: "Approved by", path: ["approvedBy", "name"] },
+  costCenterId: ref("Cost center", "costCenterId", "costCenter"),
+  glCodeId: ref("GL code", "glCodeId", "glCode"),
+  siteId: ref("Site", "siteId", "site"),
+  requiredBy: date("Required by", "requiredBy"),
+  expectedAt: date("Expected date", "expectedAt"),
+  orderedAt: date("Ordered date", "orderedAt"),
+  closedAt: date("Closed date", "closedAt"),
+  createdAt: date("Created date", "createdAt", false),
+  updatedAt: date("Updated date", "updatedAt", false),
+};
+
+const CATALOGUES: Record<ViewModule, FieldCatalogue> = { changes: CHANGE_CRITERIA, releases: RELEASE_CRITERIA, problems: PROBLEM_CRITERIA, projects: PROJECT_CRITERIA, purchases: PURCHASE_CRITERIA };
 export const catalogueOf = (module: ViewModule) => CATALOGUES[module];
 
 /** The RecordField module of each list's additional fields. */
-export const RECORD_FIELD_MODULE = { changes: "CHANGE", releases: "RELEASE", problems: "PROBLEM", projects: "PROJECT" } as const satisfies Record<ViewModule, string>;
+export const RECORD_FIELD_MODULE = { changes: "CHANGE", releases: "RELEASE", problems: "PROBLEM", projects: "PROJECT", purchases: "PURCHASE" } as const satisfies Record<ViewModule, string>;
 
 /** What the builder needs of a column (no filter functions, so it can go to the browser). */
 export type BuilderField = { key: string; label: string; kind: CriteriaField["kind"] | "custom"; nullable?: boolean; options?: Option[]; customKind?: CustomKind };

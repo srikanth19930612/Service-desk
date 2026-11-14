@@ -61,11 +61,11 @@ describe("problem List view columns", () => {
 
 describe("problem custom views", () => {
   it("each list has its own columns and additional fields; none falls back to another", () => {
-    expect(VIEW_MODULES).toEqual(["changes", "releases", "problems", "projects"]);
+    expect(VIEW_MODULES).toEqual(["changes", "releases", "problems", "projects", "purchases"]);
     expect(isViewModule("problems")).toBe(true);
     expect(isViewModule("requests")).toBe(false);
     expect(catalogueOf("problems")).toBe(PROBLEM_CRITERIA);
-    expect(RECORD_FIELD_MODULE).toEqual({ changes: "CHANGE", releases: "RELEASE", problems: "PROBLEM", projects: "PROJECT" });
+    expect(RECORD_FIELD_MODULE).toEqual({ changes: "CHANGE", releases: "RELEASE", problems: "PROBLEM", projects: "PROJECT", purchases: "PURCHASE" });
     expect(catalogueOf("problems").engineerId).toBeUndefined();
     expect(catalogueOf("problems").statusId).toBeUndefined(); // problems are not stage-based
   });

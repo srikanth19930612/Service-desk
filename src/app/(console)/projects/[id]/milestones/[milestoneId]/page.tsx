@@ -1,9 +1,10 @@
 // A milestone's own page, as in the reference: Details, Tasks, Time sheet, Comments and History, with
-// Edit, Close or Reopen, and Delete.
+// Edit, Close or Reopen, and Delete; its own files in the side panel (Phase 181).
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmButton } from "@/components/action-form";
 import { ProjectComments } from "@/components/project-comments";
+import { RecordAttachments } from "@/components/record-attachments";
 import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { Badge, Table, Td } from "@/components/ui";
 import { HistoryTab, TimeSheetSummary } from "@/components/work-tabs";
@@ -79,7 +80,7 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
       menu={
         access.milestones.delete ? (
           <ActionsMenu>
-            <ConfirmButton action={deleteMilestoneAction.bind(null, id, m.id)} label="Delete milestone" variant="menu" confirm="Delete this milestone and its comments? Its tasks stay on the project." />
+            <ConfirmButton action={deleteMilestoneAction.bind(null, id, m.id)} label="Delete milestone" variant="menu" confirm="Delete this milestone with its comments and files? Its tasks stay on the project." />
           </ActionsMenu>
         ) : null
       }
@@ -96,26 +97,30 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
       tabs={TABS.map(([key, label]) => ({ key, label, href: `${base}?tab=${key}` }))}
       current={tab}
       aside={
-        <PropertiesPanel>
-          <PropRow label="Status">
-            <Badge color={m.status.color ?? "#64748b"} shape="square">
-              {m.status.name}
-            </Badge>
-          </PropRow>
-          <PropRow label="Priority">
-            {m.priority ? (
-              <Badge color={m.priority.color} shape="square">
-                {m.priority.name}
+        <>
+          <PropertiesPanel>
+            <PropRow label="Status">
+              <Badge color={m.status.color ?? "#64748b"} shape="square">
+                {m.status.name}
               </Badge>
-            ) : null}
-          </PropRow>
-          <PropRow label="Milestone order">{position}</PropRow>
-          <PropRow label="Owner">{m.owner?.name}</PropRow>
-          <PropRow label="Due date">{day(m.dueDate)}</PropRow>
-          <PropRow label="Tasks">
-            {done}/{tasks.length} · {projectProgress(tasks)}% completed
-          </PropRow>
-        </PropertiesPanel>
+            </PropRow>
+            <PropRow label="Priority">
+              {m.priority ? (
+                <Badge color={m.priority.color} shape="square">
+                  {m.priority.name}
+                </Badge>
+              ) : null}
+            </PropRow>
+            <PropRow label="Milestone order">{position}</PropRow>
+            <PropRow label="Owner">{m.owner?.name}</PropRow>
+            <PropRow label="Due date">{day(m.dueDate)}</PropRow>
+            <PropRow label="Tasks">
+              {done}/{tasks.length} · {projectProgress(tasks)}% completed
+            </PropRow>
+          </PropertiesPanel>
+          {/* The milestone's own files; the project's stay on the project page. Closed milestones take files too. */}
+          <RecordAttachments kind="milestone" recordId={m.id} canEdit={access.milestones.edit} />
+        </>
       }
     >
       {tab === "tasks" ? (

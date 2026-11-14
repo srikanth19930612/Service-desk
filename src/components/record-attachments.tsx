@@ -1,6 +1,6 @@
-// Phase 179: a problem's, change's, release's or project's files, in the side panel as the
-// reference shows them: each one to download, removed after asking (for people who may edit the
-// record), and the drop box to attach more.
+// Phase 179: a problem's, change's, release's or project's files (Phase 181: a milestone's or a
+// project task's too), in the side panel as the reference shows them: each one to download,
+// removed after asking (for people who may edit the record), and the drop box to attach more.
 import { Paperclip } from "lucide-react";
 import { ActionForm, ConfirmButton } from "@/components/action-form";
 import { FileDrop } from "@/components/file-drop";
@@ -26,7 +26,7 @@ export async function RecordAttachments({ kind, recordId, canEdit }: { kind: Att
                   {f.fileName}
                 </a>
                 <span className="text-xs text-sd-muted">
-                  {byteSize(f.size)} ·{f.uploadedBy?.name ?? "Someone"} · {formatDateTime(f.createdAt)}
+                  {byteSize(f.size)} · {f.uploadedBy?.name ?? "Someone"} · {formatDateTime(f.createdAt)}
                 </span>
               </div>
               {canEdit ? (

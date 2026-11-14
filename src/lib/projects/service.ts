@@ -12,6 +12,7 @@ import { scopeFor } from "@/lib/permissions";
 import { diffFields } from "@/lib/requests/history";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
+import { removeFiles } from "@/lib/storage";
 import { planDates, projectTemplateDefaults, templateMilestones, templateTasks } from "./templates";
 import { completeMessage, missingToComplete, TaskFieldsSchema } from "@/lib/tasks/fields";
 import { FULL_PERMISSIONS, mergePermissions, NO_PERMISSIONS, type Ops, type RolePermissions } from "./permissions";
@@ -579,15 +580,20 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
 }
 
 export async function deleteTask(projectId: string, taskId: string, actor: Actor) {
-  await db.$transaction(async (tx) => {
+  const files = await db.$transaction(async (tx) => {
     const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
     if (!t) throw new ProjectError("That task no longer exists.");
+    // Its own files go with it (the rows by cascade, the stored files once this commits).
+    const files = await tx.attachment.findMany({ where: { projectTaskId: taskId }, select: { storageKey: true, fileName: true, mimeType: true, size: true } });
     await tx.taskTimer.deleteMany({ where: { taskId } });
     await tx.projectTask.delete({ where: { id: taskId } });
     await audit(tx, projectId, actor, "project.task_deleted", { detail: t.title });
     const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { settings: true } });
     if (readRules(p.settings).aggregateEffort) await recomputeEffort(tx, projectId);
+    return files;
   });
+  // Best effort: the task is gone either way.
+  if (files.length) await removeFiles(files).catch(() => undefined);
 }
 
 export async function trashProject(id: string, actor: Actor) {

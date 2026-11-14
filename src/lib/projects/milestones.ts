@@ -13,6 +13,7 @@ import { db } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields } from "@/lib/requests/history";
+import { removeFiles } from "@/lib/storage";
 import { changedFields, childActuals, closeChildren, complete, endingAt, openChildren, readRules, recomputeEffort, scheduleProblem, scheduleProblems, shiftChildren } from "./rules";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { bulkMessage, type MilestoneOp } from "./milestone-list";
@@ -318,14 +319,19 @@ export async function bulkMilestones(
 }
 
 export async function deleteMilestone(projectId: string, milestoneId: string, actor: Actor) {
-  await db.$transaction(async (tx) => {
+  const files = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${projectId} FOR UPDATE`;
     const m = await tx.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, select: { id: true, title: true } });
     if (!m) throw new ProjectError("That milestone no longer exists.");
+    // Its own files go with it (the rows by cascade, the stored files once this commits).
+    const files = await tx.attachment.findMany({ where: { milestoneId: m.id }, select: { storageKey: true, fileName: true, mimeType: true, size: true } });
     await tx.projectMilestone.delete({ where: { id: m.id } });
     // The rest close up, so the milestone order shows the same number everywhere.
     const rest = await tx.projectMilestone.findMany({ where: { projectId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, sortOrder: true } });
     for (const [i, r] of rest.entries()) if (r.sortOrder !== i) await tx.projectMilestone.update({ where: { id: r.id }, data: { sortOrder: i } });
     await audit(tx, "Project", projectId, actor, "project.milestone_deleted", { detail: m.title });
+    return files;
   });
+  // Best effort: the milestone is gone either way.
+  if (files.length) await removeFiles(files).catch(() => undefined);
 }

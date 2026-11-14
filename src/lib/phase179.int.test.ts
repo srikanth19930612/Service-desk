@@ -62,7 +62,7 @@ afterAll(async () => {
 });
 
 describe("whose file it is", () => {
-  const none = { requestId: null, commentId: null, solutionId: null, problemId: null, changeId: null, releaseId: null, projectId: null };
+  const none = { requestId: null, commentId: null, solutionId: null, problemId: null, changeId: null, releaseId: null, projectId: null, milestoneId: null, projectTaskId: null };
   it("is one record's, or a request's or solution's as before, or nobody's when unclear", () => {
     expect(attachmentOwner({ ...none, projectId: "p1" })).toEqual({ kind: "project", id: "p1" });
     expect(attachmentOwner({ ...none, requestId: "r1" })).toBe("other");

@@ -1,8 +1,8 @@
 "use server";
 
-// Phase 179: attaching and removing files on problems, changes, releases and projects. The edit
-// rights are checked again here (lib/record-attachments.ts); Remove takes only the file's id and
-// finds the record from the file itself.
+// Phase 179: attaching and removing files on problems, changes, releases and projects (Phase 181:
+// and on a project's milestones and tasks). The edit rights are checked again here
+// (lib/record-attachments.ts); Remove takes only the file's id and finds the record from the file itself.
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth/session";
 import type { FormState } from "@/lib/form";

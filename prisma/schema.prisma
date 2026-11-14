@@ -1062,36 +1062,43 @@ model RequestComment {
 }
 
 model Attachment {
-  id           String          @id @default(cuid())
-  requestId    String?
-  request      Request?        @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  commentId    String?
-  comment      RequestComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
-  solutionId   String?
-  solution     Solution?       @relation(fields: [solutionId], references: [id], onDelete: Cascade)
+  id            String            @id @default(cuid())
+  requestId     String?
+  request       Request?          @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  commentId     String?
+  comment       RequestComment?   @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  solutionId    String?
+  solution      Solution?         @relation(fields: [solutionId], references: [id], onDelete: Cascade)
   /// Phase 179: files on a problem, change, release or project (one owner per file).
-  problemId    String?
-  problem      Problem?        @relation(fields: [problemId], references: [id], onDelete: Cascade)
-  changeId     String?
-  change       Change?         @relation(fields: [changeId], references: [id], onDelete: Cascade)
-  releaseId    String?
-  release      Release?        @relation(fields: [releaseId], references: [id], onDelete: Cascade)
-  projectId    String?
-  project      Project?        @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  fileName     String
-  mimeType     String
-  size         Int
+  problemId     String?
+  problem       Problem?          @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  changeId      String?
+  change        Change?           @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  releaseId     String?
+  release       Release?          @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  projectId     String?
+  project       Project?          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Phase 181: files on one project milestone or one project task (still one owner per file).
+  milestoneId   String?
+  milestone     ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  projectTaskId String?
+  projectTask   ProjectTask?      @relation(fields: [projectTaskId], references: [id], onDelete: Cascade)
+  fileName      String
+  mimeType      String
+  size          Int
   /// Path relative to the storage root; never exposed directly.
-  storageKey   String          @unique
-  uploadedById String?
-  uploadedBy   User?           @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
-  createdAt    DateTime        @default(now())
+  storageKey    String            @unique
+  uploadedById  String?
+  uploadedBy    User?             @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime          @default(now())
 
   @@index([requestId])
   @@index([problemId])
   @@index([changeId])
   @@index([releaseId])
   @@index([projectId])
+  @@index([milestoneId])
+  @@index([projectTaskId])
 }
 
 enum TaskStatus {
@@ -3844,6 +3851,7 @@ model ProjectMilestone {
   tasks          ProjectTask[]
   comments       ProjectComment[]
   releaseLinks   ReleaseMilestoneLink[]
+  attachments    Attachment[]
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
 
@@ -3915,6 +3923,7 @@ model ProjectTask {
   waitsOn                ProjectTaskLink[] @relation("ProjectTaskWaitsOn")
   dependents             ProjectTaskLink[] @relation("ProjectTaskDependents")
   timeEntries            TimeEntry[]
+  attachments            Attachment[]
   createdAt              DateTime          @default(now())
   updatedAt              DateTime          @updatedAt
 

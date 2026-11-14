@@ -8,6 +8,7 @@ import { catalogueOf, customKindsOf, isViewModule, type ViewModule } from "@/lib
 import { CustomViewError, deleteCustomView, saveCustomView } from "@/lib/custom-views";
 import type { FormState } from "@/lib/form";
 import { problemWhereFor } from "@/lib/problems/scope";
+import { projectWhereFor } from "@/lib/projects/service";
 import { parseCriteria } from "@/lib/record-criteria";
 import { releaseWhereFor } from "@/lib/releases/scope";
 
@@ -17,6 +18,7 @@ const CAN_SEE: Record<ViewModule, (user: User) => boolean> = {
   changes: (user) => Boolean(changeWhereFor(user, "view")),
   releases: (user) => Boolean(releaseWhereFor(user, "view")),
   problems: (user) => Boolean(problemWhereFor(user, "view")),
+  projects: (user) => Boolean(projectWhereFor(user, "view")),
 };
 
 /** Only people who may see the list keep views of it. */

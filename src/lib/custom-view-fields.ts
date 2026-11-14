@@ -1,4 +1,4 @@
-// What the change, release and problem lists' custom view builder offers: the columns (see
+// What the change, release, problem and project lists' custom view builder offers: the columns (see
 // custom-view-catalogues.ts) with each pick list's choices, and the additional fields. Server only.
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
 import { catalogueOf, RECORD_FIELD_MODULE, type BuilderField, type ViewModule } from "@/lib/custom-view-catalogues";
@@ -7,7 +7,7 @@ import type { CustomKind, CustomKinds, Option } from "@/lib/record-criteria";
 import { RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
 import { parseOptions } from "@/lib/requests/custom-fields";
 
-export { CHANGE_CRITERIA, PROBLEM_CRITERIA, RELEASE_CRITERIA, catalogueOf, isViewModule, type BuilderField, type ViewModule } from "@/lib/custom-view-catalogues";
+export { CHANGE_CRITERIA, PROBLEM_CRITERIA, PROJECT_CRITERIA, RELEASE_CRITERIA, catalogueOf, isViewModule, type BuilderField, type ViewModule } from "@/lib/custom-view-catalogues";
 
 /** Additional fields of the module that conditions can test (active ones). */
 async function customFieldsOf(module: ViewModule) {
@@ -89,6 +89,16 @@ async function sources(module: ViewModule): Promise<Record<string, Option[]>> {
       // The problem status and approval status are fixed lists in the catalogue itself.
       const [problemTemplate, problemLifeCycle, problemClosure] = await Promise.all([db.problemTemplate.findMany(byName), db.problemLifeCycle.findMany(byName), db.problemClosureCode.findMany(byName)]);
       return { ...shared, problemTemplate: named(problemTemplate), problemLifeCycle: named(problemLifeCycle), problemClosure: named(problemClosure) };
+    }
+    case "projects": {
+      // Project statuses in the order Setup lists them.
+      const [projectStatus, projectType, projectTemplate, department] = await Promise.all([
+        db.projectStatus.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+        db.projectType.findMany(byName),
+        db.projectTemplate.findMany(byName),
+        db.department.findMany(byName),
+      ]);
+      return { ...shared, projectStatus: named(projectStatus), projectType: named(projectType), projectTemplate: named(projectTemplate), department: named(department) };
     }
   }
 }

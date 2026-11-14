@@ -597,6 +597,24 @@ export async function trashProject(id: string, actor: Actor) {
   });
 }
 
+/**
+ * Phase 175: Restore on the project list's Trash, for the selected deleted projects the person may
+ * delete (projectAccess no longer sees a deleted project, so the delete scope is checked on the
+ * trash itself). Returns how many came back.
+ */
+export async function restoreProjects(user: ScopedUser, ids: string[], actor: Actor): Promise<number> {
+  const scope = projectWhereFor(user, "delete");
+  if (!scope || !ids.length) return 0;
+  const allowed = await db.project.findMany({ where: { AND: [{ ...scope, isDeleted: true }, { id: { in: ids } }] }, select: { id: true } });
+  for (const { id } of allowed) {
+    await db.$transaction(async (tx) => {
+      await tx.project.update({ where: { id }, data: { isDeleted: false } });
+      await audit(tx, id, actor, "project.restored");
+    });
+  }
+  return allowed.length;
+}
+
 /** Overall progress: tasks weighted by estimate when given, else equally. Pure. */
 export function projectProgress(tasks: { percent: number; estimatedHours: number | null }[]) {
   if (!tasks.length) return 0;

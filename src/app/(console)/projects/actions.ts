@@ -14,6 +14,7 @@ import {
   deleteTask,
   ProjectError,
   projectAccess,
+  restoreProjects,
   saveProject,
   saveProjectRule,
   saveTask,
@@ -223,12 +224,23 @@ export async function trashProjectAction(id: string): Promise<FormState> {
   redirect("/projects");
 }
 
-/** Phase 146: Delete on the project list, for the selected projects the person may delete. */
-export async function bulkDeleteProjectsAction(_: FormState, formData: FormData): Promise<FormState> {
+/**
+ * Phase 146: Delete on the project list, for the selected projects the person may delete; from
+ * Phase 175 also Restore on its Trash (`op` = restore).
+ */
+export async function bulkProjectAction(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
+  const restore = formData.get("op") === "restore";
   const ids = [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
-  if (!ids.length) return { error: "Select at least one project to delete." };
+  if (!ids.length) return { error: restore ? "Select at least one project to restore." : "Select at least one project to delete." };
   if (ids.length > 100) return { error: "Select at most 100 projects at a time." };
+  if (restore) {
+    const back = await restoreProjects(user, ids, actorOf(user));
+    revalidatePath("/projects");
+    if (!back) return { error: "You cannot restore the selected projects." };
+    const skipped = ids.length - back;
+    return { ok: true, message: `${back} project(s) restored.${skipped ? ` ${skipped} could not be restored.` : ""}` };
+  }
   let done = 0;
   for (const id of ids) {
     if (!(await projectAccess(user, id))?.projects.delete) continue;

@@ -49,7 +49,7 @@ test("the Milestones tab: views, cards and list, quick add, close, pick up, dele
 
   // Close the late one: it moves to Completed with delay.
   await card("E2E Pack the boxes").getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Close selected milestones" }).click();
   await expect(page.getByText("1 milestone(s) closed.")).toBeVisible({ timeout: 15_000 });
   await views.getByRole("link", { name: /^Completed with delay 1$/ }).click();
   await expect(page.getByRole("link", { name: "E2E Pack the boxes", exact: true })).toBeVisible();
@@ -57,7 +57,7 @@ test("the Milestones tab: views, cards and list, quick add, close, pick up, dele
   // Pick up: the manager takes the milestone.
   await views.getByRole("link", { name: /^All milestones/ }).click();
   await card("E2E Move the desks").getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Pick up", exact: true }).click();
+  await page.getByRole("button", { name: "Pick up selected milestones" }).click();
   await expect(page.getByText("1 milestone(s) picked up.")).toBeVisible({ timeout: 15_000 });
   await expect(card("E2E Move the desks")).toContainText("E2E Admin");
 
@@ -74,7 +74,7 @@ test("the Milestones tab: views, cards and list, quick add, close, pick up, dele
   // Delete asks first; the milestone goes.
   page.on("dialog", (d) => d.accept());
   await card("E2E Unpack").getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete selected milestones" }).click();
   await expect(page.getByText("1 milestone(s) deleted.")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("link", { name: "E2E Unpack", exact: true })).toHaveCount(0);
 });

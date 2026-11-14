@@ -10,9 +10,11 @@ import { projectAccess, seesMilestone } from "@/lib/projects/service";
 import { projectTaskTemplates } from "@/lib/projects/task-templates";
 import { addTasksFromTemplatesAction } from "../../../actions";
 
-export default async function AddTasksFromTemplatesPage({ params }: PageProps<"/projects/[id]/tasks/from-template">) {
+export default async function AddTasksFromTemplatesPage({ params, searchParams }: PageProps<"/projects/[id]/tasks/from-template">) {
   const user = await requireUser();
   const { id } = await params;
+  // Phase 184: from a milestone's page, that milestone is chosen already.
+  const preset = (await searchParams).milestone;
   const access = await projectAccess(user, id);
   if (!access?.tasks.add) notFound();
   const [p, templates] = await Promise.all([
@@ -43,7 +45,13 @@ export default async function AddTasksFromTemplatesPage({ params }: PageProps<"/
             </Table>
             {milestones.length ? (
               <Field label="Milestone" name="milestoneId" id="tpl-milestone" hint="Leave empty for tasks of the project itself.">
-                <Select name="milestoneId" id="tpl-milestone" options={milestones.map((m) => ({ value: m.id, label: m.title }))} placeholder="— No milestone —" defaultValue="" />
+                <Select
+                  name="milestoneId"
+                  id="tpl-milestone"
+                  options={milestones.map((m) => ({ value: m.id, label: m.title }))}
+                  placeholder="— No milestone —"
+                  defaultValue={typeof preset === "string" && milestones.some((m) => m.id === preset) ? preset : ""}
+                />
                 <FieldError name="milestoneId" />
               </Field>
             ) : null}

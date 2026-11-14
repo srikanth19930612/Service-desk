@@ -136,12 +136,13 @@ export function MilestonesTab({
           </Link>
         ) : null}
         {canEdit ? (
-          <button type="submit" form={FORM} name="op" value="close" className={listToolButton}>
+          // Named apart from the project's own Close and Delete in the page header (Phase 184).
+          <button type="submit" form={FORM} name="op" value="close" aria-label="Close selected milestones" className={listToolButton}>
             Close
           </button>
         ) : null}
         {canEdit && member ? (
-          <button type="submit" form={FORM} name="op" value="pickup" className={listToolButton}>
+          <button type="submit" form={FORM} name="op" value="pickup" aria-label="Pick up selected milestones" className={listToolButton}>
             Pick up
           </button>
         ) : null}
@@ -170,7 +171,7 @@ export function MilestonesTab({
           </details>
         ) : null}
         {canDelete ? (
-          <button type="submit" form={FORM} name="op" value="delete" className={listToolButton}>
+          <button type="submit" form={FORM} name="op" value="delete" aria-label="Delete selected milestones" className={listToolButton}>
             Delete
           </button>
         ) : null}

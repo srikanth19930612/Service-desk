@@ -153,6 +153,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     groups: groupRows.map((r) => ({ value: r.id, label: r.name })),
   };
   const milestoneOpts = milestones.map((m) => ({ value: m.id, label: m.title }));
+  const viewParam = typeof sp.view === "string" ? sp.view : "";
+  const viewMilestone = viewParam.startsWith("m:") && milestoneOpts.some((m) => m.value === viewParam.slice(2)) ? viewParam.slice(2) : null;
   // Project tasks follow the default task layout (they have no template).
   const taskLayout = await defaultTaskLayout();
   const taskDefs = await recordFieldDefs("TASK");
@@ -363,7 +365,19 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           {access.tasks.add && sp.layout !== "board" ? (
             <Card id="add-task" className="scroll-mt-4 p-4">
               <h3 className="mb-2 text-sm font-semibold">Add a task</h3>
-              <ProjectTaskFields action={taskAction.bind(null, id, null)} idp="new-" values={null} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} defs={taskDefs} mode="add" submitLabel="Add task" />
+              {/* In a milestone's view (the milestone page's Add task opens it), the new task goes under that milestone. */}
+              <ProjectTaskFields
+                action={taskAction.bind(null, id, null)}
+                idp="new-"
+                values={viewMilestone ? { milestoneId: viewMilestone } : null}
+                members={memberOpts}
+                milestones={milestoneOpts}
+                taskOpts={taskOpts}
+                layout={taskLayout}
+                defs={taskDefs}
+                mode="add"
+                submitLabel="Add task"
+              />
             </Card>
           ) : null}
         </div>

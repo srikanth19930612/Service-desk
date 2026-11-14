@@ -1,19 +1,26 @@
 // A milestone's own page, as in the reference: Details, Tasks, Time sheet, Comments and History, with
-// Edit, Close or Reopen, and Delete; its own files in the side panel (Phase 181).
+// Edit, Close or Reopen, and Delete; its own files in the side panel (Phase 181). Phase 184: the
+// reference's Actions (Add task, Add task from template, Add comment), Previous and Next in the
+// milestone order, and in the side panel its progress, the person's own tasks in it and the
+// release it started, with Detach.
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmButton } from "@/components/action-form";
 import { ProjectComments } from "@/components/project-comments";
 import { RecordAttachments } from "@/components/record-attachments";
-import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaField, ModuleIcon, PrevNext, PropertiesPanel, PropRow, PropSection, RecordScreen } from "@/components/screens";
 import { Badge, Table, Td } from "@/components/ui";
 import { HistoryTab, TimeSheetSummary } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { scheduleNote } from "@/lib/projects/milestone-list";
 import { projectAccess, projectProgress, projectRef, seesMilestone, seesTask } from "@/lib/projects/service";
-import { daysAgo } from "@/lib/time";
+import { dayIn, myTaskCounts } from "@/lib/projects/summary";
+import { releaseWhereFor } from "@/lib/releases/scope";
+import { getSetting } from "@/lib/settings";
+import { daysAgo, viewerTimeZone } from "@/lib/time";
 import { toggleMilestoneAction } from "../../../actions";
-import { deleteMilestoneAction } from "../../../milestone-actions";
+import { deleteMilestoneAction, detachMilestoneReleaseAction } from "../../../milestone-actions";
 
 const TABS = [
   ["details", "Details"],
@@ -46,10 +53,26 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
   if (!m || !access || !seesMilestone(access, user.id, m)) notFound();
   const tasks = m.tasks.filter((t) => seesTask(access, user.id, { ...t, milestone: { ownerId: m.ownerId } }));
   // Its place in the project's milestone order, as the project page numbers it (older data may have gaps).
-  const position = (await db.projectMilestone.findMany({ where: { projectId: id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true } })).findIndex((x) => x.id === m.id) + 1;
+  const order = await db.projectMilestone.findMany({ where: { projectId: id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, ownerId: true } });
+  const position = order.findIndex((x) => x.id === m.id) + 1;
+  // Previous and Next go through the milestones this person sees, in that order.
+  const seen = order.filter((x) => seesMilestone(access, user.id, x));
+  const at = seen.findIndex((x) => x.id === m.id);
+  const [prevId, nextId] = [seen[at - 1]?.id ?? null, seen[at + 1]?.id ?? null];
   const done = tasks.filter((t) => t.percent >= 100).length;
   const today = daysAgo(0);
+  const zone = viewerTimeZone();
+  const progress = scheduleNote(m, dayIn(new Date(), zone), zone);
+  const mine = myTaskCounts(tasks, user.id);
+  // The releases this milestone started that the person may see (linked from the release's page).
+  const relScope = releaseWhereFor(user, "view");
+  const [releases, itsm] = await Promise.all([
+    relScope ? db.releaseMilestoneLink.findMany({ where: { milestoneId: m.id, release: relScope }, orderBy: { createdAt: "asc" }, select: { release: { select: { id: true, number: true, title: true } } } }) : [],
+    getSetting("itsm"),
+  ]);
   const base = `/projects/${id}/milestones/${m.id}`;
+  // The reference's Actions: a task for this milestone (by hand or from templates) and a comment on it.
+  const addTask = access.tasks.add;
   const details: [string, string | number | null][] = [
     ["Owner", m.owner?.name ?? null],
     ["Priority", m.priority?.name ?? null],
@@ -78,12 +101,16 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
         </>
       }
       menu={
-        access.milestones.delete ? (
-          <ActionsMenu>
+        <ActionsMenu>
+          {addTask ? <MenuItem href={`/projects/${id}?tab=tasks&view=${encodeURIComponent(`m:${m.id}`)}#add-task`}>Add task</MenuItem> : null}
+          {addTask ? <MenuItem href={`/projects/${id}/tasks/from-template?milestone=${m.id}`}>Add task from template</MenuItem> : null}
+          <MenuItem href={`${base}?tab=comments#milestone-comments`}>Add comment</MenuItem>
+          {access.milestones.delete ? (
             <ConfirmButton action={deleteMilestoneAction.bind(null, id, m.id)} label="Delete milestone" variant="menu" confirm="Delete this milestone with its comments and files? Its tasks stay on the project." />
-          </ActionsMenu>
-        ) : null
+          ) : null}
+        </ActionsMenu>
       }
+      prevNext={<PrevNext prevHref={prevId ? `/projects/${id}/milestones/${prevId}` : null} nextHref={nextId ? `/projects/${id}/milestones/${nextId}` : null} noun="milestone" />}
       icon={<ModuleIcon module="project" size="lg" />}
       reference={`${await projectRef(m.project.number)} » Milestone`}
       title={m.title}
@@ -114,9 +141,57 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
             <PropRow label="Milestone order">{position}</PropRow>
             <PropRow label="Owner">{m.owner?.name}</PropRow>
             <PropRow label="Due date">{day(m.dueDate)}</PropRow>
+            <PropRow label="Progress">{progress ? <span className={progress.late ? "text-red-700" : "text-green-700"}>{progress.text}</span> : null}</PropRow>
             <PropRow label="Tasks">
               {done}/{tasks.length} · {projectProgress(tasks)}% completed
             </PropRow>
+          </PropertiesPanel>
+          <PropertiesPanel
+            title="My tasks"
+            sections={
+              <>
+                <PropSection title="Associated project">
+                  <Link href={`/projects/${id}`} className="text-sm text-indigo-700 hover:underline">
+                    {m.project.title}
+                  </Link>
+                </PropSection>
+                <PropSection title="Associated release">
+                  {releases.length ? (
+                    <ul aria-label="Associated releases" className="space-y-1.5 text-sm">
+                      {releases.map(({ release: r }) => (
+                        <li key={r.id} className="flex items-start justify-between gap-2">
+                          <Link href={`/releases/${r.number}`} className="min-w-0 text-indigo-700 hover:underline">
+                            {itsm.releasePrefix}
+                            {r.number} {r.title}
+                          </Link>
+                          {access.milestones.edit ? (
+                            <ConfirmButton action={detachMilestoneReleaseAction.bind(null, id, m.id, r.id)} label="Detach" variant="ghost" ariaLabel={`Detach ${itsm.releasePrefix}${r.number}`} confirm="Detach this release from the milestone?" />
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-sd-muted">None. A release links the milestones that started it on its own page.</p>
+                  )}
+                </PropSection>
+              </>
+            }
+          >
+            {/* The person's own tasks in this milestone. */}
+            <dl className="grid grid-cols-3 gap-2 text-center">
+              {(
+                [
+                  ["Total", mine.total],
+                  ["Pending", mine.pending],
+                  ["Completed", mine.completed],
+                ] as const
+              ).map(([label, n]) => (
+                <div key={label} className="flex flex-col-reverse">
+                  <dt className="text-xs text-slate-500">{label}</dt>
+                  <dd className="text-lg font-semibold tabular-nums text-slate-900">{n}</dd>
+                </div>
+              ))}
+            </dl>
           </PropertiesPanel>
           {/* The milestone's own files; the project's stay on the project page. Closed milestones take files too. */}
           <RecordAttachments kind="milestone" recordId={m.id} canEdit={access.milestones.edit} />

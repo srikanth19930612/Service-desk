@@ -10,6 +10,7 @@ import { addProjectComment, deleteProjectComment, editProjectComment, ProjectCom
 import { isMilestoneOp } from "@/lib/projects/milestone-list";
 import { bulkMilestones, deleteMilestone, saveMilestone } from "@/lib/projects/milestones";
 import { ProjectError, projectAccess, seesMilestone } from "@/lib/projects/service";
+import { detachMilestoneRelease } from "@/lib/projects/milestone-release";
 
 const text = (formData: FormData, k: string) => (String(formData.get(k) ?? "").trim() === "" ? null : String(formData.get(k)).trim());
 const day = (formData: FormData, k: string) => {
@@ -81,6 +82,18 @@ export async function bulkMilestoneAction(id: string, _: FormState, formData: Fo
   // The layout too: the milestone pages under the project.
   revalidatePath(`/projects/${id}`, "layout");
   return result;
+}
+
+/**
+ * Phase 184: Detach on the milestone page's Associated release, as in the reference: for people
+ * who may edit the milestone, on a release they may see (the release's own page links it).
+ */
+export async function detachMilestoneReleaseAction(projectId: string, milestoneId: string, releaseId: string): Promise<FormState> {
+  const user = await requireUser();
+  const result = await detachMilestoneRelease(user, projectId, milestoneId, releaseId);
+  if ("error" in result) return { error: result.error };
+  pathsFor(projectId);
+  return { ok: true, message: "Release detached." };
 }
 
 const failed = (err: unknown): FormState => {

@@ -18,7 +18,8 @@ import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Gantt } from "@/components/gantt";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
-import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaChip, MetaField, ModuleIcon, PropertiesPanel, PropRow, PropSection, RecordScreen } from "@/components/screens";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaChip, MetaField, ModuleIcon, PrevNext, PropertiesPanel, PropRow, PropSection, RecordScreen } from "@/components/screens";
+import { Columns3, GanttChart, Users, Workflow } from "lucide-react";
 import { SplitBar } from "@/components/charts";
 import { TASK_STATUS_LABEL } from "@/lib/activities";
 import { completedSplit, countBy, dayIn, dueSplit, myTaskCounts, percentOf, progressLabel, scheduleProgress } from "@/lib/projects/summary";
@@ -30,10 +31,23 @@ import { HistoryTab, NotesTab, TimeSheetSummary, TimeTab } from "@/components/wo
 import { ProjectComments } from "@/components/project-comments";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { defaultMemberRoleId, projectAccess, projectProgress, projectRoleOptions, seesMilestone, seesTask } from "@/lib/projects/service";
+import { defaultMemberRoleId, projectAccess, projectNeighbours, projectProgress, projectRoleOptions, seesMilestone, seesTask } from "@/lib/projects/service";
 import { getSetting } from "@/lib/settings";
 import { daysAgo, viewerTimeZone } from "@/lib/time";
-import { deleteTaskAction, memberAction, milestoneAction, milestoneOwnerAction, moveMilestoneAction, moveTaskAction, projectRuleAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
+import {
+  deleteTaskAction,
+  memberAction,
+  milestoneAction,
+  milestoneOwnerAction,
+  moveMilestoneAction,
+  moveTaskAction,
+  projectRuleAction,
+  removeMemberAction,
+  setProjectClosedAction,
+  taskAction,
+  toggleMilestoneAction,
+  trashProjectAction,
+} from "../actions";
 import { RuleSwitch } from "@/components/rule-switch";
 import { EXCLUSIVE, PROJECT_RULES, readRules, ruleLabel, type ProjectRules } from "@/lib/projects/rules";
 import { ProjectTaskFields } from "@/components/project-task-fields";
@@ -109,6 +123,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   ]);
   const loggedHours = Math.round((logged.reduce((n, l) => n + l.minutes, 0) / 60) * 10) / 10;
   const canCopy = can(user, "projects", "create");
+  // Saving a project as a template is a Setup change (as on the copy page).
+  const canSaveTemplate = canCopy && can(user, "admin.assets", "manage");
+  const neighbours = await projectNeighbours(user, p.number);
   const owner = { kind: "project" as const, id };
   const progress = projectProgress(p.tasks);
   const memberOpts = p.members.map((m) => ({ value: m.user.id, label: m.user.name }));
@@ -188,23 +205,45 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               <Link href={`/projects/${id}/edit`} className={groupItem}>
                 Edit
               </Link>
+              {/* The reference's Close (asks first), and Reopen once the project is complete. */}
+              {p.status.statusType === "COMPLETED" ? (
+                <ConfirmButton action={setProjectClosedAction.bind(null, id, false)} label="Reopen" variant="group" confirm="Reopen this project?" />
+              ) : (
+                <ConfirmButton action={setProjectClosedAction.bind(null, id, true)} label="Close" variant="group" confirm="Do you want to close the project?" />
+              )}
             </ActionGroup>
           ) : null}
-          <ActionGroup>
-            <Link href={`/projects/${id}/dependencies`} className={groupItem}>
-              Task dependency
-            </Link>
-          </ActionGroup>
         </>
       }
       menu={
-        canCopy || canDelete ? (
+        <>
+          {/* The reference's view icons: the project in the Gantt chart, its task board, its resources, its task dependencies. */}
+          <nav aria-label="Project views" className="inline-flex h-[2rem] divide-x divide-sd-input overflow-hidden rounded-[0.625rem] border border-sd-input bg-white">
+            {(
+              [
+                [`/projects/gantt?project=${id}&open=${id}`, "Gantt view", GanttChart],
+                [`/projects/${id}?tab=tasks&layout=board`, "Kanban view", Columns3],
+                [`/projects/${id}?tab=resources`, "Resource management", Users],
+                [`/projects/${id}/dependencies`, "Task dependency", Workflow],
+              ] as const
+            ).map(([href, label, Icon]) => (
+              <Link key={label} href={href} title={label} aria-label={label} className="flex w-[2.25rem] items-center justify-center text-slate-600 hover:bg-slate-50 hover:text-indigo-700">
+                <Icon className="h-4 w-4" aria-hidden />
+              </Link>
+            ))}
+          </nav>
           <ActionsMenu>
+            {access.milestones.add ? <MenuItem href={`/projects/${id}/milestones/new`}>Add milestone</MenuItem> : null}
+            {access.tasks.add ? <MenuItem href={`/projects/${id}?tab=tasks#add-task`}>Add task</MenuItem> : null}
+            {access.tasks.add ? <MenuItem href={`/projects/${id}/tasks/from-template`}>Add task from template</MenuItem> : null}
+            <MenuItem href={`/projects/${id}?tab=comments`}>Add comment</MenuItem>
             {canCopy ? <MenuItem href={`/projects/${id}/copy`}>Copy project</MenuItem> : null}
+            {canSaveTemplate ? <MenuItem href={`/projects/${id}/copy#as-template`}>Copy as project template</MenuItem> : null}
             {canDelete ? <ConfirmButton action={trashProjectAction.bind(null, id)} label="Delete" variant="menu" confirm="Delete this project?" /> : null}
           </ActionsMenu>
-        ) : null
+        </>
       }
+      prevNext={<PrevNext prevHref={neighbours.newer ? `/projects/${neighbours.newer}` : null} nextHref={neighbours.older ? `/projects/${neighbours.older}` : null} noun="project" />}
       icon={<ModuleIcon module="project" size="lg" />}
       reference={`${settings.projectPrefix}${p.number}`}
       title={p.title}
@@ -267,6 +306,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
       {tab === "tasks" ? (
         <div className="space-y-4">
+          {/* Back from Add task from template. */}
+          {typeof sp.added === "string" && /^\d{1,2}$/.test(sp.added) ? (
+            <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
+              {sp.added} task(s) added from templates.
+            </p>
+          ) : null}
           {/* List or board, as the reference opens its task Kanban from the project. */}
           <nav aria-label="Task layout" className="flex gap-1 text-sm">
             {(

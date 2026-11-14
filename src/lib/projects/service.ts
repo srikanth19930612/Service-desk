@@ -598,6 +598,38 @@ export async function trashProject(id: string, actor: Actor) {
 }
 
 /**
+ * Phase 178: the project page's Close and Reopen. Close moves the project to the Closed status
+ * (the first active completed one when Closed is switched off), Reopen to the status projects
+ * start in; both go through the project's save, so its closure rules, actual dates and cost,
+ * notifications and history apply as when the status is changed on the form.
+ */
+export async function setProjectClosed(id: string, close: boolean, actor: Actor) {
+  const p = await db.project.findUnique({ where: { id }, select: { title: true, isDeleted: true } });
+  if (!p || p.isDeleted) throw new ProjectError("That project no longer exists.");
+  let statusId: string;
+  if (close) {
+    const rows = await db.projectStatus.findMany({ where: { isActive: true, statusType: "COMPLETED" }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, systemKey: true } });
+    const s = rows.find((r) => r.systemKey === "closed") ?? rows.find((r) => r.systemKey !== "canceled") ?? rows[0];
+    if (!s) throw new ProjectError("Set up an active completed project status first (Setup > Project management > Project statuses).");
+    statusId = s.id;
+  } else {
+    statusId = await defaultProjectStatusId();
+  }
+  return saveProject(id, { title: p.title, statusId }, actor);
+}
+
+/** Phase 178: the projects either side of this one, by number, among those the person may see (Previous: the newer one). */
+export async function projectNeighbours(user: ScopedUser, number: number): Promise<{ newer: string | null; older: string | null }> {
+  const scope = projectWhereFor(user, "view");
+  if (!scope) return { newer: null, older: null };
+  const [newer, older] = await Promise.all([
+    db.project.findFirst({ where: { AND: [scope, { number: { gt: number } }] }, orderBy: { number: "asc" }, select: { id: true } }),
+    db.project.findFirst({ where: { AND: [scope, { number: { lt: number } }] }, orderBy: { number: "desc" }, select: { id: true } }),
+  ]);
+  return { newer: newer?.id ?? null, older: older?.id ?? null };
+}
+
+/**
  * Phase 175: Restore on the project list's Trash, for the selected deleted projects the person may
  * delete (projectAccess no longer sees a deleted project, so the delete scope is checked on the
  * trash itself). Returns how many came back.

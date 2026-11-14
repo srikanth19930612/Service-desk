@@ -16,6 +16,7 @@ import {
   projectAccess,
   restoreProjects,
   saveProject,
+  setProjectClosed,
   saveProjectRule,
   saveTask,
   seesMilestone,
@@ -26,6 +27,8 @@ import {
   type ProjectAccess,
 } from "@/lib/projects/service";
 import { moveBoardTask } from "@/lib/projects/board-move";
+import { addTasksFromTemplates } from "@/lib/projects/task-templates";
+import { viewerTimeZone } from "@/lib/time";
 import { RULE_KEYS, type RuleKey } from "@/lib/projects/rules";
 import { recordNumber } from "@/lib/record-number";
 import { readTaskFields } from "@/lib/tasks/fields";
@@ -214,6 +217,20 @@ export async function deleteTaskAction(id: string, taskId: string) {
     },
     (u) => deleteTask(id, taskId, actorOf(u)),
   );
+}
+
+/** Phase 178: Close and Reopen on the project page (through the project's save and its rules). */
+export async function setProjectClosedAction(id: string, close: boolean): Promise<FormState> {
+  return step(id, (a) => a.projects.edit, (u) => setProjectClosed(id, close, actorOf(u)), close ? "Project closed." : "Project reopened.");
+}
+
+/** Phase 178: Add task from template: tasks from the ticked task templates, then the Tasks tab. */
+export async function addTasksFromTemplatesAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const result = await addTasksFromTemplates(user, id, formData.getAll("templateIds").map(String), text(formData, "milestoneId"), viewerTimeZone());
+  if ("error" in result) return { error: result.error };
+  revalidatePath(`/projects/${id}`, "layout");
+  redirect(`/projects/${id}?tab=tasks&added=${result.added}`);
 }
 
 export async function trashProjectAction(id: string): Promise<FormState> {

@@ -12,6 +12,8 @@ import { scopeFor } from "@/lib/permissions";
 import { diffFields } from "@/lib/requests/history";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
+import { removeFiles } from "@/lib/storage";
+import { dependencyMessage, openPredecessors } from "@/lib/tasks/dependency";
 import { planDates, projectTemplateDefaults, templateMilestones, templateTasks } from "./templates";
 import { completeMessage, missingToComplete, TaskFieldsSchema } from "@/lib/tasks/fields";
 import { FULL_PERMISSIONS, mergePermissions, NO_PERMISSIONS, type Ops, type RolePermissions } from "./permissions";
@@ -555,6 +557,11 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
         (await getSetting("closureRules", tx)).task.requiredFields,
       );
       if (missing.length) throw new ProjectError(completeMessage(missing), { percent: [completeMessage(missing)] });
+      // Phase 183: nor while a task it waits on is still open (a new task waits on none).
+      if (before && actor.type === "user") {
+        const open = await openPredecessors(tx, "project", String(before.id));
+        if (open.length) throw new ProjectError(dependencyMessage(open), { percent: [dependencyMessage(open)] });
+      }
     };
     if (taskId) {
       const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
@@ -579,15 +586,20 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
 }
 
 export async function deleteTask(projectId: string, taskId: string, actor: Actor) {
-  await db.$transaction(async (tx) => {
+  const files = await db.$transaction(async (tx) => {
     const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
     if (!t) throw new ProjectError("That task no longer exists.");
+    // Its own files go with it (the rows by cascade, the stored files once this commits).
+    const files = await tx.attachment.findMany({ where: { projectTaskId: taskId }, select: { storageKey: true, fileName: true, mimeType: true, size: true } });
     await tx.taskTimer.deleteMany({ where: { taskId } });
     await tx.projectTask.delete({ where: { id: taskId } });
     await audit(tx, projectId, actor, "project.task_deleted", { detail: t.title });
     const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { settings: true } });
     if (readRules(p.settings).aggregateEffort) await recomputeEffort(tx, projectId);
+    return files;
   });
+  // Best effort: the task is gone either way.
+  if (files.length) await removeFiles(files).catch(() => undefined);
 }
 
 export async function trashProject(id: string, actor: Actor) {
@@ -595,6 +607,56 @@ export async function trashProject(id: string, actor: Actor) {
     await tx.project.update({ where: { id }, data: { isDeleted: true } });
     await audit(tx, id, actor, "project.deleted");
   });
+}
+
+/**
+ * Phase 178: the project page's Close and Reopen. Close moves the project to the Closed status
+ * (the first active completed one when Closed is switched off), Reopen to the status projects
+ * start in; both go through the project's save, so its closure rules, actual dates and cost,
+ * notifications and history apply as when the status is changed on the form.
+ */
+export async function setProjectClosed(id: string, close: boolean, actor: Actor) {
+  const p = await db.project.findUnique({ where: { id }, select: { title: true, isDeleted: true } });
+  if (!p || p.isDeleted) throw new ProjectError("That project no longer exists.");
+  let statusId: string;
+  if (close) {
+    const rows = await db.projectStatus.findMany({ where: { isActive: true, statusType: "COMPLETED" }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, systemKey: true } });
+    const s = rows.find((r) => r.systemKey === "closed") ?? rows.find((r) => r.systemKey !== "canceled") ?? rows[0];
+    if (!s) throw new ProjectError("Set up an active completed project status first (Setup > Project management > Project statuses).");
+    statusId = s.id;
+  } else {
+    statusId = await defaultProjectStatusId();
+  }
+  return saveProject(id, { title: p.title, statusId }, actor);
+}
+
+/** Phase 178: the projects either side of this one, by number, among those the person may see (Previous: the newer one). */
+export async function projectNeighbours(user: ScopedUser, number: number): Promise<{ newer: string | null; older: string | null }> {
+  const scope = projectWhereFor(user, "view");
+  if (!scope) return { newer: null, older: null };
+  const [newer, older] = await Promise.all([
+    db.project.findFirst({ where: { AND: [scope, { number: { gt: number } }] }, orderBy: { number: "asc" }, select: { id: true } }),
+    db.project.findFirst({ where: { AND: [scope, { number: { lt: number } }] }, orderBy: { number: "desc" }, select: { id: true } }),
+  ]);
+  return { newer: newer?.id ?? null, older: older?.id ?? null };
+}
+
+/**
+ * Phase 175: Restore on the project list's Trash, for the selected deleted projects the person may
+ * delete (projectAccess no longer sees a deleted project, so the delete scope is checked on the
+ * trash itself). Returns how many came back.
+ */
+export async function restoreProjects(user: ScopedUser, ids: string[], actor: Actor): Promise<number> {
+  const scope = projectWhereFor(user, "delete");
+  if (!scope || !ids.length) return 0;
+  const allowed = await db.project.findMany({ where: { AND: [{ ...scope, isDeleted: true }, { id: { in: ids } }] }, select: { id: true } });
+  for (const { id } of allowed) {
+    await db.$transaction(async (tx) => {
+      await tx.project.update({ where: { id }, data: { isDeleted: false } });
+      await audit(tx, id, actor, "project.restored");
+    });
+  }
+  return allowed.length;
 }
 
 /** Overall progress: tasks weighted by estimate when given, else equally. Pure. */

@@ -35,6 +35,7 @@ import { Badge, Card, Checkbox, cx, Field, Input, Select, Table, Td, Textarea } 
 import { AssetLinksPanel } from "@/components/asset-links";
 import { CiLinksPanel } from "@/components/ci-links";
 import { HistoryTab, TasksTab, TimeTab } from "@/components/work-tabs";
+import { RecordAttachments } from "@/components/record-attachments";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -325,7 +326,12 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
       }
       tabs={TABS.map(([key, label]) => ({ key, label, href: tabHref(key) }))}
       current={tab}
-      aside={properties}
+      aside={
+        <>
+          {properties}
+          <RecordAttachments kind="problem" recordId={problem.id} canEdit={canEdit} />
+        </>
+      }
     >
       {tab === "analysis" ? (
         <Card className="p-5">

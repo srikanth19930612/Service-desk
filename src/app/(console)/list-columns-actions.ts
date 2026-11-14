@@ -12,6 +12,9 @@ export async function saveListColumnsAction(list: string, _: FormState, formData
   if (!isColumnList(list)) return { error: "That list has no column chooser." };
   const reset = formData.get("op") === "reset";
   await saveListColumns(user.id, list, reset ? null : formData.getAll("column").map(String));
-  revalidatePath(LIST_COLUMN_SETS[list].path);
+  // A list inside a record page (a project's tasks) names its route pattern, which needs the type.
+  const path = LIST_COLUMN_SETS[list].path;
+  if (path.includes("[")) revalidatePath(path, "page");
+  else revalidatePath(path);
   return { ok: true };
 }

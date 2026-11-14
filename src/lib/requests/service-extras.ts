@@ -13,6 +13,7 @@ import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { applyRecordFields } from "@/lib/record-fields";
 import { completeMessage, missingToComplete, taskDateErrors, TaskFieldsSchema } from "@/lib/tasks/fields";
+import { dependencyMessage, openPredecessors } from "@/lib/tasks/dependency";
 import { getSetting } from "@/lib/settings";
 import { recordHistory } from "./history";
 import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
@@ -62,6 +63,11 @@ export async function saveTask(requestId: string, taskId: string | null, input: 
     if (data.status === "COMPLETED" && before?.status !== "COMPLETED" && actor.type === "user") {
       const missing = missingToComplete(merged, (await getSetting("closureRules", tx)).task.requiredFields);
       if (missing.length) throw new RequestError(completeMessage(missing), { status: [completeMessage(missing)] });
+      // Phase 183: nor while a task it waits on is still open.
+      if (taskId) {
+        const open = await openPredecessors(tx, "request", taskId);
+        if (open.length) throw new RequestError(dependencyMessage(open), { status: [dependencyMessage(open)] });
+      }
     }
     // Additional fields (module TASK) apply only when the form showed them.
     const cf = await applyRecordFields(tx, "TASK", options.custom, before?.customFields ?? {});

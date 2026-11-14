@@ -1,0 +1,79 @@
+// Phase 180: the purchase order list's views, billing views, table settings, columns and custom view columns.
+import { describe, expect, it } from "vitest";
+import { catalogueOf, PURCHASE_CRITERIA } from "./custom-view-catalogues";
+import { chosenColumns, columnsOf } from "./list-columns";
+import { orderFor, sortKeyOf } from "./list-table";
+import { PURCHASE_STATUSES } from "./purchases/labels";
+import { AWAITED_STATUSES, FINISHED_STATUSES, isBillingView, isPurchaseView, paidInFull, purchaseBillingIds, PURCHASE_SORTS, PURCHASE_VIEWS, purchaseViewWhere } from "./purchases/list";
+import { operatorsFor, parseCriteria } from "./record-criteria";
+
+const clock = { now: new Date("2026-11-14T06:00:00Z"), todayStart: new Date("2026-11-14T00:00:00Z") };
+
+describe("purchase order views", () => {
+  it("are the reference's, and every older key still works", () => {
+    expect(Object.keys(PURCHASE_VIEWS)).toHaveLength(17);
+    for (const old of ["open", "approval", "receiving", "closed", "all"]) expect(isPurchaseView(old)).toBe(true);
+    expect(["constructor", "", undefined, "trash"].some(isPurchaseView)).toBe(false);
+    expect(isBillingView("paymentDone")).toBe(true);
+    expect(isBillingView("closed")).toBe(false);
+  });
+
+  it("filter by status, the reference's Open being our Draft", () => {
+    expect(purchaseViewWhere("open", clock)).toEqual({ status: { notIn: ["RECEIVED", "CLOSED", "CANCELLED"] } });
+    expect(purchaseViewWhere("draft", clock)).toEqual({ status: "DRAFT" });
+    expect(purchaseViewWhere("approval", clock)).toEqual({ status: "PENDING_APPROVAL" });
+    expect(purchaseViewWhere("receiving", clock)).toEqual({ status: { in: ["ORDERED", "PARTLY_RECEIVED"] } });
+    expect(purchaseViewWhere("closed", clock)).toEqual({ status: "CLOSED" });
+    expect(purchaseViewWhere("cancelled", clock)).toEqual({ status: "CANCELLED" });
+    expect(purchaseViewWhere("all", clock)).toEqual({});
+    // Every status is either still going or finished.
+    expect([...FINISHED_STATUSES].every((s) => PURCHASE_STATUSES.includes(s))).toBe(true);
+  });
+
+  it("read the required-by date as the overdue notice does, and the next days in the desk's days", () => {
+    const awaited = { status: { in: [...AWAITED_STATUSES] } };
+    expect(purchaseViewWhere("overdue", clock)).toEqual({ AND: [awaited, { requiredBy: { lt: clock.now } }] });
+    expect(purchaseViewWhere("due7", clock)).toEqual({ AND: [awaited, { requiredBy: { gte: clock.now, lt: new Date("2026-11-21T00:00:00Z") } }] });
+    expect(purchaseViewWhere("due30", clock)).toEqual({ AND: [awaited, { requiredBy: { gte: clock.now, lt: new Date("2026-12-14T00:00:00Z") } }] });
+  });
+});
+
+describe("Invoice received and Payment done", () => {
+  // 2 x 100 at 10% tax = 220; no discount, shipping or other taxes.
+  const order = (id: string, invoices: number[], payments: number[]) => ({ id, lines: [{ quantity: 2, unitPrice: 100, taxRate: 10 }], invoices: invoices.map((amount) => ({ amount })), payments: payments.map((amount) => ({ amount })) });
+  it("call an order paid when its payments cover its total, as its page says", () => {
+    expect(paidInFull(order("a", [220], [220]))).toBe(true);
+    expect(paidInFull(order("b", [200], [200]))).toBe(false); // 20 still owed on the order's total
+    expect(paidInFull(order("c", [], []))).toBe(false);
+  });
+
+  it("are never both: invoiced and not yet paid, or paid in full", () => {
+    const rows = [order("paid", [220], [220]), order("invoiced", [220], [100]), order("nothing", [], [])];
+    expect(purchaseBillingIds("paymentDone", rows)).toEqual(["paid"]);
+    expect(purchaseBillingIds("invoiceReceived", rows)).toEqual(["invoiced"]);
+  });
+});
+
+describe("table settings and columns", () => {
+  it("sort by stored columns only, newest first by default", () => {
+    expect(sortKeyOf(PURCHASE_SORTS, "requiredBy")).toBe("requiredBy");
+    expect(sortKeyOf(PURCHASE_SORTS, "total")).toBeNull();
+    expect(orderFor(PURCHASE_SORTS.requiredBy, "asc")).toEqual([{ requiredBy: { sort: "asc", nulls: "last" } }, { number: "desc" }]);
+  });
+
+  it("start with the reference's six", () => {
+    expect(chosenColumns("purchases", null).map((c) => c.label)).toEqual(["Requested by", "Vendor", "Created date", "Required by", "Status", "Total cost"]);
+    expect(columnsOf("purchases").map((c) => c.key)).toEqual(expect.arrayContaining(["owner", "costCenter", "glCode", "request", "ordered"]));
+  });
+});
+
+describe("purchase order custom views", () => {
+  it("test the order's own status, its vendor and the people by name", () => {
+    expect(catalogueOf("purchases")).toBe(PURCHASE_CRITERIA);
+    expect(PURCHASE_CRITERIA.status.kind === "choice" && PURCHASE_CRITERIA.status.options.map((o) => o.label)).toContain("Partly received");
+    expect(operatorsFor(PURCHASE_CRITERIA.requestedBy)).not.toContain("isEmpty");
+    expect(Object.keys(PURCHASE_CRITERIA)).not.toContain("total");
+    const raw = { conditions: [{ field: "statusId", operator: "is", value: ["x"] }, { field: "status", operator: "is", value: ["ORDERED"] }] };
+    expect(parseCriteria(raw, PURCHASE_CRITERIA, {})).toEqual({ criteria: { match: "all", conditions: [{ field: "status", operator: "is", value: ["ORDERED"] }] }, dropped: 1 });
+  });
+});

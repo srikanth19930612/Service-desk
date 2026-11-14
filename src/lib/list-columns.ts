@@ -1,4 +1,4 @@
-// The column choosers of the contract, maintenance, Activities, change, release and problem lists: which columns each list
+// The column choosers of the contract, maintenance, Activities, change, release, problem, project, project task and purchase order lists: which columns each list
 // can show, and each person's own choice of them, in the order they put them. The record's ID
 // and name are always shown.
 export type ListColumn = { key: string; label: string; default: boolean };
@@ -154,6 +154,80 @@ export const LIST_COLUMN_SETS = {
       { key: "updated", label: "Updated date", default: false },
       { key: "urgency", label: "Urgency", default: false },
       { key: "resolved", label: "Resolved date", default: false },
+    ],
+  },
+  // The project List view (Phase 175): the reference's four columns first, then its others that have a field here.
+  projects: {
+    path: "/projects",
+    always: "Project ID and Title",
+    columns: [
+      { key: "status", label: "Status", default: true },
+      { key: "priority", label: "Priority", default: true },
+      { key: "owner", label: "Project manager", default: true },
+      { key: "code", label: "Project code", default: true },
+      { key: "percent", label: "% completed", default: false },
+      { key: "actualEnd", label: "Actual end", default: false },
+      { key: "actualStart", label: "Actual start", default: false },
+      { key: "createdBy", label: "Created by", default: false },
+      { key: "created", label: "Created time", default: false },
+      { key: "department", label: "Department", default: false },
+      { key: "estimatedCost", label: "Estimated cost", default: false },
+      { key: "estimatedHours", label: "Estimated hours", default: false },
+      { key: "milestones", label: "Milestones", default: false },
+      { key: "projectedEnd", label: "Projected end", default: false },
+      { key: "requester", label: "Project requester", default: false },
+      { key: "template", label: "Project template", default: false },
+      { key: "type", label: "Project type", default: false },
+      { key: "scheduleEnd", label: "Schedule end", default: false },
+      { key: "scheduleStart", label: "Schedule start", default: false },
+      { key: "site", label: "Site", default: false },
+      { key: "tasks", label: "Tasks", default: false },
+      { key: "updated", label: "Updated time", default: false },
+    ],
+  },
+  // The purchase order List view (Phase 180): the reference's six columns first, then the order's other fields.
+  purchases: {
+    path: "/purchases",
+    always: "PO # and Name",
+    columns: [
+      { key: "requestedBy", label: "Requested by", default: true },
+      { key: "vendor", label: "Vendor", default: true },
+      { key: "created", label: "Created date", default: true },
+      { key: "requiredBy", label: "Required by", default: true },
+      { key: "status", label: "Status", default: true },
+      { key: "total", label: "Total cost", default: true },
+      { key: "approvedBy", label: "Approved by", default: false },
+      { key: "closed", label: "Closed date", default: false },
+      { key: "costCenter", label: "Cost center", default: false },
+      { key: "expected", label: "Expected date", default: false },
+      { key: "glCode", label: "GL code", default: false },
+      { key: "ordered", label: "Ordered date", default: false },
+      { key: "owner", label: "Owner", default: false },
+      { key: "request", label: "Service request", default: false },
+      { key: "site", label: "Site", default: false },
+      { key: "updated", label: "Updated date", default: false },
+    ],
+  },
+  // A project's Tasks tab in its List view (Phase 182): the reference's three columns first, then its
+  // others that have a field here (not its ID, task template, maintenance or worklog timer).
+  projectTasks: {
+    path: "/projects/[id]",
+    always: "Task title",
+    columns: [
+      { key: "status", label: "Status", default: true },
+      { key: "priority", label: "Priority", default: true },
+      { key: "owner", label: "Owner", default: true },
+      { key: "percent", label: "% completed", default: false },
+      { key: "actualEnd", label: "Actual end", default: false },
+      { key: "actualStart", label: "Actual start", default: false },
+      { key: "cost", label: "Additional cost", default: false },
+      { key: "createdBy", label: "Created by", default: false },
+      { key: "created", label: "Created date", default: false },
+      { key: "group", label: "Group", default: false },
+      { key: "milestone", label: "Milestone", default: false },
+      { key: "scheduledEnd", label: "Scheduled end", default: false },
+      { key: "scheduledStart", label: "Scheduled start", default: false },
+      { key: "taskType", label: "Task type", default: false },
     ],
   },
   "maintenance.tasks": {

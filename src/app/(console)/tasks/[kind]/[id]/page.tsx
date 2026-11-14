@@ -1,10 +1,11 @@
 // A task's own page, as in the reference: Details, Task dependency, Worklogs, Comments and
 // History, with Close, Pick up and Delete. Tasks are still edited on the Tasks tab of the
-// record they belong to.
+// record they belong to. A project task keeps its own files in the side panel (Phase 181).
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CommentThread } from "@/components/comment-thread";
+import { RecordAttachments } from "@/components/record-attachments";
 import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { db } from "@/lib/db";
@@ -101,7 +102,12 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
       menu={
         rights.canDelete ? (
           <ActionsMenu>
-            <ConfirmButton action={deleteTaskPageAction.bind(null, kind, id)} label="Delete task" variant="menu" confirm="Delete this task with its comments? Time logged on it stays on the record." />
+            <ConfirmButton
+              action={deleteTaskPageAction.bind(null, kind, id)}
+              label="Delete task"
+              variant="menu"
+              confirm={kind === "project" ? "Delete this task with its comments and files? Time logged on it stays on the record." : "Delete this task with its comments? Time logged on it stays on the record."}
+            />
           </ActionsMenu>
         ) : null
       }
@@ -119,14 +125,18 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
       tabs={TABS.map(([key, label]) => ({ key, label, href: `${base}?tab=${key}` }))}
       current={tab}
       aside={
-        <PropertiesPanel>
-          <PropRow label="Status">
-            <Badge shape="square">{STATUS[t.status]}</Badge>
-          </PropRow>
-          <PropRow label="Owner">{t.owner?.name}</PropRow>
-          <PropRow label="Group">{t.group?.name}</PropRow>
-          <PropRow label="Due">{when(due)}</PropRow>
-        </PropertiesPanel>
+        <>
+          <PropertiesPanel>
+            <PropRow label="Status">
+              <Badge shape="square">{STATUS[t.status]}</Badge>
+            </PropRow>
+            <PropRow label="Owner">{t.owner?.name}</PropRow>
+            <PropRow label="Group">{t.group?.name}</PropRow>
+            <PropRow label="Due">{when(due)}</PropRow>
+          </PropertiesPanel>
+          {/* A project task's own files (closed tasks take files too); other tasks have none yet. */}
+          {kind === "project" ? <RecordAttachments kind="task" recordId={id} canEdit={rights.canEdit} /> : null}
+        </>
       }
     >
       {tab === "dependency" ? (
@@ -227,7 +237,7 @@ async function Dependencies({ kind, ctx, canEdit }: { kind: "request" | "work" |
             </Field>
           </ActionForm>
         ) : null}
-        <p className="text-[0.8rem] text-slate-500">The owner hears when every task it waits on is finished. Waiting does not stop anyone starting or closing it.</p>
+        <p className="text-[0.8rem] text-slate-500">It cannot be closed until every task it waits on is closed or canceled; its owner hears when they are. Starting it early is allowed.</p>
       </section>
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">Dependent tasks</h2>

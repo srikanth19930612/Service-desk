@@ -1,10 +1,11 @@
 import { can, getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { portalVisibleWhere, requesterMaySeeSolution } from "@/lib/portal";
+import { attachmentOwner, recordAttachmentAccess } from "@/lib/record-attachments";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { readStoredFile } from "@/lib/storage";
 
-/** Serves an attachment after checking the user may see its request. Always a download. */
+/** Serves an attachment after checking the user may see its record (request, solution, problem, change, release, project, milestone or project task). Always a download. */
 export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
   const user = await getCurrentUser();
   if (!user) return new Response("Unauthorized", { status: 401 });
@@ -18,7 +19,14 @@ export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
   });
   if (!attachment) return new Response("Not found", { status: 404 });
 
-  if (attachment.solution) {
+  // Phase 179: a problem, change, release or project file (Phase 181: milestone or project task
+  // file) goes by that record's own access; a file with no owner, or with more than one, is
+  // nobody's to download.
+  const owner = attachmentOwner(attachment);
+  if (owner === null) return new Response("Not found", { status: 404 });
+  if (owner !== "other") {
+    if (!(await recordAttachmentAccess(user, owner))) return new Response("Not found", { status: 404 });
+  } else if (attachment.solution) {
     // Knowledge base files: technicians with solution access; others only what the portal's article
     // page would show them (the knowledge base on, a published public article, their user groups).
     const ok = user.userType === "TECHNICIAN" ? can(user, "solutions", "view") : await requesterMaySeeSolution(user.id, attachment.solution);

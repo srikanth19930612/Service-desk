@@ -6,7 +6,7 @@
 import type { TaskStatus } from "@/generated/prisma/client";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { db } from "@/lib/db";
-import { deleteTask as deleteProjectTask, projectAccess, saveTask as saveProjectTask, seesTask } from "@/lib/projects/service";
+import { deleteTask as deleteProjectTask, projectAccess, saveTask as saveProjectTask, seesMilestone, seesTask } from "@/lib/projects/service";
 import { addWorklog, deleteTask as deleteRequestTask, saveTask as saveRequestTask } from "@/lib/requests/service-extras";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { ownerPathFor } from "@/lib/work/access";
@@ -46,7 +46,7 @@ async function editable(user: CurrentUser, kind: TaskPageKind, id: string, need:
 type ProjectRow = { title: string; description: string | null; milestoneId: string | null; ownerId: string | null; startDate: Date | null; dueDate: Date | null; percent: number; estimatedHours: number | null; priorityId: string | null; taskTypeId: string | null; groupId: string | null; actualStart: Date | null; actualEnd: Date | null; additionalCost: unknown; notifyBeforeMinutes: number | null; notifyBeforeEndMinutes: number | null };
 
 /** The project task form's full input from the row, with a change: the form resets what it leaves out. */
-const projectInput = (t: ProjectRow, change: { ownerId?: string | null; percent?: number; priorityId?: string | null }) => ({
+const projectInput = (t: ProjectRow, change: { ownerId?: string | null; percent?: number; priorityId?: string | null; milestoneId?: string | null }) => ({
   title: t.title,
   description: t.description,
   milestoneId: t.milestoneId,
@@ -108,6 +108,22 @@ export async function changeTask(user: CurrentUser, kind: TaskPageKind, id: stri
     return;
   }
   await saveProjectTask(ctx.parentId, id, projectInput(row, change), actorOf(user));
+}
+
+/**
+ * Phase 182: a project task moved to another of its project's milestones, or out of any (null),
+ * as its form would: the milestone must be one the person sees, and the task must stay among
+ * the ones they see (someone limited to their own milestones keeps it under one of them).
+ */
+export async function setProjectTaskMilestone(user: CurrentUser, id: string, milestoneId: string | null) {
+  const ctx = await editable(user, "project", id);
+  const access = await projectAccess(user, ctx.parentId);
+  const m = milestoneId ? await db.projectMilestone.findFirst({ where: { id: milestoneId, projectId: ctx.parentId }, select: { id: true, ownerId: true } }) : null;
+  if (!access || (milestoneId && (!m || !seesMilestone(access, user.id, m)))) throw new TaskActionError("Choose a milestone of this project.");
+  const row = ctx.row as ProjectRow;
+  if (!seesTask(access, user.id, { ownerId: row.ownerId, milestone: m })) throw new TaskActionError("You cannot move this task out of your milestones.");
+  if (row.milestoneId === (m?.id ?? null)) return;
+  await saveProjectTask(ctx.parentId, id, projectInput(row, { milestoneId: m?.id ?? null }), actorOf(user));
 }
 
 /** Delete: comments and links go with it; time logged on it stays on the record. Returns where to go. */

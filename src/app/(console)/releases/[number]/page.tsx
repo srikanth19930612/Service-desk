@@ -30,6 +30,7 @@ import {
   StatusBand,
 } from "@/components/screens";
 import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
+import { RecordAttachments } from "@/components/record-attachments";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
@@ -448,7 +449,13 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
           ) : null}
         </StatusBand>
       }
-      aside={properties}
+      aside={
+        <>
+          {properties}
+          {/* Files go with the release at any stage the person may edit (as the server checks), closed ones too. */}
+          <RecordAttachments kind="release" recordId={release.id} canEdit={editable > 0 && Boolean(rights?.canEdit(release.stage))} />
+        </>
+      }
     >
       {tab === "planning" ? (
         <Card className="p-5">

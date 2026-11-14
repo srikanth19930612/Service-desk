@@ -34,7 +34,7 @@ export default async function CopyProjectPage({ params }: PageProps<"/projects/[
           </ActionForm>
         </Card>
         {can(user, "admin.assets", "manage") ? (
-          <Card className="p-5">
+          <Card id="as-template" className="scroll-mt-4 p-5">
             <h2 className="mb-1 font-semibold">Save as template</h2>
             <p className="mb-4 text-sm text-slate-500">Saves the milestones and tasks as a project template; dates become days after the start.</p>
             <ActionForm action={saveProjectAsTemplateAction.bind(null, id)} submitLabel="Save as template">

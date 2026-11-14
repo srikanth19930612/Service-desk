@@ -1,4 +1,4 @@
-// Table settings of the change, release and problem lists (the reference's Table Settings): how many rows a
+// Table settings of the change, release, problem and project lists (the reference's Table Settings): how many rows a
 // page shows and which column sorts them. Pure; the lists keep both in the address.
 
 export const PAGE_SIZES = [10, 25, 50, 75, 100] as const;

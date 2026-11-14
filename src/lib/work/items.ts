@@ -11,6 +11,7 @@ import { notifyEvent } from "@/lib/notify-event";
 import { applyRecordFields } from "@/lib/record-fields";
 import { getSetting } from "@/lib/settings";
 import { completeMessage, missingToComplete, taskDateErrors, TaskFieldsSchema } from "@/lib/tasks/fields";
+import { dependencyMessage, openPredecessors } from "@/lib/tasks/dependency";
 
 type Tx = Prisma.TransactionClient;
 
@@ -179,6 +180,9 @@ export async function setTaskStatus(owner: Owner, taskId: string, status: WorkTa
     if (status === "COMPLETED" && found.status !== "COMPLETED" && actor.type === "user") {
       const missing = missingToComplete(found, (await getSetting("closureRules", tx)).task.requiredFields);
       if (missing.length) throw new WorkError(completeMessage(missing));
+      // Phase 183: nor while a task it waits on is still open.
+      const open = await openPredecessors(tx, "work", found.id);
+      if (open.length) throw new WorkError(dependencyMessage(open));
     }
     const task = await tx.workTask.update({
       where: { id: found.id },

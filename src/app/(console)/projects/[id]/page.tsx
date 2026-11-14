@@ -18,7 +18,8 @@ import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Gantt } from "@/components/gantt";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
-import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaChip, MetaField, ModuleIcon, PropertiesPanel, PropRow, PropSection, RecordScreen } from "@/components/screens";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaChip, MetaField, ModuleIcon, PrevNext, PropertiesPanel, PropRow, PropSection, RecordScreen } from "@/components/screens";
+import { Columns3, GanttChart, Users, Workflow } from "lucide-react";
 import { SplitBar } from "@/components/charts";
 import { TASK_STATUS_LABEL } from "@/lib/activities";
 import { completedSplit, countBy, dayIn, dueSplit, myTaskCounts, percentOf, progressLabel, scheduleProgress } from "@/lib/projects/summary";
@@ -30,20 +31,38 @@ import { HistoryTab, NotesTab, TimeSheetSummary, TimeTab } from "@/components/wo
 import { ProjectComments } from "@/components/project-comments";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { defaultMemberRoleId, projectAccess, projectProgress, projectRoleOptions, seesMilestone, seesTask } from "@/lib/projects/service";
+import { defaultMemberRoleId, projectAccess, projectNeighbours, projectProgress, projectRoleOptions, seesMilestone, seesTask } from "@/lib/projects/service";
 import { getSetting } from "@/lib/settings";
 import { daysAgo, viewerTimeZone } from "@/lib/time";
-import { deleteTaskAction, memberAction, milestoneAction, milestoneOwnerAction, moveMilestoneAction, moveTaskAction, projectRuleAction, removeMemberAction, taskAction, toggleMilestoneAction, trashProjectAction } from "../actions";
+import {
+  deleteTaskAction,
+  memberAction,
+  milestoneAction,
+  milestoneOwnerAction,
+  moveMilestoneAction,
+  moveTaskAction,
+  projectRuleAction,
+  removeMemberAction,
+  setProjectClosedAction,
+  taskAction,
+  toggleMilestoneAction,
+  trashProjectAction,
+} from "../actions";
 import { RuleSwitch } from "@/components/rule-switch";
 import { EXCLUSIVE, PROJECT_RULES, readRules, ruleLabel, type ProjectRules } from "@/lib/projects/rules";
 import { ProjectTaskFields } from "@/components/project-task-fields";
 import { PROJECT_HISTORY_LABELS } from "@/lib/projects/feeds";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { defaultTaskLayout } from "@/lib/tasks/layout-store";
+import { MilestonesTab } from "./milestones-tab";
+import { TasksTab } from "./tasks-tab";
+import { listColumnsFor } from "@/lib/list-columns-store";
+import { RecordAttachments } from "@/components/record-attachments";
 
 const TABS = [
   ["summary", "Summary"],
   ["plan", "Plan"],
+  ["milestones", "Milestones"],
   ["tasks", "Tasks"],
   ["members", "Members"],
   ["resources", "Resources"],
@@ -74,10 +93,20 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           department: { select: { name: true } },
           site: { select: { name: true } },
           // In the project's milestone order (Organize moves them).
-          milestones: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], include: { owner: { select: { name: true } }, status: { select: { name: true, color: true, sortOrder: true } } } },
+          milestones: {
+            orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+            include: { owner: { select: { name: true } }, status: { select: { name: true, color: true, sortOrder: true } }, priority: { select: { name: true, color: true } } },
+          },
           tasks: {
             orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }],
-            include: { owner: { select: { name: true } }, milestone: { select: { title: true, ownerId: true } }, priority: { select: { sortOrder: true, name: true } } },
+            include: {
+              owner: { select: { name: true } },
+              milestone: { select: { title: true, ownerId: true } },
+              priority: { select: { sortOrder: true, name: true, color: true } },
+              // The Tasks tab's List view columns.
+              group: { select: { name: true } },
+              taskType: { select: { name: true } },
+            },
           },
           members: { include: { user: { select: { id: true, name: true, email: true } }, role: { select: { id: true, name: true } } }, orderBy: [{ role: { sortOrder: "asc" } }, { user: { name: "asc" } }] },
         },
@@ -104,6 +133,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   ]);
   const loggedHours = Math.round((logged.reduce((n, l) => n + l.minutes, 0) / 60) * 10) / 10;
   const canCopy = can(user, "projects", "create");
+  // Saving a project as a template is a Setup change (as on the copy page).
+  const canSaveTemplate = canCopy && can(user, "admin.assets", "manage");
+  const neighbours = await projectNeighbours(user, p.number);
   const owner = { kind: "project" as const, id };
   const progress = projectProgress(p.tasks);
   const memberOpts = p.members.map((m) => ({ value: m.user.id, label: m.user.name }));
@@ -121,6 +153,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     groups: groupRows.map((r) => ({ value: r.id, label: r.name })),
   };
   const milestoneOpts = milestones.map((m) => ({ value: m.id, label: m.title }));
+  const viewParam = typeof sp.view === "string" ? sp.view : "";
+  const viewMilestone = viewParam.startsWith("m:") && milestoneOpts.some((m) => m.value === viewParam.slice(2)) ? viewParam.slice(2) : null;
   // Project tasks follow the default task layout (they have no template).
   const taskLayout = await defaultTaskLayout();
   const taskDefs = await recordFieldDefs("TASK");
@@ -183,18 +217,45 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               <Link href={`/projects/${id}/edit`} className={groupItem}>
                 Edit
               </Link>
+              {/* The reference's Close (asks first), and Reopen once the project is complete. */}
+              {p.status.statusType === "COMPLETED" ? (
+                <ConfirmButton action={setProjectClosedAction.bind(null, id, false)} label="Reopen" variant="group" confirm="Reopen this project?" />
+              ) : (
+                <ConfirmButton action={setProjectClosedAction.bind(null, id, true)} label="Close" variant="group" confirm="Do you want to close the project?" />
+              )}
             </ActionGroup>
           ) : null}
         </>
       }
       menu={
-        canCopy || canDelete ? (
+        <>
+          {/* The reference's view icons: the project in the Gantt chart, its task board, its resources, its task dependencies. */}
+          <nav aria-label="Project views" className="inline-flex h-[2rem] divide-x divide-sd-input overflow-hidden rounded-[0.625rem] border border-sd-input bg-white">
+            {(
+              [
+                [`/projects/gantt?project=${id}&open=${id}`, "Gantt view", GanttChart],
+                [`/projects/${id}?tab=tasks&layout=board`, "Kanban view", Columns3],
+                [`/projects/${id}?tab=resources`, "Resource management", Users],
+                [`/projects/${id}/dependencies`, "Task dependency", Workflow],
+              ] as const
+            ).map(([href, label, Icon]) => (
+              <Link key={label} href={href} title={label} aria-label={label} className="flex w-[2.25rem] items-center justify-center text-slate-600 hover:bg-slate-50 hover:text-indigo-700">
+                <Icon className="h-4 w-4" aria-hidden />
+              </Link>
+            ))}
+          </nav>
           <ActionsMenu>
+            {access.milestones.add ? <MenuItem href={`/projects/${id}/milestones/new`}>Add milestone</MenuItem> : null}
+            {access.tasks.add ? <MenuItem href={`/projects/${id}?tab=tasks#add-task`}>Add task</MenuItem> : null}
+            {access.tasks.add ? <MenuItem href={`/projects/${id}/tasks/from-template`}>Add task from template</MenuItem> : null}
+            <MenuItem href={`/projects/${id}?tab=comments`}>Add comment</MenuItem>
             {canCopy ? <MenuItem href={`/projects/${id}/copy`}>Copy project</MenuItem> : null}
+            {canSaveTemplate ? <MenuItem href={`/projects/${id}/copy#as-template`}>Copy as project template</MenuItem> : null}
             {canDelete ? <ConfirmButton action={trashProjectAction.bind(null, id)} label="Delete" variant="menu" confirm="Delete this project?" /> : null}
           </ActionsMenu>
-        ) : null
+        </>
       }
+      prevNext={<PrevNext prevHref={neighbours.newer ? `/projects/${neighbours.newer}` : null} nextHref={neighbours.older ? `/projects/${neighbours.older}` : null} noun="project" />}
       icon={<ModuleIcon module="project" size="lg" />}
       reference={`${settings.projectPrefix}${p.number}`}
       title={p.title}
@@ -248,6 +309,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               {tasksDone}/{tasks.length} ({percentOf(tasksDone, tasks.length)}% completed)
             </PropRow>
           </PropertiesPanel>
+          <RecordAttachments kind="project" recordId={id} canEdit={canEdit} />
         </>
       }
     >
@@ -257,64 +319,65 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
       {tab === "tasks" ? (
         <div className="space-y-4">
-          {/* List or board, as the reference opens its task Kanban from the project. */}
-          <nav aria-label="Task layout" className="flex gap-1 text-sm">
-            {(
-              [
-                ["list", "List"],
-                ["board", "Board"],
-              ] as const
-            ).map(([key, label]) => {
-              const current = (sp.layout === "board" ? "board" : "list") === key;
-              return (
-                <Link
-                  key={key}
-                  href={`/projects/${id}?tab=tasks${key === "board" ? "&layout=board" : ""}`}
-                  aria-current={current ? "page" : undefined}
-                  className={current ? "rounded bg-indigo-600 px-3 py-1 text-white" : "rounded border border-slate-300 px-3 py-1 text-slate-700 hover:bg-slate-50"}
-                >
-                  {label}
-                </Link>
-              );
-            })}
-          </nav>
-          {sp.layout === "board" ? (
-            <TaskBoard
-              projectId={id}
-              userId={user.id}
-              tasks={tasks}
-              milestones={milestones.map((m) => ({ value: m.id, label: m.title }))}
-              members={memberOpts}
-              canMove={access.tasks.edit}
-              params={{ view: sp.view, group: sp.group, sort: sp.sort, dir: sp.dir }}
-              today={todayDay}
-            />
+          {/* Back from Add task from template. */}
+          {typeof sp.added === "string" && /^\d{1,2}$/.test(sp.added) ? (
+            <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
+              {sp.added} task(s) added from templates.
+            </p>
           ) : null}
-          {sp.layout !== "board" && tasks.map((t) => (
-            <details key={t.id} className="rounded-lg border border-slate-200 bg-white p-3">
-              <summary className="flex cursor-pointer flex-wrap items-center gap-3 text-sm">
-                <Link href={`/tasks/project/${t.id}`} className="font-medium text-indigo-700 hover:underline">
-                  {t.title}
-                </Link>
-                <span className="text-xs text-slate-500">
-                  {t.owner?.name ?? "No owner"} · {day(t.startDate)} → {day(t.dueDate)} · {t.percent}%{t.milestone ? ` · ${t.milestone.title}` : ""}
-                </span>
-              </summary>
-              {access.tasks.edit || access.tasks.delete ? (
+          {/* Phase 182: the reference's views, Template and List views, bulk actions and Table settings; the board as the third layout. */}
+          <TasksTab
+            projectId={id}
+            tasks={tasks}
+            milestones={milestoneOpts}
+            access={access}
+            userId={user.id}
+            members={memberOpts}
+            params={sp}
+            columns={await listColumnsFor(user.id, "projectTasks")}
+            money={(n) => money(n)}
+            today={today}
+            editor={(t) =>
+              access.tasks.edit || access.tasks.delete ? (
                 <div className="mt-3 space-y-2">
                   {access.tasks.edit ? (
                     <ProjectTaskFields action={taskAction.bind(null, id, t.id)} idp={`t-${t.id}-`} values={t} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} defs={taskDefs} mode="edit" submitLabel="Save task" />
                   ) : null}
-                  {access.tasks.delete ? <ConfirmButton action={deleteTaskAction.bind(null, id, t.id)} label="Delete task" variant="ghost" confirm="Delete this task?" /> : null}
+                  {access.tasks.delete ? <ConfirmButton action={deleteTaskAction.bind(null, id, t.id)} label="Delete task" variant="ghost" confirm="Delete this task with its comments and files?" /> : null}
                 </div>
-              ) : null}
-            </details>
-          ))}
-          {!tasks.length && sp.layout !== "board" ? <p className="text-sm text-slate-500">{access.limit ? "No tasks of yours yet." : "No tasks yet."}</p> : null}
+              ) : null
+            }
+            board={
+              sp.layout === "board" ? (
+                <TaskBoard
+                  projectId={id}
+                  userId={user.id}
+                  tasks={tasks}
+                  milestones={milestoneOpts}
+                  members={memberOpts}
+                  canMove={access.tasks.edit}
+                  params={{ view: sp.view, group: sp.group, sort: sp.sort, dir: sp.dir }}
+                  today={todayDay}
+                />
+              ) : null
+            }
+          />
           {access.tasks.add && sp.layout !== "board" ? (
             <Card id="add-task" className="scroll-mt-4 p-4">
               <h3 className="mb-2 text-sm font-semibold">Add a task</h3>
-              <ProjectTaskFields action={taskAction.bind(null, id, null)} idp="new-" values={null} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} defs={taskDefs} mode="add" submitLabel="Add task" />
+              {/* In a milestone's view (the milestone page's Add task opens it), the new task goes under that milestone. */}
+              <ProjectTaskFields
+                action={taskAction.bind(null, id, null)}
+                idp="new-"
+                values={viewMilestone ? { milestoneId: viewMilestone } : null}
+                members={memberOpts}
+                milestones={milestoneOpts}
+                taskOpts={taskOpts}
+                layout={taskLayout}
+                defs={taskDefs}
+                mode="add"
+                submitLabel="Add task"
+              />
             </Card>
           ) : null}
         </div>
@@ -347,6 +410,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             </Card>
           ) : null}
         </div>
+      ) : tab === "milestones" ? (
+        <MilestonesTab projectId={id} milestones={milestones} tasks={tasks} access={access} userId={user.id} members={memberOpts} params={sp} today={todayDay} zone={zone} />
       ) : tab === "summary" ? (
         <ProjectSummary tasks={tasks} milestones={milestones} today={todayDay} zone={zone} />
       ) : tab === "resources" ? (

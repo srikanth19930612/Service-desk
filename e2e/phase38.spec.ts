@@ -23,9 +23,11 @@ test("project statuses come from Setup, and moving a project on fills in its act
   await expect(page.getByRole("heading", { level: 1, name: "E2E P38 Intranet redesign" })).toBeVisible();
   await expect(page.getByText("In progress", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Actual start")).toBeVisible();
-  // The list's open view goes by the status type.
-  await page.goto("/projects?view=open");
+  // The list's Pending view goes by the status type (Phase 175); Open is the Open status alone.
+  await page.goto("/projects?view=pending");
   await expect(page.getByRole("link", { name: "E2E P38 Intranet redesign" })).toBeVisible();
+  await page.goto("/projects?view=open");
+  await expect(page.getByRole("link", { name: "E2E P38 Intranet redesign" })).toHaveCount(0);
 });
 
 test("a project role from Setup decides what a member may do", async ({ page, browser }) => {

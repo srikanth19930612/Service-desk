@@ -55,6 +55,8 @@ import { PROJECT_HISTORY_LABELS } from "@/lib/projects/feeds";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { defaultTaskLayout } from "@/lib/tasks/layout-store";
 import { MilestonesTab } from "./milestones-tab";
+import { TasksTab } from "./tasks-tab";
+import { listColumnsFor } from "@/lib/list-columns-store";
 import { RecordAttachments } from "@/components/record-attachments";
 
 const TABS = [
@@ -97,7 +99,14 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           },
           tasks: {
             orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }],
-            include: { owner: { select: { name: true } }, milestone: { select: { title: true, ownerId: true } }, priority: { select: { sortOrder: true, name: true } } },
+            include: {
+              owner: { select: { name: true } },
+              milestone: { select: { title: true, ownerId: true } },
+              priority: { select: { sortOrder: true, name: true, color: true } },
+              // The Tasks tab's List view columns.
+              group: { select: { name: true } },
+              taskType: { select: { name: true } },
+            },
           },
           members: { include: { user: { select: { id: true, name: true, email: true } }, role: { select: { id: true, name: true } } }, orderBy: [{ role: { sortOrder: "asc" } }, { user: { name: "asc" } }] },
         },
@@ -314,60 +323,43 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               {sp.added} task(s) added from templates.
             </p>
           ) : null}
-          {/* List or board, as the reference opens its task Kanban from the project. */}
-          <nav aria-label="Task layout" className="flex gap-1 text-sm">
-            {(
-              [
-                ["list", "List"],
-                ["board", "Board"],
-              ] as const
-            ).map(([key, label]) => {
-              const current = (sp.layout === "board" ? "board" : "list") === key;
-              return (
-                <Link
-                  key={key}
-                  href={`/projects/${id}?tab=tasks${key === "board" ? "&layout=board" : ""}`}
-                  aria-current={current ? "page" : undefined}
-                  className={current ? "rounded bg-indigo-600 px-3 py-1 text-white" : "rounded border border-slate-300 px-3 py-1 text-slate-700 hover:bg-slate-50"}
-                >
-                  {label}
-                </Link>
-              );
-            })}
-          </nav>
-          {sp.layout === "board" ? (
-            <TaskBoard
-              projectId={id}
-              userId={user.id}
-              tasks={tasks}
-              milestones={milestones.map((m) => ({ value: m.id, label: m.title }))}
-              members={memberOpts}
-              canMove={access.tasks.edit}
-              params={{ view: sp.view, group: sp.group, sort: sp.sort, dir: sp.dir }}
-              today={todayDay}
-            />
-          ) : null}
-          {sp.layout !== "board" && tasks.map((t) => (
-            <details key={t.id} className="rounded-lg border border-slate-200 bg-white p-3">
-              <summary className="flex cursor-pointer flex-wrap items-center gap-3 text-sm">
-                <Link href={`/tasks/project/${t.id}`} className="font-medium text-indigo-700 hover:underline">
-                  {t.title}
-                </Link>
-                <span className="text-xs text-slate-500">
-                  {t.owner?.name ?? "No owner"} · {day(t.startDate)} → {day(t.dueDate)} · {t.percent}%{t.milestone ? ` · ${t.milestone.title}` : ""}
-                </span>
-              </summary>
-              {access.tasks.edit || access.tasks.delete ? (
+          {/* Phase 182: the reference's views, Template and List views, bulk actions and Table settings; the board as the third layout. */}
+          <TasksTab
+            projectId={id}
+            tasks={tasks}
+            milestones={milestoneOpts}
+            access={access}
+            userId={user.id}
+            members={memberOpts}
+            params={sp}
+            columns={await listColumnsFor(user.id, "projectTasks")}
+            money={(n) => money(n)}
+            today={today}
+            editor={(t) =>
+              access.tasks.edit || access.tasks.delete ? (
                 <div className="mt-3 space-y-2">
                   {access.tasks.edit ? (
                     <ProjectTaskFields action={taskAction.bind(null, id, t.id)} idp={`t-${t.id}-`} values={t} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} defs={taskDefs} mode="edit" submitLabel="Save task" />
                   ) : null}
-                  {access.tasks.delete ? <ConfirmButton action={deleteTaskAction.bind(null, id, t.id)} label="Delete task" variant="ghost" confirm="Delete this task?" /> : null}
+                  {access.tasks.delete ? <ConfirmButton action={deleteTaskAction.bind(null, id, t.id)} label="Delete task" variant="ghost" confirm="Delete this task with its comments and files?" /> : null}
                 </div>
-              ) : null}
-            </details>
-          ))}
-          {!tasks.length && sp.layout !== "board" ? <p className="text-sm text-slate-500">{access.limit ? "No tasks of yours yet." : "No tasks yet."}</p> : null}
+              ) : null
+            }
+            board={
+              sp.layout === "board" ? (
+                <TaskBoard
+                  projectId={id}
+                  userId={user.id}
+                  tasks={tasks}
+                  milestones={milestoneOpts}
+                  members={memberOpts}
+                  canMove={access.tasks.edit}
+                  params={{ view: sp.view, group: sp.group, sort: sp.sort, dir: sp.dir }}
+                  today={todayDay}
+                />
+              ) : null
+            }
+          />
           {access.tasks.add && sp.layout !== "board" ? (
             <Card id="add-task" className="scroll-mt-4 p-4">
               <h3 className="mb-2 text-sm font-semibold">Add a task</h3>

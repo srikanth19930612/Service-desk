@@ -1,4 +1,4 @@
-// The column choosers of the contract, maintenance, Activities, change, release, problem, project and purchase order lists: which columns each list
+// The column choosers of the contract, maintenance, Activities, change, release, problem, project, project task and purchase order lists: which columns each list
 // can show, and each person's own choice of them, in the order they put them. The record's ID
 // and name are always shown.
 export type ListColumn = { key: string; label: string; default: boolean };
@@ -206,6 +206,28 @@ export const LIST_COLUMN_SETS = {
       { key: "request", label: "Service request", default: false },
       { key: "site", label: "Site", default: false },
       { key: "updated", label: "Updated date", default: false },
+    ],
+  },
+  // A project's Tasks tab in its List view (Phase 182): the reference's three columns first, then its
+  // others that have a field here (not its ID, task template, maintenance or worklog timer).
+  projectTasks: {
+    path: "/projects/[id]",
+    always: "Task title",
+    columns: [
+      { key: "status", label: "Status", default: true },
+      { key: "priority", label: "Priority", default: true },
+      { key: "owner", label: "Owner", default: true },
+      { key: "percent", label: "% completed", default: false },
+      { key: "actualEnd", label: "Actual end", default: false },
+      { key: "actualStart", label: "Actual start", default: false },
+      { key: "cost", label: "Additional cost", default: false },
+      { key: "createdBy", label: "Created by", default: false },
+      { key: "created", label: "Created date", default: false },
+      { key: "group", label: "Group", default: false },
+      { key: "milestone", label: "Milestone", default: false },
+      { key: "scheduledEnd", label: "Scheduled end", default: false },
+      { key: "scheduledStart", label: "Scheduled start", default: false },
+      { key: "taskType", label: "Task type", default: false },
     ],
   },
   "maintenance.tasks": {

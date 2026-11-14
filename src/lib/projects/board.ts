@@ -60,7 +60,12 @@ export type BoardTask = {
   createdAt: Date;
   owner?: { name: string } | null;
   priority?: { sortOrder: number; name: string } | null;
+  taskType?: { name: string } | null;
 };
+
+/** Phase 182: the Tasks tab's List view also sorts by status (in its workflow order) and task type. */
+export type TaskSort = BoardSort | "status" | "taskType";
+const STATUS_ORDER: Record<string, number> = { OPEN: 0, IN_PROGRESS: 1, ON_HOLD: 2, COMPLETED: 3, CANCELED: 4 };
 
 /** The tasks a view shows. Pure. */
 export function inView<T extends BoardTask>(tasks: T[], view: string, userId: string) {
@@ -73,9 +78,13 @@ export function inView<T extends BoardTask>(tasks: T[], view: string, userId: st
 }
 
 /** Sorted by `sort`; empty values last either way. Pure. */
-export function sortTasks<T extends BoardTask>(tasks: T[], sort: BoardSort, desc = false) {
+export function sortTasks<T extends BoardTask>(tasks: T[], sort: TaskSort, desc = false) {
   const value = (t: T): number | string | null => {
     switch (sort) {
+      case "status":
+        return STATUS_ORDER[t.status] ?? 9;
+      case "taskType":
+        return t.taskType?.name.toLowerCase() ?? null;
       case "title":
         return t.title.toLowerCase();
       case "due":

@@ -190,6 +190,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               </Link>
             </ActionGroup>
           ) : null}
+          <ActionGroup>
+            <Link href={`/projects/${id}/dependencies`} className={groupItem}>
+              Task dependency
+            </Link>
+          </ActionGroup>
         </>
       }
       menu={

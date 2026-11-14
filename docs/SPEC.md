@@ -3570,6 +3570,18 @@ Seen in the reference on 14 November 2026: a project's Milestones tab, its views
 - Not built: Trashed Milestones (a deleted milestone goes for good, as before), a column chooser and table settings for milestones, and the reference's drag-to-reorder dialog.
 - **Tests:** unit tests for the views, the delay counted for open and completed milestones (in the desk's time zone), the schedule note and the bulk messages; an integration test on real milestones for every view, then the bulk actions: a selection needed, the edit and delete permissions (a team member, a view-only person, someone outside the project), Pick up and Assign for members only and to nobody, Close keeping the "prevent closure with open items" rule and recording the actual end, and Delete leaving the tasks and closing up the order; a browser test for the views and their counts, the schedule notes, Quick add, Close into Completed with delay, Pick up, moving a milestone up, the List view and Delete.
 
+## Phase 177 — A project's task dependency diagram
+
+Seen in the reference on 14 November 2026: the Task Dependency view a project opens from its header (Horizontal View and Vertical View, Save As PDF).
+
+- **The diagram** (`/projects/[id]/dependencies`, from "Task dependency" on the project page): the project first, its milestones next, then their tasks. A task that waits on nothing hangs from its milestone (or the project) by a dashed line; a task with preceding tasks comes after them, with a solid arrow from each one, so a chain of tasks reads along one line. Completed milestones and tasks are struck through with a green dot. Every box links to its page: the project, the milestone, or the task (where the preceding tasks are added and removed, as since Phase 56).
+- **Layout** (`src/lib/projects/dependency-graph.ts`, pure): columns go by depth (a task one past the latest of its preceding tasks), rows by a tree in which each task sits under the preceding task right before it; a loop (refused when links are made) and links to tasks the person cannot see are left out.
+- **Horizontal view** across the page (the default) or **Vertical view** down it (`?dir=vertical`). The drawing scrolls inside its card when it is wider than the page.
+- **What it shows:** what the person's project role lets them see: someone who sees only their own milestones gets those and their tasks, and a task of a milestone they cannot see hangs from the project. Under the drawing, "Which task waits on which" says the same in words.
+- **Save as PDF:** a printable copy (`/print/projects/[id]/dependencies`, in the direction chosen) with the Print button, as the time sheet has.
+- Not built: dragging boxes, zoom, Reload (the page shows the latest on each visit), and adding dependencies from the diagram itself.
+- **Tests:** unit tests for the layout (columns by milestone and by preceding tasks, a chain on one row, a parent centred on its children, hidden and self links and a loop left out, an empty project, boxes across and down); an integration test on a real project for the columns, the arrows and the dashed lines, a milestone lead's narrower diagram, and nobody else's; a browser test from the project page to the diagram, its boxes and arrow, the list in words, the horizontal and vertical directions, and the printable copy.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

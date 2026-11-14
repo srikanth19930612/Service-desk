@@ -34,6 +34,7 @@ import {
 import { AssetLinksPanel } from "@/components/asset-links";
 import { CiLinksPanel } from "@/components/ci-links";
 import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
+import { RecordAttachments } from "@/components/record-attachments";
 import { can, requireUser } from "@/lib/auth/session";
 import { loadChangeOptions } from "@/lib/changes/options";
 import { CHANGE_APPROVAL_STAGES, changeApprovalLevels } from "@/lib/changes/approvals";
@@ -542,7 +543,13 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
           ) : null}
         </StatusBand>
       }
-      aside={properties}
+      aside={
+        <>
+          {properties}
+          {/* Files go with the change at any stage the person may edit (as the server checks), closed ones too. */}
+          <RecordAttachments kind="change" recordId={change.id} canEdit={editable > 0 && Boolean(rights?.canEdit(change.stage))} />
+        </>
+      }
     >
       {conflicts && (conflicts.freezes.length || conflicts.outsideMaintenance) ? (
         <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">

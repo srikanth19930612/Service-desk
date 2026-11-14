@@ -1069,6 +1069,15 @@ model Attachment {
   comment      RequestComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
   solutionId   String?
   solution     Solution?       @relation(fields: [solutionId], references: [id], onDelete: Cascade)
+  /// Phase 179: files on a problem, change, release or project (one owner per file).
+  problemId    String?
+  problem      Problem?        @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  changeId     String?
+  change       Change?         @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  releaseId    String?
+  release      Release?        @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  projectId    String?
+  project      Project?        @relation(fields: [projectId], references: [id], onDelete: Cascade)
   fileName     String
   mimeType     String
   size         Int
@@ -1079,6 +1088,10 @@ model Attachment {
   createdAt    DateTime        @default(now())
 
   @@index([requestId])
+  @@index([problemId])
+  @@index([changeId])
+  @@index([releaseId])
+  @@index([projectId])
 }
 
 enum TaskStatus {
@@ -1774,6 +1787,7 @@ model ProblemClosureCode {
 
 /// A problem: the underlying cause of one or more incidents.
 model Problem {
+  attachments      Attachment[]
   announcements    Announcement[]
   releaseLinks     ReleaseProblemLink[]
   templateId       String?
@@ -2200,6 +2214,7 @@ enum CabStatus {
 }
 
 model Change {
+  attachments    Attachment[]
   reminders      Reminder[]
   announcements  Announcement[]
   linksFrom      ChangeLink[]        @relation("ChangeLinkFrom")
@@ -2434,6 +2449,7 @@ model ReleaseClosureCode {
 
 /// A release: one or more changes built, tested and deployed together.
 model Release {
+  attachments   Attachment[]
   reminders     Reminder[]
   announcements Announcement[]
   /// The release this one is part of (sub releases).
@@ -3731,6 +3747,7 @@ model ProjectRole {
 
 model Project {
   id              String               @id @default(cuid())
+  attachments     Attachment[]
   templateId      String?
   template        ProjectTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
   /// From project_number_seq.

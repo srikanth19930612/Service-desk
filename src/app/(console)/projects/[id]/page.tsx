@@ -55,6 +55,7 @@ import { PROJECT_HISTORY_LABELS } from "@/lib/projects/feeds";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { defaultTaskLayout } from "@/lib/tasks/layout-store";
 import { MilestonesTab } from "./milestones-tab";
+import { RecordAttachments } from "@/components/record-attachments";
 
 const TABS = [
   ["summary", "Summary"],
@@ -297,6 +298,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               {tasksDone}/{tasks.length} ({percentOf(tasksDone, tasks.length)}% completed)
             </PropRow>
           </PropertiesPanel>
+          <RecordAttachments kind="project" recordId={id} canEdit={canEdit} />
         </>
       }
     >

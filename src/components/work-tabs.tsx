@@ -309,6 +309,8 @@ const ACTION_LABELS: Record<string, string> = {
   "approval.sent": "Sent for approval",
   "approval.approved": "Approved",
   "approval.rejected": "Rejected",
+  "attachment.added": "File attached",
+  "attachment.removed": "Attachment removed",
 };
 
 const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));

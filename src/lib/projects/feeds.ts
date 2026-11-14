@@ -31,6 +31,8 @@ export const PROJECT_HISTORY_LABELS: Record<string, string> = {
   "project.settings": "Settings changed",
   "project.deleted": "Deleted",
   "project.restored": "Restored from the trash",
+  "attachment.added": "File attached",
+  "attachment.removed": "Attachment removed",
 };
 const FEED_LABELS: Record<string, string> = {
   ...PROJECT_HISTORY_LABELS,

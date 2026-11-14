@@ -14,7 +14,9 @@ import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields } from "@/lib/requests/history";
 import { changedFields, childActuals, closeChildren, complete, endingAt, openChildren, readRules, recomputeEffort, scheduleProblem, scheduleProblems, shiftChildren } from "./rules";
-import { defaultProjectStatusId, ProjectError, projectRef, type Actor } from "./service";
+import type { ScopedUser } from "@/lib/requests/scope";
+import { bulkMessage, type MilestoneOp } from "./milestone-list";
+import { defaultProjectStatusId, ProjectError, projectAccess, projectRef, seesMilestone, type Actor } from "./service";
 
 type Tx = Prisma.TransactionClient;
 
@@ -268,6 +270,51 @@ export async function moveMilestone(projectId: string, milestoneId: string, dire
     await audit(tx, "ProjectMilestone", milestoneId, actor, "milestone.moved", { detail: `Milestone order ${to + 1}` });
     return true;
   });
+}
+
+/**
+ * Phase 176: Close, Pick up, Assign owner and Delete on the milestones ticked in a project's
+ * Milestones tab. Each one goes through the same save as on its own (the project's rules, the
+ * notification rules, the history); one the person does not see is left out, and the first
+ * reason one could not be done is given. `owner` is for Assign: a member's id, or "none".
+ */
+export async function bulkMilestones(
+  user: ScopedUser & { name: string },
+  projectId: string,
+  ids: string[],
+  op: MilestoneOp,
+  owner: string | null,
+): Promise<{ ok?: true; message?: string; error?: string }> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return { error: "Select at least one milestone." };
+  if (unique.length > 100) return { error: "Select at most 100 milestones at a time." };
+  const access = await projectAccess(user, projectId);
+  if (!access || !(op === "delete" ? access.milestones.delete : access.milestones.edit)) {
+    return { error: op === "delete" ? "You cannot delete milestones in this project." : "You cannot change milestones in this project." };
+  }
+  if (op === "assign" && access.limit) return { error: "You cannot give milestones to someone else." };
+  if (op === "assign" && !owner) return { error: "Choose an owner, or Nobody." };
+  const ownerId = op === "pickup" ? user.id : owner === "none" ? null : owner;
+  const actor: Actor = { id: user.id, name: user.name, type: "user" };
+  const rows = await db.projectMilestone.findMany({ where: { id: { in: unique }, projectId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, ownerId: true, done: true } });
+  let done = 0;
+  let reason: string | undefined;
+  for (const m of rows) {
+    if (!seesMilestone(access, user.id, m)) continue;
+    // Closing one already closed does nothing (and is not counted).
+    if (op === "close" && m.done) continue;
+    try {
+      if (op === "close") await toggleMilestone(projectId, m.id, actor);
+      else if (op === "delete") await deleteMilestone(projectId, m.id, actor);
+      else await setMilestoneOwner(projectId, m.id, ownerId, actor);
+      done++;
+    } catch (err) {
+      if (!(err instanceof ProjectError)) throw err;
+      reason ??= err.fieldErrors?.ownerId?.[0] ?? err.message;
+    }
+  }
+  const message = bulkMessage(op, done, unique.length - done, reason);
+  return done ? { ok: true, message } : { error: message };
 }
 
 export async function deleteMilestone(projectId: string, milestoneId: string, actor: Actor) {

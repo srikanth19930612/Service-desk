@@ -40,10 +40,12 @@ import { ProjectTaskFields } from "@/components/project-task-fields";
 import { PROJECT_HISTORY_LABELS } from "@/lib/projects/feeds";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { defaultTaskLayout } from "@/lib/tasks/layout-store";
+import { MilestonesTab } from "./milestones-tab";
 
 const TABS = [
   ["summary", "Summary"],
   ["plan", "Plan"],
+  ["milestones", "Milestones"],
   ["tasks", "Tasks"],
   ["members", "Members"],
   ["resources", "Resources"],
@@ -74,7 +76,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           department: { select: { name: true } },
           site: { select: { name: true } },
           // In the project's milestone order (Organize moves them).
-          milestones: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], include: { owner: { select: { name: true } }, status: { select: { name: true, color: true, sortOrder: true } } } },
+          milestones: {
+            orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+            include: { owner: { select: { name: true } }, status: { select: { name: true, color: true, sortOrder: true } }, priority: { select: { name: true, color: true } } },
+          },
           tasks: {
             orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }],
             include: { owner: { select: { name: true } }, milestone: { select: { title: true, ownerId: true } }, priority: { select: { sortOrder: true, name: true } } },
@@ -347,6 +352,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             </Card>
           ) : null}
         </div>
+      ) : tab === "milestones" ? (
+        <MilestonesTab projectId={id} milestones={milestones} tasks={tasks} access={access} userId={user.id} members={memberOpts} params={sp} today={todayDay} zone={zone} />
       ) : tab === "summary" ? (
         <ProjectSummary tasks={tasks} milestones={milestones} today={todayDay} zone={zone} />
       ) : tab === "resources" ? (

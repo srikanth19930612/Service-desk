@@ -7,7 +7,8 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { parseForm, type FormState } from "@/lib/form";
 import { addProjectComment, deleteProjectComment, editProjectComment, ProjectCommentError, ProjectCommentSchema } from "@/lib/projects/comments";
-import { deleteMilestone, saveMilestone } from "@/lib/projects/milestones";
+import { isMilestoneOp } from "@/lib/projects/milestone-list";
+import { bulkMilestones, deleteMilestone, saveMilestone } from "@/lib/projects/milestones";
 import { ProjectError, projectAccess, seesMilestone } from "@/lib/projects/service";
 
 const text = (formData: FormData, k: string) => (String(formData.get(k) ?? "").trim() === "" ? null : String(formData.get(k)).trim());
@@ -69,6 +70,17 @@ export async function deleteMilestoneAction(id: string, milestoneId: string): Pr
   }
   revalidatePath(`/projects/${id}`);
   redirect(`/projects/${id}`);
+}
+
+/** Phase 176: Close, Pick up, Assign owner and Delete on the milestones ticked in the Milestones tab. */
+export async function bulkMilestoneAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const op = formData.get("op");
+  if (!isMilestoneOp(op)) return { error: "Choose what to do with the selected milestones." };
+  const result = await bulkMilestones(user, id, formData.getAll("ids").map(String), op, text(formData, "ownerId"));
+  // The layout too: the milestone pages under the project.
+  revalidatePath(`/projects/${id}`, "layout");
+  return result;
 }
 
 const failed = (err: unknown): FormState => {

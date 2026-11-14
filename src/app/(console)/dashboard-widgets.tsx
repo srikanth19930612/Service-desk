@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import { firstWeekday } from "@/lib/instance";
 import { pendingApprovalCount } from "@/lib/my-approvals";
 import { listTasks } from "@/lib/my-tasks";
+import { problemViewWhere } from "@/lib/problems/list";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { onlineTechnicians } from "@/lib/presence";
 import { myReminders } from "@/lib/reminders";
@@ -750,10 +751,10 @@ async function Itsm({ ctx }: { ctx: WidgetCtx }) {
   const prb = problemWhereFor(ctx.user, "view");
   const chg = changeWhereFor(ctx.user, "view");
   const weekEnd = new Date(ctx.now.getTime() + 7 * 86_400_000);
-  const DONE = ["RESOLVED", "CLOSED", "CANCELLED"] as const;
+  // The same filters as the views the counts link to.
   const [openProblems, unassignedProblems, cab, upcoming] = await Promise.all([
-    prb ? db.problem.count({ where: { AND: [prb, { status: { notIn: [...DONE] } }] } }) : null,
-    prb ? db.problem.count({ where: { AND: [prb, { status: { notIn: [...DONE] }, technicianId: null }] } }) : null,
+    prb ? db.problem.count({ where: { AND: [prb, problemViewWhere("open", { userId: ctx.user.id })] } }) : null,
+    prb ? db.problem.count({ where: { AND: [prb, problemViewWhere("unassigned", { userId: ctx.user.id })] } }) : null,
     chg ? db.change.count({ where: { AND: [chg, { cabStatus: "PENDING", completedAt: null }] } }) : null,
     chg ? db.change.count({ where: { AND: [chg, { completedAt: null, scheduledStart: { gte: ctx.now, lt: weekEnd } }] } }) : null,
   ]);

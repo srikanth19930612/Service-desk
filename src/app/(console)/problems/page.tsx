@@ -1,57 +1,77 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
 import type { Prisma } from "@/generated/prisma/client";
+import { CustomViewBuilder } from "@/components/custom-view-builder";
+import { CustomViewList } from "@/components/custom-view-list";
+import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { RecordBoard } from "@/components/record-board";
-import { ChevronDown, List, Settings, SquareKanban, StickyNote } from "lucide-react";
+import { ChevronDown, LayoutList, List, Settings, SquareKanban, StickyNote } from "lucide-react";
 import { ListScreen, listToolButton, ModuleIcon, NewSplitButton, Paging, RecordCell, rowIconLink, TaskRing, ViewSelector } from "@/components/screens";
 import { BulkForm, ToolbarSearch } from "@/components/screens-client";
 import { SelectAll } from "@/components/select-all";
+import { TableSettings } from "@/components/table-settings";
 import { Badge, cx, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
+import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
-import { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES } from "@/lib/problems/labels";
+import { listColumnsFor } from "@/lib/list-columns-store";
+import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
+import { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES, type ProblemStatusKey } from "@/lib/problems/labels";
+import { COMPLETED_STATUSES, isProblemView, PROBLEM_SORTS, PROBLEM_VIEWS, problemViewOrder, problemViewWhere, type ProblemView } from "@/lib/problems/list";
 import { problemWhereFor } from "@/lib/problems/scope";
-import { getSetting } from "@/lib/settings";
-import { bulkProblemAction, moveProblemAction } from "./actions";
 import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
+import { getSetting } from "@/lib/settings";
+import { formatDateTime } from "@/lib/time";
+import { saveCustomViewAction } from "../custom-view-actions";
+import { bulkProblemAction, moveProblemAction } from "./actions";
 
-const VIEWS = {
-  open: "Open problems",
-  mine: "Assigned to me",
-  unassigned: "Unassigned problems",
-  known: "Known errors",
-  closed: "Closed problems",
-  all: "All problems",
-  trash: "Trash",
-} as const;
-type View = keyof typeof VIEWS;
-const PAGE_SIZE = 25;
-const DONE = ["RESOLVED", "CLOSED", "CANCELLED"] as const;
 /** The bulk form the toolbar buttons and row checkboxes belong to. */
 const FORM = "problems-bulk";
 
 const layoutLink = (on: boolean) => cx("flex w-[2rem] items-center justify-center", on ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50");
 const assignSelect = "mt-1 block h-[1.7333rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8rem] text-sd-text focus:border-indigo-500 focus:outline-none";
 
+/** What each List view column needs loaded. */
+const COLUMN_INCLUDE: Record<string, Prisma.ProblemInclude> = {
+  reportedBy: { reportedBy: { select: { name: true } } },
+  technician: { technician: { select: { name: true } } },
+  category: { category: { select: { name: true } } },
+  priority: { priority: { select: { name: true, color: true } } },
+  closureCode: { closureCode: { select: { name: true } } },
+  group: { group: { select: { name: true } } },
+  impact: { impact: { select: { name: true } } },
+  item: { item: { select: { name: true } } },
+  lifeCycle: { lifeCycle: { select: { name: true } } },
+  site: { site: { select: { name: true } } },
+  subCategory: { subCategory: { select: { name: true } } },
+  template: { template: { select: { name: true } } },
+  urgency: { urgency: { select: { name: true } } },
+};
+
+const APPROVAL_LABEL: Record<string, string> = { NOT_CONFIGURED: "Not configured", PENDING: "Pending approval", APPROVED: "Approved", REJECTED: "Rejected" };
+
 export default async function ProblemsPage({ searchParams }: PageProps<"/problems">) {
   const user = await requireUser();
   const scope = problemWhereFor(user, "view");
   if (!scope) redirect("/forbidden");
   const sp = await searchParams;
-  const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "open") as View;
+  // A custom view (saved, or applied without saving) is the view: every problem the person may
+  // see, filtered by its conditions; the trash stays out of it.
+  const cvs = await customViewState("problems", user.id, sp);
+  const custom = cvs.active;
+  const view: ProblemView = custom ? "all" : isProblemView(sp.view) ? sp.view : "open";
+  const viewKeep: Record<string, string> = custom ? cvs.keep : { view };
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const page = pageNumber(sp.page);
-  const board = sp.layout === "board" && sp.view !== "trash";
+  // Cards (the reference's Template view) unless the List view's table or the board is asked
+  // for; `layout=list` (older links) is the cards too.
+  const board = sp.layout === "board" && view !== "trash";
+  const table = !board && sp.layout === "table";
+  const size = pageSizeOf(sp.size);
+  const sort = sortKeyOf(PROBLEM_SORTS, sp.sort);
+  const dir = sortDirOf(sp.dir) ?? "desc";
 
-  const byView: Record<View, Prisma.ProblemWhereInput> = {
-    open: { status: { notIn: [...DONE] } },
-    mine: { technicianId: user.id, status: { notIn: [...DONE] } },
-    unassigned: { technicianId: null, status: { notIn: [...DONE] } },
-    known: { knownError: true },
-    closed: { status: { in: [...DONE] } },
-    all: {},
-    trash: {},
-  };
   const deleteScope = problemWhereFor(user, "delete");
   const editScope = problemWhereFor(user, "edit");
   const canDelete = Boolean(deleteScope);
@@ -62,24 +82,22 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   // The normal scopes hide deleted rows; the trash shows them within the delete scope.
   const base: Prisma.ProblemWhereInput = view === "trash" ? (deleteScope ? { ...deleteScope, isDeleted: true } : { id: "-" }) : scope;
   const num = trailingRecordNumber(q);
-  const search: Prisma.ProblemWhereInput = q
-    ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] }
-    : {};
-  const where: Prisma.ProblemWhereInput = { AND: [base, byView[view], search] };
-  const [rows, total, settings, templates, people] = await Promise.all([
-    db.problem.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: PAGE_SIZE,
-      skip: (page - 1) * PAGE_SIZE,
-      include: {
+  const search: Prisma.ProblemWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
+  const viewWhere = custom ? (cvs.where as Prisma.ProblemWhereInput) : problemViewWhere(view, { userId: user.id });
+  const where: Prisma.ProblemWhereInput = { AND: [base, viewWhere, search] };
+  const orderBy = (sort ? orderFor(PROBLEM_SORTS[sort], dir) : problemViewOrder()) as Prisma.ProblemOrderByWithRelationInput[];
+  const columns = table ? await listColumnsFor(user.id, "problems") : [];
+  const include: Prisma.ProblemInclude = table
+    ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
+    : {
         priority: { select: { name: true, color: true } },
         template: { select: { name: true } },
         reportedBy: { select: { name: true } },
         tasks: { select: { status: true } },
-      },
-    }),
-    db.problem.count({ where }),
+      };
+  const [rows, total, settings, templates, people] = await Promise.all([
+    board ? [] : db.problem.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
+    board ? 0 : db.problem.count({ where }),
     getSetting("itsm"),
     canCreate ? db.problemTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
     bulk && canAssign && view !== "trash"
@@ -95,29 +113,58 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
       ? (await db.problem.findMany({ where: { AND: [editScope, { id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id)
       : [],
   );
-  const qs = (patch: Record<string, string | number>) => {
-    const p = new URLSearchParams({ view, ...(q ? { q } : {}), ...(board ? { layout: "board" } : {}) });
-    for (const [k, v] of Object.entries(patch)) p.set(k, String(v));
+  const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
+  const qs = (patch: Record<string, string | number | null>) => {
+    const p = new URLSearchParams(keep);
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === null) p.delete(k);
+      else p.set(k, String(v));
+    }
     return `?${p}`;
   };
+  const prefix = settings.problemPrefix;
 
   return (
     <ListScreen
       selector={
-        <ViewSelector
-          title={VIEWS[view]}
-          label="Problem views"
-          current={view}
-          views={(Object.keys(VIEWS) as View[]).filter((v) => v !== "trash" || canDelete).map((v) => ({ key: v, label: VIEWS[v], href: `/problems${qs({ view: v, page: 1 })}` }))}
-        />
+        <div className="flex items-center gap-1">
+          <ViewSelector
+            title={custom ? (cvs.saved?.name ?? "Custom view") : PROBLEM_VIEWS[view]}
+            label="Problem views"
+            current={custom ? undefined : view}
+            views={(Object.keys(PROBLEM_VIEWS) as ProblemView[])
+              .filter((v) => v !== "trash" || canDelete)
+              .map((v) => ({ key: v, label: PROBLEM_VIEWS[v], href: `/problems${qs({ view: v, saved: null, cv: null, page: null })}` }))}
+            saved={<CustomViewList module="problems" views={cvs.views} current={cvs.saved?.id} hrefFor={(id, edit) => `/problems${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`} />}
+          />
+          <CustomViewBuilder
+            key={`${JSON.stringify(cvs.keep)}${cvs.editing ? "-edit" : ""}`}
+            module="problems"
+            fields={cvs.fields}
+            initial={{
+              // Editing keeps the name; otherwise the open view's conditions are a start for a new one.
+              name: cvs.editing ? (cvs.saved?.name ?? "") : "",
+              criteria: cvs.criteria ?? { match: "all", conditions: [] },
+              isPublic: cvs.editing ? Boolean(cvs.saved?.isPublic) : true,
+            }}
+            keep={{ layout: board ? "board" : table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "" }}
+            action={saveCustomViewAction.bind(null, "problems", cvs.editing ? (cvs.saved?.id ?? null) : null)}
+            open={cvs.editing}
+            editing={cvs.editing}
+          />
+        </div>
       }
       right={
         <nav aria-label="Layout" className="inline-flex h-[1.7333rem] divide-x divide-sd-input overflow-hidden rounded border border-sd-input bg-white">
-          <Link href={`/problems${qs({ layout: "list", page: 1 })}`} aria-current={!board ? "page" : undefined} title="List view" className={layoutLink(!board)}>
+          <Link href={`/problems${qs({ layout: "table", page: null })}`} aria-current={table ? "page" : undefined} title="List view" className={layoutLink(table)}>
             <List className="h-4 w-4" aria-hidden />
-            <span className="sr-only">List</span>
+            <span className="sr-only">List view</span>
           </Link>
-          <Link href={`/problems${qs({ layout: "board", page: 1 })}`} aria-current={board ? "page" : undefined} title="Board view" className={layoutLink(board)}>
+          <Link href={`/problems${qs({ layout: null, page: null })}`} aria-current={!board && !table ? "page" : undefined} title="Template view" className={layoutLink(!board && !table)}>
+            <LayoutList className="h-4 w-4" aria-hidden />
+            <span className="sr-only">Template view</span>
+          </Link>
+          <Link href={`/problems${qs({ layout: "board", page: null })}`} aria-current={board ? "page" : undefined} title="Board view" className={layoutLink(board)}>
             <SquareKanban className="h-4 w-4" aria-hidden />
             <span className="sr-only">Board</span>
           </Link>
@@ -125,7 +172,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
       }
       toolbar={
         <>
-          <ToolbarSearch label="Search problems" value={q} keep={{ view, layout: board ? "board" : "" }} />
+          <ToolbarSearch label="Search problems" value={q} keep={{ ...viewKeep, layout: board ? "board" : table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "" }} />
           {canCreate ? (
             <NewSplitButton
               href="/problems/new"
@@ -189,74 +236,179 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
           ) : null}
         </>
       }
-      paging={!board ? <Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/problems${qs({ page: n })}`} /> : null}
+      paging={!board ? <Paging total={total} page={page} size={size} hrefFor={(n) => `/problems${qs({ page: n })}`} /> : null}
+      tools={
+        !board ? (
+          <>
+            {table ? <ListColumnsMenu list="problems" shown={columns} /> : null}
+            <TableSettings action="/problems" sorts={PROBLEM_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (newest first)" />
+          </>
+        ) : null
+      }
     >
+      {cvs.missing || cvs.dropped ? (
+        <p role="status" className="mx-4 mt-3 rounded-md bg-amber-50 px-3 py-2 text-[0.8667rem] text-amber-900 md:mx-6">
+          {cvs.missing
+            ? "That view is no longer available: it was deleted, or it is someone else's private view."
+            : `${cvs.dropped === 1 ? "One condition of this view no longer applies and is" : `${cvs.dropped} conditions of this view no longer apply and are`} left out.`}
+        </p>
+      ) : null}
       {board ? (
         <div className="p-4 md:p-6">
           <RecordBoard
             label="Problems by status"
-            columns={await problemColumns(where, settings.problemPrefix, () => `/problems${qs({ layout: "list", page: 1 })}`)}
+            columns={await problemColumns(where, prefix, () => `/problems${qs({ layout: null, page: null })}`)}
             move={can(user, "problems", "edit") ? { action: (id) => moveProblemAction.bind(null, id), options: PROBLEM_STATUSES.map((s) => ({ value: s, label: PROBLEM_STATUS_LABEL[s].label })) } : undefined}
           />
         </div>
       ) : (
         <>
           {bulk ? <BulkForm id={FORM} action={bulkProblemAction} confirm={{ trash: "Move the selected problems to the trash?" }} /> : null}
-          <Table flush head={[bulk ? <SelectAll name="ids" form={FORM} label="Select all problems" /> : "", "Problems", "Status", "Tasks"]} empty="No problems here.">
-            {rows.map((p) => {
-              const ref = `${settings.problemPrefix}${p.number}`;
-              const done = p.tasks.filter((t) => t.status === "COMPLETED").length;
-              return (
-                <tr key={p.id}>
-                  <Td className="w-[1%] whitespace-nowrap">
-                    <div className="flex items-center gap-1">
-                      {bulk ? <input type="checkbox" form={FORM} name="ids" value={p.id} aria-label={`Select ${ref}`} className="mr-1 h-4 w-4 accent-indigo-600" /> : null}
-                      {editable.has(p.id) ? (
-                        <Link href={`/problems/${p.number}/edit`} aria-label={`Edit ${ref}`} title="Edit" className={rowIconLink}>
-                          <Settings className="h-4 w-4" aria-hidden />
-                        </Link>
-                      ) : null}
-                      <Link href={`/problems/${p.number}?tab=notes`} aria-label={`Notes of ${ref}`} title="Notes" className={rowIconLink}>
-                        <StickyNote className="h-4 w-4" aria-hidden />
+          {table ? (
+            <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all problems" /> : "", "Problem ID", "Title", ...columns.map((c) => c.label)]} empty="No problems here.">
+              {rows.map((p) => {
+                const ref = `${prefix}${p.number}`;
+                return (
+                  <tr key={p.id}>
+                    <Td className="w-[1%]">{bulk ? <input type="checkbox" form={FORM} name="ids" value={p.id} aria-label={`Select ${ref}`} className="h-4 w-4 accent-indigo-600" /> : null}</Td>
+                    <Td className="whitespace-nowrap font-mono text-[0.8125rem] text-sd-ref">
+                      <Link href={`/problems/${p.number}`} className="hover:text-indigo-700">
+                        {ref}
                       </Link>
-                    </div>
-                  </Td>
-                  {/* From md up, w-full with max-w-0 gives the record column the free width and truncates its meta line; phones scroll sideways. */}
-                  <Td className="w-full md:max-w-0">
-                    <RecordCell
-                      icon={<ModuleIcon module="problem" />}
-                      reference={ref}
-                      title={p.title}
-                      href={`/problems/${p.number}`}
-                      extra={p.knownError ? <span className="shrink-0 whitespace-nowrap rounded bg-amber-100 px-1.5 text-[0.8rem] leading-5 text-amber-800">Known error</span> : null}
-                      meta={[
-                        { label: "Priority", value: p.priority ? <Badge color={p.priority.color} shape="square">{p.priority.name}</Badge> : "-" },
-                        { label: "Template", value: p.template?.name ?? "-" },
-                        { label: "Reported by", value: p.reportedBy?.name ?? "-" },
-                      ]}
-                    />
-                  </Td>
-                  <Td className="w-40 whitespace-nowrap text-[0.8667rem] text-sd-text">{PROBLEM_STATUS_LABEL[p.status].label}</Td>
-                  <Td className="w-44 py-2">
-                    <TaskRing done={done} total={p.tasks.length} />
-                  </Td>
-                </tr>
-              );
-            })}
-          </Table>
+                    </Td>
+                    <Td className="min-w-[14rem]">
+                      <Link href={`/problems/${p.number}`} className="font-semibold text-sd-title hover:text-indigo-700">
+                        {p.title}
+                      </Link>
+                    </Td>
+                    {columns.map((col) => (
+                      <Td key={col.key} className="whitespace-nowrap">
+                        {problemCell(col.key, p as unknown as ProblemRow)}
+                      </Td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </Table>
+          ) : (
+            <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all problems" /> : "", "Problems", "Status", "Tasks"]} empty="No problems here.">
+              {rows.map((raw) => {
+                const p = raw as unknown as CardRow;
+                const ref = `${prefix}${p.number}`;
+                const done = p.tasks.filter((t) => t.status === "COMPLETED").length;
+                return (
+                  <tr key={p.id}>
+                    <Td className="w-[1%] whitespace-nowrap">
+                      <div className="flex items-center gap-1">
+                        {bulk ? <input type="checkbox" form={FORM} name="ids" value={p.id} aria-label={`Select ${ref}`} className="mr-1 h-4 w-4 accent-indigo-600" /> : null}
+                        {editable.has(p.id) ? (
+                          <Link href={`/problems/${p.number}/edit`} aria-label={`Edit ${ref}`} title="Edit" className={rowIconLink}>
+                            <Settings className="h-4 w-4" aria-hidden />
+                          </Link>
+                        ) : null}
+                        <Link href={`/problems/${p.number}?tab=notes`} aria-label={`Notes of ${ref}`} title="Notes" className={rowIconLink}>
+                          <StickyNote className="h-4 w-4" aria-hidden />
+                        </Link>
+                      </div>
+                    </Td>
+                    {/* From md up, w-full with max-w-0 gives the record column the free width and truncates its meta line; phones scroll sideways. */}
+                    <Td className="w-full md:max-w-0">
+                      <RecordCell
+                        icon={<ModuleIcon module="problem" />}
+                        reference={ref}
+                        title={p.title}
+                        href={`/problems/${p.number}`}
+                        extra={p.knownError ? <span className="shrink-0 whitespace-nowrap rounded bg-amber-100 px-1.5 text-[0.8rem] leading-5 text-amber-800">Known error</span> : null}
+                        meta={[
+                          { label: "Priority", value: p.priority ? <Badge color={p.priority.color} shape="square">{p.priority.name}</Badge> : "-" },
+                          { label: "Template", value: p.template?.name ?? "-" },
+                          { label: "Reported by", value: p.reportedBy?.name ?? "-" },
+                        ]}
+                      />
+                    </Td>
+                    <Td className="w-40 whitespace-nowrap text-[0.8667rem] text-sd-text">{PROBLEM_STATUS_LABEL[p.status].label}</Td>
+                    <Td className="w-44 py-2">
+                      <TaskRing done={done} total={p.tasks.length} />
+                    </Td>
+                  </tr>
+                );
+              })}
+            </Table>
+          )}
         </>
       )}
     </ListScreen>
   );
 }
 
+type Named = { name: string } | null;
+type CardRow = {
+  id: string;
+  number: number;
+  title: string;
+  status: ProblemStatusKey;
+  knownError: boolean;
+  priority: { name: string; color: string | null } | null;
+  template: Named;
+  reportedBy: Named;
+  tasks: { status: string }[];
+};
+type ProblemRow = {
+  status: ProblemStatusKey;
+  approvalStatus: string;
+  knownError: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  dueAt: Date | null;
+  resolvedAt: Date | null;
+  closedAt: Date | null;
+  priority?: { name: string; color: string | null } | null;
+} & Partial<Record<"reportedBy" | "technician" | "category" | "closureCode" | "group" | "impact" | "item" | "lifeCycle" | "site" | "subCategory" | "template" | "urgency", Named>>;
+
+const dash = <span className="text-slate-400">—</span>;
+const when = (d: Date | null) => (d ? formatDateTime(d) : dash);
+
+/** One List view cell. */
+function problemCell(key: string, p: ProblemRow): ReactNode {
+  switch (key) {
+    case "priority":
+      return p.priority ? (
+        <Badge color={p.priority.color} shape="square">
+          {p.priority.name}
+        </Badge>
+      ) : (
+        dash
+      );
+    case "status":
+      return PROBLEM_STATUS_LABEL[p.status].label;
+    case "approval":
+      return APPROVAL_LABEL[p.approvalStatus] ?? p.approvalStatus;
+    case "knownError":
+      return p.knownError ? "Yes" : "No";
+    case "created":
+      return when(p.createdAt);
+    case "updated":
+      return when(p.updatedAt);
+    case "due":
+      return when(p.dueAt);
+    case "resolved":
+      return when(p.resolvedAt);
+    case "closed":
+      return when(p.closedAt);
+    default: {
+      const v = p[key as "technician"];
+      return v?.name ?? (key === "technician" ? <span className="text-sd-muted">Unassigned</span> : dash);
+    }
+  }
+}
+
 const PER_COLUMN = 25;
 
-/** Board columns: every status, with the problems in it (closed ones only when they hold any). */
+/** Board columns: every status, with the problems in it (completed ones only when they hold any). */
 async function problemColumns(where: Prisma.ProblemWhereInput, prefix: string, more: (status: string) => string) {
   const counts = await db.problem.groupBy({ by: ["status"], where, _count: { _all: true } });
   const countOf = (s: string) => counts.find((c) => c.status === s)?._count._all ?? 0;
-  const shown = PROBLEM_STATUSES.filter((s) => !DONE.includes(s as (typeof DONE)[number]) || countOf(s) > 0);
+  const shown = PROBLEM_STATUSES.filter((s) => !(COMPLETED_STATUSES as readonly string[]).includes(s) || countOf(s) > 0);
   return Promise.all(
     shown.map(async (s) => {
       const rows = await db.problem.findMany({

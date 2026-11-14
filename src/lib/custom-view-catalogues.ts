@@ -1,12 +1,15 @@
-// The change and release lists' custom view columns (the reference's "New custom view" columns
-// that have something behind them here). No database: the filters and tests use them as they are.
+// The change, release and problem lists' custom view columns (the reference's "New custom view"
+// columns that have something behind them here). No database: the filters and tests use them as they are.
 import { APPROVED_CHANGE } from "@/lib/changes/list";
 import { CHANGE_STAGES } from "@/lib/changes/stages";
+import { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES } from "@/lib/problems/labels";
 import type { CriteriaField, CustomKind, FieldCatalogue, Option } from "@/lib/record-criteria";
 import { RELEASE_STAGES } from "@/lib/releases/stages";
 
-export type ViewModule = "changes" | "releases";
-export const isViewModule = (v: unknown): v is ViewModule => v === "changes" || v === "releases";
+/** The lists with custom views, as kept in SavedView.module. */
+export const VIEW_MODULES = ["changes", "releases", "problems"] as const;
+export type ViewModule = (typeof VIEW_MODULES)[number];
+export const isViewModule = (v: unknown): v is ViewModule => typeof v === "string" && (VIEW_MODULES as readonly string[]).includes(v);
 
 const ref = (label: string, column: string, source: string, nullable = true): CriteriaField => ({ kind: "ref", label, column, source, nullable });
 const date = (label: string, column: string, nullable = true): CriteriaField => ({ kind: "date", label, column, nullable });
@@ -79,7 +82,55 @@ export const RELEASE_CRITERIA: FieldCatalogue = {
   completedAt: date("Completed time", "completedAt"),
 };
 
-export const catalogueOf = (module: ViewModule) => (module === "changes" ? CHANGE_CRITERIA : RELEASE_CRITERIA);
+/**
+ * The problem list's columns (Phase 174). Problems are not stage-based: the status is the
+ * problem's own, and the approval status is its stored state. The reference's Reported Date and
+ * Region have no field here.
+ */
+export const PROBLEM_CRITERIA: FieldCatalogue = {
+  title: { kind: "text", label: "Title", path: ["title"], nullable: false },
+  description: { kind: "text", label: "Description", path: ["description"] },
+  status: { kind: "choice", label: "Status", column: "status", options: PROBLEM_STATUSES.map((s) => ({ value: s, label: PROBLEM_STATUS_LABEL[s].label })) },
+  approvalStatus: {
+    kind: "choice",
+    label: "Approval status",
+    column: "approvalStatus",
+    options: [
+      { value: "NOT_CONFIGURED", label: "Not configured" },
+      { value: "PENDING", label: "Pending approval" },
+      { value: "APPROVED", label: "Approved" },
+      { value: "REJECTED", label: "Rejected" },
+    ],
+  },
+  knownError: { kind: "flag", label: "Known error", column: "knownError" },
+  priorityId: ref("Priority", "priorityId", "priority"),
+  impactId: ref("Impact", "impactId", "impact"),
+  urgencyId: ref("Urgency", "urgencyId", "urgency"),
+  categoryId: ref("Category", "categoryId", "category"),
+  subCategoryId: ref("Sub category", "subCategoryId", "subCategory"),
+  itemId: ref("Item", "itemId", "item"),
+  siteId: ref("Site", "siteId", "site"),
+  groupId: ref("Group", "groupId", "group"),
+  technicianId: ref("Technician", "technicianId", "technician"),
+  // Anyone can report a problem, so it is matched by name, as the change requester is.
+  reportedBy: { kind: "text", label: "Reported by", path: ["reportedBy", "name"] },
+  templateId: ref("Template", "templateId", "problemTemplate"),
+  lifeCycleId: ref("Life cycle", "lifeCycleId", "problemLifeCycle"),
+  closureCodeId: ref("Closure code", "closureCodeId", "problemClosure"),
+  rootCause: { kind: "text", label: "Root cause", path: ["rootCause"] },
+  workaround: { kind: "text", label: "Workaround", path: ["workaround"] },
+  createdAt: date("Created date", "createdAt", false),
+  updatedAt: date("Updated date", "updatedAt", false),
+  dueAt: date("Due by date", "dueAt"),
+  resolvedAt: date("Resolved date", "resolvedAt"),
+  closedAt: date("Closed date", "closedAt"),
+};
+
+const CATALOGUES: Record<ViewModule, FieldCatalogue> = { changes: CHANGE_CRITERIA, releases: RELEASE_CRITERIA, problems: PROBLEM_CRITERIA };
+export const catalogueOf = (module: ViewModule) => CATALOGUES[module];
+
+/** The RecordField module of each list's additional fields. */
+export const RECORD_FIELD_MODULE = { changes: "CHANGE", releases: "RELEASE", problems: "PROBLEM" } as const satisfies Record<ViewModule, string>;
 
 /** What the builder needs of a column (no filter functions, so it can go to the browser). */
 export type BuilderField = { key: string; label: string; kind: CriteriaField["kind"] | "custom"; nullable?: boolean; options?: Option[]; customKind?: CustomKind };

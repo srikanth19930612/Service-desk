@@ -23,7 +23,6 @@ const MULTI = "intp173_areas";
 const KEYS = [FIELD, NUM, FLAG, MULTI];
 const kinds: CustomKinds = { [FIELD]: "text", [NUM]: "number", [FLAG]: "flag", [MULTI]: "multi" };
 let ann: ChangeActor;
-let ben: ChangeActor;
 // Their ids as plain strings (an actor's id may be null for the system).
 let annId = "";
 let benId = "";
@@ -58,7 +57,6 @@ beforeAll(async () => {
   const a = await db.user.create({ data: { email: `ann${MARK}`, name: "P173 Ann", userType: "TECHNICIAN" } });
   const b = await db.user.create({ data: { email: `ben${MARK}`, name: "P173 Ben", userType: "TECHNICIAN" } });
   ann = { id: a.id, name: a.name, type: "user" };
-  ben = { id: b.id, name: b.name, type: "user" };
   annId = a.id;
   benId = b.id;
   high = (await db.priority.findFirstOrThrow({ where: { name: "High" } })).id;

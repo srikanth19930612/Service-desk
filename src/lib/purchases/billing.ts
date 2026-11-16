@@ -39,7 +39,7 @@ type Actor = { id: string; name: string };
 
 /** Checks the order takes invoices and payments; returns how to show its amounts. */
 async function billable(tx: Prisma.TransactionClient, orderId: string) {
-  const po = await tx.purchaseOrder.findUnique({ where: { id: orderId }, select: { status: true, currency: true } });
+  const po = await tx.purchaseOrder.findUnique({ where: { id: orderId, deletedAt: null }, select: { status: true, currency: true } });
   if (!po) throw new PurchaseError("That order no longer exists.");
   if (!BILLABLE.includes(po.status)) throw new PurchaseError("Invoices and payments are recorded once the order is placed with the vendor.");
   const currency = po.currency ?? (await getSetting("operations", tx)).currency;

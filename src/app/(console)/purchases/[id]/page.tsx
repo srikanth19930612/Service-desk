@@ -9,7 +9,7 @@ import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaField, M
 import { HistoryTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { canDecideStep, PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
+import { canDecideStep, PURCHASE_STATUS_LABEL, PURCHASE_TRASH_DAYS, purchaseWhereFor } from "@/lib/purchases/service";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { composeDraft, purchaseConversations, type ComposeKind } from "@/lib/purchases/mails";
@@ -18,6 +18,7 @@ import {
   cancelAction,
   closeAction,
   decideAction,
+  deletePurchaseAction,
   duplicatePurchaseAction,
   invoiceAction,
   detachPurchaseRequestAction,
@@ -55,6 +56,9 @@ const HISTORY = {
   "purchase.note_added": "Note added",
   "purchase.emailed_owner": "Emailed the owner",
   "purchase.emailed_vendor": "Emailed the vendor",
+  // Phase 192: the trash (an order deleted for good keeps its "Deleted for good" row in Setup's audit log).
+  "purchase.deleted": "Moved to the trash",
+  "purchase.restored": "Restored from the trash",
 };
 const TABS = [
   ["details", "Details"],
@@ -106,6 +110,9 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
     db.purchaseApproval.findMany({ where: { orderId: id }, orderBy: { sortOrder: "asc" }, include: { decidedBy: { select: { name: true } } } }),
   ]);
   const canApprove = !mine && inApproveScope && stepOk;
+  // Phase 192: Delete beside Edit, as the reference has it, for people whose delete scope reaches the order.
+  const deleteScope = purchaseWhereFor(user, "delete");
+  const canDelete = deleteScope ? (await db.purchaseOrder.count({ where: { AND: [deleteScope, { id }] } })) > 0 : false;
   const status = PURCHASE_STATUS_LABEL[po.status];
   const receivable = po.status === "ORDERED" || po.status === "PARTLY_RECEIVED";
   const canEditDraft = canChangeDraft && (po.status === "DRAFT" || po.status === "REJECTED");
@@ -127,7 +134,7 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
       actions={
         <>
           <BackButton href="/purchases" label="purchase orders" />
-          {canEditDraft || canSend || canOrder || canClose ? (
+          {canEditDraft || canSend || canOrder || canClose || canDelete ? (
             <ActionGroup>
               {canEditDraft ? (
                 <Link href={`/purchases/${id}/edit`} className={groupItem}>
@@ -137,6 +144,14 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
               {canSend ? <ConfirmButton action={submitAction.bind(null, id)} label="Send for approval" variant="group" /> : null}
               {canOrder ? <ConfirmButton action={orderedAction.bind(null, id)} label="Mark as ordered" variant="group" /> : null}
               {canClose ? <ConfirmButton action={closeAction.bind(null, id)} label="Close order" variant="group" confirm="Close this purchase order? Nothing more will be received on it." /> : null}
+              {canDelete ? (
+                <ConfirmButton
+                  action={deletePurchaseAction.bind(null, id)}
+                  label="Delete"
+                  variant="group"
+                  confirm={`Are you sure you want to delete this purchase order? It goes to the trash, from where it can be restored within ${PURCHASE_TRASH_DAYS} days.`}
+                />
+              ) : null}
             </ActionGroup>
           ) : null}
         </>

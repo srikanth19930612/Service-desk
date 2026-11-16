@@ -7,9 +7,10 @@ import { CustomViewBuilder } from "@/components/custom-view-builder";
 import { CustomViewList } from "@/components/custom-view-list";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { ListScreen, ModuleIcon, NewSplitButton, Paging, RecordCell, ViewSelector } from "@/components/screens";
-import { ToolbarSearch } from "@/components/screens-client";
+import { BulkForm, ToolbarSearch } from "@/components/screens-client";
+import { SelectAll } from "@/components/select-all";
 import { TableSettings } from "@/components/table-settings";
-import { Badge, cx, Table, Td } from "@/components/ui";
+import { Badge, cx, listToolButton, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
@@ -18,13 +19,17 @@ import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { formatMoney, moneyFormatter } from "@/lib/money";
 import { PURCHASE_STATUS_LABEL } from "@/lib/purchases/labels";
 import { AWAITED_STATUSES, isBillingView, isPurchaseView, PURCHASE_SORTS, PURCHASE_VIEWS, purchaseBillingIds, purchaseViewOrder, purchaseViewWhere, type PurchaseView } from "@/lib/purchases/list";
-import { orderTotal, purchaseWhereFor } from "@/lib/purchases/service";
+import { orderTotal, PURCHASE_TRASH_DAYS, purchaseTrashWhereFor, purchaseWhereFor } from "@/lib/purchases/service";
 import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { dayIn } from "@/lib/projects/summary";
 import { formatDateTime, viewerTimeZone } from "@/lib/time";
 import { saveCustomViewAction } from "../custom-view-actions";
+import { bulkPurchaseAction } from "./actions";
+
+/** Phase 192: the bulk form the toolbar buttons and row checkboxes belong to. */
+const FORM = "purchase-bulk";
 
 const layoutLink = (on: boolean) => cx("flex w-[2rem] items-center justify-center", on ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50");
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
@@ -54,7 +59,12 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
   // A custom view (saved, or applied without saving) is the view: every order the person may see, filtered by its conditions.
   const cvs = await customViewState("purchases", user.id, sp);
   const custom = cvs.active;
-  const view: PurchaseView = custom ? "all" : isPurchaseView(sp.view) ? sp.view : "open";
+  // Phase 192: Delete, and the trash with Restore and Delete for good, go by the delete scope.
+  const trashScope = purchaseTrashWhereFor(user);
+  const canDelete = Boolean(trashScope);
+  const asked: PurchaseView = isPurchaseView(sp.view) ? sp.view : "open";
+  const view: PurchaseView = custom ? "all" : asked === "trash" && !canDelete ? "open" : asked;
+  const trash = view === "trash";
   const viewKeep: Record<string, string> = custom ? cvs.keep : { view };
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
   const page = pageNumber(sp.page);
@@ -71,7 +81,8 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
     ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { vendor: { name: { contains: q, mode: "insensitive" } } }, ...(num ? [{ number: num }] : [])] }
     : {};
   const viewWhere = custom ? (cvs.where as Prisma.PurchaseOrderWhereInput) : purchaseViewWhere(view, { now, todayStart });
-  let where: Prisma.PurchaseOrderWhereInput = { AND: [scope, viewWhere, search] };
+  // The trash shows the trashed orders within the delete scope; every other view leaves them out.
+  let where: Prisma.PurchaseOrderWhereInput = { AND: [trash && trashScope ? trashScope : scope, viewWhere, search] };
   // Invoice received and Payment done go by each order's totals, invoices and payments, as its page reads them.
   if (!custom && isBillingView(view)) {
     const candidates = await db.purchaseOrder.findMany({
@@ -92,10 +103,11 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
     });
     where = { AND: [scope, search, { id: { in: purchaseBillingIds(view, candidates) } }] };
   }
-  const orderBy = (sort ? orderFor(PURCHASE_SORTS[sort], dir) : purchaseViewOrder()) as Prisma.PurchaseOrderOrderByWithRelationInput[];
+  // The trash lists the latest deleted first, unless a column is picked.
+  const orderBy = (sort ? orderFor(PURCHASE_SORTS[sort], dir) : trash ? [{ deletedAt: "desc" }, { id: "desc" }] : purchaseViewOrder()) as Prisma.PurchaseOrderOrderByWithRelationInput[];
   const columns = cards ? [] : await listColumnsFor(user.id, "purchases");
   const include: Prisma.PurchaseOrderInclude = cards ? CARD_INCLUDE : Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}));
-  const canCreate = can(user, "purchases", "create");
+  const canCreate = can(user, "purchases", "create") && !trash;
   const [rows, total, settings, requestSettings, money, templates] = await Promise.all([
     db.purchaseOrder.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
     db.purchaseOrder.count({ where }),
@@ -119,6 +131,10 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
   const totalOf = (p: PurchaseRow) => (p.lines ? (p.currency ? formatMoney(orderTotal(p.lines, p), p.currency) : money(orderTotal(p.lines, p))) : "—");
   const lateDays = (p: { requiredBy: Date | null; status: string }) =>
     p.requiredBy && p.requiredBy < now && (AWAITED_STATUSES as readonly string[]).includes(p.status) ? Math.max(1, Math.ceil((now.getTime() - p.requiredBy.getTime()) / 86_400_000)) : 0;
+  // Phase 192: a checkbox for Delete (and in the trash, Restore and Delete) when the person may delete orders.
+  const select = (p: PurchaseRow) =>
+    canDelete ? <input type="checkbox" form={FORM} name="ids" value={p.id} aria-label={`Select ${prefix}${p.number}`} className="h-4 w-4 accent-indigo-600" /> : null;
+  const deletedTime = (p: PurchaseRow) => (p.deletedAt ? formatDateTime(p.deletedAt) : "—");
   const requiredCell = (p: PurchaseRow) => {
     const late = lateDays(p);
     return p.requiredBy ? (
@@ -139,7 +155,9 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
             title={custom ? (cvs.saved?.name ?? "Custom view") : PURCHASE_VIEWS[view]}
             label="Purchase views"
             current={custom ? undefined : view}
-            views={(Object.keys(PURCHASE_VIEWS) as PurchaseView[]).map((v) => ({ key: v, label: PURCHASE_VIEWS[v], href: `/purchases${qs({ view: v, saved: null, cv: null, page: null })}` }))}
+            views={(Object.keys(PURCHASE_VIEWS) as PurchaseView[])
+              .filter((v) => v !== "trash" || canDelete)
+              .map((v) => ({ key: v, label: PURCHASE_VIEWS[v], href: `/purchases${qs({ view: v, saved: null, cv: null, page: null })}` }))}
             saved={<CustomViewList module="purchases" views={cvs.views} current={cvs.saved?.id} hrefFor={(id, edit) => `/purchases${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`} />}
           />
           <CustomViewBuilder
@@ -175,6 +193,21 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
         <>
           <ToolbarSearch label="Search purchase orders" value={q} keep={listKeep} />
           {canCreate ? <NewSplitButton href="/purchases/new" label="New purchase order" templates={templates} templateHref={(id) => `/purchases/new?template=${encodeURIComponent(id)}`} /> : null}
+          {canDelete && trash ? (
+            <>
+              <button type="submit" form={FORM} name="op" value="restore" aria-label="Restore the selected purchase orders" className={listToolButton}>
+                Restore
+              </button>
+              <button type="submit" form={FORM} name="op" value="purge" aria-label="Delete the selected purchase orders for good" className={listToolButton}>
+                Delete
+              </button>
+            </>
+          ) : null}
+          {canDelete && !trash ? (
+            <button type="submit" form={FORM} name="op" value="trash" aria-label="Delete the selected purchase orders" className={listToolButton}>
+              Delete
+            </button>
+          ) : null}
         </>
       }
       paging={<Paging total={total} page={page} size={size} hrefFor={(n) => `/purchases${qs({ page: n })}`} />}
@@ -192,19 +225,32 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
             : `${cvs.dropped === 1 ? "One condition of this view no longer applies and is" : `${cvs.dropped} conditions of this view no longer apply and are`} left out.`}
         </p>
       ) : null}
+      {trash ? <p className="mx-4 mt-3 text-[0.8667rem] text-sd-muted md:mx-6">Purchase orders in the trash will be deleted automatically after {PURCHASE_TRASH_DAYS} days.</p> : null}
+      {canDelete ? (
+        <BulkForm
+          id={FORM}
+          action={bulkPurchaseAction}
+          confirm={{
+            trash: "Are you sure you want to delete the selected purchase orders?",
+            restore: "Are you sure you want to restore the selected purchase orders?",
+            purge: "Delete the selected purchase orders for good, with their lines, approvals, invoices, payments and notes? Assets received on them stay. This cannot be undone.",
+          }}
+        />
+      ) : null}
       {cards ? (
-        <Table flush head={["Purchase orders", "Total cost", "Required by"]} empty="No purchase orders here.">
+        <Table flush head={[canDelete ? <SelectAll key="s" name="ids" form={FORM} label="Select all purchase orders" /> : "", "Purchase orders", "Total cost", "Required by", ...(trash ? ["Deleted time"] : [])]} empty={trash ? "No purchase orders in the trash." : "No purchase orders here."}>
           {rows.map((raw) => {
             const p = raw as unknown as PurchaseRow;
             return (
               <tr key={p.id}>
+                <Td className="w-[1%]">{select(p)}</Td>
                 {/* From md up, w-full with max-w-0 gives the order the free width and truncates its meta line. */}
                 <Td className="w-full md:max-w-0">
                   <RecordCell
                     icon={<ModuleIcon module="purchase" />}
                     reference={`${prefix}${p.number}`}
                     title={p.title}
-                    href={`/purchases/${p.id}`}
+                    href={trash ? undefined : `/purchases/${p.id}`}
                     meta={[
                       { label: "Status", value: <Badge color={PURCHASE_STATUS_LABEL[p.status].color}>{PURCHASE_STATUS_LABEL[p.status].label}</Badge> },
                       { label: "Vendor", value: p.vendor?.name ?? "-" },
@@ -215,27 +261,43 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
                 </Td>
                 <Td className="w-40 whitespace-nowrap tabular-nums">{totalOf(p)}</Td>
                 <Td className="w-48 whitespace-nowrap text-[0.8667rem]">{requiredCell(p)}</Td>
+                {trash ? <Td className="w-44 whitespace-nowrap text-[0.8667rem]">{deletedTime(p)}</Td> : null}
               </tr>
             );
           })}
         </Table>
       ) : (
-        <Table flush head={["PO #", "Name", ...columns.map((c) => c.label)]} empty="No purchase orders here.">
+        <Table
+          flush
+          head={[canDelete ? <SelectAll key="s" name="ids" form={FORM} label="Select all purchase orders" /> : "", "PO #", "Name", ...(trash ? ["Deleted time"] : []), ...columns.map((c) => c.label)]}
+          empty={trash ? "No purchase orders in the trash." : "No purchase orders here."}
+        >
           {rows.map((raw) => {
             const p = raw as unknown as PurchaseRow;
             return (
               <tr key={p.id}>
+                <Td className="w-[1%]">{select(p)}</Td>
+                {/* In the trash the order's page is gone: its number and name are plain text. */}
                 <Td className="whitespace-nowrap font-mono text-[0.8125rem] text-sd-ref">
-                  <Link href={`/purchases/${p.id}`} className="hover:text-indigo-700">
-                    {prefix}
-                    {p.number}
-                  </Link>
+                  {trash ? (
+                    `${prefix}${p.number}`
+                  ) : (
+                    <Link href={`/purchases/${p.id}`} className="hover:text-indigo-700">
+                      {prefix}
+                      {p.number}
+                    </Link>
+                  )}
                 </Td>
                 <Td className="min-w-[14rem]">
-                  <Link href={`/purchases/${p.id}`} className="font-semibold text-sd-title hover:text-indigo-700">
-                    {p.title}
-                  </Link>
+                  {trash ? (
+                    <span className="font-semibold text-sd-title">{p.title}</span>
+                  ) : (
+                    <Link href={`/purchases/${p.id}`} className="font-semibold text-sd-title hover:text-indigo-700">
+                      {p.title}
+                    </Link>
+                  )}
                 </Td>
+                {trash ? <Td className="whitespace-nowrap">{deletedTime(p)}</Td> : null}
                 {columns.map((col) => (
                   <Td key={col.key} className={cx("whitespace-nowrap", col.key === "total" && "tabular-nums")}>
                     {col.key === "total" ? totalOf(p) : col.key === "requiredBy" ? requiredCell(p) : col.key === "request" && p.request ? formatRef(p.request, requestSettings) : purchaseCell(col.key, p)}
@@ -263,6 +325,7 @@ type PurchaseRow = {
   expectedAt: Date | null;
   orderedAt: Date | null;
   closedAt: Date | null;
+  deletedAt: Date | null;
   discountPercent: { toString(): string };
   shippingCost: { toString(): string };
   taxShipping: boolean;

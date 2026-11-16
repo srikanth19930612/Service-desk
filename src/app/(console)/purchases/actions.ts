@@ -15,12 +15,15 @@ import {
   cancelPurchase,
   closePurchase,
   decidePurchase,
+  deletePurchasesForGood,
   markOrdered,
   PurchaseError,
   purchaseWhereFor,
   receiveGoods,
+  restorePurchases,
   savePurchase,
   submitPurchase,
+  trashPurchases,
   PURCHASE_LINE_ROWS,
   type Actor,
   type PurchaseInput,
@@ -199,6 +202,34 @@ export async function duplicatePurchaseAction(id: string): Promise<FormState> {
   }
   revalidatePath("/purchases");
   redirect(`/purchases/${copyId}`);
+}
+
+/**
+ * Phase 192: Delete on the list, and Restore and Delete (for good) on Trashed purchase orders, for
+ * the selected orders within the person's delete scope.
+ */
+export async function bulkPurchaseAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const op = formData.get("op");
+  if (op !== "trash" && op !== "restore" && op !== "purge") return { error: "Choose what to do with the selected purchase orders." };
+  const ids = [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
+  if (!ids.length) return { error: op === "restore" ? "Select at least one purchase order to restore." : "Select at least one purchase order to delete." };
+  if (ids.length > 100) return { error: "Select at most 100 purchase orders at a time." };
+  const run = op === "trash" ? trashPurchases : op === "restore" ? restorePurchases : deletePurchasesForGood;
+  const done = await run(user, ids, actorOf(user));
+  revalidatePath("/purchases");
+  const word = op === "trash" ? "deleted" : op === "restore" ? "restored" : "deleted for good";
+  if (!done) return { error: op === "restore" ? "You cannot restore the selected purchase orders." : "You cannot delete the selected purchase orders." };
+  const skipped = ids.length - done;
+  return { ok: true, message: `${done} purchase order(s) ${word}.${skipped ? ` ${skipped} could not be ${op === "restore" ? "restored" : "deleted"}.` : ""}` };
+}
+
+/** Phase 192: Delete on an order's own page: to the trash, then back to the list. */
+export async function deletePurchaseAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await trashPurchases(user, [id], actorOf(user)))) return { error: "You cannot delete this purchase order." };
+  revalidatePath("/purchases");
+  redirect("/purchases");
 }
 
 /** Approval Reminder: the approvers of the step the order waits on. */

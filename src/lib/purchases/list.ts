@@ -38,6 +38,8 @@ export const PURCHASE_VIEWS = {
   closed: "Closed purchase orders",
   cancelled: "Cancelled purchase orders",
   all: "All purchase orders",
+  // Phase 192: the reference's Trashed Purchase Orders, for people who may delete orders.
+  trash: "Trashed purchase orders",
 } as const;
 export type PurchaseView = keyof typeof PURCHASE_VIEWS;
 export const isPurchaseView = (v: unknown): v is PurchaseView => typeof v === "string" && Object.hasOwn(PURCHASE_VIEWS, v);
@@ -91,6 +93,9 @@ export function purchaseViewWhere(view: PurchaseView, clock: { now: Date; todayS
     case "cancelled":
       return status("CANCELLED");
     case "all":
+      return {};
+    // The trash's own scope (purchaseTrashWhereFor) picks its orders.
+    case "trash":
       return {};
   }
 }

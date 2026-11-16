@@ -3564,6 +3564,8 @@ model PurchaseOrder {
   owner                User?                   @relation("PurchaseOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   /// ISO code; null = the organisation's currency.
   currency             String?
+  /// Phase 192: when it went to the trash (null: in use); deleted for good 30 days later.
+  deletedAt            DateTime?
 
   @@index([status])
   @@index([requestedById])

@@ -113,7 +113,7 @@ export async function sendOverdueNotices(now = new Date()) {
   const due = await db.$queryRaw<{ id: string }[]>`
     SELECT id FROM "PurchaseOrder"
     WHERE status IN ('APPROVED', 'ORDERED', 'PARTLY_RECEIVED') AND "requiredBy" < ${now}
-      AND "requiredBy" IS DISTINCT FROM "overdueNotifiedFor"
+      AND "requiredBy" IS DISTINCT FROM "overdueNotifiedFor" AND "deletedAt" IS NULL
     ORDER BY "requiredBy"
     LIMIT 1000`;
   let sent = 0;

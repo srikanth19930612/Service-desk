@@ -9,6 +9,7 @@ import { autoRenewContracts, purgeTrashedContracts, raiseContractRequests, sendC
 import { runDueMaintenance } from "@/lib/maintenance/service";
 import { purgeTrashedMilestones } from "@/lib/projects/milestones";
 import { purgeTrashedProjects } from "@/lib/projects/service";
+import { purgeTrashedPurchases } from "@/lib/purchases/service";
 import { sendDueReminders } from "@/lib/reminders";
 import { runDueSchedules } from "@/lib/reports/schedules";
 import { archiveClosedRequests } from "@/lib/requests/archive";
@@ -133,6 +134,12 @@ export const JOBS: ScheduledJob[] = [
     name: "projects.purge-milestone-trash",
     cron: "45 3 * * *",
     run: () => purgeTrashedMilestones(),
+  },
+  {
+    // Phase 192: purchase orders in the trash for more than 30 days go for good, as the reference's trash says.
+    name: "purchases.purge-trash",
+    cron: "50 3 * * *",
+    run: () => purgeTrashedPurchases(),
   },
   {
     name: "assets.expiry-reminders",

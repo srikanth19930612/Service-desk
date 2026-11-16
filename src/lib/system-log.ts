@@ -56,6 +56,7 @@ export const JOB_LABELS: Record<string, { module: string; subModule: string; lab
   "contracts.purge-trash": { module: "Contracts", subModule: "Trash", label: "Trashed contracts deleted after 30 days" },
   "projects.purge-trash": { module: "Projects", subModule: "Trash", label: "Trashed projects deleted after 30 days" },
   "projects.purge-milestone-trash": { module: "Projects", subModule: "Trash", label: "Trashed milestones deleted after 30 days" },
+  "purchases.purge-trash": { module: "Purchases", subModule: "Trash", label: "Trashed purchase orders deleted after 30 days" },
   "assets.expiry-reminders": { module: "Assets", subModule: "Notifications", label: "Warranty and licence expiry reminders" },
   "assets.loan-due": { module: "Assets", subModule: "Loans", label: "Loan due notices" },
   "assets.department-loan-due": { module: "Assets", subModule: "Loans", label: "Department loan due notices" },

@@ -18,7 +18,7 @@ import { listColumnsFor } from "@/lib/list-columns-store";
 import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { projectFeeds } from "@/lib/projects/feeds";
 import { DEFAULT_PROJECT_VIEW, isProjectView, PROJECT_SORTS, PROJECT_VIEWS, projectViewOrder, projectViewWhere, type ProjectView } from "@/lib/projects/list";
-import { projectProgress, projectWhereFor } from "@/lib/projects/service";
+import { PROJECT_TRASH_DAYS, projectProgress, projectWhereFor } from "@/lib/projects/service";
 import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -125,8 +125,10 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
   const listKeep = { ...viewKeep, layout: table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "" };
   const prefix = settings.projectPrefix;
   const now = new Date();
-  // Delete, and Restore in the trash: both need the delete permission.
+  // Delete, and Restore and Delete in the trash: all need the delete permission.
   const bulk = canDelete;
+  // Phase 189: when a trashed project went to the trash (unknown for one trashed before then).
+  const deletedTime = (row: { deletedAt?: Date | null }) => (row.deletedAt ? formatDateTime(row.deletedAt) : "—");
 
   const late = (p: { endDate: Date | null; status?: { statusType: string } | null }) =>
     p.endDate && p.endDate < now && p.status && p.status.statusType !== "COMPLETED" ? (
@@ -196,9 +198,15 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
             <ToolbarSearch label="Search projects" value={q} keep={listKeep} />
             {canCreate && !trash ? <NewSplitButton href="/projects/new" label="New project" templates={templates} templateHref={(id) => `/projects/new?template=${encodeURIComponent(id)}`} /> : null}
             {bulk && trash ? (
-              <button type="submit" form={FORM} name="op" value="restore" className={listToolButton}>
-                Restore
-              </button>
+              <>
+                <button type="submit" form={FORM} name="op" value="restore" className={listToolButton}>
+                  Restore
+                </button>
+                {/* Phase 189: for good, as the reference's trash has it. */}
+                <button type="submit" form={FORM} name="op" value="purge" aria-label="Delete the selected projects for good" className={listToolButton}>
+                  Delete
+                </button>
+              </>
             ) : null}
             {bulk && !trash ? (
               <button type="submit" form={FORM} name="op" value="trash" className={listToolButton}>
@@ -228,11 +236,20 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
           </p>
         ) : null}
         {trash ? (
-          <p className="mx-4 mt-3 text-[0.8667rem] text-sd-muted md:mx-6">Deleted projects stay here until you restore them.</p>
+          <p className="mx-4 mt-3 text-[0.8667rem] text-sd-muted md:mx-6">Projects in the trash will be deleted automatically after {PROJECT_TRASH_DAYS} days.</p>
         ) : null}
-        {bulk ? <BulkForm id={FORM} action={bulkProjectAction} confirm={{ trash: "Delete the selected projects?" }} /> : null}
+        {bulk ? (
+          <BulkForm
+            id={FORM}
+            action={bulkProjectAction}
+            confirm={{
+              trash: "Delete the selected projects?",
+              purge: "Delete the selected projects for good, with their milestones, tasks, files and the time logged on them? This cannot be undone.",
+            }}
+          />
+        ) : null}
         {table ? (
-          <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all projects" /> : "", "Project ID", "Title", ...columns.map((c) => c.label)]} empty="No projects here.">
+          <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all projects" /> : "", "Project ID", "Title", ...columns.map((c) => c.label), ...(trash ? ["Deleted time"] : [])]} empty="No projects here.">
             {rows.map((raw) => {
               const p = raw as unknown as ProjectRow;
               const ref = `${prefix}${p.number}`;
@@ -254,12 +271,13 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
                       {projectCell(col.key, p, { creator: p.createdById ? (creatorName.get(p.createdById) ?? null) : null, late: late(p) })}
                     </Td>
                   ))}
+                  {trash ? <Td className="whitespace-nowrap">{deletedTime(raw)}</Td> : null}
                 </tr>
               );
             })}
           </Table>
         ) : (
-          <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all projects" /> : "", "Projects", "Milestones", "Tasks", "Project code", "Schedule end"]} empty="No projects here.">
+          <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all projects" /> : "", "Projects", "Milestones", "Tasks", "Project code", "Schedule end", ...(trash ? ["Deleted time"] : [])]} empty="No projects here.">
             {rows.map((raw) => {
               const p = raw as unknown as CardRow;
               const ref = `${prefix}${p.number}`;
@@ -300,6 +318,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
                     {day(p.endDate)}
                     {late(p)}
                   </Td>
+                  {trash ? <Td className="w-44 whitespace-nowrap text-[0.8667rem]">{deletedTime(raw)}</Td> : null}
                 </tr>
               );
             })}

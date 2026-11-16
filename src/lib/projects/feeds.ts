@@ -32,6 +32,8 @@ export const PROJECT_HISTORY_LABELS: Record<string, string> = {
   "project.settings": "Settings changed",
   "project.deleted": "Deleted",
   "project.restored": "Restored from the trash",
+  // Phase 189: the row outlives the project (Setup's audit log shows it).
+  "project.purged": "Deleted for good",
   "attachment.added": "File attached",
   "attachment.removed": "Attachment removed",
 };

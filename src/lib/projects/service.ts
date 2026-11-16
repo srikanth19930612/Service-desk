@@ -680,9 +680,67 @@ export async function deleteTask(projectId: string, taskId: string, actor: Actor
 
 export async function trashProject(id: string, actor: Actor) {
   await db.$transaction(async (tx) => {
-    await tx.project.update({ where: { id }, data: { isDeleted: true } });
+    // Phase 189: when, so the trash can say it and the purge can count the 30 days.
+    await tx.project.update({ where: { id }, data: { isDeleted: true, deletedAt: new Date() } });
     await audit(tx, id, actor, "project.deleted");
   });
+}
+
+/** Phase 189: days a project stays in the trash before it is deleted for good (the reference's 30). */
+export const PROJECT_TRASH_DAYS = 30;
+
+/**
+ * Phase 189: deletes one trashed project for good, with its milestones, tasks, members, links,
+ * comments and logged time (the database takes them with it), and the stored files of the
+ * project, its milestones and its tasks once that is done. The row is locked first, so a project
+ * restored at the same moment is left alone. False when it is no longer in the trash. `actor`
+ * null: the purge.
+ */
+export async function deleteProjectForGood(id: string, actor: Actor | null) {
+  const files = await db.$transaction(async (tx) => {
+    const [locked] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Project" WHERE id = ${id} AND "isDeleted" = true FOR UPDATE`;
+    if (!locked) return null;
+    const p = await tx.project.findUniqueOrThrow({ where: { id }, select: { number: true, title: true } });
+    const files = await tx.attachment.findMany({
+      where: { OR: [{ projectId: id }, { milestone: { projectId: id } }, { projectTask: { projectId: id } }] },
+      select: { storageKey: true, fileName: true, mimeType: true, size: true },
+    });
+    // Timers name their task by id only (not a foreign key): they go by hand.
+    const taskIds = (await tx.projectTask.findMany({ where: { projectId: id }, select: { id: true } })).map((t) => t.id);
+    if (taskIds.length) await tx.taskTimer.deleteMany({ where: { taskId: { in: taskIds } } });
+    await tx.project.delete({ where: { id } });
+    // The history row outlives the project: Setup's audit log still tells who deleted what.
+    await tx.auditLog.create({
+      data: { actorId: actor?.id ?? null, actorType: actor ? "user" : "system", action: "project.purged", entityType: "Project", entityId: id, changes: { detail: `${await projectRef(p.number)} ${p.title}` } },
+    });
+    return files;
+  });
+  if (files === null) return false;
+  // Best effort: the project is gone either way.
+  if (files.length) await removeFiles(files).catch(() => undefined);
+  return true;
+}
+
+/**
+ * Phase 189: Delete on the project list's Trash, for the selected trashed projects the person may
+ * delete (checked on the trash itself, as Restore is). Returns how many went.
+ */
+export async function deleteProjectsForGood(user: ScopedUser, ids: string[], actor: Actor): Promise<number> {
+  const scope = projectWhereFor(user, "delete");
+  if (!scope || !ids.length) return 0;
+  const allowed = await db.project.findMany({ where: { AND: [{ ...scope, isDeleted: true }, { id: { in: ids } }] }, select: { id: true } });
+  let done = 0;
+  for (const { id } of allowed) if (await deleteProjectForGood(id, actor)) done++;
+  return done;
+}
+
+/** Phase 189: deletes for good the projects trashed more than PROJECT_TRASH_DAYS ago (the worker runs it daily). */
+export async function purgeTrashedProjects(now = new Date()) {
+  const before = new Date(now.getTime() - PROJECT_TRASH_DAYS * 86_400_000);
+  const old = await db.project.findMany({ where: { isDeleted: true, deletedAt: { lt: before } }, select: { id: true } });
+  let done = 0;
+  for (const { id } of old) if (await deleteProjectForGood(id, null)) done++;
+  return done;
 }
 
 /**
@@ -728,7 +786,7 @@ export async function restoreProjects(user: ScopedUser, ids: string[], actor: Ac
   const allowed = await db.project.findMany({ where: { AND: [{ ...scope, isDeleted: true }, { id: { in: ids } }] }, select: { id: true } });
   for (const { id } of allowed) {
     await db.$transaction(async (tx) => {
-      await tx.project.update({ where: { id }, data: { isDeleted: false } });
+      await tx.project.update({ where: { id }, data: { isDeleted: false, deletedAt: null } });
       await audit(tx, id, actor, "project.restored");
     });
   }

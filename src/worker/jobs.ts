@@ -7,6 +7,7 @@ import { sendAcknowledgementReminders, sendLoanDueNotices, sendDepartmentLoanDue
 import { sendExpiryReminders } from "@/lib/assets/reminders";
 import { autoRenewContracts, purgeTrashedContracts, raiseContractRequests, sendContractReminders } from "@/lib/contracts/service";
 import { runDueMaintenance } from "@/lib/maintenance/service";
+import { purgeTrashedProjects } from "@/lib/projects/service";
 import { sendDueReminders } from "@/lib/reminders";
 import { runDueSchedules } from "@/lib/reports/schedules";
 import { archiveClosedRequests } from "@/lib/requests/archive";
@@ -119,6 +120,12 @@ export const JOBS: ScheduledJob[] = [
     name: "contracts.purge-trash",
     cron: "30 3 * * *",
     run: () => purgeTrashedContracts(),
+  },
+  {
+    // Phase 189: projects in the trash for more than 30 days go for good, as the reference's trash says.
+    name: "projects.purge-trash",
+    cron: "40 3 * * *",
+    run: () => purgeTrashedProjects(),
   },
   {
     name: "assets.expiry-reminders",

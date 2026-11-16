@@ -3802,6 +3802,8 @@ model Project {
   changeLinks     ProjectChange[]
   releaseLinks    ReleaseProjectLink[]
   isDeleted       Boolean              @default(false)
+  /// Phase 189: when it went to the trash; projects trashed more than 30 days ago go for good.
+  deletedAt       DateTime?
   createdById     String?
   members         ProjectMember[]
   milestones      ProjectMilestone[]

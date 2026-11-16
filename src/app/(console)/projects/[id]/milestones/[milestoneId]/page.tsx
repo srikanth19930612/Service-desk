@@ -92,14 +92,20 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
       actions={
         <>
           <BackButton href={`/projects/${id}`} label="the project" />
-          {access.milestones.edit ? (
+          {/* Phase 197: the reference's Edit, Close and Delete Milestone, then Actions. */}
+          {access.milestones.edit || access.milestones.delete ? (
             <ActionGroup>
-              <Link href={`${base}/edit`} className={groupItem}>
-                Edit
-              </Link>
+              {access.milestones.edit ? (
+                <Link href={`${base}/edit`} className={groupItem}>
+                  Edit
+                </Link>
+              ) : null}
+              {access.milestones.edit ? <ConfirmButton action={toggleMilestoneAction.bind(null, id, m.id)} label={m.done ? "Reopen" : "Close"} variant="group" /> : null}
+              {access.milestones.delete ? (
+                <ConfirmButton action={deleteMilestoneAction.bind(null, id, m.id)} label="Delete milestone" variant="group" confirm={`Move this milestone and its tasks to the trash? Dependencies between its tasks and other tasks, and its links to releases, are removed. It can be restored from Trashed milestones within ${MILESTONE_TRASH_DAYS} days.`} />
+              ) : null}
             </ActionGroup>
           ) : null}
-          {access.milestones.edit ? <ConfirmButton action={toggleMilestoneAction.bind(null, id, m.id)} label={m.done ? "Reopen" : "Close"} variant="secondary" /> : null}
         </>
       }
       menu={
@@ -107,9 +113,6 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
           {addTask ? <MenuItem href={`/projects/${id}?tab=tasks&view=${encodeURIComponent(`m:${m.id}`)}#add-task`}>Add task</MenuItem> : null}
           {addTask ? <MenuItem href={`/projects/${id}/tasks/from-template?milestone=${m.id}`}>Add task from template</MenuItem> : null}
           <MenuItem href={`${base}?tab=comments#milestone-comments`}>Add comment</MenuItem>
-          {access.milestones.delete ? (
-            <ConfirmButton action={deleteMilestoneAction.bind(null, id, m.id)} label="Delete milestone" variant="menu" confirm={`Move this milestone and its tasks to the trash? Dependencies between its tasks and other tasks, and its links to releases, are removed. It can be restored from Trashed milestones within ${MILESTONE_TRASH_DAYS} days.`} />
-          ) : null}
         </ActionsMenu>
       }
       prevNext={<PrevNext prevHref={prevId ? `/projects/${id}/milestones/${prevId}` : null} nextHref={nextId ? `/projects/${id}/milestones/${nextId}` : null} noun="milestone" />}

@@ -24,6 +24,7 @@ import { ReleaseError } from "@/lib/releases/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { linkReleaseProblem, unlinkReleaseProblem } from "@/lib/record-links";
 import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
+import { setKnownError } from "@/lib/problems/known-error";
 
 const actorOf = (u: CurrentUser): ProblemActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -427,6 +428,20 @@ export async function copyProblemAction(id: string): Promise<FormState> {
   }
   revalidatePath("/problems");
   redirect(`/problems/${number}`);
+}
+
+/** Phase 197: Actions > Mark as known error (or Unmark known error), the Solution tab's tick from the menu. */
+export async function knownErrorAction(id: string, on: boolean): Promise<FormState> {
+  const user = await requireUser();
+  let p: Awaited<ReturnType<typeof setKnownError>>;
+  try {
+    p = await setKnownError(user, id, on, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  if (!p) return { error: "You cannot edit this problem." };
+  revalidatePath(`/problems/${p.number}`);
+  return { ok: true, message: on ? "Marked as a known error." : "No longer marked as a known error." };
 }
 
 export async function notifyProblemAction(id: string, _: FormState, formData: FormData): Promise<FormState> {

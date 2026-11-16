@@ -13,6 +13,7 @@ import { CiLinksPanel } from "@/components/ci-links";
 import {
   ActionGroup,
   ActionsMenu,
+  MenuItem,
   AssocCount,
   AssocHeading,
   BackButton,
@@ -321,8 +322,14 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
               </div>
             </div>
           </details>
-          {canSendBack || canCancel || canTrash ? (
+          {/* Phase 197: the reference's Actions (Add note, task and worklog, Delete, an announcement), then ours. */}
+          {(canEdit && !release.isDeleted) || canSendBack || canCancel || canTrash ? (
           <ActionsMenu>
+            {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("notes")}#add-note`}>Add note</MenuItem> : null}
+            {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("tasks")}#add-task`}>Add task</MenuItem> : null}
+            {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("time")}#add-worklog`}>Add worklog</MenuItem> : null}
+            {canTrash ? <ConfirmButton variant="menu" action={trashReleaseAction.bind(null, release.id)} label="Delete release" confirm="Move this release to the trash?" /> : null}
+            {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("announcements")}#new-announcement`}>Make an announcement</MenuItem> : null}
             {canSendBack ? (
               <MenuDisclosure item="send-back" label="Send back">
                 <ActionForm action={sendBackReleaseAction.bind(null, release.id)} submitLabel="Send back" className="space-y-2">
@@ -346,7 +353,6 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
                 </ActionForm>
               </MenuDisclosure>
             ) : null}
-            {canTrash ? <ConfirmButton variant="menu" action={trashReleaseAction.bind(null, release.id)} label="Move to trash" confirm="Move this release to the trash?" /> : null}
           </ActionsMenu>
           ) : null}
         </>

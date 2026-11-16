@@ -1,5 +1,6 @@
 import { ProblemApprovalsTab } from "@/components/problem-approvals";
 import { ProblemConversationsTab, readConversationFilter } from "@/components/problem-conversations";
+import { readConversationOpen } from "@/lib/problems/conversation-open";
 
 const APPROVAL_STATUS_LABEL = { NOT_CONFIGURED: "Not configured", PENDING: "Pending", APPROVED: "Approved", REJECTED: "Rejected" } as const;
 import { RecordAnnouncements } from "@/components/record-announcements";
@@ -16,6 +17,7 @@ import {
   groupItem,
   groupPopover,
   MenuDisclosure,
+  MenuItem,
   MetaChip,
   MetaSep,
   ModuleIcon,
@@ -53,6 +55,7 @@ import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import {
   copyProblemAction,
+  knownErrorAction,
   linkChangeToProblem,
   linkReleaseToProblem,
   linkRequestToProblem,
@@ -265,7 +268,14 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
       }
       menu={
         problem.isDeleted ? null : (
+          // Phase 197: the reference's Actions, in its order; each opens the tab and form that does it.
           <ActionsMenu>
+            {canEdit ? <MenuItem href={`/problems/${number}?tab=conversations&open=note#add-note`}>Add note</MenuItem> : null}
+            {canEdit ? <MenuItem href={`/problems/${number}?tab=tasks#add-task`}>Add task</MenuItem> : null}
+            {canEdit ? <MenuItem href={`/problems/${number}?tab=time#add-worklog`}>Add worklog</MenuItem> : null}
+            {canEdit ? (
+              <ConfirmButton variant="menu" action={knownErrorAction.bind(null, problem.id, !problem.knownError)} label={problem.knownError ? "Unmark known error" : "Mark as known error"} />
+            ) : null}
             <MenuDisclosure item="reminder" label="Add reminder">
               <ReminderForm problemId={problem.id} idPrefix="problem-reminder" defaultNote="Follow up" />
               {reminders.length ? (
@@ -275,10 +285,14 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
               ) : null}
             </MenuDisclosure>
             {can(user, "problems", "create") ? <ConfirmButton variant="menu" action={copyProblemAction.bind(null, problem.id)} label="Copy problem" confirm="Create a new problem with the same details?" /> : null}
+            {deleteScope ? <ConfirmButton variant="menu" action={trashProblemAction.bind(null, problem.id)} label="Delete problem" confirm="Move this problem to the trash?" /> : null}
             {canEdit && moves !== null ? (
               <ConfirmButton variant="menu" action={revokeLifeCycleAction.bind(null, problem.id)} label="Revoke life cycle" confirm="Let this problem change status freely from now on?" />
             ) : null}
-            {deleteScope ? <ConfirmButton variant="menu" action={trashProblemAction.bind(null, problem.id)} label="Move to trash" confirm="Move this problem to the trash?" /> : null}
+            {canEdit ? <MenuItem href={`/problems/${number}?tab=announcements#new-announcement`}>Make an announcement</MenuItem> : null}
+            {canEdit ? <MenuItem href={`/problems/${number}?tab=conversations&notify=addresses#send-notification`}>Send notification</MenuItem> : null}
+            {canEdit ? <MenuItem href={`/problems/${number}?tab=conversations&notify=technicians#send-notification`}>Notify incident technicians</MenuItem> : null}
+            {canEdit ? <MenuItem href={`/problems/${number}?tab=conversations&notify=requesters#send-notification`}>Notify incident requesters</MenuItem> : null}
           </ActionsMenu>
         )
       }
@@ -399,7 +413,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
       ) : tab === "tasks" ? (
         <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} />
       ) : tab === "conversations" ? (
-        <ProblemConversationsTab problem={problem} userId={user.id} canEdit={canEdit} filter={readConversationFilter(sp)} />
+        <ProblemConversationsTab problem={problem} userId={user.id} canEdit={canEdit} filter={readConversationFilter(sp)} open={readConversationOpen(sp)} />
       ) : tab === "approvals" ? (
         <ProblemApprovalsTab problem={problem} userId={user.id} canEdit={canEdit} />
       ) : tab === "time" ? (

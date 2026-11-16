@@ -62,7 +62,8 @@ export async function RecordAnnouncements({
         ))}
       </Table>
       {canEdit ? (
-        <Card className="p-4">
+        // Phase 197: the record's Actions > Make an announcement comes here.
+        <Card id="new-announcement" className="scroll-mt-4 p-4">
           <h2 className="mb-3 text-[0.8667rem] font-semibold text-sd-title">New announcement</h2>
           <ActionForm action={addRecordAnnouncementAction.bind(null, kind, recordId)} submitLabel="Add announcement" className="space-y-3">
             <Field label="Title" name="title" id={`${idp}-title`}>

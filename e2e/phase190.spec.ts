@@ -4,7 +4,7 @@
 // them for good (global setup removes the "E2E " projects).
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { openActions, signIn } from "./helpers";
+import { signIn } from "./helpers";
 
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("en-CA", { timeZone: process.env.APP_TIME_ZONE || "Asia/Kolkata" });
 
@@ -83,7 +83,7 @@ test("a milestone goes to the trash with its tasks, comes back, and is deleted f
   await page.goto(`${projectUrl}?tab=plan`);
   await page.getByRole("link", { name: racks, exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: racks })).toBeVisible({ timeout: 30_000 });
-  await openActions(page);
+  // Phase 197: a header button, as in the reference.
   await page.getByRole("button", { name: "Delete milestone" }).click();
   await expect(page).toHaveURL(projectUrl, { timeout: 15_000 });
   expect(dialogs.at(-1)).toMatch(/^Move this milestone and its tasks to the trash\?/);

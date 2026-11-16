@@ -13,6 +13,7 @@ import { Badge, Card, cx, Field, Input, Select, Table, Td, Textarea } from "@/co
 import {
   ActionGroup,
   ActionsMenu,
+  MenuItem,
   AssocCount,
   AssocHeading,
   BackButton,
@@ -387,9 +388,16 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
               </div>
             </div>
           </details>
-          {canCopy || canSendBack || canCancel || canTrash ? (
+          {/* Phase 197: the reference's Actions (Add note, task and worklog, Copy, Delete, an announcement, review details), then ours. */}
+          {(canEdit && !change.isDeleted) || canCopy || canSendBack || canCancel || canTrash ? (
             <ActionsMenu>
+              {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("notes")}#add-note`}>Add note</MenuItem> : null}
+              {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("tasks")}#add-task`}>Add task</MenuItem> : null}
+              {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("time")}#add-worklog`}>Add worklog</MenuItem> : null}
               {canCopy ? <ConfirmButton variant="menu" action={copyChangeAction.bind(null, change.id)} label="Copy change" confirm="Create a new change with the same details?" /> : null}
+              {canTrash ? <ConfirmButton variant="menu" action={trashChangeAction.bind(null, change.id)} label="Delete change" confirm="Move this change to the trash?" /> : null}
+              {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("announcements")}#new-announcement`}>Make an announcement</MenuItem> : null}
+              {canEdit && !change.isDeleted && stages.includes("review") ? <MenuItem href={`${tabHref("stages")}#stage-review`}>Enter review details</MenuItem> : null}
               {canSendBack ? (
                 <MenuDisclosure item="send-back" label="Send back">
                   <ActionForm action={sendBackAction.bind(null, change.id)} submitLabel="Send back" className="space-y-2">
@@ -413,7 +421,6 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                   </ActionForm>
                 </MenuDisclosure>
               ) : null}
-              {canTrash ? <ConfirmButton variant="menu" action={trashChangeAction.bind(null, change.id)} label="Move to trash" confirm="Move this change to the trash?" /> : null}
             </ActionsMenu>
           ) : null}
         </>

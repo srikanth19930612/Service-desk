@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CommentThread } from "@/components/comment-thread";
 import { RecordAttachments } from "@/components/record-attachments";
-import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { db } from "@/lib/db";
 import { LIVE_MILESTONE } from "@/lib/projects/trash";
@@ -105,16 +105,27 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
       actions={
         <>
           <BackButton href={ctx.parent.url.replace(/^https?:\/\/[^/]+/, "")} label={`the ${MODULE[ctx.parentKind]}`} />
-          {/* Edit is always there for whoever may change the task; the other buttons when they apply. */}
-          {rights.canEdit ? (
+          {/* Phase 197: the reference's Edit, Close and Delete; Pick up and the timer when they apply. */}
+          {rights.canEdit || rights.canDelete ? (
             <ActionGroup>
-              <Link href={`${base}?edit=1`} className={groupItem}>
-                Edit
-              </Link>
-              {!closed ? <ConfirmButton action={closeTaskAction.bind(null, kind, id)} label="Close" variant="group" confirm="Mark this task completed?" /> : null}
-              {t.ownerId !== user.id ? <ConfirmButton action={pickUpTaskAction.bind(null, kind, id)} label="Pick up" variant="group" /> : null}
+              {rights.canEdit ? (
+                <Link href={`${base}?edit=1`} className={groupItem}>
+                  Edit
+                </Link>
+              ) : null}
+              {rights.canEdit && !closed ? <ConfirmButton action={closeTaskAction.bind(null, kind, id)} label="Close" variant="group" confirm="Mark this task completed?" /> : null}
+              {rights.canDelete ? (
+                <ConfirmButton
+                  action={deleteTaskPageAction.bind(null, kind, id)}
+                  label="Delete"
+                  ariaLabel="Delete task"
+                  variant="group"
+                  confirm="Delete this task with its comments and files? Time logged on it stays on the record."
+                />
+              ) : null}
+              {rights.canEdit && t.ownerId !== user.id ? <ConfirmButton action={pickUpTaskAction.bind(null, kind, id)} label="Pick up" variant="group" /> : null}
               {/* A timer per person: stopping it logs the time on the task's worklogs. */}
-              {timer ? (
+              {!rights.canEdit ? null : timer ? (
                 <ConfirmButton action={stopTimerAction.bind(null, kind, id)} label="Stop timer" variant="group" />
               ) : !closed ? (
                 <ConfirmButton action={startTimerAction.bind(null, kind, id)} label="Start timer" variant="group" />
@@ -124,16 +135,11 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
         </>
       }
       menu={
-        rights.canDelete ? (
-          <ActionsMenu>
-            <ConfirmButton
-              action={deleteTaskPageAction.bind(null, kind, id)}
-              label="Delete task"
-              variant="menu"
-              confirm="Delete this task with its comments and files? Time logged on it stays on the record."
-            />
-          </ActionsMenu>
-        ) : null
+        // Phase 197: the reference's Actions on a task: Add worklog and Add comment.
+        <ActionsMenu>
+          {rights.canEdit ? <MenuItem href={`${base}?tab=worklogs#add-worklog`}>Add worklog</MenuItem> : null}
+          <MenuItem href={`${base}?tab=comments#task-comments`}>Add comment</MenuItem>
+        </ActionsMenu>
       }
       icon={<ModuleIcon module="task" size="lg" />}
       reference={`${ctx.parent.label.replace(/^\w/, (c) => c.toUpperCase())} » Task`}
@@ -340,7 +346,7 @@ async function Worklogs({ kind, id, canEdit }: { kind: "request" | "work" | "pro
         ))}
       </Table>
       {canEdit ? (
-        <Card className="p-4">
+        <Card id="add-worklog" className="scroll-mt-4 p-4">
           <h3 className="mb-2 text-sm font-semibold">Add worklog</h3>
           <ActionForm action={logTaskTimeAction.bind(null, kind, id)} submitLabel="Add worklog" className="grid max-w-3xl gap-3 sm:grid-cols-4">
             <Field label="Hours" name="hours" id="log-hours">

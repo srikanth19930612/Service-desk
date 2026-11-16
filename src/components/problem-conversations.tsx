@@ -7,6 +7,7 @@ import { Card, cx, Field, Input, Select, Textarea } from "@/components/ui";
 import { addNoteAction, deleteNoteAction } from "@/app/(console)/work-actions";
 import { notifyProblemAction } from "@/app/(console)/problems/actions";
 import { problemConversations, type ConversationFilter } from "@/lib/problems/conversations";
+import type { ConversationOpen } from "@/lib/problems/conversation-open";
 import { PROBLEM_AUDIENCES } from "@/lib/problems/notify";
 import { formatDateTime } from "@/lib/time";
 
@@ -31,11 +32,14 @@ export async function ProblemConversationsTab({
   userId,
   canEdit,
   filter,
+  open = { form: null, audience: "technicians" },
 }: {
   problem: { id: string; number: number; title: string };
   userId: string;
   canEdit: boolean;
   filter: ConversationFilter;
+  /** Phase 197: the form to show open, from the problem's Actions (readConversationOpen). */
+  open?: ConversationOpen;
 }) {
   const entries = await problemConversations(problem.id, filter);
   return (
@@ -65,13 +69,13 @@ export async function ProblemConversationsTab({
       </div>
       {canEdit ? (
         <div className="flex flex-wrap items-start gap-2">
-          <details className="group w-full sm:w-auto">
+          <details id="send-notification" open={open.form === "notify"} className="group w-full scroll-mt-4 sm:w-auto">
             <summary className={cx(listToolButton, "cursor-pointer list-none")}>Send notification</summary>
             <Card className="mt-2 p-4 sm:w-[36rem]">
               <ActionForm action={notifyProblemAction.bind(null, problem.id)} submitLabel="Send" className="space-y-3">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="To" name="audience" id="conv-audience">
-                    <Select id="conv-audience" name="audience" options={Object.entries(PROBLEM_AUDIENCES).map(([value, label]) => ({ value, label }))} />
+                    <Select id="conv-audience" name="audience" options={Object.entries(PROBLEM_AUDIENCES).map(([value, label]) => ({ value, label }))} defaultValue={open.audience} />
                   </Field>
                   <Field label="Addresses" name="to" id="conv-to" hint="Only for &quot;These addresses&quot;; separate with commas.">
                     <Input id="conv-to" name="to" />
@@ -89,7 +93,7 @@ export async function ProblemConversationsTab({
               </ActionForm>
             </Card>
           </details>
-          <details className="w-full sm:w-auto">
+          <details id="add-note" open={open.form === "note"} className="w-full scroll-mt-4 sm:w-auto">
             <summary className={cx(listToolButton, "cursor-pointer list-none")}>Add note</summary>
             <Card className="mt-2 p-4 sm:w-[36rem]">
               <ActionForm action={addNoteAction.bind(null, "problem", problem.id)} submitLabel="Save note" className="space-y-3">

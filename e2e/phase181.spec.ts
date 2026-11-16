@@ -3,7 +3,7 @@
 // with a deleted milestone (global setup removes the "E2E " projects).
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_REQUESTER_EMAIL } from "./fixtures";
-import { openActions, signIn } from "./helpers";
+import { signIn } from "./helpers";
 
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("en-CA", { timeZone: process.env.APP_TIME_ZONE || "Asia/Kolkata" });
 
@@ -87,7 +87,7 @@ test("a milestone and a task each keep their own files: attach, download, histor
 
   // Deleting the milestone (to the trash, Phase 190) takes its files out of reach.
   await page.goto(milestoneUrl);
-  await openActions(page);
+  // Phase 197: a header button, as in the reference.
   await page.getByRole("button", { name: "Delete milestone" }).click();
   await expect(page).toHaveURL(projectUrl, { timeout: 15_000 });
   expect((await page.request.get(milestoneHref)).status()).toBe(404);

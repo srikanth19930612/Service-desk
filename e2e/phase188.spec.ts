@@ -3,7 +3,7 @@
 // and the files going with a deleted task (global setup removes the "E2E " requests and problems).
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_REQUESTER_EMAIL } from "./fixtures";
-import { openActions, signIn } from "./helpers";
+import { signIn } from "./helpers";
 
 async function attach(page: Page, name: string, text: string) {
   await page.getByLabel("Files to attach").setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
@@ -75,7 +75,7 @@ test("a request task and a problem task keep their own files", async ({ page, br
   await attach(page, "e2e-p188-logs.txt", "Printer logs");
   const workHref = (await page.getByRole("region", { name: /Attachments/ }).getByRole("link", { name: "e2e-p188-logs.txt" }).getAttribute("href"))!;
   expect(await (await page.request.get(workHref)).text()).toBe("Printer logs");
-  await openActions(page);
+  // Phase 197: a header button, as in the reference.
   await page.getByRole("button", { name: "Delete task" }).click();
   await expect(page).toHaveURL(new RegExp(`${problemPath}`), { timeout: 30_000 });
   expect((await page.request.get(workHref)).status()).toBe(404);

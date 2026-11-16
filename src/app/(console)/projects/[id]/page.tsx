@@ -271,7 +271,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             <MenuItem href={`/projects/${id}?tab=comments`}>Add comment</MenuItem>
             {canCopy ? <MenuItem href={`/projects/${id}/copy`}>Copy project</MenuItem> : null}
             {canSaveTemplate ? <MenuItem href={`/projects/${id}/copy#as-template`}>Copy as project template</MenuItem> : null}
-            {canDelete ? <ConfirmButton action={trashProjectAction.bind(null, id)} label="Delete" variant="menu" confirm="Delete this project?" /> : null}
+            {/* Phase 197: named as the reference names it. */}
+            {canDelete ? <ConfirmButton action={trashProjectAction.bind(null, id)} label="Delete project" variant="menu" confirm="Delete this project?" /> : null}
           </ActionsMenu>
         </>
       }

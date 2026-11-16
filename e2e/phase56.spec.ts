@@ -57,7 +57,7 @@ test("a task waits on another, takes time, closes, and is picked up from its pag
   await expect(page.locator("aside").getByText("E2E Admin")).toBeVisible();
 
   // Delete it: back to the request.
-  await page.locator("summary", { hasText: "Actions" }).click();
+  // Phase 197: Delete is a header button, as in the reference.
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Delete task" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E P56 New starter kit" })).toBeVisible();

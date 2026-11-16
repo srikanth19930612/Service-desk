@@ -40,7 +40,8 @@ export async function NotesTab({ owner, userId, canEdit }: { owner: Owner; userI
   return (
     <div className="space-y-4">
       {canEdit ? (
-        <Card className="p-4">
+        // Phase 197: the record's Actions > Add note comes here.
+        <Card id="add-note" className="scroll-mt-4 p-4">
           <ActionForm action={addNoteAction.bind(null, owner.kind, owner.id)} submitLabel="Add note" className="space-y-3">
             <Field label="Note" name="body">
               <Textarea name="body" rows={3} />
@@ -176,7 +177,8 @@ export async function TasksTab({
         ))}
       </Table>
       {canEdit ? (
-        <Card className="p-4">
+        // Phase 197: the record's Actions > Add task comes here (a stage's own form has the stage in its id).
+        <Card id={stage ? `add-task-${stage}` : "add-task"} className="scroll-mt-4 p-4">
           <h3 className="mb-3 text-sm font-semibold">Add a task</h3>
           <ActionForm action={addTaskAction.bind(null, owner.kind, owner.id, stage ?? null)} submitLabel="Add task" className="grid gap-3 sm:grid-cols-2">
             <TaskLayoutFields layout={layout} variant="work" mode="add" idPrefix={idp} technicians={technicians} priorities={priorities} taskTypes={taskTypes} groups={groups} defs={defs} />
@@ -263,7 +265,8 @@ export async function TimeTab({ owner, userId, canEdit, types }: { owner: Owner;
         ))}
       </Table>
       {canEdit ? (
-        <Card className="p-4">
+        // Phase 197: the record's Actions > Add worklog comes here.
+        <Card id="add-worklog" className="scroll-mt-4 p-4">
           <h3 className="mb-3 text-sm font-semibold">Log time</h3>
           <ActionForm action={addLogAction.bind(null, owner.kind, owner.id)} submitLabel="Log time" className="grid gap-3 sm:grid-cols-4">
             <Field label="Hours" name="hours">

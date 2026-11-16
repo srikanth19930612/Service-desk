@@ -103,7 +103,13 @@ export const WorkTaskSchema = TaskFieldsSchema.extend({
   stage: z.string().max(40).nullish(),
 });
 
-export async function addTask(owner: Owner, input: z.input<typeof WorkTaskSchema>, actor: WorkActor, options: { custom?: Record<string, unknown> } = {}) {
+export async function addTask(
+  owner: Owner,
+  input: z.input<typeof WorkTaskSchema>,
+  actor: WorkActor,
+  /** `templateId` (Phase 198): the task template it is added from; no form can post it. */
+  options: { custom?: Record<string, unknown>; templateId?: string | null } = {},
+) {
   await assertWritable(owner);
   const data = parse(WorkTaskSchema, input);
   const dateErrors = taskDateErrors(data);
@@ -112,8 +118,10 @@ export async function addTask(owner: Owner, input: z.input<typeof WorkTaskSchema
     // Additional fields (module TASK) apply only when the form showed them.
     const cf = await applyRecordFields(tx, "TASK", options.custom, {});
     if (cf?.errors) throw new WorkError("Check the highlighted fields.", cf.errors);
+    // The task template it comes from, held until the task is in (a template deleted meanwhile is simply not named).
+    const templateId = options.templateId ? ((await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "TaskTemplate" WHERE id = ${options.templateId} FOR SHARE`)[0]?.id ?? null) : null;
     const task = await tx.workTask.create({
-      data: { ...ownerWhere(owner), ...data, customFields: cf?.values ?? {}, createdById: actor.id } as Prisma.WorkTaskUncheckedCreateInput,
+      data: { ...ownerWhere(owner), ...data, customFields: cf?.values ?? {}, createdById: actor.id, templateId } as Prisma.WorkTaskUncheckedCreateInput,
     });
     await recordWork(tx, owner, actor, "task.created", { title: task.title });
     await notifyTaskOwner(tx, owner, task, actor);

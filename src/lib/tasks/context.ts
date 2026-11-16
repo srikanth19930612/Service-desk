@@ -81,7 +81,11 @@ export async function taskContext(user: CurrentUser, kind: TaskPageKind, id: str
     if (!rights) return null;
     return { kind, id, row: t, shape: shapeOfTask(t), parentKind: "request" as TaskKind, parentId: t.requestId, parent: await parentOf(db, "request", t.requestId), canModerate: rights.canEdit };
   }
-  const t = await db.workTask.findUnique({ where: { id }, include: { owner: { select: { name: true } }, group: { select: { name: true } }, priority: { select: { name: true } }, taskType: { select: { name: true } } } });
+  // Phase 198: its task template too, when it was added from one.
+  const t = await db.workTask.findUnique({
+    where: { id },
+    include: { owner: { select: { name: true } }, group: { select: { name: true } }, priority: { select: { name: true } }, taskType: { select: { name: true } }, template: { select: { name: true } } },
+  });
   if (!t) return null;
   const parentKind: TaskKind = t.problemId ? "problem" : t.changeId ? "change" : "release";
   const parentId = (t.problemId ?? t.changeId ?? t.releaseId)!;

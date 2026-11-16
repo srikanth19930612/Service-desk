@@ -157,7 +157,7 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
       aside={
         <>
           <PropertiesPanel>
-            {/* A request's or project's task may come from a task template; other tasks never do. */}
+            {/* A task may come from a task template (a problem's, change's or release's since Phase 198). */}
             {template !== undefined ? <PropRow label="Task template">{template}</PropRow> : null}
             <PropRow label="Status">
               <Badge shape="square">{STATUS[t.status]}</Badge>
@@ -415,7 +415,7 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
     const technicians = await db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true } });
     return (
       <ActionForm action={workTaskAction.bind(null, ctx.parentKind as "problem" | "change" | "release", ctx.parentId, ctx.id)} submitLabel="Save task" className="grid max-w-3xl gap-3 sm:grid-cols-2">
-        <WorkTaskFields layout={await defaultTaskLayout()} task={t} idPrefix="edit-" technicians={opt(technicians)} priorities={opt(priorities)} taskTypes={opt(taskTypes)} groups={opt(groups)} defs={defs} />
+        <WorkTaskFields layout={await taskLayoutFor(t as { templateId?: string | null })} task={t} idPrefix="edit-" technicians={opt(technicians)} priorities={opt(priorities)} taskTypes={opt(taskTypes)} groups={opt(groups)} defs={defs} />
         <FormAttachments idPrefix="edit-" existing={files} className="sm:col-span-2" />
       </ActionForm>
     );

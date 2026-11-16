@@ -327,6 +327,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
           <ActionsMenu>
             {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("notes")}#add-note`}>Add note</MenuItem> : null}
             {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("tasks")}#add-task`}>Add task</MenuItem> : null}
+            {canEdit && !release.isDeleted ? <MenuItem href={`/releases/${number}/tasks/from-template`}>Add task from template</MenuItem> : null}
             {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("time")}#add-worklog`}>Add worklog</MenuItem> : null}
             {canTrash ? <ConfirmButton variant="menu" action={trashReleaseAction.bind(null, release.id)} label="Delete release" confirm="Move this release to the trash?" /> : null}
             {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("announcements")}#new-announcement`}>Make an announcement</MenuItem> : null}
@@ -533,7 +534,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
       ) : tab === "sub" ? (
         <SubReleasesTab releaseId={release.id} parentId={release.parentId} canEdit={editable > 0 && !release.isDeleted} user={user} releasePrefix={settings.releasePrefix} />
       ) : tab === "tasks" ? (
-        <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} stageLabels={RELEASE_STAGE_LABEL} stage={null} />
+        <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} stageLabels={RELEASE_STAGE_LABEL} stage={null} added={(await searchParams).added} />
       ) : tab === "notes" ? (
         <NotesTab owner={owner} userId={user.id} canEdit={canEdit} />
       ) : tab === "time" ? (

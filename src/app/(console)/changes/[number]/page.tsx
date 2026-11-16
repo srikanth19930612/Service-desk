@@ -393,6 +393,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
             <ActionsMenu>
               {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("notes")}#add-note`}>Add note</MenuItem> : null}
               {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("tasks")}#add-task`}>Add task</MenuItem> : null}
+              {canEdit && !change.isDeleted ? <MenuItem href={`/changes/${number}/tasks/from-template`}>Add task from template</MenuItem> : null}
               {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("time")}#add-worklog`}>Add worklog</MenuItem> : null}
               {canCopy ? <ConfirmButton variant="menu" action={copyChangeAction.bind(null, change.id)} label="Copy change" confirm="Create a new change with the same details?" /> : null}
               {canTrash ? <ConfirmButton variant="menu" action={trashChangeAction.bind(null, change.id)} label="Delete change" confirm="Move this change to the trash?" /> : null}
@@ -653,7 +654,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
       ) : tab === "cis" ? (
         <CiLinksPanel kind="change" ownerId={change.id} canEdit={editable > 0 && !change.isDeleted} user={user} showImpact />
       ) : tab === "tasks" ? (
-        <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} stageLabels={CHANGE_STAGE_LABEL} stage={null} />
+        <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} stageLabels={CHANGE_STAGE_LABEL} stage={null} added={(await searchParams).added} />
       ) : tab === "notes" ? (
         <NotesTab owner={owner} userId={user.id} canEdit={canEdit} />
       ) : tab === "time" ? (

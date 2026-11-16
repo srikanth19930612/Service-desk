@@ -1954,6 +1954,9 @@ model WorkTask {
   completedAt            DateTime?
   sortOrder              Int              @default(0)
   createdById            String?
+  /// Phase 198: the task template it was added from (Add task from template); its page shows it and its form follows the template's layout.
+  templateId             String?
+  template               TaskTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
   comments               TaskComment[]
   waitsOn                WorkTaskLink[]   @relation("WorkTaskWaitsOn")
   dependents             WorkTaskLink[]   @relation("WorkTaskDependents")
@@ -1966,6 +1969,7 @@ model WorkTask {
   @@index([changeId])
   @@index([releaseId])
   @@index([ownerId, status])
+  @@index([templateId])
 }
 
 /// Time spent on problems, changes and releases.
@@ -4258,6 +4262,8 @@ model TaskTemplate {
   requestTasks        RequestTask[]
   /// Phase 187: project tasks added from it.
   projectTasks        ProjectTask[]
+  /// Phase 198: problem, change and release tasks added from it.
+  workTasks           WorkTask[]
   /// Modules the template is offered in: REQUEST, PROBLEM, CHANGE, RELEASE, PROJECT, GENERAL (empty: all).
   modules             String[]          @default([])
   isActive            Boolean           @default(true)

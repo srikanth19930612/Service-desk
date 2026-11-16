@@ -14,7 +14,7 @@ import { TaskLayoutFields } from "@/components/task-layout-fields";
 import { FormAttachments, type FormFile } from "@/components/form-attachments";
 import { filesByRecord } from "@/lib/record-attachments";
 import { DEFAULT_TASK_LAYOUT, type TaskLayoutShape } from "@/lib/tasks/layout";
-import { defaultTaskLayout } from "@/lib/tasks/layout-store";
+import { taskLayoutsFor } from "@/lib/tasks/layout-store";
 import { formatEffort } from "@/lib/tasks/fields";
 import { db } from "@/lib/db";
 import type { FieldChange } from "@/lib/requests/history";
@@ -76,6 +76,7 @@ export async function TasksTab({
   technicians,
   stage,
   stageLabels,
+  added,
 }: {
   owner: Owner;
   canEdit: boolean;
@@ -83,10 +84,10 @@ export async function TasksTab({
   /** When set, only this stage's tasks are shown and new tasks belong to it. */
   stage?: string | null;
   stageLabels?: Record<string, string>;
+  /** Phase 198: how many tasks Add task from template just added (from the address). */
+  added?: string | string[];
 }) {
   const sorted = { orderBy: [{ sortOrder: "asc" as const }, { name: "asc" as const }] };
-  // These tasks never come from a template, so their forms use the default task layout.
-  const layout = await defaultTaskLayout();
   const [tasks, priorityRows, typeRows, groupRows] = await Promise.all([
     db.workTask.findMany({
       where: { ...ownerWhere(owner), ...(stage ? { stage } : {}) },
@@ -101,6 +102,9 @@ export async function TasksTab({
   const priorities = opt(priorityRows);
   const taskTypes = opt(typeRows);
   const groups = opt(groupRows);
+  // Phase 198: a task added from a task template follows the template's layout; the others, and the add form, the default one.
+  const layouts = await taskLayoutsFor(tasks);
+  const layout = layouts.fallback;
   // Phase 194: each task's files for its edit form, in one query.
   const files = canEdit ? await filesByRecord("workTask", tasks.map((t) => t.id)) : new Map<string, FormFile[]>();
   const done = tasks.filter((t) => t.status === "COMPLETED" || t.status === "CANCELED").length;
@@ -109,6 +113,12 @@ export async function TasksTab({
   const defs = await recordFieldDefs("TASK");
   return (
     <div className="space-y-4">
+      {/* Back from Add task from template. */}
+      {typeof added === "string" && /^\d{1,2}$/.test(added) && !stage ? (
+        <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
+          {added} task(s) added from templates.
+        </p>
+      ) : null}
       <p className="text-sm text-slate-500">
         {done} of {tasks.length} tasks finished.
       </p>
@@ -167,7 +177,7 @@ export async function TasksTab({
                 <details className="mt-1 text-left">
                   <summary className="cursor-pointer text-right text-xs text-indigo-700">Edit details</summary>
                   <ActionForm action={updateTaskAction.bind(null, owner.kind, owner.id, t.id)} submitLabel="Save task" className="mt-2 grid w-[36rem] max-w-full gap-3 whitespace-normal sm:grid-cols-2">
-                    <WorkTaskFields layout={layout} task={t} idPrefix={`${idp}t-${t.id}-`} technicians={technicians} priorities={priorities} taskTypes={taskTypes} groups={groups} defs={defs} />
+                    <WorkTaskFields layout={layouts.of(t)} task={t} idPrefix={`${idp}t-${t.id}-`} technicians={technicians} priorities={priorities} taskTypes={taskTypes} groups={groups} defs={defs} />
                     <FormAttachments idPrefix={`${idp}t-${t.id}-`} existing={files.get(t.id)} className="sm:col-span-2" />
                   </ActionForm>
                 </details>

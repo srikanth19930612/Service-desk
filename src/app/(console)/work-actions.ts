@@ -4,6 +4,9 @@
 // Each action re-checks that the user may edit the owning record.
 import { moveTask } from "@/lib/tasks/order";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { addWorkTasksFromTemplates } from "@/lib/work/task-templates";
+import type { WorkTemplateKind } from "@/lib/work/template-tasks";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
 import { formToObject, type FormState } from "@/lib/form";
 import { ownerPathFor } from "@/lib/work/access";
@@ -121,6 +124,16 @@ export async function updateTaskAction(kind: OwnerKind, id: string, taskId: stri
       ),
     "Task saved.",
   );
+}
+
+/** Phase 198: a problem's, change's or release's Add task from template; back to its Tasks tab. */
+export async function addTasksFromTemplatesAction(kind: WorkTemplateKind, id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const result = await addWorkTasksFromTemplates(user, kind, id, formData.getAll("templateIds").map(String));
+  if ("error" in result) return { error: result.error };
+  revalidatePath(result.path);
+  revalidatePath("/tasks/[kind]/[id]", "page");
+  redirect(`${result.path}?tab=tasks&added=${result.added}`);
 }
 
 export async function taskStatusAction(kind: OwnerKind, id: string, taskId: string, status: WorkTaskStatus) {

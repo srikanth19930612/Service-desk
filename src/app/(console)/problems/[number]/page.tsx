@@ -272,6 +272,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
           <ActionsMenu>
             {canEdit ? <MenuItem href={`/problems/${number}?tab=conversations&open=note#add-note`}>Add note</MenuItem> : null}
             {canEdit ? <MenuItem href={`/problems/${number}?tab=tasks#add-task`}>Add task</MenuItem> : null}
+            {canEdit ? <MenuItem href={`/problems/${number}/tasks/from-template`}>Add task from template</MenuItem> : null}
             {canEdit ? <MenuItem href={`/problems/${number}?tab=time#add-worklog`}>Add worklog</MenuItem> : null}
             {canEdit ? (
               <ConfirmButton variant="menu" action={knownErrorAction.bind(null, problem.id, !problem.knownError)} label={problem.knownError ? "Unmark known error" : "Mark as known error"} />
@@ -411,7 +412,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
           incidents={<RequestsTab problemId={problem.id} canEdit={canEdit} prefixes={requestSettings} userScope={user} />}
         />
       ) : tab === "tasks" ? (
-        <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} />
+        <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} added={sp.added} />
       ) : tab === "conversations" ? (
         <ProblemConversationsTab problem={problem} userId={user.id} canEdit={canEdit} filter={readConversationFilter(sp)} open={readConversationOpen(sp)} />
       ) : tab === "approvals" ? (

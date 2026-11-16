@@ -18,7 +18,7 @@ const prioritySel = { select: { name: true, color: true } } as const;
 export function ganttViewWhere(view: GanttView, userId: string): Prisma.ProjectWhereInput {
   if (view === "open") return { status: { statusType: "PENDING" } };
   if (view === "closed") return { status: { statusType: "COMPLETED" } };
-  if (view === "mine") return { OR: [{ ownerId: userId }, { members: { some: { userId } } }] };
+  if (view === "mine") return { OR: [{ ownerId: userId }, { members: { some: { userId, isActive: true } } }] };
   return {};
 }
 

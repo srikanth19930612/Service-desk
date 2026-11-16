@@ -91,7 +91,7 @@ describe("Close, Pick up, Assign owner and Delete on the selected milestones", (
     expect(await bulkMilestones(as(bob), projectId, [ms.Move, ms.Unpack], "pickup", null)).toEqual({ ok: true, message: "2 milestone(s) picked up." });
     expect(await owners()).toMatchObject({ Move: bob.id, Unpack: bob.id });
     const r = await bulkMilestones(as(admin), projectId, [ms.Move], "assign", outsider.id);
-    expect(r.error).toBe("0 milestone(s) assigned. 1 could not be assigned: Choose a member of the project.");
+    expect(r.error).toBe("0 milestone(s) assigned. 1 could not be assigned: Choose an active member of the project.");
     expect(await bulkMilestones(as(admin), projectId, [ms.Move], "assign", "none")).toEqual({ ok: true, message: "1 milestone(s) assigned." });
     expect(await owners()).toMatchObject({ Move: null });
     expect(await bulkMilestones(as(admin), projectId, [ms.Move], "assign", null)).toEqual({ error: "Choose an owner, or Nobody." });

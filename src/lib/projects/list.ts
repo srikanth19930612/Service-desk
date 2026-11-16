@@ -44,7 +44,7 @@ export function projectViewWhere(view: ProjectView, ctx: { userId: string }): Pr
     case "completed":
       return { status: { statusType: "COMPLETED" } };
     case "mine":
-      return { OR: [{ ownerId: ctx.userId }, { members: { some: { userId: ctx.userId } } }] };
+      return { OR: [{ ownerId: ctx.userId }, { members: { some: { userId: ctx.userId, isActive: true } } }] };
     case "all":
     case "trash":
       return {};

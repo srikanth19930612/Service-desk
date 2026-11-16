@@ -3819,6 +3819,9 @@ model ProjectMember {
   user      User        @relation("ProjectMembership", fields: [userId], references: [id], onDelete: Cascade)
   roleId    String      @default("prole_member")
   role      ProjectRole @relation(fields: [roleId], references: [id])
+  /// Phase 185: the reference's member User Status. An inactive member is on the bench: their
+  /// project role gives them nothing and they are not offered as an owner, until made active again.
+  isActive  Boolean     @default(true)
 
   @@id([projectId, userId])
   @@index([userId])

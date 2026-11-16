@@ -10,6 +10,7 @@ import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon,
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { db } from "@/lib/db";
 import { ProjectTaskFields } from "@/components/project-task-fields";
+import { ownerOptions } from "@/lib/projects/member-list";
 import { TaskLayoutFields, type TaskLayoutValues } from "@/components/task-layout-fields";
 import { defaultTaskLayout, taskLayoutFor } from "@/lib/tasks/layout-store";
 import { recordFieldDefs } from "@/lib/record-fields";
@@ -339,7 +340,7 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
     );
   }
   const [members, milestones] = await Promise.all([
-    db.projectMember.findMany({ where: { projectId: ctx.parentId }, include: { user: { select: { id: true, name: true } } } }),
+    db.projectMember.findMany({ where: { projectId: ctx.parentId }, orderBy: { user: { name: "asc" } }, include: { user: { select: { id: true, name: true } } } }),
     db.projectMilestone.findMany({ where: { projectId: ctx.parentId }, orderBy: { sortOrder: "asc" }, select: { id: true, title: true } }),
   ]);
   return (
@@ -347,7 +348,7 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
       action={projectTaskAction.bind(null, ctx.parentId, ctx.id)}
       idp="edit-"
       values={t}
-      members={members.map((m) => ({ value: m.user.id, label: m.user.name }))}
+      members={ownerOptions(members)}
       milestones={milestones.map((m) => ({ value: m.id, label: m.title }))}
       taskOpts={{ priorities: opt(priorities), taskTypes: opt(taskTypes), groups: opt(groups) }}
       layout={await defaultTaskLayout()}

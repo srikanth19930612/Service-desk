@@ -26,7 +26,6 @@ import { completedSplit, countBy, dayIn, dueSplit, myTaskCounts, percentOf, prog
 import { associationCounts } from "@/lib/projects/panel";
 import { RecordBoard } from "@/components/record-board";
 import { BOARD_GROUPS, BOARD_SORTS, BOARD_VIEWS, boardColumns, boardGroup, boardSort, boardView, inView, sortTasks, type BoardGroup, type BoardTask } from "@/lib/projects/board";
-import { UserPicker } from "@/components/user-picker";
 import { HistoryTab, NotesTab, TimeSheetSummary, TimeTab } from "@/components/work-tabs";
 import { ProjectComments } from "@/components/project-comments";
 import { can, requireUser } from "@/lib/auth/session";
@@ -36,13 +35,11 @@ import { getSetting } from "@/lib/settings";
 import { daysAgo, viewerTimeZone } from "@/lib/time";
 import {
   deleteTaskAction,
-  memberAction,
   milestoneAction,
   milestoneOwnerAction,
   moveMilestoneAction,
   moveTaskAction,
   projectRuleAction,
-  removeMemberAction,
   setProjectClosedAction,
   taskAction,
   toggleMilestoneAction,
@@ -55,7 +52,9 @@ import { PROJECT_HISTORY_LABELS } from "@/lib/projects/feeds";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { defaultTaskLayout } from "@/lib/tasks/layout-store";
 import { MilestonesTab } from "./milestones-tab";
+import { MembersTab } from "./members-tab";
 import { TasksTab } from "./tasks-tab";
+import { ownerOptions } from "@/lib/projects/member-list";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { RecordAttachments } from "@/components/record-attachments";
 
@@ -138,7 +137,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const neighbours = await projectNeighbours(user, p.number);
   const owner = { kind: "project" as const, id };
   const progress = projectProgress(p.tasks);
-  const memberOpts = p.members.map((m) => ({ value: m.user.id, label: m.user.name }));
+  // Owners on the forms: active members, then those on the bench marked so (a task keeps its owner).
+  // The bulk menus, the board and Pick up offer active members only (Phase 185).
+  const memberOpts = ownerOptions(p.members);
+  const activeMemberOpts = p.members.filter((m) => m.isActive).map((m) => ({ value: m.user.id, label: m.user.name }));
   // Option lists for the task fields every kind of task shares.
   const [priorityRows, taskTypeRows, groupRows] = access.tasks.add || access.tasks.edit
     ? await Promise.all([
@@ -332,7 +334,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             milestones={milestoneOpts}
             access={access}
             userId={user.id}
-            members={memberOpts}
+            members={activeMemberOpts}
             params={sp}
             columns={await listColumnsFor(user.id, "projectTasks")}
             money={(n) => money(n)}
@@ -354,7 +356,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   userId={user.id}
                   tasks={tasks}
                   milestones={milestoneOpts}
-                  members={memberOpts}
+                  members={activeMemberOpts}
                   canMove={access.tasks.edit}
                   params={{ view: sp.view, group: sp.group, sort: sp.sort, dir: sp.dir }}
                   today={todayDay}
@@ -370,7 +372,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 action={taskAction.bind(null, id, null)}
                 idp="new-"
                 values={viewMilestone ? { milestoneId: viewMilestone } : null}
-                members={memberOpts}
+                members={activeMemberOpts}
                 milestones={milestoneOpts}
                 taskOpts={taskOpts}
                 layout={taskLayout}
@@ -382,36 +384,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           ) : null}
         </div>
       ) : tab === "members" ? (
-        <div className="space-y-4">
-          <Table head={["Person", "Role", ""]}>
-            {p.members.map((m) => (
-              <tr key={m.userId}>
-                <Td>
-                  {m.user.name} <span className="text-xs text-slate-500">{m.user.email}</span>
-                </Td>
-                <Td>{m.role.name}</Td>
-                <Td className="text-right">{managesPeople ? <ConfirmButton action={removeMemberAction.bind(null, id, m.userId)} label="Remove" variant="ghost" /> : null}</Td>
-              </tr>
-            ))}
-          </Table>
-          {managesPeople ? (
-            <Card className="p-4">
-              <ActionForm action={memberAction.bind(null, id)} submitLabel="Add or change member" className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <span className="block text-sm font-medium text-slate-700">Person</span>
-                  <UserPicker name="userId" label="Person" />
-                  <FieldError name="userId" />
-                </div>
-                <Field label="Role" name="roleId" id="member-role" hint="What the role allows is set in Setup > Project management > Project roles.">
-                  <Select name="roleId" id="member-role" options={roleOpts} defaultValue={defaultRole ?? ""} />
-                  <FieldError name="roleId" />
-                </Field>
-              </ActionForm>
-            </Card>
-          ) : null}
-        </div>
+        <MembersTab projectId={id} members={p.members} managerId={p.ownerId} managesPeople={managesPeople} roleOpts={roleOpts} defaultRole={defaultRole} />
       ) : tab === "milestones" ? (
-        <MilestonesTab projectId={id} milestones={milestones} tasks={tasks} access={access} userId={user.id} members={memberOpts} params={sp} today={todayDay} zone={zone} />
+        <MilestonesTab projectId={id} milestones={milestones} tasks={tasks} access={access} userId={user.id} members={activeMemberOpts} params={sp} today={todayDay} zone={zone} />
       ) : tab === "summary" ? (
         <ProjectSummary tasks={tasks} milestones={milestones} today={todayDay} zone={zone} />
       ) : tab === "resources" ? (
@@ -505,7 +480,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   <Input name="dueDate" id="ms-due" type="date" />
                 </Field>
                 <Field label="Owner" name="ownerId" id="ms-owner">
-                  <Select name="ownerId" id="ms-owner" options={memberOpts} placeholder="— Nobody —" defaultValue={access.limit === "milestones" ? user.id : ""} />
+                  <Select name="ownerId" id="ms-owner" options={activeMemberOpts} placeholder="— Nobody —" defaultValue={access.limit === "milestones" ? user.id : ""} />
                   <FieldError name="ownerId" />
                 </Field>
               </ActionForm>

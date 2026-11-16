@@ -13,6 +13,7 @@ export const PROJECT_HISTORY_LABELS: Record<string, string> = {
   "project.updated": "Updated",
   "project.member_set": "Member added or changed",
   "project.member_removed": "Member removed",
+  "project.member_status": "Member status changed",
   "project.milestone_added": "Milestone added",
   "project.milestone_done": "Milestone reached",
   "project.milestone_reopened": "Milestone reopened",

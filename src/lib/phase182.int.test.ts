@@ -101,11 +101,11 @@ describe("the bulk actions on the selected tasks", () => {
     expect((await row(task.fitRacks)).ownerId).toBe(who.lead.id);
     expect(await bulkProjectTasks(as(who.doer), projectId, [task.label], "pickup", null)).toEqual({ error: "0 task(s) picked up. 1 could not be picked up." });
     expect((await row(task.label)).ownerId).toBe(who.otherDoer.id);
-    expect(await bulkProjectTasks(as(who.outsider, all), projectId, [task.label], "pickup", null)).toEqual({ error: "Only members of the project can pick up its tasks." });
+    expect(await bulkProjectTasks(as(who.outsider, all), projectId, [task.label], "pickup", null)).toEqual({ error: "Only active members of the project can pick up its tasks." });
   });
 
   it("assign an owner from the project's members, and never hand a doer's task away", async () => {
-    expect(await bulkProjectTasks(as(who.admin, all), projectId, [task.cable, task.label], "owner", who.outsider.id)).toEqual({ error: "0 task(s) assigned. 2 could not be assigned: Choose a member of the project." });
+    expect(await bulkProjectTasks(as(who.admin, all), projectId, [task.cable, task.label], "owner", who.outsider.id)).toEqual({ error: "0 task(s) assigned. 2 could not be assigned: Choose an active member of the project." });
     expect(await bulkProjectTasks(as(who.doer), projectId, [task.cable], "owner", who.otherDoer.id)).toEqual({ error: "0 task(s) assigned. 1 could not be assigned: You cannot hand this task to someone else." });
     expect((await row(task.cable)).ownerId).toBe(who.doer.id);
     expect(await bulkProjectTasks(as(who.admin, all), projectId, [task.label], "owner", who.doer.id)).toEqual({ ok: true, message: "1 task(s) assigned." });

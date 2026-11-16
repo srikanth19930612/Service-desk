@@ -53,7 +53,7 @@ test("a project role from Setup decides what a member may do", async ({ page, br
   await page.goto(`${url}?tab=members`);
   await page.getByRole("combobox", { name: "Person" }).fill("E2E Tech");
   await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
-  await page.getByLabel("Role").selectOption({ label: "E2E P38 Task runner" });
+  await page.getByLabel("Role", { exact: true }).selectOption({ label: "E2E P38 Task runner" });
   await page.getByRole("button", { name: "Add or change member" }).click();
   await expect(page.getByRole("cell", { name: "E2E P38 Task runner" })).toBeVisible();
 

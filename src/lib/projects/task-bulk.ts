@@ -20,8 +20,8 @@ export async function bulkProjectTasks(user: CurrentUser, projectId: string, raw
   if (!access || !(op === "delete" ? access.tasks.delete : access.tasks.edit)) return { error: op === "delete" ? "You cannot delete these tasks." : "You cannot change these tasks." };
   if ((op === "owner" || op === "milestone") && !value) return { error: op === "owner" ? "Choose the new owner." : "Choose the milestone." };
   // Picking up makes the task the person's own: only members of the project own its tasks.
-  if (op === "pickup" && !(await db.projectMember.findUnique({ where: { projectId_userId: { projectId, userId: user.id } }, select: { userId: true } }))) {
-    return { error: "Only members of the project can pick up its tasks." };
+  if (op === "pickup" && !(await db.projectMember.findFirst({ where: { projectId, userId: user.id, isActive: true }, select: { userId: true } }))) {
+    return { error: "Only active members of the project can pick up its tasks." };
   }
   const rows = await db.projectTask.findMany({ where: { id: { in: ids }, projectId }, select: { id: true, ownerId: true, status: true, milestone: { select: { ownerId: true } } } });
   let done = 0;

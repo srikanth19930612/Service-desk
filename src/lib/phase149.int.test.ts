@@ -79,7 +79,7 @@ describe("moving a card on the task board", () => {
     const old = await db.priority.create({ data: { name: `${P}Retired`, isActive: false, color: "#999999", sortOrder: 99 } });
 
     await expect(moveBoardTask(as("lead"), p.id, t.id, "priority", old.id)).rejects.toThrow("Choose an active priority.");
-    await expect(moveBoardTask(as("lead"), p.id, t.id, "owner", ids.outsider)).rejects.toThrow("Choose a member of the project.");
+    await expect(moveBoardTask(as("lead"), p.id, t.id, "owner", ids.outsider)).rejects.toThrow("Choose an active member of the project.");
     await expect(moveBoardTask(as("lead"), p.id, t.id, "status", "LOST")).rejects.toThrow("Choose where to move the task.");
     // A role that sees only its own tasks cannot hand one away, but can move it otherwise.
     await expect(moveBoardTask(as("doer"), p.id, t.id, "owner", ids.lead)).rejects.toThrow("You cannot hand this task to someone else.");

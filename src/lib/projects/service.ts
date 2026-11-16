@@ -61,7 +61,8 @@ export function projectWhereFor(user: ScopedUser, action: string): Prisma.Projec
   const op = action === "view" ? "view" : action === "delete" ? "delete" : "edit";
   if (user.projectWide?.projects[op]) return { isDeleted: false };
   const role = op === "view" ? {} : { role: { permissions: { path: ["projects", op], equals: true } } };
-  return { isDeleted: false, OR: [{ ownerId: user.id }, { createdById: user.id }, { members: { some: { userId: user.id, ...role } } }] };
+  // An inactive member (Phase 185) is on the bench: their role counts for nothing.
+  return { isDeleted: false, OR: [{ ownerId: user.id }, { createdById: user.id }, { members: { some: { userId: user.id, isActive: true, ...role } } }] };
 }
 
 /** What one person may do in one project. `limit` narrows the milestones and tasks they see. */
@@ -83,7 +84,7 @@ export async function projectAccess(user: ScopedUser, projectId: string): Promis
   if (!viewScope) return null;
   const p = await db.project.findUnique({
     where: { id: projectId },
-    select: { isDeleted: true, ownerId: true, createdById: true, members: { where: { userId: user.id }, select: { role: { select: { permissions: true, visibility: true } } } } },
+    select: { isDeleted: true, ownerId: true, createdById: true, members: { where: { userId: user.id, isActive: true }, select: { role: { select: { permissions: true, visibility: true } } } } },
   });
   if (!p || p.isDeleted) return null;
   const role = p.members[0]?.role ?? null;
@@ -358,14 +359,15 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
     const p = await tx.project.update({ where: { id }, data: { ...data, statusId: status.id, ...actual, ...cost, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
     if (data.ownerId) {
       const roleId = await managerRoleId(tx);
-      await tx.projectMember.upsert({ where: { projectId_userId: { projectId: id, userId: data.ownerId } }, update: { roleId }, create: { projectId: id, userId: data.ownerId, roleId } });
+      // The manager is always an active member (Phase 185).
+      await tx.projectMember.upsert({ where: { projectId_userId: { projectId: id, userId: data.ownerId } }, update: { roleId, isActive: true }, create: { projectId: id, userId: data.ownerId, roleId } });
     }
     if (changes.length) await audit(tx, id, actor, "project.updated", { changes });
     if (p.ownerId !== current.ownerId) await notifyOwners(tx, p, current.ownerId, actor);
     if (status.id !== current.statusId && (status.systemKey === "closed" || status.systemKey === "canceled")) await notifyInitiatingChange(tx, p, status.name, actor);
     if (status.id !== current.statusId) {
-      // Members and stakeholders hear about a status change (not the person who made it).
-      const members = await tx.projectMember.findMany({ where: { projectId: id, NOT: { userId: actor.id } }, include: { user: { select: { email: true, isActive: true } } } });
+      // Members and stakeholders hear about a status change (not the person who made it, nor members on the bench).
+      const members = await tx.projectMember.findMany({ where: { projectId: id, isActive: true, NOT: { userId: actor.id } }, include: { user: { select: { email: true, isActive: true } } } });
       await notifyEvent(
         tx,
         "project.status.members",
@@ -456,7 +458,9 @@ export async function setMember(projectId: string, userId: string, roleId: strin
   await db.$transaction(async (tx) => {
     const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerId: true } });
     const user = await tx.user.findUnique({ where: { id: userId }, select: { name: true, email: true, isActive: true } });
-    if (!user?.isActive) throw new ProjectError("Choose an active person.");
+    if (!user) throw new ProjectError("That person no longer exists.");
+    // Adding someone, or changing their role, needs an active person; removing anyone is allowed.
+    if (roleId && !user.isActive) throw new ProjectError("Choose an active person.");
     if (!roleId) {
       if (p.ownerId === userId) throw new ProjectError("The project manager stays a member. Change the manager first.");
       await tx.projectMember.deleteMany({ where: { projectId, userId } });
@@ -478,6 +482,23 @@ export async function setMember(projectId: string, userId: string, roleId: strin
         );
       }
     }
+  });
+}
+
+/**
+ * Phase 185: a member's User Status, as in the reference. An inactive member stays on the
+ * project (with their role) but is on the bench: the role gives them nothing and they are not
+ * offered as an owner. The project manager stays active.
+ */
+export async function setMemberStatus(projectId: string, userId: string, active: boolean, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerId: true } });
+    const m = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId, userId } }, select: { isActive: true, user: { select: { name: true } } } });
+    if (!m) throw new ProjectError("That person is not a member of the project.");
+    if (!active && p.ownerId === userId) throw new ProjectError("The project manager stays active. Change the manager first.");
+    if (m.isActive === active) return;
+    await tx.projectMember.update({ where: { projectId_userId: { projectId, userId } }, data: { isActive: active } });
+    await audit(tx, projectId, actor, "project.member_status", { detail: `${m.user.name}: ${active ? "Active" : "Inactive"}` });
   });
 }
 

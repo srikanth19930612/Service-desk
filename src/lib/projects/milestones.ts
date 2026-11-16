@@ -86,10 +86,10 @@ function parse(input: unknown) {
   return r.data;
 }
 
-/** The owner of a milestone must be a member of the project. */
+/** A new owner of a milestone must be an active member of the project (Phase 185: not one on the bench). */
 async function checkOwner(tx: Tx, projectId: string, ownerId: string | null | undefined) {
-  if (ownerId && !(await tx.projectMember.findUnique({ where: { projectId_userId: { projectId, userId: ownerId } }, select: { userId: true } }))) {
-    throw new ProjectError("Check the highlighted fields.", { ownerId: ["Choose a member of the project."] });
+  if (ownerId && !(await tx.projectMember.findFirst({ where: { projectId, userId: ownerId, isActive: true }, select: { userId: true } }))) {
+    throw new ProjectError("Check the highlighted fields.", { ownerId: ["Choose an active member of the project."] });
   }
 }
 
@@ -120,7 +120,8 @@ async function write(tx: Tx, projectId: string, milestoneId: string | null, data
   const current = milestoneId ? await tx.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, include: { status: { select: { statusType: true, systemKey: true } } } }) : null;
   if (milestoneId && !current) throw new ProjectError("That milestone no longer exists.");
   if (!current && rules.restrictCompleted && complete(project.status)) throw new ProjectError("Milestones cannot be added to a completed project.");
-  if (data.ownerId !== undefined) await checkOwner(tx, projectId, data.ownerId);
+  // A milestone keeps an owner who has since gone on the bench; a new one must be active.
+  if (data.ownerId !== undefined && data.ownerId !== current?.ownerId) await checkOwner(tx, projectId, data.ownerId);
   const status = await pickStatus(tx, data.statusId ?? current?.statusId ?? (await defaultProjectStatusId(tx)), current?.statusId);
   // Estimated hours added up from the tasks are not typed in.
   const typed = rules.aggregateEffort ? { ...data, estimatedHours: undefined } : data;

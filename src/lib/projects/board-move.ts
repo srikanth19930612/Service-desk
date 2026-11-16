@@ -14,8 +14,8 @@ export async function moveBoardTask(user: ScopedUser & { name: string }, project
   const input = value ? moveInput(g, value, t) : null;
   if (!input || !value) throw new ProjectError("Choose where to move the task.");
   if (value !== UNASSIGNED && g === "priority" && !(await db.priority.findFirst({ where: { id: value, isActive: true }, select: { id: true } }))) throw new ProjectError("Choose an active priority.");
-  if (value !== UNASSIGNED && g === "owner" && !(await db.projectMember.findUnique({ where: { projectId_userId: { projectId, userId: value } }, select: { userId: true } }))) {
-    throw new ProjectError("Choose a member of the project.");
+  if (value !== UNASSIGNED && g === "owner" && !(await db.projectMember.findFirst({ where: { projectId, userId: value, isActive: true }, select: { userId: true } }))) {
+    throw new ProjectError("Choose an active member of the project.");
   }
   // The task must stay among the ones this person sees.
   if ("ownerId" in input && !seesTask(access, user.id, { ownerId: input.ownerId ?? null, milestone: t.milestone })) throw new ProjectError("You cannot hand this task to someone else.");

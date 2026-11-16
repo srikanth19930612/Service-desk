@@ -42,6 +42,8 @@ import { readConversationOpen } from "@/lib/problems/conversation-open";
 import { RecordAttachments, StageFileBox } from "@/components/record-attachments";
 import { stageBoxes } from "@/lib/stage-file-boxes";
 import { NextReview, StageScheduleBlock } from "@/components/release-stage-schedule";
+import { conflictCheckMessage } from "@/lib/changes/conflict-check";
+import { stageUpdates } from "@/lib/stage-updates";
 import { changeStageSchedules } from "@/lib/changes/service";
 import { changeScheduleFields, hasChangeStageSchedule } from "@/lib/changes/stage-schedule";
 import { EMPTY_SCHEDULE } from "@/lib/releases/stage-schedule";
@@ -265,6 +267,8 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
   const mayFillBox = (stage: string) => editable > 0 && !change.isDeleted && Boolean(rights?.canEdit(stage));
   // Phase 205: UAT's and the Release stage's own schedules, for the Stage notes tab.
   const stageSchedules: Awaited<ReturnType<typeof changeStageSchedules>> = tab === "stages" ? await changeStageSchedules(change.id) : {};
+  // Phase 206: who last updated each stage.
+  const updatesByStage = tab === "stages" ? await stageUpdates("change", change.id, change.workflow.stages) : {};
   const canEdit = mayEditStage(change.stage);
   const canSignOff = open && Boolean(signOff?.needed && !signOff.given && rights?.canApprove(change.stage));
   const canAssign = can(user, "changes", "assign");
@@ -437,6 +441,8 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                   ))
                 : null}
               {canEdit && !change.isDeleted && stages.includes("review") ? <MenuItem href={`${tabHref("stages")}#stage-review`}>Enter review details</MenuItem> : null}
+              {/* Phase 206: the reference's Refresh schedule conflicts: checked again on the spot, with what it found. */}
+              {!change.isDeleted ? <MenuItem href={`/changes/${number}?conflicts=checked`}>Refresh schedule conflicts</MenuItem> : null}
               {canSendBack ? (
                 <MenuDisclosure item="send-back" label="Send back">
                   <ActionForm action={sendBackAction.bind(null, change.id)} submitLabel="Send back" className="space-y-2">
@@ -597,6 +603,15 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
         </>
       }
     >
+      {sp.conflicts === "checked" ? (
+        <p role="status" className="rounded-md border border-sd-border bg-white p-3 text-sm text-sd-text">
+          {conflictCheckMessage(Boolean(change.scheduledStart && change.scheduledEnd), {
+            freezes: new Set(conflicts?.freezes.map((f) => f.window.name) ?? []).size,
+            outsideMaintenance: Boolean(conflicts?.outsideMaintenance),
+            overlapping: overlapping.length,
+          })}
+        </p>
+      ) : null}
       {conflicts && (conflicts.freezes.length || conflicts.outsideMaintenance) ? (
         <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           {conflicts.freezes.length ? <p>The schedule falls in a freeze window: {[...new Set(conflicts.freezes.map((f) => f.window.name))].join(", ")}.</p> : null}
@@ -691,6 +706,12 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                     actFor={actFor}
                     technicians={approverChoices}
                   />
+                ) : null}
+                {/* Phase 206: who last updated the stage, as the reference says under its details. */}
+                {updatesByStage[s] ? (
+                  <p data-stage-updated className="mt-3 text-[0.8rem] text-sd-muted">
+                    Last updated by {updatesByStage[s].by} on {formatDateTime(updatesByStage[s].at)}
+                  </p>
                 ) : null}
               </Card>
             ),

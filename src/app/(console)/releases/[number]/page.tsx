@@ -35,6 +35,7 @@ import { readConversationFilter } from "@/components/conversations-tab";
 import { RecordConversationsTab } from "@/components/record-conversations";
 import { PlanSections } from "@/components/plan-sections";
 import { NextReview, StageScheduleBlock } from "@/components/release-stage-schedule";
+import { stageUpdates } from "@/lib/stage-updates";
 import { saveReleaseNextReviewAction, saveReleaseStageScheduleAction } from "../actions";
 import { releaseStageSchedules } from "@/lib/releases/service";
 import { EMPTY_SCHEDULE, hasStageSchedule } from "@/lib/releases/stage-schedule";
@@ -220,6 +221,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
   const mayFillBox = (stage: string) => editable > 0 && !release.isDeleted && Boolean(rights?.canEdit(stage));
   // Phase 202: the stages' own schedules, for the Stage notes tab.
   const stageSchedules: Awaited<ReturnType<typeof releaseStageSchedules>> = tab === "stages" ? await releaseStageSchedules(release.id) : {};
+  // Phase 206: who last updated each stage.
+  const updatesByStage = tab === "stages" ? await stageUpdates("release", release.id, RELEASE_STAGE_KEYS) : {};
   const canEdit = mayEditStage(release.stage);
   const canSignOff = open && Boolean(signOff?.needed && !signOff.given && rights?.canApprove(release.stage));
   const ref = `${settings.releasePrefix}${release.number}`;
@@ -567,6 +570,12 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
                     actFor={actFor}
                     technicians={approverChoices}
                   />
+                ) : null}
+                {/* Phase 206: who last updated the stage, as the reference says under its details. */}
+                {updatesByStage[s] ? (
+                  <p data-stage-updated className="mt-3 text-[0.8rem] text-sd-muted">
+                    Last updated by {updatesByStage[s].by} on {formatDateTime(updatesByStage[s].at)}
+                  </p>
                 ) : null}
               </Card>
             ),

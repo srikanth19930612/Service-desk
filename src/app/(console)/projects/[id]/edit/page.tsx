@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { readRules } from "@/lib/projects/rules";
 import { projectAccess, projectStatusOptions } from "@/lib/projects/service";
+import { recordAttachments } from "@/lib/record-attachments";
 import { saveProjectAction } from "../../actions";
 import { ProjectForm } from "../../project-form";
 
@@ -36,6 +37,7 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
         values={p}
         owner={p.owner}
         effortFromTasks={readRules(p.settings).aggregateEffort}
+        files={await recordAttachments("project", id)}
         submitLabel="Save changes"
         cancelHref={back}
         additional={<RecordFieldInputs defs={await recordFieldDefs("PROJECT")} values={p.customFields} />}

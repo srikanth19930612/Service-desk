@@ -2,6 +2,7 @@ import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components
 import { toLocalInput } from "@/lib/local-time";
 import { InvolvedFields } from "@/components/involved-fields";
 import { CategoryFields } from "@/components/itsm-fields";
+import { FormAttachments, type FormFile } from "@/components/form-attachments";
 import { FormFooter } from "@/components/screens";
 import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
@@ -28,6 +29,7 @@ export function ReleaseForm({
   templateId,
   involved,
   customRoles = [],
+  files,
 }: {
   /** Custom release roles (Setup > Release roles) and who holds them. */
   customRoles?: Awaited<ReturnType<typeof customRoleHolders>>;
@@ -45,6 +47,8 @@ export function ReleaseForm({
   templateId?: string;
   /** The assets and CIs involved: the choices and what is linked now. */
   involved?: Involved;
+  /** Phase 194: an existing release's files, each to tick for removal (none on a new release). */
+  files?: FormFile[];
 }) {
   const values = Object.fromEntries(Object.entries(raw).map(([k, x]) => [k, typeof x === "string" ? x : null])) as Record<string, string | null>;
   const sel = (name: string, label: string, opts: { value: string; label: string }[]) => (
@@ -112,6 +116,7 @@ export function ReleaseForm({
         </div>
       </section>
       {additional}
+      <FormAttachments existing={files} />
       <FormMessages />
       <FormFooter>
         <SubmitButton label={submitLabel} />

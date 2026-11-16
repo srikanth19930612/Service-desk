@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { copyProject, saveProjectAsTemplate } from "@/lib/copy-records";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { formToObject, type FormState } from "@/lib/form";
 import { addMilestone, moveMilestone, setMilestoneOwner, toggleMilestone } from "@/lib/projects/milestones";
 import {
@@ -15,6 +16,7 @@ import {
   ProjectError,
   projectAccess,
   restoreProjects,
+  deleteProjectsForGood,
   saveProject,
   setProjectClosed,
   saveProjectRule,
@@ -32,6 +34,7 @@ import { viewerTimeZone } from "@/lib/time";
 import { RULE_KEYS, type RuleKey } from "@/lib/projects/rules";
 import { recordNumber } from "@/lib/record-number";
 import { readTaskFields } from "@/lib/tasks/fields";
+import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
 function fail(err: unknown): FormState {
@@ -44,6 +47,11 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
   const user = await requireUser();
   const access = id ? await projectAccess(user, id) : null;
   if (id ? !access?.projects.edit : !can(user, "projects", "create")) return { error: "You cannot change projects." };
+  // Phase 194: the form's files, checked before anything is saved.
+  const files = formFiles(formData);
+  const removals = formRemovals(formData);
+  const fileError = await checkFormFiles(user, "project", id, files, removals);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
   const raw = formToObject(formData);
   const s = (k: string) => (String(raw[k] ?? "").trim() === "" ? null : String(raw[k]).trim());
   if (id && s("ownerId")) {
@@ -53,7 +61,7 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
   let projectId: string;
   try {
     projectId = (
-      await saveProject(
+      await saveWithFormFiles(user, "project", files, removals, async () => saveProject(
         id,
         {
           title: s("title") ?? "",
@@ -76,7 +84,7 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
         },
         actorOf(user),
         { templateId: s("templateId") ?? undefined, custom: readRecordFieldInput(formData) },
-      )
+      ), (p) => p.id)
     ).id;
   } catch (err) {
     return fail(err);
@@ -106,8 +114,8 @@ async function step(id: string, allowed: (a: ProjectAccess, u: CurrentUser) => b
 }
 
 const milestoneOf = (projectId: string, milestoneId: string | null) =>
-  milestoneId ? db.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, select: { ownerId: true } }) : Promise.resolve(null);
-const taskOf = (projectId: string, taskId: string) => db.projectTask.findFirst({ where: { id: taskId, projectId }, select: { ownerId: true, milestone: { select: { ownerId: true } } } });
+  milestoneId ? db.projectMilestone.findFirst({ where: { id: milestoneId, projectId, ...LIVE_MILESTONE }, select: { ownerId: true } }) : Promise.resolve(null);
+const taskOf = (projectId: string, taskId: string) => db.projectTask.findFirst({ where: { id: taskId, projectId, ...LIVE_TASK }, select: { ownerId: true, milestone: { select: { ownerId: true } } } });
 
 /** The Settings tab: turns one of the project's own rules on or off (for those who may edit the project). */
 export async function projectRuleAction(id: string, key: RuleKey, on: boolean): Promise<FormState> {
@@ -176,6 +184,11 @@ export async function milestoneOwnerAction(id: string, milestoneId: string, _: F
 }
 
 export async function taskAction(id: string, taskId: string | null, _: FormState, formData: FormData) {
+  // Phase 194: the form's files, checked before anything is saved (the task's own rights below).
+  const files = formFiles(formData);
+  const removals = formRemovals(formData);
+  const fileError = await checkFormFiles(await requireUser(), "task", taskId, files, removals);
+  if (fileError) return { fieldErrors: { files: [fileError] } } satisfies FormState;
   const day = (k: string) => {
     const v = text(formData, k);
     return v ? new Date(`${v}T00:00:00Z`) : null;
@@ -198,7 +211,7 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
       const milestone = formData.has("milestoneId") ? await milestoneOf(id, text(formData, "milestoneId")) : (t?.milestone ?? null);
       return seesTask(a, u.id, { ownerId, milestone });
     },
-    (u) => saveTask(id, taskId, input as Parameters<typeof saveTask>[2], actorOf(u), { custom: readRecordFieldInput(formData) }),
+    (u) => saveWithFormFiles(u, "task", files, removals, () => saveTask(id, taskId, input as Parameters<typeof saveTask>[2], actorOf(u), { custom: readRecordFieldInput(formData) }), (t) => t.id),
     taskId ? "Task saved." : "Task added.",
   );
 }
@@ -242,15 +255,25 @@ export async function trashProjectAction(id: string): Promise<FormState> {
 }
 
 /**
- * Phase 146: Delete on the project list, for the selected projects the person may delete; from
- * Phase 175 also Restore on its Trash (`op` = restore).
+ * Phase 146: Delete on the project list, for the selected projects the person may delete
+ * (`op` = trash); from Phase 175 also Restore on its Trash (`op` = restore), and from Phase 189
+ * Delete there, for good (`op` = purge). Any other op does nothing.
  */
 export async function bulkProjectAction(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const restore = formData.get("op") === "restore";
+  const op = formData.get("op");
+  if (op !== "trash" && op !== "restore" && op !== "purge") return { error: "Choose what to do with the selected projects." };
+  const restore = op === "restore";
   const ids = [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
   if (!ids.length) return { error: restore ? "Select at least one project to restore." : "Select at least one project to delete." };
   if (ids.length > 100) return { error: "Select at most 100 projects at a time." };
+  if (op === "purge") {
+    const gone = await deleteProjectsForGood(user, ids, actorOf(user));
+    revalidatePath("/projects");
+    if (!gone) return { error: "You cannot delete the selected projects." };
+    const skipped = ids.length - gone;
+    return { ok: true, message: `${gone} project(s) deleted for good.${skipped ? ` ${skipped} could not be deleted.` : ""}` };
+  }
   if (restore) {
     const back = await restoreProjects(user, ids, actorOf(user));
     revalidatePath("/projects");

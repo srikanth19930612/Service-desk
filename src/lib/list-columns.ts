@@ -209,7 +209,7 @@ export const LIST_COLUMN_SETS = {
     ],
   },
   // A project's Tasks tab in its List view (Phase 182): the reference's three columns first, then its
-  // others that have a field here (not its ID, task template, maintenance or worklog timer).
+  // others that have a field here (not its ID, maintenance or worklog timer). Task template: Phase 187.
   projectTasks: {
     path: "/projects/[id]",
     always: "Task title",
@@ -228,6 +228,28 @@ export const LIST_COLUMN_SETS = {
       { key: "scheduledEnd", label: "Scheduled end", default: false },
       { key: "scheduledStart", label: "Scheduled start", default: false },
       { key: "taskType", label: "Task type", default: false },
+      { key: "template", label: "Task template", default: false },
+    ],
+  },
+  // A project's Milestones tab in its List view (Phase 191): the reference keeps Title, Status and
+  // Priority and offers the rest (not its Milestone ID: milestones have no number here). Schedule end
+  // and the Tasks ring stay on by default, as the List view showed them since Phase 176.
+  projectMilestones: {
+    path: "/projects/[id]",
+    always: "Title, Status and Priority",
+    columns: [
+      { key: "owner", label: "Owned by", default: true },
+      { key: "scheduleEnd", label: "Schedule end", default: true },
+      { key: "tasks", label: "Tasks", default: true },
+      { key: "actualEnd", label: "Actual end", default: false },
+      { key: "actualHours", label: "Actual hours", default: false },
+      { key: "actualStart", label: "Actual start", default: false },
+      { key: "createdBy", label: "Created by", default: false },
+      { key: "created", label: "Created time", default: false },
+      { key: "estimatedHours", label: "Estimated hours", default: false },
+      { key: "order", label: "Milestone order", default: false },
+      { key: "projectedEnd", label: "Projected end", default: false },
+      { key: "scheduleStart", label: "Schedule start", default: false },
     ],
   },
   "maintenance.tasks": {

@@ -1,6 +1,20 @@
 // Phase 176: the Milestones tab's views and schedule notes.
 import { describe, expect, it } from "vitest";
-import { bulkMessage, inMilestoneView, isMilestoneOp, isMilestoneView, MILESTONE_VIEWS, milestoneBucket, milestoneDelay, scheduleNote } from "./projects/milestone-list";
+import {
+  bulkMessage,
+  inMilestoneView,
+  isMilestoneOp,
+  isMilestoneView,
+  MILESTONE_SORT_COLUMNS,
+  MILESTONE_VIEWS,
+  milestoneBucket,
+  milestoneDelay,
+  milestonePage,
+  milestoneSortOf,
+  scheduleNote,
+  sortMilestones,
+  type SortableMilestone,
+} from "./projects/milestone-list";
 
 const d = (s: string) => new Date(s);
 const today = "2026-11-14";
@@ -55,6 +69,78 @@ describe("the bulk actions", () => {
     expect(isMilestoneOp("trash")).toBe(false);
     expect(bulkMessage("close", 2, 0)).toBe("2 milestone(s) closed.");
     expect(bulkMessage("pickup", 1, 1, "You cannot change that milestone.")).toBe("1 milestone(s) picked up. 1 could not be picked up: You cannot change that milestone.");
-    expect(bulkMessage("delete", 0, 2)).toBe("0 milestone(s) deleted. 2 could not be deleted.");
+    // Phase 190: Delete moves them to the project's trash.
+    expect(bulkMessage("delete", 0, 2)).toBe("0 milestone(s) moved to the trash. 2 could not be moved to the trash.");
+  });
+});
+
+// Phase 191: the Table settings of the Milestones tab.
+const ms = (title: string, extra: Partial<SortableMilestone> = {}): SortableMilestone => ({
+  title,
+  status: { name: "Open", sortOrder: 1 },
+  priority: null,
+  owner: null,
+  createdBy: null,
+  createdAt: new Date("2026-11-01T00:00:00Z"),
+  startDate: null,
+  dueDate: null,
+  actualStart: null,
+  actualEnd: null,
+  projectedEnd: null,
+  estimatedHours: null,
+  actualHours: null,
+  ...extra,
+});
+const titles = (rows: SortableMilestone[]) => rows.map((m) => m.title);
+
+describe("the milestone sorts", () => {
+  it("offer the reference's columns that have a field here", () => {
+    expect(Object.values(MILESTONE_SORT_COLUMNS).map((c) => c.label)).toEqual([
+      "Title",
+      "Status",
+      "Priority",
+      "Owned by",
+      "Created time",
+      "Created by",
+      "Schedule start",
+      "Schedule end",
+      "Actual start",
+      "Actual end",
+      "Projected end",
+      "Estimated hours",
+      "Actual hours",
+    ]);
+    expect(milestoneSortOf("createdBy")).toBe("createdBy");
+    expect(milestoneSortOf("order")).toBeNull();
+    expect(milestoneSortOf("constructor")).toBeNull();
+  });
+
+  it("sort either way, empty values last both ways, ties in the milestone order", () => {
+    const rows = [ms("beta", { estimatedHours: 5 }), ms("Alpha"), ms("gamma", { estimatedHours: 2 }), ms("delta", { estimatedHours: 5 })];
+    expect(titles(sortMilestones(rows, "title"))).toEqual(["Alpha", "beta", "delta", "gamma"]);
+    expect(titles(sortMilestones(rows, "title", true))).toEqual(["gamma", "delta", "beta", "Alpha"]);
+    expect(titles(sortMilestones(rows, "estimatedHours"))).toEqual(["gamma", "beta", "delta", "Alpha"]);
+    expect(titles(sortMilestones(rows, "estimatedHours", true))).toEqual(["beta", "delta", "gamma", "Alpha"]);
+    // The rows themselves are left as they were.
+    expect(titles(rows)).toEqual(["beta", "Alpha", "gamma", "delta"]);
+  });
+
+  it("sort status and priority by their own order, people by name, dates by time", () => {
+    const rows = [
+      ms("a", { status: { name: "Closed", sortOrder: 5 }, priority: { name: "Low", sortOrder: 3 }, createdBy: { name: "zoe" }, dueDate: new Date("2026-12-01") }),
+      ms("b", { status: { name: "Open", sortOrder: 1 }, priority: { name: "High", sortOrder: 1 }, createdBy: { name: "Adam" }, dueDate: new Date("2026-11-20") }),
+      ms("c", { status: { name: "On hold", sortOrder: 3 } }),
+    ];
+    expect(titles(sortMilestones(rows, "status"))).toEqual(["b", "c", "a"]);
+    expect(titles(sortMilestones(rows, "priority"))).toEqual(["b", "a", "c"]);
+    expect(titles(sortMilestones(rows, "createdBy"))).toEqual(["b", "a", "c"]);
+    expect(titles(sortMilestones(rows, "scheduleEnd", true))).toEqual(["a", "b", "c"]);
+  });
+
+  it("keep the page asked for between the first and the last", () => {
+    expect(milestonePage("2", 30, 25)).toBe(2);
+    expect(milestonePage("9", 30, 25)).toBe(2);
+    expect(milestonePage("0", 30, 25)).toBe(1);
+    expect(milestonePage("x", 0, 25)).toBe(1);
   });
 });

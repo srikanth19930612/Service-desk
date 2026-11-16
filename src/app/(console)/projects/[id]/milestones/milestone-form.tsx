@@ -1,9 +1,11 @@
 // The reference's milestone form: title and description, schedule and actual dates, owner (a
 // member of the project), status, priority, hours and projected end.
 import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
+import { FormAttachments, type FormFile } from "@/components/form-attachments";
 import { FormFooter } from "@/components/screens";
 import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { db } from "@/lib/db";
+import { ownerOptions } from "@/lib/projects/member-list";
 import { projectStatusOptions } from "@/lib/projects/service";
 
 type Option = { value: string; label: string };
@@ -13,12 +15,13 @@ const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
 /** Members, statuses and priorities for the form (`statusId`: the milestone's own, kept when switched off). */
 export async function milestoneFormLists(projectId: string, statusId?: string | null) {
   const [members, statuses, priorities] = await Promise.all([
-    db.projectMember.findMany({ where: { projectId }, orderBy: { user: { name: "asc" } }, select: { user: { select: { id: true, name: true } } } }),
+    db.projectMember.findMany({ where: { projectId }, orderBy: { user: { name: "asc" } }, select: { isActive: true, user: { select: { id: true, name: true } } } }),
     projectStatusOptions(statusId),
     db.priority.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
   ]);
   return {
-    members: members.map((m) => ({ value: m.user.id, label: m.user.name })),
+    // Phase 185: active members first; one on the bench stays offered (marked) so a milestone keeps its owner.
+    members: ownerOptions(members),
     statuses,
     priorities: priorities.map((p) => ({ value: p.id, label: p.name })),
   };
@@ -31,7 +34,10 @@ export function MilestoneForm({
   submitLabel,
   cancelHref,
   effortFromTasks = false,
+  files,
 }: {
+  /** Phase 194: an existing milestone's files, each to tick for removal (none on a new milestone). */
+  files?: FormFile[];
   /** The project adds up estimated hours from the tasks (its Settings tab): the field is read-only. */
   effortFromTasks?: boolean;
   action: Parameters<typeof ActionForm>[0]["action"];
@@ -88,6 +94,7 @@ export function MilestoneForm({
           <FieldError name="actualHours" />
         </Field>
       </div>
+      <FormAttachments existing={files} />
       <FormMessages />
       <FormFooter>
         <SubmitButton label={submitLabel} />

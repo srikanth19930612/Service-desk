@@ -2,6 +2,7 @@ import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components
 import { toLocalInput } from "@/lib/local-time";
 import { InvolvedFields } from "@/components/involved-fields";
 import { AssignmentFields, CategoryFields } from "@/components/itsm-fields";
+import { FormAttachments, type FormFile } from "@/components/form-attachments";
 import { FormFooter } from "@/components/screens";
 import { ButtonLink, Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
@@ -27,6 +28,7 @@ export function ChangeForm({
   additional,
   involved,
   customRoles = [],
+  files,
 }: {
   /** Custom change roles (Setup > Change roles) and who holds them. */
   customRoles?: Awaited<ReturnType<typeof customRoleHolders>>;
@@ -43,6 +45,8 @@ export function ChangeForm({
   additional?: React.ReactNode;
   /** The assets and CIs involved: the choices and what is linked now. */
   involved?: Involved;
+  /** Phase 194: an existing change's files, each to tick for removal (none on a new change). */
+  files?: FormFile[];
 }) {
   const values = Object.fromEntries(Object.entries(raw).map(([k, x]) => [k, typeof x === "string" ? x : null])) as Record<string, string | null>;
   const date = (k: string) => local(raw[k] instanceof Date ? (raw[k] as Date) : null);
@@ -148,6 +152,7 @@ export function ChangeForm({
         </div>
       </section>
       {additional}
+      <FormAttachments existing={files} />
       <FormMessages />
       <FormFooter>
         <SubmitButton label={submitLabel} />

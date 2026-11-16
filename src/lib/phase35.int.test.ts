@@ -178,7 +178,8 @@ describe("copying records", () => {
     expect(tasks[0].milestone?.title).toBe("Pilot");
     const t = await saveProjectAsTemplate(p.id, `${P}laptop rollout`, tech);
     expect(t.milestones).toEqual([{ title: "Pilot", offsetDays: 10 }]);
-    expect(t.tasks).toEqual([{ title: "Image ten laptops", milestone: "Pilot", startOffsetDays: 0, durationDays: 3, estimatedHours: 6 }]);
+    // Phase 186: a task's owner (when a member) and the tasks it waits on come along too.
+    expect(t.tasks).toEqual([{ title: "Image ten laptops", milestone: "Pilot", startOffsetDays: 0, durationDays: 3, estimatedHours: 6, owner: null, after: [] }]);
     await expect(saveProjectAsTemplate(p.id, `${P}laptop rollout`, tech)).rejects.toMatchObject({ fieldErrors: { name: expect.any(Array) } });
   });
 

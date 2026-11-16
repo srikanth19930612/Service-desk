@@ -167,7 +167,7 @@ export async function validateProjectRows(records: Record<string, string>[], ctx
     const detail = `Imported from ${ctx.fileName.slice(0, 200)}.`;
     const log = (tx: Tx, id: string, action: string) => tx.auditLog.create({ data: { actorId: ctx.actorId, actorType: "user", action, entityType: "Project", entityId: id, changes: { detail } } });
     const manager = (tx: Tx, projectId: string, userId: string) =>
-      managerRoleId(tx).then((roleId) => tx.projectMember.upsert({ where: { projectId_userId: { projectId, userId } }, update: { roleId }, create: { projectId, userId, roleId } }));
+      managerRoleId(tx).then((roleId) => tx.projectMember.upsert({ where: { projectId_userId: { projectId, userId } }, update: { roleId, isActive: true }, create: { projectId, userId, roleId } }));
 
     return {
       line: i + 2,

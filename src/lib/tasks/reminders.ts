@@ -2,6 +2,7 @@
 // start. Runs every few minutes (worker job tasks.start-reminders) over the four task tables.
 // Each task is reminded once per scheduled start; moving the start re-arms the reminder.
 import { db } from "@/lib/db";
+import { LIVE_TASK } from "@/lib/projects/trash";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { formatDateTimeFor } from "@/lib/time";
@@ -54,7 +55,7 @@ async function dueTasks(now: Date): Promise<Due[]> {
         include: { owner: ownerSel },
       }),
       db.projectTask.findMany({
-        where: { ...base, startDate: window },
+        where: { ...base, ...LIVE_TASK, startDate: window },
         include: { owner: ownerSel, project: { select: { title: true } } },
       }),
     ],

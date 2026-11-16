@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { changeWhereFor, oneChangeWhere } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { formToObject, type FormState } from "@/lib/form";
 import { readInvolved } from "@/lib/involved";
 import { oneReleaseWhere, releaseWhereFor } from "@/lib/releases/scope";
@@ -33,6 +34,11 @@ import { RELEASE_ROLES } from "@/lib/releases/stages";
 import { checkModuleFormRules } from "@/lib/form-rule-modules";
 import { oneProblemWhere, problemWhereFor } from "@/lib/problems/scope";
 import { linkReleaseMilestone, linkReleaseProblem, linkReleaseProject, setParentRelease, unlinkReleaseMilestone, unlinkReleaseProblem, unlinkReleaseProject } from "@/lib/record-links";
+import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
+import { copyReleaseParts, releaseCopySource, releaseOwnFiles, storeReleaseCopyFiles } from "@/lib/copy-records";
+import { fileCapProblem } from "@/lib/form-files";
+import { readCopyParts } from "@/lib/releases/copy-parts";
+import { removeFiles } from "@/lib/storage";
 import { projectWhereFor } from "@/lib/projects/service";
 import { linkRelease, unlinkRelease } from "@/lib/requests/associations";
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
@@ -82,6 +88,11 @@ async function guard(user: CurrentUser, id: string, action: string, stage?: stri
 
 export async function saveRelease(id: string | null, fromChangeId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
+  // Phase 194: the form's files, checked before anything is saved.
+  const files = formFiles(formData);
+  const removals = formRemovals(formData);
+  const fileError = await checkFormFiles(user, "release", id, files, removals);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
   // Form rules: fill-ins go into the form data, missing mandatory fields come back as errors.
   const ruleTemplate = id ? ((await db.release.findUnique({ where: { id }, select: { templateId: true } }))?.templateId ?? null) : String(formData.get("templateId") ?? "") || null;
   const ruleErrors = await checkModuleFormRules("RELEASE", ruleTemplate, !id, formData);
@@ -102,7 +113,7 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
           return { error: "You cannot change who works on this release." };
         }
       }
-      number = (await updateRelease(id, patch, actorOf(user), { custom: readRecordFieldInput(formData), roles })).number;
+      number = (await saveWithFormFiles(user, "release", files, removals, () => updateRelease(id, patch, actorOf(user), { custom: readRecordFieldInput(formData), roles }), (r) => r.id)).number;
     } else {
       if (!can(user, "releases", "create")) return { error: "You cannot create releases." };
       if (fromChangeId) {
@@ -118,12 +129,40 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
       const fromProblemId = String(formData.get("fromProblemId") ?? "");
       const problemWhere = fromProblemId ? oneProblemWhere(user, "view", fromProblemId) : null;
       const fromProblem = problemWhere ? await db.problem.findFirst({ where: { AND: [problemWhere, { isDeleted: false }] }, select: { id: true } }) : null;
-      const created = await createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), {
-        fromChangeId: fromChangeId ?? undefined,
-        templateId,
-        custom: readRecordFieldInput(formData),
-        roles: can(user, "releases", "assign") ? roles : undefined,
-      });
+      // Phase 199: Copy release's second step: the source again (one the person may see, not in the
+      // trash), only the known parts, and its files counted with the form's against the cap.
+      const copyFrom = String(formData.get("copyFrom") ?? "");
+      const copySource = copyFrom ? await releaseCopySource(user, copyFrom) : null;
+      if (copyFrom && !copySource) return { error: "The release being copied is no longer available." };
+      const copyParts = copySource ? readCopyParts(formData.get("copyParts")) : new Set<string>();
+      if (copySource && copyParts.has("attachments")) {
+        const capped = fileCapProblem((await releaseOwnFiles(copySource.id)).length, files.length);
+        if (capped) return { fieldErrors: { files: [capped] } };
+      }
+      // Stored before the release is created, and removed again if it is not.
+      const copiedFiles = copySource && copyParts.has("attachments") ? await storeReleaseCopyFiles(copySource.id) : [];
+      let created: Awaited<ReturnType<typeof createRelease>>;
+      try {
+        created = await saveWithFormFiles(
+          user,
+          "release",
+          files,
+          [],
+          () =>
+            createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), {
+              fromChangeId: fromChangeId ?? undefined,
+              // A copy takes the source's template afterwards (copyReleaseParts), so its tasks are not added twice.
+              templateId: copySource ? undefined : templateId,
+              custom: readRecordFieldInput(formData),
+              roles: can(user, "releases", "assign") ? roles : undefined,
+            }),
+          (r) => r.id,
+        );
+      } catch (err) {
+        if (copiedFiles.length) await removeFiles(copiedFiles);
+        throw err;
+      }
+      if (copySource) await copyReleaseParts(copySource, created, copyParts, copiedFiles, actorOf(user));
       number = created.number;
       if (fromRequest) await linkRelease(fromRequest.id, number, actorOf(user), "INITIATED");
       if (fromProblem) await linkReleaseProblem(created.id, fromProblem.id, "INITIATED", actorOf(user));
@@ -480,7 +519,7 @@ export async function linkReleaseMilestoneAction(id: string, _: FormState, formD
   if (!milestoneId) return { fieldErrors: { milestoneId: ["Pick a milestone."] } };
   const user = await requireUser();
   const scope = projectWhereFor(user, "view");
-  const m = scope ? await db.projectMilestone.findFirst({ where: { id: milestoneId, project: scope }, select: { id: true } }) : null;
+  const m = scope ? await db.projectMilestone.findFirst({ where: { id: milestoneId, project: scope, ...LIVE_MILESTONE }, select: { id: true } }) : null;
   if (!m) return { fieldErrors: { milestoneId: ["Pick one of the milestones."] } };
   return simple(id, (u) => linkReleaseMilestone(id, m.id, actorOf(u)), "Milestone linked.");
 }

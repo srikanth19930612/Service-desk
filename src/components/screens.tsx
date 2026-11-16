@@ -368,7 +368,8 @@ export function RecordCell({
   icon?: ReactNode;
   reference: string;
   title: string;
-  href: string;
+  /** The record's page; left out for a record whose page is gone (one in a trash): the title is plain text. */
+  href?: string;
   meta?: { label: string; value: ReactNode }[];
   /** Chips after the title, such as "Known error". */
   extra?: ReactNode;
@@ -378,9 +379,13 @@ export function RecordCell({
       <div className="flex items-start gap-2 text-[0.875rem]">
         {icon ? <span className="mt-px flex shrink-0">{icon}</span> : null}
         {reference ? <span className="shrink-0 whitespace-nowrap font-mono text-[0.75rem] leading-5 text-sd-ref">{reference}</span> : null}
-        <Link href={href} className={rowTitleLink}>
-          {title}
-        </Link>
+        {href ? (
+          <Link href={href} className={rowTitleLink}>
+            {title}
+          </Link>
+        ) : (
+          <span className="min-w-0 font-semibold text-sd-title">{title}</span>
+        )}
         {extra}
       </div>
       {meta?.length ? (

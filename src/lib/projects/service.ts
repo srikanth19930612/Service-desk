@@ -15,6 +15,7 @@ import { getSetting } from "@/lib/settings";
 import { removeFiles } from "@/lib/storage";
 import { dependencyMessage, openPredecessors } from "@/lib/tasks/dependency";
 import { planDates, projectTemplateDefaults, templateMilestones, templateTasks } from "./templates";
+import { LIVE_TASK } from "./trash";
 import { completeMessage, missingToComplete, TaskFieldsSchema } from "@/lib/tasks/fields";
 import { FULL_PERMISSIONS, mergePermissions, NO_PERMISSIONS, type Ops, type RolePermissions } from "./permissions";
 import {
@@ -61,7 +62,8 @@ export function projectWhereFor(user: ScopedUser, action: string): Prisma.Projec
   const op = action === "view" ? "view" : action === "delete" ? "delete" : "edit";
   if (user.projectWide?.projects[op]) return { isDeleted: false };
   const role = op === "view" ? {} : { role: { permissions: { path: ["projects", op], equals: true } } };
-  return { isDeleted: false, OR: [{ ownerId: user.id }, { createdById: user.id }, { members: { some: { userId: user.id, ...role } } }] };
+  // An inactive member (Phase 185) is on the bench: their role counts for nothing.
+  return { isDeleted: false, OR: [{ ownerId: user.id }, { createdById: user.id }, { members: { some: { userId: user.id, isActive: true, ...role } } }] };
 }
 
 /** What one person may do in one project. `limit` narrows the milestones and tasks they see. */
@@ -83,7 +85,7 @@ export async function projectAccess(user: ScopedUser, projectId: string): Promis
   if (!viewScope) return null;
   const p = await db.project.findUnique({
     where: { id: projectId },
-    select: { isDeleted: true, ownerId: true, createdById: true, members: { where: { userId: user.id }, select: { role: { select: { permissions: true, visibility: true } } } } },
+    select: { isDeleted: true, ownerId: true, createdById: true, members: { where: { userId: user.id, isActive: true }, select: { role: { select: { permissions: true, visibility: true } } } } },
   });
   if (!p || p.isDeleted) return null;
   const role = p.members[0]?.role ?? null;
@@ -265,6 +267,80 @@ export async function projectRef(number: number) {
   return `${(await getSetting("operations")).projectPrefix}${number}`;
 }
 
+/**
+ * Phase 186: what a project template adds to a new project: its members in their project roles,
+ * then its milestones and tasks (dated from the start, owned by the member each names, waiting on
+ * the tasks each names). The manager keeps the manager role; a person switched off since is left
+ * out, and a role switched off since gives way to the default member role. A task's owner who is
+ * not a member of the new project is left out. Rows are written directly: the rules are copied as
+ * they are, Strict included, as the reference does. Aggregate effort is worked out at the end.
+ */
+async function applyTemplate(
+  tx: Tx,
+  projectId: string,
+  template: { id: string; milestones: Prisma.JsonValue; tasks: Prisma.JsonValue; settings: Prisma.JsonValue },
+  start: Date | null,
+  ownerId: string,
+  actor: Actor,
+) {
+  const members = await tx.projectTemplateMember.findMany({
+    where: { templateId: template.id },
+    orderBy: { user: { name: "asc" } },
+    select: { userId: true, user: { select: { name: true, email: true, isActive: true } }, role: { select: { id: true, name: true, isActive: true } } },
+  });
+  const fallbackId = members.some((m) => !m.role.isActive) ? await defaultMemberRoleId(tx) : null;
+  const fallback = fallbackId ? await tx.projectRole.findUnique({ where: { id: fallbackId }, select: { id: true, name: true } }) : null;
+  const memberIds = new Set([ownerId]);
+  for (const m of members) {
+    if (m.userId === ownerId || !m.user.isActive) continue;
+    const role = m.role.isActive ? m.role : fallback;
+    if (!role) continue;
+    await tx.projectMember.create({ data: { projectId, userId: m.userId, roleId: role.id } });
+    memberIds.add(m.userId);
+    await audit(tx, projectId, actor, "project.member_set", { detail: `${m.user.name} (${role.name})` });
+    if (m.userId !== actor.id) await memberAddedNotice(tx, projectId, m.user, role.name, actor);
+  }
+  // Milestones first, so tasks can point at them by title.
+  const plan = planDates(start, templateMilestones(template.milestones), templateTasks(template.tasks));
+  const ids = new Map<string, string>();
+  for (const [i, m] of plan.milestones.entries()) {
+    const row = await tx.projectMilestone.create({ data: { projectId, title: m.title, dueDate: m.dueDate, sortOrder: i, createdById: actor.id } });
+    ids.set(m.title, row.id);
+  }
+  if (plan.tasks.length) {
+    const rows = await tx.projectTask.createManyAndReturn({
+      data: plan.tasks.map((t, i) => ({
+        projectId,
+        title: t.title,
+        milestoneId: t.milestone ? (ids.get(t.milestone) ?? null) : null,
+        ownerId: t.owner && memberIds.has(t.owner) ? t.owner : null,
+        startDate: t.startDate,
+        dueDate: t.dueDate,
+        estimatedHours: t.estimatedHours,
+        sortOrder: i,
+      })),
+      select: { id: true, sortOrder: true },
+    });
+    // The template refers to its tasks by position: each new task has its position as sortOrder.
+    const taskAt = new Map(rows.map((r) => [r.sortOrder, r.id]));
+    const links = plan.tasks.flatMap((t, i) => t.after.flatMap((j) => (taskAt.has(i) && taskAt.has(j) ? [{ taskId: taskAt.get(i)!, dependsOnId: taskAt.get(j)! }] : [])));
+    if (links.length) await tx.projectTaskLink.createMany({ data: links, skipDuplicates: true });
+  }
+  if (readRules(template.settings).aggregateEffort) await recomputeEffort(tx, projectId);
+}
+
+/** Tells someone they were added to a project (the Members tab's form, or a project template). */
+async function memberAddedNotice(tx: Tx, projectId: string, user: { name: string; email: string }, roleName: string, actor: Actor) {
+  const proj = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { number: true, title: true } });
+  await notifyEvent(
+    tx,
+    "project.member.added",
+    { "project.ref": await projectRef(proj.number), "project.title": proj.title, "project.role": roleName, "user.name": user.name, "actor.name": actor.name },
+    [user.email],
+    { entityType: "Project", entityId: projectId, link: { label: "Open the project", url: `${appUrl()}/projects/${projectId}` } },
+  );
+}
+
 export async function saveProject(id: string | null, input: ProjectInput, actor: Actor, options: { templateId?: string; custom?: Record<string, unknown> } = {}) {
   const template = !id && options.templateId ? await db.projectTemplate.findFirst({ where: { id: options.templateId, isActive: true } }) : null;
   if (!id && options.templateId && !template) throw new ProjectError("That project template is no longer available.");
@@ -287,6 +363,8 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
           customFields: cf?.values ?? {},
           ownerId,
           templateId: template?.id ?? null,
+          // Phase 186: the template's rules, as they are (the reference copies Strict too).
+          ...(template ? { settings: readRules(template.settings) } : {}),
           number: Number(nextval),
           createdById: actor.id,
           members: { create: { userId: ownerId, roleId: await managerRoleId(tx) } },
@@ -294,28 +372,7 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
       });
       await audit(tx, p.id, actor, "project.created", template ? { detail: `From template "${template.name}".` } : undefined);
       await notifyOwners(tx, p, null, actor);
-      if (template) {
-        // Milestones first, so tasks can point at them by title.
-        const plan = planDates(data.startDate ?? null, templateMilestones(template.milestones), templateTasks(template.tasks));
-        const ids = new Map<string, string>();
-        for (const [i, m] of plan.milestones.entries()) {
-          const row = await tx.projectMilestone.create({ data: { projectId: p.id, title: m.title, dueDate: m.dueDate, sortOrder: i } });
-          ids.set(m.title, row.id);
-        }
-        if (plan.tasks.length) {
-          await tx.projectTask.createMany({
-            data: plan.tasks.map((t, i) => ({
-              projectId: p.id,
-              title: t.title,
-              milestoneId: t.milestone ? (ids.get(t.milestone) ?? null) : null,
-              startDate: t.startDate,
-              dueDate: t.dueDate,
-              estimatedHours: t.estimatedHours,
-              sortOrder: i,
-            })),
-          });
-        }
-      }
+      if (template) await applyTemplate(tx, p.id, template, data.startDate ?? null, ownerId, actor);
       return p;
     }
     const current = await tx.project.findUnique({ where: { id }, include: { status: { select: { systemKey: true, statusType: true } } } });
@@ -358,14 +415,15 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
     const p = await tx.project.update({ where: { id }, data: { ...data, statusId: status.id, ...actual, ...cost, ...(cf?.changes.length ? { customFields: cf.values } : {}) } });
     if (data.ownerId) {
       const roleId = await managerRoleId(tx);
-      await tx.projectMember.upsert({ where: { projectId_userId: { projectId: id, userId: data.ownerId } }, update: { roleId }, create: { projectId: id, userId: data.ownerId, roleId } });
+      // The manager is always an active member (Phase 185).
+      await tx.projectMember.upsert({ where: { projectId_userId: { projectId: id, userId: data.ownerId } }, update: { roleId, isActive: true }, create: { projectId: id, userId: data.ownerId, roleId } });
     }
     if (changes.length) await audit(tx, id, actor, "project.updated", { changes });
     if (p.ownerId !== current.ownerId) await notifyOwners(tx, p, current.ownerId, actor);
     if (status.id !== current.statusId && (status.systemKey === "closed" || status.systemKey === "canceled")) await notifyInitiatingChange(tx, p, status.name, actor);
     if (status.id !== current.statusId) {
-      // Members and stakeholders hear about a status change (not the person who made it).
-      const members = await tx.projectMember.findMany({ where: { projectId: id, NOT: { userId: actor.id } }, include: { user: { select: { email: true, isActive: true } } } });
+      // Members and stakeholders hear about a status change (not the person who made it, nor members on the bench).
+      const members = await tx.projectMember.findMany({ where: { projectId: id, isActive: true, NOT: { userId: actor.id } }, include: { user: { select: { email: true, isActive: true } } } });
       await notifyEvent(
         tx,
         "project.status.members",
@@ -456,7 +514,9 @@ export async function setMember(projectId: string, userId: string, roleId: strin
   await db.$transaction(async (tx) => {
     const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerId: true } });
     const user = await tx.user.findUnique({ where: { id: userId }, select: { name: true, email: true, isActive: true } });
-    if (!user?.isActive) throw new ProjectError("Choose an active person.");
+    if (!user) throw new ProjectError("That person no longer exists.");
+    // Adding someone, or changing their role, needs an active person; removing anyone is allowed.
+    if (roleId && !user.isActive) throw new ProjectError("Choose an active person.");
     if (!roleId) {
       if (p.ownerId === userId) throw new ProjectError("The project manager stays a member. Change the manager first.");
       await tx.projectMember.deleteMany({ where: { projectId, userId } });
@@ -467,23 +527,38 @@ export async function setMember(projectId: string, userId: string, roleId: strin
       if (!role || (!role.isActive && role.id !== existing?.roleId)) throw new ProjectError("Check the highlighted fields.", { roleId: ["Choose an active role."] });
       await tx.projectMember.upsert({ where: { projectId_userId: { projectId, userId } }, update: { roleId }, create: { projectId, userId, roleId } });
       await audit(tx, projectId, actor, "project.member_set", { detail: `${user.name} (${role.name})` });
-      if (!existing && userId !== actor.id) {
-        const proj = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { number: true, title: true } });
-        await notifyEvent(
-          tx,
-          "project.member.added",
-          { "project.ref": await projectRef(proj.number), "project.title": proj.title, "project.role": role.name, "user.name": user.name, "actor.name": actor.name },
-          [user.email],
-          { entityType: "Project", entityId: projectId, link: { label: "Open the project", url: `${appUrl()}/projects/${projectId}` } },
-        );
-      }
+      if (!existing && userId !== actor.id) await memberAddedNotice(tx, projectId, user, role.name, actor);
     }
   });
 }
 
-export async function saveTask(projectId: string, taskId: string | null, input: Partial<TaskInput>, actor: Actor, options: { custom?: Record<string, unknown> } = {}) {
+/**
+ * Phase 185: a member's User Status, as in the reference. An inactive member stays on the
+ * project (with their role) but is on the bench: the role gives them nothing and they are not
+ * offered as an owner. The project manager stays active.
+ */
+export async function setMemberStatus(projectId: string, userId: string, active: boolean, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerId: true } });
+    const m = await tx.projectMember.findUnique({ where: { projectId_userId: { projectId, userId } }, select: { isActive: true, user: { select: { name: true } } } });
+    if (!m) throw new ProjectError("That person is not a member of the project.");
+    if (!active && p.ownerId === userId) throw new ProjectError("The project manager stays active. Change the manager first.");
+    if (m.isActive === active) return;
+    await tx.projectMember.update({ where: { projectId_userId: { projectId, userId } }, data: { isActive: active } });
+    await audit(tx, projectId, actor, "project.member_status", { detail: `${m.user.name}: ${active ? "Active" : "Inactive"}` });
+  });
+}
+
+export async function saveTask(
+  projectId: string,
+  taskId: string | null,
+  input: Partial<TaskInput>,
+  actor: Actor,
+  /** `templateId` (a new task only): the task template it is added from (Phase 187); no form can post it. */
+  options: { custom?: Record<string, unknown>; templateId?: string | null } = {},
+) {
   // An edit starts from the task as it is: a form that left a field out (a task layout hides it) keeps its value.
-  const current = taskId ? await db.projectTask.findFirst({ where: { id: taskId, projectId } }) : null;
+  const current = taskId ? await db.projectTask.findFirst({ where: { id: taskId, projectId, ...LIVE_TASK } }) : null;
   if (taskId && !current) throw new ProjectError("That task no longer exists.");
   const data = parse(TaskSchema, {
     ...(current
@@ -509,9 +584,17 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
     ...input,
   } as TaskInput);
   return db.$transaction(async (tx) => {
+    // Phase 190: the project row first, the order the milestone trash takes (project, milestone,
+    // tasks), so a task saved into a milestone going to the trash waits instead of deadlocking.
+    await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${projectId} FOR NO KEY UPDATE`;
     const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { settings: true, startDate: true, endDate: true, status: { select: { statusType: true, systemKey: true } } } });
     const rules = readRules(project.settings);
-    const milestone = data.milestoneId ? await tx.projectMilestone.findFirst({ where: { id: data.milestoneId, projectId }, select: { done: true } }) : null;
+    // Phase 190: the milestone is held (FOR SHARE) until this commits, so it cannot go to the trash
+    // while the task goes into it; one already there is not offered. Locked before the task itself,
+    // in the order the trash takes them.
+    const milestone = data.milestoneId
+      ? ((await tx.$queryRaw<{ done: boolean }[]>`SELECT done FROM "ProjectMilestone" WHERE id = ${data.milestoneId} AND "projectId" = ${projectId} AND "deletedAt" IS NULL FOR SHARE`)[0] ?? null)
+      : null;
     if (data.milestoneId && !milestone) throw new ProjectError("That milestone is not part of this project.");
     // The task module's additional fields, when the form showed them (a form without keeps them).
     const cf = await applyRecordFields(tx, "TASK", options.custom, current?.customFields ?? {});
@@ -564,7 +647,9 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
       }
     };
     if (taskId) {
-      const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
+      // Held, so its milestone's trash either takes it as saved here or finds it already moved out.
+      const [held] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "ProjectTask" WHERE id = ${taskId} AND "projectId" = ${projectId} AND "trashedAt" IS NULL FOR UPDATE`;
+      const t = held ? await tx.projectTask.findUnique({ where: { id: held.id } }) : null;
       if (!t) throw new ProjectError("That task no longer exists.");
       await checkClosable(t);
       const updated = await tx.projectTask.update({ where: { id: taskId }, data: { ...data, status, ...custom, ...stamp(t.status) } });
@@ -576,7 +661,9 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
     }
     await checkClosable(null);
     const n = await tx.projectTask.count({ where: { projectId } });
-    const t = await tx.projectTask.create({ data: { ...data, status, projectId, sortOrder: n, createdById: actor.id, ...custom, ...stamp(null) } });
+    // The task template it comes from, held until the task is in (a template deleted meanwhile is simply not named).
+    const templateId = options.templateId ? ((await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "TaskTemplate" WHERE id = ${options.templateId} FOR SHARE`)[0]?.id ?? null) : null;
+    const t = await tx.projectTask.create({ data: { ...data, status, projectId, sortOrder: n, createdById: actor.id, templateId, ...custom, ...stamp(null) } });
     await notifyTaskSaved(tx, "project", projectId, null, shapeOfProjectTask(t), actor, t.id);
     await audit(tx, projectId, actor, "project.task_added", { detail: data.title });
     await notifyOwner(null);
@@ -587,7 +674,7 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
 
 export async function deleteTask(projectId: string, taskId: string, actor: Actor) {
   const files = await db.$transaction(async (tx) => {
-    const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
+    const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId, ...LIVE_TASK } });
     if (!t) throw new ProjectError("That task no longer exists.");
     // Its own files go with it (the rows by cascade, the stored files once this commits).
     const files = await tx.attachment.findMany({ where: { projectTaskId: taskId }, select: { storageKey: true, fileName: true, mimeType: true, size: true } });
@@ -604,9 +691,67 @@ export async function deleteTask(projectId: string, taskId: string, actor: Actor
 
 export async function trashProject(id: string, actor: Actor) {
   await db.$transaction(async (tx) => {
-    await tx.project.update({ where: { id }, data: { isDeleted: true } });
+    // Phase 189: when, so the trash can say it and the purge can count the 30 days.
+    await tx.project.update({ where: { id }, data: { isDeleted: true, deletedAt: new Date() } });
     await audit(tx, id, actor, "project.deleted");
   });
+}
+
+/** Phase 189: days a project stays in the trash before it is deleted for good (the reference's 30). */
+export const PROJECT_TRASH_DAYS = 30;
+
+/**
+ * Phase 189: deletes one trashed project for good, with its milestones, tasks, members, links,
+ * comments and logged time (the database takes them with it), and the stored files of the
+ * project, its milestones and its tasks once that is done. The row is locked first, so a project
+ * restored at the same moment is left alone. False when it is no longer in the trash. `actor`
+ * null: the purge.
+ */
+export async function deleteProjectForGood(id: string, actor: Actor | null) {
+  const files = await db.$transaction(async (tx) => {
+    const [locked] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Project" WHERE id = ${id} AND "isDeleted" = true FOR UPDATE`;
+    if (!locked) return null;
+    const p = await tx.project.findUniqueOrThrow({ where: { id }, select: { number: true, title: true } });
+    const files = await tx.attachment.findMany({
+      where: { OR: [{ projectId: id }, { milestone: { projectId: id } }, { projectTask: { projectId: id } }] },
+      select: { storageKey: true, fileName: true, mimeType: true, size: true },
+    });
+    // Timers name their task by id only (not a foreign key): they go by hand.
+    const taskIds = (await tx.projectTask.findMany({ where: { projectId: id }, select: { id: true } })).map((t) => t.id);
+    if (taskIds.length) await tx.taskTimer.deleteMany({ where: { taskId: { in: taskIds } } });
+    await tx.project.delete({ where: { id } });
+    // The history row outlives the project: Setup's audit log still tells who deleted what.
+    await tx.auditLog.create({
+      data: { actorId: actor?.id ?? null, actorType: actor ? "user" : "system", action: "project.purged", entityType: "Project", entityId: id, changes: { detail: `${await projectRef(p.number)} ${p.title}` } },
+    });
+    return files;
+  });
+  if (files === null) return false;
+  // Best effort: the project is gone either way.
+  if (files.length) await removeFiles(files).catch(() => undefined);
+  return true;
+}
+
+/**
+ * Phase 189: Delete on the project list's Trash, for the selected trashed projects the person may
+ * delete (checked on the trash itself, as Restore is). Returns how many went.
+ */
+export async function deleteProjectsForGood(user: ScopedUser, ids: string[], actor: Actor): Promise<number> {
+  const scope = projectWhereFor(user, "delete");
+  if (!scope || !ids.length) return 0;
+  const allowed = await db.project.findMany({ where: { AND: [{ ...scope, isDeleted: true }, { id: { in: ids } }] }, select: { id: true } });
+  let done = 0;
+  for (const { id } of allowed) if (await deleteProjectForGood(id, actor)) done++;
+  return done;
+}
+
+/** Phase 189: deletes for good the projects trashed more than PROJECT_TRASH_DAYS ago (the worker runs it daily). */
+export async function purgeTrashedProjects(now = new Date()) {
+  const before = new Date(now.getTime() - PROJECT_TRASH_DAYS * 86_400_000);
+  const old = await db.project.findMany({ where: { isDeleted: true, deletedAt: { lt: before } }, select: { id: true } });
+  let done = 0;
+  for (const { id } of old) if (await deleteProjectForGood(id, null)) done++;
+  return done;
 }
 
 /**
@@ -652,7 +797,7 @@ export async function restoreProjects(user: ScopedUser, ids: string[], actor: Ac
   const allowed = await db.project.findMany({ where: { AND: [{ ...scope, isDeleted: true }, { id: { in: ids } }] }, select: { id: true } });
   for (const { id } of allowed) {
     await db.$transaction(async (tx) => {
-      await tx.project.update({ where: { id }, data: { isDeleted: false } });
+      await tx.project.update({ where: { id }, data: { isDeleted: false, deletedAt: null } });
       await audit(tx, id, actor, "project.restored");
     });
   }

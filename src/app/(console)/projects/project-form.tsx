@@ -1,4 +1,5 @@
 import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
+import { FormAttachments, type FormFile } from "@/components/form-attachments";
 import { FormFooter } from "@/components/screens";
 import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
@@ -20,7 +21,10 @@ export function ProjectForm({
   lists,
   requester,
   effortFromTasks = false,
+  files,
 }: {
+  /** Phase 194: an existing project's files, each to tick for removal (none on a new project). */
+  files?: FormFile[];
   /** The project adds up its estimated hours from its tasks (Settings tab): the field is read-only. */
   effortFromTasks?: boolean;
   /** Active project types. */
@@ -112,6 +116,7 @@ export function ProjectForm({
         <Textarea name="description" rows={4} defaultValue={v("description")} />
       </Field>
       {additional}
+      <FormAttachments existing={files} />
       <FormMessages />
       <FormFooter>
         <SubmitButton label={submitLabel} />

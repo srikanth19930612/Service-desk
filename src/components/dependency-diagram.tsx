@@ -68,17 +68,17 @@ export function DependencyDiagram({ graph, vertical, hrefOf, label }: { graph: G
 }
 
 /** The same drawing in words: each task and what it waits on. */
-export function DependencyList({ graph }: { graph: Graph }) {
+export function DependencyList({ graph, empty = "No task waits on another yet. Add preceding tasks on a task's page." }: { graph: Graph; empty?: string }) {
   const name = new Map(graph.nodes.map((n) => [n.id, n.label]));
   const waits = graph.nodes
     .filter((n) => n.kind === "task")
-    .map((n) => ({ task: n.label, on: graph.edges.filter((e) => e.kind === "dependsOn" && e.to === n.id).map((e) => name.get(e.from)!) }))
+    .map((n) => ({ id: n.id, task: n.label, on: graph.edges.filter((e) => e.kind === "dependsOn" && e.to === n.id).map((e) => name.get(e.from)!) }))
     .filter((r) => r.on.length);
-  if (!waits.length) return <p className="text-sm text-sd-muted">No task waits on another yet. Add preceding tasks on a task&apos;s page.</p>;
+  if (!waits.length) return <p className="text-sm text-sd-muted">{empty}</p>;
   return (
     <ul aria-label="Task dependencies" className="space-y-1 text-sm">
       {waits.map((r) => (
-        <li key={r.task}>
+        <li key={r.id}>
           <span className="font-medium text-slate-900">{r.task}</span> waits on {r.on.join(", ")}
         </li>
       ))}

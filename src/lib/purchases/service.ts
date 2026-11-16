@@ -30,7 +30,8 @@ export class PurchaseError extends Error {
   }
 }
 
-export function purchaseWhereFor(user: ScopedUser, action: string): Prisma.PurchaseOrderWhereInput | null {
+/** The orders a person may act on (`action`), as their scope reaches; for the trash, as their delete scope reaches. */
+function scoped(user: ScopedUser, action: string): Prisma.PurchaseOrderWhereInput | null {
   const scope = scopeFor(user.grants, "purchases", action);
   switch (scope) {
     case "ALL":
@@ -43,6 +44,18 @@ export function purchaseWhereFor(user: ScopedUser, action: string): Prisma.Purch
     default:
       return null;
   }
+}
+
+/** Orders in use the person may act on (`action`). Phase 192: orders in the trash are left out everywhere. */
+export function purchaseWhereFor(user: ScopedUser, action: string): Prisma.PurchaseOrderWhereInput | null {
+  const scope = scoped(user, action);
+  return scope ? { ...scope, deletedAt: null } : null;
+}
+
+/** Phase 192: trashed orders the person may restore or delete for good: as their delete scope, in the trash. */
+export function purchaseTrashWhereFor(user: ScopedUser): Prisma.PurchaseOrderWhereInput | null {
+  const scope = scoped(user, "delete");
+  return scope ? { ...scope, deletedAt: { not: null } } : null;
 }
 
 // The labels live in labels.ts (pure), for the list and its custom view columns.
@@ -136,7 +149,7 @@ export async function savePurchase(id: string | null, input: PurchaseInput, acto
       return po;
     }
     const current = await tx.purchaseOrder.findUnique({ where: { id } });
-    if (!current) throw new PurchaseError("That order no longer exists.");
+    if (!current || current.deletedAt) throw new PurchaseError("That order no longer exists.");
     if (current.status !== "DRAFT" && current.status !== "REJECTED") throw new PurchaseError("Only draft or rejected orders can be changed.");
     const cf = await applyRecordFields(tx, "PURCHASE", options.custom, current.customFields);
     if (cf?.errors) throw new PurchaseError("Check the highlighted fields.", cf.errors);
@@ -152,7 +165,8 @@ export async function savePurchase(id: string | null, input: PurchaseInput, acto
 
 /** Moves an order from one status to the next, refusing if someone else moved it first. */
 async function move(tx: Tx, id: string, from: string[], data: Prisma.PurchaseOrderUncheckedUpdateManyInput) {
-  const n = await tx.purchaseOrder.updateMany({ where: { id, status: { in: from as never } }, data });
+  // Phase 192: an order in the trash takes no step.
+  const n = await tx.purchaseOrder.updateMany({ where: { id, deletedAt: null, status: { in: from as never } }, data });
   if (n.count !== 1) throw new PurchaseError("This order has changed. Reload and try again.");
 }
 
@@ -238,7 +252,7 @@ export async function submitPurchase(id: string, actor: Actor) {
 /** May this person decide the order's current step? (They also need purchases.approve.) */
 export async function canDecideStep(orderId: string, userId: string) {
   const po = await db.purchaseOrder.findUnique({ where: { id: orderId }, include: { lines: true } });
-  if (!po || po.status !== "PENDING_APPROVAL" || po.requestedById === userId) return false;
+  if (!po || po.deletedAt || po.status !== "PENDING_APPROVAL" || po.requestedById === userId) return false;
   const step = await db.purchaseApproval.findFirst({ where: { orderId, status: "PENDING" }, orderBy: { sortOrder: "asc" } });
   if (!step || (step.approverIds.length && !step.approverIds.includes(userId))) return false;
   return mayApproveAmount(db, userId, { total: orderTotal(po.lines, po), currency: po.currency });
@@ -258,7 +272,7 @@ export async function decidePurchase(id: string, approve: boolean, comment: stri
   if (!approve && !comment?.trim()) throw new PurchaseError("Say why you reject it.", { comment: ["Say why you reject it."] });
   await db.$transaction(async (tx) => {
     const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { lines: true, requestedBy: { select: { email: true, isActive: true } } } });
-    if (!po) throw new PurchaseError("That order no longer exists.");
+    if (!po || po.deletedAt) throw new PurchaseError("That order no longer exists.");
     if (po.requestedById === actor.id) throw new PurchaseError("You cannot approve your own order.");
     if (po.status !== "PENDING_APPROVAL") throw new PurchaseError("This order has changed. Reload and try again.");
     let step = await tx.purchaseApproval.findFirst({ where: { orderId: id, status: "PENDING" }, orderBy: { sortOrder: "asc" } });
@@ -342,6 +356,84 @@ export async function cancelPurchase(id: string, actor: Actor) {
   });
 }
 
+/** Phase 192: days an order stays in the trash before it is deleted for good (the reference's 30). */
+export const PURCHASE_TRASH_DAYS = 30;
+
+/**
+ * Phase 192: Delete on the list and on an order's page, as in the reference: the selected orders
+ * the person may delete (their delete scope), in any status, go to the trash. Returns how many went.
+ */
+export async function trashPurchases(user: ScopedUser, ids: string[], actor: Actor): Promise<number> {
+  const scope = purchaseWhereFor(user, "delete");
+  if (!scope || !ids.length) return 0;
+  const allowed = await db.purchaseOrder.findMany({ where: { AND: [scope, { id: { in: ids } }] }, select: { id: true } });
+  let done = 0;
+  for (const { id } of allowed) {
+    const went = await db.$transaction(async (tx) => {
+      // Only one still in use: a second Delete at the same moment does nothing.
+      const n = await tx.purchaseOrder.updateMany({ where: { id, deletedAt: null }, data: { deletedAt: new Date() } });
+      if (n.count) await audit(tx, id, actor, "purchase.deleted");
+      return n.count === 1;
+    });
+    if (went) done++;
+  }
+  return done;
+}
+
+/** Phase 192: Restore on Trashed purchase orders, within the person's delete scope. Returns how many came back. */
+export async function restorePurchases(user: ScopedUser, ids: string[], actor: Actor): Promise<number> {
+  const scope = purchaseTrashWhereFor(user);
+  if (!scope || !ids.length) return 0;
+  const allowed = await db.purchaseOrder.findMany({ where: { AND: [scope, { id: { in: ids } }] }, select: { id: true } });
+  let done = 0;
+  for (const { id } of allowed) {
+    const back = await db.$transaction(async (tx) => {
+      const n = await tx.purchaseOrder.updateMany({ where: { id, deletedAt: { not: null } }, data: { deletedAt: null } });
+      if (n.count) await audit(tx, id, actor, "purchase.restored");
+      return n.count === 1;
+    });
+    if (back) done++;
+  }
+  return done;
+}
+
+/**
+ * Phase 192: deletes one trashed order for good, with its lines, approvals, invoices, payments,
+ * notes and contract links (the database takes them with it). Assets received on it stay, without
+ * the link to the order line; a service request it was for stays. The row is locked first, so an
+ * order restored at the same moment is left alone. A "Deleted for good" history row outlives it.
+ * False when it is no longer in the trash. `actor` null: the purge.
+ */
+export async function deletePurchaseForGood(id: string, actor: Actor | null) {
+  return db.$transaction(async (tx) => {
+    const [locked] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "PurchaseOrder" WHERE id = ${id} AND "deletedAt" IS NOT NULL FOR UPDATE`;
+    if (!locked) return false;
+    const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { number: true, title: true } });
+    await tx.purchaseOrder.delete({ where: { id } });
+    await audit(tx, id, actor ?? { id: null, type: "system" }, "purchase.purged", { detail: `${await purchaseRef(po.number)} ${po.title}` });
+    return true;
+  });
+}
+
+/** Phase 192: Delete on Trashed purchase orders, for the selected ones within the delete scope. Returns how many went. */
+export async function deletePurchasesForGood(user: ScopedUser, ids: string[], actor: Actor): Promise<number> {
+  const scope = purchaseTrashWhereFor(user);
+  if (!scope || !ids.length) return 0;
+  const allowed = await db.purchaseOrder.findMany({ where: { AND: [scope, { id: { in: ids } }] }, select: { id: true } });
+  let done = 0;
+  for (const { id } of allowed) if (await deletePurchaseForGood(id, actor)) done++;
+  return done;
+}
+
+/** Phase 192: deletes for good the orders trashed more than PURCHASE_TRASH_DAYS ago (the worker runs it daily). */
+export async function purgeTrashedPurchases(now = new Date()) {
+  const before = new Date(now.getTime() - PURCHASE_TRASH_DAYS * 86_400_000);
+  const old = await db.purchaseOrder.findMany({ where: { deletedAt: { lt: before } }, select: { id: true } });
+  let done = 0;
+  for (const { id } of old) if (await deletePurchaseForGood(id, null)) done++;
+  return done;
+}
+
 /**
  * Records goods received. Quantities never exceed what was ordered; the lines are locked so a
  * double click cannot receive twice. Lines with a product become in-store assets.
@@ -353,7 +445,7 @@ export async function receiveGoods(id: string, quantities: Record<string, number
     async (tx) => {
       await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`;
       const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { lines: { include: { product: true } } } });
-      if (!po) throw new PurchaseError("That order no longer exists.");
+      if (!po || po.deletedAt) throw new PurchaseError("That order no longer exists.");
       if (po.status !== "ORDERED" && po.status !== "PARTLY_RECEIVED") throw new PurchaseError("Only ordered goods can be received.");
       const inStore = await tx.assetState.findUnique({ where: { systemKey: "in_store" } });
       let created = 0;

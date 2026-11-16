@@ -18,6 +18,7 @@ import { changedFields, childActuals, closeChildren, complete, endingAt, openChi
 import type { ScopedUser } from "@/lib/requests/scope";
 import { bulkMessage, type MilestoneOp } from "./milestone-list";
 import { defaultProjectStatusId, ProjectError, projectAccess, projectRef, seesMilestone, type Actor } from "./service";
+import { LIVE_MILESTONE, trashCutoff } from "./trash";
 
 type Tx = Prisma.TransactionClient;
 
@@ -86,10 +87,10 @@ function parse(input: unknown) {
   return r.data;
 }
 
-/** The owner of a milestone must be a member of the project. */
+/** A new owner of a milestone must be an active member of the project (Phase 185: not one on the bench). */
 async function checkOwner(tx: Tx, projectId: string, ownerId: string | null | undefined) {
-  if (ownerId && !(await tx.projectMember.findUnique({ where: { projectId_userId: { projectId, userId: ownerId } }, select: { userId: true } }))) {
-    throw new ProjectError("Check the highlighted fields.", { ownerId: ["Choose a member of the project."] });
+  if (ownerId && !(await tx.projectMember.findFirst({ where: { projectId, userId: ownerId, isActive: true }, select: { userId: true } }))) {
+    throw new ProjectError("Check the highlighted fields.", { ownerId: ["Choose an active member of the project."] });
   }
 }
 
@@ -111,16 +112,20 @@ type Data = ReturnType<typeof parse>;
  * auto-close, actual time from the tasks, clearing the actual end, added-up effort.
  */
 async function write(tx: Tx, projectId: string, milestoneId: string | null, data: Partial<Data>, actor: Actor) {
+  // Phase 190: the project row first, in the order task saves and the trash take (project, then
+  // milestone), as this save may later update the project (added-up effort).
+  await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${projectId} FOR NO KEY UPDATE`;
   const project = await tx.project.findUnique({
     where: { id: projectId },
     select: { id: true, number: true, title: true, ownerId: true, isDeleted: true, settings: true, startDate: true, endDate: true, status: { select: { statusType: true, systemKey: true } } },
   });
   if (!project || project.isDeleted) throw new ProjectError("That project no longer exists.");
   const rules = readRules(project.settings);
-  const current = milestoneId ? await tx.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, include: { status: { select: { statusType: true, systemKey: true } } } }) : null;
+  const current = milestoneId ? await tx.projectMilestone.findFirst({ where: { id: milestoneId, projectId, ...LIVE_MILESTONE }, include: { status: { select: { statusType: true, systemKey: true } } } }) : null;
   if (milestoneId && !current) throw new ProjectError("That milestone no longer exists.");
   if (!current && rules.restrictCompleted && complete(project.status)) throw new ProjectError("Milestones cannot be added to a completed project.");
-  if (data.ownerId !== undefined) await checkOwner(tx, projectId, data.ownerId);
+  // A milestone keeps an owner who has since gone on the bench; a new one must be active.
+  if (data.ownerId !== undefined && data.ownerId !== current?.ownerId) await checkOwner(tx, projectId, data.ownerId);
   const status = await pickStatus(tx, data.statusId ?? current?.statusId ?? (await defaultProjectStatusId(tx)), current?.statusId);
   // Estimated hours added up from the tasks are not typed in.
   const typed = rules.aggregateEffort ? { ...data, estimatedHours: undefined } : data;
@@ -163,10 +168,10 @@ async function write(tx: Tx, projectId: string, milestoneId: string | null, data
   }
   let m;
   if (!current) {
-    // Last in the milestone order (after the highest place: deletions leave gaps).
-    const last = await tx.projectMilestone.aggregate({ where: { projectId }, _max: { sortOrder: true } });
+    // Last in the milestone order (after the highest live place).
+    const last = await tx.projectMilestone.aggregate({ where: { projectId, ...LIVE_MILESTONE }, _max: { sortOrder: true } });
     const n = (last._max.sortOrder ?? -1) + 1;
-    m = await tx.projectMilestone.create({ data: { ...fields, title: fields.title ?? "", projectId, done, sortOrder: n } });
+    m = await tx.projectMilestone.create({ data: { ...fields, title: fields.title ?? "", projectId, done, sortOrder: n, createdById: actor.id } });
     await audit(tx, "Project", projectId, actor, "project.milestone_added", { detail: m.title });
     await audit(tx, "ProjectMilestone", m.id, actor, "milestone.created");
   } else {
@@ -206,7 +211,7 @@ async function write(tx: Tx, projectId: string, milestoneId: string | null, data
   await tell("project.milestone.reassigned", ev.previousOwner);
   if (ev.closed) {
     await tell("project.milestone.closed", project.ownerId);
-    if (!(await tx.projectMilestone.count({ where: { projectId, done: false } }))) await tell("project.milestone.allClosed", project.ownerId);
+    if (!(await tx.projectMilestone.count({ where: { projectId, done: false, ...LIVE_MILESTONE } }))) await tell("project.milestone.allClosed", project.ownerId);
   }
   if (ev.rescheduled) {
     await tell("project.milestone.rescheduled.projectOwner", project.ownerId);
@@ -246,23 +251,22 @@ async function statusFor(tx: Tx, close: boolean) {
 /** Close and Reopen: the milestone takes the Closed status, or goes back to Open. */
 export async function toggleMilestone(projectId: string, milestoneId: string, actor: Actor) {
   await db.$transaction(async (tx) => {
-    const m = await tx.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, select: { done: true } });
+    const m = await tx.projectMilestone.findFirst({ where: { id: milestoneId, projectId, ...LIVE_MILESTONE }, select: { done: true } });
     if (!m) throw new ProjectError("That milestone no longer exists.");
     await write(tx, projectId, milestoneId, { statusId: await statusFor(tx, !m.done) }, actor);
   });
 }
 
-/** Deletes a milestone with its comments; its tasks stay on the project without a milestone. */
 /**
  * "Organize": moves a milestone one place up or down in its project's milestone order. The
- * milestones are numbered 0..n first in their current order (deleted ones leave gaps), then
- * the two neighbours swap. False when it cannot move.
+ * live milestones are numbered 0..n first in their current order, then the two neighbours swap.
+ * False when it cannot move.
  */
 export async function moveMilestone(projectId: string, milestoneId: string, direction: "up" | "down", actor: Actor) {
   return db.$transaction(async (tx) => {
     // Locked, so two moves at once cannot leave two milestones on one place.
     await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${projectId} FOR UPDATE`;
-    const list = await tx.projectMilestone.findMany({ where: { projectId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, title: true } });
+    const list = await tx.projectMilestone.findMany({ where: { projectId, ...LIVE_MILESTONE }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, title: true } });
     const at = list.findIndex((m) => m.id === milestoneId);
     const to = direction === "up" ? at - 1 : at + 1;
     if (at < 0 || to < 0 || to >= list.length) return false;
@@ -297,7 +301,7 @@ export async function bulkMilestones(
   if (op === "assign" && !owner) return { error: "Choose an owner, or Nobody." };
   const ownerId = op === "pickup" ? user.id : owner === "none" ? null : owner;
   const actor: Actor = { id: user.id, name: user.name, type: "user" };
-  const rows = await db.projectMilestone.findMany({ where: { id: { in: unique }, projectId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, ownerId: true, done: true } });
+  const rows = await db.projectMilestone.findMany({ where: { id: { in: unique }, projectId, ...LIVE_MILESTONE }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, ownerId: true, done: true } });
   let done = 0;
   let reason: string | undefined;
   for (const m of rows) {
@@ -318,20 +322,149 @@ export async function bulkMilestones(
   return done ? { ok: true, message } : { error: message };
 }
 
+/** The live milestones close up (0..n), so the milestone order shows the same number everywhere. */
+async function closeUp(tx: Tx, projectId: string) {
+  const rest = await tx.projectMilestone.findMany({ where: { projectId, ...LIVE_MILESTONE }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, sortOrder: true } });
+  for (const [i, r] of rest.entries()) if (r.sortOrder !== i) await tx.projectMilestone.update({ where: { id: r.id }, data: { sortOrder: i } });
+}
+
+/** Added-up effort leaves out (or takes back) a milestone's tasks as it goes to or comes from the trash. */
+async function effortAgain(tx: Tx, projectId: string) {
+  const p = await tx.project.findUnique({ where: { id: projectId }, select: { settings: true } });
+  if (p && readRules(p.settings).aggregateEffort) await recomputeEffort(tx, projectId);
+}
+
+/**
+ * Phase 190: Delete, as in the reference, moves a milestone to its project's trash with its
+ * tasks (their comments, files and logged time stay, for a restore). What ties it to the rest
+ * of the desk goes: the dependencies between its tasks and tasks outside it, its links to
+ * releases and the timers running on its tasks. The live milestones close up their order.
+ * The milestone row is locked before its tasks are marked, so a task saved into it at the same
+ * moment either goes with it or is refused (saveTask takes the same row FOR SHARE).
+ */
 export async function deleteMilestone(projectId: string, milestoneId: string, actor: Actor) {
+  await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${projectId} FOR UPDATE`;
+    const [m] = await tx.$queryRaw<{ id: string; title: string }[]>`
+      SELECT id, title FROM "ProjectMilestone" WHERE id = ${milestoneId} AND "projectId" = ${projectId} AND "deletedAt" IS NULL FOR UPDATE`;
+    if (!m) throw new ProjectError("That milestone no longer exists.");
+    const now = new Date();
+    // The tasks still in it when the update runs (one moved out meanwhile is left alone).
+    const ids = (await tx.$queryRaw<{ id: string }[]>`
+      UPDATE "ProjectTask" SET "trashedAt" = ${now} WHERE "milestoneId" = ${m.id} AND "trashedAt" IS NULL RETURNING id`).map((t) => t.id);
+    await tx.projectMilestone.update({ where: { id: m.id }, data: { deletedAt: now } });
+    if (ids.length) {
+      // Dependencies inside the milestone come back with it; those reaching outside go.
+      await tx.projectTaskLink.deleteMany({
+        where: { OR: [{ taskId: { in: ids }, dependsOnId: { notIn: ids } }, { dependsOnId: { in: ids }, taskId: { notIn: ids } }] },
+      });
+      await tx.taskTimer.deleteMany({ where: { kind: "project", taskId: { in: ids } } });
+    }
+    await tx.releaseMilestoneLink.deleteMany({ where: { milestoneId: m.id } });
+    await closeUp(tx, projectId);
+    await audit(tx, "Project", projectId, actor, "project.milestone_trashed", { detail: m.title });
+    await effortAgain(tx, projectId);
+  });
+}
+
+/** Phase 190: the trash view's lists need the delete right on milestones (as Delete does). */
+async function trashAccess(user: ScopedUser, projectId: string) {
+  const access = await projectAccess(user, projectId);
+  return access?.milestones.delete ? access : null;
+}
+
+/**
+ * Phase 190: Restore on the Trashed milestones view: each selected milestone comes back with the
+ * tasks that went with it, last in the milestone order. Returns how many came back.
+ */
+export async function restoreMilestones(user: ScopedUser & { name: string }, projectId: string, ids: string[]): Promise<number> {
+  const access = await trashAccess(user, projectId);
+  if (!access) throw new ProjectError("You cannot delete milestones in this project.");
+  const actor: Actor = { id: user.id, name: user.name, type: "user" };
+  let done = 0;
+  for (const id of [...new Set(ids)].slice(0, 100)) {
+    const back = await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${projectId} FOR UPDATE`;
+      const m = await tx.projectMilestone.findFirst({ where: { id, projectId, deletedAt: { not: null } }, select: { id: true, title: true, ownerId: true } });
+      if (!m || !seesMilestone(access, user.id, m)) return false;
+      const last = await tx.projectMilestone.aggregate({ where: { projectId, ...LIVE_MILESTONE }, _max: { sortOrder: true } });
+      await tx.projectMilestone.update({ where: { id: m.id }, data: { deletedAt: null, sortOrder: (last._max.sortOrder ?? -1) + 1 } });
+      await tx.projectTask.updateMany({ where: { milestoneId: m.id, trashedAt: { not: null } }, data: { trashedAt: null } });
+      await audit(tx, "Project", projectId, actor, "project.milestone_restored", { detail: m.title });
+      await effortAgain(tx, projectId);
+      return true;
+    });
+    if (back) done++;
+  }
+  return done;
+}
+
+/**
+ * Phase 190: deletes one trashed milestone for good, with its tasks (their dependencies, timers
+ * and files), comments and files; time logged on its tasks stays on the project, as when a task
+ * is deleted. The project and the milestone are locked first, so one restored at the same moment
+ * is left alone. False when it is no longer in the trash. `actor` null: the purge.
+ */
+export async function deleteMilestoneForGood(projectId: string, milestoneId: string, actor: Actor | null) {
   const files = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${projectId} FOR UPDATE`;
-    const m = await tx.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, select: { id: true, title: true } });
-    if (!m) throw new ProjectError("That milestone no longer exists.");
-    // Its own files go with it (the rows by cascade, the stored files once this commits).
-    const files = await tx.attachment.findMany({ where: { milestoneId: m.id }, select: { storageKey: true, fileName: true, mimeType: true, size: true } });
+    const [m] = await tx.$queryRaw<{ id: string; title: string }[]>`
+      SELECT id, title FROM "ProjectMilestone" WHERE id = ${milestoneId} AND "projectId" = ${projectId} AND "deletedAt" IS NOT NULL FOR UPDATE`;
+    if (!m) return null;
+    // Its trashed tasks go by hand: a task's milestone link is SET NULL, not a cascade.
+    const taskIds = (await tx.projectTask.findMany({ where: { milestoneId: m.id, trashedAt: { not: null } }, select: { id: true } })).map((t) => t.id);
+    const files = await tx.attachment.findMany({
+      where: { OR: [{ milestoneId: m.id }, ...(taskIds.length ? [{ projectTaskId: { in: taskIds } }] : [])] },
+      select: { storageKey: true, fileName: true, mimeType: true, size: true },
+    });
+    if (taskIds.length) {
+      await tx.taskTimer.deleteMany({ where: { kind: "project", taskId: { in: taskIds } } });
+      await tx.projectTask.deleteMany({ where: { id: { in: taskIds } } });
+    }
     await tx.projectMilestone.delete({ where: { id: m.id } });
-    // The rest close up, so the milestone order shows the same number everywhere.
-    const rest = await tx.projectMilestone.findMany({ where: { projectId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, sortOrder: true } });
-    for (const [i, r] of rest.entries()) if (r.sortOrder !== i) await tx.projectMilestone.update({ where: { id: r.id }, data: { sortOrder: i } });
-    await audit(tx, "Project", projectId, actor, "project.milestone_deleted", { detail: m.title });
+    await tx.auditLog.create({
+      data: { actorId: actor?.id ?? null, actorType: actor ? "user" : "system", action: "project.milestone_purged", entityType: "Project", entityId: projectId, changes: { detail: m.title } },
+    });
     return files;
   });
+  if (files === null) return false;
   // Best effort: the milestone is gone either way.
   if (files.length) await removeFiles(files).catch(() => undefined);
+  return true;
+}
+
+/** Phase 190: Delete on the Trashed milestones view, for the selected ones. Returns how many went. */
+export async function deleteMilestonesForGood(user: ScopedUser & { name: string }, projectId: string, ids: string[]): Promise<number> {
+  const access = await trashAccess(user, projectId);
+  if (!access) throw new ProjectError("You cannot delete milestones in this project.");
+  const actor: Actor = { id: user.id, name: user.name, type: "user" };
+  const rows = await db.projectMilestone.findMany({ where: { id: { in: [...new Set(ids)].slice(0, 100) }, projectId, deletedAt: { not: null } }, select: { id: true, ownerId: true } });
+  let done = 0;
+  for (const m of rows) if (seesMilestone(access, user.id, m) && (await deleteMilestoneForGood(projectId, m.id, actor))) done++;
+  return done;
+}
+
+/** Phase 190: deletes for good the milestones trashed more than MILESTONE_TRASH_DAYS ago (the worker runs it daily). */
+export async function purgeTrashedMilestones(now = new Date()) {
+  const old = await db.projectMilestone.findMany({ where: { deletedAt: { lt: trashCutoff(now) } }, select: { id: true, projectId: true } });
+  let done = 0;
+  for (const m of old) if (await deleteMilestoneForGood(m.projectId, m.id, null)) done++;
+  return done;
+}
+
+export type TrashedMilestone = { id: string; title: string; deletedAt: Date; tasks: number; owner: string | null };
+
+/**
+ * Phase 190: the project's Trashed milestones view, newest first, narrowed by when they went
+ * (`range`, from trashRange). Null when the person may not see the trash.
+ */
+export async function trashedMilestones(user: ScopedUser, projectId: string, range: { gte: Date; lt: Date } | null): Promise<TrashedMilestone[] | null> {
+  const access = await trashAccess(user, projectId);
+  if (!access) return null;
+  const rows = await db.projectMilestone.findMany({
+    where: { projectId, deletedAt: range ?? { not: null } },
+    orderBy: [{ deletedAt: "desc" }, { id: "asc" }],
+    select: { id: true, title: true, deletedAt: true, ownerId: true, owner: { select: { name: true } }, _count: { select: { tasks: true } } },
+  });
+  return rows.filter((m) => seesMilestone(access, user.id, m)).map((m) => ({ id: m.id, title: m.title, deletedAt: m.deletedAt!, tasks: m._count.tasks, owner: m.owner?.name ?? null }));
 }

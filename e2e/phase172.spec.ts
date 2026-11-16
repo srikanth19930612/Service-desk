@@ -43,12 +43,15 @@ test("the change list's views, List view, table settings and Close", async ({ pa
   await expect(head).toContainText("Workflow");
   await expect(head).toContainText("Change owner");
   await expect(head).toContainText("Workflow");
-  await openDetails(menu(page, "columns"));
-  await menu(page, "columns").getByRole("checkbox", { name: "Workflow", exact: true }).uncheck();
-  await menu(page, "columns").getByRole("checkbox", { name: "Template", exact: true }).check();
-  await menu(page, "columns").getByRole("button", { name: "Show columns" }).click();
-  await expect(head).toContainText("Template");
-  await expect(head).not.toContainText("Workflow");
+  // Until the list shows them: Reset's reply remounts the chooser, which can undo a tick made before it lands.
+  await expect(async () => {
+    await openDetails(menu(page, "columns"));
+    await menu(page, "columns").getByRole("checkbox", { name: "Workflow", exact: true }).uncheck({ timeout: 2_000 });
+    await menu(page, "columns").getByRole("checkbox", { name: "Template", exact: true }).check({ timeout: 2_000 });
+    await menu(page, "columns").getByRole("button", { name: "Show columns" }).click({ timeout: 2_000 });
+    await expect(head).toContainText("Template", { timeout: 3_000 });
+    await expect(head).not.toContainText("Workflow", { timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
   await expect(page.getByRole("row").filter({ hasText: done })).toContainText("Close");
 
   // Table settings: title A to Z, ten to a page; the choice stays in the address. Saving the

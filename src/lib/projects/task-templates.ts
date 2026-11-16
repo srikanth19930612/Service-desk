@@ -2,6 +2,7 @@
 // templates, each through the project's own task save (its rules, notifications and history).
 // Server only; the task's fields come from task-template-input.ts.
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE } from "./trash";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { offeredInProjects, templateTaskInput } from "./task-template-input";
 import { ProjectError, projectAccess, saveTask, seesMilestone, type Actor } from "./service";
@@ -27,7 +28,7 @@ export async function addTasksFromTemplates(
   const templates = (await db.taskTemplate.findMany({ where: { id: { in: ids } }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] })).filter(offeredInProjects);
   if (!templates.length) return { error: "Those task templates are no longer available." };
   if (milestoneId) {
-    const m = await db.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, select: { ownerId: true } });
+    const m = await db.projectMilestone.findFirst({ where: { id: milestoneId, projectId, ...LIVE_MILESTONE }, select: { ownerId: true } });
     if (!m || !seesMilestone(access, user.id, m)) return { error: "Choose one of the project's milestones." };
   }
   // Someone who sees only their own milestones or tasks gets tasks they own, so they still see them.
@@ -37,7 +38,8 @@ export async function addTasksFromTemplates(
   let added = 0;
   for (const t of templates) {
     try {
-      await saveTask(projectId, null, templateTaskInput(t, { now, zone, milestoneId, ownerId }), actor);
+      // Phase 187: the task remembers its template (its page and the List view show it).
+      await saveTask(projectId, null, templateTaskInput(t, { now, zone, milestoneId, ownerId }), actor, { templateId: t.id });
       added++;
     } catch (err) {
       if (!(err instanceof ProjectError)) throw err;

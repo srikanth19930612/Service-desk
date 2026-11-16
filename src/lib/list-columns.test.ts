@@ -51,6 +51,25 @@ describe("list columns", () => {
     expect(["constructor", "toString", "", 3, null].some(isColumnList)).toBe(false);
   });
 
+  it("offers a project's milestones the reference's columns, the Phase 176 ones on by default (Phase 191)", () => {
+    expect(keys(chosenColumns("projectMilestones", null))).toEqual(["owner", "scheduleEnd", "tasks"]);
+    expect(columnsOf("projectMilestones").map((c) => c.label)).toEqual([
+      "Owned by",
+      "Schedule end",
+      "Tasks",
+      "Actual end",
+      "Actual hours",
+      "Actual start",
+      "Created by",
+      "Created time",
+      "Estimated hours",
+      "Milestone order",
+      "Projected end",
+      "Schedule start",
+    ]);
+    expect(keys(chosenColumns("projectMilestones", { projectMilestones: ["order", "createdBy", "nonsense"] }))).toEqual(["order", "createdBy"]);
+  });
+
   it("has no column twice on any list", () => {
     for (const list of Object.keys(LIST_COLUMN_SETS) as (keyof typeof LIST_COLUMN_SETS)[]) {
       const k = keys(columnsOf(list));

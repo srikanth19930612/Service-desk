@@ -13,6 +13,7 @@ import { CiLinksPanel } from "@/components/ci-links";
 import {
   ActionGroup,
   ActionsMenu,
+  MenuItem,
   AssocCount,
   AssocHeading,
   BackButton,
@@ -29,12 +30,16 @@ import {
   StageNav,
   StatusBand,
 } from "@/components/screens";
-import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
+import { HistoryTab, TasksTab, TimeTab } from "@/components/work-tabs";
+import { readConversationFilter } from "@/components/conversations-tab";
+import { RecordConversationsTab } from "@/components/record-conversations";
+import { readConversationOpen } from "@/lib/problems/conversation-open";
 import { RecordAttachments } from "@/components/record-attachments";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { neighbourNumbers } from "@/lib/neighbours";
 import { loadReleaseOptions } from "@/lib/releases/options";
 import { releaseWhereFor } from "@/lib/releases/scope";
@@ -72,7 +77,7 @@ const SECTIONS = [
   ["assets", "Assets"],
   ["cis", "CIs"],
   ["tasks", "Tasks"],
-  ["notes", "Notes"],
+  ["conversations", "Conversations"],
   ["time", "Worklogs"],
   ["reminders", "Reminders"],
   ["announcements", "Announcements"],
@@ -81,6 +86,11 @@ const SECTIONS = [
 
 const HISTORY_LABELS: Record<string, string> = {
   "release.created": "Release created",
+  // Phase 199: Copy release.
+  "release.copied": "Copied to a new release",
+  "release.copied_from": "Copied from another release",
+  // Phase 200: Send notification.
+  "release.notified": "Notification sent",
   "release.stage_approved": "Stage signed off",
   "announcement.added": "Announcement added",
   "announcement.deleted": "Announcement deleted",
@@ -129,7 +139,10 @@ const barButton = "inline-flex h-[1.7333rem] items-center gap-1.5 rounded border
 export default async function ReleasePage({ params, searchParams }: PageProps<"/releases/[number]">) {
   const user = await requireUser();
   const number = recordNumber((await params).number) ?? 0;
-  const tab = String((await searchParams).tab ?? "overview");
+  const sp = await searchParams;
+  // Phase 200: the Notes tab became Conversations (notes are part of it), as on problems.
+  const askedTab = String(sp.tab ?? "overview");
+  const tab = askedTab === "notes" ? "conversations" : askedTab;
   const scope = releaseWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();
   const include = {
@@ -211,6 +224,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
   const canSendBack = canEdit && earlier.length > 0;
   const canCancel = canEdit && can(user, "releases", "close");
   const canTrash = !release.isDeleted && Boolean(deleteScope);
+  // Phase 199: Copy release, for people who may create releases (as Copy change).
+  const canCopy = !release.isDeleted && can(user, "releases", "create");
   const square = (v: { name: string; color: string | null } | null) =>
     v ? (
       <Badge color={v.color} shape="square">
@@ -320,8 +335,18 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
               </div>
             </div>
           </details>
-          {canSendBack || canCancel || canTrash ? (
+          {/* Phase 197: the reference's Actions (Add note, task and worklog, Delete, an announcement), then ours. */}
+          {(canEdit && !release.isDeleted) || canCopy || canSendBack || canCancel || canTrash ? (
           <ActionsMenu>
+            {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("conversations")}&open=note#add-note`}>Add note</MenuItem> : null}
+            {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("tasks")}#add-task`}>Add task</MenuItem> : null}
+            {canEdit && !release.isDeleted ? <MenuItem href={`/releases/${number}/tasks/from-template`}>Add task from template</MenuItem> : null}
+            {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("time")}#add-worklog`}>Add worklog</MenuItem> : null}
+            {/* Phase 199: the reference's Copy Release (choose the parts, then the New release form). */}
+            {canCopy ? <MenuItem href={`/releases/${number}/copy`}>Copy release</MenuItem> : null}
+            {canTrash ? <ConfirmButton variant="menu" action={trashReleaseAction.bind(null, release.id)} label="Delete release" confirm="Move this release to the trash?" /> : null}
+            {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("announcements")}#new-announcement`}>Make an announcement</MenuItem> : null}
+            {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("conversations")}&open=notify#send-notification`}>Send notification</MenuItem> : null}
             {canSendBack ? (
               <MenuDisclosure item="send-back" label="Send back">
                 <ActionForm action={sendBackReleaseAction.bind(null, release.id)} submitLabel="Send back" className="space-y-2">
@@ -345,7 +370,6 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
                 </ActionForm>
               </MenuDisclosure>
             ) : null}
-            {canTrash ? <ConfirmButton variant="menu" action={trashReleaseAction.bind(null, release.id)} label="Move to trash" confirm="Move this release to the trash?" /> : null}
           </ActionsMenu>
           ) : null}
         </>
@@ -526,9 +550,16 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
       ) : tab === "sub" ? (
         <SubReleasesTab releaseId={release.id} parentId={release.parentId} canEdit={editable > 0 && !release.isDeleted} user={user} releasePrefix={settings.releasePrefix} />
       ) : tab === "tasks" ? (
-        <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} stageLabels={RELEASE_STAGE_LABEL} stage={null} />
-      ) : tab === "notes" ? (
-        <NotesTab owner={owner} userId={user.id} canEdit={canEdit} />
+        <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} stageLabels={RELEASE_STAGE_LABEL} stage={null} added={(await searchParams).added} />
+      ) : tab === "conversations" ? (
+        <RecordConversationsTab
+          kind="release"
+          record={{ id: release.id, number: release.number, title: release.title, ref }}
+          userId={user.id}
+          canEdit={canEdit && !release.isDeleted}
+          filter={readConversationFilter(sp)}
+          openForm={readConversationOpen(sp).form}
+        />
       ) : tab === "time" ? (
         <TimeTab owner={owner} userId={user.id} canEdit={canEdit} types={options.worklogType} />
       ) : tab === "reminders" ? (
@@ -719,7 +750,7 @@ async function MilestonesTab({ releaseId, canEdit, user }: { releaseId: string; 
   const [links, projects] = scope
     ? await Promise.all([
         db.releaseMilestoneLink.findMany({
-          where: { releaseId, milestone: { project: scope } },
+          where: { releaseId, milestone: { project: scope, ...LIVE_MILESTONE } },
           include: { milestone: { include: { owner: { select: { name: true } }, status: { select: { name: true } }, project: { select: { id: true, number: true, title: true } } } } },
           orderBy: { createdAt: "asc" },
         }),
@@ -728,7 +759,7 @@ async function MilestonesTab({ releaseId, canEdit, user }: { releaseId: string; 
     : [[], []];
   const prefix = (await getSetting("operations")).projectPrefix;
   const choices = projects.length
-    ? await db.projectMilestone.findMany({ where: { projectId: { in: projects.map((p) => p.projectId) } }, orderBy: [{ project: { number: "asc" } }, { sortOrder: "asc" }], select: { id: true, title: true, project: { select: { number: true } } }, take: 200 })
+    ? await db.projectMilestone.findMany({ where: { projectId: { in: projects.map((p) => p.projectId) }, ...LIVE_MILESTONE }, orderBy: [{ project: { number: "asc" } }, { sortOrder: "asc" }], select: { id: true, title: true, project: { select: { number: true } } }, take: 200 })
     : [];
   const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
   return (

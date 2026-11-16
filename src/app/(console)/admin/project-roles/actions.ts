@@ -37,10 +37,12 @@ export async function saveProjectRole(id: string | null, _: FormState, formData:
 
 export async function deleteProjectRole(id: string): Promise<FormState> {
   const admin = await requireAdmin(AREA);
-  const role = await db.projectRole.findUnique({ where: { id }, include: { _count: { select: { members: true } } } });
+  const role = await db.projectRole.findUnique({ where: { id }, include: { _count: { select: { members: true, templateMembers: true } } } });
   if (!role) return { error: "Role not found." };
   if (role.systemKey) return { error: "Built-in roles can be renamed or switched off, not deleted." };
   if (role._count.members) return { error: `This role is held by ${role._count.members} project member(s). Give them another role first.` };
+  // Phase 186: members of project templates hold roles too.
+  if (role._count.templateMembers) return { error: `This role is held by ${role._count.templateMembers} project template member(s). Give them another role first.` };
   await db.projectRole.delete({ where: { id } });
   await audit({ actorId: admin.id, action: "delete", entityType: "ProjectRole", entityId: id });
   revalidatePath("/admin/project-roles");

@@ -11,9 +11,13 @@ const clock = { now: new Date("2026-11-14T06:00:00Z"), todayStart: new Date("202
 
 describe("purchase order views", () => {
   it("are the reference's, and every older key still works", () => {
-    expect(Object.keys(PURCHASE_VIEWS)).toHaveLength(17);
+    expect(Object.keys(PURCHASE_VIEWS)).toHaveLength(18);
     for (const old of ["open", "approval", "receiving", "closed", "all"]) expect(isPurchaseView(old)).toBe(true);
-    expect(["constructor", "", undefined, "trash"].some(isPurchaseView)).toBe(false);
+    expect(["constructor", "", undefined, "deleted"].some(isPurchaseView)).toBe(false);
+    // Phase 192: the trash is the last view; its own scope picks the orders.
+    expect(Object.keys(PURCHASE_VIEWS).at(-1)).toBe("trash");
+    expect(PURCHASE_VIEWS.trash).toBe("Trashed purchase orders");
+    expect(purchaseViewWhere("trash", clock)).toEqual({});
     expect(isBillingView("paymentDone")).toBe(true);
     expect(isBillingView("closed")).toBe(false);
   });
@@ -55,10 +59,13 @@ describe("Invoice received and Payment done", () => {
 });
 
 describe("table settings and columns", () => {
-  it("sort by stored columns only, newest first by default", () => {
+  it("sort by the stored columns in the database, newest first by default", () => {
     expect(sortKeyOf(PURCHASE_SORTS, "requiredBy")).toBe("requiredBy");
-    expect(sortKeyOf(PURCHASE_SORTS, "total")).toBeNull();
     expect(orderFor(PURCHASE_SORTS.requiredBy, "asc")).toEqual([{ requiredBy: { sort: "asc", nulls: "last" } }, { number: "desc" }]);
+    // Phase 196: status in the database too; the total and the names are worked out per order (sort.ts).
+    expect(orderFor(PURCHASE_SORTS.status, "desc")).toEqual([{ status: "desc" }, { number: "desc" }]);
+    expect(sortKeyOf(PURCHASE_SORTS, "total")).toBe("total");
+    expect(sortKeyOf(PURCHASE_SORTS, "template")).toBeNull();
   });
 
   it("start with the reference's six", () => {

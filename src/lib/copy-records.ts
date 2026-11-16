@@ -5,6 +5,7 @@
 import type * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { linkedAssetIds } from "@/lib/assets/links";
 import { createAsset, AssetError, type AssetActor } from "@/lib/assets/service";
 import { ChangeSchema, ChangeError, createChange, type ChangeActor } from "@/lib/changes/service";
@@ -13,6 +14,12 @@ import { readRules, recomputeEffort } from "@/lib/projects/rules";
 import { ProjectError, saveProject, type Actor as ProjectActor } from "@/lib/projects/service";
 import { PurchaseError, savePurchase, type Actor as PurchaseActor } from "@/lib/purchases/service";
 import { recordWork } from "@/lib/work/items";
+import { attachmentOwner } from "@/lib/record-attachments";
+import { copyStages } from "@/lib/releases/copy-parts";
+import { oneReleaseWhere } from "@/lib/releases/scope";
+import { ReleaseError, type ReleaseActor } from "@/lib/releases/service";
+import type { ScopedUser } from "@/lib/requests/scope";
+import { readStoredFile, removeFiles, saveBuffer, type StoredFile } from "@/lib/storage";
 
 type Row = Record<string, unknown>;
 
@@ -75,12 +82,134 @@ export async function copyChange(id: string, actor: ChangeActor, options: { canC
   return copy;
 }
 
+// Phase 199: Copy release, in the reference's two steps. The New release form, filled in from the
+// source, creates the copy through createRelease; the parts ticked on the copy page follow here.
+
+/** The release a copy starts from: one the person may see, not in the trash. */
+export async function releaseCopySource(user: ScopedUser, id: string) {
+  const where = oneReleaseWhere(user, "view", id);
+  return where ? db.release.findFirst({ where: { AND: [where, { isDeleted: false }] } }) : null;
+}
+
+/** The source's own files (one owner each, Phase 179): what Attachments copies. */
+export async function releaseOwnFiles(sourceId: string) {
+  const rows = await db.attachment.findMany({ where: { releaseId: sourceId }, orderBy: { createdAt: "asc" } });
+  return rows.filter((a) => {
+    const owner = attachmentOwner(a);
+    return Boolean(owner && owner !== "other" && owner.kind === "release" && owner.id === sourceId);
+  });
+}
+
+/**
+ * The source's own files stored again for the copy, before it is created: a file missing from
+ * storage refuses the copy and names it (nothing written stays behind).
+ */
+export async function storeReleaseCopyFiles(sourceId: string): Promise<StoredFile[]> {
+  const copies: StoredFile[] = [];
+  for (const f of await releaseOwnFiles(sourceId)) {
+    try {
+      copies.push(await saveBuffer(f.fileName, f.mimeType, await readStoredFile(f.storageKey)));
+    } catch {
+      await removeFiles(copies);
+      throw new ReleaseError(`The file ${f.fileName} of the release being copied is missing from storage. Untick Attachments to copy the rest.`);
+    }
+  }
+  return copies;
+}
+
+/**
+ * The ticked parts of `source` onto the new release, in one transaction: its template (while still
+ * active), the roll out and back out plans, the chosen stages' notes and tasks (open, without dates,
+ * keeping owner, priority, type, group, estimate, cost, reminders, additional fields and template;
+ * their dependencies are not copied), its downtimes with their CIs (scheduled times kept, actual
+ * times and notices not), the files stored for it, and both histories. `files` are removed if it fails.
+ */
+export async function copyReleaseParts(source: { id: string; number: number; templateId: string | null; rolloutPlan: string | null; backoutPlan: string | null; stageNotes: unknown }, copy: { id: string; number: number }, parts: Set<string>, files: StoredFile[], actor: ReleaseActor) {
+  const taskStages = copyStages(parts, "tasks");
+  const noteStages = copyStages(parts, "notes");
+  const [tasks, downtimes, template] = await Promise.all([
+    taskStages.length
+      ? db.workTask.findMany({
+          // Tasks of no stage are the submission's, as on the release's Tasks tab.
+          where: { releaseId: source.id, OR: [{ stage: { in: taskStages } }, ...(taskStages.includes("submission") ? [{ stage: null }] : [])] },
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        })
+      : [],
+    parts.has("downtime") ? db.ciDowntime.findMany({ where: { releaseId: source.id }, orderBy: { scheduledStart: "asc" }, include: { cis: { select: { ciId: true } } } }) : [],
+    source.templateId ? db.releaseTemplate.findFirst({ where: { id: source.templateId, isActive: true }, select: { id: true } }) : null,
+  ]);
+  const allNotes = (source.stageNotes && typeof source.stageNotes === "object" ? source.stageNotes : {}) as Record<string, unknown>;
+  const notes = Object.fromEntries(noteStages.filter((s) => typeof allNotes[s] === "string" && allNotes[s]).map((s) => [s, allNotes[s] as string]));
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.release.update({
+        where: { id: copy.id },
+        data: {
+          templateId: template?.id ?? null,
+          ...(parts.has("rollout") ? { rolloutPlan: source.rolloutPlan } : {}),
+          ...(parts.has("backout") ? { backoutPlan: source.backoutPlan } : {}),
+          ...(Object.keys(notes).length ? { stageNotes: notes } : {}),
+        },
+      });
+      if (tasks.length) {
+        // A task template deleted since is simply not named.
+        const askedTemplates = [...new Set(tasks.map((t) => t.templateId).filter((x): x is string => Boolean(x)))];
+        const live = new Set(askedTemplates.length ? (await tx.taskTemplate.findMany({ where: { id: { in: askedTemplates } }, select: { id: true } })).map((t) => t.id) : []);
+        await tx.workTask.createMany({
+          data: tasks.map((t, i) => ({
+            releaseId: copy.id,
+            stage: t.stage,
+            title: t.title,
+            description: t.description,
+            customFields: t.customFields as Prisma.InputJsonValue,
+            priorityId: t.priorityId,
+            taskTypeId: t.taskTypeId,
+            groupId: t.groupId,
+            ownerId: t.ownerId,
+            estimatedMinutes: t.estimatedMinutes,
+            additionalCost: t.additionalCost,
+            notifyBeforeMinutes: t.notifyBeforeMinutes,
+            notifyBeforeEndMinutes: t.notifyBeforeEndMinutes,
+            templateId: t.templateId && live.has(t.templateId) ? t.templateId : null,
+            sortOrder: i,
+            createdById: actor.id,
+          })),
+        });
+        await recordWork(tx, { kind: "release", id: copy.id }, actor, "task.created", { title: `${tasks.length} task(s) copied from release #${source.number}` });
+      }
+      for (const d of downtimes) {
+        await tx.ciDowntime.create({
+          data: {
+            description: d.description,
+            typeId: d.typeId,
+            scheduledStart: d.scheduledStart,
+            scheduledEnd: d.scheduledEnd,
+            servicesAffected: d.servicesAffected,
+            releaseId: copy.id,
+            createdById: actor.id,
+            cis: { create: d.cis.map((c) => ({ ciId: c.ciId })) },
+          },
+        });
+      }
+      if (files.length) {
+        await tx.attachment.createMany({ data: files.map((f) => ({ ...f, releaseId: copy.id, uploadedById: actor.id })) });
+        await tx.auditLog.create({ data: { actorId: actor.id, actorType: "user", action: "attachment.added", entityType: "Release", entityId: copy.id, changes: { detail: files.map((f) => f.fileName).join(", ") } } });
+      }
+      await recordWork(tx, { kind: "release", id: copy.id }, actor, "release.copied_from", { detail: `#${source.number}` });
+      await recordWork(tx, { kind: "release", id: source.id }, actor, "release.copied", { detail: `#${copy.number}` });
+    });
+  } catch (err) {
+    if (files.length) await removeFiles(files);
+    throw err;
+  }
+}
+
 /**
  * A new planned project with the same details; with `withPlan`, also its milestones and tasks
  * (open, at 0 %, keeping their owners and dates).
  */
 export async function copyProject(id: string, actor: ProjectActor, options: { title?: string; withPlan?: boolean } = {}) {
-  const p = await db.project.findUnique({ where: { id }, include: { milestones: { orderBy: { sortOrder: "asc" } }, tasks: { orderBy: { sortOrder: "asc" } } } });
+  const p = await db.project.findUnique({ where: { id }, include: { milestones: { where: LIVE_MILESTONE, orderBy: { sortOrder: "asc" } }, tasks: { where: LIVE_TASK, orderBy: { sortOrder: "asc" } } } });
   if (!p || p.isDeleted) throw new ProjectError("That project no longer exists.");
   const copy = await saveProject(
     null,
@@ -109,7 +238,7 @@ export async function copyProject(id: string, actor: ProjectActor, options: { ti
       for (const m of p.milestones) {
         // The plan is copied; the owner, status, actual dates and hours start afresh.
         const row = await tx.projectMilestone.create({
-          data: { projectId: copy.id, title: m.title, description: m.description, priorityId: m.priorityId, startDate: m.startDate, dueDate: m.dueDate, estimatedHours: m.estimatedHours, sortOrder: m.sortOrder },
+          data: { projectId: copy.id, title: m.title, description: m.description, priorityId: m.priorityId, startDate: m.startDate, dueDate: m.dueDate, estimatedHours: m.estimatedHours, sortOrder: m.sortOrder, createdById: actor.id },
         });
         ids.set(m.id, row.id);
       }
@@ -118,6 +247,8 @@ export async function copyProject(id: string, actor: ProjectActor, options: { ti
           data: p.tasks.map((t) => ({
             projectId: copy.id,
             milestoneId: t.milestoneId ? (ids.get(t.milestoneId) ?? null) : null,
+            // Phase 187: the copy names the same task template.
+            templateId: t.templateId,
             title: t.title,
             description: t.description,
             ownerId: t.ownerId,
@@ -143,17 +274,31 @@ export async function copyProject(id: string, actor: ProjectActor, options: { ti
 
 /**
  * Saves a project's milestones and tasks as a project template (Actions > Save as template).
- * Dates become offsets in days from the project's start.
+ * Dates become offsets in days from the project's start. Phase 186, as the reference does: the
+ * members in their roles (the manager too; not those on the bench, whose accounts are switched
+ * off, or who hold a role switched off), the task owners among them, which task waits on which,
+ * and the project's rules.
  */
 export async function saveProjectAsTemplate(id: string, name: string, actor: ProjectActor) {
   const n = name.trim();
   if (!n) throw new ProjectError("Enter a name for the template.", { name: ["Enter a name."] });
-  const p = await db.project.findUnique({ where: { id }, include: { milestones: { orderBy: { sortOrder: "asc" } }, tasks: { orderBy: { sortOrder: "asc" } } } });
+  const p = await db.project.findUnique({
+    where: { id },
+    include: {
+      milestones: { where: LIVE_MILESTONE, orderBy: { sortOrder: "asc" } },
+      tasks: { where: LIVE_TASK, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+      members: { where: { isActive: true, user: { isActive: true }, role: { isActive: true } }, select: { userId: true, roleId: true } },
+    },
+  });
   if (!p || p.isDeleted) throw new ProjectError("That project no longer exists.");
   if (await db.projectTemplate.findUnique({ where: { name: n }, select: { id: true } })) throw new ProjectError("A template with that name already exists.", { name: ["Already used."] });
   const day = 86_400_000;
   const offset = (d: Date | null) => (d && p.startDate ? Math.max(0, Math.round((d.getTime() - p.startDate.getTime()) / day)) : null);
   const milestoneTitle = new Map(p.milestones.map((m) => [m.id, m.title]));
+  const memberIds = new Set(p.members.map((m) => m.userId));
+  const position = new Map(p.tasks.map((t, i) => [t.id, i]));
+  const links = p.tasks.length ? await db.projectTaskLink.findMany({ where: { taskId: { in: p.tasks.map((t) => t.id) } }, select: { taskId: true, dependsOnId: true } }) : [];
+  const after = (taskId: string) => links.flatMap((l) => (l.taskId === taskId && position.has(l.dependsOnId) ? [position.get(l.dependsOnId)!] : [])).sort((a, b) => a - b);
   const template = await db.projectTemplate.create({
     data: {
       name: n.slice(0, 200),
@@ -166,7 +311,11 @@ export async function saveProjectAsTemplate(id: string, name: string, actor: Pro
         startOffsetDays: offset(t.startDate),
         durationDays: t.startDate && t.dueDate ? Math.max(0, Math.round((t.dueDate.getTime() - t.startDate.getTime()) / day)) : null,
         estimatedHours: t.estimatedHours,
+        owner: t.ownerId && memberIds.has(t.ownerId) ? t.ownerId : null,
+        after: after(t.id),
       })),
+      settings: readRules(p.settings),
+      members: { create: p.members.map((m) => ({ userId: m.userId, roleId: m.roleId })) },
     },
   });
   await db.auditLog.create({ data: { actorId: actor.id, actorType: "user", action: "project.saved_as_template", entityType: "Project", entityId: id, changes: { detail: template.name } } });

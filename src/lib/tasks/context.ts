@@ -15,6 +15,7 @@ import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { oneProblemWhere } from "@/lib/problems/scope";
 import { projectAccess, seesTask } from "@/lib/projects/service";
+import { LIVE_TASK } from "@/lib/projects/trash";
 import { oneReleaseWhere } from "@/lib/releases/scope";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { parentOf, shapeOfProjectTask, shapeOfTask, taskAudit, type TaskKind, type TaskShape } from "./notices";
@@ -52,20 +53,39 @@ async function recordRights(user: CurrentUser, kind: Exclude<TaskKind, "project"
 export async function taskContext(user: CurrentUser, kind: TaskPageKind, id: string) {
   if (user.userType !== "TECHNICIAN") return null;
   if (kind === "project") {
-    const t = await db.projectTask.findUnique({ where: { id }, include: { owner: { select: { name: true } }, group: { select: { name: true } }, priority: { select: { name: true } }, milestone: { select: { title: true, ownerId: true } } } });
+    // Phase 190: one in its milestone's trash is not found.
+    const t = await db.projectTask.findUnique({
+      where: { id, ...LIVE_TASK },
+      include: {
+        owner: { select: { name: true } },
+        group: { select: { name: true } },
+        priority: { select: { name: true } },
+        milestone: { select: { title: true, ownerId: true } },
+        // Phase 187: the page's side panel and details.
+        taskType: { select: { name: true } },
+        template: { select: { name: true } },
+      },
+    });
     if (!t) return null;
     const access = await projectAccess(user, t.projectId);
     if (!access || !seesTask(access, user.id, t)) return null;
     return { kind, id, row: t, shape: shapeOfProjectTask(t), parentKind: "project" as TaskKind, parentId: t.projectId, parent: await parentOf(db, "project", t.projectId, t.milestoneId), canModerate: access.tasks.edit };
   }
   if (kind === "request") {
-    const t = await db.requestTask.findUnique({ where: { id }, include: { owner: { select: { name: true } }, group: { select: { name: true } }, priority: { select: { name: true } } } });
+    const t = await db.requestTask.findUnique({
+      where: { id },
+      include: { owner: { select: { name: true } }, group: { select: { name: true } }, priority: { select: { name: true } }, taskType: { select: { name: true } }, template: { select: { name: true } } },
+    });
     if (!t) return null;
     const rights = await recordRights(user, "request", t.requestId);
     if (!rights) return null;
     return { kind, id, row: t, shape: shapeOfTask(t), parentKind: "request" as TaskKind, parentId: t.requestId, parent: await parentOf(db, "request", t.requestId), canModerate: rights.canEdit };
   }
-  const t = await db.workTask.findUnique({ where: { id }, include: { owner: { select: { name: true } }, group: { select: { name: true } }, priority: { select: { name: true } } } });
+  // Phase 198: its task template too, when it was added from one.
+  const t = await db.workTask.findUnique({
+    where: { id },
+    include: { owner: { select: { name: true } }, group: { select: { name: true } }, priority: { select: { name: true } }, taskType: { select: { name: true } }, template: { select: { name: true } } },
+  });
   if (!t) return null;
   const parentKind: TaskKind = t.problemId ? "problem" : t.changeId ? "change" : "release";
   const parentId = (t.problemId ?? t.changeId ?? t.releaseId)!;

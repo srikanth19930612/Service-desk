@@ -10,6 +10,8 @@ import { formatDateTime } from "@/lib/time";
 import { TaskLayoutFields } from "@/components/task-layout-fields";
 import { taskLayoutsFor } from "@/lib/tasks/layout-store";
 import { formatEffort } from "@/lib/tasks/fields";
+import { FormAttachments, type FormFile } from "@/components/form-attachments";
+import { filesByRecord } from "@/lib/record-attachments";
 import { removeTask, setTaskStatus, taskAction, moveRequestTaskAction } from "../actions";
 import { taskFromTemplateAction } from "../tool-actions";
 
@@ -35,6 +37,8 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
   const pickers = { technicians: options.technician, priorities: options.priority, taskTypes: options.taskType, groups: options.group };
   // Each task's form follows its template's task layout, the add form the default one.
   const layouts = await taskLayoutsFor(tasks);
+  // Phase 194: each task's files for its edit form, in one query.
+  const files = canEdit ? await filesByRecord("requestTask", tasks.map((t) => t.id)) : new Map<string, FormFile[]>();
 
   return (
     <div className="space-y-4">
@@ -94,6 +98,7 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
                   <summary className="cursor-pointer text-right text-xs text-indigo-700">Edit details</summary>
                   <ActionForm action={taskAction.bind(null, requestId, t.id)} submitLabel="Save task" className="mt-2 grid w-[36rem] max-w-full gap-3 whitespace-normal sm:grid-cols-2">
                     <TaskLayoutFields layout={layouts.of(t)} variant="request" mode="edit" values={t} idPrefix={`t-${t.id}-`} {...pickers} defs={defs} />
+                    <FormAttachments idPrefix={`t-${t.id}-`} existing={files.get(t.id)} className="sm:col-span-2" />
                   </ActionForm>
                 </details>
               ) : null}
@@ -106,6 +111,7 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
           <h2 className="mb-3 text-sm font-semibold">Add task</h2>
           <ActionForm action={taskAction.bind(null, requestId, null)} submitLabel="Add task" className="grid gap-3 sm:grid-cols-2">
             <TaskLayoutFields layout={layouts.fallback} variant="request" mode="add" {...pickers} defs={defs} />
+            <FormAttachments className="sm:col-span-2" />
           </ActionForm>
         </Card>
       ) : null}

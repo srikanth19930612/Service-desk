@@ -6,6 +6,8 @@ import { notifyTaskSaved, notifyTimeLogged, shapeOfProjectTask, shapeOfTask, tas
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { LIVE_TASK } from "@/lib/projects/trash";
+import { removeFiles } from "@/lib/storage";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { applyRecordFields } from "@/lib/record-fields";
@@ -101,7 +103,13 @@ export const WorkTaskSchema = TaskFieldsSchema.extend({
   stage: z.string().max(40).nullish(),
 });
 
-export async function addTask(owner: Owner, input: z.input<typeof WorkTaskSchema>, actor: WorkActor, options: { custom?: Record<string, unknown> } = {}) {
+export async function addTask(
+  owner: Owner,
+  input: z.input<typeof WorkTaskSchema>,
+  actor: WorkActor,
+  /** `templateId` (Phase 198): the task template it is added from; no form can post it. */
+  options: { custom?: Record<string, unknown>; templateId?: string | null } = {},
+) {
   await assertWritable(owner);
   const data = parse(WorkTaskSchema, input);
   const dateErrors = taskDateErrors(data);
@@ -110,8 +118,10 @@ export async function addTask(owner: Owner, input: z.input<typeof WorkTaskSchema
     // Additional fields (module TASK) apply only when the form showed them.
     const cf = await applyRecordFields(tx, "TASK", options.custom, {});
     if (cf?.errors) throw new WorkError("Check the highlighted fields.", cf.errors);
+    // The task template it comes from, held until the task is in (a template deleted meanwhile is simply not named).
+    const templateId = options.templateId ? ((await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "TaskTemplate" WHERE id = ${options.templateId} FOR SHARE`)[0]?.id ?? null) : null;
     const task = await tx.workTask.create({
-      data: { ...ownerWhere(owner), ...data, customFields: cf?.values ?? {}, createdById: actor.id } as Prisma.WorkTaskUncheckedCreateInput,
+      data: { ...ownerWhere(owner), ...data, customFields: cf?.values ?? {}, createdById: actor.id, templateId } as Prisma.WorkTaskUncheckedCreateInput,
     });
     await recordWork(tx, owner, actor, "task.created", { title: task.title });
     await notifyTaskOwner(tx, owner, task, actor);
@@ -194,13 +204,18 @@ export async function setTaskStatus(owner: Owner, taskId: string, status: WorkTa
 }
 
 export async function deleteTask(owner: Owner, taskId: string, actor: WorkActor) {
-  await db.$transaction(async (tx) => {
+  const files = await db.$transaction(async (tx) => {
     const found = await tx.workTask.findFirst({ where: { id: taskId, ...ownerWhere(owner) } });
     if (!found) throw new WorkError("That task no longer exists.");
     await tx.taskTimer.deleteMany({ where: { taskId: found.id } });
+    // Phase 188: its own files go with it (the rows by cascade, the stored files once this commits).
+    const files = await tx.attachment.findMany({ where: { workTaskId: found.id }, select: { storageKey: true, fileName: true, mimeType: true, size: true } });
     await tx.workTask.delete({ where: { id: found.id } });
     await recordWork(tx, owner, actor, "task.deleted", { title: found.title });
+    return files;
   });
+  // Best effort: the task is gone either way.
+  if (files.length) await removeFiles(files).catch(() => undefined);
 }
 
 /** Tasks not yet completed or cancelled, optionally only those of one stage. */
@@ -236,7 +251,7 @@ export async function addLog(owner: Owner, input: z.input<typeof TimeEntrySchema
   const data = parse(TimeEntrySchema, input);
   return db.$transaction(async (tx) => {
     // The task must belong to the record.
-    const projectTask = options.taskId && owner.kind === "project" ? await tx.projectTask.findFirst({ where: { id: options.taskId, projectId: owner.id } }) : null;
+    const projectTask = options.taskId && owner.kind === "project" ? await tx.projectTask.findFirst({ where: { id: options.taskId, projectId: owner.id, ...LIVE_TASK } }) : null;
     const workTask = options.taskId && owner.kind !== "project" ? await tx.workTask.findFirst({ where: { id: options.taskId, ...ownerWhere(owner) } }) : null;
     if (options.taskId && !projectTask && !workTask) throw new WorkError("That task is not on this record.");
     const log = await tx.timeEntry.create({

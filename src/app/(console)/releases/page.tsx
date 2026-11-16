@@ -16,6 +16,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
+import { listRefreshFor } from "@/lib/list-refresh-store";
 import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { isReleaseView, RELEASE_SORTS, RELEASE_VIEWS, releaseViewOrder, releaseViewWhere, type ReleaseView } from "@/lib/releases/list";
 import { releaseWhereFor } from "@/lib/releases/scope";
@@ -82,6 +83,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   const where: Prisma.ReleaseWhereInput = { AND: [base, viewWhere, search] };
   const orderBy = (sort ? orderFor(RELEASE_SORTS[sort], dir) : releaseViewOrder(view)) as Prisma.ReleaseOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "releases") : [];
+  const refreshEvery = await listRefreshFor(user.id, "releases");
   const include: Prisma.ReleaseInclude = table
     ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
     : {
@@ -235,6 +237,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
             size={size}
             keep={{ ...viewKeep, q, layout: table ? "table" : "" }}
             defaultOrder={view === "scheduled" ? "The view's order (soonest first)" : "The view's order (newest first)"}
+            refresh={{ list: "releases", minutes: refreshEvery }}
           />
         </>
       }

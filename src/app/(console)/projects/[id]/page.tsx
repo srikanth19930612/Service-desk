@@ -26,38 +26,43 @@ import { completedSplit, countBy, dayIn, dueSplit, myTaskCounts, percentOf, prog
 import { associationCounts } from "@/lib/projects/panel";
 import { RecordBoard } from "@/components/record-board";
 import { BOARD_GROUPS, BOARD_SORTS, BOARD_VIEWS, boardColumns, boardGroup, boardSort, boardView, inView, sortTasks, type BoardGroup, type BoardTask } from "@/lib/projects/board";
-import { UserPicker } from "@/components/user-picker";
 import { HistoryTab, NotesTab, TimeSheetSummary, TimeTab } from "@/components/work-tabs";
 import { ProjectComments } from "@/components/project-comments";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE, LIVE_TASK, trashPeriodOf, trashRange } from "@/lib/projects/trash";
+import { trashedMilestones } from "@/lib/projects/milestones";
+import type { ScopedUser } from "@/lib/requests/scope";
 import { defaultMemberRoleId, projectAccess, projectNeighbours, projectProgress, projectRoleOptions, seesMilestone, seesTask } from "@/lib/projects/service";
 import { getSetting } from "@/lib/settings";
 import { daysAgo, viewerTimeZone } from "@/lib/time";
 import {
   deleteTaskAction,
-  memberAction,
   milestoneAction,
   milestoneOwnerAction,
   moveMilestoneAction,
   moveTaskAction,
   projectRuleAction,
-  removeMemberAction,
   setProjectClosedAction,
   taskAction,
   toggleMilestoneAction,
   trashProjectAction,
 } from "../actions";
-import { RuleSwitch } from "@/components/rule-switch";
-import { EXCLUSIVE, PROJECT_RULES, readRules, ruleLabel, type ProjectRules } from "@/lib/projects/rules";
+import { ProjectRulesPanel } from "@/components/project-rules-panel";
+import { readRules, type ProjectRules } from "@/lib/projects/rules";
 import { ProjectTaskFields } from "@/components/project-task-fields";
 import { PROJECT_HISTORY_LABELS } from "@/lib/projects/feeds";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { defaultTaskLayout } from "@/lib/tasks/layout-store";
-import { MilestonesTab } from "./milestones-tab";
+import { MilestonesTab, type MilestoneTrash } from "./milestones-tab";
+import { MembersTab } from "./members-tab";
 import { TasksTab } from "./tasks-tab";
+import { ownerOptions } from "@/lib/projects/member-list";
 import { listColumnsFor } from "@/lib/list-columns-store";
+import { listRefreshFor } from "@/lib/list-refresh-store";
 import { RecordAttachments } from "@/components/record-attachments";
+import type { FormFile } from "@/components/form-attachments";
+import { filesByRecord } from "@/lib/record-attachments";
 
 const TABS = [
   ["summary", "Summary"],
@@ -93,11 +98,20 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           department: { select: { name: true } },
           site: { select: { name: true } },
           // In the project's milestone order (Organize moves them).
+          // Phase 190: none in the trash (its own view lists those).
           milestones: {
+            where: LIVE_MILESTONE,
             orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-            include: { owner: { select: { name: true } }, status: { select: { name: true, color: true, sortOrder: true } }, priority: { select: { name: true, color: true } } },
+            include: {
+              owner: { select: { name: true } },
+              // Phase 191: the Milestones tab's Created by column and sorts.
+              createdBy: { select: { name: true } },
+              status: { select: { name: true, color: true, sortOrder: true } },
+              priority: { select: { name: true, color: true, sortOrder: true } },
+            },
           },
           tasks: {
+            where: LIVE_TASK,
             orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }],
             include: {
               owner: { select: { name: true } },
@@ -106,6 +120,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               // The Tasks tab's List view columns.
               group: { select: { name: true } },
               taskType: { select: { name: true } },
+              template: { select: { name: true } },
             },
           },
           members: { include: { user: { select: { id: true, name: true, email: true } }, role: { select: { id: true, name: true } } }, orderBy: [{ role: { sortOrder: "asc" } }, { user: { name: "asc" } }] },
@@ -138,7 +153,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const neighbours = await projectNeighbours(user, p.number);
   const owner = { kind: "project" as const, id };
   const progress = projectProgress(p.tasks);
-  const memberOpts = p.members.map((m) => ({ value: m.user.id, label: m.user.name }));
+  // Owners on the forms: active members, then those on the bench marked so (a task keeps its owner).
+  // The bulk menus, the board and Pick up offer active members only (Phase 185).
+  const memberOpts = ownerOptions(p.members);
+  const activeMemberOpts = p.members.filter((m) => m.isActive).map((m) => ({ value: m.user.id, label: m.user.name }));
   // Option lists for the task fields every kind of task shares.
   const [priorityRows, taskTypeRows, groupRows] = access.tasks.add || access.tasks.edit
     ? await Promise.all([
@@ -158,6 +176,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // Project tasks follow the default task layout (they have no template).
   const taskLayout = await defaultTaskLayout();
   const taskDefs = await recordFieldDefs("TASK");
+  // Phase 194: each task's files for its edit form on the Tasks tab, in one query.
+  const taskFiles = tab === "tasks" && access.tasks.edit ? await filesByRecord("task", tasks.map((t) => t.id)) : new Map<string, FormFile[]>();
   const today = daysAgo(0);
   const zone = viewerTimeZone();
   const todayDay = dayIn(new Date(), zone);
@@ -251,7 +271,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             <MenuItem href={`/projects/${id}?tab=comments`}>Add comment</MenuItem>
             {canCopy ? <MenuItem href={`/projects/${id}/copy`}>Copy project</MenuItem> : null}
             {canSaveTemplate ? <MenuItem href={`/projects/${id}/copy#as-template`}>Copy as project template</MenuItem> : null}
-            {canDelete ? <ConfirmButton action={trashProjectAction.bind(null, id)} label="Delete" variant="menu" confirm="Delete this project?" /> : null}
+            {/* Phase 197: named as the reference names it. */}
+            {canDelete ? <ConfirmButton action={trashProjectAction.bind(null, id)} label="Delete project" variant="menu" confirm="Delete this project?" /> : null}
           </ActionsMenu>
         </>
       }
@@ -332,16 +353,17 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             milestones={milestoneOpts}
             access={access}
             userId={user.id}
-            members={memberOpts}
+            members={activeMemberOpts}
             params={sp}
             columns={await listColumnsFor(user.id, "projectTasks")}
+            refresh={await listRefreshFor(user.id, "projectTasks")}
             money={(n) => money(n)}
             today={today}
             editor={(t) =>
               access.tasks.edit || access.tasks.delete ? (
                 <div className="mt-3 space-y-2">
                   {access.tasks.edit ? (
-                    <ProjectTaskFields action={taskAction.bind(null, id, t.id)} idp={`t-${t.id}-`} values={t} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} defs={taskDefs} mode="edit" submitLabel="Save task" />
+                    <ProjectTaskFields action={taskAction.bind(null, id, t.id)} idp={`t-${t.id}-`} values={t} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} defs={taskDefs} files={taskFiles.get(t.id)} mode="edit" submitLabel="Save task" />
                   ) : null}
                   {access.tasks.delete ? <ConfirmButton action={deleteTaskAction.bind(null, id, t.id)} label="Delete task" variant="ghost" confirm="Delete this task with its comments and files?" /> : null}
                 </div>
@@ -354,7 +376,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   userId={user.id}
                   tasks={tasks}
                   milestones={milestoneOpts}
-                  members={memberOpts}
+                  members={activeMemberOpts}
                   canMove={access.tasks.edit}
                   params={{ view: sp.view, group: sp.group, sort: sp.sort, dir: sp.dir }}
                   today={todayDay}
@@ -370,7 +392,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 action={taskAction.bind(null, id, null)}
                 idp="new-"
                 values={viewMilestone ? { milestoneId: viewMilestone } : null}
-                members={memberOpts}
+                members={activeMemberOpts}
                 milestones={milestoneOpts}
                 taskOpts={taskOpts}
                 layout={taskLayout}
@@ -382,36 +404,22 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           ) : null}
         </div>
       ) : tab === "members" ? (
-        <div className="space-y-4">
-          <Table head={["Person", "Role", ""]}>
-            {p.members.map((m) => (
-              <tr key={m.userId}>
-                <Td>
-                  {m.user.name} <span className="text-xs text-slate-500">{m.user.email}</span>
-                </Td>
-                <Td>{m.role.name}</Td>
-                <Td className="text-right">{managesPeople ? <ConfirmButton action={removeMemberAction.bind(null, id, m.userId)} label="Remove" variant="ghost" /> : null}</Td>
-              </tr>
-            ))}
-          </Table>
-          {managesPeople ? (
-            <Card className="p-4">
-              <ActionForm action={memberAction.bind(null, id)} submitLabel="Add or change member" className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <span className="block text-sm font-medium text-slate-700">Person</span>
-                  <UserPicker name="userId" label="Person" />
-                  <FieldError name="userId" />
-                </div>
-                <Field label="Role" name="roleId" id="member-role" hint="What the role allows is set in Setup > Project management > Project roles.">
-                  <Select name="roleId" id="member-role" options={roleOpts} defaultValue={defaultRole ?? ""} />
-                  <FieldError name="roleId" />
-                </Field>
-              </ActionForm>
-            </Card>
-          ) : null}
-        </div>
+        <MembersTab projectId={id} members={p.members} managerId={p.ownerId} managesPeople={managesPeople} roleOpts={roleOpts} defaultRole={defaultRole} />
       ) : tab === "milestones" ? (
-        <MilestonesTab projectId={id} milestones={milestones} tasks={tasks} access={access} userId={user.id} members={memberOpts} params={sp} today={todayDay} zone={zone} />
+        <MilestonesTab
+          projectId={id}
+          milestones={milestones}
+          tasks={tasks}
+          access={access}
+          userId={user.id}
+          members={activeMemberOpts}
+          params={sp}
+          today={todayDay}
+          zone={zone}
+          trash={await milestoneTrash(user, id, sp, zone, access.milestones.delete)}
+          columns={await listColumnsFor(user.id, "projectMilestones")}
+          refresh={await listRefreshFor(user.id, "projectMilestones")}
+        />
       ) : tab === "summary" ? (
         <ProjectSummary tasks={tasks} milestones={milestones} today={todayDay} zone={zone} />
       ) : tab === "resources" ? (
@@ -505,7 +513,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   <Input name="dueDate" id="ms-due" type="date" />
                 </Field>
                 <Field label="Owner" name="ownerId" id="ms-owner">
-                  <Select name="ownerId" id="ms-owner" options={memberOpts} placeholder="— Nobody —" defaultValue={access.limit === "milestones" ? user.id : ""} />
+                  <Select name="ownerId" id="ms-owner" options={activeMemberOpts} placeholder="— Nobody —" defaultValue={access.limit === "milestones" ? user.id : ""} />
                   <FieldError name="ownerId" />
                 </Field>
               </ActionForm>
@@ -515,6 +523,21 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       )}
     </RecordScreen>
   );
+}
+
+/**
+ * Phase 190: the Milestones tab's Trashed milestones view, for people with the milestone delete
+ * right (null otherwise): how many are in the trash, and in that view the ones that went in the
+ * chosen period.
+ */
+async function milestoneTrash(user: ScopedUser, projectId: string, sp: Record<string, string | string[] | undefined>, zone: string, canDelete: boolean): Promise<MilestoneTrash | null> {
+  if (!canDelete) return null;
+  const all = (await trashedMilestones(user, projectId, null)) ?? [];
+  if (sp.mview !== "trash") return { count: all.length, period: "all", rows: [] };
+  const period = trashPeriodOf(sp.mtrash);
+  const range = trashRange(period, new Date(), zone, await firstWeekday());
+  const rows = range ? all.filter((m) => m.deletedAt >= range.gte && m.deletedAt < range.lt) : all;
+  return { count: all.length, period, rows };
 }
 
 /**
@@ -721,52 +744,7 @@ function ProjectSummary({
 
 /** The reference's project Settings tab: the project's own schedule and closure rules. */
 function ProjectSettings({ id, rules, canEdit }: { id: string; rules: ProjectRules; canEdit: boolean }) {
-  return (
-    <div className="max-w-4xl space-y-6">
-      {(
-        [
-          ["schedule", "Schedule settings"],
-          ["closure", "Closure settings"],
-        ] as const
-      ).map(([group, title]) => (
-        <section key={group} aria-labelledby={`rules-${group}`} className="space-y-1">
-          <h2 id={`rules-${group}`} className="font-semibold">
-            {title}
-          </h2>
-          <ul className="divide-y divide-slate-100">
-            {PROJECT_RULES.filter((r) => r.group === group).map((r) => {
-              const other = EXCLUSIVE[r.key];
-              return (
-                <li key={r.key} className="flex items-start justify-between gap-6 py-3">
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-medium text-slate-800">{r.label}</p>
-                    <p className="text-sm text-slate-500">{r.help}</p>
-                    {"limits" in r ? (
-                      <details className="rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-900">
-                        <summary className="cursor-pointer">Read the limitations before turning it on.</summary>
-                        <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                          {r.limits.map((l) => (
-                            <li key={l}>{l}</li>
-                          ))}
-                        </ul>
-                      </details>
-                    ) : null}
-                  </div>
-                  <RuleSwitch
-                    action={projectRuleAction.bind(null, id, r.key, !rules[r.key])}
-                    on={rules[r.key]}
-                    label={r.label}
-                    disabled={!canEdit}
-                    confirm={!rules[r.key] && other && rules[other] ? `Turning this on turns off "${ruleLabel(other)}". Go on?` : undefined}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
+  return <ProjectRulesPanel rules={rules} canEdit={canEdit} actionFor={(key, on) => projectRuleAction.bind(null, id, key, on)} />;
 }
 
 async function ProjectTypeBadge({ id }: { id: string }) {
@@ -784,7 +762,7 @@ async function ProjectAssociations({ projectId, canEdit }: { projectId: string; 
     getSetting("itsm"),
     // Releases this project started, and those its milestones started (linked from the release's side).
     relScope ? db.releaseProjectLink.findMany({ where: { projectId, release: relScope }, include: { release: { select: { number: true, title: true, status: { select: { name: true } } } } } }) : [],
-    relScope ? db.releaseMilestoneLink.findMany({ where: { milestone: { projectId }, release: relScope }, include: { milestone: { select: { title: true } }, release: { select: { number: true, title: true, status: { select: { name: true } } } } } }) : [],
+    relScope ? db.releaseMilestoneLink.findMany({ where: { milestone: { projectId, ...LIVE_MILESTONE }, release: relScope }, include: { milestone: { select: { title: true } }, release: { select: { number: true, title: true, status: { select: { name: true } } } } } }) : [],
   ]);
   // Only what the viewer may open is listed.
   const rScope = requestWhereFor(user, "view");

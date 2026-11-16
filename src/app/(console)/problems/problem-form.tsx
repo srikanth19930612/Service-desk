@@ -2,6 +2,7 @@ import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components
 import { toLocalInput } from "@/lib/local-time";
 import { InvolvedFields } from "@/components/involved-fields";
 import { AssignmentFields, CategoryFields } from "@/components/itsm-fields";
+import { FormAttachments, type FormFile } from "@/components/form-attachments";
 import { FormFooter } from "@/components/screens";
 import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
@@ -27,6 +28,7 @@ export function ProblemForm({
   additional,
   templateId,
   involved,
+  files,
 }: {
   action: Parameters<typeof ActionForm>[0]["action"];
   options: ProblemOptions;
@@ -43,6 +45,8 @@ export function ProblemForm({
   templateId?: string;
   /** The assets and CIs involved: the choices and what is linked now. */
   involved?: Involved;
+  /** Phase 194: an existing problem's files, each to tick for removal (none on a new problem). */
+  files?: FormFile[];
 }) {
   // Only string fields feed the inputs; dates and relations are passed separately.
   const values = Object.fromEntries(Object.entries(raw).map(([k, x]) => [k, typeof x === "string" ? x : null])) as Record<string, string | null>;
@@ -106,6 +110,7 @@ export function ProblemForm({
         </div>
       ) : null}
       {additional}
+      <FormAttachments existing={files} />
       <FormMessages />
       <FormFooter>
         <SubmitButton label={submitLabel} />

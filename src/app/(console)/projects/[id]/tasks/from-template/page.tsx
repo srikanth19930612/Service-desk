@@ -6,6 +6,7 @@ import { FormScreen } from "@/components/screens";
 import { Card, Field, Select, Table, Td } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { projectAccess, seesMilestone } from "@/lib/projects/service";
 import { projectTaskTemplates } from "@/lib/projects/task-templates";
 import { addTasksFromTemplatesAction } from "../../../actions";
@@ -18,7 +19,7 @@ export default async function AddTasksFromTemplatesPage({ params, searchParams }
   const access = await projectAccess(user, id);
   if (!access?.tasks.add) notFound();
   const [p, templates] = await Promise.all([
-    db.project.findUnique({ where: { id }, select: { title: true, milestones: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, title: true, ownerId: true } } } }),
+    db.project.findUnique({ where: { id }, select: { title: true, milestones: { where: LIVE_MILESTONE, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, title: true, ownerId: true } } } }),
     projectTaskTemplates(),
   ]);
   if (!p) notFound();

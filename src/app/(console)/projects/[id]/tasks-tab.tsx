@@ -35,6 +35,8 @@ export type TaskRow = BoardTask & {
   priority: { sortOrder: number; name: string; color: string | null } | null;
   group: { name: string } | null;
   taskType: { name: string } | null;
+  /** Phase 187: the task template it was added from. */
+  template: { name: string } | null;
   createdById: string | null;
 };
 
@@ -50,6 +52,8 @@ type Props<T extends TaskRow> = {
   params: Record<string, string | string[] | undefined>;
   /** The List view's columns, as this person chose them. */
   columns: ListColumn[];
+  /** Phase 193: how often this person has the tab reload itself, in minutes (0: never). */
+  refresh: number;
   money: (amount: number) => string;
   /** Midnight today: a scheduled end before it, with the task not done, is overdue. */
   today: Date;
@@ -59,7 +63,7 @@ type Props<T extends TaskRow> = {
   board: ReactNode;
 };
 
-export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones, access, userId, members, params, columns, money, today, editor, board }: Props<T>) {
+export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones, access, userId, members, params, columns, refresh, money, today, editor, board }: Props<T>) {
   const layout: TaskLayout = taskLayout(params.layout);
   const view = boardView(params.view, milestones.map((m) => m.value));
   const sort = taskListSort(params.sort);
@@ -158,6 +162,8 @@ export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones
         return day(t.startDate);
       case "taskType":
         return t.taskType?.name ?? "—";
+      case "template":
+        return t.template?.name ?? "—";
       default:
         return null;
     }
@@ -283,6 +289,7 @@ export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones
             size={size}
             keep={{ tab: "tasks", view: view !== "all" ? view : "", layout: layout !== "cards" ? layout : "" }}
             defaultOrder="Scheduled start, then task order"
+            refresh={{ list: "projectTasks", minutes: refresh }}
           />
           <Paging total={ordered.length} page={page} size={size} hrefFor={(n) => href({ page: String(n) })} />
         </div>

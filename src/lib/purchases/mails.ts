@@ -26,7 +26,8 @@ async function load(id: string) {
     where: { id },
     include: { vendor: { select: { name: true, email: true, contactName: true } }, owner: { select: { name: true, email: true, isActive: true } }, requestedBy: { select: { name: true, email: true, isActive: true } } },
   });
-  if (!po) throw new PurchaseError("That order no longer exists.");
+  // Phase 192: an order in the trash takes no reminders, notes or mails.
+  if (!po || po.deletedAt) throw new PurchaseError("That order no longer exists.");
   return po;
 }
 type Loaded = Awaited<ReturnType<typeof load>>;
@@ -149,7 +150,7 @@ export async function sendPaymentOverdueNotices(now = new Date()) {
     SELECT i.id FROM "PurchaseInvoice" i
     JOIN "PurchaseOrder" o ON o.id = i."orderId"
     WHERE i."dueDate" < ${today} AND i."dueDate" IS DISTINCT FROM i."overdueNotifiedFor"
-      AND o.status IN ('ORDERED', 'PARTLY_RECEIVED', 'RECEIVED', 'CLOSED')
+      AND o.status IN ('ORDERED', 'PARTLY_RECEIVED', 'RECEIVED', 'CLOSED') AND o."deletedAt" IS NULL
     ORDER BY i."dueDate"
     LIMIT 1000`;
   let sent = 0;

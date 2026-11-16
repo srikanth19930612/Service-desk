@@ -16,6 +16,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
+import { listRefreshFor } from "@/lib/list-refresh-store";
 import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES, type ProblemStatusKey } from "@/lib/problems/labels";
 import { COMPLETED_STATUSES, isProblemView, PROBLEM_SORTS, PROBLEM_VIEWS, problemViewOrder, problemViewWhere, type ProblemView } from "@/lib/problems/list";
@@ -87,6 +88,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const where: Prisma.ProblemWhereInput = { AND: [base, viewWhere, search] };
   const orderBy = (sort ? orderFor(PROBLEM_SORTS[sort], dir) : problemViewOrder()) as Prisma.ProblemOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "problems") : [];
+  const refreshEvery = await listRefreshFor(user.id, "problems");
   const include: Prisma.ProblemInclude = table
     ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
     : {
@@ -241,7 +243,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
         !board ? (
           <>
             {table ? <ListColumnsMenu list="problems" shown={columns} /> : null}
-            <TableSettings action="/problems" sorts={PROBLEM_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (newest first)" />
+            <TableSettings action="/problems" sorts={PROBLEM_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "problems", minutes: refreshEvery }} />
           </>
         ) : null
       }

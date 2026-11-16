@@ -190,6 +190,8 @@ model User {
   listColumns                Json?
   /// Row colours per list (the maintenance lists' Row Color Settings), each person's own.
   rowColours                 Json?
+  /// Phase 193: Table settings' refresh frequency per list ({ list: minutes }); a list not named never refreshes by itself.
+  listRefresh                Json?
   /// The Activities board's columns per grouping ({ status: { order, pinned, hidden } }); none: the standard columns.
   boardColumns               Json?
   /// "Do not disturb": no bell notices (emails still arrive).
@@ -207,8 +209,10 @@ model User {
   maintenanceAssigned        MaintenanceSchedule[]      @relation("MaintenanceTechnician")
   projectsOwned              Project[]                  @relation("ProjectOwner")
   projectMemberships         ProjectMember[]            @relation("ProjectMembership")
+  projectTemplateMemberships ProjectTemplateMember[]    @relation("ProjectTemplateMembership")
   projectTasks               ProjectTask[]              @relation("ProjectTaskOwner")
   projectMilestones          ProjectMilestone[]         @relation("ProjectMilestoneOwner")
+  projectMilestonesCreated   ProjectMilestone[]         @relation("ProjectMilestoneCreator")
   projectComments            ProjectComment[]
   reports                    Report[]                   @relation("ReportOwner")
   assetsAssigned             Asset[]                    @relation("AssetUser")
@@ -1083,6 +1087,11 @@ model Attachment {
   milestone     ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
   projectTaskId String?
   projectTask   ProjectTask?      @relation(fields: [projectTaskId], references: [id], onDelete: Cascade)
+  /// Phase 188: files on one request task, or one problem, change or release task.
+  requestTaskId String?
+  requestTask   RequestTask?      @relation(fields: [requestTaskId], references: [id], onDelete: Cascade)
+  workTaskId    String?
+  workTask      WorkTask?         @relation(fields: [workTaskId], references: [id], onDelete: Cascade)
   fileName      String
   mimeType      String
   size          Int
@@ -1099,6 +1108,8 @@ model Attachment {
   @@index([projectId])
   @@index([milestoneId])
   @@index([projectTaskId])
+  @@index([requestTaskId])
+  @@index([workTaskId])
 }
 
 enum TaskStatus {
@@ -1156,6 +1167,7 @@ model RequestTask {
   waitsOn                RequestTaskLink[] @relation("RequestTaskWaitsOn")
   dependents             RequestTaskLink[] @relation("RequestTaskDependents")
   worklogs               Worklog[]
+  attachments            Attachment[]
   createdAt              DateTime          @default(now())
   updatedAt              DateTime          @updatedAt
 
@@ -1942,10 +1954,14 @@ model WorkTask {
   completedAt            DateTime?
   sortOrder              Int              @default(0)
   createdById            String?
+  /// Phase 198: the task template it was added from (Add task from template); its page shows it and its form follows the template's layout.
+  templateId             String?
+  template               TaskTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
   comments               TaskComment[]
   waitsOn                WorkTaskLink[]   @relation("WorkTaskWaitsOn")
   dependents             WorkTaskLink[]   @relation("WorkTaskDependents")
   timeEntries            TimeEntry[]
+  attachments            Attachment[]
   createdAt              DateTime         @default(now())
   updatedAt              DateTime         @updatedAt
 
@@ -1953,6 +1969,7 @@ model WorkTask {
   @@index([changeId])
   @@index([releaseId])
   @@index([ownerId, status])
+  @@index([templateId])
 }
 
 /// Time spent on problems, changes and releases.
@@ -3553,6 +3570,8 @@ model PurchaseOrder {
   owner                User?                   @relation("PurchaseOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   /// ISO code; null = the organisation's currency.
   currency             String?
+  /// Phase 192: when it went to the trash (null: in use); deleted for good 30 days later.
+  deletedAt            DateTime?
 
   @@index([status])
   @@index([requestedById])
@@ -3739,17 +3758,19 @@ enum ProjectVisibility {
 /// holds { projects | milestones | tasks: { full, view, add, edit, delete } }. Built-ins carry
 /// a `systemKey` (admin, manager, leader, member, stakeholder) and a fixed id.
 model ProjectRole {
-  id          String            @id @default(cuid())
-  name        String            @unique
-  description String?
-  permissions Json              @default("{}")
-  visibility  ProjectVisibility @default(PROJECTS)
-  systemKey   String?           @unique
-  isActive    Boolean           @default(true)
-  sortOrder   Int               @default(0)
-  members     ProjectMember[]
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  id              String                  @id @default(cuid())
+  name            String                  @unique
+  description     String?
+  permissions     Json                    @default("{}")
+  visibility      ProjectVisibility       @default(PROJECTS)
+  systemKey       String?                 @unique
+  isActive        Boolean                 @default(true)
+  sortOrder       Int                     @default(0)
+  members         ProjectMember[]
+  /// Phase 186: people a project template adds with this role.
+  templateMembers ProjectTemplateMember[]
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
 }
 
 model Project {
@@ -3790,6 +3811,8 @@ model Project {
   changeLinks     ProjectChange[]
   releaseLinks    ReleaseProjectLink[]
   isDeleted       Boolean              @default(false)
+  /// Phase 189: when it went to the trash; projects trashed more than 30 days ago go for good.
+  deletedAt       DateTime?
   createdById     String?
   members         ProjectMember[]
   milestones      ProjectMilestone[]
@@ -3819,6 +3842,9 @@ model ProjectMember {
   user      User        @relation("ProjectMembership", fields: [userId], references: [id], onDelete: Cascade)
   roleId    String      @default("prole_member")
   role      ProjectRole @relation(fields: [roleId], references: [id])
+  /// Phase 185: the reference's member User Status. An inactive member is on the bench: their
+  /// project role gives them nothing and they are not offered as an owner, until made active again.
+  isActive  Boolean     @default(true)
 
   @@id([projectId, userId])
   @@index([userId])
@@ -3848,6 +3874,11 @@ model ProjectMilestone {
   projectedEnd   DateTime?
   done           Boolean                @default(false)
   sortOrder      Int                    @default(0)
+  /// Phase 190: when it went to the trash (null: in use); its tasks went with it.
+  deletedAt      DateTime?
+  /// Phase 191: who added it (the List view's Created by column).
+  createdById    String?
+  createdBy      User?                  @relation("ProjectMilestoneCreator", fields: [createdById], references: [id], onDelete: SetNull)
   tasks          ProjectTask[]
   comments       ProjectComment[]
   releaseLinks   ReleaseMilestoneLink[]
@@ -3887,6 +3918,11 @@ model ProjectTask {
   project                Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
   milestoneId            String?
   milestone              ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  /// Phase 190: set (with its milestone's deletedAt) while its milestone is in the trash.
+  trashedAt              DateTime?
+  /// Phase 187: the task template it was added from (Add task from template); its page shows it.
+  templateId             String?
+  template               TaskTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
   title                  String
   description            String?
   ownerId                String?
@@ -3929,6 +3965,7 @@ model ProjectTask {
 
   @@index([projectId])
   @@index([ownerId, status])
+  @@index([templateId])
 }
 
 // ---------------------------------------------------------------------------
@@ -4223,6 +4260,10 @@ model TaskTemplate {
   layoutId            String?
   layout              TaskLayout?       @relation(fields: [layoutId], references: [id], onDelete: SetNull)
   requestTasks        RequestTask[]
+  /// Phase 187: project tasks added from it.
+  projectTasks        ProjectTask[]
+  /// Phase 198: problem, change and release tasks added from it.
+  workTasks           WorkTask[]
   /// Modules the template is offered in: REQUEST, PROBLEM, CHANGE, RELEASE, PROJECT, GENERAL (empty: all).
   modules             String[]          @default([])
   isActive            Boolean           @default(true)
@@ -4565,20 +4606,39 @@ model AssetGroupMember {
 
 /// A starting point for a project: defaults, milestones and tasks with dates counted from the start.
 model ProjectTemplate {
-  id          String    @id @default(cuid())
-  name        String    @unique
+  id          String                  @id @default(cuid())
+  name        String                  @unique
   description String?
   /// { title?, description?, estimatedHours? }
-  defaults    Json      @default("{}")
+  defaults    Json                    @default("{}")
   /// [{ title, offsetDays? }]
-  milestones  Json      @default("[]")
-  /// [{ title, milestone?, startOffsetDays?, durationDays?, estimatedHours? }]
-  tasks       Json      @default("[]")
-  isActive    Boolean   @default(true)
-  sortOrder   Int       @default(0)
+  milestones  Json                    @default("[]")
+  /// [{ title, milestone?, startOffsetDays?, durationDays?, estimatedHours?, owner? (a member's
+  /// user id), after? (positions in this list of the tasks it waits on) }]
+  tasks       Json                    @default("[]")
+  /// Phase 186: the project's schedule and closure rules (lib/projects/rules.ts), copied as they are.
+  settings    Json                    @default("{}")
+  /// Phase 186: people each project made from the template starts with, in their project roles.
+  members     ProjectTemplateMember[]
+  isActive    Boolean                 @default(true)
+  sortOrder   Int                     @default(0)
   projects    Project[]
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+}
+
+/// Phase 186: a member of a project template; a project made from it adds them in this role.
+model ProjectTemplateMember {
+  templateId String
+  template   ProjectTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User            @relation("ProjectTemplateMembership", fields: [userId], references: [id], onDelete: Cascade)
+  roleId     String
+  role       ProjectRole     @relation(fields: [roleId], references: [id])
+
+  @@id([templateId, userId])
+  @@index([userId])
+  @@index([roleId])
 }
 
 /// A starting point for a purchase order: header values and lines (the form checks them on save).

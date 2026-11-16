@@ -13,6 +13,7 @@ import { Badge, Card, cx, Field, Input, Select, Table, Td, Textarea } from "@/co
 import {
   ActionGroup,
   ActionsMenu,
+  MenuItem,
   AssocCount,
   AssocHeading,
   BackButton,
@@ -33,7 +34,10 @@ import {
 } from "@/components/screens";
 import { AssetLinksPanel } from "@/components/asset-links";
 import { CiLinksPanel } from "@/components/ci-links";
-import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
+import { HistoryTab, TasksTab, TimeTab } from "@/components/work-tabs";
+import { readConversationFilter } from "@/components/conversations-tab";
+import { RecordConversationsTab } from "@/components/record-conversations";
+import { readConversationOpen } from "@/lib/problems/conversation-open";
 import { RecordAttachments } from "@/components/record-attachments";
 import { can, requireUser } from "@/lib/auth/session";
 import { loadChangeOptions } from "@/lib/changes/options";
@@ -89,7 +93,7 @@ const SECTIONS = [
   ["assets", "Assets"],
   ["cis", "CIs and impact"],
   ["tasks", "Tasks"],
-  ["notes", "Notes"],
+  ["conversations", "Conversations"],
   ["time", "Worklogs"],
   ["reminders", "Reminders"],
   ["announcements", "Announcements"],
@@ -118,6 +122,8 @@ const HISTORY_LABELS: Record<string, string> = {
   "change.child_unlinked": "Child change detached",
   "change.copied": "Copied to a new change",
   "change.copied_from": "Copied from another change",
+  // Phase 200: Send notification.
+  "change.notified": "Notification sent",
   "change.problem_unlinked": "Problem unlinked",
   "change.release_linked": "Added to a release",
   "asset.linked": "Asset linked",
@@ -157,7 +163,10 @@ function Gap() {
 export default async function ChangePage({ params, searchParams }: PageProps<"/changes/[number]">) {
   const user = await requireUser();
   const number = recordNumber((await params).number) ?? 0;
-  const tab = String((await searchParams).tab ?? "overview");
+  const sp = await searchParams;
+  // Phase 200: the Notes tab became Conversations (notes are part of it), as on problems.
+  const askedTab = String(sp.tab ?? "overview");
+  const tab = askedTab === "notes" ? "conversations" : askedTab;
   const scope = changeWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();
   const include = {
@@ -387,9 +396,18 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
               </div>
             </div>
           </details>
-          {canCopy || canSendBack || canCancel || canTrash ? (
+          {/* Phase 197: the reference's Actions (Add note, task and worklog, Copy, Delete, an announcement, review details), then ours. */}
+          {(canEdit && !change.isDeleted) || canCopy || canSendBack || canCancel || canTrash ? (
             <ActionsMenu>
+              {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("conversations")}&open=note#add-note`}>Add note</MenuItem> : null}
+              {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("tasks")}#add-task`}>Add task</MenuItem> : null}
+              {canEdit && !change.isDeleted ? <MenuItem href={`/changes/${number}/tasks/from-template`}>Add task from template</MenuItem> : null}
+              {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("time")}#add-worklog`}>Add worklog</MenuItem> : null}
               {canCopy ? <ConfirmButton variant="menu" action={copyChangeAction.bind(null, change.id)} label="Copy change" confirm="Create a new change with the same details?" /> : null}
+              {canTrash ? <ConfirmButton variant="menu" action={trashChangeAction.bind(null, change.id)} label="Delete change" confirm="Move this change to the trash?" /> : null}
+              {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("announcements")}#new-announcement`}>Make an announcement</MenuItem> : null}
+              {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("conversations")}&open=notify#send-notification`}>Send notification</MenuItem> : null}
+              {canEdit && !change.isDeleted && stages.includes("review") ? <MenuItem href={`${tabHref("stages")}#stage-review`}>Enter review details</MenuItem> : null}
               {canSendBack ? (
                 <MenuDisclosure item="send-back" label="Send back">
                   <ActionForm action={sendBackAction.bind(null, change.id)} submitLabel="Send back" className="space-y-2">
@@ -413,7 +431,6 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                   </ActionForm>
                 </MenuDisclosure>
               ) : null}
-              {canTrash ? <ConfirmButton variant="menu" action={trashChangeAction.bind(null, change.id)} label="Move to trash" confirm="Move this change to the trash?" /> : null}
             </ActionsMenu>
           ) : null}
         </>
@@ -646,9 +663,16 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
       ) : tab === "cis" ? (
         <CiLinksPanel kind="change" ownerId={change.id} canEdit={editable > 0 && !change.isDeleted} user={user} showImpact />
       ) : tab === "tasks" ? (
-        <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} stageLabels={CHANGE_STAGE_LABEL} stage={null} />
-      ) : tab === "notes" ? (
-        <NotesTab owner={owner} userId={user.id} canEdit={canEdit} />
+        <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} stageLabels={CHANGE_STAGE_LABEL} stage={null} added={(await searchParams).added} />
+      ) : tab === "conversations" ? (
+        <RecordConversationsTab
+          kind="change"
+          record={{ id: change.id, number: change.number, title: change.title, ref }}
+          userId={user.id}
+          canEdit={canEdit && !change.isDeleted}
+          filter={readConversationFilter(sp)}
+          openForm={readConversationOpen(sp).form}
+        />
       ) : tab === "time" ? (
         <TimeTab owner={owner} userId={user.id} canEdit={canEdit} types={options.worklogType} />
       ) : tab === "reminders" ? (

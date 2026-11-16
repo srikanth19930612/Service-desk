@@ -58,14 +58,15 @@ test("a problem's conversations hold its notes and the notifications sent from i
   await page.goto(`${path}?tab=conversations`);
   await expect(page.getByText("No data available.")).toBeVisible();
 
-  await page.getByText("Send notification", { exact: true }).click();
+  // The tab's own buttons: since Phase 197 the problem's Actions also offer Send notification and Add note.
+  await page.locator("#send-notification > summary").click();
   await page.getByLabel("To", { exact: true }).selectOption({ label: "These addresses" });
   await page.getByLabel("Addresses").fill("facilities@e2e.test");
   await page.getByLabel("Message").fill("Readers on floor 2 are offline; use the side door.");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("Email queued for 1 person.")).toBeVisible();
 
-  await page.getByText("Add note", { exact: true }).click();
+  await page.locator("#add-note > summary").click();
   await page.getByLabel("Note", { exact: true }).fill("Vendor called, part ships tomorrow.");
   await page.getByRole("button", { name: "Save note" }).click();
   await page.reload();

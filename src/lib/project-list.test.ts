@@ -37,7 +37,8 @@ describe("project views", () => {
     expect(projectViewWhere("closed", me)).toEqual({ status: { systemKey: "closed" } });
     expect(projectViewWhere("canceled", me)).toEqual({ status: { systemKey: "canceled" } });
     expect(projectViewWhere("completed", me)).toEqual({ status: { statusType: "COMPLETED" } });
-    expect(projectViewWhere("mine", me)).toEqual({ OR: [{ ownerId: "u1" }, { members: { some: { userId: "u1" } } }] });
+    // Phase 185: a member on the bench (inactive) does not count.
+    expect(projectViewWhere("mine", me)).toEqual({ OR: [{ ownerId: "u1" }, { members: { some: { userId: "u1", isActive: true } } }] });
     expect(projectViewWhere("all", me)).toEqual({});
     expect(projectViewWhere("trash", me)).toEqual({});
   });

@@ -6,10 +6,14 @@ import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CommentThread } from "@/components/comment-thread";
 import { RecordAttachments } from "@/components/record-attachments";
-import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
+import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { ProjectTaskFields } from "@/components/project-task-fields";
+import { FormAttachments } from "@/components/form-attachments";
+import { recordAttachments } from "@/lib/record-attachments";
+import { ownerOptions } from "@/lib/projects/member-list";
 import { TaskLayoutFields, type TaskLayoutValues } from "@/components/task-layout-fields";
 import { defaultTaskLayout, taskLayoutFor } from "@/lib/tasks/layout-store";
 import { recordFieldDefs } from "@/lib/record-fields";
@@ -22,7 +26,12 @@ import { formatDuration } from "@/lib/time";
 import { HistoryTab, WorkTaskFields } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
 import { isTaskPageKind, taskCommentsFor, taskContext, taskUrl } from "@/lib/tasks/context";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, viewerTimeZone } from "@/lib/time";
+import { moneyFormatter } from "@/lib/money";
+import { projectAccess, seesMilestone } from "@/lib/projects/service";
+import { formatEffort, NOTIFY_BEFORE } from "@/lib/tasks/fields";
+import { taskPosition } from "@/lib/tasks/order";
+import { taskPageProgress } from "@/lib/tasks/progress";
 import { addTaskCommentAction, addTaskLinkAction, closeTaskAction, deleteTaskCommentAction, startTimerAction, stopTimerAction, deleteTaskPageAction, editTaskCommentAction, logTaskTimeAction, pickUpTaskAction, removeTaskLinkAction } from "../../actions";
 
 const TABS = [
@@ -61,19 +70,34 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
   const timer = rights.canEdit ? await runningTimer(kind, id, user.id) : null;
   const closed = t.status === "COMPLETED" || t.status === "CANCELED";
   const start = "scheduledStart" in t ? t.scheduledStart : t.startDate;
-  const end = "scheduledEnd" in t ? t.scheduledEnd : null;
-  const due = "dueAt" in t ? t.dueAt : t.dueDate;
+  // A project task's scheduled end is its due date.
+  const end = "scheduledEnd" in t ? t.scheduledEnd : t.dueDate;
+  // Request and work tasks have a Due by (shown "—" when empty); project tasks have none.
+  const hasDue = "dueAt" in t;
+  const due = "dueAt" in t ? t.dueAt : null;
   const percent = "percentComplete" in t ? t.percentComplete : t.percent;
+  const effort = "estimatedMinutes" in t ? t.estimatedMinutes : t.estimatedHours != null ? t.estimatedHours * 60 : null;
+  const notify = (m: number | null | undefined) => (m ? (NOTIFY_BEFORE.find((o) => o.value === m)?.label ?? `${m} minutes`) : "Never");
+  // Phase 187: the reference's side panel and Task Details.
+  const [money, order, extra] = await Promise.all([moneyFormatter(), taskPosition(kind, t), associated(user, kind, ctx)]);
+  const progress = taskPageProgress(kind, t, new Date(), viewerTimeZone());
+  const template = "template" in t ? (t.template?.name ?? null) : undefined;
   const details: [string, string | null][] = [
+    ["Scheduled start", when(start)],
+    ["Scheduled end", when(end)],
+    ["Actual start", when(t.actualStart)],
+    ["Actual end", when(t.actualEnd)],
+    ...(hasDue ? ([["Due by", when(due)]] as [string, string | null][]) : []),
     ["Owner", t.owner?.name ?? null],
     ["Group", t.group?.name ?? null],
     ["Priority", t.priority?.name ?? null],
-    ["Scheduled start", when(start)],
-    ["Scheduled end", when(end)],
-    ["Due", when(due)],
-    ["Actual start", when(t.actualStart)],
-    ["Actual end", when(t.actualEnd)],
+    ["Status", STATUS[t.status]],
+    ["Additional cost", t.additionalCost != null ? money(Number(t.additionalCost)) : null],
+    ["Task type", t.taskType?.name ?? null],
+    ["Notify before scheduled start", notify(t.notifyBeforeMinutes)],
+    ["Notify before scheduled end", notify(t.notifyBeforeEndMinutes)],
     ["% completed", percent !== null && percent !== undefined ? `${percent}%` : null],
+    ["Estimated effort", formatEffort(effort) || null],
   ];
 
   return (
@@ -81,16 +105,27 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
       actions={
         <>
           <BackButton href={ctx.parent.url.replace(/^https?:\/\/[^/]+/, "")} label={`the ${MODULE[ctx.parentKind]}`} />
-          {/* Edit is always there for whoever may change the task; the other buttons when they apply. */}
-          {rights.canEdit ? (
+          {/* Phase 197: the reference's Edit, Close and Delete; Pick up and the timer when they apply. */}
+          {rights.canEdit || rights.canDelete ? (
             <ActionGroup>
-              <Link href={`${base}?edit=1`} className={groupItem}>
-                Edit
-              </Link>
-              {!closed ? <ConfirmButton action={closeTaskAction.bind(null, kind, id)} label="Close" variant="group" confirm="Mark this task completed?" /> : null}
-              {t.ownerId !== user.id ? <ConfirmButton action={pickUpTaskAction.bind(null, kind, id)} label="Pick up" variant="group" /> : null}
+              {rights.canEdit ? (
+                <Link href={`${base}?edit=1`} className={groupItem}>
+                  Edit
+                </Link>
+              ) : null}
+              {rights.canEdit && !closed ? <ConfirmButton action={closeTaskAction.bind(null, kind, id)} label="Close" variant="group" confirm="Mark this task completed?" /> : null}
+              {rights.canDelete ? (
+                <ConfirmButton
+                  action={deleteTaskPageAction.bind(null, kind, id)}
+                  label="Delete"
+                  ariaLabel="Delete task"
+                  variant="group"
+                  confirm="Delete this task with its comments and files? Time logged on it stays on the record."
+                />
+              ) : null}
+              {rights.canEdit && t.ownerId !== user.id ? <ConfirmButton action={pickUpTaskAction.bind(null, kind, id)} label="Pick up" variant="group" /> : null}
               {/* A timer per person: stopping it logs the time on the task's worklogs. */}
-              {timer ? (
+              {!rights.canEdit ? null : timer ? (
                 <ConfirmButton action={stopTimerAction.bind(null, kind, id)} label="Stop timer" variant="group" />
               ) : !closed ? (
                 <ConfirmButton action={startTimerAction.bind(null, kind, id)} label="Start timer" variant="group" />
@@ -100,16 +135,11 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
         </>
       }
       menu={
-        rights.canDelete ? (
-          <ActionsMenu>
-            <ConfirmButton
-              action={deleteTaskPageAction.bind(null, kind, id)}
-              label="Delete task"
-              variant="menu"
-              confirm={kind === "project" ? "Delete this task with its comments and files? Time logged on it stays on the record." : "Delete this task with its comments? Time logged on it stays on the record."}
-            />
-          </ActionsMenu>
-        ) : null
+        // Phase 197: the reference's Actions on a task: Add worklog and Add comment.
+        <ActionsMenu>
+          {rights.canEdit ? <MenuItem href={`${base}?tab=worklogs#add-worklog`}>Add worklog</MenuItem> : null}
+          <MenuItem href={`${base}?tab=comments#task-comments`}>Add comment</MenuItem>
+        </ActionsMenu>
       }
       icon={<ModuleIcon module="task" size="lg" />}
       reference={`${ctx.parent.label.replace(/^\w/, (c) => c.toUpperCase())} » Task`}
@@ -127,15 +157,38 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
       aside={
         <>
           <PropertiesPanel>
+            {/* A task may come from a task template (a problem's, change's or release's since Phase 198). */}
+            {template !== undefined ? <PropRow label="Task template">{template}</PropRow> : null}
             <PropRow label="Status">
               <Badge shape="square">{STATUS[t.status]}</Badge>
             </PropRow>
             <PropRow label="Owner">{t.owner?.name}</PropRow>
             <PropRow label="Group">{t.group?.name}</PropRow>
-            <PropRow label="Due">{when(due)}</PropRow>
+            <PropRow label="Priority">{t.priority?.name}</PropRow>
+            <PropRow label="Task type">{t.taskType?.name}</PropRow>
+            {hasDue ? <PropRow label="Due by">{when(due)}</PropRow> : null}
+            <PropRow label="Progress">
+              <span data-testid="task-progress" className={progress.late ? "text-red-700" : undefined}>
+                {progress.text}
+              </span>
+            </PropRow>
+            <PropRow label="Task order">{order ? <span title={`${order.position} of ${order.of}${"stage" in t && t.stage ? " in its stage" : ""}`}>{order.position}</span> : null}</PropRow>
+            <PropRow label="% completed">{percent !== null && percent !== undefined ? `${percent}%` : null}</PropRow>
+            {rights.canEdit ? <PropRow label="Worklog timer">{timer ? `Running since ${formatDateTime(timer.startedAt)}` : "Not running"}</PropRow> : null}
+            {extra.map((a) => (
+              <PropRow key={a.label} label={a.label}>
+                {a.href ? (
+                  <Link href={a.href} className="text-indigo-700 hover:underline">
+                    {a.text}
+                  </Link>
+                ) : (
+                  a.text
+                )}
+              </PropRow>
+            ))}
           </PropertiesPanel>
-          {/* A project task's own files (closed tasks take files too); other tasks have none yet. */}
-          {kind === "project" ? <RecordAttachments kind="task" recordId={id} canEdit={rights.canEdit} /> : null}
+          {/* The task's own files (closed tasks take files too): project tasks since Phase 181, the others since Phase 188. */}
+          <RecordAttachments kind={kind === "project" ? "task" : kind === "request" ? "requestTask" : "workTask"} recordId={id} canEdit={rights.canEdit} />
         </>
       }
     >
@@ -178,6 +231,31 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
       )}
     </RecordScreen>
   );
+}
+
+/**
+ * Phase 187: the side panel's Associated rows: the record the task belongs to, and a project
+ * task's milestone (a link only for someone whose project role shows them that milestone).
+ */
+async function associated(user: Awaited<ReturnType<typeof requireUser>>, kind: "request" | "work" | "project", ctx: NonNullable<Awaited<ReturnType<typeof taskContext>>>) {
+  const path = (url: string) => url.replace(/^https?:\/\/[^/]+/, "").replace(/\?tab=tasks$/, "");
+  if (kind === "project") {
+    const t = ctx.row as { projectId: string; milestoneId: string | null; milestone: { title: string; ownerId: string | null } | null };
+    const p = await db.project.findUnique({ where: { id: t.projectId }, select: { title: true } });
+    const rows: { label: string; text: string; href?: string }[] = [{ label: "Associated project", text: p?.title ?? "—", href: path(ctx.parent.url) }];
+    if (t.milestone && t.milestoneId) {
+      const access = await projectAccess(user, t.projectId);
+      const sees = access ? seesMilestone(access, user.id, { ownerId: t.milestone.ownerId }) : false;
+      rows.push({ label: "Associated milestone", text: t.milestone.title, href: sees ? `/projects/${t.projectId}/milestones/${t.milestoneId}` : undefined });
+    }
+    return rows;
+  }
+  if (kind === "request") {
+    const r = await db.request.findUnique({ where: { id: ctx.parentId }, select: { subject: true } });
+    return [{ label: "Associated request", text: r?.subject ?? ctx.parent.label, href: path(ctx.parent.url) }];
+  }
+  const word = ctx.parentKind === "problem" ? "problem" : ctx.parentKind === "change" ? "change" : "release";
+  return [{ label: `Associated ${word}`, text: ctx.parent.label.replace(/^\w+ /, ""), href: path(ctx.parent.url) }];
 }
 
 async function TaskComments({ kind, id, readerId, canModerate }: { kind: "request" | "work" | "project"; id: string; readerId: string; canModerate: boolean }) {
@@ -268,7 +346,7 @@ async function Worklogs({ kind, id, canEdit }: { kind: "request" | "work" | "pro
         ))}
       </Table>
       {canEdit ? (
-        <Card className="p-4">
+        <Card id="add-worklog" className="scroll-mt-4 p-4">
           <h3 className="mb-2 text-sm font-semibold">Add worklog</h3>
           <ActionForm action={logTaskTimeAction.bind(null, kind, id)} submitLabel="Add worklog" className="grid max-w-3xl gap-3 sm:grid-cols-4">
             <Field label="Hours" name="hours" id="log-hours">
@@ -311,6 +389,8 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
     recordFieldDefs("TASK"),
   ]);
   const values = ctx.row as { customFields?: unknown };
+  // Phase 194: the task's files, each to tick for removal on save.
+  const files = await recordAttachments(kind === "request" ? "requestTask" : kind === "work" ? "workTask" : "task", ctx.id);
   if (kind === "request") {
     const options = await loadRequestOptions();
     return (
@@ -327,6 +407,7 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
           groups={options.group}
           defs={defs}
         />
+        <FormAttachments idPrefix="edit-" existing={files} className="sm:col-span-2" />
       </ActionForm>
     );
   }
@@ -334,26 +415,28 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
     const technicians = await db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true } });
     return (
       <ActionForm action={workTaskAction.bind(null, ctx.parentKind as "problem" | "change" | "release", ctx.parentId, ctx.id)} submitLabel="Save task" className="grid max-w-3xl gap-3 sm:grid-cols-2">
-        <WorkTaskFields layout={await defaultTaskLayout()} task={t} idPrefix="edit-" technicians={opt(technicians)} priorities={opt(priorities)} taskTypes={opt(taskTypes)} groups={opt(groups)} defs={defs} />
+        <WorkTaskFields layout={await taskLayoutFor(t as { templateId?: string | null })} task={t} idPrefix="edit-" technicians={opt(technicians)} priorities={opt(priorities)} taskTypes={opt(taskTypes)} groups={opt(groups)} defs={defs} />
+        <FormAttachments idPrefix="edit-" existing={files} className="sm:col-span-2" />
       </ActionForm>
     );
   }
   const [members, milestones] = await Promise.all([
-    db.projectMember.findMany({ where: { projectId: ctx.parentId }, include: { user: { select: { id: true, name: true } } } }),
-    db.projectMilestone.findMany({ where: { projectId: ctx.parentId }, orderBy: { sortOrder: "asc" }, select: { id: true, title: true } }),
+    db.projectMember.findMany({ where: { projectId: ctx.parentId }, orderBy: { user: { name: "asc" } }, include: { user: { select: { id: true, name: true } } } }),
+    db.projectMilestone.findMany({ where: { projectId: ctx.parentId, ...LIVE_MILESTONE }, orderBy: { sortOrder: "asc" }, select: { id: true, title: true } }),
   ]);
   return (
     <ProjectTaskFields
       action={projectTaskAction.bind(null, ctx.parentId, ctx.id)}
       idp="edit-"
       values={t}
-      members={members.map((m) => ({ value: m.user.id, label: m.user.name }))}
+      members={ownerOptions(members)}
       milestones={milestones.map((m) => ({ value: m.id, label: m.title }))}
       taskOpts={{ priorities: opt(priorities), taskTypes: opt(taskTypes), groups: opt(groups) }}
       layout={await defaultTaskLayout()}
       mode="edit"
       submitLabel="Save task"
       defs={defs}
+      files={files}
     />
   );
 }

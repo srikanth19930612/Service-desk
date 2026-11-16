@@ -7,6 +7,7 @@ import { type ActivityView, type QueueItem, type QueueSource, type Showing, TASK
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
+import { LIVE_TASK } from "@/lib/projects/trash";
 import { OPEN_TASK } from "@/lib/my-tasks";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { projectWhereFor } from "@/lib/projects/service";
@@ -173,7 +174,7 @@ export async function loadQueue(user: CurrentUser, opts: { view: ActivityView; s
     sources.push(
       db.projectTask
         .findMany({
-          where: { AND: [tasksWhere, { project: { AND: [prjScope, { isDeleted: false }] } }] },
+          where: { AND: [tasksWhere, LIVE_TASK, { project: { AND: [prjScope, { isDeleted: false }] } }] },
           orderBy: { createdAt: "desc" },
           take,
           include: { ...taskInclude, milestone: { select: { title: true } }, project: { select: { id: true, number: true, title: true, site: named } } },

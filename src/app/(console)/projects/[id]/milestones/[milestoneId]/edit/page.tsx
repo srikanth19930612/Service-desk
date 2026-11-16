@@ -2,8 +2,10 @@ import { notFound } from "next/navigation";
 import { FormScreen } from "@/components/screens";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { readRules } from "@/lib/projects/rules";
 import { projectAccess, seesMilestone } from "@/lib/projects/service";
+import { recordAttachments } from "@/lib/record-attachments";
 import { saveMilestoneAction } from "../../../../milestone-actions";
 import { MilestoneForm, milestoneFormLists } from "../../milestone-form";
 
@@ -11,13 +13,14 @@ export default async function EditMilestonePage({ params }: PageProps<"/projects
   const user = await requireUser();
   const { id, milestoneId } = await params;
   const access = await projectAccess(user, id);
-  const m = access?.milestones.edit ? await db.projectMilestone.findFirst({ where: { id: milestoneId, projectId: id }, include: { project: { select: { settings: true } } } }) : null;
+  const m = access?.milestones.edit ? await db.projectMilestone.findFirst({ where: { id: milestoneId, projectId: id, ...LIVE_MILESTONE }, include: { project: { select: { settings: true } } } }) : null;
   if (!m || !access || !seesMilestone(access, user.id, m)) notFound();
   const back = `/projects/${id}/milestones/${m.id}`;
   return (
     <FormScreen title={`Edit ${m.title}`} back={back}>
       <MilestoneForm action={saveMilestoneAction.bind(null, id, m.id)} values={m} lists={await milestoneFormLists(id, m.statusId)}
         effortFromTasks={readRules(m.project.settings).aggregateEffort}
+        files={await recordAttachments("milestone", m.id)}
         submitLabel="Save changes"
         cancelHref={back}
       />

@@ -38,6 +38,8 @@ export const PURCHASE_VIEWS = {
   closed: "Closed purchase orders",
   cancelled: "Cancelled purchase orders",
   all: "All purchase orders",
+  // Phase 192: the reference's Trashed Purchase Orders, for people who may delete orders.
+  trash: "Trashed purchase orders",
 } as const;
 export type PurchaseView = keyof typeof PURCHASE_VIEWS;
 export const isPurchaseView = (v: unknown): v is PurchaseView => typeof v === "string" && Object.hasOwn(PURCHASE_VIEWS, v);
@@ -92,6 +94,9 @@ export function purchaseViewWhere(view: PurchaseView, clock: { now: Date; todayS
       return status("CANCELLED");
     case "all":
       return {};
+    // The trash's own scope (purchaseTrashWhereFor) picks its orders.
+    case "trash":
+      return {};
   }
 }
 
@@ -113,10 +118,22 @@ export function purchaseBillingIds(view: BillingView, rows: BillingRow[]) {
 /** The order before anyone picks a column: newest first, as the list always was. */
 export const purchaseViewOrder = (): Prisma.PurchaseOrderOrderByWithRelationInput[] => [{ createdAt: "desc" }, { id: "desc" }];
 
-/** Columns the list can be sorted by (Table settings): the stored ones (the total is worked out, not stored). */
+/**
+ * Columns the list can be sorted by (Table settings). Status goes by its place in the order's life
+ * (draft to cancelled), as the status list is declared. Phase 196: the reference's Vendor, Owner,
+ * Requested by and Total cost, and the order's Cost center and GL code, are worked out per order
+ * (sort.ts, COMPUTED_SORTS); their `field` is only their key.
+ */
 export const PURCHASE_SORTS = {
   number: { label: "PO #", field: "number" },
   title: { label: "Name", field: "title" },
+  status: { label: "Status", field: "status" },
+  vendor: { label: "Vendor", field: "vendor" },
+  requestedBy: { label: "Requested by", field: "requestedBy" },
+  owner: { label: "Owner", field: "owner" },
+  total: { label: "Total cost", field: "total" },
+  costCenter: { label: "Cost center", field: "costCenter" },
+  glCode: { label: "GL code", field: "glCode" },
   created: { label: "Created date", field: "createdAt" },
   requiredBy: { label: "Required by", field: "requiredBy", nullable: true },
   expected: { label: "Expected date", field: "expectedAt", nullable: true },

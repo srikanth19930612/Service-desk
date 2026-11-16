@@ -83,7 +83,7 @@ test("a milestone has its own page with details, comments and history, and can b
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("button", { name: "Reopen", exact: true })).toBeVisible();
   await expect(page.locator("aside").getByText("Closed", { exact: true })).toBeVisible();
-  await page.locator("summary", { hasText: "Actions" }).click();
+  // Phase 197: Delete milestone is a header button, as in the reference.
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Delete milestone" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E P49 Branch network refresh" })).toBeVisible();

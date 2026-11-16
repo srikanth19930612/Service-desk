@@ -210,6 +210,7 @@ model User {
   projectTemplateMemberships ProjectTemplateMember[]    @relation("ProjectTemplateMembership")
   projectTasks               ProjectTask[]              @relation("ProjectTaskOwner")
   projectMilestones          ProjectMilestone[]         @relation("ProjectMilestoneOwner")
+  projectMilestonesCreated   ProjectMilestone[]         @relation("ProjectMilestoneCreator")
   projectComments            ProjectComment[]
   reports                    Report[]                   @relation("ReportOwner")
   assetsAssigned             Asset[]                    @relation("AssetUser")
@@ -3867,6 +3868,9 @@ model ProjectMilestone {
   sortOrder      Int                    @default(0)
   /// Phase 190: when it went to the trash (null: in use); its tasks went with it.
   deletedAt      DateTime?
+  /// Phase 191: who added it (the List view's Created by column).
+  createdById    String?
+  createdBy      User?                  @relation("ProjectMilestoneCreator", fields: [createdById], references: [id], onDelete: SetNull)
   tasks          ProjectTask[]
   comments       ProjectComment[]
   releaseLinks   ReleaseMilestoneLink[]

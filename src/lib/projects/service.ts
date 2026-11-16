@@ -304,7 +304,7 @@ async function applyTemplate(
   const plan = planDates(start, templateMilestones(template.milestones), templateTasks(template.tasks));
   const ids = new Map<string, string>();
   for (const [i, m] of plan.milestones.entries()) {
-    const row = await tx.projectMilestone.create({ data: { projectId, title: m.title, dueDate: m.dueDate, sortOrder: i } });
+    const row = await tx.projectMilestone.create({ data: { projectId, title: m.title, dueDate: m.dueDate, sortOrder: i, createdById: actor.id } });
     ids.set(m.title, row.id);
   }
   if (plan.tasks.length) {

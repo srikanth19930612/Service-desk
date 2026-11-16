@@ -79,8 +79,9 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
     ["Priority", m.priority?.name ?? null],
     ["Schedule start", day(m.startDate)],
     ["Schedule end", day(m.dueDate)],
-    ["Actual start", day(m.actualStart)],
-    ["Actual end", day(m.actualEnd)],
+    // Actual times can be moments (a closing records when): the viewer's day, as the delay note reads it (Phase 191).
+    ["Actual start", m.actualStart ? dayIn(m.actualStart, zone) : null],
+    ["Actual end", m.actualEnd ? dayIn(m.actualEnd, zone) : null],
     ["Estimated hours", m.estimatedHours],
     ["Actual hours", m.actualHours],
     ["Projected end", day(m.projectedEnd)],

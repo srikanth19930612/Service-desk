@@ -17,6 +17,8 @@ export function TableSettings({
   size,
   keep,
   defaultOrder,
+  names = { sort: "sort", dir: "dir", size: "size" },
+  defaultSize = 25,
 }: {
   /** The list's path. */
   action: string;
@@ -28,8 +30,12 @@ export function TableSettings({
   keep: Record<string, string>;
   /** What the view sorts by when no column is picked, as words. */
   defaultOrder: string;
+  /** The address names of the three settings (Phase 191: a tab beside another list uses its own). */
+  names?: { sort: string; dir: string; size: string };
+  /** The rows per page when none is chosen. */
+  defaultSize?: number;
 }) {
-  const active = Boolean(sort) || size !== 25;
+  const active = Boolean(sort) || size !== defaultSize;
   const id = `table-settings${action.replace(/[^a-z0-9]+/gi, "-")}`;
   return (
     <details data-menu="table-settings" className="relative">
@@ -47,7 +53,7 @@ export function TableSettings({
           <label htmlFor={`${id}-sort`} className="block text-sd-muted">
             Sort by column
           </label>
-          <select id={`${id}-sort`} name="sort" defaultValue={sort ?? ""} className={field}>
+          <select id={`${id}-sort`} name={names.sort} defaultValue={sort ?? ""} className={field}>
             <option value="">{defaultOrder}</option>
             {Object.entries(sorts).map(([key, c]) => (
               <option key={key} value={key}>
@@ -60,7 +66,7 @@ export function TableSettings({
           <label htmlFor={`${id}-dir`} className="block text-sd-muted">
             Order
           </label>
-          <select id={`${id}-dir`} name="dir" defaultValue={dir} className={field}>
+          <select id={`${id}-dir`} name={names.dir} defaultValue={dir} className={field}>
             <option value="desc">Descending</option>
             <option value="asc">Ascending</option>
           </select>
@@ -69,7 +75,7 @@ export function TableSettings({
           <label htmlFor={`${id}-size`} className="block text-sd-muted">
             Records per page
           </label>
-          <select id={`${id}-size`} name="size" defaultValue={String(size)} className={field}>
+          <select id={`${id}-size`} name={names.size} defaultValue={String(size)} className={field}>
             {PAGE_SIZES.map((n) => (
               <option key={n} value={n}>
                 {n}

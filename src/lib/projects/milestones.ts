@@ -171,7 +171,7 @@ async function write(tx: Tx, projectId: string, milestoneId: string | null, data
     // Last in the milestone order (after the highest live place).
     const last = await tx.projectMilestone.aggregate({ where: { projectId, ...LIVE_MILESTONE }, _max: { sortOrder: true } });
     const n = (last._max.sortOrder ?? -1) + 1;
-    m = await tx.projectMilestone.create({ data: { ...fields, title: fields.title ?? "", projectId, done, sortOrder: n } });
+    m = await tx.projectMilestone.create({ data: { ...fields, title: fields.title ?? "", projectId, done, sortOrder: n, createdById: actor.id } });
     await audit(tx, "Project", projectId, actor, "project.milestone_added", { detail: m.title });
     await audit(tx, "ProjectMilestone", m.id, actor, "milestone.created");
   } else {

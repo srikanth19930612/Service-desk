@@ -231,6 +231,27 @@ export const LIST_COLUMN_SETS = {
       { key: "template", label: "Task template", default: false },
     ],
   },
+  // A project's Milestones tab in its List view (Phase 191): the reference keeps Title, Status and
+  // Priority and offers the rest (not its Milestone ID: milestones have no number here). Schedule end
+  // and the Tasks ring stay on by default, as the List view showed them since Phase 176.
+  projectMilestones: {
+    path: "/projects/[id]",
+    always: "Title, Status and Priority",
+    columns: [
+      { key: "owner", label: "Owned by", default: true },
+      { key: "scheduleEnd", label: "Schedule end", default: true },
+      { key: "tasks", label: "Tasks", default: true },
+      { key: "actualEnd", label: "Actual end", default: false },
+      { key: "actualHours", label: "Actual hours", default: false },
+      { key: "actualStart", label: "Actual start", default: false },
+      { key: "createdBy", label: "Created by", default: false },
+      { key: "created", label: "Created time", default: false },
+      { key: "estimatedHours", label: "Estimated hours", default: false },
+      { key: "order", label: "Milestone order", default: false },
+      { key: "projectedEnd", label: "Projected end", default: false },
+      { key: "scheduleStart", label: "Schedule start", default: false },
+    ],
+  },
   "maintenance.tasks": {
     path: "/maintenance",
     always: "Maintenance ID and Title",

@@ -99,7 +99,13 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           milestones: {
             where: LIVE_MILESTONE,
             orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-            include: { owner: { select: { name: true } }, status: { select: { name: true, color: true, sortOrder: true } }, priority: { select: { name: true, color: true } } },
+            include: {
+              owner: { select: { name: true } },
+              // Phase 191: the Milestones tab's Created by column and sorts.
+              createdBy: { select: { name: true } },
+              status: { select: { name: true, color: true, sortOrder: true } },
+              priority: { select: { name: true, color: true, sortOrder: true } },
+            },
           },
           tasks: {
             where: LIVE_TASK,
@@ -404,6 +410,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           today={todayDay}
           zone={zone}
           trash={await milestoneTrash(user, id, sp, zone, access.milestones.delete)}
+          columns={await listColumnsFor(user.id, "projectMilestones")}
         />
       ) : tab === "summary" ? (
         <ProjectSummary tasks={tasks} milestones={milestones} today={todayDay} zone={zone} />

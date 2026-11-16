@@ -38,7 +38,7 @@ import { ReleaseStageSchedule } from "@/components/release-stage-schedule";
 import { releaseStageSchedules } from "@/lib/releases/service";
 import { EMPTY_SCHEDULE, hasStageSchedule } from "@/lib/releases/stage-schedule";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
-import { RecordAttachments, ReleaseFileBox } from "@/components/record-attachments";
+import { RecordAttachments, StageFileBox } from "@/components/record-attachments";
 import { boxesOf } from "@/lib/releases/file-boxes";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -506,7 +506,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
           {/* Phase 203: each section's own files (beside the plan's one form, which cannot hold them). */}
           <div className="mt-4 grid gap-3" aria-label="Planning files" role="group">
             {boxesOf("planning").map((b) => (
-              <ReleaseFileBox key={b.slot} releaseId={release.id} box={b} canEdit={mayFillBox("planning")} />
+              <StageFileBox key={b.slot} recordId={release.id} box={b} canEdit={mayFillBox("planning")} />
             ))}
           </div>
           <ReleaseDowntimes releaseId={release.id} canEdit={mayEditStage("planning") && !release.isDeleted} user={user} changePrefix={settings.changePrefix} />
@@ -534,7 +534,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
                 {s !== "planning" && boxesOf(s).length ? (
                   <div className="mt-3 grid gap-3">
                     {boxesOf(s).map((b) => (
-                      <ReleaseFileBox key={b.slot} releaseId={release.id} box={b} canEdit={mayFillBox(s)} />
+                      <StageFileBox key={b.slot} recordId={release.id} box={b} canEdit={mayFillBox(s)} />
                     ))}
                   </div>
                 ) : null}

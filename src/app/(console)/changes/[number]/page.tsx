@@ -39,7 +39,8 @@ import { readConversationFilter } from "@/components/conversations-tab";
 import { RecordConversationsTab } from "@/components/record-conversations";
 import { PlanSections } from "@/components/plan-sections";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
-import { RecordAttachments } from "@/components/record-attachments";
+import { RecordAttachments, StageFileBox } from "@/components/record-attachments";
+import { stageBoxes } from "@/lib/stage-file-boxes";
 import { can, requireUser } from "@/lib/auth/session";
 import { loadChangeOptions } from "@/lib/changes/options";
 import { CHANGE_APPROVAL_STAGES, changeApprovalLevels } from "@/lib/changes/approvals";
@@ -252,6 +253,9 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
         ])
       : [[], [], []];
   const mayEditStage = (stage: string) => editable > 0 && open && Boolean(rights?.canEdit(stage));
+  // Phase 204: a box's files follow the change's own Attachments (a file is not a field, so a closed
+  // change still takes one), with the box's own stage under the person's change roles.
+  const mayFillBox = (stage: string) => editable > 0 && !change.isDeleted && Boolean(rights?.canEdit(stage));
   const canEdit = mayEditStage(change.stage);
   const canSignOff = open && Boolean(signOff?.needed && !signOff.given && rights?.canApprove(change.stage));
   const canAssign = can(user, "changes", "assign");
@@ -408,6 +412,21 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
               {canTrash ? <ConfirmButton variant="menu" action={trashChangeAction.bind(null, change.id)} label="Delete change" confirm="Move this change to the trash?" /> : null}
               {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("announcements")}#new-announcement`}>Make an announcement</MenuItem> : null}
               {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("conversations")}&open=notify#send-notification`}>Send notification</MenuItem> : null}
+              {/* Phase 204: the reference's Enter impact details, rollout plan, backout plan and checklist, when the workflow plans. */}
+              {!change.isDeleted && stages.includes("planning") && mayEditStage("planning")
+                ? (
+                    [
+                      ["impactDetails", "Enter impact details"],
+                      ["rolloutPlan", "Enter rollout plan"],
+                      ["backoutPlan", "Enter backout plan"],
+                      ["checklist", "Enter checklist"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <MenuItem key={key} href={`${tabHref("planning")}#plan-${key}`}>
+                      {label}
+                    </MenuItem>
+                  ))
+                : null}
               {canEdit && !change.isDeleted && stages.includes("review") ? <MenuItem href={`${tabHref("stages")}#stage-review`}>Enter review details</MenuItem> : null}
               {canSendBack ? (
                 <MenuDisclosure item="send-back" label="Send back">
@@ -597,6 +616,14 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
             canEdit={mayEditStage("planning")}
             action={savePlan.bind(null, change.id)}
           />
+          {/* Phase 204: each section's own files (beside the plan's one form, which cannot hold them), when the workflow plans. */}
+          {stages.includes("planning") ? (
+            <div className="mt-4 grid gap-3" aria-label="Planning files" role="group">
+              {stageBoxes("change", "planning").map((b) => (
+                <StageFileBox key={b.slot} recordId={change.id} box={b} canEdit={mayFillBox("planning")} />
+              ))}
+            </div>
+          ) : null}
         </Card>
       ) : tab === "cab" ? (
         <CabTab changeId={change.id} />
@@ -615,6 +642,14 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                     <Textarea name="note" id={`note-${s}`} rows={3} defaultValue={notes[s] ?? ""} disabled={!mayEditStage(s) || i > currentIndex} />
                   </Field>
                 </ActionForm>
+                {/* Phase 204: the stage's own file boxes (Planning's are on its tab). */}
+                {s !== "planning" && stageBoxes("change", s).length ? (
+                  <div className="mt-3 grid gap-3">
+                    {stageBoxes("change", s).map((b) => (
+                      <StageFileBox key={b.slot} recordId={change.id} box={b} canEdit={mayFillBox(s)} />
+                    ))}
+                  </div>
+                ) : null}
                 <div className="mt-3">
                   <TasksTab owner={owner} canEdit={mayEditStage(s) && i >= currentIndex} technicians={options.technician} stage={s} />
                 </div>

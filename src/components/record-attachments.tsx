@@ -7,9 +7,9 @@ import { ActionForm, ConfirmButton } from "@/components/action-form";
 import { FileDrop } from "@/components/file-drop";
 import { byteSize } from "@/lib/monitoring/checks";
 import { countRecordFiles, MAX_RECORD_FILES, recordAttachments, type AttachmentKind } from "@/lib/record-attachments";
-import { boxName, type FileBox } from "@/lib/releases/file-boxes";
+import { boxName, type FileBox } from "@/lib/stage-file-boxes";
 import { formatDateTime } from "@/lib/time";
-import { attachFilesAction, attachReleaseFilesAction, removeAttachmentAction } from "@/app/(console)/attachment-actions";
+import { attachBoxFilesAction, attachFilesAction, removeAttachmentAction } from "@/app/(console)/attachment-actions";
 
 type Listed = Awaited<ReturnType<typeof recordAttachments>>;
 
@@ -56,10 +56,10 @@ export async function RecordAttachments({ kind, recordId, canEdit }: { kind: Att
   );
 }
 
-/** Phase 203: one of a release's boxes ("Testing: Test cases"), with its files and its own drop box. */
-export async function ReleaseFileBox({ releaseId, box, canEdit }: { releaseId: string; box: FileBox; canEdit: boolean }) {
-  const [files, total] = await Promise.all([recordAttachments("release", releaseId, box.slot), canEdit ? countRecordFiles("release", releaseId) : 0]);
-  const key = `${releaseId}-${box.slot.replace(/\W+/g, "-")}`;
+/** Phases 203 and 204: one of a release's or change's boxes ("Testing: Test cases"), with its files and its own drop box. */
+export async function StageFileBox({ recordId, box, canEdit }: { recordId: string; box: FileBox; canEdit: boolean }) {
+  const [files, total] = await Promise.all([recordAttachments(box.kind, recordId, box.slot), canEdit ? countRecordFiles(box.kind, recordId) : 0]);
+  const key = `${recordId}-${box.slot.replace(/\W+/g, "-")}`;
   const name = boxName(box);
   return (
     <section aria-label={name} data-box={box.slot} className="rounded-md border border-sd-border p-3">
@@ -69,7 +69,7 @@ export async function ReleaseFileBox({ releaseId, box, canEdit }: { releaseId: s
       </h4>
       <FileList files={files} canEdit={canEdit} />
       {canEdit && total < MAX_RECORD_FILES ? (
-        <ActionForm action={attachReleaseFilesAction.bind(null, releaseId, box.slot)} submitLabel="Attach" className="space-y-2">
+        <ActionForm action={attachBoxFilesAction.bind(null, box.kind, recordId, box.slot)} submitLabel="Attach" className="space-y-2">
           <FileDrop id={`attach-${key}`} ariaLabel={`Files to attach to ${name}`} />
         </ActionForm>
       ) : null}

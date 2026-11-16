@@ -22,7 +22,7 @@ import { taskRights } from "@/lib/tasks/operations";
 import { rm } from "node:fs/promises";
 import { removeFiles, saveFiles, storagePath, validateFiles, type StoredFile } from "@/lib/storage";
 import { fileCapProblem, MAX_RECORD_FILES } from "@/lib/form-files";
-import { boxName, fileBox } from "@/lib/releases/file-boxes";
+import { boxName, isBoxKind, stageFileBox, type BoxKind } from "@/lib/stage-file-boxes";
 
 export const ATTACHMENT_KINDS = ["problem", "change", "release", "project", "milestone", "task", "requestTask", "workTask"] as const;
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
@@ -220,22 +220,29 @@ export function countRecordFiles(kind: AttachmentKind, id: string) {
 }
 
 /**
- * Phase 203: whether a person may change the files in one of a release's boxes: the release's edit
- * scope, and the box's own stage under their release roles (a later stage too, so its files can
- * be gathered ahead of time; an earlier one as the roles allow).
+ * Phase 203 (releases) and 204 (changes): whether a person may change the files in one of the
+ * record's stage boxes: the record's edit scope, and the box's own stage under their release or
+ * change roles (a later stage too, so its files can be gathered ahead of time; an earlier one as
+ * the roles allow). A change's box must be on a stage of its workflow.
  */
-export async function mayEditReleaseBox(user: AttachmentUser, releaseId: string, slot: string) {
-  const b = fileBox(slot);
+export async function mayEditStageBox(user: AttachmentUser, kind: BoxKind, id: string, slot: string) {
+  const b = stageFileBox(kind, slot);
   if (!b || !isTechnician(user)) return false;
-  const where = oneReleaseWhere(user, "edit", releaseId);
-  if (!where || !(await db.release.findFirst({ where, select: { id: true } }))) return false;
-  const rights = await stageRights(user, "RELEASE", releaseId);
+  if (kind === "release") {
+    const where = oneReleaseWhere(user, "edit", id);
+    if (!where || !(await db.release.findFirst({ where, select: { id: true } }))) return false;
+  } else {
+    const where = oneChangeWhere(user, "edit", id);
+    const c = where ? await db.change.findFirst({ where, select: { workflow: { select: { stages: true } } } }) : null;
+    if (!c || !c.workflow.stages.includes(b.stage)) return false;
+  }
+  const rights = await stageRights(user, kind === "release" ? "RELEASE" : "CHANGE", id);
   return Boolean(rights?.canEdit(b.stage));
 }
 
 /** The history's detail for files in a box ("Testing: Test cases: plan.txt") or not. */
-const filesDetail = (slot: string | null, names: string) => {
-  const b = slot ? fileBox(slot) : null;
+const filesDetail = (kind: AttachmentKind, slot: string | null, names: string) => {
+  const b = slot && isBoxKind(kind) ? stageFileBox(kind, slot) : null;
   return b ? `${boxName(b)}: ${names}` : names;
 };
 
@@ -247,8 +254,8 @@ const history = (kind: AttachmentKind, id: string, actorId: string, action: "att
  * record (all its boxes together). Phase 203: `slot` puts them in one of a release's boxes.
  */
 export async function attachToRecord(user: AttachmentUser, kind: AttachmentKind, id: string, files: File[], slot: string | null = null): Promise<{ ok: true; count: number } | { error: string }> {
-  if (slot !== null && (kind !== "release" || !fileBox(slot))) return { error: "That box is not one of this record's." };
-  const may = slot ? await mayEditReleaseBox(user, id, slot) : await mayEditRecordFiles(user, kind, id);
+  if (slot !== null && !(isBoxKind(kind) && stageFileBox(kind, slot))) return { error: "That box is not one of this record's." };
+  const may = slot ? await mayEditStageBox(user, kind as BoxKind, id, slot) : await mayEditRecordFiles(user, kind, id);
   if (!may) return { error: "You cannot attach files to this record." };
   const real = files.filter((f) => f.size > 0);
   if (!real.length) return { error: "Choose a file to attach." };
@@ -262,7 +269,7 @@ export async function attachToRecord(user: AttachmentUser, kind: AttachmentKind,
     stored = await saveFiles(real);
     await db.$transaction([
       db.attachment.createMany({ data: stored.map((f) => ({ ...f, [column]: id, slot, uploadedById: user.id })) }),
-      db.auditLog.create({ data: { actorId: user.id, actorType: "user", action: "attachment.added", entityType: KINDS[kind].entity, entityId: id, changes: { detail: filesDetail(slot, stored.map((f) => f.fileName).join(", ")) } } }),
+      db.auditLog.create({ data: { actorId: user.id, actorType: "user", action: "attachment.added", entityType: KINDS[kind].entity, entityId: id, changes: { detail: filesDetail(kind, slot, stored.map((f) => f.fileName).join(", ")) } } }),
     ]);
   } catch (err) {
     // Nothing half-done: the files written for a failed save go again.
@@ -372,11 +379,11 @@ export async function removeRecordAttachment(user: AttachmentUser, attachmentId:
   const a = await db.attachment.findUnique({ where: { id: attachmentId } });
   const owner = a ? attachmentOwner(a) : null;
   if (!a || !owner || owner === "other") return { error: "You cannot remove this file." };
-  // Phase 203: a file in a release's box goes as its stage allows.
-  const may = a.slot ? owner.kind === "release" && (await mayEditReleaseBox(user, owner.id, a.slot)) : await mayEditRecordFiles(user, owner.kind, owner.id);
+  // Phases 203 and 204: a file in a release's or change's box goes as its stage allows.
+  const may = a.slot ? isBoxKind(owner.kind) && (await mayEditStageBox(user, owner.kind, owner.id, a.slot)) : await mayEditRecordFiles(user, owner.kind, owner.id);
   if (!may) return { error: "You cannot remove this file." };
   await db.attachment.delete({ where: { id: a.id } });
-  await history(owner.kind, owner.id, user.id, "attachment.removed", filesDetail(a.slot, a.fileName));
+  await history(owner.kind, owner.id, user.id, "attachment.removed", filesDetail(owner.kind, a.slot, a.fileName));
   // The row is gone; the file on disk goes too, best effort.
   await rm(storagePath(a.storageKey), { force: true }).catch(() => undefined);
   return { ok: true, ...owner };

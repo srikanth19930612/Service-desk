@@ -40,7 +40,8 @@ export async function PlanSections({
       {PLAN_SECTIONS.map((s) => {
         const u = updates[s.key];
         return (
-          <section key={s.key} aria-label={s.label} data-plan={s.key}>
+          // Phase 204: an anchor each, for a change's Actions > Enter impact details and the others.
+          <section key={s.key} id={`plan-${s.key}`} aria-label={s.label} data-plan={s.key} className="scroll-mt-16">
             <Field label={s.label} name={s.key} hint={HINTS[kind][s.key]}>
               <Textarea name={s.key} rows={5} defaultValue={values[s.key] ?? ""} disabled={!canEdit} />
             </Field>

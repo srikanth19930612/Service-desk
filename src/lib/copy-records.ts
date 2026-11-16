@@ -14,6 +14,12 @@ import { readRules, recomputeEffort } from "@/lib/projects/rules";
 import { ProjectError, saveProject, type Actor as ProjectActor } from "@/lib/projects/service";
 import { PurchaseError, savePurchase, type Actor as PurchaseActor } from "@/lib/purchases/service";
 import { recordWork } from "@/lib/work/items";
+import { attachmentOwner } from "@/lib/record-attachments";
+import { copyStages } from "@/lib/releases/copy-parts";
+import { oneReleaseWhere } from "@/lib/releases/scope";
+import { ReleaseError, type ReleaseActor } from "@/lib/releases/service";
+import type { ScopedUser } from "@/lib/requests/scope";
+import { readStoredFile, removeFiles, saveBuffer, type StoredFile } from "@/lib/storage";
 
 type Row = Record<string, unknown>;
 
@@ -74,6 +80,128 @@ export async function copyChange(id: string, actor: ChangeActor, options: { canC
     await recordWork(tx, { kind: "change", id }, actor, "change.copied", { detail: `#${copy.number}` });
   });
   return copy;
+}
+
+// Phase 199: Copy release, in the reference's two steps. The New release form, filled in from the
+// source, creates the copy through createRelease; the parts ticked on the copy page follow here.
+
+/** The release a copy starts from: one the person may see, not in the trash. */
+export async function releaseCopySource(user: ScopedUser, id: string) {
+  const where = oneReleaseWhere(user, "view", id);
+  return where ? db.release.findFirst({ where: { AND: [where, { isDeleted: false }] } }) : null;
+}
+
+/** The source's own files (one owner each, Phase 179): what Attachments copies. */
+export async function releaseOwnFiles(sourceId: string) {
+  const rows = await db.attachment.findMany({ where: { releaseId: sourceId }, orderBy: { createdAt: "asc" } });
+  return rows.filter((a) => {
+    const owner = attachmentOwner(a);
+    return Boolean(owner && owner !== "other" && owner.kind === "release" && owner.id === sourceId);
+  });
+}
+
+/**
+ * The source's own files stored again for the copy, before it is created: a file missing from
+ * storage refuses the copy and names it (nothing written stays behind).
+ */
+export async function storeReleaseCopyFiles(sourceId: string): Promise<StoredFile[]> {
+  const copies: StoredFile[] = [];
+  for (const f of await releaseOwnFiles(sourceId)) {
+    try {
+      copies.push(await saveBuffer(f.fileName, f.mimeType, await readStoredFile(f.storageKey)));
+    } catch {
+      await removeFiles(copies);
+      throw new ReleaseError(`The file ${f.fileName} of the release being copied is missing from storage. Untick Attachments to copy the rest.`);
+    }
+  }
+  return copies;
+}
+
+/**
+ * The ticked parts of `source` onto the new release, in one transaction: its template (while still
+ * active), the roll out and back out plans, the chosen stages' notes and tasks (open, without dates,
+ * keeping owner, priority, type, group, estimate, cost, reminders, additional fields and template;
+ * their dependencies are not copied), its downtimes with their CIs (scheduled times kept, actual
+ * times and notices not), the files stored for it, and both histories. `files` are removed if it fails.
+ */
+export async function copyReleaseParts(source: { id: string; number: number; templateId: string | null; rolloutPlan: string | null; backoutPlan: string | null; stageNotes: unknown }, copy: { id: string; number: number }, parts: Set<string>, files: StoredFile[], actor: ReleaseActor) {
+  const taskStages = copyStages(parts, "tasks");
+  const noteStages = copyStages(parts, "notes");
+  const [tasks, downtimes, template] = await Promise.all([
+    taskStages.length
+      ? db.workTask.findMany({
+          // Tasks of no stage are the submission's, as on the release's Tasks tab.
+          where: { releaseId: source.id, OR: [{ stage: { in: taskStages } }, ...(taskStages.includes("submission") ? [{ stage: null }] : [])] },
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        })
+      : [],
+    parts.has("downtime") ? db.ciDowntime.findMany({ where: { releaseId: source.id }, orderBy: { scheduledStart: "asc" }, include: { cis: { select: { ciId: true } } } }) : [],
+    source.templateId ? db.releaseTemplate.findFirst({ where: { id: source.templateId, isActive: true }, select: { id: true } }) : null,
+  ]);
+  const allNotes = (source.stageNotes && typeof source.stageNotes === "object" ? source.stageNotes : {}) as Record<string, unknown>;
+  const notes = Object.fromEntries(noteStages.filter((s) => typeof allNotes[s] === "string" && allNotes[s]).map((s) => [s, allNotes[s] as string]));
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.release.update({
+        where: { id: copy.id },
+        data: {
+          templateId: template?.id ?? null,
+          ...(parts.has("rollout") ? { rolloutPlan: source.rolloutPlan } : {}),
+          ...(parts.has("backout") ? { backoutPlan: source.backoutPlan } : {}),
+          ...(Object.keys(notes).length ? { stageNotes: notes } : {}),
+        },
+      });
+      if (tasks.length) {
+        // A task template deleted since is simply not named.
+        const askedTemplates = [...new Set(tasks.map((t) => t.templateId).filter((x): x is string => Boolean(x)))];
+        const live = new Set(askedTemplates.length ? (await tx.taskTemplate.findMany({ where: { id: { in: askedTemplates } }, select: { id: true } })).map((t) => t.id) : []);
+        await tx.workTask.createMany({
+          data: tasks.map((t, i) => ({
+            releaseId: copy.id,
+            stage: t.stage,
+            title: t.title,
+            description: t.description,
+            customFields: t.customFields as Prisma.InputJsonValue,
+            priorityId: t.priorityId,
+            taskTypeId: t.taskTypeId,
+            groupId: t.groupId,
+            ownerId: t.ownerId,
+            estimatedMinutes: t.estimatedMinutes,
+            additionalCost: t.additionalCost,
+            notifyBeforeMinutes: t.notifyBeforeMinutes,
+            notifyBeforeEndMinutes: t.notifyBeforeEndMinutes,
+            templateId: t.templateId && live.has(t.templateId) ? t.templateId : null,
+            sortOrder: i,
+            createdById: actor.id,
+          })),
+        });
+        await recordWork(tx, { kind: "release", id: copy.id }, actor, "task.created", { title: `${tasks.length} task(s) copied from release #${source.number}` });
+      }
+      for (const d of downtimes) {
+        await tx.ciDowntime.create({
+          data: {
+            description: d.description,
+            typeId: d.typeId,
+            scheduledStart: d.scheduledStart,
+            scheduledEnd: d.scheduledEnd,
+            servicesAffected: d.servicesAffected,
+            releaseId: copy.id,
+            createdById: actor.id,
+            cis: { create: d.cis.map((c) => ({ ciId: c.ciId })) },
+          },
+        });
+      }
+      if (files.length) {
+        await tx.attachment.createMany({ data: files.map((f) => ({ ...f, releaseId: copy.id, uploadedById: actor.id })) });
+        await tx.auditLog.create({ data: { actorId: actor.id, actorType: "user", action: "attachment.added", entityType: "Release", entityId: copy.id, changes: { detail: files.map((f) => f.fileName).join(", ") } } });
+      }
+      await recordWork(tx, { kind: "release", id: copy.id }, actor, "release.copied_from", { detail: `#${source.number}` });
+      await recordWork(tx, { kind: "release", id: source.id }, actor, "release.copied", { detail: `#${copy.number}` });
+    });
+  } catch (err) {
+    if (files.length) await removeFiles(files);
+    throw err;
+  }
 }
 
 /**

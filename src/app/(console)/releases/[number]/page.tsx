@@ -83,6 +83,9 @@ const SECTIONS = [
 
 const HISTORY_LABELS: Record<string, string> = {
   "release.created": "Release created",
+  // Phase 199: Copy release.
+  "release.copied": "Copied to a new release",
+  "release.copied_from": "Copied from another release",
   "release.stage_approved": "Stage signed off",
   "announcement.added": "Announcement added",
   "announcement.deleted": "Announcement deleted",
@@ -213,6 +216,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
   const canSendBack = canEdit && earlier.length > 0;
   const canCancel = canEdit && can(user, "releases", "close");
   const canTrash = !release.isDeleted && Boolean(deleteScope);
+  // Phase 199: Copy release, for people who may create releases (as Copy change).
+  const canCopy = !release.isDeleted && can(user, "releases", "create");
   const square = (v: { name: string; color: string | null } | null) =>
     v ? (
       <Badge color={v.color} shape="square">
@@ -323,12 +328,14 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
             </div>
           </details>
           {/* Phase 197: the reference's Actions (Add note, task and worklog, Delete, an announcement), then ours. */}
-          {(canEdit && !release.isDeleted) || canSendBack || canCancel || canTrash ? (
+          {(canEdit && !release.isDeleted) || canCopy || canSendBack || canCancel || canTrash ? (
           <ActionsMenu>
             {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("notes")}#add-note`}>Add note</MenuItem> : null}
             {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("tasks")}#add-task`}>Add task</MenuItem> : null}
             {canEdit && !release.isDeleted ? <MenuItem href={`/releases/${number}/tasks/from-template`}>Add task from template</MenuItem> : null}
             {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("time")}#add-worklog`}>Add worklog</MenuItem> : null}
+            {/* Phase 199: the reference's Copy Release (choose the parts, then the New release form). */}
+            {canCopy ? <MenuItem href={`/releases/${number}/copy`}>Copy release</MenuItem> : null}
             {canTrash ? <ConfirmButton variant="menu" action={trashReleaseAction.bind(null, release.id)} label="Delete release" confirm="Move this release to the trash?" /> : null}
             {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("announcements")}#new-announcement`}>Make an announcement</MenuItem> : null}
             {canSendBack ? (

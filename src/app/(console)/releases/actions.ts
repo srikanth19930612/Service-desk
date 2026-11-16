@@ -56,7 +56,7 @@ function fail(err: unknown): FormState {
   throw err;
 }
 
-const DATE_KEYS = new Set(["scheduledStart", "scheduledEnd"]);
+const DATE_KEYS = new Set(["scheduledStart", "scheduledEnd", "nextReviewAt"]);
 const FORM_KEYS = [
   "title", "description", "typeId", "impactId", "urgencyId", "priorityId", "riskId", "reasonId", "siteId", "groupId", "categoryId", "subCategoryId", "itemId",
   "servicesAffected", ...RELEASE_ROLES.map((r) => r.field), "scheduledStart", "scheduledEnd",
@@ -245,6 +245,11 @@ export async function saveReleaseStageScheduleAction(id: string, stage: string, 
     "Schedule saved.",
     stage,
   );
+}
+
+/** Phase 205: the Review stage's Next review on, for people who may edit that stage. */
+export async function saveReleaseNextReviewAction(id: string, _: FormState, formData: FormData) {
+  return simple(id, (u) => updateRelease(id, readPatch(formData, ["nextReviewAt"], zoneOf(u)), actorOf(u)), "Saved.", "review");
 }
 
 export async function saveReleaseNote(id: string, stage: string, _: FormState, formData: FormData) {

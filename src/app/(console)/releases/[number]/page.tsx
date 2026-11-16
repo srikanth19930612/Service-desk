@@ -34,7 +34,8 @@ import { HistoryTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { readConversationFilter } from "@/components/conversations-tab";
 import { RecordConversationsTab } from "@/components/record-conversations";
 import { PlanSections } from "@/components/plan-sections";
-import { ReleaseStageSchedule } from "@/components/release-stage-schedule";
+import { NextReview, StageScheduleBlock } from "@/components/release-stage-schedule";
+import { saveReleaseNextReviewAction, saveReleaseStageScheduleAction } from "../actions";
 import { releaseStageSchedules } from "@/lib/releases/service";
 import { EMPTY_SCHEDULE, hasStageSchedule } from "@/lib/releases/stage-schedule";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
@@ -521,9 +522,17 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
               </Card>
             ) : (
               <Card key={s} id={`stage-${s}`} className="scroll-mt-16 p-4">
+                {/* Phase 205: the Review stage's Next review on, as the reference shows it first. */}
+                {s === "review" ? <NextReview value={release.nextReviewAt} canEdit={mayEditStage("review")} action={saveReleaseNextReviewAction.bind(null, release.id)} /> : null}
                 {/* Phase 202: the stage's own schedule, Development to Review. */}
                 {hasStageSchedule(s) ? (
-                  <ReleaseStageSchedule releaseId={release.id} stage={s} label={RELEASE_STAGE_LABEL[s]} schedule={stageSchedules[s] ?? EMPTY_SCHEDULE} canEdit={mayEditStage(s)} />
+                  <StageScheduleBlock
+                    stage={s}
+                    label={RELEASE_STAGE_LABEL[s]}
+                    schedule={stageSchedules[s] ?? EMPTY_SCHEDULE}
+                    canEdit={mayEditStage(s)}
+                    action={saveReleaseStageScheduleAction.bind(null, release.id, s)}
+                  />
                 ) : null}
                 <ActionForm action={saveReleaseNote.bind(null, release.id, s)} hideSubmit={!mayEditStage(s) || i > current} className="space-y-2">
                   <Field label={`${RELEASE_STAGE_LABEL[s]} notes`} name="note" id={`note-${s}`}>

@@ -2327,6 +2327,9 @@ model Change {
   // Schedule
   scheduledStart   DateTime?
   scheduledEnd     DateTime?
+  /// Phase 205: the Review stage's Next review on, and the UAT and Release stages' own schedules.
+  nextReviewAt     DateTime?
+  stageSchedules   ChangeStageSchedule[]
   downtimeStart    DateTime?
   downtimeEnd      DateTime?
   releaseDowntimes CiDowntimeChange[]
@@ -2551,6 +2554,8 @@ model Release {
   milestoneLinks ReleaseMilestoneLink[]
   /// Phase 202: the stages' own schedules (Development to Review).
   stageSchedules ReleaseStageSchedule[]
+  /// Phase 205: the Review stage's Next review on.
+  nextReviewAt   DateTime?
   downtimes      CiDowntime[]
   approvalLevels ReleaseApprovalLevel[]
   notes          WorkNote[]
@@ -2582,6 +2587,22 @@ model Release {
   @@index([managerId])
   @@index([groupId])
   @@index([isDeleted, createdAt])
+}
+
+/// Phase 205: a change stage's own schedule, as the reference has it: UAT's scheduled and actual
+/// start and end, the Release stage's actual start and end; each set by hand.
+model ChangeStageSchedule {
+  id             String    @id @default(cuid())
+  changeId       String
+  change         Change    @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  stage          String
+  scheduledStart DateTime?
+  scheduledEnd   DateTime?
+  actualStart    DateTime?
+  actualEnd      DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([changeId, stage])
 }
 
 /// Phase 202: a release stage's own schedule (Development to Review), as the reference has it:

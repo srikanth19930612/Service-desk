@@ -41,6 +41,11 @@ import { PlanSections } from "@/components/plan-sections";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
 import { RecordAttachments, StageFileBox } from "@/components/record-attachments";
 import { stageBoxes } from "@/lib/stage-file-boxes";
+import { NextReview, StageScheduleBlock } from "@/components/release-stage-schedule";
+import { changeStageSchedules } from "@/lib/changes/service";
+import { changeScheduleFields, hasChangeStageSchedule } from "@/lib/changes/stage-schedule";
+import { EMPTY_SCHEDULE } from "@/lib/releases/stage-schedule";
+import { saveChangeStageScheduleAction, saveNextReviewAction } from "../actions";
 import { can, requireUser } from "@/lib/auth/session";
 import { loadChangeOptions } from "@/lib/changes/options";
 import { CHANGE_APPROVAL_STAGES, changeApprovalLevels } from "@/lib/changes/approvals";
@@ -126,6 +131,8 @@ const HISTORY_LABELS: Record<string, string> = {
   "change.copied_from": "Copied from another change",
   // Phase 200: Send notification.
   "change.notified": "Notification sent",
+  // Phase 205: a stage's own schedule.
+  "change.stage_schedule": "Stage schedule changed",
   "change.problem_unlinked": "Problem unlinked",
   "change.release_linked": "Added to a release",
   "asset.linked": "Asset linked",
@@ -256,6 +263,8 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
   // Phase 204: a box's files follow the change's own Attachments (a file is not a field, so a closed
   // change still takes one), with the box's own stage under the person's change roles.
   const mayFillBox = (stage: string) => editable > 0 && !change.isDeleted && Boolean(rights?.canEdit(stage));
+  // Phase 205: UAT's and the Release stage's own schedules, for the Stage notes tab.
+  const stageSchedules: Awaited<ReturnType<typeof changeStageSchedules>> = tab === "stages" ? await changeStageSchedules(change.id) : {};
   const canEdit = mayEditStage(change.stage);
   const canSignOff = open && Boolean(signOff?.needed && !signOff.given && rights?.canApprove(change.stage));
   const canAssign = can(user, "changes", "assign");
@@ -637,6 +646,18 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
               </Card>
             ) : (
               <Card key={s} id={`stage-${s}`} className="scroll-mt-16 p-4">
+                {/* Phase 205: the Review stage's Next review on, and UAT's and the Release stage's own schedules. */}
+                {s === "review" ? <NextReview value={change.nextReviewAt} canEdit={mayEditStage("review")} action={saveNextReviewAction.bind(null, change.id)} /> : null}
+                {hasChangeStageSchedule(s) ? (
+                  <StageScheduleBlock
+                    stage={s}
+                    label={CHANGE_STAGE_LABEL[s] ?? s}
+                    schedule={stageSchedules[s] ?? EMPTY_SCHEDULE}
+                    canEdit={mayEditStage(s)}
+                    action={saveChangeStageScheduleAction.bind(null, change.id, s)}
+                    fields={changeScheduleFields(s)}
+                  />
+                ) : null}
                 <ActionForm action={saveStageNoteAction.bind(null, change.id, s)} hideSubmit={!mayEditStage(s) || i > currentIndex} className="space-y-2">
                   <Field label={`${CHANGE_STAGE_LABEL[s]} notes`} name="note" id={`note-${s}`}>
                     <Textarea name="note" id={`note-${s}`} rows={3} defaultValue={notes[s] ?? ""} disabled={!mayEditStage(s) || i > currentIndex} />

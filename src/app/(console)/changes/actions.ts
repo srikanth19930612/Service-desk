@@ -20,6 +20,7 @@ import {
   linkRequest,
   restoreChange,
   saveStageNote,
+  saveChangeStageSchedule,
   sendBack,
   setStatus,
   trashChange,
@@ -48,7 +49,7 @@ function fail(err: unknown): FormState {
   throw err;
 }
 
-const DATE_KEYS = new Set(["scheduledStart", "scheduledEnd", "downtimeStart", "downtimeEnd"]);
+const DATE_KEYS = new Set(["scheduledStart", "scheduledEnd", "downtimeStart", "downtimeEnd", "nextReviewAt"]);
 const ROLE_KEYS = ["ownerId", "managerId", "implementerId", "reviewerId", "lineManagerId", "uatOwnerId", "approverId", "groupId"];
 
 /** Fields present in the form; empty strings become null, dates are parsed. */
@@ -185,6 +186,38 @@ export async function saveClosure(id: string, _: FormState, formData: FormData):
   }
   revalidatePath(`/changes/${c.number}`);
   return { ok: true, message: "Saved." };
+}
+
+/** Phase 205: the Review stage's Next review on, for people who may edit that stage. */
+export async function saveNextReviewAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit", "review");
+  if (!c) return { error: "You cannot edit this change." };
+  try {
+    await updateChange(id, readPatch(formData, ["nextReviewAt"], zoneOf(user)), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Saved." };
+}
+
+/** Phase 205: a stage's own schedule (UAT, and the Release stage's actual dates), for people who may edit that stage. */
+export async function saveChangeStageScheduleAction(id: string, stage: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit", stage);
+  if (!c) return { error: "You cannot edit this change." };
+  const when = (k: string) => {
+    const v = String(formData.get(k) ?? "").trim();
+    return v ? fromLocalInput(v, zoneOf(user)) : null;
+  };
+  try {
+    await saveChangeStageSchedule(id, stage, { scheduledStart: when("scheduledStart"), scheduledEnd: when("scheduledEnd"), actualStart: when("actualStart"), actualEnd: when("actualEnd") }, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Schedule saved." };
 }
 
 export async function saveStageNoteAction(id: string, stage: string, _: FormState, formData: FormData): Promise<FormState> {

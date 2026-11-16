@@ -68,6 +68,8 @@ export const ReleaseSchema = z.object({
   checklist: optText(20_000),
   scheduledStart: z.coerce.date().nullish(),
   scheduledEnd: z.coerce.date().nullish(),
+  /** Phase 205: the Review stage's Next review on. */
+  nextReviewAt: z.coerce.date().nullish(),
   closureCodeId: optId,
   closureComments: optText(5000),
   /** Assets involved: replaces the linked set when given. */
@@ -100,6 +102,7 @@ const TRACKED: Record<string, { label: string; ref?: string }> = {
   checklist: { label: "Checklist" },
   scheduledStart: { label: "Scheduled start" },
   scheduledEnd: { label: "Scheduled end" },
+  nextReviewAt: { label: "Next review on" },
   closureCodeId: { label: "Closure code", ref: "releaseClosureCode" },
   closureComments: { label: "Closure comments" },
 };

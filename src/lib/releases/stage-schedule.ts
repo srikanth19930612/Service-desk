@@ -28,9 +28,11 @@ export function scheduleProblems(s: StageSchedule): Record<string, string[]> | n
   return Object.keys(out).length ? out : null;
 }
 
-/** The history's lines for what changed: "Testing scheduled start" from and to (ISO, as other dates there). */
-export function scheduleChanges(stage: string, before: StageSchedule, after: StageSchedule) {
-  const label = RELEASE_STAGE_LABEL[stage] ?? stage;
+/**
+ * The history's lines for what changed: "Testing scheduled start" from and to (ISO, as other dates
+ * there). Phase 205: a change passes its own stage's label.
+ */
+export function scheduleChanges(stage: string, before: StageSchedule, after: StageSchedule, label: string = RELEASE_STAGE_LABEL[stage] ?? stage) {
   return SCHEDULE_FIELDS.filter((f) => (before[f.key]?.getTime() ?? null) !== (after[f.key]?.getTime() ?? null)).map((f) => ({
     field: `${stage}.${f.key}`,
     label: `${label} ${f.label.toLowerCase()}`,

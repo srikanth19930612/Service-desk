@@ -66,7 +66,8 @@ export async function copyProblem(id: string, actor: ProblemActor) {
 export async function copyChange(id: string, actor: ChangeActor, options: { canChooseWorkflow?: boolean } = {}) {
   const c = await db.change.findUnique({ where: { id } });
   if (!c || c.isDeleted) throw new ChangeError("That change no longer exists.");
-  const values = copyValues(ChangeSchema, c as unknown as Row, COMMON_SKIP);
+  // Phase 205: the Review stage's Next review on belongs to the change being copied, not the copy.
+  const values = copyValues(ChangeSchema, c as unknown as Row, [...COMMON_SKIP, "nextReviewAt"]);
   const template = c.templateId ? await db.changeTemplate.findFirst({ where: { id: c.templateId, isActive: true }, select: { id: true } }) : null;
   // A workflow switched off since cannot start a new change; the copy then takes the template's or the default one.
   if (!(await db.changeWorkflow.findFirst({ where: { id: c.workflowId, isActive: true }, select: { id: true } }))) delete values.workflowId;

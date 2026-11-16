@@ -1,6 +1,7 @@
 // The reference's milestone form: title and description, schedule and actual dates, owner (a
 // member of the project), status, priority, hours and projected end.
 import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
+import { FormAttachments, type FormFile } from "@/components/form-attachments";
 import { FormFooter } from "@/components/screens";
 import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { db } from "@/lib/db";
@@ -33,7 +34,10 @@ export function MilestoneForm({
   submitLabel,
   cancelHref,
   effortFromTasks = false,
+  files,
 }: {
+  /** Phase 194: an existing milestone's files, each to tick for removal (none on a new milestone). */
+  files?: FormFile[];
   /** The project adds up estimated hours from the tasks (its Settings tab): the field is read-only. */
   effortFromTasks?: boolean;
   action: Parameters<typeof ActionForm>[0]["action"];
@@ -90,6 +94,7 @@ export function MilestoneForm({
           <FieldError name="actualHours" />
         </Field>
       </div>
+      <FormAttachments existing={files} />
       <FormMessages />
       <FormFooter>
         <SubmitButton label={submitLabel} />

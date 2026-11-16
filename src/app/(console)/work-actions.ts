@@ -8,6 +8,7 @@ import { requireUser, type CurrentUser } from "@/lib/auth/session";
 import { formToObject, type FormState } from "@/lib/form";
 import { ownerPathFor } from "@/lib/work/access";
 import { readRecordFieldInput } from "@/lib/record-fields";
+import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 import { readTaskFields, readTaskBase } from "@/lib/tasks/fields";
 import {
   addLog,
@@ -51,22 +52,40 @@ export async function deleteNoteAction(kind: OwnerKind, id: string, noteId: stri
   return run(kind, id, (o, u) => deleteNote(o, noteId, actorOf(u)));
 }
 
+/** Phase 194: the task form's files, checked before anything is saved: the files to add and remove, or the form's error. */
+async function taskFormFiles(taskId: string | null, formData: FormData): Promise<{ files: File[]; removals: string[] } | { error: FormState }> {
+  const files = formFiles(formData);
+  const removals = formRemovals(formData);
+  const fileError = await checkFormFiles(await requireUser(), "workTask", taskId, files, removals);
+  return fileError ? { error: { fieldErrors: { files: [fileError] } } } : { files, removals };
+}
+
 export async function addTaskAction(kind: OwnerKind, id: string, stage: string | null, _: FormState, formData: FormData) {
   const raw = formToObject(formData);
+  const picked = await taskFormFiles(null, formData);
+  if ("error" in picked) return picked.error;
   return run(
     kind,
     id,
     (o, u) =>
-      addTask(
-        o,
-        {
-          title: String(raw.title ?? ""),
-          ...readTaskBase(formData),
-          stage,
-          ...readTaskFields(formData),
-        },
-        actorOf(u),
-        { custom: readRecordFieldInput(formData) },
+      saveWithFormFiles(
+        u,
+        "workTask",
+        picked.files,
+        [],
+        () =>
+          addTask(
+            o,
+            {
+              title: String(raw.title ?? ""),
+              ...readTaskBase(formData),
+              stage,
+              ...readTaskFields(formData),
+            },
+            actorOf(u),
+            { custom: readRecordFieldInput(formData) },
+          ),
+        (t) => t.id,
       ),
     "Task added.",
   );
@@ -74,21 +93,31 @@ export async function addTaskAction(kind: OwnerKind, id: string, stage: string |
 
 export async function updateTaskAction(kind: OwnerKind, id: string, taskId: string, _: FormState, formData: FormData) {
   const raw = formToObject(formData);
+  const picked = await taskFormFiles(taskId, formData);
+  if ("error" in picked) return picked.error;
   return run(
     kind,
     id,
     (o, u) =>
-      updateTask(
-        o,
-        taskId,
-        {
-          title: String(raw.title ?? ""),
-          // Only what the form showed (its task layout): hidden fields keep their values.
-          ...readTaskBase(formData),
-          ...readTaskFields(formData),
-        },
-        actorOf(u),
-        { custom: readRecordFieldInput(formData) },
+      saveWithFormFiles(
+        u,
+        "workTask",
+        picked.files,
+        picked.removals,
+        () =>
+          updateTask(
+            o,
+            taskId,
+            {
+              title: String(raw.title ?? ""),
+              // Only what the form showed (its task layout): hidden fields keep their values.
+              ...readTaskBase(formData),
+              ...readTaskFields(formData),
+            },
+            actorOf(u),
+            { custom: readRecordFieldInput(formData) },
+          ),
+        (t) => t.id,
       ),
     "Task saved.",
   );

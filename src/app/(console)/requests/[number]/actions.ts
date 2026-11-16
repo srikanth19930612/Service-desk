@@ -18,6 +18,7 @@ import { formToObject, type FormState } from "@/lib/form";
 import { restoreArchived } from "@/lib/requests/archive";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
 import { readRecordFieldInput } from "@/lib/record-fields";
+import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 import { readTaskFields, readTaskBase } from "@/lib/tasks/fields";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { linkContract, linkRelease, unlinkContract, unlinkRelease } from "@/lib/requests/associations";
@@ -267,20 +268,33 @@ export async function applySolution(id: string, solutionId: string): Promise<For
 export async function taskAction(id: string, taskId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };
+  // Phase 194: the form's files, checked before anything is saved.
+  const files = formFiles(formData);
+  const removals = formRemovals(formData);
+  const fileError = await checkFormFiles(user, "requestTask", taskId, files, removals);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
   const raw = formToObject(formData);
   try {
-    await saveTask(
-      id,
-      taskId,
-      {
-        title: String(raw.title ?? ""),
-        // Only what the form showed (its task layout): hidden fields keep their values.
-        ...readTaskBase(formData, (v) => fromLocalInput(v, zoneOf(user))),
-        status: (raw.status as never) || undefined,
-        ...readTaskFields(formData, zoneOf(user)),
-      },
-      actorOf(user),
-      { custom: readRecordFieldInput(formData) },
+    await saveWithFormFiles(
+      user,
+      "requestTask",
+      files,
+      removals,
+      () =>
+        saveTask(
+          id,
+          taskId,
+          {
+            title: String(raw.title ?? ""),
+            // Only what the form showed (its task layout): hidden fields keep their values.
+            ...readTaskBase(formData, (v) => fromLocalInput(v, zoneOf(user))),
+            status: (raw.status as never) || undefined,
+            ...readTaskFields(formData, zoneOf(user)),
+          },
+          actorOf(user),
+          { custom: readRecordFieldInput(formData) },
+        ),
+      (t) => t.id,
     );
   } catch (err) {
     if (err instanceof z.ZodError) return { fieldErrors: z.flattenError(err).fieldErrors as Record<string, string[]> };

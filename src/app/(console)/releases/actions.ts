@@ -34,6 +34,7 @@ import { RELEASE_ROLES } from "@/lib/releases/stages";
 import { checkModuleFormRules } from "@/lib/form-rule-modules";
 import { oneProblemWhere, problemWhereFor } from "@/lib/problems/scope";
 import { linkReleaseMilestone, linkReleaseProblem, linkReleaseProject, setParentRelease, unlinkReleaseMilestone, unlinkReleaseProblem, unlinkReleaseProject } from "@/lib/record-links";
+import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 import { projectWhereFor } from "@/lib/projects/service";
 import { linkRelease, unlinkRelease } from "@/lib/requests/associations";
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
@@ -83,6 +84,11 @@ async function guard(user: CurrentUser, id: string, action: string, stage?: stri
 
 export async function saveRelease(id: string | null, fromChangeId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
+  // Phase 194: the form's files, checked before anything is saved.
+  const files = formFiles(formData);
+  const removals = formRemovals(formData);
+  const fileError = await checkFormFiles(user, "release", id, files, removals);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
   // Form rules: fill-ins go into the form data, missing mandatory fields come back as errors.
   const ruleTemplate = id ? ((await db.release.findUnique({ where: { id }, select: { templateId: true } }))?.templateId ?? null) : String(formData.get("templateId") ?? "") || null;
   const ruleErrors = await checkModuleFormRules("RELEASE", ruleTemplate, !id, formData);
@@ -103,7 +109,7 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
           return { error: "You cannot change who works on this release." };
         }
       }
-      number = (await updateRelease(id, patch, actorOf(user), { custom: readRecordFieldInput(formData), roles })).number;
+      number = (await saveWithFormFiles(user, "release", files, removals, () => updateRelease(id, patch, actorOf(user), { custom: readRecordFieldInput(formData), roles }), (r) => r.id)).number;
     } else {
       if (!can(user, "releases", "create")) return { error: "You cannot create releases." };
       if (fromChangeId) {
@@ -119,12 +125,20 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
       const fromProblemId = String(formData.get("fromProblemId") ?? "");
       const problemWhere = fromProblemId ? oneProblemWhere(user, "view", fromProblemId) : null;
       const fromProblem = problemWhere ? await db.problem.findFirst({ where: { AND: [problemWhere, { isDeleted: false }] }, select: { id: true } }) : null;
-      const created = await createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), {
-        fromChangeId: fromChangeId ?? undefined,
-        templateId,
-        custom: readRecordFieldInput(formData),
-        roles: can(user, "releases", "assign") ? roles : undefined,
-      });
+      const created = await saveWithFormFiles(
+        user,
+        "release",
+        files,
+        [],
+        () =>
+          createRelease({ ...patch, title: String(patch.title ?? "") }, actorOf(user), {
+            fromChangeId: fromChangeId ?? undefined,
+            templateId,
+            custom: readRecordFieldInput(formData),
+            roles: can(user, "releases", "assign") ? roles : undefined,
+          }),
+        (r) => r.id,
+      );
       number = created.number;
       if (fromRequest) await linkRelease(fromRequest.id, number, actorOf(user), "INITIATED");
       if (fromProblem) await linkReleaseProblem(created.id, fromProblem.id, "INITIATED", actorOf(user));

@@ -23,6 +23,7 @@ import { changeWhereFor } from "@/lib/changes/scope";
 import { ReleaseError } from "@/lib/releases/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { linkReleaseProblem, unlinkReleaseProblem } from "@/lib/record-links";
+import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 
 const actorOf = (u: CurrentUser): ProblemActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -65,6 +66,11 @@ async function guard(user: CurrentUser, id: string, action: string) {
 
 export async function saveProblem(id: string | null, fromRequestId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
+  // Phase 194: the form's files, checked before anything is saved.
+  const files = formFiles(formData);
+  const removals = formRemovals(formData);
+  const fileError = await checkFormFiles(user, "problem", id, files, removals);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
   // Form rules: fill-ins go into the form data, missing mandatory fields come back as errors.
   const ruleTemplate = id ? ((await db.problem.findUnique({ where: { id }, select: { templateId: true } }))?.templateId ?? null) : String(formData.get("templateId") ?? "") || null;
   const ruleErrors = await checkModuleFormRules("PROBLEM", ruleTemplate, !id, formData);
@@ -87,7 +93,7 @@ export async function saveProblem(id: string | null, fromRequestId: string | nul
           return { error: "You cannot change who this problem is assigned to." };
         }
       }
-      number = (await updateProblem(id, patch, actorOf(user), { custom: readRecordFieldInput(formData) })).number;
+      number = (await saveWithFormFiles(user, "problem", files, removals, () => updateProblem(id, patch, actorOf(user), { custom: readRecordFieldInput(formData) }), (p) => p.id)).number;
     } else {
       if (!can(user, "problems", "create")) return { error: "You cannot create problems." };
       // The source request must be one the user may edit.
@@ -96,7 +102,15 @@ export async function saveProblem(id: string | null, fromRequestId: string | nul
         if (!w || !(await db.request.findFirst({ where: w, select: { id: true } }))) fromRequestId = null;
       }
       const templateId = String(formData.get("templateId") ?? "") || undefined;
-      number = (await createProblem({ ...patch, title: String(patch.title ?? "") }, actorOf(user), { fromRequestId: fromRequestId ?? undefined, templateId, custom: readRecordFieldInput(formData) })).number;
+      const created = await saveWithFormFiles(
+        user,
+        "problem",
+        files,
+        [],
+        () => createProblem({ ...patch, title: String(patch.title ?? "") }, actorOf(user), { fromRequestId: fromRequestId ?? undefined, templateId, custom: readRecordFieldInput(formData) }),
+        (p) => p.id,
+      );
+      number = created.number;
     }
   } catch (err) {
     return fail(err);

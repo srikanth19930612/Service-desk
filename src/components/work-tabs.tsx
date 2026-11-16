@@ -11,6 +11,8 @@ import { parseValues } from "@/lib/requests/custom-fields";
 import { addLogAction, addNoteAction, addTaskAction, deleteLogAction, deleteNoteAction, deleteTaskAction, moveTaskAction, taskStatusAction, updateTaskAction } from "@/app/(console)/work-actions";
 import type { TaskFieldValues } from "@/components/task-field-inputs";
 import { TaskLayoutFields } from "@/components/task-layout-fields";
+import { FormAttachments, type FormFile } from "@/components/form-attachments";
+import { filesByRecord } from "@/lib/record-attachments";
 import { DEFAULT_TASK_LAYOUT, type TaskLayoutShape } from "@/lib/tasks/layout";
 import { defaultTaskLayout } from "@/lib/tasks/layout-store";
 import { formatEffort } from "@/lib/tasks/fields";
@@ -98,6 +100,8 @@ export async function TasksTab({
   const priorities = opt(priorityRows);
   const taskTypes = opt(typeRows);
   const groups = opt(groupRows);
+  // Phase 194: each task's files for its edit form, in one query.
+  const files = canEdit ? await filesByRecord("workTask", tasks.map((t) => t.id)) : new Map<string, FormFile[]>();
   const done = tasks.filter((t) => t.status === "COMPLETED" || t.status === "CANCELED").length;
   // Stage pages show one task form per stage, so element ids carry the stage.
   const idp = stage ? `task-${stage}-` : "";
@@ -163,6 +167,7 @@ export async function TasksTab({
                   <summary className="cursor-pointer text-right text-xs text-indigo-700">Edit details</summary>
                   <ActionForm action={updateTaskAction.bind(null, owner.kind, owner.id, t.id)} submitLabel="Save task" className="mt-2 grid w-[36rem] max-w-full gap-3 whitespace-normal sm:grid-cols-2">
                     <WorkTaskFields layout={layout} task={t} idPrefix={`${idp}t-${t.id}-`} technicians={technicians} priorities={priorities} taskTypes={taskTypes} groups={groups} defs={defs} />
+                    <FormAttachments idPrefix={`${idp}t-${t.id}-`} existing={files.get(t.id)} className="sm:col-span-2" />
                   </ActionForm>
                 </details>
               ) : null}
@@ -175,6 +180,7 @@ export async function TasksTab({
           <h3 className="mb-3 text-sm font-semibold">Add a task</h3>
           <ActionForm action={addTaskAction.bind(null, owner.kind, owner.id, stage ?? null)} submitLabel="Add task" className="grid gap-3 sm:grid-cols-2">
             <TaskLayoutFields layout={layout} variant="work" mode="add" idPrefix={idp} technicians={technicians} priorities={priorities} taskTypes={taskTypes} groups={groups} defs={defs} />
+            <FormAttachments idPrefix={idp} className="sm:col-span-2" />
           </ActionForm>
         </Card>
       ) : null}

@@ -14,6 +14,7 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { ModuleFormRules } from "@/components/module-form-rules";
 import { recordNumber } from "@/lib/record-number";
+import { recordAttachments } from "@/lib/record-attachments";
 
 export default async function EditProblemPage({ params }: PageProps<"/problems/[number]/edit">) {
   const user = await requireUser();
@@ -44,6 +45,7 @@ export default async function EditProblemPage({ params }: PageProps<"/problems/[
         dueAt={problem.dueAt}
         reportedBy={problem.reportedBy}
         canAssign={can(user, "problems", "assign")}
+        files={await recordAttachments("problem", problem.id)}
         submitLabel="Save changes"
         cancelHref={back}
       />

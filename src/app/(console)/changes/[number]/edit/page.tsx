@@ -15,6 +15,7 @@ import { recordFieldDefs } from "@/lib/record-fields";
 import { ModuleFormRules } from "@/components/module-form-rules";
 import { customRoleHolders } from "@/lib/stage-roles";
 import { recordNumber } from "@/lib/record-number";
+import { recordAttachments } from "@/lib/record-attachments";
 
 export default async function EditChangePage({ params }: PageProps<"/changes/[number]/edit">) {
   const user = await requireUser();
@@ -49,6 +50,7 @@ export default async function EditChangePage({ params }: PageProps<"/changes/[nu
         requester={change.requester}
         canAssign={can(user, "changes", "assign")}
         canChangeWorkflow={change.stage === "submission" && can(user, "changes", "approve")}
+        files={await recordAttachments("change", change.id)}
         submitLabel="Save changes"
         cancelHref={back}
       />

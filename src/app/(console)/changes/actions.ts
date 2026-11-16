@@ -36,6 +36,7 @@ import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { checkModuleFormRules } from "@/lib/form-rule-modules";
 import { copyChange } from "@/lib/copy-records";
 import { linkChanges, unlinkChanges } from "@/lib/record-links";
+import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 import { trailingRecordNumber } from "@/lib/record-number";
 import { getSetting } from "@/lib/settings";
@@ -88,6 +89,11 @@ async function guard(user: CurrentUser, id: string, action: string, stage?: stri
 
 export async function saveChange(id: string | null, fromRequestId: string | null, templateId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
+  // Phase 194: the form's files, checked before anything is saved.
+  const files = formFiles(formData);
+  const removals = formRemovals(formData);
+  const fileError = await checkFormFiles(user, "change", id, files, removals);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
   // Form rules: fill-ins go into the form data, missing mandatory fields come back as errors.
   const ruleTemplate = id ? ((await db.change.findUnique({ where: { id }, select: { templateId: true } }))?.templateId ?? null) : templateId;
   const ruleErrors = await checkModuleFormRules("CHANGE", ruleTemplate, !id, formData);
@@ -109,7 +115,15 @@ export async function saveChange(id: string | null, fromRequestId: string | null
         const customChanged = Object.entries(roles ?? {}).some(([roleId, userId]) => (holders.find((h) => h.roleId === roleId)?.userId ?? null) !== userId);
         if (changed.length || customChanged) return { error: "You cannot change who works on this change." };
       }
-      number = (await updateChange(id, patch, actorOf(user), { canChooseWorkflow: can(user, "changes", "approve"), custom: readRecordFieldInput(formData), roles })).change.number;
+      const saved = await saveWithFormFiles(
+        user,
+        "change",
+        files,
+        removals,
+        () => updateChange(id, patch, actorOf(user), { canChooseWorkflow: can(user, "changes", "approve"), custom: readRecordFieldInput(formData), roles }),
+        (r) => r.change.id,
+      );
+      number = saved.change.number;
     } else {
       if (!can(user, "changes", "create")) return { error: "You cannot create changes." };
       if (fromRequestId) {
@@ -121,13 +135,21 @@ export async function saveChange(id: string | null, fromRequestId: string | null
       const problemWhere = fromProblemId ? oneProblemWhere(user, "view", fromProblemId) : null;
       const fromProblem = problemWhere ? await db.problem.findFirst({ where: { AND: [problemWhere, { isDeleted: false }] }, select: { id: true } }) : null;
       const created = (
-        await createChange({ ...patch, title: String(patch.title ?? "") }, actorOf(user), {
-          fromRequestId: fromRequestId ?? undefined,
-          templateId,
-          canChooseWorkflow: can(user, "changes", "approve"),
-          custom: readRecordFieldInput(formData),
-          roles: can(user, "changes", "assign") ? roles : undefined,
-        })
+        await saveWithFormFiles(
+          user,
+          "change",
+          files,
+          [],
+          () =>
+            createChange({ ...patch, title: String(patch.title ?? "") }, actorOf(user), {
+              fromRequestId: fromRequestId ?? undefined,
+              templateId,
+              canChooseWorkflow: can(user, "changes", "approve"),
+              custom: readRecordFieldInput(formData),
+              roles: can(user, "changes", "assign") ? roles : undefined,
+            }),
+          (r) => r.change.id,
+        )
       ).change;
       number = created.number;
       if (fromProblem) await linkProblem(created.id, fromProblem.id, actorOf(user));

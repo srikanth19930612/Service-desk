@@ -13,6 +13,7 @@ import { isMilestoneOp } from "@/lib/projects/milestone-list";
 import { bulkMilestones, deleteMilestone, deleteMilestonesForGood, restoreMilestones, saveMilestone } from "@/lib/projects/milestones";
 import { ProjectError, projectAccess, seesMilestone } from "@/lib/projects/service";
 import { detachMilestoneRelease } from "@/lib/projects/milestone-release";
+import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 
 const text = (formData: FormData, k: string) => (String(formData.get(k) ?? "").trim() === "" ? null : String(formData.get(k)).trim());
 const day = (formData: FormData, k: string) => {
@@ -29,10 +30,15 @@ export async function saveMilestoneAction(id: string, milestoneId: string | null
   const allowed = access && (milestoneId ? access.milestones.edit && current && seesMilestone(access, user.id, current) : access.milestones.add);
   // Someone who sees only their own milestones keeps them theirs.
   if (!access || !allowed || !seesMilestone(access, user.id, { ownerId })) return { error: "You cannot change this milestone." };
+  // Phase 194: the form's files, checked before anything is saved.
+  const files = formFiles(formData);
+  const removals = formRemovals(formData);
+  const fileError = await checkFormFiles(user, "milestone", milestoneId, files, removals);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
   let savedId: string;
   try {
     savedId = (
-      await saveMilestone(
+      await saveWithFormFiles(user, "milestone", files, removals, () => saveMilestone(
         id,
         milestoneId,
         {
@@ -50,7 +56,7 @@ export async function saveMilestoneAction(id: string, milestoneId: string | null
           projectedEnd: day(formData, "projectedEnd"),
         },
         { id: user.id, name: user.name, type: "user" },
-      )
+      ), (m) => m.id)
     ).id;
   } catch (err) {
     if (err instanceof ProjectError) return { error: err.message, fieldErrors: err.fieldErrors };

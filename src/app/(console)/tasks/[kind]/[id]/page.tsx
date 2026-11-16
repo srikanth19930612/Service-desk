@@ -11,6 +11,8 @@ import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { db } from "@/lib/db";
 import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { ProjectTaskFields } from "@/components/project-task-fields";
+import { FormAttachments } from "@/components/form-attachments";
+import { recordAttachments } from "@/lib/record-attachments";
 import { ownerOptions } from "@/lib/projects/member-list";
 import { TaskLayoutFields, type TaskLayoutValues } from "@/components/task-layout-fields";
 import { defaultTaskLayout, taskLayoutFor } from "@/lib/tasks/layout-store";
@@ -381,6 +383,8 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
     recordFieldDefs("TASK"),
   ]);
   const values = ctx.row as { customFields?: unknown };
+  // Phase 194: the task's files, each to tick for removal on save.
+  const files = await recordAttachments(kind === "request" ? "requestTask" : kind === "work" ? "workTask" : "task", ctx.id);
   if (kind === "request") {
     const options = await loadRequestOptions();
     return (
@@ -397,6 +401,7 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
           groups={options.group}
           defs={defs}
         />
+        <FormAttachments idPrefix="edit-" existing={files} className="sm:col-span-2" />
       </ActionForm>
     );
   }
@@ -405,6 +410,7 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
     return (
       <ActionForm action={workTaskAction.bind(null, ctx.parentKind as "problem" | "change" | "release", ctx.parentId, ctx.id)} submitLabel="Save task" className="grid max-w-3xl gap-3 sm:grid-cols-2">
         <WorkTaskFields layout={await defaultTaskLayout()} task={t} idPrefix="edit-" technicians={opt(technicians)} priorities={opt(priorities)} taskTypes={opt(taskTypes)} groups={opt(groups)} defs={defs} />
+        <FormAttachments idPrefix="edit-" existing={files} className="sm:col-span-2" />
       </ActionForm>
     );
   }
@@ -424,6 +430,7 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
       mode="edit"
       submitLabel="Save task"
       defs={defs}
+      files={files}
     />
   );
 }

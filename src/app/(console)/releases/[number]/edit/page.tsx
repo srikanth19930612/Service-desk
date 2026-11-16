@@ -15,6 +15,7 @@ import { recordFieldDefs } from "@/lib/record-fields";
 import { ModuleFormRules } from "@/components/module-form-rules";
 import { customRoleHolders } from "@/lib/stage-roles";
 import { recordNumber } from "@/lib/record-number";
+import { recordAttachments } from "@/lib/record-attachments";
 
 export default async function EditReleasePage({ params }: PageProps<"/releases/[number]/edit">) {
   const user = await requireUser();
@@ -44,6 +45,7 @@ export default async function EditReleasePage({ params }: PageProps<"/releases/[
         values={release}
         requester={release.requester}
         canAssign={can(user, "releases", "assign")}
+        files={await recordAttachments("release", release.id)}
         submitLabel="Save changes"
         cancelHref={back}
       />

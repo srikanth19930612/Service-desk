@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { readRules } from "@/lib/projects/rules";
 import { projectAccess, seesMilestone } from "@/lib/projects/service";
+import { recordAttachments } from "@/lib/record-attachments";
 import { saveMilestoneAction } from "../../../../milestone-actions";
 import { MilestoneForm, milestoneFormLists } from "../../milestone-form";
 
@@ -19,6 +20,7 @@ export default async function EditMilestonePage({ params }: PageProps<"/projects
     <FormScreen title={`Edit ${m.title}`} back={back}>
       <MilestoneForm action={saveMilestoneAction.bind(null, id, m.id)} values={m} lists={await milestoneFormLists(id, m.statusId)}
         effortFromTasks={readRules(m.project.settings).aggregateEffort}
+        files={await recordAttachments("milestone", m.id)}
         submitLabel="Save changes"
         cancelHref={back}
       />

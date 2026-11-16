@@ -34,6 +34,7 @@ import { viewerTimeZone } from "@/lib/time";
 import { RULE_KEYS, type RuleKey } from "@/lib/projects/rules";
 import { recordNumber } from "@/lib/record-number";
 import { readTaskFields } from "@/lib/tasks/fields";
+import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
 function fail(err: unknown): FormState {
@@ -46,6 +47,11 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
   const user = await requireUser();
   const access = id ? await projectAccess(user, id) : null;
   if (id ? !access?.projects.edit : !can(user, "projects", "create")) return { error: "You cannot change projects." };
+  // Phase 194: the form's files, checked before anything is saved.
+  const files = formFiles(formData);
+  const removals = formRemovals(formData);
+  const fileError = await checkFormFiles(user, "project", id, files, removals);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
   const raw = formToObject(formData);
   const s = (k: string) => (String(raw[k] ?? "").trim() === "" ? null : String(raw[k]).trim());
   if (id && s("ownerId")) {
@@ -55,7 +61,7 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
   let projectId: string;
   try {
     projectId = (
-      await saveProject(
+      await saveWithFormFiles(user, "project", files, removals, async () => saveProject(
         id,
         {
           title: s("title") ?? "",
@@ -78,7 +84,7 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
         },
         actorOf(user),
         { templateId: s("templateId") ?? undefined, custom: readRecordFieldInput(formData) },
-      )
+      ), (p) => p.id)
     ).id;
   } catch (err) {
     return fail(err);
@@ -178,6 +184,11 @@ export async function milestoneOwnerAction(id: string, milestoneId: string, _: F
 }
 
 export async function taskAction(id: string, taskId: string | null, _: FormState, formData: FormData) {
+  // Phase 194: the form's files, checked before anything is saved (the task's own rights below).
+  const files = formFiles(formData);
+  const removals = formRemovals(formData);
+  const fileError = await checkFormFiles(await requireUser(), "task", taskId, files, removals);
+  if (fileError) return { fieldErrors: { files: [fileError] } } satisfies FormState;
   const day = (k: string) => {
     const v = text(formData, k);
     return v ? new Date(`${v}T00:00:00Z`) : null;
@@ -200,7 +211,7 @@ export async function taskAction(id: string, taskId: string | null, _: FormState
       const milestone = formData.has("milestoneId") ? await milestoneOf(id, text(formData, "milestoneId")) : (t?.milestone ?? null);
       return seesTask(a, u.id, { ownerId, milestone });
     },
-    (u) => saveTask(id, taskId, input as Parameters<typeof saveTask>[2], actorOf(u), { custom: readRecordFieldInput(formData) }),
+    (u) => saveWithFormFiles(u, "task", files, removals, () => saveTask(id, taskId, input as Parameters<typeof saveTask>[2], actorOf(u), { custom: readRecordFieldInput(formData) }), (t) => t.id),
     taskId ? "Task saved." : "Task added.",
   );
 }

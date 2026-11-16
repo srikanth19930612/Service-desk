@@ -21,13 +21,15 @@ import { taskContext } from "@/lib/tasks/context";
 import { taskRights } from "@/lib/tasks/operations";
 import { rm } from "node:fs/promises";
 import { removeFiles, saveFiles, storagePath, validateFiles, type StoredFile } from "@/lib/storage";
+import { fileCapProblem, MAX_RECORD_FILES } from "@/lib/form-files";
 
 export const ATTACHMENT_KINDS = ["problem", "change", "release", "project", "milestone", "task", "requestTask", "workTask"] as const;
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
 export const isAttachmentKind = (v: unknown): v is AttachmentKind => typeof v === "string" && (ATTACHMENT_KINDS as readonly string[]).includes(v);
 
-/** Files one record keeps at most (the reference's "Maximum attachment limit reached"). */
-export const MAX_RECORD_FILES = 50;
+// Files one record keeps at most (the reference's "Maximum attachment limit reached"); Phase 194
+// moved it beside the form's readers (pure).
+export { MAX_RECORD_FILES, formFiles, formRemovals } from "@/lib/form-files";
 
 export type AttachmentUser = ScopedUser & { name: string; userType: string };
 type Column = "problemId" | "changeId" | "releaseId" | "projectId" | "milestoneId" | "projectTaskId" | "requestTaskId" | "workTaskId";
@@ -234,6 +236,97 @@ export async function attachToRecord(user: AttachmentUser, kind: AttachmentKind,
     throw err;
   }
   return { ok: true, count: stored.length };
+}
+
+// Phase 194: files on a record's new and edit forms (and every task form), as the reference's
+// forms have their Attachments box. The form's checks run before anything is saved; the files go
+// on once the record is.
+
+const ownedHere = (a: Parameters<typeof attachmentOwner>[0], kind: AttachmentKind, id: string) => {
+  const owner = attachmentOwner(a);
+  return Boolean(owner && owner !== "other" && owner.kind === kind && owner.id === id);
+};
+
+/**
+ * Checks a form's files before the record is saved, so a refused file leaves nothing behind (no
+ * new record, no change to an existing one): only technicians; on an existing record (`id`) the
+ * right to change its files, and the ticked files must be its own; the usual limits; and at most
+ * MAX_RECORD_FILES on the record once the ticked ones are gone and the new ones are in. A new
+ * record (`id` null) takes its creator's files without the edit check: creating it is enough, as
+ * on the reference's New forms. Returns the message for the form's Attachments, or null.
+ */
+export async function checkFormFiles(user: AttachmentUser, kind: AttachmentKind, id: string | null, files: File[], removals: string[]): Promise<string | null> {
+  if (!files.length && !removals.length) return null;
+  if (!isTechnician(user) || (id && !(await KINDS[kind].canEdit(user, id)))) return "You cannot change the files of this record.";
+  if (removals.length) {
+    const rows = id ? await db.attachment.findMany({ where: { id: { in: removals } } }) : [];
+    if (rows.length !== removals.length || !rows.every((a) => ownedHere(a, kind, id!))) return "That file is not one of this record's.";
+  }
+  const problem = validateFiles(files);
+  if (problem) return problem;
+  const kept = id ? (await db.attachment.count({ where: { [KINDS[kind].column]: id } })) - removals.length : 0;
+  return fileCapProblem(kept, files.length);
+}
+
+/**
+ * Saves a record with the files from its form (checked first with checkFormFiles). The new files
+ * are written to disk before the save and go again if it fails. Once the record is saved (`save`;
+ * `idOf` names the record it saved, never one taken from the form), one transaction attaches them
+ * ("File attached" in its history) and removes the ticked ones that are still its own ("Attachment
+ * removed"); their stored files go after it commits. With no files and nothing ticked it is just
+ * the save, with no history.
+ */
+export async function saveWithFormFiles<T>(user: { id: string }, kind: AttachmentKind, files: File[], removals: string[], save: () => Promise<T>, idOf: (saved: T) => string): Promise<T> {
+  const stored = files.length ? await saveFiles(files) : [];
+  let saved: T;
+  try {
+    saved = await save();
+  } catch (err) {
+    if (stored.length) await removeFiles(stored);
+    throw err;
+  }
+  if (!stored.length && !removals.length) return saved;
+  const id = idOf(saved);
+  const def = KINDS[kind];
+  let gone: { storageKey: string }[] = [];
+  try {
+    gone = await db.$transaction(async (tx) => {
+      if (stored.length) {
+        await tx.attachment.createMany({ data: stored.map((f) => ({ ...f, [def.column]: id, uploadedById: user.id })) });
+        await tx.auditLog.create({ data: { actorId: user.id, actorType: "user", action: "attachment.added", entityType: def.entity, entityId: id, changes: { detail: stored.map((f) => f.fileName).join(", ") } } });
+      }
+      const rows = removals.length ? await tx.attachment.findMany({ where: { id: { in: removals }, [def.column]: id } }) : [];
+      const mine = rows.filter((a) => ownedHere(a, kind, id));
+      if (mine.length) {
+        await tx.attachment.deleteMany({ where: { id: { in: mine.map((a) => a.id) } } });
+        await tx.auditLog.create({ data: { actorId: user.id, actorType: "user", action: "attachment.removed", entityType: def.entity, entityId: id, changes: { detail: mine.map((a) => a.fileName).join(", ") } } });
+      }
+      return mine;
+    });
+  } catch (err) {
+    // A database failure just after the save: the record stands without them, and the files
+    // written for it go again (as attachToRecord does). The error page follows, not a form
+    // message that would read as if nothing was saved.
+    if (stored.length) await removeFiles(stored);
+    throw err;
+  }
+  // The rows are gone; the files on disk go too, best effort.
+  await Promise.all(gone.map((a) => rm(storagePath(a.storageKey), { force: true }).catch(() => undefined)));
+  return saved;
+}
+
+/** The files of several records of one kind (a Tasks tab's rows), each record's newest first. */
+export async function filesByRecord(kind: AttachmentKind, ids: string[]) {
+  const column = KINDS[kind].column;
+  const rows = ids.length
+    ? await db.attachment.findMany({ where: { [column]: { in: ids } }, orderBy: { createdAt: "desc" }, select: { id: true, fileName: true, size: true, [column]: true } })
+    : [];
+  const out = new Map<string, { id: string; fileName: string; size: number }[]>();
+  for (const r of rows as unknown as ({ id: string; fileName: string; size: number } & Record<Column, string>)[]) {
+    const key = r[column];
+    out.set(key, [...(out.get(key) ?? []), { id: r.id, fileName: r.fileName, size: r.size }]);
+  }
+  return out;
 }
 
 /**

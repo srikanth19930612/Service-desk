@@ -61,6 +61,8 @@ import { ownerOptions } from "@/lib/projects/member-list";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listRefreshFor } from "@/lib/list-refresh-store";
 import { RecordAttachments } from "@/components/record-attachments";
+import type { FormFile } from "@/components/form-attachments";
+import { filesByRecord } from "@/lib/record-attachments";
 
 const TABS = [
   ["summary", "Summary"],
@@ -174,6 +176,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // Project tasks follow the default task layout (they have no template).
   const taskLayout = await defaultTaskLayout();
   const taskDefs = await recordFieldDefs("TASK");
+  // Phase 194: each task's files for its edit form on the Tasks tab, in one query.
+  const taskFiles = tab === "tasks" && access.tasks.edit ? await filesByRecord("task", tasks.map((t) => t.id)) : new Map<string, FormFile[]>();
   const today = daysAgo(0);
   const zone = viewerTimeZone();
   const todayDay = dayIn(new Date(), zone);
@@ -358,7 +362,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               access.tasks.edit || access.tasks.delete ? (
                 <div className="mt-3 space-y-2">
                   {access.tasks.edit ? (
-                    <ProjectTaskFields action={taskAction.bind(null, id, t.id)} idp={`t-${t.id}-`} values={t} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} defs={taskDefs} mode="edit" submitLabel="Save task" />
+                    <ProjectTaskFields action={taskAction.bind(null, id, t.id)} idp={`t-${t.id}-`} values={t} members={memberOpts} milestones={milestoneOpts} taskOpts={taskOpts} layout={taskLayout} defs={taskDefs} files={taskFiles.get(t.id)} mode="edit" submitLabel="Save task" />
                   ) : null}
                   {access.tasks.delete ? <ConfirmButton action={deleteTaskAction.bind(null, id, t.id)} label="Delete task" variant="ghost" confirm="Delete this task with its comments and files?" /> : null}
                 </div>

@@ -1,6 +1,7 @@
 // Phase 195: what the purchase order list shows, read from its address: the view (or custom view),
 // the search, the sort and who may see what. The list page and its Data Export (CSV) both read it,
-// so "All data from the current view" is the list as the person sees it. Server only.
+// so "All data from the current view" is the list as the person sees it. Phase 196: the sorts
+// worked out per order (computedSortIds). Server only.
 import type { Prisma } from "@/generated/prisma/client";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { customViewState } from "@/lib/custom-view-page";
@@ -9,6 +10,7 @@ import { orderFor, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { dayIn } from "@/lib/projects/summary";
 import { isBillingView, isPurchaseView, PURCHASE_SORTS, purchaseBillingIds, purchaseViewOrder, purchaseViewWhere, type PurchaseView } from "@/lib/purchases/list";
 import { purchaseTrashWhereFor, purchaseWhereFor } from "@/lib/purchases/service";
+import { isComputedSort, SORT_CANDIDATES, sortedPurchaseIds, type ComputedSort, type SortRow } from "@/lib/purchases/sort";
 import { trailingRecordNumber } from "@/lib/record-number";
 
 /** Orders a billing view looks through at most (each one's total is worked out from its lines). */
@@ -66,7 +68,31 @@ export async function purchaseListQuery(user: CurrentUser, sp: Params, { now = n
     });
     where = { AND: [scope, search, { id: { in: purchaseBillingIds(view, candidates) } }] };
   }
+  // Phase 196: vendor, owner, requester, cost center, GL code and total cost are sorted per order
+  // (computedSortIds); every other column by the database.
+  const computed = sort && isComputedSort(sort) ? { key: sort, dir } : null;
   // The trash lists the latest deleted first, unless a column is picked.
-  const orderBy = (sort ? orderFor(PURCHASE_SORTS[sort], dir) : trash ? [{ deletedAt: "desc" }, { id: "desc" }] : purchaseViewOrder()) as Prisma.PurchaseOrderOrderByWithRelationInput[];
-  return { scope, trashScope, canDelete, cvs, custom, view, trash, q, sort, dir, where, orderBy, rowScope };
+  const orderBy = (sort && !computed ? orderFor(PURCHASE_SORTS[sort], dir) : trash ? [{ deletedAt: "desc" }, { id: "desc" }] : purchaseViewOrder()) as Prisma.PurchaseOrderOrderByWithRelationInput[];
+  return { scope, trashScope, canDelete, cvs, custom, view, trash, q, sort, dir, where, orderBy, rowScope, computed };
+}
+
+const NAME = { select: { name: true } } as const;
+
+/**
+ * Phase 196: the ids of the orders `where` picks, in a computed sort (sort.ts): it looks through
+ * the newest SORT_CANDIDATES of them, reading only what the sort needs.
+ */
+export async function computedSortIds(where: Prisma.PurchaseOrderWhereInput, computed: { key: ComputedSort; dir: "asc" | "desc" }) {
+  const select: Prisma.PurchaseOrderSelect =
+    computed.key === "total"
+      ? { id: true, number: true, discountPercent: true, shippingCost: true, taxShipping: true, salesTaxPercent: true, additionalTaxPercent: true, costAdjustment: true, lines: LINES }
+      : { id: true, number: true, [computed.key]: NAME };
+  const rows = await db.purchaseOrder.findMany({ where, orderBy: purchaseViewOrder(), take: SORT_CANDIDATES, select });
+  return sortedPurchaseIds(computed.key, computed.dir, rows as unknown as SortRow[]);
+}
+
+/** Rows read by id, put back in the order of `ids` (a computed sort's page). */
+export function inIdOrder<T extends { id: string }>(ids: string[], rows: T[]): T[] {
+  const at = new Map(ids.map((id, i) => [id, i]));
+  return [...rows].sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));
 }

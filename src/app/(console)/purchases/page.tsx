@@ -20,7 +20,7 @@ import { pageSizeOf } from "@/lib/list-table";
 import { formatMoney, moneyFormatter } from "@/lib/money";
 import { PURCHASE_STATUS_LABEL } from "@/lib/purchases/labels";
 import { AWAITED_STATUSES, PURCHASE_SORTS, PURCHASE_VIEWS, type PurchaseView } from "@/lib/purchases/list";
-import { purchaseListQuery } from "@/lib/purchases/list-query";
+import { computedSortIds, inIdOrder, purchaseListQuery } from "@/lib/purchases/list-query";
 import { orderTotal, PURCHASE_TRASH_DAYS } from "@/lib/purchases/service";
 import { pageNumber } from "@/lib/record-number";
 import { formatRef } from "@/lib/requests/ref";
@@ -68,9 +68,14 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
   const refreshEvery = await listRefreshFor(user.id, "purchases");
   const include: Prisma.PurchaseOrderInclude = cards ? CARD_INCLUDE : Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}));
   const canCreate = can(user, "purchases", "create") && !trash;
+  // Phase 196: a sort worked out per order (vendor, owner, total cost ...) pages through the ids in its order.
+  const sortedIds = list.computed ? await computedSortIds(where, list.computed) : null;
+  const pageIds = sortedIds ? sortedIds.slice((page - 1) * size, page * size) : null;
   const [rows, total, settings, requestSettings, money, templates] = await Promise.all([
-    db.purchaseOrder.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
-    db.purchaseOrder.count({ where }),
+    pageIds
+      ? db.purchaseOrder.findMany({ where: { id: { in: pageIds } }, include }).then((found) => inIdOrder(pageIds, found))
+      : db.purchaseOrder.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
+    sortedIds ? sortedIds.length : db.purchaseOrder.count({ where }),
     getSetting("operations"),
     getSetting("requests"),
     moneyFormatter(),

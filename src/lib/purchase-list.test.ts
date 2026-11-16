@@ -59,10 +59,13 @@ describe("Invoice received and Payment done", () => {
 });
 
 describe("table settings and columns", () => {
-  it("sort by stored columns only, newest first by default", () => {
+  it("sort by the stored columns in the database, newest first by default", () => {
     expect(sortKeyOf(PURCHASE_SORTS, "requiredBy")).toBe("requiredBy");
-    expect(sortKeyOf(PURCHASE_SORTS, "total")).toBeNull();
     expect(orderFor(PURCHASE_SORTS.requiredBy, "asc")).toEqual([{ requiredBy: { sort: "asc", nulls: "last" } }, { number: "desc" }]);
+    // Phase 196: status in the database too; the total and the names are worked out per order (sort.ts).
+    expect(orderFor(PURCHASE_SORTS.status, "desc")).toEqual([{ status: "desc" }, { number: "desc" }]);
+    expect(sortKeyOf(PURCHASE_SORTS, "total")).toBe("total");
+    expect(sortKeyOf(PURCHASE_SORTS, "template")).toBeNull();
   });
 
   it("start with the reference's six", () => {

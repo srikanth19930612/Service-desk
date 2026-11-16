@@ -38,6 +38,7 @@ import { HistoryTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { readConversationFilter } from "@/components/conversations-tab";
 import { RecordConversationsTab } from "@/components/record-conversations";
 import { PlanSections } from "@/components/plan-sections";
+import { ChangeDowntimes } from "@/components/change-downtimes";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
 import { RecordAttachments, StageFileBox } from "@/components/record-attachments";
 import { stageBoxes } from "@/lib/stage-file-boxes";
@@ -135,6 +136,10 @@ const HISTORY_LABELS: Record<string, string> = {
   "change.notified": "Notification sent",
   // Phase 205: a stage's own schedule.
   "change.stage_schedule": "Stage schedule changed",
+  // Phase 207: the change's own downtimes (Planning > Downtime schedule).
+  "change.downtime_added": "Downtime added",
+  "change.downtime_updated": "Downtime changed",
+  "change.downtime_deleted": "Downtime deleted",
   "change.problem_unlinked": "Problem unlinked",
   "change.release_linked": "Added to a release",
   "asset.linked": "Asset linked",
@@ -648,6 +653,8 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
               ))}
             </div>
           ) : null}
+          {/* Phase 207: the reference's Downtime schedule: the form's window, the change's own downtimes and its releases'. */}
+          <ChangeDowntimes changeId={change.id} canEdit={mayEditStage("planning") && !change.isDeleted} user={user} releasePrefix={settings.releasePrefix} />
         </Card>
       ) : tab === "cab" ? (
         <CabTab changeId={change.id} />

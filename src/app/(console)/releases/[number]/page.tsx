@@ -935,6 +935,14 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
   ]);
   // The release's changes, for a downtime's "Associated changes" (those the person may see).
   const ownChanges = cScope ? await db.releaseChangeLink.findMany({ where: { releaseId, change: { AND: [cScope, { isDeleted: false }] } }, select: { change: { select: { id: true, number: true, title: true } } }, orderBy: { change: { number: "asc" } } }) : [];
+  // Phase 207: those changes' own downtimes (Planning > Downtime schedule), kept on the change.
+  const changeDowntimes = cScope
+    ? await db.ciDowntime.findMany({
+        where: { change: { AND: [cScope, { isDeleted: false, releaseLinks: { some: { releaseId } } }] } },
+        orderBy: { scheduledStart: "asc" },
+        include: { type: { select: { name: true } }, cis: { include: { ci: { select: { name: true } } } }, change: { select: { number: true } } },
+      })
+    : [];
   const when = (d: Date | null) => (d ? formatDateTime(d) : "—");
   const typeOpts = types.map((t) => ({ value: t.id, label: t.name }));
   const fields = (idp: string, d?: (typeof own)[number]) => (
@@ -1051,6 +1059,28 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
               {when(change.downtimeStart)} → {when(change.downtimeEnd)}
             </Td>
             <Td>—</Td>
+            <Td>Change</Td>
+            <Td />
+          </tr>
+        ))}
+        {changeDowntimes.map((d) => (
+          <tr key={d.id} data-downtime="change">
+            <Td>
+              {d.description}
+              {d.change ? (
+                <span className="block text-xs text-sd-muted">
+                  <Link href={`/changes/${d.change.number}?tab=planning`} className="text-indigo-700 hover:underline">
+                    {changePrefix}
+                    {d.change.number}
+                  </Link>
+                </span>
+              ) : null}
+            </Td>
+            <Td>{d.type?.name ?? "—"}</Td>
+            <Td className="whitespace-nowrap">
+              {when(d.scheduledStart)} → {when(d.scheduledEnd)}
+            </Td>
+            <Td>{d.cis.map((l) => l.ci.name).join(", ") || "—"}</Td>
             <Td>Change</Td>
             <Td />
           </tr>

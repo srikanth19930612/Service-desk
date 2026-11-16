@@ -2333,6 +2333,8 @@ model Change {
   downtimeStart    DateTime?
   downtimeEnd      DateTime?
   releaseDowntimes CiDowntimeChange[]
+  /// Phase 207: the change's own downtimes (Planning > Downtime schedule).
+  ownDowntimes     CiDowntime[]          @relation("ChangeOwnDowntimes")
   approvalLevels   ChangeApprovalLevel[]
   downtimeTypeId   String?
   downtimeType     DowntimeType?         @relation(fields: [downtimeTypeId], references: [id], onDelete: SetNull)
@@ -3203,6 +3205,9 @@ model CiDowntime {
   changes          CiDowntimeChange[]
   releaseId        String?
   release          Release?           @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  /// Phase 207: a change's own downtime (Planning > Downtime schedule): kept and edited from the change.
+  changeId         String?
+  change           Change?            @relation("ChangeOwnDowntimes", fields: [changeId], references: [id], onDelete: Cascade)
   createdById      String?
   createdBy        User?              @relation("CiDowntimeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   cis              CiDowntimeCi[]
@@ -3211,6 +3216,7 @@ model CiDowntime {
 
   @@index([scheduledStart])
   @@index([releaseId])
+  @@index([changeId])
 }
 
 /// A release downtime's associated changes (among the release's own).

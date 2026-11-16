@@ -195,7 +195,7 @@ async function DowntimesTab({ ciId, canEdit, user, view, period }: { ciId: strin
     db.ciDowntime.findMany({
       where: { AND: [LIVE_DOWNTIME, { cis: { some: { ciId } } }] },
       orderBy: { scheduledStart: "desc" },
-      include: { type: { select: { name: true } }, release: { select: { number: true } }, cis: { include: { ci: { select: { id: true, name: true, isDeleted: true } } } } },
+      include: { type: { select: { name: true } }, release: { select: { number: true } }, change: { select: { number: true } }, cis: { include: { ci: { select: { id: true, name: true, isDeleted: true } } } } },
       take: 200,
     }),
     db.changeCi.findMany({
@@ -361,12 +361,17 @@ async function DowntimesTab({ ciId, canEdit, user, view, period }: { ciId: strin
                 <Link href={`/releases/${d.release.number}?tab=planning`} className="text-indigo-700 hover:underline">
                   Release
                 </Link>
+              ) : d.change ? (
+                // Phase 207: a change's own downtime, kept on the change.
+                <Link href={`/changes/${d.change.number}?tab=planning`} className="text-indigo-700 hover:underline">
+                  Change
+                </Link>
               ) : (
                 "CMDB"
               )}
             </Td>
             <Td className="text-right">
-              {canEdit && !d.release ? (
+              {canEdit && !d.release && !d.change ? (
                 <div className="flex justify-end gap-2">
                   <details className="text-left">
                     <summary className="cursor-pointer text-sm text-indigo-700">Edit</summary>

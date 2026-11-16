@@ -13,7 +13,7 @@ function summary(ops: ReturnType<typeof normalizePermissions>["projects"]) {
 
 export default async function ProjectRolesPage() {
   await requireAdmin("admin.assets");
-  const roles = await db.projectRole.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { _count: { select: { members: true } } } });
+  const roles = await db.projectRole.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { _count: { select: { members: true, templateMembers: true } } } });
   return (
     <div>
       <PageHeader
@@ -38,7 +38,11 @@ export default async function ProjectRolesPage() {
                 </Td>
               ))}
               <Td className="whitespace-nowrap">{PROJECT_VISIBILITY.find((v) => v.value === r.visibility)?.label}</Td>
-              <Td className="tabular-nums">{r._count.members}</Td>
+              <Td className="tabular-nums whitespace-nowrap">
+                {r._count.members}
+                {/* Phase 186: members of project templates hold roles too. */}
+                {r._count.templateMembers ? <span className="block text-xs text-sd-muted">+ {r._count.templateMembers} in project templates</span> : null}
+              </Td>
               <Td className="space-x-1 whitespace-nowrap">
                 {r.systemKey ? <Badge>Built-in</Badge> : null}
                 {r.isActive ? null : <Badge>Inactive</Badge>}

@@ -207,6 +207,7 @@ model User {
   maintenanceAssigned        MaintenanceSchedule[]      @relation("MaintenanceTechnician")
   projectsOwned              Project[]                  @relation("ProjectOwner")
   projectMemberships         ProjectMember[]            @relation("ProjectMembership")
+  projectTemplateMemberships ProjectTemplateMember[]    @relation("ProjectTemplateMembership")
   projectTasks               ProjectTask[]              @relation("ProjectTaskOwner")
   projectMilestones          ProjectMilestone[]         @relation("ProjectMilestoneOwner")
   projectComments            ProjectComment[]
@@ -3739,17 +3740,19 @@ enum ProjectVisibility {
 /// holds { projects | milestones | tasks: { full, view, add, edit, delete } }. Built-ins carry
 /// a `systemKey` (admin, manager, leader, member, stakeholder) and a fixed id.
 model ProjectRole {
-  id          String            @id @default(cuid())
-  name        String            @unique
-  description String?
-  permissions Json              @default("{}")
-  visibility  ProjectVisibility @default(PROJECTS)
-  systemKey   String?           @unique
-  isActive    Boolean           @default(true)
-  sortOrder   Int               @default(0)
-  members     ProjectMember[]
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  id              String                  @id @default(cuid())
+  name            String                  @unique
+  description     String?
+  permissions     Json                    @default("{}")
+  visibility      ProjectVisibility       @default(PROJECTS)
+  systemKey       String?                 @unique
+  isActive        Boolean                 @default(true)
+  sortOrder       Int                     @default(0)
+  members         ProjectMember[]
+  /// Phase 186: people a project template adds with this role.
+  templateMembers ProjectTemplateMember[]
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
 }
 
 model Project {
@@ -4568,20 +4571,39 @@ model AssetGroupMember {
 
 /// A starting point for a project: defaults, milestones and tasks with dates counted from the start.
 model ProjectTemplate {
-  id          String    @id @default(cuid())
-  name        String    @unique
+  id          String                  @id @default(cuid())
+  name        String                  @unique
   description String?
   /// { title?, description?, estimatedHours? }
-  defaults    Json      @default("{}")
+  defaults    Json                    @default("{}")
   /// [{ title, offsetDays? }]
-  milestones  Json      @default("[]")
-  /// [{ title, milestone?, startOffsetDays?, durationDays?, estimatedHours? }]
-  tasks       Json      @default("[]")
-  isActive    Boolean   @default(true)
-  sortOrder   Int       @default(0)
+  milestones  Json                    @default("[]")
+  /// [{ title, milestone?, startOffsetDays?, durationDays?, estimatedHours?, owner? (a member's
+  /// user id), after? (positions in this list of the tasks it waits on) }]
+  tasks       Json                    @default("[]")
+  /// Phase 186: the project's schedule and closure rules (lib/projects/rules.ts), copied as they are.
+  settings    Json                    @default("{}")
+  /// Phase 186: people each project made from the template starts with, in their project roles.
+  members     ProjectTemplateMember[]
+  isActive    Boolean                 @default(true)
+  sortOrder   Int                     @default(0)
   projects    Project[]
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+}
+
+/// Phase 186: a member of a project template; a project made from it adds them in this role.
+model ProjectTemplateMember {
+  templateId String
+  template   ProjectTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User            @relation("ProjectTemplateMembership", fields: [userId], references: [id], onDelete: Cascade)
+  roleId     String
+  role       ProjectRole     @relation(fields: [roleId], references: [id])
+
+  @@id([templateId, userId])
+  @@index([userId])
+  @@index([roleId])
 }
 
 /// A starting point for a purchase order: header values and lines (the form checks them on save).

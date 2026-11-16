@@ -10,7 +10,7 @@ export default async function ProjectRolePage({ params }: PageProps<"/admin/proj
   await requireAdmin("admin.assets");
   const { id } = await params;
   const isNew = id === "new";
-  const role = isNew ? null : await db.projectRole.findUnique({ where: { id }, include: { _count: { select: { members: true } } } });
+  const role = isNew ? null : await db.projectRole.findUnique({ where: { id }, include: { _count: { select: { members: true, templateMembers: true } } } });
   if (!isNew && !role) notFound();
   // A new role starts like the reference's: viewing tasks only.
   const perms = normalizePermissions(role?.permissions ?? { tasks: { view: true } });
@@ -24,7 +24,12 @@ export default async function ProjectRolePage({ params }: PageProps<"/admin/proj
         description={role?.systemKey ? "Built-in role: it can be renamed, changed or switched off, but not deleted." : undefined}
         actions={
           role && !role.systemKey ? (
-            <ConfirmButton action={deleteProjectRole.bind(null, role.id)} label="Delete" variant="danger" confirm={role._count.members ? "This role is in use; it cannot be deleted until no one holds it." : "Delete this role?"} />
+            <ConfirmButton
+              action={deleteProjectRole.bind(null, role.id)}
+              label="Delete"
+              variant="danger"
+              confirm={role._count.members || role._count.templateMembers ? "This role is in use (by project members or project template members); it cannot be deleted until no one holds it." : "Delete this role?"}
+            />
           ) : null
         }
       />

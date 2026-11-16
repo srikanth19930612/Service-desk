@@ -266,6 +266,80 @@ export async function projectRef(number: number) {
   return `${(await getSetting("operations")).projectPrefix}${number}`;
 }
 
+/**
+ * Phase 186: what a project template adds to a new project: its members in their project roles,
+ * then its milestones and tasks (dated from the start, owned by the member each names, waiting on
+ * the tasks each names). The manager keeps the manager role; a person switched off since is left
+ * out, and a role switched off since gives way to the default member role. A task's owner who is
+ * not a member of the new project is left out. Rows are written directly: the rules are copied as
+ * they are, Strict included, as the reference does. Aggregate effort is worked out at the end.
+ */
+async function applyTemplate(
+  tx: Tx,
+  projectId: string,
+  template: { id: string; milestones: Prisma.JsonValue; tasks: Prisma.JsonValue; settings: Prisma.JsonValue },
+  start: Date | null,
+  ownerId: string,
+  actor: Actor,
+) {
+  const members = await tx.projectTemplateMember.findMany({
+    where: { templateId: template.id },
+    orderBy: { user: { name: "asc" } },
+    select: { userId: true, user: { select: { name: true, email: true, isActive: true } }, role: { select: { id: true, name: true, isActive: true } } },
+  });
+  const fallbackId = members.some((m) => !m.role.isActive) ? await defaultMemberRoleId(tx) : null;
+  const fallback = fallbackId ? await tx.projectRole.findUnique({ where: { id: fallbackId }, select: { id: true, name: true } }) : null;
+  const memberIds = new Set([ownerId]);
+  for (const m of members) {
+    if (m.userId === ownerId || !m.user.isActive) continue;
+    const role = m.role.isActive ? m.role : fallback;
+    if (!role) continue;
+    await tx.projectMember.create({ data: { projectId, userId: m.userId, roleId: role.id } });
+    memberIds.add(m.userId);
+    await audit(tx, projectId, actor, "project.member_set", { detail: `${m.user.name} (${role.name})` });
+    if (m.userId !== actor.id) await memberAddedNotice(tx, projectId, m.user, role.name, actor);
+  }
+  // Milestones first, so tasks can point at them by title.
+  const plan = planDates(start, templateMilestones(template.milestones), templateTasks(template.tasks));
+  const ids = new Map<string, string>();
+  for (const [i, m] of plan.milestones.entries()) {
+    const row = await tx.projectMilestone.create({ data: { projectId, title: m.title, dueDate: m.dueDate, sortOrder: i } });
+    ids.set(m.title, row.id);
+  }
+  if (plan.tasks.length) {
+    const rows = await tx.projectTask.createManyAndReturn({
+      data: plan.tasks.map((t, i) => ({
+        projectId,
+        title: t.title,
+        milestoneId: t.milestone ? (ids.get(t.milestone) ?? null) : null,
+        ownerId: t.owner && memberIds.has(t.owner) ? t.owner : null,
+        startDate: t.startDate,
+        dueDate: t.dueDate,
+        estimatedHours: t.estimatedHours,
+        sortOrder: i,
+      })),
+      select: { id: true, sortOrder: true },
+    });
+    // The template refers to its tasks by position: each new task has its position as sortOrder.
+    const taskAt = new Map(rows.map((r) => [r.sortOrder, r.id]));
+    const links = plan.tasks.flatMap((t, i) => t.after.flatMap((j) => (taskAt.has(i) && taskAt.has(j) ? [{ taskId: taskAt.get(i)!, dependsOnId: taskAt.get(j)! }] : [])));
+    if (links.length) await tx.projectTaskLink.createMany({ data: links, skipDuplicates: true });
+  }
+  if (readRules(template.settings).aggregateEffort) await recomputeEffort(tx, projectId);
+}
+
+/** Tells someone they were added to a project (the Members tab's form, or a project template). */
+async function memberAddedNotice(tx: Tx, projectId: string, user: { name: string; email: string }, roleName: string, actor: Actor) {
+  const proj = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { number: true, title: true } });
+  await notifyEvent(
+    tx,
+    "project.member.added",
+    { "project.ref": await projectRef(proj.number), "project.title": proj.title, "project.role": roleName, "user.name": user.name, "actor.name": actor.name },
+    [user.email],
+    { entityType: "Project", entityId: projectId, link: { label: "Open the project", url: `${appUrl()}/projects/${projectId}` } },
+  );
+}
+
 export async function saveProject(id: string | null, input: ProjectInput, actor: Actor, options: { templateId?: string; custom?: Record<string, unknown> } = {}) {
   const template = !id && options.templateId ? await db.projectTemplate.findFirst({ where: { id: options.templateId, isActive: true } }) : null;
   if (!id && options.templateId && !template) throw new ProjectError("That project template is no longer available.");
@@ -288,6 +362,8 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
           customFields: cf?.values ?? {},
           ownerId,
           templateId: template?.id ?? null,
+          // Phase 186: the template's rules, as they are (the reference copies Strict too).
+          ...(template ? { settings: readRules(template.settings) } : {}),
           number: Number(nextval),
           createdById: actor.id,
           members: { create: { userId: ownerId, roleId: await managerRoleId(tx) } },
@@ -295,28 +371,7 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
       });
       await audit(tx, p.id, actor, "project.created", template ? { detail: `From template "${template.name}".` } : undefined);
       await notifyOwners(tx, p, null, actor);
-      if (template) {
-        // Milestones first, so tasks can point at them by title.
-        const plan = planDates(data.startDate ?? null, templateMilestones(template.milestones), templateTasks(template.tasks));
-        const ids = new Map<string, string>();
-        for (const [i, m] of plan.milestones.entries()) {
-          const row = await tx.projectMilestone.create({ data: { projectId: p.id, title: m.title, dueDate: m.dueDate, sortOrder: i } });
-          ids.set(m.title, row.id);
-        }
-        if (plan.tasks.length) {
-          await tx.projectTask.createMany({
-            data: plan.tasks.map((t, i) => ({
-              projectId: p.id,
-              title: t.title,
-              milestoneId: t.milestone ? (ids.get(t.milestone) ?? null) : null,
-              startDate: t.startDate,
-              dueDate: t.dueDate,
-              estimatedHours: t.estimatedHours,
-              sortOrder: i,
-            })),
-          });
-        }
-      }
+      if (template) await applyTemplate(tx, p.id, template, data.startDate ?? null, ownerId, actor);
       return p;
     }
     const current = await tx.project.findUnique({ where: { id }, include: { status: { select: { systemKey: true, statusType: true } } } });
@@ -471,16 +526,7 @@ export async function setMember(projectId: string, userId: string, roleId: strin
       if (!role || (!role.isActive && role.id !== existing?.roleId)) throw new ProjectError("Check the highlighted fields.", { roleId: ["Choose an active role."] });
       await tx.projectMember.upsert({ where: { projectId_userId: { projectId, userId } }, update: { roleId }, create: { projectId, userId, roleId } });
       await audit(tx, projectId, actor, "project.member_set", { detail: `${user.name} (${role.name})` });
-      if (!existing && userId !== actor.id) {
-        const proj = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { number: true, title: true } });
-        await notifyEvent(
-          tx,
-          "project.member.added",
-          { "project.ref": await projectRef(proj.number), "project.title": proj.title, "project.role": role.name, "user.name": user.name, "actor.name": actor.name },
-          [user.email],
-          { entityType: "Project", entityId: projectId, link: { label: "Open the project", url: `${appUrl()}/projects/${projectId}` } },
-        );
-      }
+      if (!existing && userId !== actor.id) await memberAddedNotice(tx, projectId, user, role.name, actor);
     }
   });
 }

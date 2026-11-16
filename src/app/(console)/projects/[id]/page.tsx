@@ -45,8 +45,8 @@ import {
   toggleMilestoneAction,
   trashProjectAction,
 } from "../actions";
-import { RuleSwitch } from "@/components/rule-switch";
-import { EXCLUSIVE, PROJECT_RULES, readRules, ruleLabel, type ProjectRules } from "@/lib/projects/rules";
+import { ProjectRulesPanel } from "@/components/project-rules-panel";
+import { readRules, type ProjectRules } from "@/lib/projects/rules";
 import { ProjectTaskFields } from "@/components/project-task-fields";
 import { PROJECT_HISTORY_LABELS } from "@/lib/projects/feeds";
 import { recordFieldDefs } from "@/lib/record-fields";
@@ -696,52 +696,7 @@ function ProjectSummary({
 
 /** The reference's project Settings tab: the project's own schedule and closure rules. */
 function ProjectSettings({ id, rules, canEdit }: { id: string; rules: ProjectRules; canEdit: boolean }) {
-  return (
-    <div className="max-w-4xl space-y-6">
-      {(
-        [
-          ["schedule", "Schedule settings"],
-          ["closure", "Closure settings"],
-        ] as const
-      ).map(([group, title]) => (
-        <section key={group} aria-labelledby={`rules-${group}`} className="space-y-1">
-          <h2 id={`rules-${group}`} className="font-semibold">
-            {title}
-          </h2>
-          <ul className="divide-y divide-slate-100">
-            {PROJECT_RULES.filter((r) => r.group === group).map((r) => {
-              const other = EXCLUSIVE[r.key];
-              return (
-                <li key={r.key} className="flex items-start justify-between gap-6 py-3">
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-medium text-slate-800">{r.label}</p>
-                    <p className="text-sm text-slate-500">{r.help}</p>
-                    {"limits" in r ? (
-                      <details className="rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-900">
-                        <summary className="cursor-pointer">Read the limitations before turning it on.</summary>
-                        <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                          {r.limits.map((l) => (
-                            <li key={l}>{l}</li>
-                          ))}
-                        </ul>
-                      </details>
-                    ) : null}
-                  </div>
-                  <RuleSwitch
-                    action={projectRuleAction.bind(null, id, r.key, !rules[r.key])}
-                    on={rules[r.key]}
-                    label={r.label}
-                    disabled={!canEdit}
-                    confirm={!rules[r.key] && other && rules[other] ? `Turning this on turns off "${ruleLabel(other)}". Go on?` : undefined}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
+  return <ProjectRulesPanel rules={rules} canEdit={canEdit} actionFor={(key, on) => projectRuleAction.bind(null, id, key, on)} />;
 }
 
 async function ProjectTypeBadge({ id }: { id: string }) {

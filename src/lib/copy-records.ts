@@ -143,17 +143,31 @@ export async function copyProject(id: string, actor: ProjectActor, options: { ti
 
 /**
  * Saves a project's milestones and tasks as a project template (Actions > Save as template).
- * Dates become offsets in days from the project's start.
+ * Dates become offsets in days from the project's start. Phase 186, as the reference does: the
+ * members in their roles (the manager too; not those on the bench, whose accounts are switched
+ * off, or who hold a role switched off), the task owners among them, which task waits on which,
+ * and the project's rules.
  */
 export async function saveProjectAsTemplate(id: string, name: string, actor: ProjectActor) {
   const n = name.trim();
   if (!n) throw new ProjectError("Enter a name for the template.", { name: ["Enter a name."] });
-  const p = await db.project.findUnique({ where: { id }, include: { milestones: { orderBy: { sortOrder: "asc" } }, tasks: { orderBy: { sortOrder: "asc" } } } });
+  const p = await db.project.findUnique({
+    where: { id },
+    include: {
+      milestones: { orderBy: { sortOrder: "asc" } },
+      tasks: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+      members: { where: { isActive: true, user: { isActive: true }, role: { isActive: true } }, select: { userId: true, roleId: true } },
+    },
+  });
   if (!p || p.isDeleted) throw new ProjectError("That project no longer exists.");
   if (await db.projectTemplate.findUnique({ where: { name: n }, select: { id: true } })) throw new ProjectError("A template with that name already exists.", { name: ["Already used."] });
   const day = 86_400_000;
   const offset = (d: Date | null) => (d && p.startDate ? Math.max(0, Math.round((d.getTime() - p.startDate.getTime()) / day)) : null);
   const milestoneTitle = new Map(p.milestones.map((m) => [m.id, m.title]));
+  const memberIds = new Set(p.members.map((m) => m.userId));
+  const position = new Map(p.tasks.map((t, i) => [t.id, i]));
+  const links = p.tasks.length ? await db.projectTaskLink.findMany({ where: { taskId: { in: p.tasks.map((t) => t.id) } }, select: { taskId: true, dependsOnId: true } }) : [];
+  const after = (taskId: string) => links.flatMap((l) => (l.taskId === taskId && position.has(l.dependsOnId) ? [position.get(l.dependsOnId)!] : [])).sort((a, b) => a - b);
   const template = await db.projectTemplate.create({
     data: {
       name: n.slice(0, 200),
@@ -166,7 +180,11 @@ export async function saveProjectAsTemplate(id: string, name: string, actor: Pro
         startOffsetDays: offset(t.startDate),
         durationDays: t.startDate && t.dueDate ? Math.max(0, Math.round((t.dueDate.getTime() - t.startDate.getTime()) / day)) : null,
         estimatedHours: t.estimatedHours,
+        owner: t.ownerId && memberIds.has(t.ownerId) ? t.ownerId : null,
+        after: after(t.id),
       })),
+      settings: readRules(p.settings),
+      members: { create: p.members.map((m) => ({ userId: m.userId, roleId: m.roleId })) },
     },
   });
   await db.auditLog.create({ data: { actorId: actor.id, actorType: "user", action: "project.saved_as_template", entityType: "Project", entityId: id, changes: { detail: template.name } } });

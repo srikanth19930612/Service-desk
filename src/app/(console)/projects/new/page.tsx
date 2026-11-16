@@ -15,7 +15,14 @@ export default async function NewProjectPage({ searchParams }: PageProps<"/proje
   const sp = await searchParams;
   const templates = await db.projectTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
   const template = typeof sp.template === "string" ? templates.find((t) => t.id === sp.template) : undefined;
-  const counts = template ? { milestones: templateMilestones(template.milestones).length, tasks: templateTasks(template.tasks).length } : null;
+  const counts = template
+    ? {
+        milestones: templateMilestones(template.milestones).length,
+        tasks: templateTasks(template.tasks).length,
+        // Phase 186: people whose accounts are switched off are left out.
+        members: await db.projectTemplateMember.count({ where: { templateId: template.id, user: { isActive: true } } }),
+      }
+    : null;
   return (
     <FormScreen
       title="New project"
@@ -27,7 +34,7 @@ export default async function NewProjectPage({ searchParams }: PageProps<"/proje
         noneLabel: "— No template —",
         hint:
           template && counts
-            ? `${template.description ? `${template.description} ` : ""}${counts.milestones} milestone(s) and ${counts.tasks} task(s) are added, dated from the start date you enter.`
+            ? `${template.description ? `${template.description} ` : ""}${counts.milestones} milestone(s) and ${counts.tasks} task(s) are added, dated from the start date you enter.${counts.members ? ` ${counts.members} member(s) join the project in their roles, and the template's settings apply.` : " The template's settings apply."}`
             : undefined,
       }}
     >

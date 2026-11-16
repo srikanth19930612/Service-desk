@@ -59,7 +59,7 @@ const FORM_KEYS = [
   "title", "description", "typeId", "impactId", "urgencyId", "priorityId", "riskId", "reasonId", "siteId", "groupId", "categoryId", "subCategoryId", "itemId",
   "servicesAffected", ...RELEASE_ROLES.map((r) => r.field), "scheduledStart", "scheduledEnd",
 ];
-const PLAN_KEYS = ["rolloutPlan", "backoutPlan"];
+const PLAN_KEYS = ["impactDetails", "rolloutPlan", "backoutPlan", "checklist"];
 const CLOSURE_KEYS = ["closureCodeId", "closureComments"];
 const ASSIGN_KEYS = ["groupId", ...RELEASE_ROLES.filter((r) => r.key !== "requester").map((r) => r.field)];
 

@@ -124,7 +124,7 @@ export async function storeReleaseCopyFiles(sourceId: string): Promise<StoredFil
  * their dependencies are not copied), its downtimes with their CIs (scheduled times kept, actual
  * times and notices not), the files stored for it, and both histories. `files` are removed if it fails.
  */
-export async function copyReleaseParts(source: { id: string; number: number; templateId: string | null; rolloutPlan: string | null; backoutPlan: string | null; stageNotes: unknown }, copy: { id: string; number: number }, parts: Set<string>, files: StoredFile[], actor: ReleaseActor) {
+export async function copyReleaseParts(source: { id: string; number: number; templateId: string | null; impactDetails: string | null; rolloutPlan: string | null; backoutPlan: string | null; checklist: string | null; stageNotes: unknown }, copy: { id: string; number: number }, parts: Set<string>, files: StoredFile[], actor: ReleaseActor) {
   const taskStages = copyStages(parts, "tasks");
   const noteStages = copyStages(parts, "notes");
   const [tasks, downtimes, template] = await Promise.all([
@@ -146,8 +146,11 @@ export async function copyReleaseParts(source: { id: string; number: number; tem
         where: { id: copy.id },
         data: {
           templateId: template?.id ?? null,
+          // Phase 201: Impact details and Checklist too.
+          ...(parts.has("impact") ? { impactDetails: source.impactDetails } : {}),
           ...(parts.has("rollout") ? { rolloutPlan: source.rolloutPlan } : {}),
           ...(parts.has("backout") ? { backoutPlan: source.backoutPlan } : {}),
+          ...(parts.has("checklist") ? { checklist: source.checklist } : {}),
           ...(Object.keys(notes).length ? { stageNotes: notes } : {}),
         },
       });

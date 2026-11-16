@@ -37,6 +37,7 @@ import { CiLinksPanel } from "@/components/ci-links";
 import { HistoryTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { readConversationFilter } from "@/components/conversations-tab";
 import { RecordConversationsTab } from "@/components/record-conversations";
+import { PlanSections } from "@/components/plan-sections";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
 import { RecordAttachments } from "@/components/record-attachments";
 import { can, requireUser } from "@/lib/auth/session";
@@ -588,20 +589,14 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
 
       {tab === "planning" ? (
         <Card className="p-5">
-          <ActionForm action={savePlan.bind(null, change.id)} hideSubmit={!mayEditStage("planning")} className="space-y-4">
-            {(
-              [
-                ["impactDetails", "Impact", "Who and what is affected, and for how long."],
-                ["rolloutPlan", "Rollout plan", "The steps to make the change."],
-                ["backoutPlan", "Backout plan", "How to undo it if something goes wrong."],
-                ["checklist", "Checklist", "Checks before, during and after."],
-              ] as const
-            ).map(([name, label, hint]) => (
-              <Field key={name} label={label} name={name} hint={hint}>
-                <Textarea name={name} rows={5} defaultValue={change[name] ?? ""} disabled={!mayEditStage("planning")} />
-              </Field>
-            ))}
-          </ActionForm>
+          {/* Phase 201: the reference's four sections, each with who last changed it. */}
+          <PlanSections
+            kind="change"
+            id={change.id}
+            values={{ impactDetails: change.impactDetails, rolloutPlan: change.rolloutPlan, backoutPlan: change.backoutPlan, checklist: change.checklist }}
+            canEdit={mayEditStage("planning")}
+            action={savePlan.bind(null, change.id)}
+          />
         </Card>
       ) : tab === "cab" ? (
         <CabTab changeId={change.id} />

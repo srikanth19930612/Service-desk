@@ -18,7 +18,16 @@ export const RELEASE_COPY_GROUPS: CopyGroup[] = RELEASE_STAGES.map((s) => ({
     s.key === "submission"
       ? [{ key: "roles", label: "Release roles" }, { key: "attachments", label: "Attachments" }, notes(s.key), tasks(s.key)]
       : s.key === "planning"
-        ? [{ key: "rollout", label: "Roll out plan" }, { key: "backout", label: "Back out plan" }, { key: "downtime", label: "Downtime" }, notes(s.key), tasks(s.key)]
+        ? // Phase 201: Impact details and Checklist, in the reference's order.
+          [
+            { key: "impact", label: "Impact details" },
+            { key: "rollout", label: "Roll out plan" },
+            { key: "backout", label: "Back out plan" },
+            { key: "checklist", label: "Checklist" },
+            { key: "downtime", label: "Downtime" },
+            notes(s.key),
+            tasks(s.key),
+          ]
         : [notes(s.key), tasks(s.key)],
 }));
 

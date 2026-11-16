@@ -2523,8 +2523,11 @@ model Release {
   createdById String?
   createdBy   User?   @relation("ReleaseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
+  /// Phase 201: the Planning stage's Impact details and Checklist, as the reference has them.
+  impactDetails  String?
   rolloutPlan    String?
   backoutPlan    String?
+  checklist      String?
   /// Free-text notes per stage key.
   stageNotes     Json?
   scheduledStart DateTime?

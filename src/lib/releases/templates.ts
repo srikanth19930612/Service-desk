@@ -2,7 +2,7 @@
 // Pure: no database access.
 import { RELEASE_STAGE_LABEL, RELEASE_STAGES } from "./stages";
 
-export const RELEASE_TEMPLATE_FIELDS = ["title", "description", "priorityId", "riskId", "siteId", "groupId", "servicesAffected", "rolloutPlan", "backoutPlan"] as const;
+export const RELEASE_TEMPLATE_FIELDS = ["title", "description", "priorityId", "riskId", "siteId", "groupId", "servicesAffected", "impactDetails", "rolloutPlan", "backoutPlan", "checklist"] as const;
 export type ReleaseTemplateField = (typeof RELEASE_TEMPLATE_FIELDS)[number];
 
 export type ReleaseTemplateTask = { stage: string | null; title: string };

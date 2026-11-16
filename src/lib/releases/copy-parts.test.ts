@@ -6,7 +6,8 @@ describe("the choices", () => {
   it("are grouped by stage in the release's order, as the reference groups them", () => {
     expect(RELEASE_COPY_GROUPS.map((g) => g.label)).toEqual(["Submission", "Planning", "Development", "Testing", "UAT", "Deployment", "Training", "Review", "Closure"]);
     expect(RELEASE_COPY_GROUPS[0].items.map((i) => i.label)).toEqual(["Release roles", "Attachments", "Stage notes", "Tasks"]);
-    expect(RELEASE_COPY_GROUPS[1].items.map((i) => i.label)).toEqual(["Roll out plan", "Back out plan", "Downtime", "Stage notes", "Tasks"]);
+    // Phase 201: Impact details and Checklist, in the reference's order.
+    expect(RELEASE_COPY_GROUPS[1].items.map((i) => i.label)).toEqual(["Impact details", "Roll out plan", "Back out plan", "Checklist", "Downtime", "Stage notes", "Tasks"]);
     for (const g of RELEASE_COPY_GROUPS.slice(2)) expect(g.items.map((i) => i.key)).toEqual([`notes:${g.stage}`, `tasks:${g.stage}`]);
   });
 

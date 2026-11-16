@@ -33,6 +33,7 @@ import {
 import { HistoryTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { readConversationFilter } from "@/components/conversations-tab";
 import { RecordConversationsTab } from "@/components/record-conversations";
+import { PlanSections } from "@/components/plan-sections";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
 import { RecordAttachments } from "@/components/record-attachments";
 import { can, requireUser } from "@/lib/auth/session";
@@ -483,14 +484,14 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
     >
       {tab === "planning" ? (
         <Card className="p-5">
-          <ActionForm action={saveReleasePlan.bind(null, release.id)} hideSubmit={!mayEditStage("planning")} className="space-y-4">
-            <Field label="Rollout plan" name="rolloutPlan" hint="How the release goes live.">
-              <Textarea name="rolloutPlan" rows={5} defaultValue={release.rolloutPlan ?? ""} disabled={!mayEditStage("planning")} />
-            </Field>
-            <Field label="Backout plan" name="backoutPlan" hint="How to undo it.">
-              <Textarea name="backoutPlan" rows={5} defaultValue={release.backoutPlan ?? ""} disabled={!mayEditStage("planning")} />
-            </Field>
-          </ActionForm>
+          {/* Phase 201: the reference's four sections, each with who last changed it. */}
+          <PlanSections
+            kind="release"
+            id={release.id}
+            values={{ impactDetails: release.impactDetails, rolloutPlan: release.rolloutPlan, backoutPlan: release.backoutPlan, checklist: release.checklist }}
+            canEdit={mayEditStage("planning")}
+            action={saveReleasePlan.bind(null, release.id)}
+          />
           <ReleaseDowntimes releaseId={release.id} canEdit={mayEditStage("planning") && !release.isDeleted} user={user} changePrefix={settings.changePrefix} />
         </Card>
       ) : tab === "stages" ? (

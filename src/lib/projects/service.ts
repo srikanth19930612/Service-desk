@@ -548,7 +548,14 @@ export async function setMemberStatus(projectId: string, userId: string, active:
   });
 }
 
-export async function saveTask(projectId: string, taskId: string | null, input: Partial<TaskInput>, actor: Actor, options: { custom?: Record<string, unknown> } = {}) {
+export async function saveTask(
+  projectId: string,
+  taskId: string | null,
+  input: Partial<TaskInput>,
+  actor: Actor,
+  /** `templateId` (a new task only): the task template it is added from (Phase 187); no form can post it. */
+  options: { custom?: Record<string, unknown>; templateId?: string | null } = {},
+) {
   // An edit starts from the task as it is: a form that left a field out (a task layout hides it) keeps its value.
   const current = taskId ? await db.projectTask.findFirst({ where: { id: taskId, projectId } }) : null;
   if (taskId && !current) throw new ProjectError("That task no longer exists.");
@@ -643,7 +650,9 @@ export async function saveTask(projectId: string, taskId: string | null, input: 
     }
     await checkClosable(null);
     const n = await tx.projectTask.count({ where: { projectId } });
-    const t = await tx.projectTask.create({ data: { ...data, status, projectId, sortOrder: n, createdById: actor.id, ...custom, ...stamp(null) } });
+    // The task template it comes from, held until the task is in (a template deleted meanwhile is simply not named).
+    const templateId = options.templateId ? ((await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "TaskTemplate" WHERE id = ${options.templateId} FOR SHARE`)[0]?.id ?? null) : null;
+    const t = await tx.projectTask.create({ data: { ...data, status, projectId, sortOrder: n, createdById: actor.id, templateId, ...custom, ...stamp(null) } });
     await notifyTaskSaved(tx, "project", projectId, null, shapeOfProjectTask(t), actor, t.id);
     await audit(tx, projectId, actor, "project.task_added", { detail: data.title });
     await notifyOwner(null);

@@ -105,6 +105,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               // The Tasks tab's List view columns.
               group: { select: { name: true } },
               taskType: { select: { name: true } },
+              template: { select: { name: true } },
             },
           },
           members: { include: { user: { select: { id: true, name: true, email: true } }, role: { select: { id: true, name: true } } }, orderBy: [{ role: { sortOrder: "asc" } }, { user: { name: "asc" } }] },

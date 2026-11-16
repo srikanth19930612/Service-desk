@@ -118,6 +118,8 @@ export async function copyProject(id: string, actor: ProjectActor, options: { ti
           data: p.tasks.map((t) => ({
             projectId: copy.id,
             milestoneId: t.milestoneId ? (ids.get(t.milestoneId) ?? null) : null,
+            // Phase 187: the copy names the same task template.
+            templateId: t.templateId,
             title: t.title,
             description: t.description,
             ownerId: t.ownerId,

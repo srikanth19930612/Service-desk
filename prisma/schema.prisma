@@ -3893,6 +3893,9 @@ model ProjectTask {
   project                Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
   milestoneId            String?
   milestone              ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  /// Phase 187: the task template it was added from (Add task from template); its page shows it.
+  templateId             String?
+  template               TaskTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
   title                  String
   description            String?
   ownerId                String?
@@ -3935,6 +3938,7 @@ model ProjectTask {
 
   @@index([projectId])
   @@index([ownerId, status])
+  @@index([templateId])
 }
 
 // ---------------------------------------------------------------------------
@@ -4229,6 +4233,8 @@ model TaskTemplate {
   layoutId            String?
   layout              TaskLayout?       @relation(fields: [layoutId], references: [id], onDelete: SetNull)
   requestTasks        RequestTask[]
+  /// Phase 187: project tasks added from it.
+  projectTasks        ProjectTask[]
   /// Modules the template is offered in: REQUEST, PROBLEM, CHANGE, RELEASE, PROJECT, GENERAL (empty: all).
   modules             String[]          @default([])
   isActive            Boolean           @default(true)

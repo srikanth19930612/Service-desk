@@ -37,7 +37,8 @@ export async function addTasksFromTemplates(
   let added = 0;
   for (const t of templates) {
     try {
-      await saveTask(projectId, null, templateTaskInput(t, { now, zone, milestoneId, ownerId }), actor);
+      // Phase 187: the task remembers its template (its page and the List view show it).
+      await saveTask(projectId, null, templateTaskInput(t, { now, zone, milestoneId, ownerId }), actor, { templateId: t.id });
       added++;
     } catch (err) {
       if (!(err instanceof ProjectError)) throw err;

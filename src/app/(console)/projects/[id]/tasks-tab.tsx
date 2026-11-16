@@ -35,6 +35,8 @@ export type TaskRow = BoardTask & {
   priority: { sortOrder: number; name: string; color: string | null } | null;
   group: { name: string } | null;
   taskType: { name: string } | null;
+  /** Phase 187: the task template it was added from. */
+  template: { name: string } | null;
   createdById: string | null;
 };
 
@@ -158,6 +160,8 @@ export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones
         return day(t.startDate);
       case "taskType":
         return t.taskType?.name ?? "—";
+      case "template":
+        return t.template?.name ?? "—";
       default:
         return null;
     }

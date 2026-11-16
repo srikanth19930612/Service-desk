@@ -1,9 +1,14 @@
 // The reference's Table Settings on the change and release lists: which column sorts the rows,
 // which way, and how many rows a page shows. A plain GET form, so it works before the page has
-// loaded its scripts and the choice stays in the address.
+// loaded its scripts and the choice stays in the address. Phase 193: and how often the list
+// reloads itself while it is open, a choice kept for the person (their own form beside it).
 import { SlidersHorizontal } from "lucide-react";
+import { saveListRefreshAction } from "@/app/(console)/list-refresh-actions";
+import { ActionForm } from "@/components/action-form";
+import { ListRefresher } from "@/components/list-refresher";
 import { listToolButton } from "@/components/screens";
 import { cx } from "@/components/ui";
+import { REFRESH_MINUTES, refreshLabel, type RefreshList } from "@/lib/list-refresh";
 import { PAGE_SIZES, type SortColumn, type SortDir } from "@/lib/list-table";
 
 const iconTool = "inline-flex h-[1.6667rem] w-[1.6667rem] items-center justify-center rounded text-slate-600 hover:bg-slate-100";
@@ -19,6 +24,7 @@ export function TableSettings({
   defaultOrder,
   names = { sort: "sort", dir: "dir", size: "size" },
   defaultSize = 25,
+  refresh,
 }: {
   /** The list's path. */
   action: string;
@@ -34,59 +40,86 @@ export function TableSettings({
   names?: { sort: string; dir: string; size: string };
   /** The rows per page when none is chosen. */
   defaultSize?: number;
+  /** Phase 193: the list's key and how often this person has it reload itself (0: never). */
+  refresh?: { list: RefreshList; minutes: number };
 }) {
-  const active = Boolean(sort) || size !== defaultSize;
+  const active = Boolean(sort) || size !== defaultSize || Boolean(refresh?.minutes);
   const id = `table-settings${action.replace(/[^a-z0-9]+/gi, "-")}`;
   return (
     <details data-menu="table-settings" className="relative">
       <summary title="Table settings" aria-label="Table settings" className={cx(iconTool, "cursor-pointer list-none", active && "bg-indigo-50 text-indigo-700")}>
         <SlidersHorizontal className="h-4 w-4" aria-hidden />
       </summary>
-      <form method="get" action={action} className="absolute right-0 z-30 mt-1 w-64 space-y-2 rounded-md border border-sd-border bg-white p-3 text-[0.8rem] shadow-lg">
-        {Object.entries(keep)
-          .filter(([, v]) => v)
-          .map(([k, v]) => (
-            <input key={k} type="hidden" name={k} value={v} />
-          ))}
-        {/* Labels apart from their selects, so each select is named by its label alone. */}
-        <div>
-          <label htmlFor={`${id}-sort`} className="block text-sd-muted">
-            Sort by column
-          </label>
-          <select id={`${id}-sort`} name={names.sort} defaultValue={sort ?? ""} className={field}>
-            <option value="">{defaultOrder}</option>
-            {Object.entries(sorts).map(([key, c]) => (
-              <option key={key} value={key}>
-                {c.label}
-              </option>
+      <div className="absolute right-0 z-30 mt-1 w-64 space-y-3 rounded-md border border-sd-border bg-white p-3 text-[0.8rem] shadow-lg">
+        <form method="get" action={action} className="space-y-2">
+          {Object.entries(keep)
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <input key={k} type="hidden" name={k} value={v} />
             ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor={`${id}-dir`} className="block text-sd-muted">
-            Order
-          </label>
-          <select id={`${id}-dir`} name={names.dir} defaultValue={dir} className={field}>
-            <option value="desc">Descending</option>
-            <option value="asc">Ascending</option>
-          </select>
-        </div>
-        <div>
-          <label htmlFor={`${id}-size`} className="block text-sd-muted">
-            Records per page
-          </label>
-          <select id={`${id}-size`} name={names.size} defaultValue={String(size)} className={field}>
-            {PAGE_SIZES.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button type="submit" className={listToolButton}>
-          Apply
-        </button>
-      </form>
+          {/* Labels apart from their selects, so each select is named by its label alone. */}
+          <div>
+            <label htmlFor={`${id}-sort`} className="block text-sd-muted">
+              Sort by column
+            </label>
+            <select id={`${id}-sort`} name={names.sort} defaultValue={sort ?? ""} className={field}>
+              <option value="">{defaultOrder}</option>
+              {Object.entries(sorts).map(([key, c]) => (
+                <option key={key} value={key}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor={`${id}-dir`} className="block text-sd-muted">
+              Order
+            </label>
+            <select id={`${id}-dir`} name={names.dir} defaultValue={dir} className={field}>
+              <option value="desc">Descending</option>
+              <option value="asc">Ascending</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor={`${id}-size`} className="block text-sd-muted">
+              Records per page
+            </label>
+            <select id={`${id}-size`} name={names.size} defaultValue={String(size)} className={field}>
+              {PAGE_SIZES.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" className={listToolButton}>
+            Apply
+          </button>
+        </form>
+        {refresh ? (
+          // The person's own choice, saved for them: it stays on reloads and on other visits.
+          <div className="border-t border-sd-border pt-2">
+            <ActionForm action={saveListRefreshAction.bind(null, refresh.list)} hideSubmit className="space-y-2">
+              <div>
+                <label htmlFor={`${id}-refresh`} className="block text-sd-muted">
+                  Refresh frequency
+                </label>
+                <select id={`${id}-refresh`} name="refresh" defaultValue={String(refresh.minutes)} className={field}>
+                  {REFRESH_MINUTES.map((m) => (
+                    <option key={m} value={m}>
+                      {refreshLabel(m)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button type="submit" className={listToolButton}>
+                Save
+              </button>
+            </ActionForm>
+          </div>
+        ) : null}
+      </div>
+      {refresh ? <ListRefresher minutes={refresh.minutes} /> : null}
     </details>
   );
 }

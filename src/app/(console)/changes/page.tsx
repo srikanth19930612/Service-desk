@@ -20,6 +20,7 @@ import { customViewState } from "@/lib/custom-view-page";
 import { CHANGE_STAGE_ICON, CHANGE_STAGE_LABEL, CHANGE_STAGES, type ChangeStageKey } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
+import { listRefreshFor } from "@/lib/list-refresh-store";
 import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -95,6 +96,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   const where: Prisma.ChangeWhereInput = { AND: [base, viewWhere, search] };
   const orderBy = (sort ? orderFor(CHANGE_SORTS[sort], dir) : changeViewOrder(view)) as Prisma.ChangeOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "changes") : [];
+  const refreshEvery = await listRefreshFor(user.id, "changes");
   const include: Prisma.ChangeInclude = table
     ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
     : {
@@ -266,6 +268,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
               size={size}
               keep={{ ...viewKeep, q, layout: table ? "table" : "" }}
               defaultOrder={view === "upcoming" ? "The view's order (soonest first)" : "The view's order (newest first)"}
+              refresh={{ list: "changes", minutes: refreshEvery }}
             />
           </>
         ) : null

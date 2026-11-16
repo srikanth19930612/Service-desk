@@ -15,6 +15,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
+import { listRefreshFor } from "@/lib/list-refresh-store";
 import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { formatMoney, moneyFormatter } from "@/lib/money";
 import { PURCHASE_STATUS_LABEL } from "@/lib/purchases/labels";
@@ -106,6 +107,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
   // The trash lists the latest deleted first, unless a column is picked.
   const orderBy = (sort ? orderFor(PURCHASE_SORTS[sort], dir) : trash ? [{ deletedAt: "desc" }, { id: "desc" }] : purchaseViewOrder()) as Prisma.PurchaseOrderOrderByWithRelationInput[];
   const columns = cards ? [] : await listColumnsFor(user.id, "purchases");
+  const refreshEvery = await listRefreshFor(user.id, "purchases");
   const include: Prisma.PurchaseOrderInclude = cards ? CARD_INCLUDE : Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}));
   const canCreate = can(user, "purchases", "create") && !trash;
   const [rows, total, settings, requestSettings, money, templates] = await Promise.all([
@@ -214,7 +216,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
       tools={
         <>
           {!cards ? <ListColumnsMenu list="purchases" shown={columns} /> : null}
-          <TableSettings action="/purchases" sorts={PURCHASE_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: cards ? "template" : "" }} defaultOrder="The view's order (newest first)" />
+          <TableSettings action="/purchases" sorts={PURCHASE_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: cards ? "template" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "purchases", minutes: refreshEvery }} />
         </>
       }
     >

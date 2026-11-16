@@ -59,6 +59,7 @@ import { MembersTab } from "./members-tab";
 import { TasksTab } from "./tasks-tab";
 import { ownerOptions } from "@/lib/projects/member-list";
 import { listColumnsFor } from "@/lib/list-columns-store";
+import { listRefreshFor } from "@/lib/list-refresh-store";
 import { RecordAttachments } from "@/components/record-attachments";
 
 const TABS = [
@@ -350,6 +351,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             members={activeMemberOpts}
             params={sp}
             columns={await listColumnsFor(user.id, "projectTasks")}
+            refresh={await listRefreshFor(user.id, "projectTasks")}
             money={(n) => money(n)}
             today={today}
             editor={(t) =>
@@ -411,6 +413,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           zone={zone}
           trash={await milestoneTrash(user, id, sp, zone, access.milestones.delete)}
           columns={await listColumnsFor(user.id, "projectMilestones")}
+          refresh={await listRefreshFor(user.id, "projectMilestones")}
         />
       ) : tab === "summary" ? (
         <ProjectSummary tasks={tasks} milestones={milestones} today={todayDay} zone={zone} />

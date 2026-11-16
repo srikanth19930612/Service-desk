@@ -34,6 +34,11 @@ test("the project trash deletes the selected projects for good", async ({ page }
   await expect(page.getByRole("columnheader", { name: "Deleted time" })).toBeVisible();
   const trashed = page.getByRole("row").filter({ hasText: title });
   await expect(trashed.getByRole("cell").last()).not.toHaveText("—");
+  // Phase 193: its page is gone while it is in the trash, so neither layout links to it.
+  await expect(trashed.getByRole("link")).toHaveCount(0);
+  await page.goto(`/projects?view=trash&layout=table&q=${encodeURIComponent(`E2E P189 ${run}`)}`);
+  await expect(trashed).toContainText(title);
+  await expect(trashed.getByRole("link")).toHaveCount(0);
 
   // Delete for good: nothing selected, then the project, after asking.
   await page.getByRole("button", { name: "Delete the selected projects for good" }).click();

@@ -16,6 +16,7 @@ import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { listColumnsFor } from "@/lib/list-columns-store";
+import { listRefreshFor } from "@/lib/list-refresh-store";
 import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { projectFeeds } from "@/lib/projects/feeds";
 import { DEFAULT_PROJECT_VIEW, isProjectView, PROJECT_SORTS, PROJECT_VIEWS, projectViewOrder, projectViewWhere, type ProjectView } from "@/lib/projects/list";
@@ -95,6 +96,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
   const where: Prisma.ProjectWhereInput = { AND: [base, viewWhere, search] };
   const orderBy = (sort ? orderFor(PROJECT_SORTS[sort], dir) : projectViewOrder()) as Prisma.ProjectOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "projects") : [];
+  const refreshEvery = await listRefreshFor(user.id, "projects");
   const include: Prisma.ProjectInclude = table ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {})) : CARD_INCLUDE;
   const [rows, total, settings, templates] = await Promise.all([
     db.project.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
@@ -226,7 +228,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
         tools={
           <>
             {table ? <ListColumnsMenu list="projects" shown={columns} /> : null}
-            <TableSettings action="/projects" sorts={PROJECT_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (soonest schedule end first)" />
+            <TableSettings action="/projects" sorts={PROJECT_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (soonest schedule end first)" refresh={{ list: "projects", minutes: refreshEvery }} />
           </>
         }
       >
@@ -258,15 +260,24 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
               return (
                 <tr key={p.id}>
                   <Td className="w-[1%]">{bulk ? <input type="checkbox" form={FORM} name="ids" value={p.id} aria-label={`Select ${ref}`} className="h-4 w-4 accent-indigo-600" /> : null}</Td>
+                  {/* Phase 193: a trashed project's page is gone, so the trash shows its number and title as plain text. */}
                   <Td className="whitespace-nowrap font-mono text-[0.8125rem] text-sd-ref">
-                    <Link href={`/projects/${p.id}`} className="hover:text-indigo-700">
-                      {ref}
-                    </Link>
+                    {trash ? (
+                      ref
+                    ) : (
+                      <Link href={`/projects/${p.id}`} className="hover:text-indigo-700">
+                        {ref}
+                      </Link>
+                    )}
                   </Td>
                   <Td className="min-w-[14rem]">
-                    <Link href={`/projects/${p.id}`} className="font-semibold text-sd-title hover:text-indigo-700">
-                      {p.title}
-                    </Link>
+                    {trash ? (
+                      <span className="font-semibold text-sd-title">{p.title}</span>
+                    ) : (
+                      <Link href={`/projects/${p.id}`} className="font-semibold text-sd-title hover:text-indigo-700">
+                        {p.title}
+                      </Link>
+                    )}
                   </Td>
                   {columns.map((col) => (
                     <Td key={col.key} className="whitespace-nowrap">
@@ -302,7 +313,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
                       icon={<ModuleIcon module="project" />}
                       reference={ref}
                       title={p.title}
-                      href={`/projects/${p.id}`}
+                      href={trash ? undefined : `/projects/${p.id}`}
                       meta={[
                         { label: "Status", value: <Badge color={p.status.color ?? "#64748b"}>{p.status.name}</Badge> },
                         { label: "Priority", value: p.priority ? <Badge color={p.priority.color} shape="square">{p.priority.name}</Badge> : "-" },

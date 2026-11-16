@@ -71,6 +71,7 @@ export function MilestonesTab({
   zone,
   trash,
   columns,
+  refresh,
 }: {
   projectId: string;
   /** In the project's milestone order, already narrowed to what the person sees. */
@@ -86,6 +87,8 @@ export function MilestonesTab({
   trash: MilestoneTrash | null;
   /** The List view's columns, as this person chose them (Phase 191). */
   columns: ListColumn[];
+  /** Phase 193: how often this person has the tab reload itself, in minutes (0: never). */
+  refresh: number;
 }) {
   const inTrash = Boolean(trash) && params.mview === "trash";
   const view: MilestoneView = isMilestoneView(params.mview) ? params.mview : "all";
@@ -287,6 +290,7 @@ export function MilestonesTab({
             names={{ sort: "msort", dir: "mdir", size: "msize" }}
             keep={{ tab: "milestones", mview: view !== "all" ? view : "", mlayout: table ? "table" : "", mq: q }}
             defaultOrder="Milestone order"
+            refresh={{ list: "projectMilestones", minutes: refresh }}
           />
           <Paging total={ordered.length} page={page} size={size} hrefFor={(n) => href({ mpage: String(n) })} />
         </div>

@@ -5,6 +5,7 @@
 import type * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { linkedAssetIds } from "@/lib/assets/links";
 import { createAsset, AssetError, type AssetActor } from "@/lib/assets/service";
 import { ChangeSchema, ChangeError, createChange, type ChangeActor } from "@/lib/changes/service";
@@ -80,7 +81,7 @@ export async function copyChange(id: string, actor: ChangeActor, options: { canC
  * (open, at 0 %, keeping their owners and dates).
  */
 export async function copyProject(id: string, actor: ProjectActor, options: { title?: string; withPlan?: boolean } = {}) {
-  const p = await db.project.findUnique({ where: { id }, include: { milestones: { orderBy: { sortOrder: "asc" } }, tasks: { orderBy: { sortOrder: "asc" } } } });
+  const p = await db.project.findUnique({ where: { id }, include: { milestones: { where: LIVE_MILESTONE, orderBy: { sortOrder: "asc" } }, tasks: { where: LIVE_TASK, orderBy: { sortOrder: "asc" } } } });
   if (!p || p.isDeleted) throw new ProjectError("That project no longer exists.");
   const copy = await saveProject(
     null,
@@ -156,8 +157,8 @@ export async function saveProjectAsTemplate(id: string, name: string, actor: Pro
   const p = await db.project.findUnique({
     where: { id },
     include: {
-      milestones: { orderBy: { sortOrder: "asc" } },
-      tasks: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+      milestones: { where: LIVE_MILESTONE, orderBy: { sortOrder: "asc" } },
+      tasks: { where: LIVE_TASK, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
       members: { where: { isActive: true, user: { isActive: true }, role: { isActive: true } }, select: { userId: true, roleId: true } },
     },
   });

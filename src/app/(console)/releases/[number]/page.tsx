@@ -35,6 +35,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { neighbourNumbers } from "@/lib/neighbours";
 import { loadReleaseOptions } from "@/lib/releases/options";
 import { releaseWhereFor } from "@/lib/releases/scope";
@@ -719,7 +720,7 @@ async function MilestonesTab({ releaseId, canEdit, user }: { releaseId: string; 
   const [links, projects] = scope
     ? await Promise.all([
         db.releaseMilestoneLink.findMany({
-          where: { releaseId, milestone: { project: scope } },
+          where: { releaseId, milestone: { project: scope, ...LIVE_MILESTONE } },
           include: { milestone: { include: { owner: { select: { name: true } }, status: { select: { name: true } }, project: { select: { id: true, number: true, title: true } } } } },
           orderBy: { createdAt: "asc" },
         }),
@@ -728,7 +729,7 @@ async function MilestonesTab({ releaseId, canEdit, user }: { releaseId: string; 
     : [[], []];
   const prefix = (await getSetting("operations")).projectPrefix;
   const choices = projects.length
-    ? await db.projectMilestone.findMany({ where: { projectId: { in: projects.map((p) => p.projectId) } }, orderBy: [{ project: { number: "asc" } }, { sortOrder: "asc" }], select: { id: true, title: true, project: { select: { number: true } } }, take: 200 })
+    ? await db.projectMilestone.findMany({ where: { projectId: { in: projects.map((p) => p.projectId) }, ...LIVE_MILESTONE }, orderBy: [{ project: { number: "asc" } }, { sortOrder: "asc" }], select: { id: true, title: true, project: { select: { number: true } } }, take: 200 })
     : [];
   const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
   return (

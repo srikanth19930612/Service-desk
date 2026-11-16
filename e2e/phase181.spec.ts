@@ -85,7 +85,7 @@ test("a milestone and a task each keep their own files: attach, download, histor
   await expect(page.getByRole("region", { name: "Attachments (0)" })).toContainText("No files attached.", { timeout: 15_000 });
   expect((await page.request.get(taskHref)).status()).toBe(404);
 
-  // Deleting the milestone takes its files with it.
+  // Deleting the milestone (to the trash, Phase 190) takes its files out of reach.
   await page.goto(milestoneUrl);
   await openActions(page);
   await page.getByRole("button", { name: "Delete milestone" }).click();

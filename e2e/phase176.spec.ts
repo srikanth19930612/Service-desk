@@ -71,10 +71,10 @@ test("the Milestones tab: views, cards and list, quick add, close, pick up, dele
   for (const name of ["Title", "Status", "Priority", "Owned by", "Schedule end", "Tasks"]) await expect(page.getByRole("columnheader", { name, exact: true })).toBeVisible();
   await expect(card("E2E Pack the boxes")).toContainText("Closed");
 
-  // Delete asks first; the milestone goes.
+  // Delete asks first; the milestone goes (to the trash, Phase 190).
   page.on("dialog", (d) => d.accept());
   await card("E2E Unpack").getByRole("checkbox").check();
   await page.getByRole("button", { name: "Delete selected milestones" }).click();
-  await expect(page.getByText("1 milestone(s) deleted.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("1 milestone(s) moved to the trash.")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("link", { name: "E2E Unpack", exact: true })).toHaveCount(0);
 });

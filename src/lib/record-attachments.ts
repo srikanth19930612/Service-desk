@@ -11,6 +11,7 @@
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { oneChangeWhere } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { oneProblemWhere } from "@/lib/problems/scope";
 import { projectAccess, seesMilestone, seesTask } from "@/lib/projects/service";
 import { oneReleaseWhere } from "@/lib/releases/scope";
@@ -52,7 +53,7 @@ const stageEdit = async (user: AttachmentUser, module: "CHANGE" | "RELEASE", id:
  * its own milestones sees only those), and edit it with the role's milestone edit right.
  */
 async function milestoneRights(user: AttachmentUser, id: string) {
-  const m = await db.projectMilestone.findUnique({ where: { id }, select: { projectId: true, ownerId: true } });
+  const m = await db.projectMilestone.findUnique({ where: { id, ...LIVE_MILESTONE }, select: { projectId: true, ownerId: true } });
   const access = m ? await projectAccess(user, m.projectId) : null;
   if (!m || !access || !seesMilestone(access, user.id, m)) return null;
   return { edit: access.milestones.edit, projectId: m.projectId };
@@ -60,7 +61,7 @@ async function milestoneRights(user: AttachmentUser, id: string) {
 
 /** The same for a project task, as its page and taskRights decide (task edit right, and seeing it). */
 async function projectTaskRights(user: AttachmentUser, id: string) {
-  const t = await db.projectTask.findUnique({ where: { id }, select: { projectId: true, ownerId: true, milestone: { select: { ownerId: true } } } });
+  const t = await db.projectTask.findUnique({ where: { id, ...LIVE_TASK }, select: { projectId: true, ownerId: true, milestone: { select: { ownerId: true } } } });
   const access = t ? await projectAccess(user, t.projectId) : null;
   if (!t || !access || !seesTask(access, user.id, t)) return null;
   return { edit: access.tasks.edit };

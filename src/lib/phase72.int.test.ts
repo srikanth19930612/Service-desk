@@ -19,7 +19,7 @@ async function cleanup() {
 }
 
 const order = async (projectId: string) =>
-  (await db.projectMilestone.findMany({ where: { projectId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { title: true } })).map((m) => m.title);
+  (await db.projectMilestone.findMany({ where: { projectId, deletedAt: null }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { title: true } })).map((m) => m.title);
 
 beforeAll(async () => {
   await cleanup();
@@ -38,12 +38,12 @@ describe("milestone order", () => {
     for (const t of ["Plan", "Pack", "Move", "Unpack"]) await addMilestone(p.id, t, null, actor);
     const pack = await db.projectMilestone.findFirstOrThrow({ where: { projectId: p.id, title: "Pack" } });
     await deleteMilestone(p.id, pack.id, actor);
-    // The rest close up after a delete.
-    expect((await db.projectMilestone.findMany({ where: { projectId: p.id }, orderBy: { sortOrder: "asc" } })).map((m) => m.sortOrder)).toEqual([0, 1, 2]);
+    // The rest close up after a delete (Phase 190: it waits in the trash, out of the order).
+    expect((await db.projectMilestone.findMany({ where: { projectId: p.id, deletedAt: null }, orderBy: { sortOrder: "asc" } })).map((m) => m.sortOrder)).toEqual([0, 1, 2]);
     const unpack = await db.projectMilestone.findFirstOrThrow({ where: { projectId: p.id, title: "Unpack" } });
     expect(await moveMilestone(p.id, unpack.id, "up", actor)).toBe(true);
     expect(await order(p.id)).toEqual(["Plan", "Unpack", "Move"]);
-    expect((await db.projectMilestone.findMany({ where: { projectId: p.id }, orderBy: { sortOrder: "asc" } })).map((m) => m.sortOrder)).toEqual([0, 1, 2]);
+    expect((await db.projectMilestone.findMany({ where: { projectId: p.id, deletedAt: null }, orderBy: { sortOrder: "asc" } })).map((m) => m.sortOrder)).toEqual([0, 1, 2]);
     const plan = await db.projectMilestone.findFirstOrThrow({ where: { projectId: p.id, title: "Plan" } });
     expect(await moveMilestone(p.id, plan.id, "up", actor)).toBe(false);
     expect(await moveMilestone(p.id, plan.id, "down", actor)).toBe(true);

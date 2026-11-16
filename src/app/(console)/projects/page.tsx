@@ -14,6 +14,7 @@ import { Badge, cx, Input, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { projectFeeds } from "@/lib/projects/feeds";
@@ -41,9 +42,10 @@ const COLUMN_INCLUDE: Record<string, Prisma.ProjectInclude> = {
   site: { site: { select: { name: true } } },
   type: { type: { select: { name: true } } },
   template: { template: { select: { name: true } } },
-  milestones: { milestones: { select: { done: true } } },
-  tasks: { tasks: { select: { percent: true, estimatedHours: true, status: true } } },
-  percent: { tasks: { select: { percent: true, estimatedHours: true, status: true } } },
+  // Phase 190: milestones in the trash, and their tasks, are not counted.
+  milestones: { milestones: { where: LIVE_MILESTONE, select: { done: true } } },
+  tasks: { tasks: { where: LIVE_TASK, select: { percent: true, estimatedHours: true, status: true } } },
+  percent: { tasks: { where: LIVE_TASK, select: { percent: true, estimatedHours: true, status: true } } },
   // The days-late note under the schedule end needs the status type.
   scheduleEnd: { status: { select: { name: true, color: true, statusType: true } } },
 };
@@ -51,8 +53,8 @@ const CARD_INCLUDE = {
   status: { select: { name: true, color: true, statusType: true } },
   priority: { select: { name: true, color: true } },
   owner: { select: { name: true } },
-  tasks: { select: { percent: true, estimatedHours: true, status: true } },
-  milestones: { select: { done: true } },
+  tasks: { where: LIVE_TASK, select: { percent: true, estimatedHours: true, status: true } },
+  milestones: { where: LIVE_MILESTONE, select: { done: true } },
 } satisfies Prisma.ProjectInclude;
 
 export default async function ProjectsPage({ searchParams }: PageProps<"/projects">) {

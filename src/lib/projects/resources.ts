@@ -3,6 +3,7 @@
 // the viewer may see are counted.
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { db } from "@/lib/db";
+import { LIVE_TASK } from "./trash";
 import { projectWhereFor } from "./service";
 
 export type ResourceRow = { userId: string; name: string; projects: number; openTasks: number; remainingHours: number; loggedMinutes: number; overdueTasks: number };
@@ -18,7 +19,7 @@ export async function resourceLoad(user: CurrentUser, opts: { projectId?: string
   const projectWhere = { AND: [scope, { isDeleted: false }, opts.projectId ? { id: opts.projectId } : { status: { statusType: "PENDING" as const } }] };
   const now = new Date();
   const [tasks, time, members] = await Promise.all([
-    db.projectTask.findMany({ where: { project: projectWhere, status: { in: [...OPEN] }, ownerId: { not: null } }, select: { ownerId: true, projectId: true, estimatedHours: true, percent: true, dueDate: true } }),
+    db.projectTask.findMany({ where: { project: projectWhere, ...LIVE_TASK, status: { in: [...OPEN] }, ownerId: { not: null } }, select: { ownerId: true, projectId: true, estimatedHours: true, percent: true, dueDate: true } }),
     db.timeEntry.groupBy({ by: ["technicianId"], where: { project: projectWhere, technicianId: { not: null } }, _sum: { minutes: true } }),
     db.projectMember.findMany({ where: { project: projectWhere }, select: { userId: true, projectId: true, user: { select: { name: true } } } }),
   ]);

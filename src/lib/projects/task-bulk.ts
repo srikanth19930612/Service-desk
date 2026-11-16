@@ -5,6 +5,7 @@
 // Server only.
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { db } from "@/lib/db";
+import { LIVE_TASK } from "./trash";
 import { closeTask, deleteTaskFromPage, pickUpTask, setProjectTaskMilestone, TaskActionError } from "@/lib/tasks/operations";
 import { moveBoardTask } from "./board-move";
 import { ProjectError, projectAccess, seesTask } from "./service";
@@ -23,7 +24,7 @@ export async function bulkProjectTasks(user: CurrentUser, projectId: string, raw
   if (op === "pickup" && !(await db.projectMember.findFirst({ where: { projectId, userId: user.id, isActive: true }, select: { userId: true } }))) {
     return { error: "Only active members of the project can pick up its tasks." };
   }
-  const rows = await db.projectTask.findMany({ where: { id: { in: ids }, projectId }, select: { id: true, ownerId: true, status: true, milestone: { select: { ownerId: true } } } });
+  const rows = await db.projectTask.findMany({ where: { id: { in: ids }, projectId, ...LIVE_TASK }, select: { id: true, ownerId: true, status: true, milestone: { select: { ownerId: true } } } });
   let done = 0;
   // Closing a closed task, or picking up one's own, changes nothing and is not counted either way.
   let nothingToDo = 0;

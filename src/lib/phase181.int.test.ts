@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import type { Grant } from "@/lib/permissions";
-import { addMilestone, deleteMilestone } from "@/lib/projects/milestones";
+import { addMilestone, deleteMilestone, deleteMilestoneForGood } from "@/lib/projects/milestones";
 import { deleteTask, saveProject, saveTask, trashProject, type Actor } from "@/lib/projects/service";
 import { attachmentOwner, attachToRecord, recordAttachmentAccess, recordAttachments, recordPath, removeRecordAttachment } from "@/lib/record-attachments";
 import { removeFiles, storagePath } from "@/lib/storage";
@@ -149,17 +149,18 @@ describe("files on a milestone and on a task", () => {
     expect(await attachToRecord(as(people.doer), "task", task.cableServers, [file("intp181-handover.txt")])).toEqual({ ok: true, count: 1 });
   });
 
-  it("go with a deleted task or milestone, stored files included", async () => {
+  it("go with a deleted task, or a milestone deleted for good, stored files included", async () => {
     const taskFile = await db.attachment.findFirstOrThrow({ where: { projectTaskId: task.labelServers } });
     await deleteTask(projectId, task.labelServers, people.admin);
     expect(await db.attachment.count({ where: { id: taskFile.id } })).toBe(0);
     expect(existsSync(storagePath(taskFile.storageKey))).toBe(false);
     const milestoneFile = await db.attachment.findFirstOrThrow({ where: { milestoneId: ms.servers } });
+    // Phase 190: Delete moves the milestone to the trash, files kept; Delete in the trash removes them.
     await deleteMilestone(projectId, ms.servers, people.admin);
+    expect(await db.attachment.count({ where: { id: milestoneFile.id } })).toBe(1);
+    expect(await deleteMilestoneForGood(projectId, ms.servers, people.admin)).toBe(true);
     expect(await db.attachment.count({ where: { id: milestoneFile.id } })).toBe(0);
     expect(existsSync(storagePath(milestoneFile.storageKey))).toBe(false);
-    // The tasks of a deleted milestone stay on the project with their own files.
-    expect((await recordAttachments("task", task.cableServers)).length).toBe(1);
   });
 
   it("go out of reach with a trashed project", async () => {

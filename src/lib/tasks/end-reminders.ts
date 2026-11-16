@@ -3,6 +3,7 @@
 // Each task is reminded once per scheduled end; moving the end re-arms the reminder. Project
 // tasks end on their due date.
 import { db } from "@/lib/db";
+import { LIVE_TASK } from "@/lib/projects/trash";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { formatDateTimeFor } from "@/lib/time";
@@ -30,7 +31,7 @@ async function dueTasks(now: Date): Promise<Due[]> {
     db.requestTask.findMany({ where: { ...base, scheduledEnd: window }, include: { owner: ownerSel, request: { select: { number: true } } } }),
     db.workTask.findMany({ where: { ...base, scheduledEnd: window }, include: { owner: ownerSel, problem: { select: { number: true } }, change: { select: { number: true } }, release: { select: { number: true } } } }),
     db.activity.findMany({ where: { ...base, scheduledEnd: window }, include: { owner: ownerSel } }),
-    db.projectTask.findMany({ where: { ...base, dueDate: window }, include: { owner: ownerSel, project: { select: { title: true } } } }),
+    db.projectTask.findMany({ where: { ...base, ...LIVE_TASK, dueDate: window }, include: { owner: ownerSel, project: { select: { title: true } } } }),
   ]);
   const out: Due[] = [];
   for (const t of requestTasks) {

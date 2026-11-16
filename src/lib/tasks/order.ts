@@ -6,6 +6,7 @@
 //
 // Callers check the person may change the record's tasks.
 import { db } from "@/lib/db";
+import { LIVE_TASK } from "@/lib/projects/trash";
 
 export type OrderedKind = "request" | "problem" | "change" | "release";
 
@@ -23,7 +24,7 @@ export async function taskPosition(kind: "request" | "work" | "project", task: P
     kind === "request"
       ? await db.requestTask.findMany({ where: { requestId: task.requestId }, orderBy: order, select })
       : kind === "project"
-        ? await db.projectTask.findMany({ where: { projectId: task.projectId }, orderBy: order, select })
+        ? await db.projectTask.findMany({ where: { projectId: task.projectId, ...LIVE_TASK }, orderBy: order, select })
         : await db.workTask.findMany({
             where: { ...(task.problemId ? { problemId: task.problemId } : task.changeId ? { changeId: task.changeId } : { releaseId: task.releaseId }), stage: task.stage ?? null },
             orderBy: order,

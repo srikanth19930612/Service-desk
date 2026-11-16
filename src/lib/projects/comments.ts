@@ -9,6 +9,7 @@
 import * as z from "zod";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE } from "./trash";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { projectAccess, projectRef, seesMilestone, type ProjectAccess } from "./service";
@@ -26,7 +27,7 @@ async function reach(user: Commenter, projectId: string, milestoneId: string | n
   const access = await projectAccess(user, projectId);
   if (!access) return null;
   if (!milestoneId) return { access, milestone: null };
-  const milestone = await db.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, select: { id: true, title: true, ownerId: true } });
+  const milestone = await db.projectMilestone.findFirst({ where: { id: milestoneId, projectId, ...LIVE_MILESTONE }, select: { id: true, title: true, ownerId: true } });
   return milestone && seesMilestone(access, user.id, milestone) ? { access, milestone } : null;
 }
 

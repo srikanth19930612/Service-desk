@@ -16,6 +16,7 @@ import type { Prisma, TaskStatus } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
+import { LIVE_TASK } from "@/lib/projects/trash";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 
@@ -80,7 +81,7 @@ export async function parentOf(tx: Tx, kind: TaskKind, id: string, milestoneId?:
   if (kind === "project") {
     const p = await tx.project.findUniqueOrThrow({ where: { id }, select: { title: true, ownerId: true } });
     const m = milestoneId ? await tx.projectMilestone.findUnique({ where: { id: milestoneId }, select: { ownerId: true } }) : null;
-    return { entity: "Project", id, label: `project ${p.title}`, url: `${appUrl()}/projects/${id}?tab=tasks`, owners: [p.ownerId, m?.ownerId ?? null], openTasks: () => tx.projectTask.count({ where: { projectId: id, ...open } }) };
+    return { entity: "Project", id, label: `project ${p.title}`, url: `${appUrl()}/projects/${id}?tab=tasks`, owners: [p.ownerId, m?.ownerId ?? null], openTasks: () => tx.projectTask.count({ where: { projectId: id, ...open, ...LIVE_TASK } }) };
   }
   const row =
     kind === "problem"
@@ -224,7 +225,7 @@ export async function sendTaskOverdueNotices(now = new Date()) {
       await db.$queryRaw<{ id: string; parentId: string; deadline: Date }[]>`
         SELECT t.id, t."projectId" AS "parentId", t."dueDate" AS deadline
         FROM "ProjectTask" t JOIN "Project" p ON p.id = t."projectId"
-        WHERE NOT p."isDeleted" AND t.status NOT IN ('COMPLETED', 'CANCELED')
+        WHERE NOT p."isDeleted" AND t."trashedAt" IS NULL AND t.status NOT IN ('COMPLETED', 'CANCELED')
           AND t."dueDate" < ${now} AND t."dueDate" IS DISTINCT FROM t."overdueNotifiedFor"
         LIMIT 1000`
     ).map((r) => ({ ...r, kind: "project" as const })),

@@ -6,6 +6,7 @@ import { activityWhereFor } from "@/lib/activities";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
+import { LIVE_TASK } from "@/lib/projects/trash";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { projectWhereFor } from "@/lib/projects/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
@@ -60,7 +61,7 @@ export async function listTasks(user: CurrentUser, filter: TaskFilter, limit = 2
     prjScope
       ? db.projectTask
           .findMany({
-            where: { ...task, project: { AND: [prjScope, { isDeleted: false }] } },
+            where: { ...task, ...LIVE_TASK, project: { AND: [prjScope, { isDeleted: false }] } },
             orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
             take,
             include: { owner, project: { select: { id: true, number: true, title: true } } },

@@ -53,7 +53,8 @@ export const MILESTONE_OPS = ["close", "pickup", "assign", "delete"] as const;
 export type MilestoneOp = (typeof MILESTONE_OPS)[number];
 export const isMilestoneOp = (v: unknown): v is MilestoneOp => typeof v === "string" && (MILESTONE_OPS as readonly string[]).includes(v);
 
-const DONE_WORD: Record<MilestoneOp, string> = { close: "closed", pickup: "picked up", assign: "assigned", delete: "deleted" };
+// Phase 190: Delete moves milestones to the project's trash.
+const DONE_WORD: Record<MilestoneOp, string> = { close: "closed", pickup: "picked up", assign: "assigned", delete: "moved to the trash" };
 
 /** "2 milestone(s) closed. 1 could not be closed: Close the milestone's open tasks first (3 open)." */
 export function bulkMessage(op: MilestoneOp, done: number, skipped: number, reason?: string) {

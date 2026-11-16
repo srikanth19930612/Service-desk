@@ -2,6 +2,7 @@
 // priority, a member of the project as owner, and (for a role that sees only its own tasks)
 // never a card handed to someone else. Then the task's own save.
 import { db } from "@/lib/db";
+import { LIVE_TASK } from "./trash";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { boardGroup, moveInput, UNASSIGNED } from "./board";
 import { ProjectError, projectAccess, saveTask, seesTask } from "./service";
@@ -9,7 +10,7 @@ import { ProjectError, projectAccess, saveTask, seesTask } from "./service";
 export async function moveBoardTask(user: ScopedUser & { name: string }, projectId: string, taskId: string, group: string, value: string | null) {
   const g = boardGroup(group);
   const access = await projectAccess(user, projectId);
-  const t = await db.projectTask.findFirst({ where: { id: taskId, projectId }, select: { percent: true, ownerId: true, milestone: { select: { ownerId: true } } } });
+  const t = await db.projectTask.findFirst({ where: { id: taskId, projectId, ...LIVE_TASK }, select: { percent: true, ownerId: true, milestone: { select: { ownerId: true } } } });
   if (!access?.tasks.edit || !t || !seesTask(access, user.id, t)) throw new ProjectError("You cannot change this task.");
   const input = value ? moveInput(g, value, t) : null;
   if (!input || !value) throw new ProjectError("Choose where to move the task.");

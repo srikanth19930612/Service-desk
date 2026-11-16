@@ -109,17 +109,17 @@ describe("Close, Pick up, Assign owner and Delete on the selected milestones", (
     expect(rows.Unpack.done).toBe(false);
   });
 
-  it("delete the selected ones, their tasks staying on the project", async () => {
+  it("delete the selected ones: to the trash, with their tasks (Phase 190)", async () => {
     // A team member (the role cannot delete milestones), with no project-wide edit grant.
     const member = as(bob, [
       { module: "projects", action: "view", scope: "ALL" },
       { module: "projects", action: "edit", scope: "OWN" },
     ]);
     expect((await bulkMilestones(member, projectId, [ms.Unpack], "delete", null)).error).toBe("You cannot delete milestones in this project.");
-    expect(await bulkMilestones(as(admin), projectId, [ms.Unpack, "not-a-milestone"], "delete", null)).toEqual({ ok: true, message: "1 milestone(s) deleted. 1 could not be deleted." });
-    expect(await db.projectMilestone.count({ where: { id: ms.Unpack } })).toBe(0);
-    expect(await db.projectTask.count({ where: { projectId, title: `${P}Unpack the boxes`, milestoneId: null } })).toBe(1);
-    // The order closes up: 1, 2, 3.
-    expect((await db.projectMilestone.findMany({ where: { projectId }, orderBy: { sortOrder: "asc" }, select: { sortOrder: true } })).map((m) => m.sortOrder)).toEqual([0, 1, 2]);
+    expect(await bulkMilestones(as(admin), projectId, [ms.Unpack, "not-a-milestone"], "delete", null)).toEqual({ ok: true, message: "1 milestone(s) moved to the trash. 1 could not be moved to the trash." });
+    expect(await db.projectMilestone.count({ where: { id: ms.Unpack, deletedAt: { not: null } } })).toBe(1);
+    expect(await db.projectTask.count({ where: { projectId, title: `${P}Unpack the boxes`, milestoneId: ms.Unpack, trashedAt: { not: null } } })).toBe(1);
+    // The order of the rest closes up: 1, 2, 3.
+    expect((await db.projectMilestone.findMany({ where: { projectId, deletedAt: null }, orderBy: { sortOrder: "asc" }, select: { sortOrder: true } })).map((m) => m.sortOrder)).toEqual([0, 1, 2]);
   });
 });

@@ -3,6 +3,7 @@
 // them see (a role limited to its own milestones or tasks sees only those), as on the project.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE, LIVE_TASK } from "./trash";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { projectAccess, projectProgress, projectWhereFor, seesMilestone, seesTask, type ProjectAccess } from "./service";
 
@@ -26,8 +27,8 @@ const projectInclude = {
   owner: person,
   status: statusSel,
   priority: prioritySel,
-  milestones: { orderBy: [{ sortOrder: "asc" }, { startDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }], include: { owner: person, status: statusSel, priority: prioritySel } },
-  tasks: { orderBy: [{ sortOrder: "asc" }, { startDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }], include: { owner: person, priority: prioritySel, milestone: { select: { ownerId: true } } } },
+  milestones: { where: LIVE_MILESTONE, orderBy: [{ sortOrder: "asc" }, { startDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }], include: { owner: person, status: statusSel, priority: prioritySel } },
+  tasks: { where: LIVE_TASK, orderBy: [{ sortOrder: "asc" }, { startDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }], include: { owner: person, priority: prioritySel, milestone: { select: { ownerId: true } } } },
 } satisfies Prisma.ProjectInclude;
 
 type Loaded = Prisma.ProjectGetPayload<{ include: typeof projectInclude }>;

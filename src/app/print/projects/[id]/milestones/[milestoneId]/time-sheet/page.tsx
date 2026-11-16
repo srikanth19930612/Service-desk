@@ -6,6 +6,7 @@ import { TimeSheetSummary } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { projectAccess, projectRef, seesMilestone, seesTask } from "@/lib/projects/service";
+import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { formatDateTime } from "@/lib/time";
 
 export default async function PrintMilestoneTimeSheetPage({ params }: PageProps<"/print/projects/[id]/milestones/[milestoneId]/time-sheet">) {
@@ -15,8 +16,8 @@ export default async function PrintMilestoneTimeSheetPage({ params }: PageProps<
   const access = await projectAccess(user, id);
   const m = access
     ? await db.projectMilestone.findFirst({
-        where: { id: milestoneId, projectId: id },
-        include: { project: { select: { number: true, title: true } }, tasks: { select: { id: true, ownerId: true } } },
+        where: { id: milestoneId, projectId: id, ...LIVE_MILESTONE },
+        include: { project: { select: { number: true, title: true } }, tasks: { where: LIVE_TASK, select: { id: true, ownerId: true } } },
       })
     : null;
   if (!m || !access || !seesMilestone(access, user.id, m)) notFound();

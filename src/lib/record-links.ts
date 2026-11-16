@@ -3,6 +3,7 @@ import { notifyReleaseLink } from "@/lib/releases/service";
 // a parent release, and problems associated with a release. Callers check that the user may
 // edit the record and see the other one; history is written on both ends.
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { ChangeError, type ChangeActor } from "@/lib/changes/service";
 import { ReleaseError, type ReleaseActor } from "@/lib/releases/service";
 import { getSetting } from "@/lib/settings";
@@ -154,7 +155,9 @@ export async function unlinkReleaseProject(releaseId: string, projectId: string,
 /** Associates a milestone that started the release (the reference's "Milestones that initiated release"). */
 export async function linkReleaseMilestone(releaseId: string, milestoneId: string, actor: ReleaseActor) {
   await db.$transaction(async (tx) => {
-    const m = await tx.projectMilestone.findUnique({ where: { id: milestoneId }, select: { title: true, ownerId: true, projectId: true, project: { select: { number: true, isDeleted: true } } } });
+    // Phase 190: held until the link is in, so the milestone cannot go to the trash (which drops its links) meanwhile.
+    await tx.$queryRaw`SELECT id FROM "ProjectMilestone" WHERE id = ${milestoneId} FOR SHARE`;
+    const m = await tx.projectMilestone.findUnique({ where: { id: milestoneId, ...LIVE_MILESTONE }, select: { title: true, ownerId: true, projectId: true, project: { select: { number: true, isDeleted: true } } } });
     if (!m || m.project.isDeleted) throw new ReleaseError("That milestone no longer exists.");
     await tx.releaseMilestoneLink.upsert({ where: { releaseId_milestoneId: { releaseId, milestoneId } }, update: {}, create: { releaseId, milestoneId } });
     const release = await tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { number: true } });

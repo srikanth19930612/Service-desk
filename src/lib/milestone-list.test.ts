@@ -55,6 +55,7 @@ describe("the bulk actions", () => {
     expect(isMilestoneOp("trash")).toBe(false);
     expect(bulkMessage("close", 2, 0)).toBe("2 milestone(s) closed.");
     expect(bulkMessage("pickup", 1, 1, "You cannot change that milestone.")).toBe("1 milestone(s) picked up. 1 could not be picked up: You cannot change that milestone.");
-    expect(bulkMessage("delete", 0, 2)).toBe("0 milestone(s) deleted. 2 could not be deleted.");
+    // Phase 190: Delete moves them to the project's trash.
+    expect(bulkMessage("delete", 0, 2)).toBe("0 milestone(s) moved to the trash. 2 could not be moved to the trash.");
   });
 });

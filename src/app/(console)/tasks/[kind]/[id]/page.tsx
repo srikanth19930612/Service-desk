@@ -9,6 +9,7 @@ import { RecordAttachments } from "@/components/record-attachments";
 import { ActionGroup, ActionsMenu, BackButton, groupItem, MetaField, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { Badge, Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { ProjectTaskFields } from "@/components/project-task-fields";
 import { ownerOptions } from "@/lib/projects/member-list";
 import { TaskLayoutFields, type TaskLayoutValues } from "@/components/task-layout-fields";
@@ -409,7 +410,7 @@ async function TaskEditor({ kind, ctx }: { kind: "request" | "work" | "project";
   }
   const [members, milestones] = await Promise.all([
     db.projectMember.findMany({ where: { projectId: ctx.parentId }, orderBy: { user: { name: "asc" } }, include: { user: { select: { id: true, name: true } } } }),
-    db.projectMilestone.findMany({ where: { projectId: ctx.parentId }, orderBy: { sortOrder: "asc" }, select: { id: true, title: true } }),
+    db.projectMilestone.findMany({ where: { projectId: ctx.parentId, ...LIVE_MILESTONE }, orderBy: { sortOrder: "asc" }, select: { id: true, title: true } }),
   ]);
   return (
     <ProjectTaskFields

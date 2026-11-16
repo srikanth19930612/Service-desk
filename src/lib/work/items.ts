@@ -6,6 +6,7 @@ import { notifyTaskSaved, notifyTimeLogged, shapeOfProjectTask, shapeOfTask, tas
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { LIVE_TASK } from "@/lib/projects/trash";
 import { removeFiles } from "@/lib/storage";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
@@ -242,7 +243,7 @@ export async function addLog(owner: Owner, input: z.input<typeof TimeEntrySchema
   const data = parse(TimeEntrySchema, input);
   return db.$transaction(async (tx) => {
     // The task must belong to the record.
-    const projectTask = options.taskId && owner.kind === "project" ? await tx.projectTask.findFirst({ where: { id: options.taskId, projectId: owner.id } }) : null;
+    const projectTask = options.taskId && owner.kind === "project" ? await tx.projectTask.findFirst({ where: { id: options.taskId, projectId: owner.id, ...LIVE_TASK } }) : null;
     const workTask = options.taskId && owner.kind !== "project" ? await tx.workTask.findFirst({ where: { id: options.taskId, ...ownerWhere(owner) } }) : null;
     if (options.taskId && !projectTask && !workTask) throw new WorkError("That task is not on this record.");
     const log = await tx.timeEntry.create({

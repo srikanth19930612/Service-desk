@@ -3,6 +3,7 @@
 // project site's calendar, or the default one.
 import type { ScopedUser } from "@/lib/requests/scope";
 import { db } from "@/lib/db";
+import { LIVE_TASK } from "./trash";
 import { loadCalendar } from "@/lib/requests/calendar";
 import { DONE_STATUSES, MAX_MEMBERS, planRows, resourceWindow } from "./resource-plan";
 import { projectAccess, seesTask } from "./service";
@@ -18,7 +19,7 @@ export async function resourcePlan(user: ScopedUser, projectId: string, params: 
       siteId: true,
       members: { select: { user: { select: { id: true, name: true } } }, orderBy: [{ role: { sortOrder: "asc" } }, { user: { name: "asc" } }] },
       tasks: {
-        where: { status: { notIn: [...DONE_STATUSES] } },
+        where: { status: { notIn: [...DONE_STATUSES] }, ...LIVE_TASK },
         orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }],
         include: {
           owner: { select: { name: true } },

@@ -3865,6 +3865,8 @@ model ProjectMilestone {
   projectedEnd   DateTime?
   done           Boolean                @default(false)
   sortOrder      Int                    @default(0)
+  /// Phase 190: when it went to the trash (null: in use); its tasks went with it.
+  deletedAt      DateTime?
   tasks          ProjectTask[]
   comments       ProjectComment[]
   releaseLinks   ReleaseMilestoneLink[]
@@ -3904,6 +3906,8 @@ model ProjectTask {
   project                Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
   milestoneId            String?
   milestone              ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  /// Phase 190: set (with its milestone's deletedAt) while its milestone is in the trash.
+  trashedAt              DateTime?
   /// Phase 187: the task template it was added from (Add task from template); its page shows it.
   templateId             String?
   template               TaskTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)

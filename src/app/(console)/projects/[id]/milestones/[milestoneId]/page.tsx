@@ -14,6 +14,7 @@ import { HistoryTab, TimeSheetSummary } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { scheduleNote } from "@/lib/projects/milestone-list";
+import { LIVE_MILESTONE, LIVE_TASK, MILESTONE_TRASH_DAYS } from "@/lib/projects/trash";
 import { projectAccess, projectProgress, projectRef, seesMilestone, seesTask } from "@/lib/projects/service";
 import { dayIn, myTaskCounts } from "@/lib/projects/summary";
 import { releaseWhereFor } from "@/lib/releases/scope";
@@ -39,13 +40,13 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
   const access = await projectAccess(user, id);
   const m = access
     ? await db.projectMilestone.findFirst({
-        where: { id: milestoneId, projectId: id },
+        where: { id: milestoneId, projectId: id, ...LIVE_MILESTONE },
         include: {
           project: { select: { number: true, title: true } },
           owner: { select: { name: true } },
           status: { select: { name: true, color: true } },
           priority: { select: { name: true, color: true } },
-          tasks: { orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }], include: { owner: { select: { name: true } } } },
+          tasks: { where: LIVE_TASK, orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }], include: { owner: { select: { name: true } } } },
         },
       })
     : null;
@@ -53,7 +54,7 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
   if (!m || !access || !seesMilestone(access, user.id, m)) notFound();
   const tasks = m.tasks.filter((t) => seesTask(access, user.id, { ...t, milestone: { ownerId: m.ownerId } }));
   // Its place in the project's milestone order, as the project page numbers it (older data may have gaps).
-  const order = await db.projectMilestone.findMany({ where: { projectId: id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, ownerId: true } });
+  const order = await db.projectMilestone.findMany({ where: { projectId: id, ...LIVE_MILESTONE }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, ownerId: true } });
   const position = order.findIndex((x) => x.id === m.id) + 1;
   // Previous and Next go through the milestones this person sees, in that order.
   const seen = order.filter((x) => seesMilestone(access, user.id, x));
@@ -106,7 +107,7 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
           {addTask ? <MenuItem href={`/projects/${id}/tasks/from-template?milestone=${m.id}`}>Add task from template</MenuItem> : null}
           <MenuItem href={`${base}?tab=comments#milestone-comments`}>Add comment</MenuItem>
           {access.milestones.delete ? (
-            <ConfirmButton action={deleteMilestoneAction.bind(null, id, m.id)} label="Delete milestone" variant="menu" confirm="Delete this milestone with its comments and files? Its tasks stay on the project." />
+            <ConfirmButton action={deleteMilestoneAction.bind(null, id, m.id)} label="Delete milestone" variant="menu" confirm={`Move this milestone and its tasks to the trash? Dependencies between its tasks and other tasks, and its links to releases, are removed. It can be restored from Trashed milestones within ${MILESTONE_TRASH_DAYS} days.`} />
           ) : null}
         </ActionsMenu>
       }

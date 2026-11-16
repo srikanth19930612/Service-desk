@@ -30,6 +30,9 @@ import { HistoryTab, NotesTab, TimeSheetSummary, TimeTab } from "@/components/wo
 import { ProjectComments } from "@/components/project-comments";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE, LIVE_TASK, trashPeriodOf, trashRange } from "@/lib/projects/trash";
+import { trashedMilestones } from "@/lib/projects/milestones";
+import type { ScopedUser } from "@/lib/requests/scope";
 import { defaultMemberRoleId, projectAccess, projectNeighbours, projectProgress, projectRoleOptions, seesMilestone, seesTask } from "@/lib/projects/service";
 import { getSetting } from "@/lib/settings";
 import { daysAgo, viewerTimeZone } from "@/lib/time";
@@ -51,7 +54,7 @@ import { ProjectTaskFields } from "@/components/project-task-fields";
 import { PROJECT_HISTORY_LABELS } from "@/lib/projects/feeds";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { defaultTaskLayout } from "@/lib/tasks/layout-store";
-import { MilestonesTab } from "./milestones-tab";
+import { MilestonesTab, type MilestoneTrash } from "./milestones-tab";
 import { MembersTab } from "./members-tab";
 import { TasksTab } from "./tasks-tab";
 import { ownerOptions } from "@/lib/projects/member-list";
@@ -92,11 +95,14 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           department: { select: { name: true } },
           site: { select: { name: true } },
           // In the project's milestone order (Organize moves them).
+          // Phase 190: none in the trash (its own view lists those).
           milestones: {
+            where: LIVE_MILESTONE,
             orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
             include: { owner: { select: { name: true } }, status: { select: { name: true, color: true, sortOrder: true } }, priority: { select: { name: true, color: true } } },
           },
           tasks: {
+            where: LIVE_TASK,
             orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }],
             include: {
               owner: { select: { name: true } },
@@ -387,7 +393,18 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       ) : tab === "members" ? (
         <MembersTab projectId={id} members={p.members} managerId={p.ownerId} managesPeople={managesPeople} roleOpts={roleOpts} defaultRole={defaultRole} />
       ) : tab === "milestones" ? (
-        <MilestonesTab projectId={id} milestones={milestones} tasks={tasks} access={access} userId={user.id} members={activeMemberOpts} params={sp} today={todayDay} zone={zone} />
+        <MilestonesTab
+          projectId={id}
+          milestones={milestones}
+          tasks={tasks}
+          access={access}
+          userId={user.id}
+          members={activeMemberOpts}
+          params={sp}
+          today={todayDay}
+          zone={zone}
+          trash={await milestoneTrash(user, id, sp, zone, access.milestones.delete)}
+        />
       ) : tab === "summary" ? (
         <ProjectSummary tasks={tasks} milestones={milestones} today={todayDay} zone={zone} />
       ) : tab === "resources" ? (
@@ -491,6 +508,21 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       )}
     </RecordScreen>
   );
+}
+
+/**
+ * Phase 190: the Milestones tab's Trashed milestones view, for people with the milestone delete
+ * right (null otherwise): how many are in the trash, and in that view the ones that went in the
+ * chosen period.
+ */
+async function milestoneTrash(user: ScopedUser, projectId: string, sp: Record<string, string | string[] | undefined>, zone: string, canDelete: boolean): Promise<MilestoneTrash | null> {
+  if (!canDelete) return null;
+  const all = (await trashedMilestones(user, projectId, null)) ?? [];
+  if (sp.mview !== "trash") return { count: all.length, period: "all", rows: [] };
+  const period = trashPeriodOf(sp.mtrash);
+  const range = trashRange(period, new Date(), zone, await firstWeekday());
+  const rows = range ? all.filter((m) => m.deletedAt >= range.gte && m.deletedAt < range.lt) : all;
+  return { count: all.length, period, rows };
 }
 
 /**
@@ -715,7 +747,7 @@ async function ProjectAssociations({ projectId, canEdit }: { projectId: string; 
     getSetting("itsm"),
     // Releases this project started, and those its milestones started (linked from the release's side).
     relScope ? db.releaseProjectLink.findMany({ where: { projectId, release: relScope }, include: { release: { select: { number: true, title: true, status: { select: { name: true } } } } } }) : [],
-    relScope ? db.releaseMilestoneLink.findMany({ where: { milestone: { projectId }, release: relScope }, include: { milestone: { select: { title: true } }, release: { select: { number: true, title: true, status: { select: { name: true } } } } } }) : [],
+    relScope ? db.releaseMilestoneLink.findMany({ where: { milestone: { projectId, ...LIVE_MILESTONE }, release: relScope }, include: { milestone: { select: { title: true } }, release: { select: { number: true, title: true, status: { select: { name: true } } } } } }) : [],
   ]);
   // Only what the viewer may open is listed.
   const rScope = requestWhereFor(user, "view");

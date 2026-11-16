@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { changeWhereFor, oneChangeWhere } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { formToObject, type FormState } from "@/lib/form";
 import { readInvolved } from "@/lib/involved";
 import { oneReleaseWhere, releaseWhereFor } from "@/lib/releases/scope";
@@ -480,7 +481,7 @@ export async function linkReleaseMilestoneAction(id: string, _: FormState, formD
   if (!milestoneId) return { fieldErrors: { milestoneId: ["Pick a milestone."] } };
   const user = await requireUser();
   const scope = projectWhereFor(user, "view");
-  const m = scope ? await db.projectMilestone.findFirst({ where: { id: milestoneId, project: scope }, select: { id: true } }) : null;
+  const m = scope ? await db.projectMilestone.findFirst({ where: { id: milestoneId, project: scope, ...LIVE_MILESTONE }, select: { id: true } }) : null;
   if (!m) return { fieldErrors: { milestoneId: ["Pick one of the milestones."] } };
   return simple(id, (u) => linkReleaseMilestone(id, m.id, actorOf(u)), "Milestone linked.");
 }

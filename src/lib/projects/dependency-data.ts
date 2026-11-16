@@ -1,6 +1,7 @@
 // Phase 177: what a project's task dependency diagram shows, for one person: the milestones and
 // tasks their project role lets them see, and the dependencies between those tasks. Server only.
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE, LIVE_TASK } from "./trash";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { dependencyGraph, type Graph } from "./dependency-graph";
 import { projectAccess, projectRef, seesMilestone, seesTask } from "./service";
@@ -14,8 +15,9 @@ export async function projectDependencies(user: ScopedUser, projectId: string): 
       number: true,
       title: true,
       status: { select: { statusType: true } },
-      milestones: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, title: true, done: true, ownerId: true } },
+      milestones: { where: LIVE_MILESTONE, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, title: true, done: true, ownerId: true } },
       tasks: {
+        where: LIVE_TASK,
         orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }, { createdAt: "asc" }],
         select: { id: true, title: true, status: true, ownerId: true, milestoneId: true, milestone: { select: { ownerId: true } } },
       },

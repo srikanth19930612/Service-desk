@@ -9,6 +9,7 @@
 // tasks make the field read-only; with Restrict a closed item keeps only Reopen (and Delete).
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { LIVE_MILESTONE, LIVE_TASK } from "./trash";
 
 type Tx = Prisma.TransactionClient;
 
@@ -110,9 +111,9 @@ export function actualSpan(rows: { actualStart: Date | null; actualEnd: Date | n
 
 /** How many of the project's milestones and tasks (or a milestone's tasks) break strict project management. */
 export async function scheduleProblems(tx: Tx, projectId: string, project: { startDate: Date | null; endDate: Date | null }, milestoneId?: string) {
-  const where = milestoneId ? { projectId, milestoneId } : { projectId };
+  const where = milestoneId ? { projectId, milestoneId, ...LIVE_TASK } : { projectId, ...LIVE_TASK };
   const [milestones, tasks] = await Promise.all([
-    milestoneId ? Promise.resolve([]) : tx.projectMilestone.findMany({ where: { projectId }, select: { startDate: true, dueDate: true } }),
+    milestoneId ? Promise.resolve([]) : tx.projectMilestone.findMany({ where: { projectId, ...LIVE_MILESTONE }, select: { startDate: true, dueDate: true } }),
     tx.projectTask.findMany({ where, select: { startDate: true, dueDate: true } }),
   ]);
   return [...milestones, ...tasks].filter((c) => scheduleProblem(project, c)).length;
@@ -122,11 +123,11 @@ export async function scheduleProblems(tx: Tx, projectId: string, project: { sta
 export async function shiftChildren(tx: Tx, projectId: string, ms: number, milestoneId?: string) {
   if (!ms) return;
   if (!milestoneId) {
-    for (const m of await tx.projectMilestone.findMany({ where: { projectId }, select: { id: true, startDate: true, dueDate: true } })) {
+    for (const m of await tx.projectMilestone.findMany({ where: { projectId, ...LIVE_MILESTONE }, select: { id: true, startDate: true, dueDate: true } })) {
       if (m.startDate || m.dueDate) await tx.projectMilestone.update({ where: { id: m.id }, data: { startDate: shifted(m.startDate, ms), dueDate: shifted(m.dueDate, ms) } });
     }
   }
-  for (const t of await tx.projectTask.findMany({ where: milestoneId ? { projectId, milestoneId } : { projectId }, select: { id: true, startDate: true, dueDate: true } })) {
+  for (const t of await tx.projectTask.findMany({ where: milestoneId ? { projectId, milestoneId, ...LIVE_TASK } : { projectId, ...LIVE_TASK }, select: { id: true, startDate: true, dueDate: true } })) {
     if (t.startDate || t.dueDate) await tx.projectTask.update({ where: { id: t.id }, data: { startDate: shifted(t.startDate, ms), dueDate: shifted(t.dueDate, ms) } });
   }
 }
@@ -134,8 +135,8 @@ export async function shiftChildren(tx: Tx, projectId: string, ms: number, miles
 /** Aggregate estimated effort: each milestone takes the sum of its tasks, the project the sum of all its tasks. */
 export async function recomputeEffort(tx: Tx, projectId: string) {
   const [tasks, milestones] = await Promise.all([
-    tx.projectTask.findMany({ where: { projectId }, select: { milestoneId: true, estimatedHours: true } }),
-    tx.projectMilestone.findMany({ where: { projectId }, select: { id: true, estimatedHours: true } }),
+    tx.projectTask.findMany({ where: { projectId, ...LIVE_TASK }, select: { milestoneId: true, estimatedHours: true } }),
+    tx.projectMilestone.findMany({ where: { projectId, ...LIVE_MILESTONE }, select: { id: true, estimatedHours: true } }),
   ]);
   for (const m of milestones) {
     const hours = sumHours(tasks.filter((t) => t.milestoneId === m.id));
@@ -153,8 +154,8 @@ export async function closedStatusId(tx: Tx) {
 /** Open milestones and tasks under a project (or a milestone's open tasks). Canceled ones count as done. */
 export async function openChildren(tx: Tx, projectId: string, milestoneId?: string) {
   const [milestones, tasks] = await Promise.all([
-    milestoneId ? 0 : tx.projectMilestone.count({ where: { projectId, done: false } }),
-    tx.projectTask.count({ where: { projectId, ...(milestoneId ? { milestoneId } : {}), status: { not: "COMPLETED" } } }),
+    milestoneId ? 0 : tx.projectMilestone.count({ where: { projectId, done: false, ...LIVE_MILESTONE } }),
+    tx.projectTask.count({ where: { projectId, ...(milestoneId ? { milestoneId } : {}), ...LIVE_TASK, status: { not: "COMPLETED" } } }),
   ]);
   return milestones + tasks;
 }
@@ -169,11 +170,11 @@ export async function closeChildren(tx: Tx, projectId: string, now: Date, milest
   if (!milestoneId) {
     const statusId = await closedStatusId(tx);
     if (statusId) {
-      await tx.$executeRaw`UPDATE "ProjectMilestone" SET "actualEnd" = GREATEST(${now}, COALESCE("actualStart", ${now})) WHERE "projectId" = ${projectId} AND NOT "done" AND "actualEnd" IS NULL`;
-      await tx.projectMilestone.updateMany({ where: { projectId, done: false }, data: { statusId, done: true } });
+      await tx.$executeRaw`UPDATE "ProjectMilestone" SET "actualEnd" = GREATEST(${now}, COALESCE("actualStart", ${now})) WHERE "projectId" = ${projectId} AND NOT "done" AND "actualEnd" IS NULL AND "deletedAt" IS NULL`;
+      await tx.projectMilestone.updateMany({ where: { projectId, done: false, ...LIVE_MILESTONE }, data: { statusId, done: true } });
     }
   }
-  const open = { projectId, ...(milestoneId ? { milestoneId } : {}), status: { not: "COMPLETED" as const } };
+  const open = { projectId, ...(milestoneId ? { milestoneId } : {}), ...LIVE_TASK, status: { not: "COMPLETED" as const } };
   const ids = (await tx.projectTask.findMany({ where: { ...open, actualEnd: null }, select: { id: true } })).map((t) => t.id);
   if (ids.length) await tx.$executeRaw`UPDATE "ProjectTask" SET "actualEnd" = GREATEST(${now}, COALESCE("actualStart", ${now})) WHERE "id" = ANY(${ids})`;
   await tx.projectTask.updateMany({ where: open, data: { status: "COMPLETED", percent: 100 } });
@@ -185,8 +186,8 @@ export async function closeChildren(tx: Tx, projectId: string, now: Date, milest
  */
 export async function childActuals(tx: Tx, projectId: string, milestoneId?: string) {
   const [milestones, tasks] = await Promise.all([
-    milestoneId ? Promise.resolve([]) : tx.projectMilestone.findMany({ where: { projectId }, select: { actualStart: true, actualEnd: true } }),
-    tx.projectTask.findMany({ where: { projectId, ...(milestoneId ? { milestoneId } : {}) }, select: { id: true, actualStart: true, actualEnd: true } }),
+    milestoneId ? Promise.resolve([]) : tx.projectMilestone.findMany({ where: { projectId, ...LIVE_MILESTONE }, select: { actualStart: true, actualEnd: true } }),
+    tx.projectTask.findMany({ where: { projectId, ...(milestoneId ? { milestoneId } : {}), ...LIVE_TASK }, select: { id: true, actualStart: true, actualEnd: true } }),
   ]);
   const logged = tasks.length ? await tx.timeEntry.aggregate({ where: { projectTaskId: { in: tasks.map((t) => t.id) } }, _sum: { minutes: true } }) : null;
   return { ...actualSpan([...milestones, ...tasks]), minutes: logged?._sum.minutes ?? 0 };
@@ -195,7 +196,7 @@ export async function childActuals(tx: Tx, projectId: string, milestoneId?: stri
 /** Actual cost on closure: the tasks' additional cost and the cost of the time logged on the project. */
 export async function closingCost(tx: Tx, projectId: string) {
   const [tasks, logged] = await Promise.all([
-    tx.projectTask.aggregate({ where: { projectId }, _sum: { additionalCost: true } }),
+    tx.projectTask.aggregate({ where: { projectId, ...LIVE_TASK }, _sum: { additionalCost: true } }),
     tx.timeEntry.aggregate({ where: { projectId }, _sum: { cost: true } }),
   ]);
   return Number(tasks._sum.additionalCost ?? 0) + Number(logged._sum.cost ?? 0);

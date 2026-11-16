@@ -1,7 +1,10 @@
 // Phase 176: a project's Milestones tab, as the reference has it: its views (On track, Overdue,
 // Completed on time, Completed with delay), the Template view's cards and a List view, search,
 // Add and Quick add, Close, Pick up, Assign and Delete on the selected milestones, and the
-// milestone order moved one place at a time.
+// milestone order moved one place at a time. Phase 190: Delete moves milestones to the trash, and
+// the Trashed milestones view (for people who may delete milestones) restores them or deletes
+// them for good, narrowed by when they went.
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, LayoutList, List, Search, Settings } from "lucide-react";
 import { ActionForm, ConfirmButton } from "@/components/action-form";
@@ -10,14 +13,20 @@ import { BulkForm } from "@/components/screens-client";
 import { SelectAll } from "@/components/select-all";
 import { Badge, cx, Input, listToolButton, rowIconLink, Table, Td } from "@/components/ui";
 import { inMilestoneView, isMilestoneView, MILESTONE_VIEWS, scheduleNote, type MilestoneView } from "@/lib/projects/milestone-list";
+import type { TrashedMilestone } from "@/lib/projects/milestones";
 import { seesMilestone, type ProjectAccess } from "@/lib/projects/service";
+import { MILESTONE_TRASH_DAYS, TRASH_PERIODS, type TrashPeriod } from "@/lib/projects/trash";
+import { formatDateTime } from "@/lib/time";
 import { milestoneAction, moveMilestoneAction } from "../actions";
-import { bulkMilestoneAction } from "../milestone-actions";
+import { bulkMilestoneAction, trashedMilestoneAction } from "../milestone-actions";
 
 const FORM = "milestone-bulk";
+const TRASH_FORM = "milestone-trash";
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
 const pill = (on: boolean) => cx("rounded-full px-3 py-1 text-[0.8125rem]", on ? "bg-indigo-50 font-medium text-indigo-700" : "text-sd-text hover:bg-slate-100");
 const layoutLink = (on: boolean) => cx("flex w-[2rem] items-center justify-center", on ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50");
+/** Phase 190: what Delete on the tab asks (the milestone page asks the same of one). */
+const TRASH_QUESTION = `Move the selected milestones and their tasks to the trash? Dependencies between their tasks and other tasks, and their links to releases, are removed. They can be restored from Trashed milestones within ${MILESTONE_TRASH_DAYS} days.`;
 const assignSelect = "mt-1 block h-[1.7333rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8rem] text-sd-text focus:border-indigo-500 focus:outline-none";
 
 export type MilestoneRow = {
@@ -34,6 +43,8 @@ export type MilestoneRow = {
   priority: { name: string; color: string | null } | null;
 };
 type TaskShape = { milestoneId: string | null; status: string };
+/** Phase 190: how many milestones are in the trash, and in its own view the ones of the chosen period. */
+export type MilestoneTrash = { count: number; period: TrashPeriod; rows: TrashedMilestone[] };
 
 export function MilestonesTab({
   projectId,
@@ -45,6 +56,7 @@ export function MilestonesTab({
   params,
   today,
   zone,
+  trash,
 }: {
   projectId: string;
   /** In the project's milestone order, already narrowed to what the person sees. */
@@ -56,7 +68,10 @@ export function MilestonesTab({
   params: Record<string, string | string[] | undefined>;
   today: string;
   zone: string;
+  /** Null for people who may not delete milestones: they have no trash view. */
+  trash: MilestoneTrash | null;
 }) {
+  const inTrash = Boolean(trash) && params.mview === "trash";
   const view: MilestoneView = isMilestoneView(params.mview) ? params.mview : "all";
   const table = params.mlayout === "table";
   const q = typeof params.mq === "string" ? params.mq.trim().slice(0, 100) : "";
@@ -98,16 +113,29 @@ export function MilestonesTab({
     );
   };
 
+  const views = (
+    <nav aria-label="Milestone views" className="flex flex-wrap gap-1">
+      {(Object.keys(MILESTONE_VIEWS) as MilestoneView[]).map((v) => {
+        const on = !inTrash && v === view;
+        return (
+          <Link key={v} href={inTrash ? `/projects/${projectId}?tab=milestones${v === "all" ? "" : `&mview=${v}`}` : href({ mview: v === "all" ? null : v })} aria-current={on ? "page" : undefined} className={pill(on)}>
+            {MILESTONE_VIEWS[v]} <span className="tabular-nums text-sd-muted">{counts[v]}</span>
+          </Link>
+        );
+      })}
+      {trash ? (
+        <Link href={`/projects/${projectId}?tab=milestones&mview=trash`} aria-current={inTrash ? "page" : undefined} className={pill(inTrash)}>
+          Trashed milestones <span className="tabular-nums text-sd-muted">{trash.count}</span>
+        </Link>
+      ) : null}
+    </nav>
+  );
+  if (trash && inTrash) return <TrashedView projectId={projectId} trash={trash} views={views} />;
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <nav aria-label="Milestone views" className="flex flex-wrap gap-1">
-          {(Object.keys(MILESTONE_VIEWS) as MilestoneView[]).map((v) => (
-            <Link key={v} href={href({ mview: v === "all" ? null : v })} aria-current={v === view ? "page" : undefined} className={pill(v === view)}>
-              {MILESTONE_VIEWS[v]} <span className="tabular-nums text-sd-muted">{counts[v]}</span>
-            </Link>
-          ))}
-        </nav>
+        {views}
         <nav aria-label="Milestone layout" className="inline-flex h-[1.7333rem] divide-x divide-sd-input overflow-hidden rounded border border-sd-input bg-white">
           <Link href={href({ mlayout: "table" })} aria-current={table ? "page" : undefined} title="List view" className={layoutLink(table)}>
             <List className="h-4 w-4" aria-hidden />
@@ -184,7 +212,7 @@ export function MilestonesTab({
         ) : null}
       </div>
 
-      {bulk ? <BulkForm id={FORM} action={bulkMilestoneAction.bind(null, projectId)} confirm={{ delete: "Delete the selected milestones and their comments? Their tasks stay on the project." }} /> : null}
+      {bulk ? <BulkForm id={FORM} action={bulkMilestoneAction.bind(null, projectId)} confirm={{ delete: TRASH_QUESTION }} /> : null}
 
       {table ? (
         <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all milestones" /> : "", "Title", "Status", "Priority", "Owned by", "Schedule end", "Tasks"]} empty="No milestones here.">
@@ -247,6 +275,55 @@ export function MilestonesTab({
           ))}
         </Table>
       )}
+    </div>
+  );
+}
+
+/**
+ * Phase 190: the Trashed milestones view, as the reference has it: the milestones in the project's
+ * trash, newest first, narrowed by when they went; Restore brings them back with their tasks and
+ * Delete removes them for good. Their pages are gone while they are in the trash, so they are not links.
+ */
+function TrashedView({ projectId, trash, views }: { projectId: string; trash: MilestoneTrash; views: ReactNode }) {
+  const periodHref = (p: TrashPeriod) => `/projects/${projectId}?tab=milestones&mview=trash${p === "all" ? "" : `&mtrash=${p}`}`;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">{views}</div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" form={TRASH_FORM} name="op" value="restore" aria-label="Restore selected milestones" className={listToolButton}>
+          Restore
+        </button>
+        <button type="submit" form={TRASH_FORM} name="op" value="purge" aria-label="Delete selected milestones for good" className={listToolButton}>
+          Delete
+        </button>
+        <nav aria-label="Deleted in" className="flex flex-wrap items-center gap-1 text-[0.8125rem]">
+          <span className="text-sd-muted">Deleted:</span>
+          {(Object.keys(TRASH_PERIODS) as TrashPeriod[]).map((p) => (
+            <Link key={p} href={periodHref(p)} aria-current={p === trash.period ? "page" : undefined} className={pill(p === trash.period)}>
+              {TRASH_PERIODS[p]}
+            </Link>
+          ))}
+        </nav>
+      </div>
+      <p className="text-[0.8125rem] text-sd-muted">Milestones in the trash will be deleted automatically after {MILESTONE_TRASH_DAYS} days.</p>
+      <BulkForm
+        id={TRASH_FORM}
+        action={trashedMilestoneAction.bind(null, projectId)}
+        confirm={{ purge: "Delete the selected milestones for good, with their tasks, comments and files? Time logged on their tasks stays on the project. This cannot be undone." }}
+      />
+      <Table flush head={[<SelectAll key="s" name="ids" form={TRASH_FORM} label="Select all trashed milestones" />, "Milestones", "Owned by", "Tasks", "Deleted time"]} empty="No milestones in the trash.">
+        {trash.rows.map((m) => (
+          <tr key={m.id}>
+            <Td className="w-[1%]">
+              <input type="checkbox" form={TRASH_FORM} name="ids" value={m.id} aria-label={`Select ${m.title}`} className="h-4 w-4 accent-indigo-600" />
+            </Td>
+            <Td className="w-full font-semibold text-sd-title">{m.title}</Td>
+            <Td className="whitespace-nowrap">{m.owner ?? "—"}</Td>
+            <Td className="tabular-nums">{m.tasks}</Td>
+            <Td className="whitespace-nowrap text-[0.8667rem]">{formatDateTime(m.deletedAt)}</Td>
+          </tr>
+        ))}
+      </Table>
     </div>
   );
 }

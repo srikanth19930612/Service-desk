@@ -15,6 +15,7 @@ import { getSetting } from "@/lib/settings";
 import { removeFiles } from "@/lib/storage";
 import { dependencyMessage, openPredecessors } from "@/lib/tasks/dependency";
 import { planDates, projectTemplateDefaults, templateMilestones, templateTasks } from "./templates";
+import { LIVE_TASK } from "./trash";
 import { completeMessage, missingToComplete, TaskFieldsSchema } from "@/lib/tasks/fields";
 import { FULL_PERMISSIONS, mergePermissions, NO_PERMISSIONS, type Ops, type RolePermissions } from "./permissions";
 import {
@@ -557,7 +558,7 @@ export async function saveTask(
   options: { custom?: Record<string, unknown>; templateId?: string | null } = {},
 ) {
   // An edit starts from the task as it is: a form that left a field out (a task layout hides it) keeps its value.
-  const current = taskId ? await db.projectTask.findFirst({ where: { id: taskId, projectId } }) : null;
+  const current = taskId ? await db.projectTask.findFirst({ where: { id: taskId, projectId, ...LIVE_TASK } }) : null;
   if (taskId && !current) throw new ProjectError("That task no longer exists.");
   const data = parse(TaskSchema, {
     ...(current
@@ -583,9 +584,17 @@ export async function saveTask(
     ...input,
   } as TaskInput);
   return db.$transaction(async (tx) => {
+    // Phase 190: the project row first, the order the milestone trash takes (project, milestone,
+    // tasks), so a task saved into a milestone going to the trash waits instead of deadlocking.
+    await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${projectId} FOR NO KEY UPDATE`;
     const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { settings: true, startDate: true, endDate: true, status: { select: { statusType: true, systemKey: true } } } });
     const rules = readRules(project.settings);
-    const milestone = data.milestoneId ? await tx.projectMilestone.findFirst({ where: { id: data.milestoneId, projectId }, select: { done: true } }) : null;
+    // Phase 190: the milestone is held (FOR SHARE) until this commits, so it cannot go to the trash
+    // while the task goes into it; one already there is not offered. Locked before the task itself,
+    // in the order the trash takes them.
+    const milestone = data.milestoneId
+      ? ((await tx.$queryRaw<{ done: boolean }[]>`SELECT done FROM "ProjectMilestone" WHERE id = ${data.milestoneId} AND "projectId" = ${projectId} AND "deletedAt" IS NULL FOR SHARE`)[0] ?? null)
+      : null;
     if (data.milestoneId && !milestone) throw new ProjectError("That milestone is not part of this project.");
     // The task module's additional fields, when the form showed them (a form without keeps them).
     const cf = await applyRecordFields(tx, "TASK", options.custom, current?.customFields ?? {});
@@ -638,7 +647,9 @@ export async function saveTask(
       }
     };
     if (taskId) {
-      const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
+      // Held, so its milestone's trash either takes it as saved here or finds it already moved out.
+      const [held] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "ProjectTask" WHERE id = ${taskId} AND "projectId" = ${projectId} AND "trashedAt" IS NULL FOR UPDATE`;
+      const t = held ? await tx.projectTask.findUnique({ where: { id: held.id } }) : null;
       if (!t) throw new ProjectError("That task no longer exists.");
       await checkClosable(t);
       const updated = await tx.projectTask.update({ where: { id: taskId }, data: { ...data, status, ...custom, ...stamp(t.status) } });
@@ -663,7 +674,7 @@ export async function saveTask(
 
 export async function deleteTask(projectId: string, taskId: string, actor: Actor) {
   const files = await db.$transaction(async (tx) => {
-    const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId } });
+    const t = await tx.projectTask.findFirst({ where: { id: taskId, projectId, ...LIVE_TASK } });
     if (!t) throw new ProjectError("That task no longer exists.");
     // Its own files go with it (the rows by cascade, the stored files once this commits).
     const files = await tx.attachment.findMany({ where: { projectTaskId: taskId }, select: { storageKey: true, fileName: true, mimeType: true, size: true } });

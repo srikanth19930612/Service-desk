@@ -131,10 +131,10 @@ describe("the milestone rules", () => {
     await toggleMilestone(p.id, a.id, actorOf(people.actor));
     expect(await count("owner", "project.milestone.closed")).toBe(2);
     expect(await count("owner", "project.milestone.allClosed")).toBe(1);
-    // Deleting keeps the tasks on the project.
+    // Deleting moves the milestone to the trash with its tasks (Phase 190).
     const t = await db.projectTask.create({ data: { projectId: p.id, milestoneId: b.id, title: `${P}Task` } });
     await deleteMilestone(p.id, b.id, actorOf(people.actor));
-    expect((await db.projectTask.findUniqueOrThrow({ where: { id: t.id } })).milestoneId).toBeNull();
+    expect(await db.projectTask.findUniqueOrThrow({ where: { id: t.id } })).toMatchObject({ milestoneId: b.id, trashedAt: expect.any(Date) });
   });
 
   it("work out what changed (pure)", () => {

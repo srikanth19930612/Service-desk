@@ -7,6 +7,7 @@ import type { TaskStatus } from "@/generated/prisma/client";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { db } from "@/lib/db";
 import { deleteTask as deleteProjectTask, projectAccess, saveTask as saveProjectTask, seesMilestone, seesTask } from "@/lib/projects/service";
+import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { addWorklog, deleteTask as deleteRequestTask, saveTask as saveRequestTask } from "@/lib/requests/service-extras";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { ownerPathFor } from "@/lib/work/access";
@@ -118,7 +119,7 @@ export async function changeTask(user: CurrentUser, kind: TaskPageKind, id: stri
 export async function setProjectTaskMilestone(user: CurrentUser, id: string, milestoneId: string | null) {
   const ctx = await editable(user, "project", id);
   const access = await projectAccess(user, ctx.parentId);
-  const m = milestoneId ? await db.projectMilestone.findFirst({ where: { id: milestoneId, projectId: ctx.parentId }, select: { id: true, ownerId: true } }) : null;
+  const m = milestoneId ? await db.projectMilestone.findFirst({ where: { id: milestoneId, projectId: ctx.parentId, ...LIVE_MILESTONE }, select: { id: true, ownerId: true } }) : null;
   if (!access || (milestoneId && (!m || !seesMilestone(access, user.id, m)))) throw new TaskActionError("Choose a milestone of this project.");
   const row = ctx.row as ProjectRow;
   if (!seesTask(access, user.id, { ownerId: row.ownerId, milestone: m })) throw new TaskActionError("You cannot move this task out of your milestones.");
@@ -161,7 +162,7 @@ async function reachable(kind: TaskPageKind, from: string) {
 /** The record a task of this table belongs to (to keep links inside one record). */
 async function parentKey(kind: TaskPageKind, id: string) {
   if (kind === "request") return (await db.requestTask.findUnique({ where: { id }, select: { requestId: true } }))?.requestId ?? null;
-  if (kind === "project") return (await db.projectTask.findUnique({ where: { id }, select: { projectId: true } }))?.projectId ?? null;
+  if (kind === "project") return (await db.projectTask.findUnique({ where: { id, ...LIVE_TASK }, select: { projectId: true } }))?.projectId ?? null;
   const t = await db.workTask.findUnique({ where: { id }, select: { problemId: true, changeId: true, releaseId: true } });
   return t ? (t.problemId ?? t.changeId ?? t.releaseId) : null;
 }
@@ -211,7 +212,7 @@ export async function taskLinks(kind: TaskPageKind, ctx: TaskContext) {
     const [waitsOn, dependents, others] = await Promise.all([
       db.projectTaskLink.findMany({ where: { taskId: ctx.id }, select: { dependsOn: pick } }),
       db.projectTaskLink.findMany({ where: { dependsOnId: ctx.id }, select: { task: pick } }),
-      db.projectTask.findMany({ where: { projectId: ctx.parentId, NOT: { id: ctx.id } }, orderBy: { sortOrder: "asc" }, select: { id: true, title: true } }),
+      db.projectTask.findMany({ where: { projectId: ctx.parentId, NOT: { id: ctx.id }, ...LIVE_TASK }, orderBy: { sortOrder: "asc" }, select: { id: true, title: true } }),
     ]);
     return { waitsOn: waitsOn.map((l) => l.dependsOn), dependents: dependents.map((l) => l.task), others };
   }

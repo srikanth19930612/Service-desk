@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { formatDuration } from "@/lib/time";
 import { projectAccess, projectWhereFor } from "./service";
+import { LIVE_MILESTONE } from "./trash";
 
 /** What each history entry of a project says (the project's History tab uses it too). */
 export const PROJECT_HISTORY_LABELS: Record<string, string> = {
@@ -20,6 +21,10 @@ export const PROJECT_HISTORY_LABELS: Record<string, string> = {
   "project.milestone_owner": "Milestone owner changed",
   "project.milestone_updated": "Milestone updated",
   "project.milestone_deleted": "Milestone deleted",
+  // Phase 190: the trash of milestones.
+  "project.milestone_trashed": "Milestone moved to the trash",
+  "project.milestone_restored": "Milestone restored from the trash",
+  "project.milestone_purged": "Milestone deleted for good",
   "project.linked": "Associated",
   "project.unlinked": "Association removed",
   "project.task_added": "Task added",
@@ -79,7 +84,8 @@ export async function projectFeeds(user: ScopedUser, opts: { q?: string; take?: 
   });
   if (!projects.length) return [];
   const byId = new Map(projects.map((p) => [p.id, p]));
-  const milestones = await db.projectMilestone.findMany({ where: { projectId: { in: projects.map((p) => p.id) } }, select: { id: true, projectId: true, title: true } });
+  // Phase 190: a trashed milestone's own history stays out (its page is gone); the project's entries say it went.
+  const milestones = await db.projectMilestone.findMany({ where: { projectId: { in: projects.map((p) => p.id) }, ...LIVE_MILESTONE }, select: { id: true, projectId: true, title: true } });
   const milestoneById = new Map(milestones.map((m) => [m.id, m]));
   const logs = await db.auditLog.findMany({
     where: {
@@ -119,7 +125,7 @@ export async function projectFeeds(user: ScopedUser, opts: { q?: string; take?: 
       milestone: milestone ? { id: milestone.id, title: milestone.title } : null,
       by: e.actorType === "system" ? "System" : (e.actor?.name ?? "Someone"),
       at: e.createdAt,
-      deleted: e.action.endsWith("deleted"),
+      deleted: /(deleted|trashed|purged)$/.test(e.action),
     });
   }
   return out;

@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { copyProject, saveProjectAsTemplate } from "@/lib/copy-records";
 import { db } from "@/lib/db";
+import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { formToObject, type FormState } from "@/lib/form";
 import { addMilestone, moveMilestone, setMilestoneOwner, toggleMilestone } from "@/lib/projects/milestones";
 import {
@@ -107,8 +108,8 @@ async function step(id: string, allowed: (a: ProjectAccess, u: CurrentUser) => b
 }
 
 const milestoneOf = (projectId: string, milestoneId: string | null) =>
-  milestoneId ? db.projectMilestone.findFirst({ where: { id: milestoneId, projectId }, select: { ownerId: true } }) : Promise.resolve(null);
-const taskOf = (projectId: string, taskId: string) => db.projectTask.findFirst({ where: { id: taskId, projectId }, select: { ownerId: true, milestone: { select: { ownerId: true } } } });
+  milestoneId ? db.projectMilestone.findFirst({ where: { id: milestoneId, projectId, ...LIVE_MILESTONE }, select: { ownerId: true } }) : Promise.resolve(null);
+const taskOf = (projectId: string, taskId: string) => db.projectTask.findFirst({ where: { id: taskId, projectId, ...LIVE_TASK }, select: { ownerId: true, milestone: { select: { ownerId: true } } } });
 
 /** The Settings tab: turns one of the project's own rules on or off (for those who may edit the project). */
 export async function projectRuleAction(id: string, key: RuleKey, on: boolean): Promise<FormState> {

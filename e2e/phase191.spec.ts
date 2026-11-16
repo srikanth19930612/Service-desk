@@ -44,7 +44,8 @@ test("the Milestones tab: columns, table settings and paging", async ({ page }) 
     await menu(page, "columns").getByRole("checkbox", { name: "Created by", exact: true }).check({ timeout: 2_000 });
     await menu(page, "columns").getByRole("checkbox", { name: "Milestone order", exact: true }).check({ timeout: 2_000 });
     await menu(page, "columns").getByRole("button", { name: "Show columns" }).click({ timeout: 2_000 });
-    await expect(head).toContainText("Milestone order", { timeout: 3_000 });
+    // All three: Reset's reply remounts the chooser, which can undo a tick made before it lands.
+    for (const name of ["Actual end", "Created by", "Milestone order"]) await expect(head.getByRole("columnheader", { name, exact: true })).toBeVisible({ timeout: 3_000 });
   }).toPass({ timeout: 30_000 });
   await expect(head).toContainText("Created by");
   const alphaRow = page.getByRole("row").filter({ hasText: alpha });

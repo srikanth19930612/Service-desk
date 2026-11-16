@@ -10,5 +10,7 @@ export type ConversationOpen = { form: "notify" | "note" | null; audience: Probl
 
 export function readConversationOpen(sp: Record<string, string | string[] | undefined>): ConversationOpen {
   const audience = (AUDIENCES as readonly unknown[]).includes(sp.notify) ? (sp.notify as ProblemAudience) : null;
-  return { form: audience ? "notify" : sp.open === "note" ? "note" : null, audience: audience ?? "technicians" };
+  // Phase 200: a change's or release's Send notification opens with `open=notify`.
+  const form = audience || sp.open === "notify" ? "notify" : sp.open === "note" ? "note" : null;
+  return { form, audience: audience ?? "technicians" };
 }

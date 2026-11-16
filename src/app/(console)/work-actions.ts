@@ -13,6 +13,8 @@ import { ownerPathFor } from "@/lib/work/access";
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 import { readTaskFields, readTaskBase } from "@/lib/tasks/fields";
+import { sendRecordNotification } from "@/lib/record-notifications";
+import type { NotifyKind } from "@/lib/record-notify";
 import {
   addLog,
   addNote,
@@ -53,6 +55,20 @@ export async function addNoteAction(kind: OwnerKind, id: string, _: FormState, f
 
 export async function deleteNoteAction(kind: OwnerKind, id: string, noteId: string) {
   return run(kind, id, (o, u) => deleteNote(o, noteId, actorOf(u)));
+}
+
+/** Phase 200: Send notification on a change or release, for people who may add its notes. */
+export async function notifyRecordAction(kind: NotifyKind, id: string, _: FormState, formData: FormData) {
+  let sent = 0;
+  const state = await run(kind, id, async (_o, u) => {
+    sent = await sendRecordNotification(
+      kind,
+      id,
+      { roles: formData.getAll("roles"), groups: formData.getAll("groups"), to: formData.get("to"), cc: formData.get("cc"), bcc: formData.get("bcc"), subject: formData.get("subject"), message: formData.get("message") },
+      actorOf(u),
+    );
+  });
+  return state?.ok ? { ...state, message: `Notification sent to ${sent} ${sent === 1 ? "person" : "people"}.` } : state;
 }
 
 /** Phase 194: the task form's files, checked before anything is saved: the files to add and remove, or the form's error. */

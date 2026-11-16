@@ -234,6 +234,18 @@ export async function notifyRoleOptions(module: StageModuleKey) {
   return roles.filter((r) => r.isActive).map((r) => ({ value: r.key, label: r.systemKey === "cab" ? "CAB members" : r.name }));
 }
 
+/**
+ * Phase 200: the record's active roles in Setup order, each with the people holding it (built-in
+ * columns, custom holders, and a change's CAB members as "CAB members"). Null when the record is gone.
+ */
+export async function recordRoleHolders(module: StageModuleKey, id: string, tx: Tx = db) {
+  const loaded = await loadRecord(module, id, tx);
+  if (!loaded) return null;
+  return (await loadStageRoles(module, tx))
+    .filter((r) => r.isActive)
+    .map((r) => ({ key: r.key, label: r.systemKey === "cab" ? "CAB members" : r.name, userIds: [...new Set(holdersOf(module, loaded, r))] }));
+}
+
 /** People in the given role keys on a record: built-in columns and custom holders (the CAB is the caller's). */
 export async function holdersOfKeys(module: StageModuleKey, id: string, keys: string[], tx: Tx = db) {
   if (!keys.length) return [];

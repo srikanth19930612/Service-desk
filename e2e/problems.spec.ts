@@ -84,7 +84,8 @@ test("technicians edit their own problems but only view other groups' problems",
 
   // The old Notes address opens Conversations, where notes are added.
   await page.goto(`${page.url()}?tab=notes`);
-  await page.getByText("Add note", { exact: true }).click();
+  // The tab's own Add note (the problem's Actions offer one too since Phase 197).
+  await page.locator("#add-note > summary").click();
   await page.getByLabel("Note", { exact: true }).fill("Started looking at the logs.");
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText("Started looking at the logs.")).toBeVisible();

@@ -82,10 +82,11 @@ test("record pages' header buttons and Actions as the reference has them", async
   await page.getByRole("button", { name: "Create change" }).click();
   await expect(page.getByRole("heading", { level: 1, name: `E2E P197 ${run} Rotate keys` })).toBeVisible({ timeout: 30_000 });
   await openActions(page);
-  await inOrder(page, ["Add note", "Add task", "Add worklog", "Copy change", "Delete change", "Make an announcement"]);
+  // Phase 200 added Send notification after Make an announcement.
+  await inOrder(page, ["Add note", "Add task", "Add worklog", "Copy change", "Delete change", "Make an announcement", "Send notification"]);
   // A workflow with a review stage (Normal and Emergency changes) offers Enter review details, which opens its stage notes.
   if (await page.locator("nav a").filter({ hasText: /^Review$/ }).count()) {
-    await inOrder(page, ["Make an announcement", "Enter review details"]);
+    await inOrder(page, ["Make an announcement", "Send notification", "Enter review details"]);
     await menu(page).getByRole("link", { name: "Enter review details", exact: true }).click();
     await expect(page).toHaveURL(/tab=stages#stage-review/);
     await expect(page.locator("#stage-review")).toBeVisible();
@@ -93,15 +94,16 @@ test("record pages' header buttons and Actions as the reference has them", async
   } else {
     await expect(menu(page).getByRole("link", { name: "Enter review details" })).toHaveCount(0);
   }
+  // Phase 200: notes are on the Conversations tab, with Add note open.
   await menu(page).getByRole("link", { name: "Add note", exact: true }).click();
-  await expect(page).toHaveURL(/tab=notes/);
-  await expect(page.getByRole("button", { name: "Add note" })).toBeVisible();
+  await expect(page).toHaveURL(/tab=conversations&open=note/);
+  await expect(page.getByRole("button", { name: "Save note" })).toBeVisible();
   await page.goto("/releases/new");
   await page.getByLabel("Title", { exact: true }).fill(`E2E P197 ${run} Directory upgrade`);
   await page.getByRole("button", { name: "Create release" }).click();
   await expect(page.getByRole("heading", { level: 1, name: `E2E P197 ${run} Directory upgrade` })).toBeVisible({ timeout: 30_000 });
   await openActions(page);
-  await inOrder(page, ["Add note", "Add task", "Add worklog", "Delete release", "Make an announcement"]);
+  await inOrder(page, ["Add note", "Add task", "Add worklog", "Delete release", "Make an announcement", "Send notification"]);
 
   // A project: Delete project in Actions; a milestone: Delete milestone in the header.
   const project = `E2E P197 ${run} Office move`;

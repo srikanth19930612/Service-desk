@@ -30,7 +30,10 @@ import {
   StageNav,
   StatusBand,
 } from "@/components/screens";
-import { HistoryTab, NotesTab, TasksTab, TimeTab } from "@/components/work-tabs";
+import { HistoryTab, TasksTab, TimeTab } from "@/components/work-tabs";
+import { readConversationFilter } from "@/components/conversations-tab";
+import { RecordConversationsTab } from "@/components/record-conversations";
+import { readConversationOpen } from "@/lib/problems/conversation-open";
 import { RecordAttachments } from "@/components/record-attachments";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -74,7 +77,7 @@ const SECTIONS = [
   ["assets", "Assets"],
   ["cis", "CIs"],
   ["tasks", "Tasks"],
-  ["notes", "Notes"],
+  ["conversations", "Conversations"],
   ["time", "Worklogs"],
   ["reminders", "Reminders"],
   ["announcements", "Announcements"],
@@ -86,6 +89,8 @@ const HISTORY_LABELS: Record<string, string> = {
   // Phase 199: Copy release.
   "release.copied": "Copied to a new release",
   "release.copied_from": "Copied from another release",
+  // Phase 200: Send notification.
+  "release.notified": "Notification sent",
   "release.stage_approved": "Stage signed off",
   "announcement.added": "Announcement added",
   "announcement.deleted": "Announcement deleted",
@@ -134,7 +139,10 @@ const barButton = "inline-flex h-[1.7333rem] items-center gap-1.5 rounded border
 export default async function ReleasePage({ params, searchParams }: PageProps<"/releases/[number]">) {
   const user = await requireUser();
   const number = recordNumber((await params).number) ?? 0;
-  const tab = String((await searchParams).tab ?? "overview");
+  const sp = await searchParams;
+  // Phase 200: the Notes tab became Conversations (notes are part of it), as on problems.
+  const askedTab = String(sp.tab ?? "overview");
+  const tab = askedTab === "notes" ? "conversations" : askedTab;
   const scope = releaseWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();
   const include = {
@@ -330,7 +338,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
           {/* Phase 197: the reference's Actions (Add note, task and worklog, Delete, an announcement), then ours. */}
           {(canEdit && !release.isDeleted) || canCopy || canSendBack || canCancel || canTrash ? (
           <ActionsMenu>
-            {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("notes")}#add-note`}>Add note</MenuItem> : null}
+            {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("conversations")}&open=note#add-note`}>Add note</MenuItem> : null}
             {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("tasks")}#add-task`}>Add task</MenuItem> : null}
             {canEdit && !release.isDeleted ? <MenuItem href={`/releases/${number}/tasks/from-template`}>Add task from template</MenuItem> : null}
             {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("time")}#add-worklog`}>Add worklog</MenuItem> : null}
@@ -338,6 +346,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
             {canCopy ? <MenuItem href={`/releases/${number}/copy`}>Copy release</MenuItem> : null}
             {canTrash ? <ConfirmButton variant="menu" action={trashReleaseAction.bind(null, release.id)} label="Delete release" confirm="Move this release to the trash?" /> : null}
             {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("announcements")}#new-announcement`}>Make an announcement</MenuItem> : null}
+            {canEdit && !release.isDeleted ? <MenuItem href={`${tabHref("conversations")}&open=notify#send-notification`}>Send notification</MenuItem> : null}
             {canSendBack ? (
               <MenuDisclosure item="send-back" label="Send back">
                 <ActionForm action={sendBackReleaseAction.bind(null, release.id)} submitLabel="Send back" className="space-y-2">
@@ -542,8 +551,15 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
         <SubReleasesTab releaseId={release.id} parentId={release.parentId} canEdit={editable > 0 && !release.isDeleted} user={user} releasePrefix={settings.releasePrefix} />
       ) : tab === "tasks" ? (
         <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} stageLabels={RELEASE_STAGE_LABEL} stage={null} added={(await searchParams).added} />
-      ) : tab === "notes" ? (
-        <NotesTab owner={owner} userId={user.id} canEdit={canEdit} />
+      ) : tab === "conversations" ? (
+        <RecordConversationsTab
+          kind="release"
+          record={{ id: release.id, number: release.number, title: release.title, ref }}
+          userId={user.id}
+          canEdit={canEdit && !release.isDeleted}
+          filter={readConversationFilter(sp)}
+          openForm={readConversationOpen(sp).form}
+        />
       ) : tab === "time" ? (
         <TimeTab owner={owner} userId={user.id} canEdit={canEdit} types={options.worklogType} />
       ) : tab === "reminders" ? (

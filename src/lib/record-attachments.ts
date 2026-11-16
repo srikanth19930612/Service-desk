@@ -5,7 +5,10 @@
 // checks, history and page: a kind missing here is a type error, never another kind's check.
 // Phase 181 adds a project's milestones and tasks, each with its own files, checked as their
 // pages are: the project role's milestone or task rights, and what the role lets the person see.
+// Phase 188 adds request tasks and problem, change and release tasks ("work" tasks), checked as
+// their task pages are (taskContext to see the task, taskRights to change it).
 // Server only.
+import type { CurrentUser } from "@/lib/auth/user-context";
 import { oneChangeWhere } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
 import { oneProblemWhere } from "@/lib/problems/scope";
@@ -13,10 +16,12 @@ import { projectAccess, seesMilestone, seesTask } from "@/lib/projects/service";
 import { oneReleaseWhere } from "@/lib/releases/scope";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { stageRights } from "@/lib/stage-roles";
+import { taskContext } from "@/lib/tasks/context";
+import { taskRights } from "@/lib/tasks/operations";
 import { rm } from "node:fs/promises";
 import { removeFiles, saveFiles, storagePath, validateFiles, type StoredFile } from "@/lib/storage";
 
-export const ATTACHMENT_KINDS = ["problem", "change", "release", "project", "milestone", "task"] as const;
+export const ATTACHMENT_KINDS = ["problem", "change", "release", "project", "milestone", "task", "requestTask", "workTask"] as const;
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
 export const isAttachmentKind = (v: unknown): v is AttachmentKind => typeof v === "string" && (ATTACHMENT_KINDS as readonly string[]).includes(v);
 
@@ -24,7 +29,7 @@ export const isAttachmentKind = (v: unknown): v is AttachmentKind => typeof v ==
 export const MAX_RECORD_FILES = 50;
 
 export type AttachmentUser = ScopedUser & { name: string; userType: string };
-type Column = "problemId" | "changeId" | "releaseId" | "projectId" | "milestoneId" | "projectTaskId";
+type Column = "problemId" | "changeId" | "releaseId" | "projectId" | "milestoneId" | "projectTaskId" | "requestTaskId" | "workTaskId";
 
 type KindDef = {
   column: Column;
@@ -59,6 +64,16 @@ async function projectTaskRights(user: AttachmentUser, id: string) {
   const access = t ? await projectAccess(user, t.projectId) : null;
   if (!t || !access || !seesTask(access, user.id, t)) return null;
   return { edit: access.tasks.edit };
+}
+
+/**
+ * Phase 188: a request task, or a problem's, change's or release's task, as its own page decides:
+ * the person sees it when they may view its record (technicians only), and changes it when they
+ * may edit the record. Null when the task is gone or out of reach.
+ */
+async function pageTaskRights(user: AttachmentUser, kind: "request" | "work", id: string) {
+  const ctx = await taskContext(user as CurrentUser, kind, id);
+  return ctx ? { edit: (await taskRights(user as CurrentUser, ctx)).canEdit } : null;
 }
 
 const KINDS: Record<AttachmentKind, KindDef> = {
@@ -136,6 +151,21 @@ const KINDS: Record<AttachmentKind, KindDef> = {
     canEdit: async (user, id) => Boolean((await projectTaskRights(user, id))?.edit),
     path: async (id) => `/tasks/project/${id}`,
   },
+  // Phase 188: like a project task's, a file is not a field, so a closed task still takes one.
+  requestTask: {
+    column: "requestTaskId",
+    entity: "Task",
+    canView: async (user, id) => Boolean(await pageTaskRights(user, "request", id)),
+    canEdit: async (user, id) => Boolean((await pageTaskRights(user, "request", id))?.edit),
+    path: async (id) => `/tasks/request/${id}`,
+  },
+  workTask: {
+    column: "workTaskId",
+    entity: "Task",
+    canView: async (user, id) => Boolean(await pageTaskRights(user, "work", id)),
+    canEdit: async (user, id) => Boolean((await pageTaskRights(user, "work", id))?.edit),
+    path: async (id) => `/tasks/work/${id}`,
+  },
 };
 
 const isTechnician = (user: AttachmentUser) => user.userType === "TECHNICIAN";
@@ -154,7 +184,7 @@ export function attachmentOwner(a: OwnerColumns): { kind: AttachmentKind; id: st
   return { kind: mine[0], id: a[KINDS[mine[0]].column]! };
 }
 
-/** What a person may do with a problem, change, release, project, milestone or task file: "edit", "view" or nothing. */
+/** What a person may do with a problem, change, release, project, milestone or task file (any kind of task): "edit", "view" or nothing. */
 export async function recordAttachmentAccess(user: AttachmentUser, owner: { kind: AttachmentKind; id: string }): Promise<"edit" | "view" | null> {
   if (!isTechnician(user)) return null;
   const def = KINDS[owner.kind];

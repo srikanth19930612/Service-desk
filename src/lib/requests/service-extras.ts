@@ -9,6 +9,7 @@ import { DECIDABLE_REQUEST, isDecidable } from "@/lib/my-approvals";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { removeFiles } from "@/lib/storage";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { applyRecordFields } from "@/lib/record-fields";
@@ -104,11 +105,16 @@ export async function saveTask(requestId: string, taskId: string | null, input: 
 }
 
 export async function deleteTask(requestId: string, taskId: string, actor: Actor) {
-  await db.$transaction(async (tx) => {
+  const files = await db.$transaction(async (tx) => {
     await tx.taskTimer.deleteMany({ where: { taskId } });
+    // Phase 188: its own files go with it (the rows by cascade, the stored files once this commits).
+    const files = await tx.attachment.findMany({ where: { requestTaskId: taskId, requestTask: { requestId } }, select: { storageKey: true, fileName: true, mimeType: true, size: true } });
     const task = await tx.requestTask.delete({ where: { id: taskId, requestId } });
     await recordHistory(tx, requestId, actor, "task.deleted", { title: task.title });
+    return files;
   });
+  // Best effort: the task is gone either way.
+  if (files.length) await removeFiles(files).catch(() => undefined);
 }
 
 // ---------------------------------------------------------------------------

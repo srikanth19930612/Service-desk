@@ -127,7 +127,7 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
               action={deleteTaskPageAction.bind(null, kind, id)}
               label="Delete task"
               variant="menu"
-              confirm={kind === "project" ? "Delete this task with its comments and files? Time logged on it stays on the record." : "Delete this task with its comments? Time logged on it stays on the record."}
+              confirm="Delete this task with its comments and files? Time logged on it stays on the record."
             />
           </ActionsMenu>
         ) : null
@@ -178,8 +178,8 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
               </PropRow>
             ))}
           </PropertiesPanel>
-          {/* A project task's own files (closed tasks take files too); other tasks have none yet. */}
-          {kind === "project" ? <RecordAttachments kind="task" recordId={id} canEdit={rights.canEdit} /> : null}
+          {/* The task's own files (closed tasks take files too): project tasks since Phase 181, the others since Phase 188. */}
+          <RecordAttachments kind={kind === "project" ? "task" : kind === "request" ? "requestTask" : "workTask"} recordId={id} canEdit={rights.canEdit} />
         </>
       }
     >

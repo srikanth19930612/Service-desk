@@ -1084,6 +1084,11 @@ model Attachment {
   milestone     ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
   projectTaskId String?
   projectTask   ProjectTask?      @relation(fields: [projectTaskId], references: [id], onDelete: Cascade)
+  /// Phase 188: files on one request task, or one problem, change or release task.
+  requestTaskId String?
+  requestTask   RequestTask?      @relation(fields: [requestTaskId], references: [id], onDelete: Cascade)
+  workTaskId    String?
+  workTask      WorkTask?         @relation(fields: [workTaskId], references: [id], onDelete: Cascade)
   fileName      String
   mimeType      String
   size          Int
@@ -1100,6 +1105,8 @@ model Attachment {
   @@index([projectId])
   @@index([milestoneId])
   @@index([projectTaskId])
+  @@index([requestTaskId])
+  @@index([workTaskId])
 }
 
 enum TaskStatus {
@@ -1157,6 +1164,7 @@ model RequestTask {
   waitsOn                RequestTaskLink[] @relation("RequestTaskWaitsOn")
   dependents             RequestTaskLink[] @relation("RequestTaskDependents")
   worklogs               Worklog[]
+  attachments            Attachment[]
   createdAt              DateTime          @default(now())
   updatedAt              DateTime          @updatedAt
 
@@ -1947,6 +1955,7 @@ model WorkTask {
   waitsOn                WorkTaskLink[]   @relation("WorkTaskWaitsOn")
   dependents             WorkTaskLink[]   @relation("WorkTaskDependents")
   timeEntries            TimeEntry[]
+  attachments            Attachment[]
   createdAt              DateTime         @default(now())
   updatedAt              DateTime         @updatedAt
 

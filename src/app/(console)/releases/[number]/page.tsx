@@ -38,7 +38,8 @@ import { ReleaseStageSchedule } from "@/components/release-stage-schedule";
 import { releaseStageSchedules } from "@/lib/releases/service";
 import { EMPTY_SCHEDULE, hasStageSchedule } from "@/lib/releases/stage-schedule";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
-import { RecordAttachments } from "@/components/record-attachments";
+import { RecordAttachments, ReleaseFileBox } from "@/components/record-attachments";
+import { boxesOf } from "@/lib/releases/file-boxes";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
@@ -213,6 +214,9 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
         ])
       : [[], [], []];
   const mayEditStage = (stage: string) => editable > 0 && open && Boolean(rights?.canEdit(stage));
+  // Phase 203: a box's files follow the release's own Attachments (a file is not a field, so a closed
+  // release still takes one), with the box's own stage under the person's release roles.
+  const mayFillBox = (stage: string) => editable > 0 && !release.isDeleted && Boolean(rights?.canEdit(stage));
   // Phase 202: the stages' own schedules, for the Stage notes tab.
   const stageSchedules: Awaited<ReturnType<typeof releaseStageSchedules>> = tab === "stages" ? await releaseStageSchedules(release.id) : {};
   const canEdit = mayEditStage(release.stage);
@@ -499,6 +503,12 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
             canEdit={mayEditStage("planning")}
             action={saveReleasePlan.bind(null, release.id)}
           />
+          {/* Phase 203: each section's own files (beside the plan's one form, which cannot hold them). */}
+          <div className="mt-4 grid gap-3" aria-label="Planning files" role="group">
+            {boxesOf("planning").map((b) => (
+              <ReleaseFileBox key={b.slot} releaseId={release.id} box={b} canEdit={mayFillBox("planning")} />
+            ))}
+          </div>
           <ReleaseDowntimes releaseId={release.id} canEdit={mayEditStage("planning") && !release.isDeleted} user={user} changePrefix={settings.changePrefix} />
         </Card>
       ) : tab === "stages" ? (
@@ -520,6 +530,14 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
                     <Textarea name="note" id={`note-${s}`} rows={3} defaultValue={notes[s] ?? ""} disabled={!mayEditStage(s) || i > current} />
                   </Field>
                 </ActionForm>
+                {/* Phase 203: the stage's own file boxes (Planning's are on its tab). */}
+                {s !== "planning" && boxesOf(s).length ? (
+                  <div className="mt-3 grid gap-3">
+                    {boxesOf(s).map((b) => (
+                      <ReleaseFileBox key={b.slot} releaseId={release.id} box={b} canEdit={mayFillBox(s)} />
+                    ))}
+                  </div>
+                ) : null}
                 <div className="mt-3">
                   <TasksTab owner={owner} canEdit={mayEditStage(s) && i >= current} technicians={options.technician} stage={s} />
                 </div>

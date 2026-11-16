@@ -91,9 +91,14 @@ export async function releaseCopySource(user: ScopedUser, id: string) {
   return where ? db.release.findFirst({ where: { AND: [where, { isDeleted: false }] } }) : null;
 }
 
-/** The source's own files (one owner each, Phase 179): what Attachments copies. */
-export async function releaseOwnFiles(sourceId: string) {
-  const rows = await db.attachment.findMany({ where: { releaseId: sourceId }, orderBy: { createdAt: "asc" } });
+/**
+ * The source's own files (one owner each, Phase 179), every one of them, or (Phase 203) those a
+ * copy takes: the release's own when Attachments is ticked, and those in the ticked stages' boxes.
+ */
+export async function releaseOwnFiles(sourceId: string, pick?: { own: boolean; slots: string[] }) {
+  const slotWhere = pick ? { OR: [...(pick.own ? [{ slot: null }] : []), ...(pick.slots.length ? [{ slot: { in: pick.slots } }] : [])] } : {};
+  if (pick && !slotWhere.OR?.length) return [];
+  const rows = await db.attachment.findMany({ where: { releaseId: sourceId, ...slotWhere }, orderBy: { createdAt: "asc" } });
   return rows.filter((a) => {
     const owner = attachmentOwner(a);
     return Boolean(owner && owner !== "other" && owner.kind === "release" && owner.id === sourceId);
@@ -101,14 +106,14 @@ export async function releaseOwnFiles(sourceId: string) {
 }
 
 /**
- * The source's own files stored again for the copy, before it is created: a file missing from
- * storage refuses the copy and names it (nothing written stays behind).
+ * The source's files stored again for the copy, before it is created, each keeping its box: a file
+ * missing from storage refuses the copy and names it (nothing written stays behind).
  */
-export async function storeReleaseCopyFiles(sourceId: string): Promise<StoredFile[]> {
-  const copies: StoredFile[] = [];
-  for (const f of await releaseOwnFiles(sourceId)) {
+export async function storeReleaseCopyFiles(sourceId: string, pick?: { own: boolean; slots: string[] }): Promise<(StoredFile & { slot: string | null })[]> {
+  const copies: (StoredFile & { slot: string | null })[] = [];
+  for (const f of await releaseOwnFiles(sourceId, pick)) {
     try {
-      copies.push(await saveBuffer(f.fileName, f.mimeType, await readStoredFile(f.storageKey)));
+      copies.push({ ...(await saveBuffer(f.fileName, f.mimeType, await readStoredFile(f.storageKey))), slot: f.slot });
     } catch {
       await removeFiles(copies);
       throw new ReleaseError(`The file ${f.fileName} of the release being copied is missing from storage. Untick Attachments to copy the rest.`);
@@ -124,7 +129,7 @@ export async function storeReleaseCopyFiles(sourceId: string): Promise<StoredFil
  * their dependencies are not copied), its downtimes with their CIs (scheduled times kept, actual
  * times and notices not), the files stored for it, and both histories. `files` are removed if it fails.
  */
-export async function copyReleaseParts(source: { id: string; number: number; templateId: string | null; impactDetails: string | null; rolloutPlan: string | null; backoutPlan: string | null; checklist: string | null; stageNotes: unknown }, copy: { id: string; number: number }, parts: Set<string>, files: StoredFile[], actor: ReleaseActor) {
+export async function copyReleaseParts(source: { id: string; number: number; templateId: string | null; impactDetails: string | null; rolloutPlan: string | null; backoutPlan: string | null; checklist: string | null; stageNotes: unknown }, copy: { id: string; number: number }, parts: Set<string>, files: (StoredFile & { slot?: string | null })[], actor: ReleaseActor) {
   const taskStages = copyStages(parts, "tasks");
   const noteStages = copyStages(parts, "notes");
   // Phase 202: the ticked stages' own scheduled dates (never the actual ones).

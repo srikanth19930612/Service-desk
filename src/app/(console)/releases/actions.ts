@@ -38,6 +38,7 @@ import { linkReleaseMilestone, linkReleaseProblem, linkReleaseProject, setParent
 import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 import { copyReleaseParts, releaseCopySource, releaseOwnFiles, storeReleaseCopyFiles } from "@/lib/copy-records";
 import { fileCapProblem } from "@/lib/form-files";
+import { copyFileSelection } from "@/lib/releases/file-boxes";
 import { readCopyParts } from "@/lib/releases/copy-parts";
 import { removeFiles } from "@/lib/storage";
 import { projectWhereFor } from "@/lib/projects/service";
@@ -136,12 +137,15 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
       const copySource = copyFrom ? await releaseCopySource(user, copyFrom) : null;
       if (copyFrom && !copySource) return { error: "The release being copied is no longer available." };
       const copyParts = copySource ? readCopyParts(formData.get("copyParts")) : new Set<string>();
-      if (copySource && copyParts.has("attachments")) {
-        const capped = fileCapProblem((await releaseOwnFiles(copySource.id)).length, files.length);
+      // Phase 203: the release's own files (Attachments) and the ticked stages' boxes, each keeping its box.
+      const pick = copyFileSelection(copyParts);
+      const copyingFiles = Boolean(copySource && (pick.own || pick.slots.length));
+      if (copySource && copyingFiles) {
+        const capped = fileCapProblem((await releaseOwnFiles(copySource.id, pick)).length, files.length);
         if (capped) return { fieldErrors: { files: [capped] } };
       }
       // Stored before the release is created, and removed again if it is not.
-      const copiedFiles = copySource && copyParts.has("attachments") ? await storeReleaseCopyFiles(copySource.id) : [];
+      const copiedFiles = copySource && copyingFiles ? await storeReleaseCopyFiles(copySource.id, pick) : [];
       let created: Awaited<ReturnType<typeof createRelease>>;
       try {
         created = await saveWithFormFiles(

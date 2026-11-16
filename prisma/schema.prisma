@@ -1092,6 +1092,9 @@ model Attachment {
   requestTask   RequestTask?      @relation(fields: [requestTaskId], references: [id], onDelete: Cascade)
   workTaskId    String?
   workTask      WorkTask?         @relation(fields: [workTaskId], references: [id], onDelete: Cascade)
+  /// Phase 203: the box a release file sits in, such as "testing.testCases" (src/lib/releases/file-boxes.ts);
+  /// null for the release's own Attachments and for every other record's files.
+  slot          String?
   fileName      String
   mimeType      String
   size          Int
@@ -1105,6 +1108,7 @@ model Attachment {
   @@index([problemId])
   @@index([changeId])
   @@index([releaseId])
+  @@index([releaseId, slot])
   @@index([projectId])
   @@index([milestoneId])
   @@index([projectTaskId])

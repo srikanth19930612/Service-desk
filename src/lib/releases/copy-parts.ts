@@ -2,6 +2,7 @@
 // items, including their values, to be copied to the new release". These are the parts a release
 // has here, grouped by stage as the reference groups them, all ticked to start with; the release's
 // own fields are always copied. Pure.
+import { boxesOf } from "./file-boxes";
 import { hasStageSchedule } from "./stage-schedule";
 import { RELEASE_STAGES } from "./stages";
 
@@ -13,6 +14,8 @@ const notes = (stage: string): CopyItem => ({ key: `notes:${stage}`, label: "Sta
 const tasks = (stage: string): CopyItem => ({ key: `tasks:${stage}`, label: "Tasks" });
 /** Phase 202: a stage's own scheduled start and end (Development to Review). */
 const schedule = (stage: string): CopyItem[] => (hasStageSchedule(stage) ? [{ key: `schedule:${stage}`, label: "Scheduled start and end", off: true }] : []);
+/** Phase 203: the files in a stage's boxes (Planning's sections, Test cases, Issues found…). */
+const files = (stage: string): CopyItem[] => (boxesOf(stage).length ? [{ key: `files:${stage}`, label: "Attachments" }] : []);
 
 /** The choices, stage by stage (the reference's Release Fields are not a choice: they always come). */
 export const RELEASE_COPY_GROUPS: CopyGroup[] = RELEASE_STAGES.map((s) => ({
@@ -28,11 +31,12 @@ export const RELEASE_COPY_GROUPS: CopyGroup[] = RELEASE_STAGES.map((s) => ({
             { key: "rollout", label: "Roll out plan" },
             { key: "backout", label: "Back out plan" },
             { key: "checklist", label: "Checklist" },
+            ...files(s.key),
             { key: "downtime", label: "Downtime" },
             notes(s.key),
             tasks(s.key),
           ]
-        : [notes(s.key), tasks(s.key), ...schedule(s.key)],
+        : [notes(s.key), ...files(s.key), tasks(s.key), ...schedule(s.key)],
 }));
 
 export const RELEASE_COPY_KEYS: string[] = RELEASE_COPY_GROUPS.flatMap((g) => g.items.map((i) => i.key));

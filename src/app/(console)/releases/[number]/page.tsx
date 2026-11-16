@@ -34,6 +34,9 @@ import { HistoryTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { readConversationFilter } from "@/components/conversations-tab";
 import { RecordConversationsTab } from "@/components/record-conversations";
 import { PlanSections } from "@/components/plan-sections";
+import { ReleaseStageSchedule } from "@/components/release-stage-schedule";
+import { releaseStageSchedules } from "@/lib/releases/service";
+import { EMPTY_SCHEDULE, hasStageSchedule } from "@/lib/releases/stage-schedule";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
 import { RecordAttachments } from "@/components/record-attachments";
 import { can, requireUser } from "@/lib/auth/session";
@@ -92,6 +95,8 @@ const HISTORY_LABELS: Record<string, string> = {
   "release.copied_from": "Copied from another release",
   // Phase 200: Send notification.
   "release.notified": "Notification sent",
+  // Phase 202: a stage's own schedule.
+  "release.stage_schedule": "Stage schedule changed",
   "release.stage_approved": "Stage signed off",
   "announcement.added": "Announcement added",
   "announcement.deleted": "Announcement deleted",
@@ -208,6 +213,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
         ])
       : [[], [], []];
   const mayEditStage = (stage: string) => editable > 0 && open && Boolean(rights?.canEdit(stage));
+  // Phase 202: the stages' own schedules, for the Stage notes tab.
+  const stageSchedules: Awaited<ReturnType<typeof releaseStageSchedules>> = tab === "stages" ? await releaseStageSchedules(release.id) : {};
   const canEdit = mayEditStage(release.stage);
   const canSignOff = open && Boolean(signOff?.needed && !signOff.given && rights?.canApprove(release.stage));
   const ref = `${settings.releasePrefix}${release.number}`;
@@ -504,6 +511,10 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
               </Card>
             ) : (
               <Card key={s} id={`stage-${s}`} className="scroll-mt-16 p-4">
+                {/* Phase 202: the stage's own schedule, Development to Review. */}
+                {hasStageSchedule(s) ? (
+                  <ReleaseStageSchedule releaseId={release.id} stage={s} label={RELEASE_STAGE_LABEL[s]} schedule={stageSchedules[s] ?? EMPTY_SCHEDULE} canEdit={mayEditStage(s)} />
+                ) : null}
                 <ActionForm action={saveReleaseNote.bind(null, release.id, s)} hideSubmit={!mayEditStage(s) || i > current} className="space-y-2">
                   <Field label={`${RELEASE_STAGE_LABEL[s]} notes`} name="note" id={`note-${s}`}>
                     <Textarea name="note" id={`note-${s}`} rows={3} defaultValue={notes[s] ?? ""} disabled={!mayEditStage(s) || i > current} />

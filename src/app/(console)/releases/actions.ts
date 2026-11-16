@@ -22,6 +22,7 @@ import {
   ReleaseError,
   restoreRelease,
   saveReleaseStageNote,
+  saveReleaseStageSchedule,
   sendBackRelease,
   setReleaseStatus,
   trashRelease,
@@ -224,6 +225,22 @@ export async function deleteReleaseDowntimeAction(id: string, downtimeId: string
 
 export async function saveReleaseClosure(id: string, _: FormState, formData: FormData) {
   return simple(id, (u) => updateRelease(id, readPatch(formData, CLOSURE_KEYS), actorOf(u)), "Saved.", "closure");
+}
+
+/** Phase 202: a stage's own schedule, for people who may edit that stage. */
+export async function saveReleaseStageScheduleAction(id: string, stage: string, _: FormState, formData: FormData) {
+  return simple(
+    id,
+    (u) => {
+      const when = (k: string) => {
+        const v = String(formData.get(k) ?? "").trim();
+        return v ? fromLocalInput(v, zoneOf(u)) : null;
+      };
+      return saveReleaseStageSchedule(id, stage, { scheduledStart: when("scheduledStart"), scheduledEnd: when("scheduledEnd"), actualStart: when("actualStart"), actualEnd: when("actualEnd") }, actorOf(u));
+    },
+    "Schedule saved.",
+    stage,
+  );
 }
 
 export async function saveReleaseNote(id: string, stage: string, _: FormState, formData: FormData) {

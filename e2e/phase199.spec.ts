@@ -78,7 +78,8 @@ test("a copy of a release from a template brings its file and each template task
   await page.getByLabel("Release title").fill(title);
   await page.getByLabel("Tasks").fill(`Testing: E2E P199 ${run} Run the regression suite\nE2E P199 ${run} Write the notes`);
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("link", { name: `E2E P199 ${run} Monthly patch` })).toBeVisible();
+  // A cold server can take longer than the usual wait to save and list it.
+  await expect(page.getByRole("link", { name: `E2E P199 ${run} Monthly patch` })).toBeVisible({ timeout: 15_000 });
 
   // A release made from it, with a file.
   await page.goto("/releases/new");

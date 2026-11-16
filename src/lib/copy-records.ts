@@ -127,6 +127,9 @@ export async function storeReleaseCopyFiles(sourceId: string): Promise<StoredFil
 export async function copyReleaseParts(source: { id: string; number: number; templateId: string | null; impactDetails: string | null; rolloutPlan: string | null; backoutPlan: string | null; checklist: string | null; stageNotes: unknown }, copy: { id: string; number: number }, parts: Set<string>, files: StoredFile[], actor: ReleaseActor) {
   const taskStages = copyStages(parts, "tasks");
   const noteStages = copyStages(parts, "notes");
+  // Phase 202: the ticked stages' own scheduled dates (never the actual ones).
+  const scheduleStages = copyStages(parts, "schedule");
+  const schedules = scheduleStages.length ? await db.releaseStageSchedule.findMany({ where: { releaseId: source.id, stage: { in: scheduleStages }, OR: [{ scheduledStart: { not: null } }, { scheduledEnd: { not: null } }] } }) : [];
   const [tasks, downtimes, template] = await Promise.all([
     taskStages.length
       ? db.workTask.findMany({
@@ -154,6 +157,9 @@ export async function copyReleaseParts(source: { id: string; number: number; tem
           ...(Object.keys(notes).length ? { stageNotes: notes } : {}),
         },
       });
+      if (schedules.length) {
+        await tx.releaseStageSchedule.createMany({ data: schedules.map((s) => ({ releaseId: copy.id, stage: s.stage, scheduledStart: s.scheduledStart, scheduledEnd: s.scheduledEnd })) });
+      }
       if (tasks.length) {
         // A task template deleted since is simply not named.
         const askedTemplates = [...new Set(tasks.map((t) => t.templateId).filter((x): x is string => Boolean(x)))];

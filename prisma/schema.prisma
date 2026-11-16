@@ -2545,6 +2545,8 @@ model Release {
   /// Projects and milestones that started the release (Phase 127).
   projectLinks   ReleaseProjectLink[]
   milestoneLinks ReleaseMilestoneLink[]
+  /// Phase 202: the stages' own schedules (Development to Review).
+  stageSchedules ReleaseStageSchedule[]
   downtimes      CiDowntime[]
   approvalLevels ReleaseApprovalLevel[]
   notes          WorkNote[]
@@ -2576,6 +2578,22 @@ model Release {
   @@index([managerId])
   @@index([groupId])
   @@index([isDeleted, createdAt])
+}
+
+/// Phase 202: a release stage's own schedule (Development to Review), as the reference has it:
+/// scheduled and actual start and end, each set by hand.
+model ReleaseStageSchedule {
+  id             String    @id @default(cuid())
+  releaseId      String
+  release        Release   @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  stage          String
+  scheduledStart DateTime?
+  scheduledEnd   DateTime?
+  actualStart    DateTime?
+  actualEnd      DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([releaseId, stage])
 }
 
 model ReleaseChangeLink {

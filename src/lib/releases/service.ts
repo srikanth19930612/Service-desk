@@ -14,6 +14,7 @@ import { formatDateTime } from "@/lib/time";
 import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
 import { RELEASE_ROLES, RELEASE_STAGE_KEYS, RELEASE_STAGE_LABEL } from "./stages";
 import { releaseTemplateDefaults, releaseTemplateTasks } from "./templates";
+import { EMPTY_SCHEDULE, hasStageSchedule, scheduleChanges, scheduleProblems, type ScheduledStage, type StageSchedule } from "./stage-schedule";
 import { approvalsHoldingStage, settleReleaseApprovals } from "./approvals";
 import { stageExitErrors } from "@/lib/closure-rules";
 import { approveStage, checkRoleFilters, checkSignOffBeforeLeaving, clearSignOffsFrom, holdersOfKeys, StageRoleError, syncRoleHolders } from "@/lib/stage-roles";
@@ -323,6 +324,30 @@ export async function saveReleaseStageNote(id: string, stage: string, text: stri
     const notes = { ...((current.stageNotes as Record<string, string> | null) ?? {}), [stage]: text.slice(0, 20_000) };
     await tx.release.update({ where: { id }, data: { stageNotes: notes } });
     await recordWork(tx, owner(id), actor, "release.stage_note", { detail: RELEASE_STAGE_LABEL[stage] });
+  });
+}
+
+/** Phase 202: the release's stage schedules, by stage (Development to Review; stages not set yet are left out). */
+export async function releaseStageSchedules(releaseId: string): Promise<Partial<Record<ScheduledStage, StageSchedule>>> {
+  const rows = await db.releaseStageSchedule.findMany({ where: { releaseId } });
+  return Object.fromEntries(
+    rows.filter((r) => hasStageSchedule(r.stage)).map((r) => [r.stage, { scheduledStart: r.scheduledStart, scheduledEnd: r.scheduledEnd, actualStart: r.actualStart, actualEnd: r.actualEnd }]),
+  );
+}
+
+/** Phase 202: sets one stage's schedule (all four dates as given; empty clears), with the history. */
+export async function saveReleaseStageSchedule(id: string, stage: string, input: StageSchedule, actor: ReleaseActor) {
+  if (!hasStageSchedule(stage)) throw new ReleaseError("That stage has no schedule of its own.");
+  const problems = scheduleProblems(input);
+  if (problems) throw new ReleaseError("Check the highlighted fields.", problems);
+  await db.$transaction(async (tx) => {
+    await loadOpen(tx, id);
+    const row = await tx.releaseStageSchedule.findUnique({ where: { releaseId_stage: { releaseId: id, stage } } });
+    const before: StageSchedule = row ? { scheduledStart: row.scheduledStart, scheduledEnd: row.scheduledEnd, actualStart: row.actualStart, actualEnd: row.actualEnd } : EMPTY_SCHEDULE;
+    const changes = scheduleChanges(stage, before, input);
+    if (!changes.length) return;
+    await tx.releaseStageSchedule.upsert({ where: { releaseId_stage: { releaseId: id, stage } }, create: { releaseId: id, stage, ...input }, update: input });
+    await recordWork(tx, owner(id), actor, "release.stage_schedule", { changes, detail: RELEASE_STAGE_LABEL[stage] });
   });
 }
 

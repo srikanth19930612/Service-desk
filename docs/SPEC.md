@@ -4553,7 +4553,7 @@ Ours (Phase 180) offered the people, vendor, status, cost center, GL code, site 
     - An order in the base currency keeps none, which "is empty" finds.
   - **Text:** Shipping address, Billing address, Terms, Place, Signing authority and Notes (the reference's Remarks), matched in any case.
 - **Not built:**
-  - The totals worked out from the lines: Sub total, Discount and Sales and Additional tax as amounts, Total (net) and Total cost. They are not stored, so a condition would need each order's lines worked out first.
+  - The totals worked out from the lines: Sub total, Discount and Sales and Additional tax as amounts, Total (net) and Total cost (built in Phase 226).
   - Exchange rate: the order keeps none; it is the currency's, in Setup.
   - Received date: an order keeps the quantity received on each line, not a date.
   - Template: an order does not record the template it was made from.
@@ -4578,6 +4578,42 @@ Ours (Phase 180) offered the people, vendor, status, cost center, GL code, site 
     - Shipping cost has no empty test.
     - "Greater than 100" keeps the dearer delivery.
     - "Terms contains NET 30" keeps the other.
+
+## Phase 226 — A purchase order's totals in custom views
+
+Phase 225 left out the reference's Sub Total, Discount, Sales Tax, Additional Tax, Total (Net) and Total Cost. An order does not store them: they are worked out from its lines, as its page shows them.
+
+- **Six new columns** of the purchase order custom views, named as the order's page names them: Sub total, Discount, Total (net), Sales tax, Additional tax and Total cost.
+  - They take the number operators of Phase 223.
+  - There is no empty test: an order without lines has totals of 0.
+- **Worked out as the page works them out:**
+  - A new kind of column, `worked` (`src/lib/record-criteria.ts`), names a value worked out per record.
+  - Before the list filters, the custom view step (`customViewState`, `workedMatches` in `src/lib/custom-view-worked.ts`) works out every order's totals with the page's own `orderTotals`.
+  - It turns each such condition into the orders it matches, to the cent (`numberMatches`), and the rest of the view filters as before.
+  - The list, its export and its counts follow the same view.
+- **Cost:**
+  - A view with such a condition reads every order's lines once, however many total conditions it has.
+  - A view without one reads nothing more.
+  - There is no cap; a desk with very many orders would see such views take longer.
+- **Not built:** sorting a custom view by a total beyond the list's own Total cost sort (Phase 196), and the reference's item-level cost center and GL code.
+- **Tests:**
+  - **Unit tests:**
+    - A worked-out number matched to the cent, a range either way round, and a value that is not a number.
+    - A worked-out condition filtering by the records worked out first, or matching nothing without them.
+    - The six columns and their operators.
+    - A range with one end left out.
+    - An older test now expects Total cost as a worked-out column.
+  - **An integration test on real orders through the list's custom view step:**
+    - The totals as the page works them out (line tax, discount, sales and additional tax, shipping).
+    - The total cost compared, in a range outside, and to the cent.
+    - The sub total, discount, net and taxes.
+    - Worked-out and stored conditions joined, all or any.
+    - A condition that is not a number left out.
+  - **A browser test:**
+    - Two orders of one and ten monitors.
+    - The totals offered with no empty test.
+    - "Total cost greater than 1,000" keeps the ten.
+    - "Sub total between 500 and 100" keeps the one.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

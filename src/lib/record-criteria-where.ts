@@ -170,8 +170,14 @@ function customWhere(key: string, kind: CustomKind, op: Operator, vs: string[]):
   }
 }
 
+/**
+ * The records a worked-out condition matches, which the list looks up before it filters (Phase 226:
+ * custom-view-worked.ts). Without them, a worked-out condition matches nothing.
+ */
+export type WorkedMatches = (c: Condition) => string[] | undefined;
+
 /** One condition as a filter. Conditions are checked (`parseCriteria`) before they get here. */
-export function conditionWhere(c: Condition, fields: FieldCatalogue, clock: Clock, custom: CustomKinds = {}): Where {
+export function conditionWhere(c: Condition, fields: FieldCatalogue, clock: Clock, custom: CustomKinds = {}, worked?: WorkedMatches): Where {
   const vs = valuesOf(c.value);
   if (isCustomField(c.field)) return customWhere(c.field.slice(3), custom[c.field.slice(3)] ?? "text", c.operator, vs);
   const field = fields[c.field];
@@ -182,6 +188,8 @@ export function conditionWhere(c: Condition, fields: FieldCatalogue, clock: Cloc
       return dateWhere(field.column, c.operator, vs, clock, field.via);
     case "number":
       return numberWhere(field.column, c.operator, vs, field.nullable !== false);
+    case "worked":
+      return { id: { in: worked?.(c) ?? [] } };
     case "flag":
       return { [field.column]: vs[0] === "true" };
     case "rule": {
@@ -208,8 +216,8 @@ export function conditionWhere(c: Condition, fields: FieldCatalogue, clock: Cloc
 }
 
 /** All the conditions (match all) or any of them; no conditions filter nothing. */
-export function criteriaWhere(criteria: Criteria, fields: FieldCatalogue, clock: Clock, custom: CustomKinds = {}): Where {
+export function criteriaWhere(criteria: Criteria, fields: FieldCatalogue, clock: Clock, custom: CustomKinds = {}, worked?: WorkedMatches): Where {
   if (!criteria.conditions.length) return {};
-  const parts = criteria.conditions.map((c) => conditionWhere(c, fields, clock, custom));
+  const parts = criteria.conditions.map((c) => conditionWhere(c, fields, clock, custom, worked));
   return criteria.match === "any" ? { OR: parts } : { AND: parts };
 }

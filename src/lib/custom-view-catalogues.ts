@@ -174,14 +174,16 @@ export const PROJECT_CRITERIA: FieldCatalogue = {
 /** Phase 225: a number every record holds (amounts and rates default to 0). */
 const amount = (label: string, column: string, integer = false): CriteriaField => ({ kind: "number", label, column, nullable: false, ...(integer ? { integer } : {}) });
 const text = (label: string, column: string): CriteriaField => ({ kind: "text", label, path: [column] });
+/** Phase 226: a number worked out per record (custom-view-worked.ts). */
+const worked = (label: string, name: string): CriteriaField => ({ kind: "worked", label, worked: name });
 
 /**
  * The purchase order list's columns (Phase 180). The status is the order's own list; the people
  * (who asked for it, its owner, who decided) are matched by name. Phase 225 adds the reference's
  * other columns the order keeps: the PO number, the rates and amounts of its totals, the currency
- * (the base currency is "empty") and the delivery and terms text. Left out: the totals worked out from
- * the lines (sub total, discount, taxes, total net and total cost) and the reference's item-level cost
- * center and GL code (ours are the order's).
+ * (the base currency is "empty") and the delivery and terms text. Phase 226 adds the totals worked out
+ * from the lines (sub total, discount, total net, taxes and total cost), as the order's page shows them.
+ * Left out: the reference's item-level cost center and GL code (ours are the order's).
  */
 export const PURCHASE_CRITERIA: FieldCatalogue = {
   title: { kind: "text", label: "Name", path: ["title"], nullable: false },
@@ -200,6 +202,12 @@ export const PURCHASE_CRITERIA: FieldCatalogue = {
   salesTaxPercent: amount("Sales tax rate", "salesTaxPercent"),
   additionalTaxPercent: amount("Additional tax rate", "additionalTaxPercent"),
   costAdjustment: amount("Cost adjustment", "costAdjustment"),
+  subTotal: worked("Sub total", "purchase.subTotal"),
+  discount: worked("Discount", "purchase.discount"),
+  net: worked("Total (net)", "purchase.net"),
+  salesTax: worked("Sales tax", "purchase.salesTax"),
+  additionalTax: worked("Additional tax", "purchase.additionalTax"),
+  total: worked("Total cost", "purchase.total"),
   shippingAddress: text("Shipping address", "shippingAddress"),
   billingAddress: text("Billing address", "billingAddress"),
   terms: text("Terms", "terms"),

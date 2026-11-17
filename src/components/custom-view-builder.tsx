@@ -15,7 +15,7 @@ const TEXT_OPS: Operator[] = ["is", "isNot", "contains", "notContains", "startsW
 const DATE_OPS: Operator[] = ["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween", "isEmpty", "isNotEmpty"];
 const noEmpty = (ops: Operator[]) => ops.filter((o) => needsValue(o));
 /** Phase 223: a number column, or a number additional field. */
-const isNumber = (f: BuilderField | undefined) => f?.kind === "number" || (f?.kind === "custom" && f.customKind === "number");
+const isNumber = (f: BuilderField | undefined) => f?.kind === "number" || f?.kind === "worked" || (f?.kind === "custom" && f.customKind === "number");
 
 /** The operators a column takes (the same rules as the server's `operatorsFor`). */
 function opsFor(f: BuilderField | undefined): Operator[] {
@@ -27,6 +27,8 @@ function opsFor(f: BuilderField | undefined): Operator[] {
       return f.nullable === false ? noEmpty(DATE_OPS) : DATE_OPS;
     case "number":
       return f.nullable === false ? noEmpty(NUMBER_OPS) : NUMBER_OPS;
+    case "worked":
+      return noEmpty(NUMBER_OPS);
     case "ref":
       return f.nullable === false ? ["is", "isNot"] : ["is", "isNot", "isEmpty", "isNotEmpty"];
     case "choice":

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Prisma } from "@/generated/prisma/client";
 import { APPROVED_CHANGE } from "./changes/list";
 import { CHANGE_CRITERIA, RELEASE_CRITERIA } from "./custom-view-catalogues";
-import { conditionProblem, customOperators, dateSpan, isRangeOperator, operatorLabel, operatorsFor, parseCriteria, type Clock, type Condition, type CustomKinds } from "./record-criteria";
+import { conditionProblem, customOperators, dateSpan, isRangeOperator, numberMatches, operatorLabel, operatorsFor, parseCriteria, type Clock, type Condition, type CustomKinds } from "./record-criteria";
 import { conditionWhere, criteriaWhere } from "./record-criteria-where";
 
 const zone = "Asia/Kolkata";
@@ -183,6 +183,31 @@ describe("filters", () => {
     const inside = { AND: [{ customFields: { path: ["hours"], gte: 2 } }, { customFields: { path: ["hours"], lte: 10 } }] };
     expect(w({ field: "cf.hours", operator: "between", value: ["10", "2"] })).toEqual(inside);
     expect(w({ field: "cf.hours", operator: "notBetween", value: ["2", "10"] })).toEqual({ OR: [{ NOT: inside }, blank("hours")] });
+  });
+
+  it("match a worked-out number to the cent, as a stored one is filtered (Phase 226)", () => {
+    expect(numberMatches(560, "is", ["560"])).toBe(true);
+    expect(numberMatches(560.1, "is", ["560.10"])).toBe(true);
+    expect(numberMatches(0.1 + 0.2, "is", ["0.3"])).toBe(true);
+    expect(numberMatches(560, "isNot", ["560"])).toBe(false);
+    expect(numberMatches(560, "gt", ["559.99"])).toBe(true);
+    expect(numberMatches(560, "lt", ["560"])).toBe(false);
+    expect(numberMatches(560, "gte", ["560"])).toBe(true);
+    expect(numberMatches(560, "lte", ["559"])).toBe(false);
+    expect(numberMatches(560, "between", ["1000", "500"])).toBe(true);
+    expect(numberMatches(560, "notBetween", ["500", "1000"])).toBe(false);
+    expect(numberMatches(0, "notBetween", ["500", "1000"])).toBe(true);
+    expect(numberMatches(560, "gt", ["lots"])).toBe(false);
+    expect(numberMatches(560, "between", ["500"])).toBe(false);
+  });
+
+  it("filter a worked-out column by the records worked out first, or none without them (Phase 226)", () => {
+    const fields = { total: { kind: "worked" as const, label: "Total cost", worked: "purchase.total" } };
+    const c: Condition = { field: "total", operator: "gt", value: "100" };
+    expect(conditionWhere(c, fields, clock, {}, (x) => (x === c ? ["po1", "po2"] : undefined))).toEqual({ id: { in: ["po1", "po2"] } });
+    expect(conditionWhere(c, fields, clock)).toEqual({ id: { in: [] } });
+    expect(operatorsFor(fields.total)).not.toContain("isEmpty");
+    expect(conditionProblem({ field: "total", operator: "gt", value: "lots" }, fields, {})).toMatch(/number/);
   });
 
   it("compare number columns, keeping records with no number for 'is not' and 'not between' (Phase 223)", () => {

@@ -126,6 +126,8 @@ export async function builderFields(module: ViewModule): Promise<BuilderField[]>
         return { key, label: f.label, kind: f.kind, nullable: f.nullable };
       case "number":
         return { key, label: f.label, kind: f.kind, nullable: f.nullable, integer: f.integer };
+      case "worked":
+        return { key, label: f.label, kind: f.kind, nullable: false };
       case "flag":
         return { key, label: f.label, kind: f.kind };
     }

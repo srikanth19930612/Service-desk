@@ -80,7 +80,8 @@ describe("purchase order custom views", () => {
     expect(catalogueOf("purchases")).toBe(PURCHASE_CRITERIA);
     expect(PURCHASE_CRITERIA.status.kind === "choice" && PURCHASE_CRITERIA.status.options.map((o) => o.label)).toContain("Partly received");
     expect(operatorsFor(PURCHASE_CRITERIA.requestedBy)).not.toContain("isEmpty");
-    expect(Object.keys(PURCHASE_CRITERIA)).not.toContain("total");
+    // Phase 226: the total cost is worked out from the lines, not a stored column.
+    expect(PURCHASE_CRITERIA.total).toEqual({ kind: "worked", label: "Total cost", worked: "purchase.total" });
     const raw = { conditions: [{ field: "statusId", operator: "is", value: ["x"] }, { field: "status", operator: "is", value: ["ORDERED"] }] };
     expect(parseCriteria(raw, PURCHASE_CRITERIA, {})).toEqual({ criteria: { match: "all", conditions: [{ field: "status", operator: "is", value: ["ORDERED"] }] }, dropped: 1 });
   });
@@ -100,7 +101,13 @@ describe("purchase order custom views", () => {
     expect(conditionWhere({ field: "discountPercent", operator: "isNot", value: "0" }, PURCHASE_CRITERIA, clock)).toEqual({ NOT: { discountPercent: { equals: 0 } } });
     expect(conditionWhere({ field: "terms", operator: "contains", value: "net 30" }, PURCHASE_CRITERIA, clock)).toEqual({ terms: { contains: "net 30", mode: "insensitive" } });
     expect(conditionWhere({ field: "currency", operator: "is", value: ["EUR"] }, PURCHASE_CRITERIA, clock)).toEqual({ currency: { in: ["EUR"] } });
-    // The totals worked out from the lines are still not offered.
-    expect(Object.keys(PURCHASE_CRITERIA).some((k) => /total|subTotal/i.test(k))).toBe(false);
+  });
+
+  it("offer the totals worked out from the lines, as the order's page names them (Phase 226)", () => {
+    const worked = Object.values(PURCHASE_CRITERIA).filter((f) => f.kind === "worked");
+    expect(worked.map((f) => f.label)).toEqual(["Sub total", "Discount", "Total (net)", "Sales tax", "Additional tax", "Total cost"]);
+    // Every order has them (0 without lines): no empty test.
+    expect(operatorsFor(PURCHASE_CRITERIA.subTotal)).toEqual(["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween"]);
+    expect(parseCriteria({ conditions: [{ field: "total", operator: "between", value: ["1"] }] }, PURCHASE_CRITERIA, {}).dropped).toBe(1);
   });
 });

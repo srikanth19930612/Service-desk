@@ -19,7 +19,9 @@ export type Where = Record<string, unknown>;
  *   (Phase 212: a change stage's own schedule, such as the UAT stage's scheduled start);
  * - flag: yes or no in `column`;
  * - rule: values the list turns into a filter itself (`where`), such as the approval state;
- * - number: a number in `column` (Phase 223: a project's estimated hours and cost).
+ * - number: a number in `column` (Phase 223: a project's estimated hours and cost);
+ * - worked: a number worked out per record, not stored (Phase 226: a purchase order's totals, from
+ *   its lines). The list works out the matching records before it filters (custom-view-worked.ts).
  */
 export type CriteriaField =
   | { kind: "text"; label: string; path: string[]; nullable?: boolean }
@@ -27,6 +29,7 @@ export type CriteriaField =
   | { kind: "choice"; label: string; column: string; options: Option[] }
   | { kind: "date"; label: string; column: string; nullable?: boolean; via?: DateVia }
   | { kind: "number"; label: string; column: string; nullable?: boolean; integer?: boolean }
+  | { kind: "worked"; label: string; worked: string }
   | { kind: "flag"; label: string; column: string }
   | { kind: "rule"; label: string; options: Option[]; where: (value: string) => Where };
 export type FieldCatalogue = Record<string, CriteriaField>;
@@ -63,6 +66,41 @@ const NUMBER_WORDS: Partial<Record<Operator, string>> = { gt: "greater than", lt
 export const operatorLabel = (op: Operator, number = false) => (number ? (NUMBER_WORDS[op] ?? OPERATORS[op]) : OPERATORS[op]);
 /** The operators that take two values (a range, in either order). */
 export const isRangeOperator = (op: Operator) => op === "between" || op === "notBetween";
+
+const cents = (x: number) => Math.round(x * 100) / 100;
+
+/**
+ * Phase 226: whether a number worked out for a record meets a number condition, as the database
+ * filter of a stored number does (`numberWhere`): to the cent, a range in either order. Values that
+ * are not numbers match nothing.
+ */
+export function numberMatches(value: number, op: Operator, values: string[]): boolean {
+  const v = cents(value);
+  const [a, b] = [Number(values[0]), Number(values[1])];
+  if (!Number.isFinite(a)) return false;
+  switch (op) {
+    case "is":
+      return v === cents(a);
+    case "isNot":
+      return v !== cents(a);
+    case "gt":
+      return v > a;
+    case "lt":
+      return v < a;
+    case "gte":
+      return v >= a;
+    case "lte":
+      return v <= a;
+    case "between":
+    case "notBetween": {
+      if (!Number.isFinite(b)) return false;
+      const inside = v >= Math.min(a, b) && v <= Math.max(a, b);
+      return op === "between" ? inside : !inside;
+    }
+    default:
+      return false;
+  }
+}
 
 /** An additional field of the list's module, by its key: `cf.<key>`. */
 export const CUSTOM_FIELD = /^cf\.[a-z][a-z0-9_]{0,39}$/;
@@ -101,6 +139,9 @@ export function operatorsFor(field: CriteriaField | undefined): Operator[] {
       return field.nullable === false ? DATE_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty") : DATE_OPS;
     case "number":
       return field.nullable === false ? NUMBER_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty") : NUMBER_OPS;
+    case "worked":
+      // Every record has one (0 at least): no empty test.
+      return NUMBER_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty");
     case "ref":
       return field.nullable === false ? ["is", "isNot"] : ["is", "isNot", "isEmpty", "isNotEmpty"];
     case "choice":
@@ -206,7 +247,7 @@ export function conditionProblem(c: Condition, fields: FieldCatalogue, custom: C
   if (!needsValue(c.operator)) return null;
   const vs = valuesOf(c.value);
   if (!vs.length) return "Enter a value.";
-  if (kind === "number" || field?.kind === "number") {
+  if (kind === "number" || field?.kind === "number" || field?.kind === "worked") {
     // Phase 223: a number, or two for a range (in either order).
     const want = isRangeOperator(c.operator) ? 2 : 1;
     if (vs.length !== want) return want === 2 ? "Enter both numbers." : "Enter a number.";

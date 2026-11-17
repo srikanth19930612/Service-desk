@@ -5,6 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { LayoutList, List } from "lucide-react";
 import { CustomViewBuilder } from "@/components/custom-view-builder";
 import { CustomViewList } from "@/components/custom-view-list";
+import { favouriteMenu } from "@/components/favourite-star";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { ListExport } from "@/components/list-export";
 import { ListScreen, ModuleIcon, NewSplitButton, Paging, RecordCell, ViewSelector } from "@/components/screens";
@@ -14,6 +15,8 @@ import { TableSettings } from "@/components/table-settings";
 import { Badge, cx, listToolButton, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { customViewKey } from "@/lib/favourite-views";
+import { favouriteViewsFor } from "@/lib/favourite-views-store";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { pageSizeOf } from "@/lib/list-table";
@@ -114,6 +117,19 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
       <span className="text-slate-400">—</span>
     );
   };
+  // Phase 218: the person's favourite views and the view search in the view menu.
+  const viewLinks = (Object.keys(PURCHASE_VIEWS) as PurchaseView[])
+    .filter((v) => v !== "trash" || canDelete)
+    .map((v) => ({ key: v, label: PURCHASE_VIEWS[v], href: `/purchases${qs({ view: v, saved: null, cv: null, page: null })}` }));
+  const cvHref = (id: string, edit?: boolean) => `/purchases${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`;
+  const favKeys = await favouriteViewsFor(user.id, "purchases");
+  const fav = favouriteMenu(
+    "purchases",
+    favKeys,
+    viewLinks,
+    cvs.views.map((v) => ({ id: v.id, name: v.name, href: cvHref(v.id) })),
+    custom ? (cvs.saved ? customViewKey(cvs.saved.id) : undefined) : view,
+  );
 
   return (
     <ListScreen
@@ -123,10 +139,11 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
             title={custom ? (cvs.saved?.name ?? "Custom view") : PURCHASE_VIEWS[view]}
             label="Purchase views"
             current={custom ? undefined : view}
-            views={(Object.keys(PURCHASE_VIEWS) as PurchaseView[])
-              .filter((v) => v !== "trash" || canDelete)
-              .map((v) => ({ key: v, label: PURCHASE_VIEWS[v], href: `/purchases${qs({ view: v, saved: null, cv: null, page: null })}` }))}
-            saved={<CustomViewList module="purchases" views={cvs.views} current={cvs.saved?.id} hrefFor={(id, edit) => `/purchases${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`} />}
+            views={viewLinks}
+            search={fav.search}
+            favourites={fav.favourites}
+            star={fav.star}
+            saved={<CustomViewList module="purchases" views={cvs.views} current={cvs.saved?.id} hrefFor={cvHref} favourites={favKeys} />}
           />
           <CustomViewBuilder
             key={`${JSON.stringify(cvs.keep)}${cvs.editing ? "-edit" : ""}`}

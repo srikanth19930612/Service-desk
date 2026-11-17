@@ -5,6 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { LayoutList, List, Settings, X } from "lucide-react";
 import { CustomViewBuilder } from "@/components/custom-view-builder";
 import { CustomViewList } from "@/components/custom-view-list";
+import { favouriteMenu } from "@/components/favourite-star";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { ListScreen, listToolButton, ModuleIcon, NewSplitButton, Paging, RecordCell, rowIconLink, TaskRing, ViewSelector } from "@/components/screens";
 import { BulkForm, ToolbarSearch } from "@/components/screens-client";
@@ -14,6 +15,8 @@ import { Badge, cx, Input, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
+import { customViewKey } from "@/lib/favourite-views";
+import { favouriteViewsFor } from "@/lib/favourite-views-store";
 import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
@@ -157,6 +160,19 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
     p.endDate && p.endDate < now && p.status && p.status.statusType !== "COMPLETED" ? (
       <span className="ml-1 text-xs text-red-700">({Math.ceil((now.getTime() - p.endDate.getTime()) / 86_400_000)} days late)</span>
     ) : null;
+  // Phase 218: the person's favourite views and the view search in the view menu.
+  const viewLinks = (Object.keys(PROJECT_VIEWS) as ProjectView[])
+    .filter((v) => v !== "trash" || canDelete)
+    .map((v) => ({ key: v, label: PROJECT_VIEWS[v], href: `/projects${qs({ view: v, saved: null, cv: null, page: null })}` }));
+  const cvHref = (id: string, edit?: boolean) => `/projects${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`;
+  const favKeys = await favouriteViewsFor(user.id, "projects");
+  const fav = favouriteMenu(
+    "projects",
+    favKeys,
+    viewLinks,
+    cvs.views.map((v) => ({ id: v.id, name: v.name, href: cvHref(v.id) })),
+    custom ? (cvs.saved ? customViewKey(cvs.saved.id) : undefined) : view,
+  );
 
   return (
     <>
@@ -167,10 +183,11 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
               title={custom ? (cvs.saved?.name ?? "Custom view") : PROJECT_VIEWS[view]}
               label="Project views"
               current={custom ? undefined : view}
-              views={(Object.keys(PROJECT_VIEWS) as ProjectView[])
-                .filter((v) => v !== "trash" || canDelete)
-                .map((v) => ({ key: v, label: PROJECT_VIEWS[v], href: `/projects${qs({ view: v, saved: null, cv: null, page: null })}` }))}
-              saved={<CustomViewList module="projects" views={cvs.views} current={cvs.saved?.id} hrefFor={(id, edit) => `/projects${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`} />}
+              views={viewLinks}
+              search={fav.search}
+              favourites={fav.favourites}
+              star={fav.star}
+              saved={<CustomViewList module="projects" views={cvs.views} current={cvs.saved?.id} hrefFor={cvHref} favourites={favKeys} />}
             />
             <CustomViewBuilder
               key={`${JSON.stringify(cvs.keep)}${cvs.editing ? "-edit" : ""}`}

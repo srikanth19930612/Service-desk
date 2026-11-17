@@ -3515,7 +3515,7 @@ Seen in the reference on 11 November 2026: its change and release lists' views, 
 - **Table settings** (the sliders icon): sort by Change or Release ID, Title, Created time, Last updated time, Scheduled start or end, or Completed time, either way (empty dates last, ties by number); records per page 10, 25, 50, 75 or 100. Both stay in the address and through views, search and layouts. Without a column picked each view keeps its own order (scheduled ones soonest first, the rest newest first).
 - **Close on the list** (next to Assign, for people who may edit and close): Completed or Cancelled, a status comment, a closure code (or keep each record's) and closure comments. Each selected record goes through its own page's checks: its edit scope, the change or release roles for its stage, and the close permission. Completed closes only records already in their Close (changes) or Closure (releases) stage, with every task done, the closure code when required and the closure rules met; Cancelled closes any open record and needs the comment. The closure code and comments are written in the same step as the status, so a record that is not closed keeps them as they were. The result names each record that was not closed and why ("CH-5: it is not in its Close stage yet; move it there from its page"). The reference offers Close on a change still in Submission; we keep the stages, as on the record's page.
 - After a list action, every box of the list's form goes back to its default, so "Select all" clears with the rows (before, it could stay ticked while the rows were cleared).
-- Not built: favourites and pinned views, saved views for these lists (built in Phase 173 as custom views), row colours, and Print.
+- Not built: pinned views, row colours, and Print. Saved views came in Phase 173 as custom views; favourites came in Phase 218.
 - **Tests:** unit tests for the page sizes, sort columns and order, every view's filter, the approved rule and the column sets; an integration test for completing with a closure code that a setting requires (and nothing written when the close is refused), an inactive code, cancelling with a code and without a reason, the same for releases, the cancelled releases view, and the approved and my-unapproved views against CAB and approval-level fixtures; a browser test for the List view and its column chooser, sort and page size kept in the address, a new view, Close with one change refused by name, and Cancelled needing a comment, then the release List view and a release view.
 
 ## Phase 173 — Custom views on the change and release lists
@@ -3531,7 +3531,7 @@ Seen in the reference on 12 November 2026: the filter icon next to its change an
 - **Public and private.** A view is public unless "private" is ticked, as in the reference: everyone who sees the list finds it under **Public views** in the view menu, with its owner's name when it is someone else's (two people may each keep a public view of the same name). Private views are under **My views**. Only the owner sees Edit (it reopens the builder with the view's name, conditions and privacy; Save changes keeps its link) and Delete (confirmed; it goes back to the list's first view). Names are unique per person and list, whatever the case; a person keeps up to 30 views per list. Anyone who may see the list may make a public view.
 - **Read with care:** a view's conditions are checked every time they are read, from the address or from a saved view: an unknown column, a removed additional field, a wrong operator or a broken value is left out and the list says how many were ("One condition of this view no longer applies and is left out."); a view that is gone, or someone else's private view, shows "That view is no longer available" and the list's own view. At most 20 conditions, 50 values per condition and 200 characters per value.
 - **Data:** `SavedView.isPublic` (new, false by default, so the request list's saved views stay private) and an index on module and `isPublic`. Custom views are `SavedView` rows of module `changes` or `releases`, with the conditions in `params` as `cv=<json>`. The conditions are in `src/lib/record-criteria.ts` (browser safe) and `src/lib/record-criteria-where.ts` (the database filter); the columns in `src/lib/custom-view-catalogues.ts`.
-- Not built: favourites (the reference's star) and pinned quick links, a search box in the view menu, per-row AND/OR, and conditions for the request list (it keeps its own advanced filter).
+- Not built: pinned quick links, per-row AND/OR, and conditions for the request list (it keeps its own advanced filter). Favourites (the reference's star) and the search box in the view menu came in Phase 218.
 - **Tests:** unit tests for every period (weeks from the desk's first weekday, months, quarters and years across the year's turn, the last N days), the operators each column takes, the checks on conditions read from outside (unknown columns, removed additional fields, both dates for a range, a number or a tick where one is needed, size limits), and the filter each operator builds; an integration test on real changes and releases for text in any case, empty values, people by name, a yes-or-no column, days and periods in the desk's time zone, a range given either way, additional fields of text, number, check box and multi-select as they are stored, and the release list's own columns, then saved views: private and public visibility for two people, only the owner editing or deleting, names unique per person and list, opening a public view as the view and someone else's private one as gone, conditions from the address with a broken one left out, and the request list's views left private; browser tests for the builder (a missing value named by row, Apply in the address, OR and a second row, Save for everyone, the List view keeping the view), the view menu's Public views with Edit and Delete for the owner only, another technician opening it read-only, editing it to private with a date period, deleting it, and on the release list the builder at phone width and a view that cannot be opened.
 
 ## Phase 174 — The problem list as the reference has it
@@ -3543,7 +3543,7 @@ Seen in the reference on 13 November 2026: its problem list's views, List View a
 - **Table settings:** sort by Problem ID, Title, Created date, Updated date, Due by date, Resolved date or Closed date, either way (empty dates last); 10, 25, 50, 75 or 100 to a page; both kept in the address. Before it was always 25, newest first.
 - **Custom views,** the Phase 173 builder and view menu with the problem's own columns: Title, Description, Status and Approval status (the problem's own lists), Known error (yes or no), Priority, Impact, Urgency, Category, Sub category, Item, Site, Group, Technician, Reported by (by name), Template, Life cycle, Closure code, Root cause, Workaround, Created, Updated, Due by, Resolved and Closed dates, and the problem's additional fields. Saved views are kept per list, so a problem view is not offered on the change list, and saving one needs the problem view permission. The custom view code now names each list's columns, scope and additional fields explicitly, so a list it does not know is a type error rather than another list's settings. The reference's Reported Date and Region have no field here and are not offered.
 - Additional fields are matched as they are stored, case included ("North" finds "North wing", "north" does not); the record's own text columns ignore case. This was already so for the change and release lists and for the request conditions.
-- Not built: favourites and pinned views, and a Close action (the reference's problem list has none either). The reference's Refresh frequency in Table settings came in Phase 193.
+- Not built: pinned views, and a Close action (the reference's problem list has none either). Favourites came in Phase 218. The reference's Refresh frequency in Table settings came in Phase 193.
 - **Tests:** unit tests for the views' status groups (every status in exactly one), each view's filter, the order and sort columns, the default columns, and the problem catalogue (its own status, approval state and known error; a change column refused; each list's columns and additional-field module); an integration test on real problems for every view, the List view columns per person and per list, the module's own additional fields, conditions on status, approval, reporter, known error, an additional field and any-of, a saved view kept to its list, and the builder offering problem columns; a browser test for the views, the List view with the column chooser, sorting by title, and a custom view on status.
 
 ## Phase 175 — The project list as the reference has it
@@ -3555,7 +3555,7 @@ Seen in the reference on 14 November 2026: its project list's views and Trashed 
 - **Search** over the title, the project code and the number. **Table settings:** sort by Project ID, Title, Project code, Schedule start or end, Actual start or end, Projected end, Estimated hours, Estimated cost, Created time or Updated time, either way (empty values last); 10, 25, 50, 75 or 100 to a page. Before it was always 25, soonest schedule end first, which stays the order when no column is picked.
 - **Custom views,** the Phase 173 builder and view menu with the project's columns: Title, Description, Project code, Status (the project status list), Priority, Project type, Project template, Project manager and Project requester (by name: anyone can be either), Department, Site, Created by, Schedule start and end, Actual start and end, Projected end, Created and Updated time, and the project's additional fields. Saved views are kept to the project list, and saving one needs the project view permission.
 - **Trash:** Delete on the list (Phase 146) already moved projects to a trash nobody could see. Trash, for people who may delete projects, lists them; Restore brings the selected ones back, each checked against the person's delete scope on the trash itself, and the project's history says "Restored from the trash" (Project feeds: "Project restored").
-- Deleting from the trash for good, the purge after 30 days and the Deleted time column came in Phase 189, and Refresh frequency in Phase 193. Not built: conditions and sorting on % completed, actual hours and actual cost (worked out from tasks and the time log, or stored only at closure), and conditions on the estimated hours and cost (no number conditions yet). Favourites and pinned views are not built here either.
+- Deleting from the trash for good, the purge after 30 days and the Deleted time column came in Phase 189, and Refresh frequency in Phase 193. Not built: conditions and sorting on % completed, actual hours and actual cost (worked out from tasks and the time log, or stored only at closure), and conditions on the estimated hours and cost (no number conditions yet). Pinned views are not built here either; favourites came in Phase 218.
 - **Tests:** unit tests for the views (the reference's names and order, every older key, the default), each view's filter, the order and sort columns, the default columns, and the project catalogue (the status list, the manager by name, a schedule day in the desk's time zone, another list's column refused); an integration test on real projects for every view, a status added in Setup in Pending, My projects for the manager and for a member, Restore within the delete scope only with its history entry, conditions on status, manager, code, schedule end, an additional field and any-of, the builder's columns and statuses, a saved view kept to its list, and the List view columns per person and per list; a browser test for the views, the List view with the column chooser, sorting by title, the feeds keeping the layout, a custom view on status, and Delete then Restore from the Trash.
 
 ## Phase 176 — A project's Milestones tab
@@ -4244,6 +4244,53 @@ A project's Tasks tab (Phase 182) had left out the reference's Task Template sor
   - **A browser test:**
     - A task field made in Setup and filled on two tasks sorts the List view A to Z, with Task template offered.
     - The field shows as a column, then the columns go back as they were.
+
+## Phase 218 — Favourite views and the view search
+
+Phases 172 to 175 left out two things seen in the reference's view menus: the star that makes a view a favourite, and the Search Views box at the top of the menu.
+
+- **Where:** the view menu of the change, release, problem, project and purchase order lists, the lists with custom views.
+- **The star** beside each view the person can open:
+  - It is on built-in views, public views and private views alike.
+  - A star adds the view to **Favourites** at the top of the menu, in the order starred; the star again, in either place, takes it off.
+  - The star is a plain form (`setFavouriteViewAction`), so it works before the page's scripts load; the list reloads with the new Favourites.
+  - No favourites: no Favourites section.
+- **Favourites** are the person's own, per list:
+  - They are kept on their user record (`User.favouriteViews`, JSON: list to view keys).
+  - They are saved under the same row lock as the other list settings (Phase 214), so two stars at once both count.
+  - A built-in view is kept by its key, a custom view as `cv:<id>`, up to 20 per list (the newest kept).
+  - A favourite the person can no longer open is not shown and stays harmless: Trash without the delete permission, a view that was deleted, or someone else's view made private.
+- **Search views:** a box at the top of the menu hides, as the person types, every view whose name does not hold the words, case aside: built-in views, Favourites, Public views and My views. It works in the page, with nothing sent (`ViewMenuSearch`).
+- The menu now scrolls when its views are taller than the window.
+- **Saving a view keeps an additional field's sort:** saving a custom view kept the list's layout, rows per page and order, but dropped a sort on an additional field (`sort=cf.<key>`, Phases 215 and 216). Now the field key form is kept as well.
+- **The pieces:**
+  - `src/lib/favourite-views.ts` (pure): keys, reading, starring.
+  - `src/lib/favourite-views-store.ts`: reading and saving.
+  - `src/components/favourite-star.tsx`: the star, the Favourites section and `favouriteMenu` for a list page.
+  - `src/components/view-menu-search.tsx`: the search box.
+  - `ViewSelector` takes `search`, `favourites` and `star`.
+- **Not built:** pinned quick links (the reference's pinned views), favourites on the request list's saved views, and dropping a deleted view's star from the stored favourites (it is only hidden).
+- **Tests:**
+  - **Unit tests:**
+    - Favourite keys: built-in view keys and `cv:<id>` only.
+    - The lists with a view menu.
+    - Stored favourites read with bad keys, unknown lists and repeats left out.
+    - Starring at the end, starring again moving the view to the end.
+    - Taking a star off, and the list left out when none is left.
+    - At most 20, the newest kept.
+  - **An integration test on real users:**
+    - Favourites per person and per list in the order starred.
+    - Taking a star off.
+    - Four stars sent at once count once each.
+    - The other list settings left alone, and the other way round.
+    - Stored junk ignored, and a person who is gone.
+  - **A browser test on the problem list:**
+    - Search views hides the views without the words.
+    - A star adds Pending problems to Favourites, which opens it.
+    - A private custom view starred after it.
+    - The search reaching Favourites and My views.
+    - Another technician has no Favourites.
+    - Both stars taken off, then the view deleted.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

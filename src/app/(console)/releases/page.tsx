@@ -5,6 +5,7 @@ import { CalendarDays, ChevronDown, LayoutList, List, Network, Settings, StickyN
 import type { Prisma } from "@/generated/prisma/client";
 import { CustomViewBuilder } from "@/components/custom-view-builder";
 import { CustomViewList } from "@/components/custom-view-list";
+import { favouriteMenu } from "@/components/favourite-star";
 import { ListCloseMenu } from "@/components/list-close-menu";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { ListScreen, listToolButton, ModuleIcon, NewSplitButton, Paging, RecordCell, rowIconLink, TaskRing, ViewSelector } from "@/components/screens";
@@ -15,6 +16,8 @@ import { Badge, Table, Td, cx } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
+import { customViewKey } from "@/lib/favourite-views";
+import { favouriteViewsFor } from "@/lib/favourite-views-store";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { fieldColumns, fieldOf, fieldSorts, fieldText, type ListFieldDef } from "@/lib/list-fields";
@@ -161,6 +164,19 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
       </select>
     </label>
   );
+  // Phase 218: the person's favourite views and the view search in the view menu.
+  const viewLinks = (Object.keys(RELEASE_VIEWS) as ReleaseView[])
+    .filter((v) => v !== "trash" || deleteScope)
+    .map((v) => ({ key: v, label: RELEASE_VIEWS[v], href: `/releases${qs({ view: v, saved: null, cv: null, page: null })}` }));
+  const cvHref = (id: string, edit?: boolean) => `/releases${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`;
+  const favKeys = await favouriteViewsFor(user.id, "releases");
+  const fav = favouriteMenu(
+    "releases",
+    favKeys,
+    viewLinks,
+    cvs.views.map((v) => ({ id: v.id, name: v.name, href: cvHref(v.id) })),
+    custom ? (cvs.saved ? customViewKey(cvs.saved.id) : undefined) : view,
+  );
 
   return (
     <ListScreen
@@ -170,10 +186,11 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
             title={custom ? (cvs.saved?.name ?? "Custom view") : RELEASE_VIEWS[view]}
             label="Release views"
             current={custom ? undefined : view}
-            views={(Object.keys(RELEASE_VIEWS) as ReleaseView[])
-              .filter((v) => v !== "trash" || deleteScope)
-              .map((v) => ({ key: v, label: RELEASE_VIEWS[v], href: `/releases${qs({ view: v, saved: null, cv: null, page: null })}` }))}
-            saved={<CustomViewList module="releases" views={cvs.views} current={cvs.saved?.id} hrefFor={(id, edit) => `/releases${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`} />}
+            views={viewLinks}
+            search={fav.search}
+            favourites={fav.favourites}
+            star={fav.star}
+            saved={<CustomViewList module="releases" views={cvs.views} current={cvs.saved?.id} hrefFor={cvHref} favourites={favKeys} />}
           />
           <CustomViewBuilder
             key={`${JSON.stringify(cvs.keep)}${cvs.editing ? "-edit" : ""}`}

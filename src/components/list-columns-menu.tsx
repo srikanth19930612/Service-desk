@@ -11,9 +11,9 @@ import { chooserColumns, LIST_COLUMN_SETS, type ColumnList, type ListColumn } fr
 
 const iconTool = "inline-flex h-[1.6667rem] w-[1.6667rem] items-center justify-center rounded text-slate-600 hover:bg-slate-100";
 
-export function ListColumnsMenu({ list, shown }: { list: ColumnList; shown: ListColumn[] }) {
+export function ListColumnsMenu({ list, shown, extra = [] }: { list: ColumnList; shown: ListColumn[]; /** Phase 215: the list's additional fields, after its own columns. */ extra?: ListColumn[] }) {
   const on = new Set(shown.map((c) => c.key));
-  const rows = chooserColumns(list, shown);
+  const rows = chooserColumns(list, shown, extra);
   return (
     <details data-menu="columns" className="relative">
       <summary title="Columns" aria-label="Columns" className={cx(iconTool, "cursor-pointer list-none")}>

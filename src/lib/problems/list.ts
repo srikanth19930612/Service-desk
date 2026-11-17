@@ -75,7 +75,13 @@ export function problemViewWhere(view: ProblemView, ctx: { userId: string }): Pr
 /** The order before anyone picks a column: newest first, as the list always was. */
 export const problemViewOrder = (): Prisma.ProblemOrderByWithRelationInput[] => [{ createdAt: "desc" }, { number: "desc" }];
 
-/** Columns the list can be sorted by (Table settings). */
+/**
+ * Columns the list can be sorted by (Table settings). Phase 210: the reference's others that have a
+ * field here, after the first seven (it also offers Reported date and Workflow, which problems do
+ * not have here, and its demo's additional fields). They are worked out per problem (sort.ts,
+ * PROBLEM_COMPUTED_SORTS), so that problems without a value come last whichever way, and Status and
+ * Approval status go by the words the list shows.
+ */
 export const PROBLEM_SORTS = {
   number: { label: "Problem ID", field: "number" },
   title: { label: "Title", field: "title" },
@@ -84,4 +90,19 @@ export const PROBLEM_SORTS = {
   due: { label: "Due by date", field: "dueAt", nullable: true },
   resolved: { label: "Resolved date", field: "resolvedAt", nullable: true },
   closed: { label: "Closed date", field: "closedAt", nullable: true },
+  approval: { label: "Approval status", field: "approval" },
+  category: { label: "Category", field: "category" },
+  closureCode: { label: "Closure code", field: "closureCode" },
+  group: { label: "Group", field: "group" },
+  impact: { label: "Impact", field: "impact" },
+  item: { label: "Item", field: "item" },
+  lifeCycle: { label: "Life cycle", field: "lifeCycle" },
+  priority: { label: "Priority", field: "priority" },
+  reportedBy: { label: "Reported by", field: "reportedBy" },
+  site: { label: "Site", field: "site" },
+  status: { label: "Status", field: "status" },
+  subCategory: { label: "Sub category", field: "subCategory" },
+  technician: { label: "Technician", field: "technician" },
+  template: { label: "Template", field: "template" },
+  urgency: { label: "Urgency", field: "urgency" },
 } satisfies Record<string, SortColumn>;

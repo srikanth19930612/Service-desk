@@ -5,6 +5,7 @@ import { CalendarDays, ChevronDown, LayoutList, List, Network, Settings, StickyN
 import type { Prisma } from "@/generated/prisma/client";
 import { CustomViewBuilder } from "@/components/custom-view-builder";
 import { CustomViewList } from "@/components/custom-view-list";
+import { favouriteMenu } from "@/components/favourite-star";
 import { ListCloseMenu } from "@/components/list-close-menu";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { ListScreen, listToolButton, ModuleIcon, NewSplitButton, Paging, RecordCell, rowIconLink, TaskRing, ViewSelector } from "@/components/screens";
@@ -15,11 +16,17 @@ import { Badge, Table, Td, cx } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
+import { customViewKey } from "@/lib/favourite-views";
+import { favouriteStateFor } from "@/lib/favourite-views-store";
 import { listColumnsFor } from "@/lib/list-columns-store";
-import { listRefreshFor } from "@/lib/list-refresh-store";
-import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
+import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
+import { fieldColumns, fieldOf, fieldSorts, fieldText, type ListFieldDef } from "@/lib/list-fields";
+import { fieldSortIds, listFieldDefs } from "@/lib/list-fields-store";
+import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { isReleaseView, RELEASE_SORTS, RELEASE_VIEWS, releaseViewOrder, releaseViewWhere, type ReleaseView } from "@/lib/releases/list";
 import { releaseWhereFor } from "@/lib/releases/scope";
+import { isReleaseComputedSort, linkedReleaseLabel } from "@/lib/releases/sort";
+import { linkedReleases, releaseSortIds } from "@/lib/releases/sort-ids";
 import { RELEASE_STAGE_ICON, RELEASE_STAGE_LABEL, type ReleaseStageKey } from "@/lib/releases/stages";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -48,6 +55,12 @@ const COLUMN_INCLUDE: Record<string, Prisma.ReleaseInclude> = {
   impact: { impact: { select: { name: true } } },
   urgency: { urgency: { select: { name: true } } },
   template: { template: { select: { name: true } } },
+  // Phase 209 (Linked release is read per page: linkedReleases).
+  closureCode: { closureCode: { select: { name: true } } },
+  item: { item: { select: { name: true } } },
+  reason: { reason: { select: { name: true } } },
+  subCategory: { subCategory: { select: { name: true } } },
+  tasks: { tasks: { select: { status: true } } },
 };
 
 export default async function ReleasesPage({ searchParams }: PageProps<"/releases">) {
@@ -66,7 +79,12 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   // Cards (the reference's Template view) unless the List view's table is asked for.
   const table = sp.layout === "table";
   const size = pageSizeOf(sp.size);
-  const sort = sortKeyOf(RELEASE_SORTS, sp.sort);
+  // Phase 215: the record's additional fields are sort columns and List view columns too.
+  const fieldDefs = await listFieldDefs("releases");
+  const sorts = { ...RELEASE_SORTS, ...fieldSorts(fieldDefs) };
+  const sort: string | null = sortKeyOf(sorts, sp.sort);
+  const own = sortKeyOf(RELEASE_SORTS, sort);
+  const field = sort ? fieldOf(fieldDefs, sort) : undefined;
   const dir = sortDirOf(sp.dir) ?? "desc";
   const deleteScope = releaseWhereFor(user, "delete");
   const editScope = releaseWhereFor(user, "edit");
@@ -81,9 +99,12 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   const search: Prisma.ReleaseWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
   const viewWhere = custom ? (cvs.where as Prisma.ReleaseWhereInput) : releaseViewWhere(view, { userId: user.id });
   const where: Prisma.ReleaseWhereInput = { AND: [base, viewWhere, search] };
-  const orderBy = (sort ? orderFor(RELEASE_SORTS[sort], dir) : releaseViewOrder(view)) as Prisma.ReleaseOrderByWithRelationInput[];
-  const columns = table ? await listColumnsFor(user.id, "releases") : [];
-  const refreshEvery = await listRefreshFor(user.id, "releases");
+  // Phase 209: people, pick lists and stage are sorted per release (releaseSortIds); every other
+  // column by the database.
+  const computed = own && isReleaseComputedSort(own) ? own : null;
+  const orderBy = (own && !computed ? orderFor(RELEASE_SORTS[own], dir) : releaseViewOrder(view)) as Prisma.ReleaseOrderByWithRelationInput[];
+  const columns = table ? await listColumnsFor(user.id, "releases", fieldColumns(fieldDefs)) : [];
+  const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "releases"), listDensityFor(user.id, "releases")]);
   const include: Prisma.ReleaseInclude = table
     ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
     : {
@@ -94,9 +115,14 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
         engineer: { select: { name: true } },
         tasks: { select: { status: true } },
       };
+  // A worked-out sort pages through its ids (the view's newest RELEASE_SORT_CANDIDATES at most).
+  const sortedIds = field ? await fieldSortIds("releases", where, field, dir) : computed ? await releaseSortIds(where, computed, dir) : null;
+  const pageIds = sortedIds?.slice((page - 1) * size, page * size) ?? [];
   const [rows, total, settings, templates, technicians, closureCodes] = await Promise.all([
-    db.release.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
-    db.release.count({ where }),
+    sortedIds
+      ? db.release.findMany({ where: { id: { in: pageIds } }, include }).then((found) => inIdOrder(pageIds, found))
+      : db.release.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
+    sortedIds ? sortedIds.length : db.release.count({ where }),
     getSetting("itsm"),
     canCreate ? db.releaseTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
     bulk && canAssign && view !== "trash" ? db.user.findMany({ where: { userType: "TECHNICIAN", isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
@@ -108,6 +134,13 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
       ? (await db.release.findMany({ where: { AND: [editScope, { completedAt: null, id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id)
       : [],
   );
+  const prefix = settings.releasePrefix;
+  // Phase 209: the Linked release column of the page's rows.
+  const cellCtx: CellContext = {
+    prefix,
+    linked: table && columns.some((c) => c.key === "linked") ? await linkedReleases(scope, rows) : new Map(),
+    fields: fieldDefs,
+  };
   const keep = { ...viewKeep, ...(q ? { q } : {}), ...(table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
     const p = new URLSearchParams(keep);
@@ -117,7 +150,6 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
     }
     return `?${p}`;
   };
-  const prefix = settings.releasePrefix;
   const personSelect = (name: string, label: string, none: string) => (
     <label className="block text-[0.8rem] text-sd-muted">
       {label}
@@ -132,6 +164,20 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
       </select>
     </label>
   );
+  // Phase 218: the person's favourite views and the view search in the view menu.
+  const viewLinks = (Object.keys(RELEASE_VIEWS) as ReleaseView[])
+    .filter((v) => v !== "trash" || deleteScope)
+    .map((v) => ({ key: v, label: RELEASE_VIEWS[v], href: `/releases${qs({ view: v, saved: null, cv: null, page: null })}` }));
+  const cvHref = (id: string, edit?: boolean) => `/releases${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`;
+  const { keys: favKeys, pinned } = await favouriteStateFor(user.id, "releases");
+  const fav = favouriteMenu(
+    "releases",
+    favKeys,
+    viewLinks,
+    cvs.views.map((v) => ({ id: v.id, name: v.name, href: cvHref(v.id) })),
+    custom ? (cvs.saved ? customViewKey(cvs.saved.id) : undefined) : view,
+    pinned,
+  );
 
   return (
     <ListScreen
@@ -141,10 +187,11 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
             title={custom ? (cvs.saved?.name ?? "Custom view") : RELEASE_VIEWS[view]}
             label="Release views"
             current={custom ? undefined : view}
-            views={(Object.keys(RELEASE_VIEWS) as ReleaseView[])
-              .filter((v) => v !== "trash" || deleteScope)
-              .map((v) => ({ key: v, label: RELEASE_VIEWS[v], href: `/releases${qs({ view: v, saved: null, cv: null, page: null })}` }))}
-            saved={<CustomViewList module="releases" views={cvs.views} current={cvs.saved?.id} hrefFor={(id, edit) => `/releases${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`} />}
+            views={viewLinks}
+            search={fav.search}
+            favourites={fav.favourites}
+            star={fav.star}
+            saved={<CustomViewList module="releases" views={cvs.views} current={cvs.saved?.id} hrefFor={cvHref} favourites={favKeys} />}
           />
           <CustomViewBuilder
             key={`${JSON.stringify(cvs.keep)}${cvs.editing ? "-edit" : ""}`}
@@ -161,6 +208,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
             open={cvs.editing}
             editing={cvs.editing}
           />
+          {fav.quickLinks}
         </div>
       }
       right={
@@ -228,16 +276,16 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
       paging={<Paging total={total} page={page} size={size} hrefFor={(n) => `/releases${qs({ page: n })}`} />}
       tools={
         <>
-          {table ? <ListColumnsMenu list="releases" shown={columns} /> : null}
+          {table ? <ListColumnsMenu list="releases" shown={columns} extra={fieldColumns(fieldDefs)} /> : null}
           <TableSettings
             action="/releases"
-            sorts={RELEASE_SORTS}
+            sorts={sorts}
             sort={sort}
             dir={dir}
             size={size}
             keep={{ ...viewKeep, q, layout: table ? "table" : "" }}
             defaultOrder={view === "scheduled" ? "The view's order (soonest first)" : "The view's order (newest first)"}
-            refresh={{ list: "releases", minutes: refreshEvery }}
+            refresh={{ list: "releases", minutes: refreshEvery }} density={density}
           />
         </>
       }
@@ -251,7 +299,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
       ) : null}
       {bulk ? <BulkForm id={FORM} action={bulkReleaseAction} confirm={{ trash: "Move the selected releases to the trash?" }} /> : null}
       {table ? (
-        <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all releases" /> : "", "Release ID", "Title", ...columns.map((c) => c.label)]} empty="No releases here.">
+        <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all releases" /> : "", "Release ID", "Title", ...columns.map((c) => c.label)]} empty="No releases here.">
           {rows.map((r) => {
             const ref = `${prefix}${r.number}`;
             return (
@@ -269,7 +317,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
                 </Td>
                 {columns.map((col) => (
                   <Td key={col.key} className="whitespace-nowrap">
-                    {releaseCell(col.key, r as unknown as ReleaseRow)}
+                    {releaseCell(col.key, r as unknown as ReleaseRow, cellCtx)}
                   </Td>
                 ))}
               </tr>
@@ -277,7 +325,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
           })}
         </Table>
       ) : (
-        <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all releases" /> : "", "Release", "Status", "Release engineer", "Tasks"]} empty="No releases here.">
+        <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all releases" /> : "", "Release", "Status", "Release engineer", "Tasks"]} empty="No releases here.">
           {rows.map((raw) => {
             const r = raw as unknown as CardRow;
             const ref = `${prefix}${r.number}`;
@@ -351,21 +399,40 @@ type CardRow = {
   tasks: { status: string }[];
 };
 type ReleaseRow = {
+  id: string;
+  customFields: unknown;
   stage: string;
   createdAt: Date;
+  updatedAt: Date;
   completedAt: Date | null;
   scheduledStart: Date | null;
   scheduledEnd: Date | null;
   priority?: { name: string; color: string | null } | null;
   risk?: { name: string; color: string | null } | null;
-} & Partial<Record<"type" | "status" | "engineer" | "manager" | "requester" | "category" | "group" | "site" | "impact" | "urgency" | "template", Named>>;
+  tasks?: { status: string }[];
+} & Partial<
+  Record<"type" | "status" | "engineer" | "manager" | "requester" | "category" | "group" | "site" | "impact" | "urgency" | "template" | "closureCode" | "item" | "reason" | "subCategory", Named>
+>;
+type CellContext = { prefix: string; linked: Map<string, { parent: number | null; subs: number }>; fields: ListFieldDef[] };
 
 const dash = <span className="text-slate-400">—</span>;
 const when = (d: Date | null) => (d ? formatDateTime(d) : dash);
 
 /** One List view cell. */
-function releaseCell(key: string, r: ReleaseRow): ReactNode {
+function releaseCell(key: string, r: ReleaseRow, ctx: CellContext): ReactNode {
+  // Phase 215: an additional field, as the release's page shows it.
+  const field = fieldOf(ctx.fields, key);
+  if (field) return fieldText(field, r.customFields) || dash;
   switch (key) {
+    // Phase 209.
+    case "updated":
+      return when(r.updatedAt);
+    case "linked":
+      return linkedReleaseLabel(ctx.linked.get(r.id), ctx.prefix) ?? dash;
+    case "tasks": {
+      const tasks = r.tasks ?? [];
+      return <TaskRing done={tasks.filter((t) => t.status === "COMPLETED").length} total={tasks.length} />;
+    }
     case "priority":
     case "risk": {
       const v = r[key];

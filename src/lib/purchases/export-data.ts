@@ -6,7 +6,7 @@ import type { CurrentUser } from "@/lib/auth/user-context";
 import { db } from "@/lib/db";
 import { EXPORT_LIMIT, exportIds, isExportChoice, purchaseCsv, purchaseExportRow } from "@/lib/purchases/export";
 import { purchaseViewOrder } from "@/lib/purchases/list";
-import { computedSortIds, inIdOrder, purchaseListQuery } from "@/lib/purchases/list-query";
+import { inIdOrder, listSortIds, purchaseListQuery } from "@/lib/purchases/list-query";
 import { orderTotal } from "@/lib/purchases/service";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { formatRef } from "@/lib/requests/ref";
@@ -39,7 +39,8 @@ export async function purchaseExportCsv(user: CurrentUser, params: Record<string
     data === "all" ? list.scope : data === "selected" ? { AND: [list.rowScope, { id: { in: exportIds(ids) } }] } : list.where;
   const orderBy = data === "all" ? (purchaseViewOrder() as Prisma.PurchaseOrderOrderByWithRelationInput[]) : list.orderBy;
   // Phase 196: the view or the ticked rows in a sort worked out per order (vendor, total cost ...) keep that order.
-  const sortedIds = data !== "all" && list.computed ? (await computedSortIds(where, list.computed)).slice(0, EXPORT_LIMIT) : null;
+  // Phase 215: and a sort by an additional field.
+  const sortedIds = data !== "all" ? ((await listSortIds(list, where))?.slice(0, EXPORT_LIMIT) ?? null) : null;
   const [rows, settings, requestSettings, defs] = await Promise.all([
     sortedIds
       ? db.purchaseOrder.findMany({ where: { id: { in: sortedIds } }, include: INCLUDE }).then((found) => inIdOrder(sortedIds, found))

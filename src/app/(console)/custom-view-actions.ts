@@ -6,6 +6,8 @@ import { requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { catalogueOf, customKindsOf, isViewModule, type ViewModule } from "@/lib/custom-view-fields";
 import { CustomViewError, deleteCustomView, saveCustomView } from "@/lib/custom-views";
+import { customViewKey } from "@/lib/favourite-views";
+import { setFavouriteView } from "@/lib/favourite-views-store";
 import type { FormState } from "@/lib/form";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { projectWhereFor } from "@/lib/projects/service";
@@ -29,13 +31,16 @@ async function viewer(module: ViewModule) {
   return CAN_SEE[module](user) ? user : null;
 }
 
-/** The list's own settings that ride along to the saved view (layout, rows per page, order). */
+/**
+ * The list's own settings that ride along to the saved view (layout, rows per page, order). A sort
+ * may be an additional field's (`cf.<key>`, Phases 215-216), which keeps the order on saving.
+ */
 function keepOf(raw: FormDataEntryValue | null) {
   const from = new URLSearchParams(String(raw ?? ""));
   const out = new URLSearchParams();
   for (const k of ["layout", "size", "sort", "dir"]) {
     const v = from.get(k);
-    if (v && /^[a-zA-Z0-9]{1,20}$/.test(v)) out.set(k, v);
+    if (v && /^(?:[a-zA-Z0-9]{1,20}|cf\.[a-z][a-z0-9_]{0,39})$/.test(v)) out.set(k, v);
   }
   return out;
 }
@@ -66,6 +71,8 @@ export async function deleteCustomViewAction(module: ViewModule, id: string): Pr
   if (!isViewModule(module)) return { error: "That list has no views." };
   const user = await requireUser();
   if (!(await deleteCustomView(user.id, module, id))) return { error: "That view is gone, or it is not yours." };
+  // Phase 219: the owner's star goes with it; anyone else's star on a public view is only hidden.
+  await setFavouriteView(user.id, module, customViewKey(id), false);
   revalidatePath(`/${module}`);
   redirect(`/${module}`);
 }

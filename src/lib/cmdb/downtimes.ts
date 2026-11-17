@@ -49,7 +49,13 @@ const FULL = { type: { select: { name: true } }, cis: { include: { ci: { select:
 
 /** Sends one rule for one downtime: picked technicians, and the CIs' owners / managers when picked. */
 /** Downtimes that stand: a CI's own, and those of releases not in the trash. */
-export const LIVE_DOWNTIME: Prisma.CiDowntimeWhereInput = { OR: [{ releaseId: null }, { release: { isDeleted: false } }] };
+export const LIVE_DOWNTIME: Prisma.CiDowntimeWhereInput = {
+  AND: [
+    { OR: [{ releaseId: null }, { release: { isDeleted: false } }] },
+    // Phase 207: a change's own downtimes go with a change in the trash too.
+    { OR: [{ changeId: null }, { change: { isDeleted: false } }] },
+  ],
+};
 
 /** Tells the people of a downtime's CIs (also used for a release's downtimes). */
 export const tellDowntime = (tx: Tx, event: string, d: Full, actor: { id: string | null; name: string } | null) => tell(tx, event, d, actor);
@@ -105,7 +111,8 @@ export async function saveDowntime(ciId: string, downtimeId: string | null, inpu
     let d: Full;
     let moved = true;
     if (downtimeId) {
-      const current = await tx.ciDowntime.findFirst({ where: { id: downtimeId, releaseId: null, cis: { some: { ciId } } } });
+      // A release's or (Phase 207) a change's downtime is changed from its record only.
+      const current = await tx.ciDowntime.findFirst({ where: { id: downtimeId, releaseId: null, changeId: null, cis: { some: { ciId } } } });
       if (!current) throw new CmdbError("That downtime no longer exists.");
       moved = current.scheduledStart.getTime() !== data.scheduledStart.getTime() || current.scheduledEnd.getTime() !== data.scheduledEnd.getTime();
       const had = (await tx.ciDowntimeCi.findMany({ where: { downtimeId }, select: { ciId: true } })).map((l) => l.ciId);
@@ -130,8 +137,8 @@ export async function saveDowntime(ciId: string, downtimeId: string | null, inpu
 
 export async function deleteDowntime(ciId: string, downtimeId: string, actor: CmdbActor) {
   await db.$transaction(async (tx) => {
-    // A release's downtime is changed from the release only.
-    const d = await tx.ciDowntime.findFirst({ where: { id: downtimeId, releaseId: null, cis: { some: { ciId } } } });
+    // A release's or (Phase 207) a change's downtime is changed from its record only.
+    const d = await tx.ciDowntime.findFirst({ where: { id: downtimeId, releaseId: null, changeId: null, cis: { some: { ciId } } } });
     if (!d) throw new CmdbError("That downtime no longer exists.");
     // One downtime for all its CIs: it goes from each of them.
     const links = await tx.ciDowntimeCi.findMany({ where: { downtimeId: d.id }, select: { ciId: true } });

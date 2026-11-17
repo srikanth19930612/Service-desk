@@ -14,6 +14,8 @@ export const isViewModule = (v: unknown): v is ViewModule => typeof v === "strin
 
 const ref = (label: string, column: string, source: string, nullable = true): CriteriaField => ({ kind: "ref", label, column, source, nullable });
 const date = (label: string, column: string, nullable = true): CriteriaField => ({ kind: "date", label, column, nullable });
+/** Phase 212: a date of a change stage's own schedule (Phase 205), as the reference's UAT and Release Details. */
+const changeStageDate = (label: string, stage: string, column: string): CriteriaField => ({ kind: "date", label, column, nullable: true, via: { relation: "stageSchedules", match: { stage } } });
 
 /** The change list's columns, in the order the builder lists them. */
 export const CHANGE_CRITERIA: FieldCatalogue = {
@@ -53,6 +55,14 @@ export const CHANGE_CRITERIA: FieldCatalogue = {
   scheduledEnd: date("Scheduled end", "scheduledEnd"),
   createdAt: date("Created time", "createdAt", false),
   completedAt: date("Completed time", "completedAt"),
+  // Phase 212: the reference's Review, UAT and Release Details (the Release stage keeps actual dates only).
+  nextReviewAt: date("Next review on", "nextReviewAt"),
+  uatScheduledStart: changeStageDate("UAT scheduled start", "uat", "scheduledStart"),
+  uatScheduledEnd: changeStageDate("UAT scheduled end", "uat", "scheduledEnd"),
+  uatActualStart: changeStageDate("UAT actual start", "uat", "actualStart"),
+  uatActualEnd: changeStageDate("UAT actual end", "uat", "actualEnd"),
+  releaseActualStart: changeStageDate("Release actual start", "release", "actualStart"),
+  releaseActualEnd: changeStageDate("Release actual end", "release", "actualEnd"),
 };
 
 /** The release list's columns. */
@@ -81,6 +91,9 @@ export const RELEASE_CRITERIA: FieldCatalogue = {
   scheduledEnd: date("Scheduled end", "scheduledEnd"),
   createdAt: date("Created time", "createdAt", false),
   completedAt: date("Completed time", "completedAt"),
+  // Phase 212: the reference's Last Updated Time and Next Review On.
+  updatedAt: date("Last updated time", "updatedAt", false),
+  nextReviewAt: date("Next review on", "nextReviewAt"),
 };
 
 /**

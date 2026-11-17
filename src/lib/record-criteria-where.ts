@@ -1,6 +1,6 @@
 // Custom view conditions as a database filter (server only: it names Prisma's JSON null).
 import { Prisma } from "@/generated/prisma/client";
-import { dateSpan, isCustomField, type Clock, type Condition, type Criteria, type CustomKind, type CustomKinds, type FieldCatalogue, type Operator, type Where } from "./record-criteria";
+import { dateSpan, isCustomField, type Clock, type Condition, type Criteria, type CustomKind, type CustomKinds, type DateVia, type FieldCatalogue, type Operator, type Where } from "./record-criteria";
 
 const valuesOf = (v: Condition["value"]) => (Array.isArray(v) ? v : v === undefined || v === "" ? [] : [v]).filter(Boolean);
 
@@ -36,26 +36,30 @@ function textWhere(path: string[], op: Operator, v: string, nullable: boolean): 
   }
 }
 
-function dateWhere(column: string, op: Operator, vs: string[], clock: Clock): Where {
-  if (op === "isEmpty") return { [column]: null };
-  if (op === "isNotEmpty") return { NOT: { [column]: null } };
+function dateWhere(column: string, op: Operator, vs: string[], clock: Clock, via?: DateVia): Where {
+  // A record "has" a date when its own column holds it, or (via) when the related row holds it. A
+  // record without that row has no date, as one with the row's date empty.
+  const has = (f: unknown): Where => (via ? { [via.relation]: { some: { ...via.match, [column]: f } } } : { [column]: f });
+  // Records whose date is not inside `f`, including those with no date: "is not" and "not between"
+  // keep them, as "is not" does elsewhere.
+  const lacks = (f: unknown): Where => (via ? { [via.relation]: { none: { ...via.match, [column]: f } } } : { OR: [{ NOT: { [column]: f } }, { [column]: null }] });
+  if (op === "isEmpty") return via ? lacks({ not: null }) : { [column]: null };
+  if (op === "isNotEmpty") return via ? has({ not: null }) : { NOT: { [column]: null } };
   const a = dateSpan(vs[0] ?? "", clock);
   if (!a) return { id: { in: [] } };
-  // "Is not" and "not between" keep records with no date, as "is not" does elsewhere.
-  const orEmpty = (w: Where): Where => ({ OR: [w, { [column]: null }] });
   switch (op) {
     case "is":
-      return { [column]: { gte: a.start, lt: a.end } };
+      return has({ gte: a.start, lt: a.end });
     case "isNot":
-      return orEmpty({ NOT: { [column]: { gte: a.start, lt: a.end } } });
+      return lacks({ gte: a.start, lt: a.end });
     case "gt":
-      return { [column]: { gte: a.end } };
+      return has({ gte: a.end });
     case "lt":
-      return { [column]: { lt: a.start } };
+      return has({ lt: a.start });
     case "gte":
-      return { [column]: { gte: a.start } };
+      return has({ gte: a.start });
     case "lte":
-      return { [column]: { lt: a.end } };
+      return has({ lt: a.end });
     case "between":
     case "notBetween": {
       const b = dateSpan(vs[1] ?? "", clock);
@@ -63,8 +67,7 @@ function dateWhere(column: string, op: Operator, vs: string[], clock: Clock): Wh
       // Either order: from the earlier start to the later end.
       const start = a.start < b.start ? a.start : b.start;
       const end = a.end > b.end ? a.end : b.end;
-      const inside = { [column]: { gte: start, lt: end } };
-      return op === "between" ? inside : orEmpty({ NOT: inside });
+      return op === "between" ? has({ gte: start, lt: end }) : lacks({ gte: start, lt: end });
     }
     default:
       return {};
@@ -126,7 +129,7 @@ export function conditionWhere(c: Condition, fields: FieldCatalogue, clock: Cloc
     case "text":
       return textWhere(field.path, c.operator, vs[0] ?? "", field.nullable !== false);
     case "date":
-      return dateWhere(field.column, c.operator, vs, clock);
+      return dateWhere(field.column, c.operator, vs, clock, field.via);
     case "flag":
       return { [field.column]: vs[0] === "true" };
     case "rule": {

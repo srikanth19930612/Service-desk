@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Prisma } from "@/generated/prisma/client";
 import { CustomViewBuilder } from "@/components/custom-view-builder";
 import { CustomViewList } from "@/components/custom-view-list";
+import { favouriteMenu } from "@/components/favourite-star";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { RecordBoard } from "@/components/record-board";
 import { ChevronDown, LayoutList, List, Settings, SquareKanban, StickyNote } from "lucide-react";
@@ -15,12 +16,20 @@ import { Badge, cx, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
+import { customViewKey } from "@/lib/favourite-views";
+import { favouriteStateFor } from "@/lib/favourite-views-store";
 import { listColumnsFor } from "@/lib/list-columns-store";
-import { listRefreshFor } from "@/lib/list-refresh-store";
-import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
-import { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES, type ProblemStatusKey } from "@/lib/problems/labels";
+import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
+import { fieldColumns, fieldOf, fieldSorts, fieldText, type ListFieldDef } from "@/lib/list-fields";
+import { fieldSortIds, listFieldDefs } from "@/lib/list-fields-store";
+import { changeWhereFor } from "@/lib/changes/scope";
+import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
+import { PROBLEM_APPROVAL_LABEL, PROBLEM_STATUS_LABEL, PROBLEM_STATUSES, type ProblemStatusKey } from "@/lib/problems/labels";
 import { COMPLETED_STATUSES, isProblemView, PROBLEM_SORTS, PROBLEM_VIEWS, problemViewOrder, problemViewWhere, type ProblemView } from "@/lib/problems/list";
 import { problemWhereFor } from "@/lib/problems/scope";
+import { isProblemComputedSort } from "@/lib/problems/sort";
+import { problemLinkCounts, problemSortIds } from "@/lib/problems/sort-ids";
+import { requestWhereFor } from "@/lib/requests/scope";
 import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -48,9 +57,9 @@ const COLUMN_INCLUDE: Record<string, Prisma.ProblemInclude> = {
   subCategory: { subCategory: { select: { name: true } } },
   template: { template: { select: { name: true } } },
   urgency: { urgency: { select: { name: true } } },
+  // Phase 210 (Changes and Requests are counted per page: problemLinkCounts).
+  tasks: { tasks: { select: { status: true } } },
 };
-
-const APPROVAL_LABEL: Record<string, string> = { NOT_CONFIGURED: "Not configured", PENDING: "Pending approval", APPROVED: "Approved", REJECTED: "Rejected" };
 
 export default async function ProblemsPage({ searchParams }: PageProps<"/problems">) {
   const user = await requireUser();
@@ -70,7 +79,12 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const board = sp.layout === "board" && view !== "trash";
   const table = !board && sp.layout === "table";
   const size = pageSizeOf(sp.size);
-  const sort = sortKeyOf(PROBLEM_SORTS, sp.sort);
+  // Phase 215: the problem's additional fields are sort columns and List view columns too.
+  const fieldDefs = await listFieldDefs("problems");
+  const sorts = { ...PROBLEM_SORTS, ...fieldSorts(fieldDefs) };
+  const sort: string | null = sortKeyOf(sorts, sp.sort);
+  const own = sortKeyOf(PROBLEM_SORTS, sort);
+  const field = sort ? fieldOf(fieldDefs, sort) : undefined;
   const dir = sortDirOf(sp.dir) ?? "desc";
 
   const deleteScope = problemWhereFor(user, "delete");
@@ -86,9 +100,12 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const search: Prisma.ProblemWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
   const viewWhere = custom ? (cvs.where as Prisma.ProblemWhereInput) : problemViewWhere(view, { userId: user.id });
   const where: Prisma.ProblemWhereInput = { AND: [base, viewWhere, search] };
-  const orderBy = (sort ? orderFor(PROBLEM_SORTS[sort], dir) : problemViewOrder()) as Prisma.ProblemOrderByWithRelationInput[];
-  const columns = table ? await listColumnsFor(user.id, "problems") : [];
-  const refreshEvery = await listRefreshFor(user.id, "problems");
+  // Phase 210: people, pick lists, status and approval status are sorted per problem
+  // (problemSortIds); the dates, ID and title by the database.
+  const computed = own && isProblemComputedSort(own) ? own : null;
+  const orderBy = (own && !computed ? orderFor(PROBLEM_SORTS[own], dir) : problemViewOrder()) as Prisma.ProblemOrderByWithRelationInput[];
+  const columns = table ? await listColumnsFor(user.id, "problems", fieldColumns(fieldDefs)) : [];
+  const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "problems"), listDensityFor(user.id, "problems")]);
   const include: Prisma.ProblemInclude = table
     ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
     : {
@@ -97,9 +114,16 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
         reportedBy: { select: { name: true } },
         tasks: { select: { status: true } },
       };
+  // A worked-out sort pages through its ids (the view's newest PROBLEM_SORT_CANDIDATES at most).
+  const sortedIds = board ? null : field ? await fieldSortIds("problems", where, field, dir) : computed ? await problemSortIds(where, computed, dir) : null;
+  const pageIds = sortedIds?.slice((page - 1) * size, page * size) ?? [];
   const [rows, total, settings, templates, people] = await Promise.all([
-    board ? [] : db.problem.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
-    board ? 0 : db.problem.count({ where }),
+    board
+      ? []
+      : sortedIds
+        ? db.problem.findMany({ where: { id: { in: pageIds } }, include }).then((found) => inIdOrder(pageIds, found))
+        : db.problem.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
+    board ? 0 : sortedIds ? sortedIds.length : db.problem.count({ where }),
     getSetting("itsm"),
     canCreate ? db.problemTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
     bulk && canAssign && view !== "trash"
@@ -115,6 +139,15 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
       ? (await db.problem.findMany({ where: { AND: [editScope, { id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id)
       : [],
   );
+  // Phase 210: the Changes and Requests columns of the page's rows.
+  const shown = new Set(columns.map((c) => c.key));
+  const counts =
+    shown.has("changes") || shown.has("requests")
+      ? await problemLinkCounts(
+          rows.map((r) => r.id),
+          { changes: shown.has("changes") ? changeWhereFor(user, "view") : null, requests: shown.has("requests") ? requestWhereFor(user, "view") : null },
+        )
+      : { changes: null, requests: null };
   const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
     const p = new URLSearchParams(keep);
@@ -125,6 +158,20 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
     return `?${p}`;
   };
   const prefix = settings.problemPrefix;
+  // Phase 218: the person's favourite views and the view search in the view menu.
+  const viewLinks = (Object.keys(PROBLEM_VIEWS) as ProblemView[])
+    .filter((v) => v !== "trash" || canDelete)
+    .map((v) => ({ key: v, label: PROBLEM_VIEWS[v], href: `/problems${qs({ view: v, saved: null, cv: null, page: null })}` }));
+  const cvHref = (id: string, edit?: boolean) => `/problems${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`;
+  const { keys: favKeys, pinned } = await favouriteStateFor(user.id, "problems");
+  const fav = favouriteMenu(
+    "problems",
+    favKeys,
+    viewLinks,
+    cvs.views.map((v) => ({ id: v.id, name: v.name, href: cvHref(v.id) })),
+    custom ? (cvs.saved ? customViewKey(cvs.saved.id) : undefined) : view,
+    pinned,
+  );
 
   return (
     <ListScreen
@@ -134,10 +181,11 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
             title={custom ? (cvs.saved?.name ?? "Custom view") : PROBLEM_VIEWS[view]}
             label="Problem views"
             current={custom ? undefined : view}
-            views={(Object.keys(PROBLEM_VIEWS) as ProblemView[])
-              .filter((v) => v !== "trash" || canDelete)
-              .map((v) => ({ key: v, label: PROBLEM_VIEWS[v], href: `/problems${qs({ view: v, saved: null, cv: null, page: null })}` }))}
-            saved={<CustomViewList module="problems" views={cvs.views} current={cvs.saved?.id} hrefFor={(id, edit) => `/problems${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`} />}
+            views={viewLinks}
+            search={fav.search}
+            favourites={fav.favourites}
+            star={fav.star}
+            saved={<CustomViewList module="problems" views={cvs.views} current={cvs.saved?.id} hrefFor={cvHref} favourites={favKeys} />}
           />
           <CustomViewBuilder
             key={`${JSON.stringify(cvs.keep)}${cvs.editing ? "-edit" : ""}`}
@@ -154,6 +202,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
             open={cvs.editing}
             editing={cvs.editing}
           />
+          {fav.quickLinks}
         </div>
       }
       right={
@@ -242,8 +291,8 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
       tools={
         !board ? (
           <>
-            {table ? <ListColumnsMenu list="problems" shown={columns} /> : null}
-            <TableSettings action="/problems" sorts={PROBLEM_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "problems", minutes: refreshEvery }} />
+            {table ? <ListColumnsMenu list="problems" shown={columns} extra={fieldColumns(fieldDefs)} /> : null}
+            <TableSettings action="/problems" sorts={sorts} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "problems", minutes: refreshEvery }} density={density} />
           </>
         ) : null
       }
@@ -267,7 +316,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
         <>
           {bulk ? <BulkForm id={FORM} action={bulkProblemAction} confirm={{ trash: "Move the selected problems to the trash?" }} /> : null}
           {table ? (
-            <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all problems" /> : "", "Problem ID", "Title", ...columns.map((c) => c.label)]} empty="No problems here.">
+            <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all problems" /> : "", "Problem ID", "Title", ...columns.map((c) => c.label)]} empty="No problems here.">
               {rows.map((p) => {
                 const ref = `${prefix}${p.number}`;
                 return (
@@ -285,7 +334,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
                     </Td>
                     {columns.map((col) => (
                       <Td key={col.key} className="whitespace-nowrap">
-                        {problemCell(col.key, p as unknown as ProblemRow)}
+                        {problemCell(col.key, p as unknown as ProblemRow, counts, fieldDefs)}
                       </Td>
                     ))}
                   </tr>
@@ -293,7 +342,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
               })}
             </Table>
           ) : (
-            <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all problems" /> : "", "Problems", "Status", "Tasks"]} empty="No problems here.">
+            <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all problems" /> : "", "Problems", "Status", "Tasks"]} empty="No problems here.">
               {rows.map((raw) => {
                 const p = raw as unknown as CardRow;
                 const ref = `${prefix}${p.number}`;
@@ -356,7 +405,10 @@ type CardRow = {
   tasks: { status: string }[];
 };
 type ProblemRow = {
+  id: string;
+  customFields: unknown;
   status: ProblemStatusKey;
+  tasks?: { status: string }[];
   approvalStatus: string;
   knownError: boolean;
   createdAt: Date;
@@ -370,9 +422,24 @@ type ProblemRow = {
 const dash = <span className="text-slate-400">—</span>;
 const when = (d: Date | null) => (d ? formatDateTime(d) : dash);
 
+type LinkCounts = { changes: Map<string, number> | null; requests: Map<string, number> | null };
+
 /** One List view cell. */
-function problemCell(key: string, p: ProblemRow): ReactNode {
+function problemCell(key: string, p: ProblemRow, counts: LinkCounts, fields: ListFieldDef[]): ReactNode {
+  // Phase 215: an additional field, as the problem's page shows it.
+  const field = fieldOf(fields, key);
+  if (field) return fieldText(field, p.customFields) || dash;
   switch (key) {
+    // Phase 210: counts of what the person may see (none without access to the module), and the task ring.
+    case "changes":
+    case "requests": {
+      const of = counts[key];
+      return of ? String(of.get(p.id) ?? 0) : dash;
+    }
+    case "tasks": {
+      const tasks = p.tasks ?? [];
+      return <TaskRing done={tasks.filter((t) => t.status === "COMPLETED").length} total={tasks.length} />;
+    }
     case "priority":
       return p.priority ? (
         <Badge color={p.priority.color} shape="square">
@@ -384,7 +451,7 @@ function problemCell(key: string, p: ProblemRow): ReactNode {
     case "status":
       return PROBLEM_STATUS_LABEL[p.status].label;
     case "approval":
-      return APPROVAL_LABEL[p.approvalStatus] ?? p.approvalStatus;
+      return PROBLEM_APPROVAL_LABEL[p.approvalStatus] ?? p.approvalStatus;
     case "knownError":
       return p.knownError ? "Yes" : "No";
     case "created":

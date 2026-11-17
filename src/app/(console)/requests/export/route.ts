@@ -2,8 +2,12 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { csvCell } from "@/lib/csv-out";
 import { db } from "@/lib/db";
 import { formatCustomValue, parseValues } from "@/lib/requests/custom-fields";
-import { buildListWhere, isOverdueNow, LIST_INCLUDE, maintenanceRequestIds, parseListParams, SORTS, updatedByMeIds } from "@/lib/requests/queries";
+import { inIdOrder } from "@/lib/list-table";
+import { buildListWhere, isOverdueNow, LIST_INCLUDE, maintenanceRequestIds, parseListParams, requestOrderBy, updatedByMeIds } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
+import { isRequestComputedSort } from "@/lib/requests/sort";
+import { requestFieldDefs, requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
+import { fieldOf } from "@/lib/list-fields";
 import { getSetting } from "@/lib/settings";
 
 const MAX_ROWS = 10_000;
@@ -16,19 +20,27 @@ export async function GET(request: Request) {
   // request list is (Phase 161, SEC-09). Requesters see their requests in the portal.
   if (user.userType !== "TECHNICIAN") return new Response("Forbidden", { status: 403 });
   const params = parseListParams(Object.fromEntries(new URL(request.url).searchParams));
-  const extra = params.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : params.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {};
+  // Phase 222: the additional field searches of the column search row export with the list.
+  const fieldDefs = await requestFieldDefs();
+  const extra = {
+    fieldDefs,
+    ...(params.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : params.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {}),
+  };
   const where = buildListWhere(user, params, new Date(), extra);
   if (!where) return new Response("Forbidden", { status: 403 });
 
+  const include = { ...LIST_INCLUDE, category: { select: { name: true } }, site: { select: { name: true } } };
+  // Phase 213: a sort worked out per request exports in that order, over the same newest rows.
+  const computed = params.sort && isRequestComputedSort(params.sort) ? params.sort : null;
+  // Phase 216: and a sort by an active additional field.
+  const field = params.sort ? fieldOf(fieldDefs, params.sort) : undefined;
+  const ids = field ? await requestFieldSortIds(where, field, params.dir, MAX_ROWS) : computed ? await requestSortIds(where, computed, params.dir, MAX_ROWS) : null;
   const [settings, customDefs, rows] = await Promise.all([
     getSetting("requests"),
     db.customField.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
-    db.request.findMany({
-      where,
-      include: { ...LIST_INCLUDE, category: { select: { name: true } }, site: { select: { name: true } } },
-      orderBy: [SORTS[params.sort].orderBy, { number: "desc" }],
-      take: MAX_ROWS,
-    }),
+    ids
+      ? db.request.findMany({ where: { id: { in: ids } }, include }).then((found) => inIdOrder(ids, found))
+      : db.request.findMany({ where, include, orderBy: requestOrderBy(params), take: MAX_ROWS }),
   ]);
   const now = new Date();
   const header = ["ID", "Subject", "Kind", "Requester", "Requester email", "Technician", "Group", "Site", "Category", "Status", "Priority", "Created", "Due by", "Overdue", "First response", "Resolved", "Closed", ...customDefs.map((d) => d.label)];

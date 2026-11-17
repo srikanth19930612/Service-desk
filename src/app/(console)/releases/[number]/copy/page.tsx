@@ -33,7 +33,7 @@ export default async function CopyReleasePage({ params }: PageProps<"/releases/[
               <div className="flex flex-wrap gap-x-6 gap-y-1.5">
                 {g.stage === "submission" ? <Checkbox label="Release fields" checked disabled readOnly aria-label="Release fields (always copied)" /> : null}
                 {g.items.map((i) => (
-                  <Checkbox key={i.key} name="p" value={i.key} label={i.label} defaultChecked aria-label={`${g.label}: ${i.label}`} />
+                  <Checkbox key={i.key} name="p" value={i.key} label={i.label} defaultChecked={!i.off} aria-label={`${g.label}: ${i.label}`} />
                 ))}
               </div>
             </fieldset>

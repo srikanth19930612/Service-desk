@@ -22,6 +22,7 @@ import {
   ReleaseError,
   restoreRelease,
   saveReleaseStageNote,
+  saveReleaseStageSchedule,
   sendBackRelease,
   setReleaseStatus,
   trashRelease,
@@ -37,6 +38,7 @@ import { linkReleaseMilestone, linkReleaseProblem, linkReleaseProject, setParent
 import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 import { copyReleaseParts, releaseCopySource, releaseOwnFiles, storeReleaseCopyFiles } from "@/lib/copy-records";
 import { fileCapProblem } from "@/lib/form-files";
+import { copyFileSelection } from "@/lib/releases/file-boxes";
 import { readCopyParts } from "@/lib/releases/copy-parts";
 import { removeFiles } from "@/lib/storage";
 import { projectWhereFor } from "@/lib/projects/service";
@@ -54,12 +56,12 @@ function fail(err: unknown): FormState {
   throw err;
 }
 
-const DATE_KEYS = new Set(["scheduledStart", "scheduledEnd"]);
+const DATE_KEYS = new Set(["scheduledStart", "scheduledEnd", "nextReviewAt"]);
 const FORM_KEYS = [
   "title", "description", "typeId", "impactId", "urgencyId", "priorityId", "riskId", "reasonId", "siteId", "groupId", "categoryId", "subCategoryId", "itemId",
   "servicesAffected", ...RELEASE_ROLES.map((r) => r.field), "scheduledStart", "scheduledEnd",
 ];
-const PLAN_KEYS = ["rolloutPlan", "backoutPlan"];
+const PLAN_KEYS = ["impactDetails", "rolloutPlan", "backoutPlan", "checklist"];
 const CLOSURE_KEYS = ["closureCodeId", "closureComments"];
 const ASSIGN_KEYS = ["groupId", ...RELEASE_ROLES.filter((r) => r.key !== "requester").map((r) => r.field)];
 
@@ -135,12 +137,15 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
       const copySource = copyFrom ? await releaseCopySource(user, copyFrom) : null;
       if (copyFrom && !copySource) return { error: "The release being copied is no longer available." };
       const copyParts = copySource ? readCopyParts(formData.get("copyParts")) : new Set<string>();
-      if (copySource && copyParts.has("attachments")) {
-        const capped = fileCapProblem((await releaseOwnFiles(copySource.id)).length, files.length);
+      // Phase 203: the release's own files (Attachments) and the ticked stages' boxes, each keeping its box.
+      const pick = copyFileSelection(copyParts);
+      const copyingFiles = Boolean(copySource && (pick.own || pick.slots.length));
+      if (copySource && copyingFiles) {
+        const capped = fileCapProblem((await releaseOwnFiles(copySource.id, pick)).length, files.length);
         if (capped) return { fieldErrors: { files: [capped] } };
       }
       // Stored before the release is created, and removed again if it is not.
-      const copiedFiles = copySource && copyParts.has("attachments") ? await storeReleaseCopyFiles(copySource.id) : [];
+      const copiedFiles = copySource && copyingFiles ? await storeReleaseCopyFiles(copySource.id, pick) : [];
       let created: Awaited<ReturnType<typeof createRelease>>;
       try {
         created = await saveWithFormFiles(
@@ -224,6 +229,27 @@ export async function deleteReleaseDowntimeAction(id: string, downtimeId: string
 
 export async function saveReleaseClosure(id: string, _: FormState, formData: FormData) {
   return simple(id, (u) => updateRelease(id, readPatch(formData, CLOSURE_KEYS), actorOf(u)), "Saved.", "closure");
+}
+
+/** Phase 202: a stage's own schedule, for people who may edit that stage. */
+export async function saveReleaseStageScheduleAction(id: string, stage: string, _: FormState, formData: FormData) {
+  return simple(
+    id,
+    (u) => {
+      const when = (k: string) => {
+        const v = String(formData.get(k) ?? "").trim();
+        return v ? fromLocalInput(v, zoneOf(u)) : null;
+      };
+      return saveReleaseStageSchedule(id, stage, { scheduledStart: when("scheduledStart"), scheduledEnd: when("scheduledEnd"), actualStart: when("actualStart"), actualEnd: when("actualEnd") }, actorOf(u));
+    },
+    "Schedule saved.",
+    stage,
+  );
+}
+
+/** Phase 205: the Review stage's Next review on, for people who may edit that stage. */
+export async function saveReleaseNextReviewAction(id: string, _: FormState, formData: FormData) {
+  return simple(id, (u) => updateRelease(id, readPatch(formData, ["nextReviewAt"], zoneOf(u)), actorOf(u)), "Saved.", "review");
 }
 
 export async function saveReleaseNote(id: string, stage: string, _: FormState, formData: FormData) {

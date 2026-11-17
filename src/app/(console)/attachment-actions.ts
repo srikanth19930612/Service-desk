@@ -19,6 +19,18 @@ export async function attachFilesAction(kind: string, recordId: string, _: FormS
   return { ok: true, message: `${result.count} file(s) attached.` };
 }
 
+/** Phases 203 and 204: files into one of a release's or change's stage or Planning boxes (`slot`), as that stage's rights allow. */
+export async function attachBoxFilesAction(kind: string, recordId: string, slot: string, _: FormState, formData: FormData): Promise<FormState> {
+  if (kind !== "release" && kind !== "change") return { error: "You cannot attach files here." };
+  const user = await requireUser();
+  const files = formData.getAll("files").filter((f): f is File => f instanceof File);
+  const result = await attachToRecord(user, kind, recordId, files, slot);
+  if ("error" in result) return { error: result.error };
+  const path = await recordPath(kind, recordId);
+  if (path) revalidatePath(path);
+  return { ok: true, message: `${result.count} file(s) attached.` };
+}
+
 export async function removeAttachmentAction(attachmentId: string): Promise<FormState> {
   const user = await requireUser();
   const result = await removeRecordAttachment(user, attachmentId);

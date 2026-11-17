@@ -3515,7 +3515,7 @@ Seen in the reference on 11 November 2026: its change and release lists' views, 
 - **Table settings** (the sliders icon): sort by Change or Release ID, Title, Created time, Last updated time, Scheduled start or end, or Completed time, either way (empty dates last, ties by number); records per page 10, 25, 50, 75 or 100. Both stay in the address and through views, search and layouts. Without a column picked each view keeps its own order (scheduled ones soonest first, the rest newest first).
 - **Close on the list** (next to Assign, for people who may edit and close): Completed or Cancelled, a status comment, a closure code (or keep each record's) and closure comments. Each selected record goes through its own page's checks: its edit scope, the change or release roles for its stage, and the close permission. Completed closes only records already in their Close (changes) or Closure (releases) stage, with every task done, the closure code when required and the closure rules met; Cancelled closes any open record and needs the comment. The closure code and comments are written in the same step as the status, so a record that is not closed keeps them as they were. The result names each record that was not closed and why ("CH-5: it is not in its Close stage yet; move it there from its page"). The reference offers Close on a change still in Submission; we keep the stages, as on the record's page.
 - After a list action, every box of the list's form goes back to its default, so "Select all" clears with the rows (before, it could stay ticked while the rows were cleared).
-- Not built: favourites and pinned views, saved views for these lists (built in Phase 173 as custom views), row colours, and Print.
+- Not built: pinned views, row colours, and Print. Saved views came in Phase 173 as custom views; favourites came in Phase 218.
 - **Tests:** unit tests for the page sizes, sort columns and order, every view's filter, the approved rule and the column sets; an integration test for completing with a closure code that a setting requires (and nothing written when the close is refused), an inactive code, cancelling with a code and without a reason, the same for releases, the cancelled releases view, and the approved and my-unapproved views against CAB and approval-level fixtures; a browser test for the List view and its column chooser, sort and page size kept in the address, a new view, Close with one change refused by name, and Cancelled needing a comment, then the release List view and a release view.
 
 ## Phase 173 — Custom views on the change and release lists
@@ -3531,7 +3531,7 @@ Seen in the reference on 12 November 2026: the filter icon next to its change an
 - **Public and private.** A view is public unless "private" is ticked, as in the reference: everyone who sees the list finds it under **Public views** in the view menu, with its owner's name when it is someone else's (two people may each keep a public view of the same name). Private views are under **My views**. Only the owner sees Edit (it reopens the builder with the view's name, conditions and privacy; Save changes keeps its link) and Delete (confirmed; it goes back to the list's first view). Names are unique per person and list, whatever the case; a person keeps up to 30 views per list. Anyone who may see the list may make a public view.
 - **Read with care:** a view's conditions are checked every time they are read, from the address or from a saved view: an unknown column, a removed additional field, a wrong operator or a broken value is left out and the list says how many were ("One condition of this view no longer applies and is left out."); a view that is gone, or someone else's private view, shows "That view is no longer available" and the list's own view. At most 20 conditions, 50 values per condition and 200 characters per value.
 - **Data:** `SavedView.isPublic` (new, false by default, so the request list's saved views stay private) and an index on module and `isPublic`. Custom views are `SavedView` rows of module `changes` or `releases`, with the conditions in `params` as `cv=<json>`. The conditions are in `src/lib/record-criteria.ts` (browser safe) and `src/lib/record-criteria-where.ts` (the database filter); the columns in `src/lib/custom-view-catalogues.ts`.
-- Not built: favourites (the reference's star) and pinned quick links, a search box in the view menu, per-row AND/OR, and conditions for the request list (it keeps its own advanced filter).
+- Not built: pinned quick links, per-row AND/OR, and conditions for the request list (it keeps its own advanced filter). Favourites (the reference's star) and the search box in the view menu came in Phase 218.
 - **Tests:** unit tests for every period (weeks from the desk's first weekday, months, quarters and years across the year's turn, the last N days), the operators each column takes, the checks on conditions read from outside (unknown columns, removed additional fields, both dates for a range, a number or a tick where one is needed, size limits), and the filter each operator builds; an integration test on real changes and releases for text in any case, empty values, people by name, a yes-or-no column, days and periods in the desk's time zone, a range given either way, additional fields of text, number, check box and multi-select as they are stored, and the release list's own columns, then saved views: private and public visibility for two people, only the owner editing or deleting, names unique per person and list, opening a public view as the view and someone else's private one as gone, conditions from the address with a broken one left out, and the request list's views left private; browser tests for the builder (a missing value named by row, Apply in the address, OR and a second row, Save for everyone, the List view keeping the view), the view menu's Public views with Edit and Delete for the owner only, another technician opening it read-only, editing it to private with a date period, deleting it, and on the release list the builder at phone width and a view that cannot be opened.
 
 ## Phase 174 — The problem list as the reference has it
@@ -3543,7 +3543,7 @@ Seen in the reference on 13 November 2026: its problem list's views, List View a
 - **Table settings:** sort by Problem ID, Title, Created date, Updated date, Due by date, Resolved date or Closed date, either way (empty dates last); 10, 25, 50, 75 or 100 to a page; both kept in the address. Before it was always 25, newest first.
 - **Custom views,** the Phase 173 builder and view menu with the problem's own columns: Title, Description, Status and Approval status (the problem's own lists), Known error (yes or no), Priority, Impact, Urgency, Category, Sub category, Item, Site, Group, Technician, Reported by (by name), Template, Life cycle, Closure code, Root cause, Workaround, Created, Updated, Due by, Resolved and Closed dates, and the problem's additional fields. Saved views are kept per list, so a problem view is not offered on the change list, and saving one needs the problem view permission. The custom view code now names each list's columns, scope and additional fields explicitly, so a list it does not know is a type error rather than another list's settings. The reference's Reported Date and Region have no field here and are not offered.
 - Additional fields are matched as they are stored, case included ("North" finds "North wing", "north" does not); the record's own text columns ignore case. This was already so for the change and release lists and for the request conditions.
-- Not built: favourites and pinned views, and a Close action (the reference's problem list has none either). The reference's Refresh frequency in Table settings came in Phase 193.
+- Not built: pinned views, and a Close action (the reference's problem list has none either). Favourites came in Phase 218. The reference's Refresh frequency in Table settings came in Phase 193.
 - **Tests:** unit tests for the views' status groups (every status in exactly one), each view's filter, the order and sort columns, the default columns, and the problem catalogue (its own status, approval state and known error; a change column refused; each list's columns and additional-field module); an integration test on real problems for every view, the List view columns per person and per list, the module's own additional fields, conditions on status, approval, reporter, known error, an additional field and any-of, a saved view kept to its list, and the builder offering problem columns; a browser test for the views, the List view with the column chooser, sorting by title, and a custom view on status.
 
 ## Phase 175 — The project list as the reference has it
@@ -3555,7 +3555,7 @@ Seen in the reference on 14 November 2026: its project list's views and Trashed 
 - **Search** over the title, the project code and the number. **Table settings:** sort by Project ID, Title, Project code, Schedule start or end, Actual start or end, Projected end, Estimated hours, Estimated cost, Created time or Updated time, either way (empty values last); 10, 25, 50, 75 or 100 to a page. Before it was always 25, soonest schedule end first, which stays the order when no column is picked.
 - **Custom views,** the Phase 173 builder and view menu with the project's columns: Title, Description, Project code, Status (the project status list), Priority, Project type, Project template, Project manager and Project requester (by name: anyone can be either), Department, Site, Created by, Schedule start and end, Actual start and end, Projected end, Created and Updated time, and the project's additional fields. Saved views are kept to the project list, and saving one needs the project view permission.
 - **Trash:** Delete on the list (Phase 146) already moved projects to a trash nobody could see. Trash, for people who may delete projects, lists them; Restore brings the selected ones back, each checked against the person's delete scope on the trash itself, and the project's history says "Restored from the trash" (Project feeds: "Project restored").
-- Deleting from the trash for good, the purge after 30 days and the Deleted time column came in Phase 189, and Refresh frequency in Phase 193. Not built: conditions and sorting on % completed, actual hours and actual cost (worked out from tasks and the time log, or stored only at closure), and conditions on the estimated hours and cost (no number conditions yet). Favourites and pinned views are not built here either.
+- Deleting from the trash for good, the purge after 30 days and the Deleted time column came in Phase 189, and Refresh frequency in Phase 193. Not built: conditions and sorting on % completed, actual hours and actual cost (worked out from tasks and the time log, or stored only at closure), and conditions on the estimated hours and cost (no number conditions yet). Pinned views are not built here either; favourites came in Phase 218.
 - **Tests:** unit tests for the views (the reference's names and order, every older key, the default), each view's filter, the order and sort columns, the default columns, and the project catalogue (the status list, the manager by name, a schedule day in the desk's time zone, another list's column refused); an integration test on real projects for every view, a status added in Setup in Pending, My projects for the manager and for a member, Restore within the delete scope only with its history entry, conditions on status, manager, code, schedule end, an additional field and any-of, the builder's columns and statuses, a saved view kept to its list, and the List view columns per person and per list; a browser test for the views, the List view with the column chooser, sorting by title, the feeds keeping the layout, a custom view on status, and Delete then Restore from the Trash.
 
 ## Phase 176 — A project's Milestones tab
@@ -3642,7 +3642,7 @@ Seen in the reference on 14 November 2026: a project's Tasks tab with its views 
 - **On the selected tasks** (`src/lib/projects/task-bulk.ts`), each task going through its own page's or the board's code (closure rules, the project's rules, notices, history, its files on delete): **Close** (completed, 100 %), **Pick up** (for members of the project), **Assign owner** (a member, or nobody; not offered to a role that sees only its own tasks, and refused if it would hand one away), **Assign milestone** (one of the project's milestones the person sees, or none; someone limited to their own milestones cannot move a task out of them), and **Delete** (asks first; needs the delete right). Tasks of another project, or that the role does not show, are left out. The message says how many were done and why the others were not ("1 task(s) moved. 1 could not be moved: This task is complete ..."); closing a closed task or picking up one's own changes nothing and is not counted.
 - **Table settings:** sort by title, scheduled end or start, % completed, actual start or end, additional cost, created date, owner, priority, status (in its workflow order) or task type, either way (empty values last); without a choice the tab keeps its own order (scheduled start, then task order). 10, 25 (the default), 50, 75 or 100 to a page, with paging.
 - The column chooser's save now refreshes a list inside a record page (its route pattern with the page type).
-- Not built: Trigger (custom actions on tasks), the reference's ID, Maintenance and WorkLog Timer columns and sorts, sorting on the task template (its column came in Phase 187), Add Task as a dialog (the tab keeps its "Add a task" form), and the 10-row default page. Refresh frequency came in Phase 193.
+- Not built: Trigger (custom actions on tasks), the reference's ID, Maintenance and WorkLog Timer columns and sorts, sorting on the task template (its column came in Phase 187, its sort in Phase 217), Add Task as a dialog (the tab keeps its "Add a task" form), and the 10-row default page. Refresh frequency came in Phase 193.
 - **Tests:** unit tests for the sorts (status in its workflow order, task type, empty values last, no sort for the tab's own order), the layouts, the page bounds and the bulk messages; an integration test on real tasks and project roles for the rights needed (task edit or delete, a watcher and an outsider refused), Close with another project's task and an unknown id left out and a closed task not counted, Pick up for members only and within what the role shows, Assign owner to members only and never away from a doer, Assign milestone within the project and the person's milestones, a project rule's refusal reported in the message, and Delete; a browser test for Quick add, the view counts, Assign milestone and a milestone's view, Pick up, Assign owner, Close, the completed and pending views, the List view keeping the view, the column chooser, sorting by title in both views, Delete after asking, and the board layout.
 
 ## Phase 183 — The task dependency rule
@@ -3762,7 +3762,7 @@ Seen in the reference while checking this phase: the Table Settings of its proje
 - **Table settings** (`src/components/table-settings.tsx`) on the seven lists that have them (projects, problems, changes, releases, purchase orders, and a project's Tasks and Milestones tabs) end with **Refresh frequency** and its own Save, under the sort and page settings, which stay in the address as before. The message says "Refreshes every 3 minutes." or "Refresh turned off."; the settings icon is highlighted while one is on. The board layouts have no Table settings and do not refresh.
 - **The refresh** (`src/components/list-refresher.tsx`): every so many minutes the list's data is fetched again in place (Next's router refresh), so the address, the view, the search, the layout, the scroll position and anything typed stay. A refresh that comes due waits, and tries again 15 seconds later, while a menu of the page is open, rows are ticked for a bulk action, or the cursor is in a field (the search, Quick add, a form), so nothing closes or is lost under the person; in a background tab it waits until the tab is looked at again. On a project page only the open tab's list refreshes.
 - **Trashed projects** are no longer links: their pages are gone while they are in the trash (Phase 189), so the trash shows each project's number and title as plain text in both layouts, as the purchase order trash does (Phase 192).
-- Not built: a refresh on the lists without Table settings (the request list, Activities and the others), and taking a choice the moment it is picked, as the reference does (ours has its Save).
+- Not built: a refresh on the lists without Table settings (Activities and the others; the request list got Table settings with its refresh in Phase 213), and taking a choice the moment it is picked, as the reference does (ours has its Save).
 - **Tests:** unit tests for the choices and their labels, reading them from a form or the store, the seven lists, each person's choice per list (Never for none, junk dropped, Never leaving the list out) and when a due refresh waits (a background tab, an open menu, ticked rows, typing); an integration test for the choice kept per person and per list, replaced and cleared, three lists saved at the same moment, the columns and the refresh leaving each other alone, and junk or a missing person ignored; a browser test, with the browser's clock moved on, for the reference's choices, the choice kept across a reload and apart from the purchase list, a project added elsewhere appearing after 3 minutes with nothing done, ticked rows and an open menu holding the refresh back until they are cleared, a background tab waiting and refreshing once it is shown again, and Never stopping it. The Phase 189 browser test checks that the trash links to no project in either layout.
 
 ## Phase 194 — Files on the new and edit forms
@@ -3807,7 +3807,7 @@ Seen in the reference while checking this phase (menus opened, nothing chosen): 
 - **A problem's Actions,** in the reference's order: **Add note** (the Conversations tab with Add note open), **Add task** (the Tasks tab's form), **Add worklog** (the Worklogs tab's form), **Mark as known error** or **Unmark known error** (the Solution tab's tick from the menu: it needs a workaround first, as the tick does, and goes in the history; `setKnownError`, `src/lib/problems/known-error.ts`), Add reminder (ours), Copy problem, **Delete problem** (until now "Move to trash"; it still moves it to the trash), Revoke life cycle, **Make an announcement** (the Announcements tab's form), and **Send notification**, **Notify incident technicians** and **Notify incident requesters** (the Conversations tab with Send notification open on these addresses, or on the linked requests' technicians or requesters; `src/lib/problems/conversation-open.ts`).
 - **A change's and a release's Actions:** **Add note**, **Add task** and **Add worklog** (their tabs' forms), Copy change, **Delete change** or **Delete release** (until now "Move to trash"), **Make an announcement**, and for a change whose workflow has a review stage **Enter review details** (its stage notes); Send back and Cancel stay as ours. The header's Workflow button is the reference's Workflow item.
 - Each link lands on its form: the Notes, Tasks and Worklogs tabs' forms, the announcement form and the task's worklog form have their own anchors.
-- Add task from template on problems, changes and releases came in Phase 198, Copy release in Phase 199, Send notification on changes and releases in Phase 200. Not built: Refresh schedule conflicts (a change's conflicts are worked out each time its page opens).
+- Add task from template on problems, changes and releases came in Phase 198, Copy release in Phase 199, Send notification on changes and releases in Phase 200, and Refresh schedule conflicts in Phase 206.
 - **Tests:** unit tests for the form a problem's Actions open (each audience, Add note, anything else, a notify item over a note); an integration test for Mark as known error needing a workaround, marking and unmarking with both changes in the history and nothing written when nothing changes, and someone who may only view the problem or a problem in the trash refused; a browser test for the problem's Actions in the reference's order and each one landing on its form, Mark as known error refused without a workaround then done with the side panel and the item turned, a change's, a release's and a project's Actions in order, the milestone's Delete milestone in the header and not in Actions, and the task's Edit, Close and Delete in the header with Add worklog and Add comment in Actions. The Phase 49, 56, 181, 188 and 190 browser tests now find Delete in the header.
 
 ## Phase 198 — Add task from template on problems, changes and releases
@@ -3818,7 +3818,7 @@ Seen in the reference while checking this phase (nothing was added there): a pro
 - **Add task from template** (Actions on a problem, change or release, after Add task; the pages `/problems|changes|releases/<number>/tasks/from-template`, `src/components/work-template-picker.tsx`): the task templates offered for that kind of record (switched on, and offered for problems, changes or releases as Setup's "Offered in" says, or for every module; `src/lib/work/template-tasks.ts`, pure), each with its tick, Select all, and Add task(s). Each ticked template becomes a task through the record's own task save (`addWorkTasksFromTemplates`, `src/lib/work/task-templates.ts`): the template's title, description, type, group, priority, estimate, cost and reminder, nobody's yet, on no stage of its own, due that many hours from now; the history and the usual notices follow. At most 20 at a time; a template not offered there, switched off or gone is left out, and the message says so when none is left. Back on the Tasks tab, it says how many were added.
 - **Who:** people who may add the record's tasks, as its Tasks tab's form decides: the record's edit rights, a change's or release's stage roles too, and not once it is completed; a record in the trash takes none.
 - **The task's page** names its task template in the side panel, and its edit forms (there and on the Tasks tab) follow the template's task layout, as request tasks do.
-- Not built: Refresh schedule conflicts (Phase 197). Copy release came in Phase 199, Send notification on changes and releases in Phase 200.
+- Copy release came in Phase 199, Send notification on changes and releases in Phase 200, and Refresh schedule conflicts (Phase 197's last gap) in Phase 206.
 - **Tests:** unit tests for the templates offered per kind (every module, its own module, standalone, requests or projects only, switched off), the limit, and the task a template makes (its fields, nobody's, no stage, due that many hours from now, or no due date); an integration test for the templates each kind offers in Setup order, tasks made on a problem with their template, estimate, cost, due time and history and the task's page naming the template, a change and a release with their own templates, the refusals (no right, nothing ticked, more than 20, only templates not offered, another kind, an unknown record, a problem in the trash), and a deleted template leaving its tasks without its name; a browser test that sets up a template for every module and one for changes only, adds a task to a problem from Actions (nothing ticked refused, Select all both ways, the count on the Tasks tab, the task's page naming its template), adds both templates to a change, and checks a release does not offer the change-only template.
 
 ## Phase 199 — Copy release
@@ -3829,7 +3829,7 @@ Seen in the reference while checking this phase (opened and cancelled; nothing w
 - **Step two** is the New release form filled in from the source: its title, description, type, impact, urgency, priority, risk, reason, site, group, services affected, category, requester, assets, CIs and additional fields; its people (built-in and custom roles) when Release roles is ticked and the person may assign them; its scheduled start and end left empty, as the reference's form shows them. No template is picked there. Create release makes the release as any new one (form rules, notices, the Phase 194 files).
 - **The parts then copied** (`copyReleaseParts`, `src/lib/copy-records.ts`, one transaction): the source's template while it is still active (set after, so its tasks are not added twice), the roll out and back out plans, the ticked stages' notes, the ticked stages' tasks (tasks of no stage go with Submission; open, without dates or progress, keeping their owner, priority, type, group, estimate, cost, reminders, additional fields and task template while it exists; their dependencies are not copied), the downtimes with their CIs (scheduled times kept, so they show on the CMDB calendar at the same times; not their actual times, notices or changes; the hourly notices go only for windows still ahead, so a copy of an old release's downtime announces nothing), and the source's own files stored again (counted with the form's against the 50-file cap). Both histories say so ("Copied from another release", "Copied to a new release"). The release is created first: should copying the parts fail after it (a database failure), it stands without them and the error page shows.
 - **Checked again on save:** the source must still be one the person may see and not in the trash, and only known parts are taken, whatever the form posts. The source's files are stored before the release is created and removed again if it is not; a file missing from storage refuses the copy and names it.
-- Not built: the reference's Impact Details, Checklist, Test Cases, Test Plans, per-stage attachments and per-stage scheduled dates (a release has none of them here), and choosing the workflow on the form (releases here have one stage list).
+- Not built: choosing the workflow on the form (releases here have one stage list). Impact Details and Checklist came in Phase 201, the stages' own scheduled dates in Phase 202, and the stages' file boxes (Test Cases, Test Plans, Issues Found, Attachments) in Phase 203.
 - **Tests:** unit tests for the choices in stage order with their labels and keys, reading the parts from the address or the form (unknown ones dropped), and the stages whose notes and tasks come along; an integration test for the source (seen, not seen, unknown, in the trash), a copy of every part (template, plans, notes, tasks with stage, owner, estimate and template, open and undated, the downtime with its CI and without its actual time or notice, the file stored again with the same content, both histories, the source untouched), a copy of some parts only, a template switched off and a task template deleted since, and a missing file refusing the copy; a browser test that copies a release from Actions with Attachments unticked, checks step one's choices and step two's filled-in form with empty dates, and finds the tasks but not the file on the copy and both histories; and one that copies a release made from a release template with every part ticked, finding its file stored again and each template task once.
 
 ## Phase 200 — Send notification on changes and releases
@@ -3843,6 +3843,627 @@ Seen in the reference while checking this phase (both dialogs opened and cancell
 - **Who:** the people who may add the record's notes (its edit rights, a change's or release's stage roles too, not once it is completed), never on a record in the trash. The history says "Notification sent" with the subject and how many it went to.
 - Not built: the reference's Users search (people are reached by their roles, the related groups or their address), Organization Roles, the CMDB, manager and team head choices, attachments, roles and groups in Cc and Bcc, and replies to these emails coming back to the record (a problem's do).
 - **Tests:** unit tests for the subject and message in the reference's words, typed addresses (split, lower case, each once, the ones that are not addresses), the ticked roles and groups (each once, unknown groups dropped), the groups each kind offers, To, Cc and Bcc each address once, and `open=notify`; an integration test for a release's choices (its roles with their active holders, a custom role, every group's count with a trashed change and a request it caused left out), a change's (its CAB members as a role, its own groups), who roles, All roles and groups reach, an email to roles, groups and an address with Cc and Bcc each address once and the history, a change's to its CAB and its releases' managers, the refusals sending nothing, the rights and a release in the trash or gone, and the tab listing the email (with its Cc, never its Bcc), notes and system mails by filter; a browser test that sends a release's notification from Actions (the form's filled-in subject and message and its choices, nobody in To refused with the subject kept, All release roles with Cc and Bcc, the email listed without its Bcc, the Emails filter, the history, the old Notes address) and a change's to a typed address after a bad one is refused. The Phase 197 browser test now finds Send notification in both menus and Add note on the Conversations tab; the Phase 44 and problems browser tests click the tab's own Send notification and Add note, as the problem's Actions offer both since Phase 197. The Phase 172 and 191 browser tests tick their columns again until the list shows them all: on a production build the column chooser's Reset can answer after the next ticks were made, and its form remounts without them.
+
+## Phase 201 — A release's Impact details and Checklist
+
+Seen in the reference while checking this phase (an editor opened and cancelled; nothing was saved): a release's Planning > Details has four sections, Impact Details, Rollout Plan, Backout Plan and Checklist, each a text box with "Updated by <name> on <date>" above it, its own Edit and its own attachments; a change's Planning (CH-3) has the same four. Its Copy Release lists Impact Details, Roll Out Plan, Back Out Plan, Checklist, Downtime and Tasks under Planning. Until now a release here had only the two plans, and a change's sections said nothing of who last changed them.
+
+- **Storage** (migration `20261216160000_phase201_release_impact_checklist`: two empty text columns on releases; no rows change): a release's Impact details and Checklist.
+- **Planning** (`src/components/plan-sections.tsx`): a release's Planning tab has the reference's four sections in its order, Impact details, Rollout plan, Backout plan and Checklist, saved together with the one Save as before, then its downtimes. Each section says "Updated by <name> on <date>" (in the viewer's time zone) once someone has changed it: the newest edit in the record's history that changed that field (`planUpdates`, `src/lib/plan-updates.ts`, one look per field; the system's own edits say "System"). A change's Planning tab shows the same lines, and its Impact is now named Impact details, as the reference names it. A section filled in by a template when the record was made, or by Copy release, shows no line until someone changes it.
+- **Everywhere a release's plans go:** its history ("Impact details", "Checklist"), release templates (Setup's template form has both, and a new release takes them from its template), the Planning stage's closure rule (Setup can ask for either before a release leaves Planning; the stage's fields are now listed in the reference's order), and Copy release (Phase 199), which offers both under Planning in the reference's order and copies each only when ticked.
+- Not built: the reference's per-section Edit (one Save keeps all four, as on changes), and rich text in them. A release's sections got their own attachments in Phase 203, a change's in Phase 204.
+- **Tests:** unit tests for the sections in the reference's order, a release template's two new fields (blank ones dropped), the Planning closure-rule fields in order, and the copy parts (the Phase 199 test now lists all seven Planning choices); an integration test for saving both with the history's labels, each section naming the last person to change that field and none for an untouched one (the newest edit winning, a save changing nothing writing nothing), the system named as such, a change's sections, a template filling both with no line, the closure rule refusing to leave Planning without them, and a copy with only the Checklist ticked; a browser test for the four sections in order, two filled in with their lines and the others without, the history, a copy with Impact details ticked and Checklist unticked, and a change's four sections.
+
+## Phase 202 — A release stage's own schedule
+
+Seen in the reference while checking this phase (nothing was changed there): a release's Development, Testing, Review and the stages between have a Schedule block of their own, "Scheduled Start … Scheduled End …" and "Actual Start … Actual End …", each date edited where it stands and "Not Configured" until set; Submission shows the release's own scheduled dates, and Planning and Closure have none. The Review stage also has a "Next Review On" date. Copy Release offers each such stage's "Scheduled Start and End", the one choice not ticked to start with.
+
+- **Storage** (migration `20261216170000_phase202_release_stage_schedule`: a new table; no rows change): one row per release and stage once something is set, with the scheduled and actual start and end.
+- **On the stage's card** (the Stage notes tab; `src/components/release-stage-schedule.tsx`): Development, Testing, UAT, Deployment, Training and Review (`SCHEDULED_STAGES`, `src/lib/releases/stage-schedule.ts`, pure) show a Schedule block above their notes. People who may edit that stage (as their release roles in Setup decide) get, unlike its notes, the stage's dates before the release reaches it too, so a stage can be planned ahead and its actual dates filled in afterwards: the four dates as inputs in their own time zone and Save schedule; others read them, "Not configured" until set. A date can be cleared.
+- **Checked on save** (`saveReleaseStageSchedule`, `src/lib/releases/service.ts`): only those six stages, readable dates, each end after its start, and a release neither in the trash nor closed; a refused save keeps what was typed and changes nothing. The history says "Stage schedule changed" with each date that changed ("Testing scheduled start", from and to); a save changing nothing writes nothing.
+- **Copy release** (Phase 199): each of those stages offers "Scheduled start and end", unticked to start with as in the reference; ticked, the copy takes that stage's scheduled dates, never its actual ones.
+- Not built: the reference's in-place editing of each date (ours is a small form), the stages' windows on the release calendar, and actual dates filled in on their own when a stage starts or ends (they are set by hand, as the reference's appear to be).
+- **Tests:** unit tests for the six stages and the four dates, the checks (none, any, an end before its start for both pairs, an unreadable date), the history's lines, and the copy choices (the Phase 199 test now lists each stage's scheduled dates, the only ones unticked); an integration test for saving two stages with the history's lines, the actual dates added later, the same dates again writing nothing, a date cleared, the refusals (an end before its start, Submission, Planning, Closure or an unknown stage, an unreadable date, a release in the trash) saving nothing, and a copy taking a ticked stage's scheduled dates without its actual one and nothing for another stage; a browser test for the six blocks, an end before its start refused with the typed dates kept, three dates saved and kept after a reload, the history, and Copy release with the Testing dates unticked, then ticked and found on the copy without the actual date. The Phase 199 browser test waits longer for a release template to be listed on a cold server.
+
+## Phase 203 — A release's stage and Planning file boxes
+
+Seen in the reference while checking this phase (nothing was changed there): a release's stages each have their own file boxes ("Drag and drop files here") beside their details: Planning's Impact Details, Rollout Plan, Backout Plan and Checklist one each; Development, Training, Review and Closure "Attachments"; Testing "Test Cases" and "Issues Found"; UAT "Test Plans" and "Issues Found"; Deployment "Issues Found". Submission's Attachments are the release's own. Copy Release lists Attachments on some stages.
+
+- **Storage** (migration `20261216180000_phase203_release_file_boxes`: one empty column on files with its index; no rows change): the box a release file sits in (`slot`, such as `testing.testCases`); none for the release's own files and every other record's.
+- **The boxes** (`RELEASE_FILE_BOXES`, `src/lib/releases/file-boxes.ts`, pure; `ReleaseFileBox`, `src/components/record-attachments.tsx`): Planning's four under the plan on its tab (one form cannot hold the plan's Save and the boxes' own, so they sit together below it), and each later stage's on its card on the Stage notes tab, stacked, each named for its stage ("Testing: Test cases", "Development: Attachments"). Each lists its files (to download, removed after asking) and takes more with its own drop box and Attach.
+- **Kept apart:** a box's files are not in the release's own Attachments in the side panel, nor on its edit form, which can neither list nor remove them; the side panel and the edit form keep the release's own files only. The 50-file cap counts every file the release keeps, in all its boxes.
+- **Who** (`mayEditReleaseBox`, `src/lib/record-attachments.ts`): the release's edit rights and its release roles' edit right on the box's own stage, for attaching and removing alike: a role that edits Testing fills Testing's boxes, ahead of time too, but not Review's (the release's own Attachments still follow its current stage, as before). As the release's own Attachments, a file is not a field, so a closed release still takes one. Only a release's known boxes take files; any other box, or a box on another kind of record, is refused. A release in the trash takes none.
+- **The history** says which box: "File attached" and "Attachment removed" with "Testing: Test cases: plan.txt".
+- **Copy release** (Phase 199): Attachments under Submission takes the release's own files as before; each stage with boxes now offers its own Attachments (ticked to start with), and the copy keeps each file in its box.
+- Not built: cloud attachments, and moving a file from one box to another. A change's boxes came in Phase 204.
+- **Tests:** unit tests for the boxes stage by stage, their slots and names (never a bare "Attachments"), and which files a copy takes (the Phase 199 and 202 copy tests now list each stage's Attachments); an integration test for a box's file kept out of the release's own list with the history naming the box, unknown boxes and boxes on a problem refused, a role editing Testing but not Review (attaching and removing, its history, and not the release's own Attachments either), the edit form refusing a box's file, the cap counting every box, a release in the trash, and a copy taking the own files and Testing's but not Review's, each keeping its box; a browser test for Planning's four boxes in order with a file kept out of the side panel, Testing's two boxes taking a file that downloads as it went in, none on Submission, the history, and a copy with Planning's Attachments unticked bringing Testing's file into its box but no Planning file.
+
+## Phase 204 — A change's stage and Planning file boxes
+
+Seen in the reference while checking this phase (on CH-3, whose workflow has every stage; nothing was changed): a change's Planning sections take their own attachments as a release's do; Implementation, Review and Close each have "Attachments"; UAT has "Test Plans" and "Issues"; Release has "Issues"; CAB Evaluation has none. Its Actions also offer Enter Impact Details, Enter Rollout Plan, Enter Backout Plan and Enter Checklist, before Enter Review Details (CH-6, whose workflow has no Planning, showed none of them in Phase 197). The UAT stage also has its own schedule, the Release stage its actual dates, and Review a Next Review On date.
+
+- **The boxes** (`FILE_BOXES`, `src/lib/stage-file-boxes.ts`, pure, which now holds a release's (Phase 203) and a change's; no migration, the Phase 203 column serves both): a change's Planning boxes under the plan on its tab, when its workflow has Planning, and each later stage's on its card on the Stage notes tab, only for the stages of its workflow, each named for its stage ("UAT: Test plans", "Release: Issues", "Implementation: Attachments").
+- **As a release's** (Phase 203): a box's files stay out of the change's own Attachments (side panel and edit form); the 50-file cap counts them all; the history names the box; they are attached and removed by people with the change's edit rights and their change roles' edit right on the box's own stage (`mayEditStageBox`, `src/lib/record-attachments.ts`, for both kinds), ahead of time too; a closed change still takes them, as its own Attachments do; only the change's known boxes on stages of its workflow take files (a Standard change has no Planning or UAT boxes). Copy change copies no files, as before.
+- **Actions** on a change whose workflow has Planning, for people who may edit that stage: Enter impact details, Enter rollout plan, Enter backout plan and Enter checklist, after Send notification and before Enter review details, each opening the Planning tab at that section (`#plan-<field>`).
+- Not built: the reference's per-stage Description beyond our stage notes. A change's UAT and Release schedules and its Next Review On came in Phase 205.
+- **Tests:** unit tests for a change's boxes stage by stage, their names, and the two kinds' boxes kept apart; an integration test for a change's box kept out of its own list with the history naming the box, a release's box or the CAB refused on a change, a Standard change refusing Planning and UAT boxes but taking Close's, a role editing UAT but not Review (attaching and removing, with the history), and the edit form refusing a box's file; a browser test for the Enter items in order landing on the Checklist, Planning's four boxes, the stages' boxes (none on Submission or CAB) with a file in UAT's Test plans kept out of the side panel, the history, and a Standard change with no Enter items and only Implementation's and Close's boxes.
+
+## Phase 205 — A change's UAT and Release schedules, and Next review on
+
+Seen in the reference while checking Phase 204 (CH-3, every stage; nothing was changed): a change's UAT stage has a "UAT Schedule" with Scheduled Start and End and Actual Start and End, its Release stage a "Release Schedule" with Actual Start and End only, and its Review stage a "Next Review On" date and time; a release's Review stage has "Next Review On" too (RL-4: Not Configured).
+
+- **Storage** (migration `20261216190000_phase205_change_stage_schedule`: a new table and two empty columns; no rows change): a change's stage schedules (one row per change and stage once set), and the Next review on of changes and releases.
+- **A change's schedules** (`CHANGE_SCHEDULE_FIELDS`, `src/lib/changes/stage-schedule.ts`, pure; `saveChangeStageSchedule`, `src/lib/changes/service.ts`): on the UAT card of the Stage notes tab, the four dates; on the Release card, the actual start and end only (any scheduled date sent for it is left empty). As a release's (Phase 202, whose block and checks they share, `src/components/release-stage-schedule.tsx`): set by people who may edit that stage, ahead of time too, in their own time zone; read by others ("Not configured"); readable dates, each end after its start; only on a stage of the change's workflow (a Standard change has neither), never on a closed change or one in the trash; the history says "Stage schedule changed" with each date ("UAT scheduled start", "Release actual end"), and a save changing nothing writes nothing.
+- **Next review on** on the Review card of a change and of a release, first on the card as in the reference: a date and time for people who may edit the Review stage (the record's own save, so its history says "Next review on" from and to), read by others. Copy change does not copy it (nor the stage schedules); Copy release's form never had it.
+- Not built: reminders or notices when a Next review on comes, the change's schedules on the change calendar, and the reference's in-place editing (ours is a small form).
+- **Tests:** unit tests for a change's stages with a schedule and their dates, the Release stage keeping only its actual dates, and the history's lines in the change's stage names; an integration test for UAT's four dates and the Release stage's actual ones with the history (scheduled dates sent for Release dropped, the same dates again writing nothing), the refusals (Planning, Review, Close or an unknown stage, UAT on a Standard change, an end before its start, a closed change) saving nothing, and Next review on saved on a change and a release with their history and not copied with a change; a browser test for a Normal change's UAT and Release blocks (only Release's actual dates, an end before its start refused, both kept after a reload), its Next review on kept, the history, and a release's Review card's Next review on.
+
+## Phase 206 — Who last updated a stage, and Refresh schedule conflicts
+
+Seen in the reference while checking this phase and Phases 202 to 205: each stage's details of a release or change end with "Last Updated By <name> on <date>" (or "Updated by"); a change's Actions offer Refresh Schedule Conflicts last, which reloads its schedule's conflict markers without a message (CH-3; nothing else changed). A change's Planning > Schedule there also lists several downtimes of its own, with Add Downtime; they came in Phase 207.
+
+- **Last updated by** (`stageUpdates`, `src/lib/stage-updates.ts`): at the foot of each stage card on the Stage notes tab of a release and of a change, "Last updated by <name> on <date>" (in the viewer's time zone): the newest change to that stage's notes, its own schedule (Phases 202 and 205), the files in its boxes (Phases 203 and 204), or, on Review, its Next review on (Phase 205), from the record's history. The record's own fields and its own Attachments are not a stage's; a stage nobody has touched says nothing; the system's own edits say "System".
+- **Refresh schedule conflicts** (a change's Actions, last, as in the reference; `conflictCheckMessage`, `src/lib/changes/conflict-check.ts`, pure): ours are worked out each time the change opens, so the item opens the change again with a line saying what the check found: nothing to check without a scheduled start and end, none, or which of a freeze window, the maintenance windows and other changes at the same time it hit, with the usual notices below it. It changes nothing.
+- Not built: a stage's line covering its tasks and approvals (they have their own history). A change's own list of downtimes came in Phase 207.
+- **Tests:** unit tests for the check's wording (no schedule, none, each thing it can find, alone and together); an integration test for a release's stages (nothing at first, a note and a schedule each counted for their own stage only, the release's own fields and files not counted, a later file in Testing's box and Review's Next review on) and a change's (UAT's note, the Release stage's box apart from the change's own files, Review's Next review on); a browser test for a release's Testing card naming who saved its schedule and Development saying nothing, and a change's Refresh schedule conflicts without a schedule and then with one.
+
+## Phase 207 — A change's own downtimes
+
+Seen in the reference while checking this phase (CH-3; the Add Downtime dialog was opened and cancelled, nothing was saved): a change's Planning > Schedule has a "Downtime Schedule" table (Description, Downtime Type, Scheduled Start, Scheduled End, Associated Release) with Add Downtime, whose dialog asks for a Description, Downtime Type, Services Affected, CIs Involved and the Scheduled Start and End.
+
+- **Storage** (migration `20261216200000_phase207_change_downtimes`: one empty column, its index and key; no rows change): a downtime can belong to a change, as one can to a release (Phase 132). It is deleted with the change when the change is deleted for good.
+- **The Downtime schedule** at the foot of a change's Planning tab (`ChangeDowntimes`, `src/components/change-downtimes.tsx`): first the downtime window from the change's own form, read-only here (it is still edited with the change, so nothing moves); then the change's own downtimes, each with its services and CIs, Edit and Delete; then the downtimes of releases that name the change (Phase 136), among the releases the person may see, with the release linked as their Associated release. Add downtime opens a form with the reference's fields.
+- **Adding and changing them** (`saveChangeDowntime` and `deleteChangeDowntime`, `src/lib/changes/downtimes.ts`): on every change, as the plan's sections on the same tab are, whether or not its workflow has a Planning stage; by people who may edit Planning under their change roles (the right those sections use), ahead of time too, in their own time zone; a description, an optional active downtime type, the services affected as text, the CIs involved among the change's own CIs (none is allowed), and a scheduled start and end, the end after the start. Never on a closed change or one in the trash. The change's history says "Downtime added", "Downtime changed" or "Downtime deleted" with its description; each CI's history says it was added, changed, removed or deleted, as for any downtime.
+- **Elsewhere:** each CI involved lists it on its Downtimes tab with "Change" as its origin, linking to the change's Planning tab, without Edit or Delete there (the CI's own save and delete refuse it); a release's Downtime list shows its changes' own downtimes as from the change; the CMDB rules (Phase 52) tell the CIs' owners, managers and picked technicians when one is scheduled, moved or covers more CIs, and the hourly start and end notices cover it; a change in the trash takes its downtimes off its CIs' Downtimes tabs, the business views, its releases' lists and the notices until it is restored. Copy change does not copy them.
+- Not built: the reference's in-place dialog (ours is a form under the list), and the change's own downtimes on the change calendar.
+- **Tests:** an integration test for a change's downtime (a CI not the change's, an end before its start and an empty description refused; the change's CIs, services and history; none of its CIs needed; an edit taking a CI off with the CI's history; the CI's own save and delete and another change refused; delete with both histories), and for one going with a change in the trash and back, refused on a closed change, and deleted with the change; a browser test for the form's window read-only, an end before its start refused, adding, editing, the CI's Downtimes tab showing it from the change without Edit or Delete, a release started from the change listing it, deleting, and the history.
+
+## Phase 208 — The change list's sorts and columns as the reference has them
+
+Seen in the reference while checking this phase (its change list's Table Settings and column chooser; the chooser was opened and nothing was saved): it sorts changes by Change Type, Maintenance, Change Requester, Group, Created Time, Item, Workflow, Approval Status, Impact, Priority, Scheduled End, Reason for Change, Sub Category, Status, Scheduled Start, Template, Change ID, Title, Change Owner, Urgency, Change Manager, Site, Stage, Completed Time, Change Risk, Category, Next Review On, Release Actual and Scheduled Start and End, UAT Scheduled and Actual Start and End, Budget, Implementation Status and Closure Code; its column chooser offers the same fields, with Emergency, Linked Changes, Problems, Retrospective, Roles and Tasks. Ours sorted by Change ID, Title and five dates only. Its release list sorts by 27 columns; that list is next.
+
+- **Sort columns** in Table settings (`CHANGE_SORTS`, `src/lib/changes/list.ts`): after the seven it had (Last updated time stays, though the reference's change list lacks it), every one of the reference's that has a field here. **Status** and **Workflow** go by name and **Next review on** by date (empty last), in the database. The rest are worked out per change (`src/lib/changes/sort.ts`, pure, and `changeSortIds`, `src/lib/changes/sort-ids.ts`), as the purchase order list's are (Phase 196): people and pick lists by name, case and accents aside, numbers in order; **Priority**, **Impact**, **Urgency** and **Change risk** in their order in Setup, as their pick lists show them (our reading: the reference's demo has too few changes to tell); **Stage** in the order a change goes through them; **Approval status** (Approved, Not approved, the Phase 172 rule); **Maintenance** (Yes for a change a maintenance schedule raised, as the Changes from maintenance view counts them, our reading); and the UAT stage's four dates and the Release stage's actual ones (Phase 205). Changes without a value come last whichever way; ties go by change number, newest first, so a row keeps its place between pages.
+- **Paging under such a sort** looks through the newest 5,000 changes of the view, as Phase 196 does, reading only what the sort needs; the count and the pages follow it, and the page's rows are read by id. Both layouts follow the sort, and it stays in the address through views, custom views, search and layouts; the board keeps its own order.
+- **Columns** for the List view (`LIST_COLUMN_SETS.changes`, off until picked): Approval status, Closure code, Item, Maintenance, Next review on, Reason for change, Retrospective (Yes or No), Sub category, UAT scheduled start and end, UAT actual start and end, and Release actual start and end, each in the viewer's time zone where it is a date.
+- Not built: Budget, Implementation status and Emergency (no field behind them here; Emergency is not read from a change type, as in Phase 173), the Release stage's scheduled start and end (it keeps actual dates only, Phase 205), the reference's Linked Changes, Problems, Roles and Tasks columns (not seen filled), and Next review on and the stages' dates in the custom view builder (built in Phase 212).
+- **Tests:** unit tests for the reference's sort columns offered (Budget and the Release stage's scheduled dates not), each one either worked out per change or a field the database sorts, Status and Workflow by name and Next review on with empty dates last, a change's value for each kind (a trimmed name, a ranked pick list, a stage, approval, maintenance, a stage's date), the order by name (case aside, numbers in order, ties newest first, none last both ways), by stage and by a stage's date, and the new columns off until picked; an integration test on real changes for owners by name with none last both ways, a risk in its Setup order against its name, stages in a change's life, approved first, a UAT date with none last, the list's own filter kept, and Next review on and Status sorted by the database; a browser test for Stage both ways from Table settings with the address kept, the Template view keeping the sort, and the Approval status, Retrospective, Next review on and UAT scheduled start columns.
+
+## Phase 209 — The release list's sorts and columns as the reference has them
+
+Seen in the reference while checking this phase: its release list's Table Settings and column chooser. Linked Release, Roles and Tasks were shown to see what they hold, then taken off again, so the list is back to its seven columns.
+- **Sorts:** it sorts releases by Template, Release ID, Release Requester, Title, Release Engineer, Urgency, Group, Reason for Change, Created Time, Item, Workflow, Release Manager, Impact, Type, Priority, Scheduled End, Site, Scope, Completed Time, Stage, Last Updated Time, Risk, Category, Sub Category, Scheduled Start, Status and Closure Code.
+- **Columns:** its chooser shows Type, Stage, Status, Priority, Release Engineer, Scheduled End and Emergency, and offers Category, Closure Code, Completed Time, Created Time, Group, Impact, Item, Last Updated Time, Linked Release, Reason for Change, Release Manager, Release Requester, Risk, Roles, Scheduled Start, Scope, Site, Sub Category, Tasks, Template, Urgency and Workflow.
+- **What its new columns hold:** Linked Release reads "Linked to RL-1" on a release that is part of another and "3 release(s) linked" on that other. Tasks reads "0% 0 / 15", or "-" without tasks. Roles was empty on every row.
+
+Before this phase, ours sorted by Release ID, Title and five dates only.
+
+- **Sort columns** in Table settings (`RELEASE_SORTS`, `src/lib/releases/list.ts`): after the seven it had, every one of the reference's that has a field here.
+  - **Status** goes by name in the database.
+  - The rest are worked out per release (`src/lib/releases/sort.ts`, pure, and `releaseSortIds`, `src/lib/releases/sort-ids.ts`), as Phase 208 does for changes. People, Type, Template and the other pick lists go by name, case and accents aside, numbers in order. **Priority**, **Impact**, **Urgency** and **Risk** follow their order in Setup (the same pick lists as on changes; their positions come from `pickListRanks`, `src/lib/pick-list-ranks.ts`, now shared by both lists). **Stage** follows the order a release goes through them.
+  - Releases without a value come last whichever way. Ties go by release number, newest first.
+- **Paging under such a sort** works as on the change list:
+  - It looks through the newest 5,000 releases of the view.
+  - The count and the pages follow the sort.
+  - Both layouts (List view and Template view) follow it.
+- **Columns** for the List view (`LIST_COLUMN_SETS.releases`, off until picked):
+  - Closure code, Item, Last updated time, Reason for change and Sub category.
+  - **Linked release**, in the reference's words: "Linked to RL-1" for the release this one is part of, and "3 releases linked" for those part of it. A release can be both, as sub releases can have their own. Both count only releases the person may see, as the Sub releases tab does, so the trash is left out (`linkedReleases`).
+  - **Tasks**, as the Template view's ring: done in percent and done of all, or "-" without tasks.
+- Not built:
+  - **Sort columns:** Workflow and Scope, which releases do not have here.
+  - **Columns:** Emergency (as on changes, Phase 208), Roles (custom release roles; not seen filled), Scope and Workflow.
+- **Tests:**
+  - **Unit tests:**
+    - The reference's sort columns are offered (Workflow and Scope are not).
+    - Each sort is either worked out per release or a field the database sorts; Status sorts by name.
+    - A release's value: a trimmed name, a ranked pick list, a stage.
+    - The order by name (case aside, ties newest first, none last both ways) and by stage.
+    - The new columns are off until picked.
+    - The Linked release wording: parent, one or several sub releases, both, neither.
+    - An older test now checks that releases have no Workflow sort, since they now sort by Priority.
+  - **An integration test on real releases:**
+    - Engineers and types by name, with none last both ways.
+    - A risk in its Setup order against its name.
+    - Stages in a release's life, with the list's own filter kept.
+    - Status by the database.
+    - The Linked release column counts a person's visible sub releases only, never the trash.
+  - **A browser test:**
+    - Stage sorts both ways from Table settings, with the address kept.
+    - The Template view keeps the sort.
+    - The Linked release, Tasks and Last updated time columns, with a sub release set from its Sub releases tab.
+
+## Phase 210 — The problem list's sorts and columns as the reference has them
+
+Seen in the reference while checking this phase: its problem list's Table Settings and column chooser. Changes, Reported Date, Requests and Tasks were shown to see what they hold, then taken off again, so the list is back to its five columns.
+- **Sorts:** it sorts problems by Template, Updated Date, Problem ID, Title, Life cycle, Urgency, Reported By, Group, Created Date, Item, Workflow, Approval Status, Impact, Technician, Closed Date, Priority, Due By Date, Site, Reported Date, Category, Sub Category, Status and Closure Code, and by its demo's four additional fields (Impact Start Time, Problem Type, Reason for Outage, Impact End Time).
+- **Columns:** its chooser offers the same fields, with Changes, Known Error, Requests and Tasks.
+- **What its new columns hold:** Changes and Requests are counts ("1", "5"), Tasks reads "0% 0 / 1" or "-", and Reported Date is a date of its own, not the created date.
+
+Before this phase, ours sorted by Problem ID, Title and five dates only.
+
+- **Sort columns** in Table settings (`PROBLEM_SORTS`, `src/lib/problems/list.ts`): after the seven it had (Resolved date stays, though the reference lacks it), every one of the reference's that has a field here.
+  - All of them are worked out per problem (`src/lib/problems/sort.ts`, pure, and `problemSortIds`, `src/lib/problems/sort-ids.ts`), as Phases 208 and 209 do for changes and releases.
+  - People, Template, Life cycle and the other pick lists go by name, case and accents aside, numbers in order. **Priority**, **Impact** and **Urgency** follow their order in Setup (`pickListRanks`).
+  - **Status** and **Approval status** go by the words the list shows (Cancelled, Closed, In progress, Open, Pending, Resolved; Approved, Not configured, Pending approval, Rejected), our reading: the reference's statuses are records sorted by name.
+  - Problems without a value come last whichever way. Ties go by problem number, newest first.
+- **Paging under such a sort** works as on the change and release lists:
+  - It looks through the newest 5,000 problems of the view.
+  - The count and the pages follow the sort.
+  - Both the List view and the Template view follow it; the board keeps its own order.
+- **Columns** for the List view (`LIST_COLUMN_SETS.problems`, off until picked):
+  - **Changes** and **Requests:** how many the problem has. They count only what the person may see, never the trash, as the problem's own page counts them (`problemLinkCounts`). Without access to changes or requests, the column shows a dash.
+  - **Tasks:** the Template view's ring, done in percent and done of all, or "-" without tasks.
+- The approval status words moved to `PROBLEM_APPROVAL_LABEL` (`src/lib/problems/labels.ts`), so the column and the sort say the same.
+- Not built:
+  - **Reported date:** a problem has no reported date apart from its created date here. Neither the sort nor the column is built.
+  - **Workflow:** problems have no workflow here.
+  - **Additional fields:** sorts and columns on a problem's additional fields (the reference's demo has four) are not built, for this or any other list.
+- **Tests:**
+  - **Unit tests:**
+    - The reference's sort columns are offered (Workflow and Reported date are not).
+    - Each sort is either worked out per problem or a date the database sorts.
+    - A problem's value: a trimmed name, a ranked pick list, and the status and approval words.
+    - The order by status both ways (ties newest first) and with no technician last both ways.
+    - The new columns are off until picked.
+  - **An integration test on real problems:**
+    - Technicians by name, with none last both ways.
+    - An urgency in its Setup order against its name.
+    - Status and approval status by their words, with the list's own filter kept.
+    - The Changes and Requests counts skip a change the person cannot see, a trashed change and a trashed request, and give no count without access.
+  - **A browser test:**
+    - Status sorts both ways from Table settings, with the address kept.
+    - The Template view keeps the sort.
+    - The Changes, Requests and Tasks columns on a problem with nothing linked.
+
+## Phase 211 — The project list's sorts and columns as the reference has them
+
+Seen in the reference while checking this phase (its project list's Table Settings and column chooser; nothing was changed there):
+- **Sorts:** it sorts projects by Project Template, % Completed, Project ID, Title, Actual Hours, Actual End, Actual Start, Department, Owner, Project Type, Created Time, Project Code, Priority, Created By, Schedule End, Site, Actual Cost, Project Requester, Estimated Cost, Estimated Hours, Projected End, Status and Schedule Start.
+- **Columns:** its chooser offers the same fields, with Actual Cost and Actual Hours among them.
+
+Before this phase, ours sorted by twelve stored fields only. Phase 175 had left % completed, actual hours and actual cost out because they are worked out rather than stored.
+
+- **Sort columns** in Table settings (`PROJECT_SORTS`, `src/lib/projects/list.ts`): after the twelve it had (Updated time stays, though the reference lacks it), every one of the reference's.
+  - **Status** goes by name in the database.
+  - The rest are worked out per project (`src/lib/projects/sort.ts`, pure, and `projectSortIds`, `src/lib/projects/sort-ids.ts`), as on the change, release and problem lists:
+    - People, Department, Site, Project type and Project template go by name, case and accents aside, numbers in order.
+    - **Created by** goes by the creator's name (it is not a relation here).
+    - **Priority** follows its order in Setup.
+    - **% completed** is the figure entered by hand, else the live tasks' progress, as the list's column shows it. A trashed milestone's tasks do not count (Phase 190).
+    - **Actual hours** is the time logged on the project.
+    - **Actual cost** is the cost worked out at closure, else the cost logged (labour and other charges), as the project's page shows it.
+  - Projects without a value (nothing logged, nobody named) come last whichever way. Ties go by project number, newest first.
+- **Paging under such a sort** works as on the other lists:
+  - It looks through the newest 5,000 projects of the view.
+  - The count and the pages follow the sort.
+  - Both layouts follow it.
+- **Columns** for the List view (`LIST_COLUMN_SETS.projects`, off until picked): **Actual cost** (two decimals) and **Actual hours** ("1.5 h"), read for the page's rows in one query (`loggedTime`). A project with nothing logged and no closing cost shows a dash, as its page shows nothing.
+- **Fix:** a release's Sub releases tab put its parent release, with the Remove button's form, inside a paragraph, which HTML does not allow; React warned of a hydration error each time the tab showed a parent. The row is now a `div`.
+- **Tests:**
+  - **Unit tests:**
+    - Every sort column the reference offers is here, each either worked out per project or one the database sorts; Status sorts by name.
+    - Actual hours and cost: the time logged, the closing cost first, nothing when none.
+    - A project's sort value: a figure, a name, the creator, the priority's place.
+    - The order by actual hours with nothing logged last both ways (ties newest first), and by % completed.
+    - The new columns are off until picked.
+  - **An integration test on real projects:**
+    - Project managers and creators by name, with none last both ways.
+    - Priority in its Setup order against its name.
+    - % completed: by hand, from live tasks, with a trashed milestone's task left out.
+    - Actual hours and actual cost: from the time logged and the closing cost, with the list's own filter kept.
+    - Status by the database.
+    - The time logged read per project.
+  - **A browser test:**
+    - % completed sorts both ways from Table settings, with the address kept.
+    - The Template view keeps the sort.
+    - The % completed, Actual cost and Actual hours columns.
+
+## Phase 212 — Custom views on a change's stage dates and Next review on
+
+Seen in the reference while checking this phase (the New Custom View builders of its change and release lists; nothing was saved):
+- **Change list:** its columns include four groups. Review Details holds Next Review On; UAT Details holds UAT Scheduled and Actual Start and End; Release Details holds Release Scheduled and Actual Start and End; Close Details holds Closure Code. It also offers Maintenance, Emergency, Freezed, Freeze Conflicted, Region and Workflow Execution.
+- **Release list:** it offers Last Updated Time and Next Review On, with Roles, Scope, Emergency and Workflow.
+
+Ours had none of these dates in either builder.
+
+- **A date on a related row** (`via` on a date column, `src/lib/record-criteria.ts`): a condition can test a date kept on a to-many relation's row picked by a match, here a change stage's own schedule (Phase 205, `{ stageSchedules, stage }`).
+  - A change "has" the date when that stage's row holds it.
+  - A change without the stage's row has no date, the same as one whose row leaves it empty: "is empty" finds both.
+  - "Is not" and "not between" keep the changes with no date, as on the change's own dates.
+  - The filter is built in `record-criteria-where.ts`. The record's own dates keep the filter they had, so saved views and tests are unchanged.
+- **The change builder** (`CHANGE_CRITERIA`) gains:
+  - **Next review on.**
+  - **UAT scheduled start** and **end**, and **UAT actual start** and **end**.
+  - **Release actual start** and **end.**
+- **The release builder** (`RELEASE_CRITERIA`) gains **Last updated time** (never empty) and **Next review on**.
+- Every one takes the date operators and periods the other dates take.
+- Not built:
+  - **Release scheduled dates:** the Release stage's scheduled start and end (it keeps actual dates only, Phase 205).
+  - **Maintenance:** changes from maintenance are known by the maintenance runs, not by a field of the change.
+  - **Other reference columns:** Emergency, Freezed, Freeze Conflicted, Region, Workflow Execution, the release's Roles and Scope, and Workflow on releases. None has a field here.
+- **Tests:**
+  - **Unit tests:**
+    - The new columns are offered (not the Release stage's scheduled dates) and take the date operators.
+    - A stage's date as a filter: it holds the date; empty or missing counts as none; "is not" and "not between" keep undated changes; a range works either way round.
+    - The record's own dates keep their old filters.
+  - **An integration test on real changes and releases:**
+    - UAT and Release dates before a day, between two days, on a day, and not empty.
+    - "Is empty", "is not" and "not between" with a change lacking the row and one whose row leaves the date empty.
+    - Next review on this week and not set.
+    - A release's Next review on and Last updated time.
+  - **A browser test:** the change builder offers the new columns, and "UAT scheduled start is empty" shows a new change while "is not empty" hides it.
+
+## Phase 213 — The request list's Table settings as the reference has them
+
+Seen in the reference while checking this phase: its request list has the Table Settings the other lists have:
+- Records Per Page.
+- Sort By Column, either way. It offers 38 of the request's columns: Total Cost, Subject, Mode, Last Updated By, Group, Requester Name, Created Date, Item, Workflow, Level, On Behalf Of User, Impact, Service Category, SLA, Resolved Time, Priority, Created By, Scheduled Start and End Time, Response Due Date, Last Updated Time, Sub Category, Status, Template, Request Type, Completed by Denial, ID, Responded Time, Urgency, Department, Editor, Technician, Due by date, Site, Completed Time, Service Cost, Category, Maintenance and Project ID. It also offers its demo's additional fields.
+- Refresh Frequency.
+- Display Density.
+
+Ours had five fixed sorts in the filter panel (Newest first, Oldest first, Due soonest, Recently updated, Number), a rows-per-page menu, and no refresh.
+
+- **Table settings** on the request list (`src/components/table-settings.tsx`, as on the other lists) replace the rows-per-page menu and the filter panel's sort. They keep the rest of the address: the view, filters, column searches, the advanced filter, the time range, the layout and the chosen columns. Table settings now carry a repeated address value, such as the request list's columns.
+- **Sort columns** (`REQUEST_SORTS`, `src/lib/requests/sort.ts`): every one of the reference's that has a field here, either way.
+  - **In the database:** ID, Subject, Created date, Due by date, Response due date, Responded time, Resolved time, Completed time (the closing time), Last updated time (the last activity) and Status (by name). Empty dates come last either way; ties go by request number, newest first.
+  - **Worked out per request** (`requestSortIds`, `src/lib/requests/sort-ids.ts`), as on the change, release, problem and project lists:
+    - Requester name, Technician, Group, Created by, Department, Site, Category, Sub category, Item, Level, Mode, Request type, SLA and Template go by name.
+    - **Service category** goes by the template's service category.
+    - **Priority**, **Impact** and **Urgency** follow their order in Setup.
+    - Requests without a value come last either way.
+    - The list pages through the view's newest 5,000.
+    - The export follows such a sort over the same rows it exports (10,000 at most).
+    - The board and By template keep newest first within their columns.
+- **Older sorts are still read:** saved views and links keep working. Oldest first reads as Created date ascending, Due soonest as Due by date ascending, Recently updated as Last updated time descending, Number as ID descending, and Newest first as no column. A saved view is stored in the new form (`sort` and `dir`).
+- **The column heads** that sorted the list (ID, Due by, Created) lead to the same columns, with the arrow showing which way.
+- **Refresh frequency:** kept for each person, as on the other lists (Phase 193). The request list is now one of the lists that have it.
+- Not built:
+  - **Sorts:** Total Cost, Service Cost, Last Updated By, On Behalf Of User, Workflow, Scheduled Start and End Time, Completed by Denial, Editor, Maintenance and Project ID. None has a field to sort by here.
+  - **Other settings:** sorting by additional fields, and Display Density.
+- **Tests:**
+  - **Unit tests:**
+    - The reference's sort columns are offered (not those without a field).
+    - Each sort is either worked out per request or a database order: due dates with empty last, status by name, the number alone.
+    - The sort in an address: a column and a way, each older sort read as its column, and junk read as none.
+    - The address written back with its way.
+    - A request's sort value: a name, the template's service category, a pick list's place, with no technician last both ways.
+    - Older tests now expect a saved "oldest first" view stored as Created date ascending, and the request list among the refresh lists.
+  - **An integration test on real requests:**
+    - Technicians by name, with none last both ways.
+    - Urgency in its Setup order against its name.
+    - The template's service category, and the template.
+    - The list's own filter kept.
+    - Due by date with no date last both ways.
+  - **A browser test:**
+    - Subject sorts both ways from Table settings, with 10 rows a page and the chosen columns kept in the address.
+    - An older `sort=oldest` link still sorts oldest first.
+    - The refresh frequency is kept across a reload, then turned off.
+
+## Phase 214 — Display density in Table settings
+
+Seen in the reference while checking Phase 213: its lists' Table Settings end with Display Density, Compact or Comfort, beside Refresh Frequency. Ours had neither choice on its lists (the Activities board has its own, Phase 156).
+
+- **Display density** at the foot of Table settings on every list that has them:
+  - the change, release, problem, project, purchase order and request lists;
+  - a project's Tasks and Milestones tabs.
+- **Compact or Comfort**, kept for each person and apart for each list, on their user record as the refresh frequency is (Phase 193).
+  - It has its own Save ("Compact rows." / "Comfort rows."), so it does not wait on the sort and page settings.
+  - **Comfort** is the rows every list had before, so nobody's lists change until they choose; **Compact** takes about half the space above and below each cell.
+  - Table settings' icon shows as in use when Compact is chosen.
+  - Other people's choices are untouched, and the refresh frequency and the density do not overwrite each other.
+- **Where it is kept** (`src/lib/list-density.ts`, pure, with `listDensityFor` and `saveListDensity` in `list-refresh-store.ts`):
+  - Migration `phase214_list_density` adds one empty column, `User.listDensity`; no rows change.
+  - A list set to Comfort is left out of what is stored, and anything stored that is not a choice is ignored.
+- **The tables** (`Table` in `src/components/ui.tsx`, and the request list's own table) take a `compact` flag and mark themselves `data-density="compact"`.
+- Not built: the reference's density on lists without Table settings (Activities keeps its own, on its board), and a density for the whole desk at once.
+- **Tests:**
+  - **Unit tests:** the two choices, the lists that have them, Comfort until chosen, and the store with one list changed (Comfort left out, junk dropped).
+  - **An integration test on user records:** kept per person and per list; Comfort leaves the list out; the refresh frequency and the density leave each other alone; junk and a missing person are ignored.
+  - **A browser test:** the problem list goes Compact across a reload while the request list stays Comfort until it is set on its own, then both go back to Comfort.
+
+## Phase 215 — Additional fields as list columns and sorts
+
+Seen in the reference while checking Phases 210 and 213: its problem and request lists offer the demo's additional fields as columns and in Sort By Column (Impact Start Time, Problem Type, Reason for Outage, Impact End Time on problems). Ours offered a record's additional fields in custom views only (Phase 173).
+
+- **Columns:** the change, release, problem, project and purchase order lists' column choosers offer the module's active additional fields (Setup › Additional fields) after their own columns, off until picked. Each shows its value as the record's page does: an option's label, the labels of a multi-select, "Yes" for a ticked box, the text or date as kept. A field switched off in Setup drops out of the chooser and of the columns it was picked in, and comes back with them when it is switched on again. Its key is `cf.<key>`, as in custom views (`src/lib/list-fields.ts`, pure, and `list-fields-store.ts`).
+- **Sorts:** the same fields are sort columns in Table settings, either way.
+  - **Worked out per record** (`fieldSortIds`), over the view's newest 5,000, as the other worked-out sorts.
+  - A number field sorts by its number; the others by the words shown (an option by its label, not its key's place); dates, kept as yyyy-mm-dd, sort in order.
+  - Records without a value come last whichever way; ties go by number, newest first.
+  - The purchase order list's Data Export keeps such a sort, as it keeps the other worked-out sorts (`listSortIds`, `src/lib/purchases/list-query.ts`).
+- **The column lists** (`src/lib/list-columns.ts`) take a list's extra columns where they offer, choose and save its own; nothing changes for lists without additional fields.
+- Not built:
+  - **The request list's additional fields** (requests keep theirs in their own field list, with their own columns) as columns and sorts (built in Phase 216).
+  - **Other columns and sorts:** the Template views' cards do not show additional fields, and Project Tasks and Milestones offer none (a project's Tasks tab got them in Phase 217).
+- **Tests:**
+  - **Unit tests:**
+    - The fields as columns and sorts.
+    - Chosen, kept in order, and dropped when switched off.
+    - The value as shown, and the sort value: a number, a label, none.
+    - The order, empty last both ways, an option by its label.
+  - **An integration test on real problems:**
+    - The module's active fields in Setup's order (none for a list without them).
+    - A chosen field column kept for the person, while a switched-off one is not.
+    - Records sorted by a number and by a pick list's label, empty last both ways, with the list's own filter kept.
+  - **A browser test:** a number field made in Setup sorts the problem list most first and shows as a column, then the columns go back as they were.
+- **Batch check for Phases 201–214:** the full browser suite was run on a production build (462 passed). Two older tests failed there on timing, not on the product, and passed on the dev server; both are now hardened:
+  - The Milestones tab's sort steps (phase191) open, fill and apply Table settings in one retried step, because a menu closed by a late refresh after the layout change left Apply hidden.
+  - The consumables test (phase11) names its consumable per run, and waits longer for the Issued message.
+  The three tests that need dev settings ran on the dev server and passed.
+
+## Phase 216 — The request list's additional fields as columns and sorts
+
+Seen in the reference while checking Phase 213: its request list's Sort By Column lists the demo's additional fields after the request's own columns, and its column chooser offers them.
+
+- **Columns:** the request list's column chooser offers the request's active additional fields (Setup › Request fields) after its own columns.
+  - Each field column shows its value as the request's page does (an option's label, "Yes" for a ticked box, the text, number or date as kept).
+  - Field columns come after the list's own, in the order chosen.
+  - As the request list's columns always have, they live in the address (`col=cf.<key>`), so links and saved views keep them. The address takes only the key form, at most 20 fields.
+  - A field that is gone or switched off is left out, as it is from the request form.
+- **Sorts:** Table settings offers the same fields as sort columns (`sort=cf.<key>`), either way.
+  - **Worked out per request** (`requestFieldSortIds`, `src/lib/requests/sort-ids.ts`), as Phase 215's lists do: a number by its number, the rest by the words shown, empty last whichever way, over the view's newest 5,000.
+  - The export follows such a sort over the rows it writes (10,000 at most).
+  - The board and By template keep newest first within their columns.
+  - A sort by a field no longer active falls back to newest first.
+- **The pieces:**
+  - `parseColumns` and `requestSortOf` read the field keys.
+  - The request table renders the field cells after its own.
+  - Field definitions come from `requestFieldDefs`.
+- Not built: the request list's field columns in the card, split and board layouts. The column search row for field columns came in Phase 222.
+- **Tests:**
+  - **Unit tests:**
+    - Field columns after the list's own, in order, key form only, at most 20.
+    - Kept in the address and a saved view.
+    - Field sorts read in the key form either way and written back.
+    - No database order for a field sort.
+  - **An integration test on real requests:**
+    - The active fields in Setup's order.
+    - Requests sorted by a number and by a pick list's label, empty last both ways, with the list's filter kept.
+  - **A browser test:**
+    - A number field made in Setup sorts the request list most first.
+    - It shows as a column kept in the address.
+    - The field is switched off at the end.
+
+## Phase 217 — The Tasks tab's task template sort and task fields
+
+A project's Tasks tab (Phase 182) had left out the reference's Task Template sort, and Phase 215 left its additional fields out.
+
+- **Task template** is a sort column of the Tasks tab's Table settings, by the template's name, case aside; tasks added without a template come last whichever way (`TASK_SORT_COLUMNS`, `sortTasks`).
+- **The task module's active additional fields** (Setup › Additional fields › Tasks) are List view columns and sort columns of the Tasks tab, as on the other lists (Phase 215):
+  - Columns show the value as the task's page does.
+  - Sorts are worked out over the project's tasks in memory, as the tab's other sorts are (`sortItemsByField`): a number by its number, the rest by the words shown, case aside, empty last whichever way, ties in the tab's own order.
+  - The sort stays in the tab's address through its views and layouts; a field switched off drops out of both.
+  - Another module's fields are not offered.
+- Not built: additional fields on the Milestones tab (milestones have none), and the reference's task ID and WorkLog Timer columns (Phase 182).
+- **Tests:**
+  - **Unit tests:**
+    - The Task template sort is offered and read.
+    - Tasks by the template's name with none last both ways.
+    - Tasks in a field's order: case aside, empty last both ways, ties in the tab's order.
+  - **An integration test:** the task module's active fields only (not a switched-off one, not another module's), chosen as a column and kept for the person.
+  - **A browser test:**
+    - A task field made in Setup and filled on two tasks sorts the List view A to Z, with Task template offered.
+    - The field shows as a column, then the columns go back as they were.
+
+## Phase 218 — Favourite views and the view search
+
+Phases 172 to 175 left out two things seen in the reference's view menus: the star that makes a view a favourite, and the Search Views box at the top of the menu.
+
+- **Where:** the view menu of the change, release, problem, project and purchase order lists, the lists with custom views.
+- **The star** beside each view the person can open:
+  - It is on built-in views, public views and private views alike.
+  - A star adds the view to **Favourites** at the top of the menu, in the order starred; the star again, in either place, takes it off.
+  - The star is a plain form (`setFavouriteViewAction`), so it works before the page's scripts load; the list reloads with the new Favourites.
+  - No favourites: no Favourites section (Phase 219 shows it, saying it is empty).
+- **Favourites** are the person's own, per list:
+  - They are kept on their user record (`User.favouriteViews`, JSON: list to view keys).
+  - They are saved under the same row lock as the other list settings (Phase 214), so two stars at once both count.
+  - A built-in view is kept by its key, a custom view as `cv:<id>`, up to 20 per list (the newest kept).
+  - A favourite the person can no longer open is not shown and stays harmless: Trash without the delete permission, a view that was deleted, or someone else's view made private.
+- **Search views:** a box at the top of the menu hides, as the person types, every view whose name does not hold the words, case aside: built-in views, Favourites, Public views and My views. It works in the page, with nothing sent (`ViewMenuSearch`).
+- The menu now scrolls when its views are taller than the window.
+- **Saving a view keeps an additional field's sort:** saving a custom view kept the list's layout, rows per page and order, but dropped a sort on an additional field (`sort=cf.<key>`, Phases 215 and 216). Now the field key form is kept as well.
+- **The pieces:**
+  - `src/lib/favourite-views.ts` (pure): keys, reading, starring.
+  - `src/lib/favourite-views-store.ts`: reading and saving.
+  - `src/components/favourite-star.tsx`: the star, the Favourites section and `favouriteMenu` for a list page.
+  - `src/components/view-menu-search.tsx`: the search box.
+  - `ViewSelector` takes `search`, `favourites` and `star`.
+- **Not built here:** pinned quick links (the reference's pinned views) came in Phase 220. Favourites on the request list, and dropping a deleted view's star for its owner, came in Phase 219.
+- **Tests:**
+  - **Unit tests:**
+    - Favourite keys: built-in view keys and `cv:<id>` only.
+    - The lists with a view menu.
+    - Stored favourites read with bad keys, unknown lists and repeats left out.
+    - Starring at the end, starring again moving the view to the end.
+    - Taking a star off, and the list left out when none is left.
+    - At most 20, the newest kept.
+  - **An integration test on real users:**
+    - Favourites per person and per list in the order starred.
+    - Taking a star off.
+    - Four stars sent at once count once each.
+    - The other list settings left alone, and the other way round.
+    - Stored junk ignored, and a person who is gone.
+  - **A browser test on the problem list:**
+    - Search views hides the views without the words.
+    - A star adds Pending problems to Favourites, which opens it.
+    - A private custom view starred after it.
+    - The search reaching Favourites and My views.
+    - Another technician has no Favourites.
+    - Both stars taken off, then the view deleted.
+
+## Phase 219 — Favourites on the request list, and moving them
+
+Seen in the reference while checking this phase: its request list's view menu has the same Search Views box and FAVORITES section as its other lists.
+- Each view has "Add to favorites".
+- A starred view shows under FAVORITES and keeps its place in its group, with the star filled.
+- In FAVORITES each view has a cross ("Remove from favorites") and a handle to drag it.
+- An empty FAVORITES says "No favorites".
+
+A Pending Requests star was added there and taken off again.
+
+- **The request list's view menu** has Phase 218's search box, Favourites and stars:
+  - Each of its built-in views has a star.
+  - So does each of the person's saved views (My views).
+  - A saved view is kept as `cv:<id>`, as a custom view is.
+  - The request list is now one of the favourite lists (`FAVOURITE_LISTS`). Built-in view keys may hold underscores (`due_today`).
+- **Favourites always show**, as in the reference: with none, the section says "No favourites yet. Star a view to keep it here." This holds on every list with favourites.
+- **Moving favourites:**
+  - Each favourite has "Move up" (not the first) and "Move down" (not the last) in place of the reference's drag handle (`withFavouriteMoved`, `moveFavouriteViewAction`).
+  - A move swaps it with its neighbour under the person's row lock.
+  - At either end, or for a view that is not a favourite, nothing moves.
+- **Removing a view takes its star with it** for its owner:
+  - A request list saved view, or a custom view on the other lists.
+  - Someone else's star on a deleted public view is still only hidden.
+- **Not built:**
+  - Pinned quick links (built in Phase 220).
+  - Dragging favourites (they move with the buttons).
+  - The reference's request menu groups: My groups, Shared requests and Request type. Our request views are a single list.
+- **Tests:**
+  - **Unit tests:**
+    - The favourite lists with the request list.
+    - Keys with underscores.
+    - The request list's stored favourites read; a list not known dropped.
+    - Moving up and down, the other lists left alone.
+    - Nothing moved at either end or for a view that is not a favourite.
+  - **An integration test on real users:**
+    - The request list's built-in and saved views starred apart from another list.
+    - Moved up and down, and staying put at the ends.
+    - Moves sent at once keeping every favourite.
+    - A removed saved view's star dropped.
+    - A person who is gone.
+  - **A browser test on the request list:**
+    - The empty section.
+    - Search views.
+    - Two stars and a move up.
+    - A saved view starred.
+    - A favourite opening its view.
+    - Removing the saved view taking its star.
+    - Both stars off.
+  - The Phase 218 browser test now expects the empty section's words.
+
+## Phase 220 — Favourites pinned as quick links
+
+Seen in the reference while checking this phase: its FAVORITES heading has a pin, titled "Pinning will show the favorites as quick links on the top. Quick link count will be based on the screen resolution."
+- Pinned, the favourites show as a row of pill links after the list's title and filter icon, and the pin reads "Unpin favorites".
+- Two request views were starred and pinned there to see it; all of it was taken off again.
+
+- **The pin** sits on the Favourites heading of every list with favourites:
+  - The change, release, problem, project, purchase order and request lists.
+  - "Pin favourites as quick links" or "Unpin favourites", with its state for screen readers.
+  - Pinning keeps the favourites as they are; unpinning only hides the quick links.
+- **Quick links** (`QuickLinks`, `src/components/favourite-star.tsx`):
+  - When pinned, the person's favourites show after the list's title and filter icon (the request list's after its filters), in their order.
+  - Each is a link to its view; the open view is marked.
+  - They scroll sideways when there are more than the width holds, where the reference shows as many as the screen allows.
+  - On a phone they stay in the view menu only.
+  - No favourites: no quick links.
+- **Kept per person and per list:** `User.pinnedFavouriteLists`, the lists pinned.
+  - Migration `phase220_pinned_favourites` adds the column with an empty default; no rows change.
+  - The pin is saved under the person's row lock, with their favourites (`setFavouritesPinned`).
+  - The page reads both in one query (`favouriteStateFor`).
+- **Not built:** dragging quick links to reorder them (they follow the Favourites order, which moves with its buttons).
+- **Tests:**
+  - **Unit tests:**
+    - A list pinned once and unpinned, the others kept.
+    - Lists not known, and repeats, dropped.
+  - **An integration test on real users:**
+    - Not pinned for a new person.
+    - Pinned per person and per list, and unpinned again.
+    - The favourites kept through both.
+    - Pins sent at once beside a star counting each list once.
+    - A person who is gone.
+  - **A browser test on the change list:**
+    - Two favourites with no quick links until pinned.
+    - Pinned: the quick links in order, the open view marked.
+    - A quick link opening its view, and kept through a reload.
+    - The problem list with none.
+    - Unpinned, then the stars taken off.
+
+## Phase 221 — The request list's views as the reference has them
+
+Seen in the reference while checking Phase 219: its request list's view menu offers more than ours had.
+- **Public Views:** All My Requests, All Requests, Awaiting My Update, Canceled Requests, Completed Requests, My Completed Requests, My Open Or Unassigned, My Open Requests, My Overdue Requests, My Pending Requests, My Pending Requests or Tasks, My Requests Due Today, My Requests On Hold, Open Requests, Overdue Requests, Pending Requests, and a view each for requests approved by me, created today, due today, followed by me, from maintenance, on hold, pending approval, raised by direct reportees, rejected by me, unassigned, and updated by me.
+- **Shared Request:** Pending Requests Shared with me, Requests Shared with Me.
+- **My Groups:** a view per group, and All My Groups.
+- **Request Type:** Incidents, Service or Both.
+- Trashed and Archived Requests.
+
+The views opened there agreed with the readings below: All My Requests, My Open Requests, My Open Or Unassigned, My Pending Requests and a group's view, over its "updated during the last 30 days". The others are read from their names. Its All My Groups left out an unassigned request of a group it lists under My Groups (perhaps a group the demo's technician is not in); ours takes every group the person is in, our reading.
+
+- **New views** (`VIEWS`, `buildListWhere`, `src/lib/requests/queries.ts`); "my" is the request's technician, as in the views we had:
+  - **My open or unassigned:** open requests that are the person's or have no technician.
+  - **All my requests:** the person's requests, in any status.
+  - **My overdue requests**, **My requests due today** and **My requests on hold:** the existing Overdue, Due today and On hold views, for the person's own requests.
+  - **My completed requests:** the person's requests in a completed status (resolved, closed or canceled).
+  - **Canceled requests:** requests in the Canceled status (by its system key), whoever holds them.
+  - **Pending requests shared with me:** Shared with me, open ones only.
+- **My groups** in the view menu (`view=my_groups`):
+  - A view per active technician group the person belongs to, by name: the group's open requests, titled with the group's name (`view=my_groups&group=<id>`).
+  - **All my groups:** the open requests of all of them.
+  - A group the person is not in shows nothing there.
+  - The section shows only for people in a group.
+  - Each group view takes a star (`grp_<id>`) like the other views.
+  - Leaving a group's view for another view leaves its group behind; a group chosen in the filter panel still stays with the view.
+- **Request type** at the foot of the view menu: Incidents, Service requests or Both. It sets the list's kind filter (the filter panel's Kind) and keeps the view.
+- **Read with care:** the address's view is taken only from the list's own views. Before, `view=toString` was read as a view and broke the list.
+- **Not changed:**
+  - Our Open requests stays every open request; the reference's Open Requests is the Open status alone, and its Pending Requests is ours.
+  - Our names stay where the views were already there (Unassigned, Overdue, Due today), so links and saved views keep them.
+- **Not built:** the reference's grouping of the views under Public views and Shared request (ours are one list), and its My groups for a person outside every group (it lists them; ours hides the section).
+- **Tests:**
+  - **An integration test on real requests:**
+    - The new views' names.
+    - The person's own requests by state: all, open or unassigned, overdue, on hold, completed (closed and canceled).
+    - Due today for the person, with an overdue one due two days ago left out.
+    - Canceled whoever holds them; Shared with me and its open part.
+    - My groups: all, one, and a group the person is not in.
+    - `toString` and `constructor` not read as views.
+  - **Unit test:** a group view's key is a favourite key.
+  - **Browser tests:**
+    - A technician's My groups: their group and All my groups, not another group.
+    - A group's view titled by name with its request, marked in the menu, with a star, then left for All requests without the group.
+    - The new views in the menu; Canceled requests opened; Request type Service requests kept with the view, then Both.
+
+## Phase 222 — Searching the request list's additional field columns
+
+Phase 216 left the column search row (Phase 80, the reference's search under the column heads) without boxes for the additional field columns. The reference offers a box under each of its columns; its field columns were not opened there for this phase.
+
+- **A box for each additional field column** in the request list's column search row, under the field's column when it is shown (`cs_cf.<key>` in the address, beside the list's own `cs_<column>`).
+- **What a box matches** is what the column shows (`fieldSearchFilters`, `src/lib/list-fields.ts`):
+  - **Pick lists and multi-selects:** any option whose label holds the words, case aside. The stored key alone does not match.
+  - **Check boxes:** "Yes" (or part of it) finds the ticked ones; nothing else matches.
+  - **Numbers:** the number itself; a value kept as text matches by its digits.
+  - **Text, text areas and dates** (kept as yyyy-mm-dd): the words, case aside.
+  - A box no value can match (no label holds the words) finds nothing.
+- **With the rest of the list:**
+  - Every box must match, the list's own boxes included.
+  - The boxes stay in the address with the view, the columns and the other filters, and in a saved view.
+  - Clear takes them all off.
+  - A field switched off or removed in Setup is left out, as its column is.
+  - At most 20 field boxes are read from the address, 100 characters each.
+- **The export** follows them: the CSV holds the same requests as the list (`buildListWhere` takes the active fields in both).
+- **In the database:** a JSON path filter on `Request.customFields`, case-insensitive for text, so nothing is filtered in memory.
+- **Not built:** the column search row on the card, split and board layouts, which have no column heads.
+- **Tests:**
+  - **Unit tests:**
+    - Options by label (one, several, none), a multi-select by label.
+    - A ticked box by "Yes" and not by "no".
+    - Text trimmed; a number by value and digits; an empty box.
+    - The address: key form only, trimmed, empty boxes dropped, at most 20.
+    - Kept in the address and a saved view, and cleared.
+  - **An integration test on real requests:**
+    - Text in any case; a date by its digits.
+    - A pick list and a multi-select by label (not by key).
+    - A number by its value; a ticked box by "Yes".
+    - Two boxes and the Subject box together.
+    - A switched-off or unknown field left out.
+  - **A browser test:**
+    - A text field made in Setup, shown as a column, searched in upper case.
+    - The box kept with its value and columns.
+    - With the Subject box, nothing matches.
+    - Clear brings both requests back.
+    - The field is switched off at the end.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

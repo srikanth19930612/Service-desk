@@ -85,7 +85,12 @@ export function changeViewWhere(view: ChangeView, ctx: { userId: string; now: Da
 export const changeViewOrder = (view: ChangeView): Prisma.ChangeOrderByWithRelationInput[] =>
   view === "upcoming" ? [{ scheduledStart: { sort: "asc", nulls: "last" } }, { number: "desc" }] : [{ createdAt: "desc" }, { number: "desc" }];
 
-/** Columns the list can be sorted by (Table settings). */
+/**
+ * Columns the list can be sorted by (Table settings). Phase 208: the reference's others that have a
+ * field here, after the first seven. Status and Workflow (every change has one) go by name and Next
+ * review on by date, in the database; the rest are worked out per change (sort.ts,
+ * CHANGE_COMPUTED_SORTS), so that changes without a value come last whichever way.
+ */
 export const CHANGE_SORTS = {
   number: { label: "Change ID", field: "number" },
   title: { label: "Title", field: "title" },
@@ -94,4 +99,32 @@ export const CHANGE_SORTS = {
   scheduledStart: { label: "Scheduled start", field: "scheduledStart", nullable: true },
   scheduledEnd: { label: "Scheduled end", field: "scheduledEnd", nullable: true },
   completed: { label: "Completed time", field: "completedAt", nullable: true },
+  approval: { label: "Approval status", field: "approval" },
+  category: { label: "Category", field: "category" },
+  manager: { label: "Change manager", field: "manager" },
+  owner: { label: "Change owner", field: "owner" },
+  requester: { label: "Change requester", field: "requester" },
+  risk: { label: "Change risk", field: "risk" },
+  changeType: { label: "Change type", field: "changeType" },
+  closureCode: { label: "Closure code", field: "closureCode" },
+  group: { label: "Group", field: "group" },
+  impact: { label: "Impact", field: "impact" },
+  item: { label: "Item", field: "item" },
+  maintenance: { label: "Maintenance", field: "maintenance" },
+  nextReview: { label: "Next review on", field: "nextReviewAt", nullable: true },
+  priority: { label: "Priority", field: "priority" },
+  reason: { label: "Reason for change", field: "reason" },
+  releaseActualStart: { label: "Release actual start", field: "releaseActualStart" },
+  releaseActualEnd: { label: "Release actual end", field: "releaseActualEnd" },
+  site: { label: "Site", field: "site" },
+  stage: { label: "Stage", field: "stage" },
+  status: { label: "Status", field: "status.name" },
+  subCategory: { label: "Sub category", field: "subCategory" },
+  template: { label: "Template", field: "template" },
+  uatScheduledStart: { label: "UAT scheduled start", field: "uatScheduledStart" },
+  uatScheduledEnd: { label: "UAT scheduled end", field: "uatScheduledEnd" },
+  uatActualStart: { label: "UAT actual start", field: "uatActualStart" },
+  uatActualEnd: { label: "UAT actual end", field: "uatActualEnd" },
+  urgency: { label: "Urgency", field: "urgency" },
+  workflow: { label: "Workflow", field: "workflow.name" },
 } satisfies Record<string, SortColumn>;

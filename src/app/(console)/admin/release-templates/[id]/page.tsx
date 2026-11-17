@@ -58,8 +58,10 @@ export default async function ReleaseTemplateEdit({ params }: PageProps<"/admin/
           <Field label="Services affected" name="d_servicesAffected">
             <Input name="d_servicesAffected" defaultValue={d.servicesAffected ?? ""} maxLength={2000} />
           </Field>
+          {text("impactDetails", "Impact details")}
           {text("rolloutPlan", "Roll-out plan")}
           {text("backoutPlan", "Back-out plan")}
+          {text("checklist", "Checklist")}
         </fieldset>
         <Field
           label="Tasks"

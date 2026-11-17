@@ -3,7 +3,8 @@
 // keeps it across reloads). Pure, so the page, the save and the refresher share one reading.
 
 /** The lists whose Table settings offer it (each a column list too). */
-export const REFRESH_LISTS = ["projects", "problems", "changes", "releases", "purchases", "projectTasks", "projectMilestones"] as const;
+// Phase 213: and the request list.
+export const REFRESH_LISTS = ["projects", "problems", "changes", "releases", "purchases", "projectTasks", "projectMilestones", "requests"] as const;
 export type RefreshList = (typeof REFRESH_LISTS)[number];
 export const isRefreshList = (v: unknown): v is RefreshList => typeof v === "string" && (REFRESH_LISTS as readonly string[]).includes(v);
 

@@ -22,6 +22,7 @@ import { taskRights } from "@/lib/tasks/operations";
 import { rm } from "node:fs/promises";
 import { removeFiles, saveFiles, storagePath, validateFiles, type StoredFile } from "@/lib/storage";
 import { fileCapProblem, MAX_RECORD_FILES } from "@/lib/form-files";
+import { boxName, isBoxKind, stageFileBox, type BoxKind } from "@/lib/stage-file-boxes";
 
 export const ATTACHMENT_KINDS = ["problem", "change", "release", "project", "milestone", "task", "requestTask", "workTask"] as const;
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
@@ -201,21 +202,61 @@ export async function mayEditRecordFiles(user: AttachmentUser, kind: AttachmentK
 
 export const recordPath = (kind: AttachmentKind, id: string) => KINDS[kind].path(id);
 
-/** A record's files, newest first. */
-export function recordAttachments(kind: AttachmentKind, id: string) {
+/**
+ * A record's files, newest first: its own (`slot` null, the default), or, for a release, the files
+ * in one of its stage boxes (Phase 203).
+ */
+export function recordAttachments(kind: AttachmentKind, id: string, slot: string | null = null) {
   return db.attachment.findMany({
-    where: { [KINDS[kind].column]: id },
+    where: { [KINDS[kind].column]: id, slot },
     orderBy: { createdAt: "desc" },
     select: { id: true, fileName: true, size: true, createdAt: true, uploadedBy: { select: { name: true } } },
   });
 }
 
+/** Every file a record keeps, in all its boxes: what the MAX_RECORD_FILES cap counts. */
+export function countRecordFiles(kind: AttachmentKind, id: string) {
+  return db.attachment.count({ where: { [KINDS[kind].column]: id } });
+}
+
+/**
+ * Phase 203 (releases) and 204 (changes): whether a person may change the files in one of the
+ * record's stage boxes: the record's edit scope, and the box's own stage under their release or
+ * change roles (a later stage too, so its files can be gathered ahead of time; an earlier one as
+ * the roles allow). A change's box must be on a stage of its workflow.
+ */
+export async function mayEditStageBox(user: AttachmentUser, kind: BoxKind, id: string, slot: string) {
+  const b = stageFileBox(kind, slot);
+  if (!b || !isTechnician(user)) return false;
+  if (kind === "release") {
+    const where = oneReleaseWhere(user, "edit", id);
+    if (!where || !(await db.release.findFirst({ where, select: { id: true } }))) return false;
+  } else {
+    const where = oneChangeWhere(user, "edit", id);
+    const c = where ? await db.change.findFirst({ where, select: { workflow: { select: { stages: true } } } }) : null;
+    if (!c || !c.workflow.stages.includes(b.stage)) return false;
+  }
+  const rights = await stageRights(user, kind === "release" ? "RELEASE" : "CHANGE", id);
+  return Boolean(rights?.canEdit(b.stage));
+}
+
+/** The history's detail for files in a box ("Testing: Test cases: plan.txt") or not. */
+const filesDetail = (kind: AttachmentKind, slot: string | null, names: string) => {
+  const b = slot && isBoxKind(kind) ? stageFileBox(kind, slot) : null;
+  return b ? `${boxName(b)}: ${names}` : names;
+};
+
 const history = (kind: AttachmentKind, id: string, actorId: string, action: "attachment.added" | "attachment.removed", detail: string) =>
   db.auditLog.create({ data: { actorId, actorType: "user", action, entityType: KINDS[kind].entity, entityId: id, changes: { detail } } });
 
-/** Attaches files to a record the person may edit: the usual limits, at most MAX_RECORD_FILES on the record. */
-export async function attachToRecord(user: AttachmentUser, kind: AttachmentKind, id: string, files: File[]): Promise<{ ok: true; count: number } | { error: string }> {
-  if (!(await mayEditRecordFiles(user, kind, id))) return { error: "You cannot attach files to this record." };
+/**
+ * Attaches files to a record the person may edit: the usual limits, at most MAX_RECORD_FILES on the
+ * record (all its boxes together). Phase 203: `slot` puts them in one of a release's boxes.
+ */
+export async function attachToRecord(user: AttachmentUser, kind: AttachmentKind, id: string, files: File[], slot: string | null = null): Promise<{ ok: true; count: number } | { error: string }> {
+  if (slot !== null && !(isBoxKind(kind) && stageFileBox(kind, slot))) return { error: "That box is not one of this record's." };
+  const may = slot ? await mayEditStageBox(user, kind as BoxKind, id, slot) : await mayEditRecordFiles(user, kind, id);
+  if (!may) return { error: "You cannot attach files to this record." };
   const real = files.filter((f) => f.size > 0);
   if (!real.length) return { error: "Choose a file to attach." };
   const problem = validateFiles(real);
@@ -227,8 +268,8 @@ export async function attachToRecord(user: AttachmentUser, kind: AttachmentKind,
   try {
     stored = await saveFiles(real);
     await db.$transaction([
-      db.attachment.createMany({ data: stored.map((f) => ({ ...f, [column]: id, uploadedById: user.id })) }),
-      db.auditLog.create({ data: { actorId: user.id, actorType: "user", action: "attachment.added", entityType: KINDS[kind].entity, entityId: id, changes: { detail: stored.map((f) => f.fileName).join(", ") } } }),
+      db.attachment.createMany({ data: stored.map((f) => ({ ...f, [column]: id, slot, uploadedById: user.id })) }),
+      db.auditLog.create({ data: { actorId: user.id, actorType: "user", action: "attachment.added", entityType: KINDS[kind].entity, entityId: id, changes: { detail: filesDetail(kind, slot, stored.map((f) => f.fileName).join(", ")) } } }),
     ]);
   } catch (err) {
     // Nothing half-done: the files written for a failed save go again.
@@ -260,7 +301,8 @@ export async function checkFormFiles(user: AttachmentUser, kind: AttachmentKind,
   if (!isTechnician(user) || (id && !(await KINDS[kind].canEdit(user, id)))) return "You cannot change the files of this record.";
   if (removals.length) {
     const rows = id ? await db.attachment.findMany({ where: { id: { in: removals } } }) : [];
-    if (rows.length !== removals.length || !rows.every((a) => ownedHere(a, kind, id!))) return "That file is not one of this record's.";
+    // Phase 203: the form holds the record's own files only, never one in a release's stage box.
+    if (rows.length !== removals.length || !rows.every((a) => ownedHere(a, kind, id!) && a.slot === null)) return "That file is not one of this record's.";
   }
   const problem = validateFiles(files);
   if (problem) return problem;
@@ -295,7 +337,7 @@ export async function saveWithFormFiles<T>(user: { id: string }, kind: Attachmen
         await tx.attachment.createMany({ data: stored.map((f) => ({ ...f, [def.column]: id, uploadedById: user.id })) });
         await tx.auditLog.create({ data: { actorId: user.id, actorType: "user", action: "attachment.added", entityType: def.entity, entityId: id, changes: { detail: stored.map((f) => f.fileName).join(", ") } } });
       }
-      const rows = removals.length ? await tx.attachment.findMany({ where: { id: { in: removals }, [def.column]: id } }) : [];
+      const rows = removals.length ? await tx.attachment.findMany({ where: { id: { in: removals }, [def.column]: id, slot: null } }) : [];
       const mine = rows.filter((a) => ownedHere(a, kind, id));
       if (mine.length) {
         await tx.attachment.deleteMany({ where: { id: { in: mine.map((a) => a.id) } } });
@@ -336,9 +378,12 @@ export async function filesByRecord(kind: AttachmentKind, ids: string[]) {
 export async function removeRecordAttachment(user: AttachmentUser, attachmentId: string): Promise<{ ok: true; kind: AttachmentKind; id: string } | { error: string }> {
   const a = await db.attachment.findUnique({ where: { id: attachmentId } });
   const owner = a ? attachmentOwner(a) : null;
-  if (!a || !owner || owner === "other" || !(await mayEditRecordFiles(user, owner.kind, owner.id))) return { error: "You cannot remove this file." };
+  if (!a || !owner || owner === "other") return { error: "You cannot remove this file." };
+  // Phases 203 and 204: a file in a release's or change's box goes as its stage allows.
+  const may = a.slot ? isBoxKind(owner.kind) && (await mayEditStageBox(user, owner.kind, owner.id, a.slot)) : await mayEditRecordFiles(user, owner.kind, owner.id);
+  if (!may) return { error: "You cannot remove this file." };
   await db.attachment.delete({ where: { id: a.id } });
-  await history(owner.kind, owner.id, user.id, "attachment.removed", a.fileName);
+  await history(owner.kind, owner.id, user.id, "attachment.removed", filesDetail(owner.kind, a.slot, a.fileName));
   // The row is gone; the file on disk goes too, best effort.
   await rm(storagePath(a.storageKey), { force: true }).catch(() => undefined);
   return { ok: true, ...owner };

@@ -3,6 +3,7 @@
 import { zoneOf } from "@/lib/time";
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { fromLocalInput } from "@/lib/local-time";
+import { deleteChangeDowntime, saveChangeDowntime } from "@/lib/changes/downtimes";
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@/generated/prisma/client";
 import { redirect } from "next/navigation";
@@ -20,6 +21,7 @@ import {
   linkRequest,
   restoreChange,
   saveStageNote,
+  saveChangeStageSchedule,
   sendBack,
   setStatus,
   trashChange,
@@ -48,7 +50,7 @@ function fail(err: unknown): FormState {
   throw err;
 }
 
-const DATE_KEYS = new Set(["scheduledStart", "scheduledEnd", "downtimeStart", "downtimeEnd"]);
+const DATE_KEYS = new Set(["scheduledStart", "scheduledEnd", "downtimeStart", "downtimeEnd", "nextReviewAt"]);
 const ROLE_KEYS = ["ownerId", "managerId", "implementerId", "reviewerId", "lineManagerId", "uatOwnerId", "approverId", "groupId"];
 
 /** Fields present in the form; empty strings become null, dates are parsed. */
@@ -185,6 +187,72 @@ export async function saveClosure(id: string, _: FormState, formData: FormData):
   }
   revalidatePath(`/changes/${c.number}`);
   return { ok: true, message: "Saved." };
+}
+
+/** Phase 207: one of the change's own downtimes (Planning > Downtime schedule), for people who may edit its Planning stage. */
+export async function saveChangeDowntimeAction(id: string, downtimeId: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit", "planning");
+  if (!c) return { error: "You cannot edit this change." };
+  const s = (k: string) => String(formData.get(k) ?? "").trim();
+  const when = (k: string) => (s(k) ? fromLocalInput(s(k), zoneOf(user)) : (undefined as never));
+  try {
+    await saveChangeDowntime(
+      id,
+      downtimeId,
+      { description: s("description"), typeId: s("typeId") || null, scheduledStart: when("scheduledStart"), scheduledEnd: when("scheduledEnd"), ciIds: formData.getAll("ciIds").map(String).filter(Boolean), servicesAffected: s("servicesAffected") || null },
+      actorOf(user),
+    );
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: downtimeId ? "Downtime saved." : "Downtime added." };
+}
+
+export async function deleteChangeDowntimeAction(id: string, downtimeId: string): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit", "planning");
+  if (!c) return { error: "You cannot edit this change." };
+  try {
+    await deleteChangeDowntime(id, downtimeId, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Downtime deleted." };
+}
+
+/** Phase 205: the Review stage's Next review on, for people who may edit that stage. */
+export async function saveNextReviewAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit", "review");
+  if (!c) return { error: "You cannot edit this change." };
+  try {
+    await updateChange(id, readPatch(formData, ["nextReviewAt"], zoneOf(user)), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Saved." };
+}
+
+/** Phase 205: a stage's own schedule (UAT, and the Release stage's actual dates), for people who may edit that stage. */
+export async function saveChangeStageScheduleAction(id: string, stage: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit", stage);
+  if (!c) return { error: "You cannot edit this change." };
+  const when = (k: string) => {
+    const v = String(formData.get(k) ?? "").trim();
+    return v ? fromLocalInput(v, zoneOf(user)) : null;
+  };
+  try {
+    await saveChangeStageSchedule(id, stage, { scheduledStart: when("scheduledStart"), scheduledEnd: when("scheduledEnd"), actualStart: when("actualStart"), actualEnd: when("actualEnd") }, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+  return { ok: true, message: "Schedule saved." };
 }
 
 export async function saveStageNoteAction(id: string, stage: string, _: FormState, formData: FormData): Promise<FormState> {

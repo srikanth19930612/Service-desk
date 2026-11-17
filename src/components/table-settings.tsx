@@ -3,7 +3,8 @@
 // loaded its scripts and the choice stays in the address. Phase 193: and how often the list
 // reloads itself while it is open, a choice kept for the person (their own form beside it).
 import { SlidersHorizontal } from "lucide-react";
-import { saveListRefreshAction } from "@/app/(console)/list-refresh-actions";
+import { saveListDensityAction, saveListRefreshAction } from "@/app/(console)/list-refresh-actions";
+import { DENSITIES, type ListDensity } from "@/lib/list-density";
 import { ActionForm } from "@/components/action-form";
 import { ListRefresher } from "@/components/list-refresher";
 import { listToolButton } from "@/components/screens";
@@ -25,6 +26,7 @@ export function TableSettings({
   names = { sort: "sort", dir: "dir", size: "size" },
   defaultSize = 25,
   refresh,
+  density,
 }: {
   /** The list's path. */
   action: string;
@@ -32,8 +34,8 @@ export function TableSettings({
   sort: string | null;
   dir: SortDir;
   size: number;
-  /** Other address values to keep (view, search, layout). */
-  keep: Record<string, string>;
+  /** Other address values to keep (view, search, layout); a list of values for a repeated one (Phase 213: the request list's columns). */
+  keep: Record<string, string | string[]>;
   /** What the view sorts by when no column is picked, as words. */
   defaultOrder: string;
   /** The address names of the three settings (Phase 191: a tab beside another list uses its own). */
@@ -42,8 +44,10 @@ export function TableSettings({
   defaultSize?: number;
   /** Phase 193: the list's key and how often this person has it reload itself (0: never). */
   refresh?: { list: RefreshList; minutes: number };
+  /** Phase 214: this person's row spacing for the list (needs `refresh` for the list's key). */
+  density?: ListDensity;
 }) {
-  const active = Boolean(sort) || size !== defaultSize || Boolean(refresh?.minutes);
+  const active = Boolean(sort) || size !== defaultSize || Boolean(refresh?.minutes) || density === "compact";
   const id = `table-settings${action.replace(/[^a-z0-9]+/gi, "-")}`;
   return (
     <details data-menu="table-settings" className="relative">
@@ -53,9 +57,9 @@ export function TableSettings({
       <div className="absolute right-0 z-30 mt-1 w-64 space-y-3 rounded-md border border-sd-border bg-white p-3 text-[0.8rem] shadow-lg">
         <form method="get" action={action} className="space-y-2">
           {Object.entries(keep)
-            .filter(([, v]) => v)
-            .map(([k, v]) => (
-              <input key={k} type="hidden" name={k} value={v} />
+            .flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).filter(Boolean).map((one, i) => [k, one, i] as const))
+            .map(([k, v, i]) => (
+              <input key={`${k}-${i}`} type="hidden" name={k} value={v} />
             ))}
           {/* Labels apart from their selects, so each select is named by its label alone. */}
           <div>
@@ -114,6 +118,28 @@ export function TableSettings({
               </div>
               <button type="submit" className={listToolButton}>
                 Save
+              </button>
+            </ActionForm>
+          </div>
+        ) : null}
+        {refresh && density ? (
+          // Phase 214: the reference's Display density, also the person's own choice for the list.
+          <div className="border-t border-sd-border pt-2">
+            <ActionForm action={saveListDensityAction.bind(null, refresh.list)} hideSubmit className="space-y-2">
+              <div>
+                <label htmlFor={`${id}-density`} className="block text-sd-muted">
+                  Display density
+                </label>
+                <select id={`${id}-density`} name="density" defaultValue={density} className={field}>
+                  {(Object.keys(DENSITIES) as ListDensity[]).map((d) => (
+                    <option key={d} value={d}>
+                      {DENSITIES[d]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button type="submit" className={listToolButton}>
+                Save density
               </button>
             </ActionForm>
           </div>

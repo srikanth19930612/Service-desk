@@ -7,10 +7,25 @@ import { requestWhereFor, type ScopedUser } from "./scope";
 import { pageNumber, recordNumber } from "@/lib/record-number";
 import { CriteriaSchema, type Criteria } from "./criteria";
 import { criteriaWhere } from "./criteria-where";
+import { orderFor, type SortDir } from "@/lib/list-table";
+import { isRequestComputedSort, isRequestFieldSort, REQUEST_SORTS, requestSortOf, type RequestFieldSortKey, type RequestSortKey } from "./sort";
+import { fieldColumnKey, fieldSearchFilters, type ListFieldDef } from "@/lib/list-fields";
+import { KEY_PATTERN } from "./custom-fields";
 
+/**
+ * The request list's views. Phase 221 adds the reference's "My" views, Canceled requests, Pending
+ * requests shared with me and All my groups (shown under My groups in the view menu, with a view per
+ * group the person belongs to: `view=my_groups&group=<id>`).
+ */
 export const VIEWS = {
   open: "Open requests",
   mine: "My open requests",
+  my_open_unassigned: "My open or unassigned",
+  all_mine: "All my requests",
+  my_overdue: "My overdue requests",
+  my_due_today: "My requests due today",
+  my_on_hold: "My requests on hold",
+  my_completed: "My completed requests",
   unassigned: "Unassigned",
   overdue: "Overdue",
   due_today: "Due today",
@@ -22,6 +37,7 @@ export const VIEWS = {
   waiting_editor: "Waiting for the editor",
   following: "Following",
   shared: "Shared with me",
+  pending_shared: "Pending requests shared with me",
   approved_by_me: "Approved by me",
   rejected_by_me: "Rejected by me",
   updated_by_me: "Updated by me",
@@ -29,20 +45,23 @@ export const VIEWS = {
   from_maintenance: "From maintenance",
   reportees: "Raised by my direct reportees",
   completed: "Completed",
+  canceled: "Canceled requests",
   all: "All requests",
+  my_groups: "All my groups",
   archived: "Archived requests",
   trash: "Trash",
 } as const;
 export type ViewKey = keyof typeof VIEWS;
 
-export const SORTS = {
-  newest: { label: "Newest first", orderBy: { createdAt: "desc" } },
-  oldest: { label: "Oldest first", orderBy: { createdAt: "asc" } },
-  due: { label: "Due soonest", orderBy: { resolutionDueAt: { sort: "asc", nulls: "last" } } },
-  updated: { label: "Recently updated", orderBy: { lastActivityAt: "desc" } },
-  number: { label: "Number", orderBy: { number: "desc" } },
-} as const satisfies Record<string, { label: string; orderBy: Prisma.RequestOrderByWithRelationInput }>;
-export type SortKey = keyof typeof SORTS;
+/**
+ * The database order of a list: its sort column either way (Phase 213, sort.ts), or newest first.
+ * A sort worked out per request has no database order: the list pages through its ids
+ * (requestSortIds), and the board and By template keep newest first within their columns.
+ */
+export function requestOrderBy(p: Pick<ListParams, "sort" | "dir">): Prisma.RequestOrderByWithRelationInput[] {
+  if (!p.sort || isRequestComputedSort(p.sort) || isRequestFieldSort(p.sort)) return [{ createdAt: "desc" }, { number: "desc" }];
+  return orderFor(REQUEST_SORTS[p.sort], p.dir) as Prisma.RequestOrderByWithRelationInput[];
+}
 
 /** The reference's "Requests updated during" choices; "" is all time (the default here). */
 export const RANGES = {
@@ -64,11 +83,17 @@ export const COLUMN_SEARCH = ["id", "subject", "requester", "technician", "group
 export type ColumnSearchKey = (typeof COLUMN_SEARCH)[number];
 /** The query parameter for a column's search box. */
 export const columnSearchParam = (key: ColumnSearchKey) => `cs_${key}`;
+/** Phase 222: the query parameter for an additional field column's search box (`cs_cf.<key>`). */
+export const fieldSearchParam = (key: string) => `cs_${fieldColumnKey(key)}`;
+/** Field search boxes the address may hold at most. */
+const MAX_FIELD_SEARCHES = 20;
 
 export type ListParams = {
   view: ViewKey;
   /** Search in columns: a value per column, all of them must match. */
   cs: Partial<Record<ColumnSearchKey, string>>;
+  /** Phase 222: search in additional field columns, by field key; all of them must match too. */
+  csf: Record<string, string>;
   /** Updated during: a preset, or custom with `from` / `to` (yyyy-mm-dd, both days included). */
   range: RangeKey | "";
   from: string;
@@ -87,7 +112,9 @@ export type ListParams = {
   templateId: string;
   /** Service category of the request's template ("template categories"). */
   serviceCategoryId: string;
-  sort: SortKey;
+  /** Phase 213: the sort column (null: newest first) and its way; older sort names are read as their column. */
+  sort: RequestSortKey | RequestFieldSortKey | null;
+  dir: SortDir;
   page: number;
   /** Rows per page: 10, 25, 50, 75 or 100 (the reference's choices). */
   size: number;
@@ -101,17 +128,25 @@ const LAYOUTS = ["list", "board", "templates", "card", "split"] as const;
 
 export function parseListParams(sp: Record<string, string | string[] | undefined>): ListParams {
   const s = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
-  const view = (s("view") in VIEWS ? s("view") : "open") as ViewKey;
-  const sort = (s("sort") in SORTS ? s("sort") : "newest") as SortKey;
+  // Own keys only: `in` would take "toString" as a view.
+  const view = (Object.hasOwn(VIEWS, s("view")) ? s("view") : "open") as ViewKey;
+  const { sort, dir } = requestSortOf(s("sort"), s("dir"));
   const day = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) && DateTime.fromISO(v).isValid ? v : "");
   const cs: ListParams["cs"] = {};
   for (const key of COLUMN_SEARCH) {
     const v = s(columnSearchParam(key)).trim().slice(0, 100);
     if (v) cs[key] = v;
   }
+  const csf: ListParams["csf"] = {};
+  for (const [param, raw] of Object.entries(sp)) {
+    const key = param.startsWith("cs_cf.") ? param.slice("cs_cf.".length) : "";
+    const v = typeof raw === "string" ? raw.trim().slice(0, 100) : "";
+    if (KEY_PATTERN.test(key) && v && Object.keys(csf).length < MAX_FIELD_SEARCHES) csf[key] = v;
+  }
   return {
     view,
     cs,
+    csf,
     range: (s("range") in RANGES ? s("range") : "") as RangeKey | "",
     from: day(s("from")),
     to: day(s("to")),
@@ -126,6 +161,7 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     templateId: s("template"),
     serviceCategoryId: s("service"),
     sort,
+    dir,
     page: pageNumber(s("page")),
     size: [10, 25, 50, 75, 100].includes(Number(s("size"))) ? Number(s("size")) : 25,
     layout: LAYOUTS.find((l) => l === s("layout")) ?? "list",
@@ -216,7 +252,23 @@ export async function maintenanceRequestIds() {
 }
 
 /** Ids some views need from other tables; the page looks them up before building the filter. */
-export type ListExtra = { updatedIds?: string[]; maintenanceIds?: string[] };
+/** What some views and searches need read first: ids from history, and (Phase 222) the active additional fields. */
+export type ListExtra = { updatedIds?: string[]; maintenanceIds?: string[]; fieldDefs?: ListFieldDef[] };
+
+/**
+ * Phase 222: one condition per filled field search box. A field that is gone or switched off is
+ * left out, as its column is; a box no value can match (no option label holds the words) matches nothing.
+ */
+export function fieldSearchWhere(csf: ListParams["csf"], defs: ListFieldDef[]): Prisma.RequestWhereInput[] {
+  const out: Prisma.RequestWhereInput[] = [];
+  for (const [key, q] of Object.entries(csf)) {
+    const def = defs.find((d) => d.key === key);
+    if (!def) continue;
+    const filters = fieldSearchFilters(def, q);
+    out.push(filters.length ? { OR: filters.map((f) => ({ customFields: f })) } : { id: { in: [] } });
+  }
+  return out;
+}
 
 const ZONE = appTimeZone();
 const inProgress = { status: { statusType: "IN_PROGRESS" as const } };
@@ -234,13 +286,23 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
 
   const startOfDay = DateTime.fromJSDate(now, { zone: ZONE }).startOf("day");
   const endOfDay = startOfDay.plus({ days: 1 });
+  const overdue: Prisma.RequestWhereInput = { OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] };
+  const dueToday: Prisma.RequestWhereInput = { resolutionDueAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } };
+  const onHold: Prisma.RequestWhereInput = { status: { statusType: "IN_PROGRESS", stopTimer: true } };
   const viewWhere: Record<ViewKey, Prisma.RequestWhereInput> = {
     open: inProgress,
     mine: { ...inProgress, technicianId: user.id },
+    // Phase 221: the reference's views of the person's own requests ("my" is the technician).
+    my_open_unassigned: { ...inProgress, OR: [{ technicianId: user.id }, { technicianId: null }] },
+    all_mine: { technicianId: user.id },
+    my_overdue: { AND: [inProgress, overdue, { technicianId: user.id }] },
+    my_due_today: { AND: [inProgress, dueToday, { technicianId: user.id }] },
+    my_on_hold: { AND: [onHold, { technicianId: user.id }] },
+    my_completed: { status: { statusType: "COMPLETED" }, technicianId: user.id },
     unassigned: { ...inProgress, technicianId: null },
-    overdue: { ...inProgress, OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] },
-    due_today: { ...inProgress, resolutionDueAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } },
-    on_hold: { status: { statusType: "IN_PROGRESS", stopTimer: true } },
+    overdue: { AND: [inProgress, overdue] },
+    due_today: { AND: [inProgress, dueToday] },
+    on_hold: onHold,
     pending_approval: { approvalStatus: "PENDING", status: { statusType: "IN_PROGRESS" } },
     created_today: { createdAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } },
     // The requester wrote and no technician has replied since.
@@ -250,6 +312,7 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     waiting_editor: { ...inProgress, editorWaitingSince: { not: null } },
     following: { followers: { some: { userId: user.id } } },
     shared: { shares: { some: { userId: user.id } } },
+    pending_shared: { ...inProgress, shares: { some: { userId: user.id } } },
     approved_by_me: { approvalStages: { some: { approvals: { some: { approverId: user.id, status: "APPROVED" } } } } },
     rejected_by_me: { approvalStages: { some: { approvals: { some: { approverId: user.id, status: "REJECTED" } } } } },
     updated_by_me: { id: { in: extra.updatedIds ?? [] } },
@@ -258,7 +321,10 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     reportees: { requester: { reportingToId: user.id } },
     from_maintenance: { id: { in: extra.maintenanceIds ?? [] } },
     completed: { status: { statusType: "COMPLETED" } },
+    canceled: { status: { systemKey: "canceled" } },
     all: {},
+    // Open requests of the person's groups; a group's own view adds its `group` filter.
+    my_groups: { ...inProgress, group: { members: { some: { userId: user.id } } } },
     archived: {},
     trash: {},
   };
@@ -287,6 +353,7 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   if (span) filters.push({ lastActivityAt: span });
   if (p.adv) filters.push(criteriaWhere(p.adv));
   filters.push(...columnSearchWhere(p.cs));
+  filters.push(...fieldSearchWhere(p.csf, extra.fieldDefs ?? []));
   if (p.due) {
     const d = DateTime.fromISO(p.due, { zone: ZONE }).startOf("day");
     filters.push({ resolutionDueAt: { gte: d.toJSDate(), lt: d.plus({ days: 1 }).toJSDate() } });

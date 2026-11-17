@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
+import { customViewKey } from "@/lib/favourite-views";
+import { setFavouriteView } from "@/lib/favourite-views-store";
 import type { FormState } from "@/lib/form";
 import { deleteView, saveView, SavedViewError, viewHref } from "@/lib/saved-views";
 
@@ -21,7 +23,8 @@ export async function saveViewAction(_: FormState, formData: FormData): Promise<
 
 export async function deleteViewAction(id: string): Promise<FormState> {
   const user = await requireUser();
-  await deleteView(user.id, id);
+  // Phase 219: a removed view leaves the person's favourites too.
+  if (await deleteView(user.id, id)) await setFavouriteView(user.id, "requests", customViewKey(id), false);
   revalidatePath("/requests");
   return { ok: true, message: "View removed." };
 }

@@ -37,8 +37,18 @@ import { CiLinksPanel } from "@/components/ci-links";
 import { HistoryTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { readConversationFilter } from "@/components/conversations-tab";
 import { RecordConversationsTab } from "@/components/record-conversations";
+import { PlanSections } from "@/components/plan-sections";
+import { ChangeDowntimes } from "@/components/change-downtimes";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
-import { RecordAttachments } from "@/components/record-attachments";
+import { RecordAttachments, StageFileBox } from "@/components/record-attachments";
+import { stageBoxes } from "@/lib/stage-file-boxes";
+import { NextReview, StageScheduleBlock } from "@/components/release-stage-schedule";
+import { conflictCheckMessage } from "@/lib/changes/conflict-check";
+import { stageUpdates } from "@/lib/stage-updates";
+import { changeStageSchedules } from "@/lib/changes/service";
+import { changeScheduleFields, hasChangeStageSchedule } from "@/lib/changes/stage-schedule";
+import { EMPTY_SCHEDULE } from "@/lib/releases/stage-schedule";
+import { saveChangeStageScheduleAction, saveNextReviewAction } from "../actions";
 import { can, requireUser } from "@/lib/auth/session";
 import { loadChangeOptions } from "@/lib/changes/options";
 import { CHANGE_APPROVAL_STAGES, changeApprovalLevels } from "@/lib/changes/approvals";
@@ -124,6 +134,12 @@ const HISTORY_LABELS: Record<string, string> = {
   "change.copied_from": "Copied from another change",
   // Phase 200: Send notification.
   "change.notified": "Notification sent",
+  // Phase 205: a stage's own schedule.
+  "change.stage_schedule": "Stage schedule changed",
+  // Phase 207: the change's own downtimes (Planning > Downtime schedule).
+  "change.downtime_added": "Downtime added",
+  "change.downtime_updated": "Downtime changed",
+  "change.downtime_deleted": "Downtime deleted",
   "change.problem_unlinked": "Problem unlinked",
   "change.release_linked": "Added to a release",
   "asset.linked": "Asset linked",
@@ -251,6 +267,13 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
         ])
       : [[], [], []];
   const mayEditStage = (stage: string) => editable > 0 && open && Boolean(rights?.canEdit(stage));
+  // Phase 204: a box's files follow the change's own Attachments (a file is not a field, so a closed
+  // change still takes one), with the box's own stage under the person's change roles.
+  const mayFillBox = (stage: string) => editable > 0 && !change.isDeleted && Boolean(rights?.canEdit(stage));
+  // Phase 205: UAT's and the Release stage's own schedules, for the Stage notes tab.
+  const stageSchedules: Awaited<ReturnType<typeof changeStageSchedules>> = tab === "stages" ? await changeStageSchedules(change.id) : {};
+  // Phase 206: who last updated each stage.
+  const updatesByStage = tab === "stages" ? await stageUpdates("change", change.id, change.workflow.stages) : {};
   const canEdit = mayEditStage(change.stage);
   const canSignOff = open && Boolean(signOff?.needed && !signOff.given && rights?.canApprove(change.stage));
   const canAssign = can(user, "changes", "assign");
@@ -407,7 +430,24 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
               {canTrash ? <ConfirmButton variant="menu" action={trashChangeAction.bind(null, change.id)} label="Delete change" confirm="Move this change to the trash?" /> : null}
               {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("announcements")}#new-announcement`}>Make an announcement</MenuItem> : null}
               {canEdit && !change.isDeleted ? <MenuItem href={`${tabHref("conversations")}&open=notify#send-notification`}>Send notification</MenuItem> : null}
+              {/* Phase 204: the reference's Enter impact details, rollout plan, backout plan and checklist, when the workflow plans. */}
+              {!change.isDeleted && stages.includes("planning") && mayEditStage("planning")
+                ? (
+                    [
+                      ["impactDetails", "Enter impact details"],
+                      ["rolloutPlan", "Enter rollout plan"],
+                      ["backoutPlan", "Enter backout plan"],
+                      ["checklist", "Enter checklist"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <MenuItem key={key} href={`${tabHref("planning")}#plan-${key}`}>
+                      {label}
+                    </MenuItem>
+                  ))
+                : null}
               {canEdit && !change.isDeleted && stages.includes("review") ? <MenuItem href={`${tabHref("stages")}#stage-review`}>Enter review details</MenuItem> : null}
+              {/* Phase 206: the reference's Refresh schedule conflicts: checked again on the spot, with what it found. */}
+              {!change.isDeleted ? <MenuItem href={`/changes/${number}?conflicts=checked`}>Refresh schedule conflicts</MenuItem> : null}
               {canSendBack ? (
                 <MenuDisclosure item="send-back" label="Send back">
                   <ActionForm action={sendBackAction.bind(null, change.id)} submitLabel="Send back" className="space-y-2">
@@ -568,6 +608,15 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
         </>
       }
     >
+      {sp.conflicts === "checked" ? (
+        <p role="status" className="rounded-md border border-sd-border bg-white p-3 text-sm text-sd-text">
+          {conflictCheckMessage(Boolean(change.scheduledStart && change.scheduledEnd), {
+            freezes: new Set(conflicts?.freezes.map((f) => f.window.name) ?? []).size,
+            outsideMaintenance: Boolean(conflicts?.outsideMaintenance),
+            overlapping: overlapping.length,
+          })}
+        </p>
+      ) : null}
       {conflicts && (conflicts.freezes.length || conflicts.outsideMaintenance) ? (
         <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           {conflicts.freezes.length ? <p>The schedule falls in a freeze window: {[...new Set(conflicts.freezes.map((f) => f.window.name))].join(", ")}.</p> : null}
@@ -588,20 +637,24 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
 
       {tab === "planning" ? (
         <Card className="p-5">
-          <ActionForm action={savePlan.bind(null, change.id)} hideSubmit={!mayEditStage("planning")} className="space-y-4">
-            {(
-              [
-                ["impactDetails", "Impact", "Who and what is affected, and for how long."],
-                ["rolloutPlan", "Rollout plan", "The steps to make the change."],
-                ["backoutPlan", "Backout plan", "How to undo it if something goes wrong."],
-                ["checklist", "Checklist", "Checks before, during and after."],
-              ] as const
-            ).map(([name, label, hint]) => (
-              <Field key={name} label={label} name={name} hint={hint}>
-                <Textarea name={name} rows={5} defaultValue={change[name] ?? ""} disabled={!mayEditStage("planning")} />
-              </Field>
-            ))}
-          </ActionForm>
+          {/* Phase 201: the reference's four sections, each with who last changed it. */}
+          <PlanSections
+            kind="change"
+            id={change.id}
+            values={{ impactDetails: change.impactDetails, rolloutPlan: change.rolloutPlan, backoutPlan: change.backoutPlan, checklist: change.checklist }}
+            canEdit={mayEditStage("planning")}
+            action={savePlan.bind(null, change.id)}
+          />
+          {/* Phase 204: each section's own files (beside the plan's one form, which cannot hold them), when the workflow plans. */}
+          {stages.includes("planning") ? (
+            <div className="mt-4 grid gap-3" aria-label="Planning files" role="group">
+              {stageBoxes("change", "planning").map((b) => (
+                <StageFileBox key={b.slot} recordId={change.id} box={b} canEdit={mayFillBox("planning")} />
+              ))}
+            </div>
+          ) : null}
+          {/* Phase 207: the reference's Downtime schedule: the form's window, the change's own downtimes and its releases'. */}
+          <ChangeDowntimes changeId={change.id} canEdit={mayEditStage("planning") && !change.isDeleted} user={user} releasePrefix={settings.releasePrefix} />
         </Card>
       ) : tab === "cab" ? (
         <CabTab changeId={change.id} />
@@ -615,11 +668,31 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
               </Card>
             ) : (
               <Card key={s} id={`stage-${s}`} className="scroll-mt-16 p-4">
+                {/* Phase 205: the Review stage's Next review on, and UAT's and the Release stage's own schedules. */}
+                {s === "review" ? <NextReview value={change.nextReviewAt} canEdit={mayEditStage("review")} action={saveNextReviewAction.bind(null, change.id)} /> : null}
+                {hasChangeStageSchedule(s) ? (
+                  <StageScheduleBlock
+                    stage={s}
+                    label={CHANGE_STAGE_LABEL[s] ?? s}
+                    schedule={stageSchedules[s] ?? EMPTY_SCHEDULE}
+                    canEdit={mayEditStage(s)}
+                    action={saveChangeStageScheduleAction.bind(null, change.id, s)}
+                    fields={changeScheduleFields(s)}
+                  />
+                ) : null}
                 <ActionForm action={saveStageNoteAction.bind(null, change.id, s)} hideSubmit={!mayEditStage(s) || i > currentIndex} className="space-y-2">
                   <Field label={`${CHANGE_STAGE_LABEL[s]} notes`} name="note" id={`note-${s}`}>
                     <Textarea name="note" id={`note-${s}`} rows={3} defaultValue={notes[s] ?? ""} disabled={!mayEditStage(s) || i > currentIndex} />
                   </Field>
                 </ActionForm>
+                {/* Phase 204: the stage's own file boxes (Planning's are on its tab). */}
+                {s !== "planning" && stageBoxes("change", s).length ? (
+                  <div className="mt-3 grid gap-3">
+                    {stageBoxes("change", s).map((b) => (
+                      <StageFileBox key={b.slot} recordId={change.id} box={b} canEdit={mayFillBox(s)} />
+                    ))}
+                  </div>
+                ) : null}
                 <div className="mt-3">
                   <TasksTab owner={owner} canEdit={mayEditStage(s) && i >= currentIndex} technicians={options.technician} stage={s} />
                 </div>
@@ -640,6 +713,12 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                     actFor={actFor}
                     technicians={approverChoices}
                   />
+                ) : null}
+                {/* Phase 206: who last updated the stage, as the reference says under its details. */}
+                {updatesByStage[s] ? (
+                  <p data-stage-updated className="mt-3 text-[0.8rem] text-sd-muted">
+                    Last updated by {updatesByStage[s].by} on {formatDateTime(updatesByStage[s].at)}
+                  </p>
                 ) : null}
               </Card>
             ),

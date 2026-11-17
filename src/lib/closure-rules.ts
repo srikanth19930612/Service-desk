@@ -170,7 +170,8 @@ export const RELEASE_STAGE_FIELDS: Record<string, Field[]> = {
     { key: "scheduledStart", label: "Scheduled start" },
     { key: "scheduledEnd", label: "Scheduled end" },
   ],
-  planning: [{ key: "rolloutPlan", label: "Rollout plan" }, { key: "backoutPlan", label: "Backout plan" }, STAGE_NOTE],
+  // Phase 201: Impact details and Checklist, in the reference's order.
+  planning: [{ key: "impactDetails", label: "Impact details" }, { key: "rolloutPlan", label: "Rollout plan" }, { key: "backoutPlan", label: "Backout plan" }, { key: "checklist", label: "Checklist" }, STAGE_NOTE],
   development: [STAGE_NOTE],
   testing: [STAGE_NOTE],
   uat: [STAGE_NOTE],

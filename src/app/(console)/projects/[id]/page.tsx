@@ -59,7 +59,9 @@ import { MembersTab } from "./members-tab";
 import { TasksTab } from "./tasks-tab";
 import { ownerOptions } from "@/lib/projects/member-list";
 import { listColumnsFor } from "@/lib/list-columns-store";
-import { listRefreshFor } from "@/lib/list-refresh-store";
+import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
+import { fieldColumns } from "@/lib/list-fields";
+import { listFieldDefs } from "@/lib/list-fields-store";
 import { RecordAttachments } from "@/components/record-attachments";
 import type { FormFile } from "@/components/form-attachments";
 import { filesByRecord } from "@/lib/record-attachments";
@@ -176,6 +178,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // Project tasks follow the default task layout (they have no template).
   const taskLayout = await defaultTaskLayout();
   const taskDefs = await recordFieldDefs("TASK");
+  // Phase 217: the active ones are the Tasks tab's List view columns and sorts too.
+  const taskFieldDefs = await listFieldDefs("projectTasks");
   // Phase 194: each task's files for its edit form on the Tasks tab, in one query.
   const taskFiles = tab === "tasks" && access.tasks.edit ? await filesByRecord("task", tasks.map((t) => t.id)) : new Map<string, FormFile[]>();
   const today = daysAgo(0);
@@ -355,8 +359,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             userId={user.id}
             members={activeMemberOpts}
             params={sp}
-            columns={await listColumnsFor(user.id, "projectTasks")}
+            columns={await listColumnsFor(user.id, "projectTasks", fieldColumns(taskFieldDefs))}
             refresh={await listRefreshFor(user.id, "projectTasks")}
+            density={await listDensityFor(user.id, "projectTasks")}
+            fields={taskFieldDefs}
             money={(n) => money(n)}
             today={today}
             editor={(t) =>
@@ -419,6 +425,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           trash={await milestoneTrash(user, id, sp, zone, access.milestones.delete)}
           columns={await listColumnsFor(user.id, "projectMilestones")}
           refresh={await listRefreshFor(user.id, "projectMilestones")}
+          density={await listDensityFor(user.id, "projectMilestones")}
         />
       ) : tab === "summary" ? (
         <ProjectSummary tasks={tasks} milestones={milestones} today={todayDay} zone={zone} />

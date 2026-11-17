@@ -5,14 +5,29 @@ import { Pencil } from "lucide-react";
 import { ConfirmButton } from "@/components/action-form";
 import { cx } from "@/components/ui";
 import { deleteCustomViewAction } from "@/app/(console)/custom-view-actions";
+import { FavouriteStar } from "@/components/favourite-star";
+import { customViewKey } from "@/lib/favourite-views";
 import type { ViewModule } from "@/lib/custom-view-fields";
 import type { CustomView } from "@/lib/custom-views";
 
 const heading = "px-2 pb-1 pt-1 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted";
 
-export function CustomViewList({ module, views, current, hrefFor }: { module: ViewModule; views: CustomView[]; current?: string; hrefFor: (id: string, edit?: boolean) => string }) {
+export function CustomViewList({
+  module,
+  views,
+  current,
+  hrefFor,
+  favourites,
+}: {
+  module: ViewModule;
+  views: CustomView[];
+  current?: string;
+  hrefFor: (id: string, edit?: boolean) => string;
+  /** Phase 218: the person's favourite keys of this list; each view gets its star. */
+  favourites?: string[];
+}) {
   const row = (v: CustomView) => (
-    <div key={v.id} className={cx("group flex items-center gap-1 rounded-md pl-2", v.id === current ? "bg-indigo-50" : "hover:bg-slate-100")}>
+    <div key={v.id} data-view-label={v.name} className={cx("group flex items-center gap-1 rounded-md pl-2", v.id === current ? "bg-indigo-50" : "hover:bg-slate-100")}>
       <Link
         href={hrefFor(v.id)}
         aria-current={v.id === current ? "page" : undefined}
@@ -27,6 +42,7 @@ export function CustomViewList({ module, views, current, hrefFor }: { module: Vi
           </>
         )}
       </Link>
+      {favourites ? <FavouriteStar list={module} viewKey={customViewKey(v.id)} label={v.name} on={favourites.includes(customViewKey(v.id))} /> : null}
       {v.mine ? (
         <>
           <Link href={hrefFor(v.id, true)} aria-label={`Edit view ${v.name}`} title="Edit" className="flex h-6 w-6 items-center justify-center rounded text-slate-500 hover:bg-white hover:text-indigo-700">

@@ -5,6 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { LayoutList, List, Settings, X } from "lucide-react";
 import { CustomViewBuilder } from "@/components/custom-view-builder";
 import { CustomViewList } from "@/components/custom-view-list";
+import { favouriteMenu } from "@/components/favourite-star";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { ListScreen, listToolButton, ModuleIcon, NewSplitButton, Paging, RecordCell, rowIconLink, TaskRing, ViewSelector } from "@/components/screens";
 import { BulkForm, ToolbarSearch } from "@/components/screens-client";
@@ -14,13 +15,19 @@ import { Badge, cx, Input, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
+import { customViewKey } from "@/lib/favourite-views";
+import { favouriteStateFor } from "@/lib/favourite-views-store";
 import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { listColumnsFor } from "@/lib/list-columns-store";
-import { listRefreshFor } from "@/lib/list-refresh-store";
-import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
+import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
+import { fieldColumns, fieldOf, fieldSorts, fieldText, type ListFieldDef } from "@/lib/list-fields";
+import { fieldSortIds, listFieldDefs } from "@/lib/list-fields-store";
+import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { projectFeeds } from "@/lib/projects/feeds";
 import { DEFAULT_PROJECT_VIEW, isProjectView, PROJECT_SORTS, PROJECT_VIEWS, projectViewOrder, projectViewWhere, type ProjectView } from "@/lib/projects/list";
 import { PROJECT_TRASH_DAYS, projectProgress, projectWhereFor } from "@/lib/projects/service";
+import { isProjectComputedSort, projectActualFigures } from "@/lib/projects/sort";
+import { loggedTime, projectSortIds } from "@/lib/projects/sort-ids";
 import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -77,7 +84,12 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
   // Cards (the reference's Template view) unless the List view's table is asked for.
   const table = sp.layout === "table";
   const size = pageSizeOf(sp.size);
-  const sort = sortKeyOf(PROJECT_SORTS, sp.sort);
+  // Phase 215: the record's additional fields are sort columns and List view columns too.
+  const fieldDefs = await listFieldDefs("projects");
+  const sorts = { ...PROJECT_SORTS, ...fieldSorts(fieldDefs) };
+  const sort: string | null = sortKeyOf(sorts, sp.sort);
+  const own = sortKeyOf(PROJECT_SORTS, sort);
+  const field = sort ? fieldOf(fieldDefs, sort) : undefined;
   const dir = sortDirOf(sp.dir) ?? "desc";
   const feedsOpen = sp.feeds === "1" && !trash;
   const feedQ = typeof sp.feedq === "string" ? sp.feedq.slice(0, 100) : "";
@@ -94,13 +106,21 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
     : {};
   const viewWhere = custom ? (cvs.where as Prisma.ProjectWhereInput) : projectViewWhere(view, { userId: user.id });
   const where: Prisma.ProjectWhereInput = { AND: [base, viewWhere, search] };
-  const orderBy = (sort ? orderFor(PROJECT_SORTS[sort], dir) : projectViewOrder()) as Prisma.ProjectOrderByWithRelationInput[];
-  const columns = table ? await listColumnsFor(user.id, "projects") : [];
-  const refreshEvery = await listRefreshFor(user.id, "projects");
+  // Phase 211: people, pick lists, % completed, actual hours and actual cost are sorted per project
+  // (projectSortIds); every other column by the database.
+  const computed = own && isProjectComputedSort(own) ? own : null;
+  const orderBy = (own && !computed ? orderFor(PROJECT_SORTS[own], dir) : projectViewOrder()) as Prisma.ProjectOrderByWithRelationInput[];
+  const columns = table ? await listColumnsFor(user.id, "projects", fieldColumns(fieldDefs)) : [];
+  const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "projects"), listDensityFor(user.id, "projects")]);
   const include: Prisma.ProjectInclude = table ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {})) : CARD_INCLUDE;
+  // A worked-out sort pages through its ids (the view's newest PROJECT_SORT_CANDIDATES at most).
+  const sortedIds = field ? await fieldSortIds("projects", where, field, dir) : computed ? await projectSortIds(where, computed, dir) : null;
+  const pageIds = sortedIds?.slice((page - 1) * size, page * size) ?? [];
   const [rows, total, settings, templates] = await Promise.all([
-    db.project.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
-    db.project.count({ where }),
+    sortedIds
+      ? db.project.findMany({ where: { id: { in: pageIds } }, include }).then((found) => inIdOrder(pageIds, found))
+      : db.project.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
+    sortedIds ? sortedIds.length : db.project.count({ where }),
     getSetting("operations"),
     canCreate && !trash ? db.projectTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
   ]);
@@ -113,6 +133,8 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
     editScope && !trash && ids.length ? db.project.findMany({ where: { AND: [editScope, { id: { in: ids } }] }, select: { id: true } }) : [],
   ]);
   const creatorName = new Map(creators.map((u) => [u.id, u.name]));
+  // Phase 211: the Actual cost and Actual hours columns of the page's rows.
+  const logged = table && columns.some((c) => c.key === "actualCost" || c.key === "actualHours") ? await loggedTime(ids) : null;
   const canEdit = new Set(editable.map((r) => r.id));
   const feeds = feedsOpen ? await projectFeeds(user, { q: feedQ }) : [];
 
@@ -138,6 +160,20 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
     p.endDate && p.endDate < now && p.status && p.status.statusType !== "COMPLETED" ? (
       <span className="ml-1 text-xs text-red-700">({Math.ceil((now.getTime() - p.endDate.getTime()) / 86_400_000)} days late)</span>
     ) : null;
+  // Phase 218: the person's favourite views and the view search in the view menu.
+  const viewLinks = (Object.keys(PROJECT_VIEWS) as ProjectView[])
+    .filter((v) => v !== "trash" || canDelete)
+    .map((v) => ({ key: v, label: PROJECT_VIEWS[v], href: `/projects${qs({ view: v, saved: null, cv: null, page: null })}` }));
+  const cvHref = (id: string, edit?: boolean) => `/projects${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`;
+  const { keys: favKeys, pinned } = await favouriteStateFor(user.id, "projects");
+  const fav = favouriteMenu(
+    "projects",
+    favKeys,
+    viewLinks,
+    cvs.views.map((v) => ({ id: v.id, name: v.name, href: cvHref(v.id) })),
+    custom ? (cvs.saved ? customViewKey(cvs.saved.id) : undefined) : view,
+    pinned,
+  );
 
   return (
     <>
@@ -148,10 +184,11 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
               title={custom ? (cvs.saved?.name ?? "Custom view") : PROJECT_VIEWS[view]}
               label="Project views"
               current={custom ? undefined : view}
-              views={(Object.keys(PROJECT_VIEWS) as ProjectView[])
-                .filter((v) => v !== "trash" || canDelete)
-                .map((v) => ({ key: v, label: PROJECT_VIEWS[v], href: `/projects${qs({ view: v, saved: null, cv: null, page: null })}` }))}
-              saved={<CustomViewList module="projects" views={cvs.views} current={cvs.saved?.id} hrefFor={(id, edit) => `/projects${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`} />}
+              views={viewLinks}
+              search={fav.search}
+              favourites={fav.favourites}
+              star={fav.star}
+              saved={<CustomViewList module="projects" views={cvs.views} current={cvs.saved?.id} hrefFor={cvHref} favourites={favKeys} />}
             />
             <CustomViewBuilder
               key={`${JSON.stringify(cvs.keep)}${cvs.editing ? "-edit" : ""}`}
@@ -168,6 +205,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
               open={cvs.editing}
               editing={cvs.editing}
             />
+            {fav.quickLinks}
           </div>
         }
         right={
@@ -227,8 +265,8 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
         paging={<Paging total={total} page={page} size={size} hrefFor={(n) => `/projects${qs({ page: n })}`} />}
         tools={
           <>
-            {table ? <ListColumnsMenu list="projects" shown={columns} /> : null}
-            <TableSettings action="/projects" sorts={PROJECT_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (soonest schedule end first)" refresh={{ list: "projects", minutes: refreshEvery }} />
+            {table ? <ListColumnsMenu list="projects" shown={columns} extra={fieldColumns(fieldDefs)} /> : null}
+            <TableSettings action="/projects" sorts={sorts} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (soonest schedule end first)" refresh={{ list: "projects", minutes: refreshEvery }} density={density} />
           </>
         }
       >
@@ -253,7 +291,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
           />
         ) : null}
         {table ? (
-          <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all projects" /> : "", "Project ID", "Title", ...columns.map((c) => c.label), ...(trash ? ["Deleted time"] : [])]} empty="No projects here.">
+          <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all projects" /> : "", "Project ID", "Title", ...columns.map((c) => c.label), ...(trash ? ["Deleted time"] : [])]} empty="No projects here.">
             {rows.map((raw) => {
               const p = raw as unknown as ProjectRow;
               const ref = `${prefix}${p.number}`;
@@ -281,7 +319,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
                   </Td>
                   {columns.map((col) => (
                     <Td key={col.key} className="whitespace-nowrap">
-                      {projectCell(col.key, p, { creator: p.createdById ? (creatorName.get(p.createdById) ?? null) : null, late: late(p) })}
+                      {projectCell(col.key, p, { creator: p.createdById ? (creatorName.get(p.createdById) ?? null) : null, late: late(p), logged: logged?.get(p.id), fields: fieldDefs })}
                     </Td>
                   ))}
                   {trash ? <Td className="whitespace-nowrap">{deletedTime(raw)}</Td> : null}
@@ -290,7 +328,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
             })}
           </Table>
         ) : (
-          <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all projects" /> : "", "Projects", "Milestones", "Tasks", "Project code", "Schedule end", ...(trash ? ["Deleted time"] : [])]} empty="No projects here.">
+          <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all projects" /> : "", "Projects", "Milestones", "Tasks", "Project code", "Schedule end", ...(trash ? ["Deleted time"] : [])]} empty="No projects here.">
             {rows.map((raw) => {
               const p = raw as unknown as CardRow;
               const ref = `${prefix}${p.number}`;
@@ -406,6 +444,7 @@ type CardRow = {
 };
 type ProjectRow = {
   id: string;
+  customFields: unknown;
   number: number;
   title: string;
   code: string | null;
@@ -417,6 +456,7 @@ type ProjectRow = {
   estimatedHours: number | null;
   estimatedCost: { toString(): string } | null;
   percentComplete: number | null;
+  actualCost: { toString(): string } | null;
   createdById: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -437,8 +477,20 @@ function milestoneText(ms: { done: boolean }[]) {
 }
 
 /** One List view cell. */
-function projectCell(key: string, p: ProjectRow, extra: { creator: string | null; late: ReactNode }): ReactNode {
+function projectCell(key: string, p: ProjectRow, extra: { creator: string | null; late: ReactNode; logged?: { entries: number; minutes: number; cost: number }; fields: ListFieldDef[] }): ReactNode {
+  // Phase 215: an additional field, as the project's page shows it.
+  const field = fieldOf(extra.fields, key);
+  if (field) return fieldText(field, p.customFields) || dash;
   switch (key) {
+    // Phase 211: as the project's page shows them (none logged: nothing).
+    case "actualCost": {
+      const { cost } = projectActualFigures(p, extra.logged);
+      return cost !== null ? cost.toFixed(2) : dash;
+    }
+    case "actualHours": {
+      const { hours } = projectActualFigures(p, extra.logged);
+      return hours !== null ? `${hours} h` : dash;
+    }
     case "status":
       return p.status ? <Badge color={p.status.color ?? "#64748b"}>{p.status.name}</Badge> : dash;
     case "priority":

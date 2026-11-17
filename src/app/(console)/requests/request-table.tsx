@@ -4,9 +4,9 @@ import { AlarmClock, ArrowDown, ArrowUp, ChevronDown, Eye, Mail, Pause, Pencil, 
 import Link from "next/link";
 import { useActionState, useState, type MouseEvent, type ReactNode } from "react";
 import { ListToolbar, ModuleIcon } from "@/components/screens";
-import { Badge, Button, cx, listToolButton, pillStyle, rowIconLink } from "@/components/ui";
+import { Badge, Button, compactRows, cx, listToolButton, pillStyle, rowIconLink } from "@/components/ui";
 import type { ColumnKey } from "@/lib/requests/list-columns";
-import type { SortKey } from "@/lib/requests/queries";
+import type { RequestFieldSortKey, RequestSortKey } from "@/lib/requests/sort";
 import { bulkAction } from "./actions";
 
 export type RequestRow = {
@@ -33,6 +33,8 @@ export type RequestRow = {
   unread?: boolean;
   /** The split view with this request in the preview pane. */
   quickViewHref: string;
+  /** Phase 216: the chosen additional fields' values as shown, by column key (`cf.<key>`). */
+  fields?: Record<string, string>;
 };
 
 type Option = { value: string; label: string };
@@ -59,6 +61,9 @@ const th = "h-10 whitespace-nowrap px-3 font-medium";
 const td = "px-3 py-2.5 align-middle";
 const NEED_ONE = "Select at least one request.";
 const NEED_TWO = "Select at least two requests.";
+
+/** The arrow of a sortable head: down for descending, up for ascending, none when another column sorts. */
+const arrowFor = (sort: { current: RequestSortKey | RequestFieldSortKey | null; dir: "asc" | "desc" }, key: RequestSortKey) => (sort.current === key ? (sort.dir === "desc" ? "down" : "up") : null);
 
 /** A column head that sorts the list, with an arrow on the active sort. */
 function SortHead({ label, href, arrow }: { label: string; href: string; arrow: "down" | "up" | null }) {
@@ -88,6 +93,7 @@ export function RequestTable({
   tools,
   sort,
   columnSearch,
+  compact = false,
 }: {
   rows: RequestRow[];
   options: Record<"status" | "group" | "technician" | "priority" | "category" | "site" | "requestType" | "level" | "mode" | "impact" | "urgency" | "closureCode", Option[]>;
@@ -106,13 +112,15 @@ export function RequestTable({
   /** Icon tools after the paging (export, rows per page). */
   tools?: ReactNode;
   /** The current sort and where each sortable head leads. */
-  sort: { current: SortKey; number: string; due: string; created: string };
+  sort: { current: RequestSortKey | RequestFieldSortKey | null; dir: "asc" | "desc"; number: string; due: string; created: string };
   /**
    * Search in columns: the query parameter of each searchable column ("id" and "subject"
    * included), the values in use, hidden fields carrying the rest of the list's query, and
    * the address without any column search.
    */
   columnSearch?: { params: Record<string, string>; values: Record<string, string>; hidden: ReactNode; clearHref: string };
+  /** Phase 214: Compact rows (the person's Display density). */
+  compact?: boolean;
 }) {
   const show = new Set(columns.map((c) => c.key));
   const searchingNow = Boolean(columnSearch && Object.keys(columnSearch.values).length);
@@ -321,7 +329,7 @@ export function RequestTable({
             {columnSearch.hidden}
           </form>
         ) : null}
-        <table className="min-w-full text-[0.8667rem] text-sd-text">
+        <table data-density={compact ? "compact" : undefined} className={cx("min-w-full text-[0.8667rem] text-sd-text", compact && compactRows)}>
           <thead className="border-y border-sd-border text-left text-xs font-medium text-sd-muted">
             <tr>
               <th className={cx(th, "w-9")}>
@@ -343,15 +351,16 @@ export function RequestTable({
                 ) : null}
               </th>
               <th className={th}>
-                <SortHead label="ID" href={sort.number} arrow={sort.current === "number" ? "down" : null} />
+                <SortHead label="ID" href={sort.number} arrow={arrowFor(sort, "id")} />
               </th>
               <th className={th}>Subject</th>
               {columns.map((c) => (
                 <th key={c.key} className={th}>
                   {c.key === "dueBy" ? (
-                    <SortHead label={c.label} href={sort.due} arrow={sort.current === "due" ? "up" : null} />
+                    <SortHead label={c.label} href={sort.due} arrow={arrowFor(sort, "dueBy")} />
                   ) : c.key === "created" ? (
-                    <SortHead label={c.label} href={sort.created} arrow={sort.current === "newest" ? "down" : sort.current === "oldest" ? "up" : null} />
+                    // No column picked is the list's own order: newest first.
+                    <SortHead label={c.label} href={sort.created} arrow={sort.current === null ? "down" : arrowFor(sort, "created")} />
                   ) : (
                     c.label
                   )}
@@ -489,6 +498,14 @@ export function RequestTable({
                   {show.has("category") ? <td className={td}>{r.category ?? "—"}</td> : null}
                   {show.has("site") ? <td className={td}>{r.site ?? "—"}</td> : null}
                   {show.has("lastActivity") ? <td className={cx(td, "whitespace-nowrap")}>{r.lastActivity}</td> : null}
+                  {/* Phase 216: additional fields, after the list's own columns as in the heads. */}
+                  {columns
+                    .filter((c) => c.key.startsWith("cf."))
+                    .map((c) => (
+                      <td key={c.key} className={td}>
+                        {r.fields?.[c.key] || "—"}
+                      </td>
+                    ))}
                 </tr>
               ))
             )}

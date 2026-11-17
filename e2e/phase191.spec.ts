@@ -59,14 +59,15 @@ test("the Milestones tab: columns, table settings and paging", async ({ page }) 
 
   // Table settings: by title, A to Z, in the List view and the Template view alike.
   await menu(page, "columns").locator(":scope > summary").click();
+  // Opened, filled and applied in one go, again if a late refresh closes the menu (seen on the
+  // production build, 2026-11-17).
   await expect(async () => {
     await openDetails(menu(page, "table-settings"));
-    await expect(page.getByLabel("Sort by column")).toBeVisible({ timeout: 2_000 });
+    await page.getByLabel("Sort by column").selectOption({ label: "Title" }, { timeout: 2_000 });
+    await page.getByLabel("Order", { exact: true }).selectOption("asc", { timeout: 2_000 });
+    await menu(page, "table-settings").getByRole("button", { name: "Apply" }).click({ timeout: 2_000 });
+    await expect(page).toHaveURL(/msort=title/, { timeout: 5_000 });
   }).toPass({ timeout: 30_000 });
-  await page.getByLabel("Sort by column").selectOption({ label: "Title" });
-  await page.getByLabel("Order", { exact: true }).selectOption("asc");
-  await menu(page, "table-settings").getByRole("button", { name: "Apply" }).click();
-  await expect(page).toHaveURL(/msort=title/);
   await expect(rows).toHaveText([alpha, bravo, charlie]);
   await page.getByRole("navigation", { name: "Milestone layout" }).getByRole("link", { name: "Template view" }).click();
   await expect(page).toHaveURL(/msort=title/);
@@ -75,14 +76,14 @@ test("the Milestones tab: columns, table settings and paging", async ({ page }) 
   await expect(page.getByRole("button", { name: /^Move .* (up|down)$/ })).toHaveCount(0);
 
   // By schedule end, latest first.
+  // After the layout change the menu closer can shut the menu just reopened: open, fill and apply in one go.
   await expect(async () => {
     await openDetails(menu(page, "table-settings"));
-    await expect(page.getByLabel("Sort by column")).toBeVisible({ timeout: 2_000 });
+    await page.getByLabel("Sort by column").selectOption({ label: "Schedule end" }, { timeout: 2_000 });
+    await page.getByLabel("Order", { exact: true }).selectOption("desc", { timeout: 2_000 });
+    await menu(page, "table-settings").getByRole("button", { name: "Apply" }).click({ timeout: 2_000 });
+    await expect(page).toHaveURL(/msort=scheduleEnd/, { timeout: 5_000 });
   }).toPass({ timeout: 30_000 });
-  await page.getByLabel("Sort by column").selectOption({ label: "Schedule end" });
-  await page.getByLabel("Order", { exact: true }).selectOption("desc");
-  await menu(page, "table-settings").getByRole("button", { name: "Apply" }).click();
-  await expect(page).toHaveURL(/msort=scheduleEnd/);
   await expect(rows).toHaveText([alpha, bravo, charlie]);
   await page.goto(`${projectUrl}?tab=milestones&msort=scheduleEnd&mdir=asc`);
   await expect(rows).toHaveText([charlie, bravo, alpha]);

@@ -54,7 +54,13 @@ export function projectViewWhere(view: ProjectView, ctx: { userId: string }): Pr
 /** The order before anyone picks a column: the soonest schedule end first, then the newest, as the list always was. */
 export const projectViewOrder = (): Prisma.ProjectOrderByWithRelationInput[] => [{ endDate: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }, { id: "asc" }];
 
-/** Columns the list can be sorted by (Table settings): the stored ones. */
+/**
+ * Columns the list can be sorted by (Table settings). Phase 211: the reference's others after the
+ * first twelve (Updated time stays, though the reference lacks it). Status goes by name in the
+ * database; the rest are worked out per project (sort.ts, PROJECT_COMPUTED_SORTS), so that projects
+ * without a value come last whichever way, and % completed, actual hours and actual cost are the
+ * figures the project's page shows.
+ */
 export const PROJECT_SORTS = {
   number: { label: "Project ID", field: "number" },
   title: { label: "Title", field: "title" },
@@ -68,4 +74,16 @@ export const PROJECT_SORTS = {
   estimatedCost: { label: "Estimated cost", field: "estimatedCost", nullable: true },
   created: { label: "Created time", field: "createdAt" },
   updated: { label: "Updated time", field: "updatedAt" },
+  status: { label: "Status", field: "status.name" },
+  percent: { label: "% completed", field: "percent" },
+  actualCost: { label: "Actual cost", field: "actualCost" },
+  actualHours: { label: "Actual hours", field: "actualHours" },
+  createdBy: { label: "Created by", field: "createdBy" },
+  department: { label: "Department", field: "department" },
+  owner: { label: "Project manager", field: "owner" },
+  priority: { label: "Priority", field: "priority" },
+  requester: { label: "Project requester", field: "requester" },
+  site: { label: "Site", field: "site" },
+  template: { label: "Project template", field: "template" },
+  type: { label: "Project type", field: "type" },
 } satisfies Record<string, SortColumn>;

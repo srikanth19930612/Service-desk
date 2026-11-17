@@ -14,6 +14,8 @@ import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
 import { CHANGE_ROLES, CHANGE_STAGE_LABEL, earlierStages, nextStage } from "./stages";
+import { hasChangeStageSchedule, onlyStageDates, type ChangeScheduledStage } from "./stage-schedule";
+import { EMPTY_SCHEDULE, scheduleChanges, scheduleProblems, type StageSchedule } from "@/lib/releases/stage-schedule";
 import { changeApprovalsHoldingStage, settleChangeApprovals } from "./approvals";
 import { parseTemplateDefaults, parseTemplateTasks, templateWorkflowAllowed } from "./templates";
 import { checkSchedule, type Conflicts } from "./windows";
@@ -68,6 +70,8 @@ export const ChangeSchema = z.object({
   checklist: optText(20_000),
   scheduledStart: optDate,
   scheduledEnd: optDate,
+  /** Phase 205: the Review stage's Next review on. */
+  nextReviewAt: optDate,
   downtimeStart: optDate,
   downtimeEnd: optDate,
   downtimeTypeId: optId,
@@ -114,6 +118,7 @@ const TRACKED: Record<string, { label: string; ref?: string }> = {
   checklist: { label: "Checklist" },
   scheduledStart: { label: "Scheduled start" },
   scheduledEnd: { label: "Scheduled end" },
+  nextReviewAt: { label: "Next review on" },
   downtimeStart: { label: "Downtime start" },
   downtimeEnd: { label: "Downtime end" },
   downtimeTypeId: { label: "Downtime type", ref: "downtimeType" },
@@ -510,6 +515,37 @@ export async function saveStageNote(id: string, stage: string, text: string, act
     const notes = { ...((current.stageNotes as Record<string, string> | null) ?? {}), [stage]: text.slice(0, 20_000) };
     await tx.change.update({ where: { id }, data: { stageNotes: notes } });
     await recordWork(tx, owner(id), actor, "change.stage_note", { detail: CHANGE_STAGE_LABEL[stage] ?? stage });
+  });
+}
+
+/** Phase 205: the change's stage schedules, by stage (UAT and Release; stages not set yet are left out). */
+export async function changeStageSchedules(changeId: string): Promise<Partial<Record<ChangeScheduledStage, StageSchedule>>> {
+  const rows = await db.changeStageSchedule.findMany({ where: { changeId } });
+  return Object.fromEntries(
+    rows.filter((r) => hasChangeStageSchedule(r.stage)).map((r) => [r.stage, { scheduledStart: r.scheduledStart, scheduledEnd: r.scheduledEnd, actualStart: r.actualStart, actualEnd: r.actualEnd }]),
+  );
+}
+
+/**
+ * Phase 205: sets one stage's schedule (UAT's four dates, the Release stage's actual ones; empty
+ * clears; any other date is left empty), on a stage of the change's workflow, with the history.
+ */
+export async function saveChangeStageSchedule(id: string, stage: string, input: StageSchedule, actor: ChangeActor) {
+  if (!hasChangeStageSchedule(stage)) throw new ChangeError("That stage has no schedule of its own.");
+  const wanted = onlyStageDates(stage, input);
+  const problems = scheduleProblems(wanted);
+  if (problems) throw new ChangeError("Check the highlighted fields.", problems);
+  await db.$transaction(async (tx) => {
+    const current = await tx.change.findUnique({ where: { id }, include: { workflow: { select: { stages: true } } } });
+    if (!current || current.isDeleted) throw new ChangeError("That change no longer exists.");
+    if (current.completedAt) throw new ChangeError("This change is closed.");
+    if (!current.workflow.stages.includes(stage)) throw new ChangeError("That stage is not part of this change's workflow.");
+    const row = await tx.changeStageSchedule.findUnique({ where: { changeId_stage: { changeId: id, stage } } });
+    const before: StageSchedule = row ? { scheduledStart: row.scheduledStart, scheduledEnd: row.scheduledEnd, actualStart: row.actualStart, actualEnd: row.actualEnd } : EMPTY_SCHEDULE;
+    const changes = scheduleChanges(stage, before, wanted, CHANGE_STAGE_LABEL[stage] ?? stage);
+    if (!changes.length) return;
+    await tx.changeStageSchedule.upsert({ where: { changeId_stage: { changeId: id, stage } }, create: { changeId: id, stage, ...wanted }, update: wanted });
+    await recordWork(tx, owner(id), actor, "change.stage_schedule", { changes, detail: CHANGE_STAGE_LABEL[stage] ?? stage });
   });
 }
 

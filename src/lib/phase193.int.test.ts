@@ -54,7 +54,8 @@ describe("refresh frequency", () => {
   });
 
   it("ignores what is stored that is not a choice, and a person who is gone", async () => {
-    await db.user.update({ where: { id: who.ben.id }, data: { listRefresh: { projects: 7, requests: 5, problems: "10" } } });
+    // Contracts have no Table settings (requests got theirs in Phase 213).
+    await db.user.update({ where: { id: who.ben.id }, data: { listRefresh: { projects: 7, contracts: 5, problems: "10" } } });
     expect(await listRefreshFor(who.ben.id, "projects")).toBe(0);
     expect(await listRefreshFor(who.ben.id, "problems")).toBe(10);
     // Saving cleans it up.

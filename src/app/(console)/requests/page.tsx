@@ -2,16 +2,25 @@ import { DateTime } from "luxon";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { FavouriteStar, favouriteMenu } from "@/components/favourite-star";
 import { Columns2, Columns3, Download, LayoutGrid, List, PanelRight, SquareKanban } from "lucide-react";
 import { FilterPanel, ListScreen, listToolButton, menuItem, NewSplitButton, Paging, ViewSelector } from "@/components/screens";
 import { ToolbarSearch } from "@/components/screens-client";
 import { cx, Input } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { customViewKey } from "@/lib/favourite-views";
+import { favouriteStateFor } from "@/lib/favourite-views-store";
 import { onlineUserIds } from "@/lib/presence";
 import { loadRequestOptions } from "@/lib/requests/options";
-import { LIST_COLUMNS, listQuery, parseColumns } from "@/lib/requests/list-columns";
-import { buildListWhere, COLUMN_SEARCH, columnSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, SORTS, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
+import { LIST_COLUMNS, listQuery, parseColumns, type ColumnKey } from "@/lib/requests/list-columns";
+import { fieldColumnKey, fieldColumns, fieldOf, fieldSorts, fieldText } from "@/lib/list-fields";
+import { buildListWhere, COLUMN_SEARCH, columnSearchParam, fieldSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, requestOrderBy, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
+import { isRequestComputedSort, REQUEST_SORTS } from "@/lib/requests/sort";
+import { requestFieldDefs, requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
+import { TableSettings } from "@/components/table-settings";
+import { inIdOrder } from "@/lib/list-table";
+import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { CriteriaEditor } from "@/components/criteria-editor";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { listSavedViews, viewHref } from "@/lib/saved-views";
@@ -25,6 +34,9 @@ import { RequestTemplateView } from "./request-template-view";
 import { RequestTable, type RequestRow } from "./request-table";
 import { deleteViewAction, saveViewAction } from "./view-actions";
 
+/** Phase 221: a group's view under My groups, as a favourite's key. */
+const groupViewKey = (id: string) => `grp_${id}`;
+
 /** A 25px icon button at the right end of the toolbar (export, rows per page). */
 const iconTool = "inline-flex h-[1.6667rem] w-[1.6667rem] items-center justify-center rounded text-slate-600 hover:bg-slate-100";
 
@@ -35,7 +47,13 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const cols = parseColumns(sp.col);
   const qs = (patch: Parameters<typeof listQuery>[1] = {}) => listQuery(p, patch, cols);
   // Two views come from the history table, so their ids are looked up first.
-  const extra = p.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : p.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {};
+  // Phase 216: the request's additional fields are sort columns and columns too, while active;
+  // Phase 222: and their columns are searched in the column search row.
+  const fieldDefs = await requestFieldDefs();
+  const extra = {
+    fieldDefs,
+    ...(p.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : p.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {}),
+  };
   const where = buildListWhere(user, p, new Date(), extra);
   if (!where) redirect("/forbidden");
   // The trash has no board: moving deleted requests between statuses means nothing.
@@ -47,22 +65,42 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const trash = p.view === "trash";
 
   const serviceCategories = (await db.serviceCategory.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } })).map((c) => ({ value: c.id, label: c.name }));
-  const [settings, options, views, total, requests, closureRules] = await Promise.all([
+  // Phase 213: a sort worked out per request (people and pick lists) pages through its ids, the
+  // view's newest REQUEST_SORT_CANDIDATES at most; the board and By template keep their own order.
+  const computed = p.sort && isRequestComputedSort(p.sort) && !board && !byTemplate ? p.sort : null;
+  const field = p.sort && !board && !byTemplate ? fieldOf(fieldDefs, p.sort) : undefined;
+  const sortedIds = field ? await requestFieldSortIds(where, field, p.dir) : computed ? await requestSortIds(where, computed, p.dir) : null;
+  const pageIds = sortedIds?.slice((p.page - 1) * p.size, p.page * p.size) ?? [];
+  const include = { ...LIST_INCLUDE, site: { select: { name: true, timeZone: true } }, category: { select: { name: true } } };
+  const [settings, options, views, total, requests, closureRules, refreshEvery, density] = await Promise.all([
     getSetting("requests"),
     loadRequestOptions(),
     listSavedViews(user.id),
-    db.request.count({ where }),
+    sortedIds ? sortedIds.length : db.request.count({ where }),
     board || byTemplate
       ? []
-      : db.request.findMany({
-      where,
-      include: { ...LIST_INCLUDE, site: { select: { name: true, timeZone: true } }, category: { select: { name: true } } },
-      orderBy: [SORTS[p.sort].orderBy, { number: "desc" }],
-      skip: (p.page - 1) * p.size,
-      take: p.size,
-    }),
+      : sortedIds
+        ? db.request.findMany({ where: { id: { in: pageIds } }, include }).then((found) => inIdOrder(pageIds, found))
+        : db.request.findMany({ where, include, orderBy: requestOrderBy(p), skip: (p.page - 1) * p.size, take: p.size }),
     getSetting("closureRules"),
+    listRefreshFor(user.id, "requests"),
+    listDensityFor(user.id, "requests"),
   ]);
+  // Phase 221: the person's active technician groups, for My groups in the view menu.
+  const myGroups = (
+    await db.technicianGroupMember.findMany({ where: { userId: user.id, group: { isActive: true } }, select: { group: { select: { id: true, name: true } } } })
+  )
+    .map((m) => m.group)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  // The list's own columns in their order, then the chosen additional fields that are still active.
+  const shownFields = cols.flatMap((k) => {
+    const f = fieldOf(fieldDefs, k);
+    return f ? [f] : [];
+  });
+  const shown: { key: ColumnKey; label: string }[] = [
+    ...LIST_COLUMNS.filter((c) => cols.includes(c.key)).map((c) => ({ key: c.key as ColumnKey, label: c.label })),
+    ...shownFields.map((f) => ({ key: fieldColumnKey(f.key) as ColumnKey, label: f.label })),
+  ];
   // One query for the technicians' presence dots.
   const online = await onlineUserIds(requests.flatMap((r) => (r.technicianId ? [r.technicianId] : [])));
   const now = new Date();
@@ -88,8 +126,9 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     lastActivity: formatDateTime(r.lastActivityAt, r.site?.timeZone),
     unread: isUnreadFor(user.id, r),
     quickViewHref: `/requests${qs({ layout: "split", open: r.number })}`,
+    // Phase 216: the chosen additional fields, as the request's page shows them.
+    fields: Object.fromEntries(shownFields.map((f) => [fieldColumnKey(f.key), fieldText(f, r.customFields)])),
   }));
-  const shown = LIST_COLUMNS.filter((c) => cols.includes(c.key));
   const currentQuery = qs({ page: 1 });
   const entries = (query: string, skip: string[] = []) => [...new URLSearchParams(query.replace(/^\?/, "")).entries()].filter(([k]) => !skip.includes(k));
   const hiddenFor = (query: string, skip: string[] = []) => entries(query, skip).map(([k, v], i) => <input key={`${k}-${i}`} type="hidden" name={k} value={v} />);
@@ -112,7 +151,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     <>
       <FilterPanel active={Boolean(p.statusId || p.priorityId || p.groupId || p.technicianId || p.serviceCategoryId || p.kind)}>
         <form className="flex flex-wrap items-center gap-2">
-          {hiddenFor(currentQuery, ["status", "priority", "group", "technician", "service", "kind", "sort"])}
+          {hiddenFor(currentQuery, ["status", "priority", "group", "technician", "service", "kind"])}
           {filterSelect("status", p.statusId, "Status", options.status)}
           {filterSelect("priority", p.priorityId, "Priority", options.priority)}
           {filterSelect("group", p.groupId, "Group", options.group, { value: "none", label: "No group" })}
@@ -122,13 +161,6 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
             { value: "INCIDENT", label: "Incidents" },
             { value: "SERVICE_REQUEST", label: "Service requests" },
           ])}
-          <select name="sort" defaultValue={p.sort} aria-label="Sort" className={control}>
-            {(Object.keys(SORTS) as (keyof typeof SORTS)[]).map((s) => (
-              <option key={s} value={s}>
-                {SORTS[s].label}
-              </option>
-            ))}
-          </select>
           <button className={listToolButton}>Apply</button>
           <Link href={`/requests${qs({ statusId: "", priorityId: "", groupId: "", technicianId: "", serviceCategoryId: "", kind: "", page: 1 })}`} className="px-2 text-[0.8667rem] text-sd-muted hover:underline">
             Clear
@@ -167,17 +199,63 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     </>
   );
 
+  // Phase 219: the person's favourite views and the view search in the view menu, as on the other lists.
+  // Phase 221: All my groups sits under My groups, with a view per group the person belongs to.
+  const viewLinks = (Object.keys(VIEWS) as (keyof typeof VIEWS)[])
+    .filter((v) => v !== "my_groups")
+    // Leaving a group's view leaves its group; a group filter set in the filter panel stays.
+    .map((v) => ({ key: v, label: VIEWS[v], href: `/requests${qs({ view: v, ...(p.view === "my_groups" ? { groupId: "" } : {}), page: 1, open: null })}` }));
+  const groupLinks = [
+    ...myGroups.map((g) => ({ key: groupViewKey(g.id), label: g.name, href: `/requests${qs({ view: "my_groups", groupId: g.id, page: 1, open: null })}` })),
+    { key: "my_groups", label: VIEWS.my_groups, href: `/requests${qs({ view: "my_groups", groupId: "", page: 1, open: null })}` },
+  ];
+  const groupView = p.view === "my_groups" && p.groupId ? myGroups.find((g) => g.id === p.groupId) : undefined;
+  const currentView = groupView ? groupViewKey(groupView.id) : p.view;
+  const { keys: favKeys, pinned } = await favouriteStateFor(user.id, "requests");
+  const fav = favouriteMenu(
+    "requests",
+    favKeys,
+    [...viewLinks, ...groupLinks],
+    views.map((v) => ({ id: v.id, name: v.name, href: viewHref(v) })),
+    currentView,
+    pinned,
+  );
+  const menuHeading = "px-2 pb-1 pt-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400";
+  const menuRow = (on: boolean) => cx("flex items-center gap-1 rounded pl-2", on ? "bg-indigo-50" : "hover:bg-slate-50");
+  const menuLink = (on: boolean) => cx("min-w-0 flex-1 truncate py-1 text-[0.8667rem]", on ? "font-medium text-indigo-700" : "text-slate-700 hover:text-indigo-700");
+  // Phase 221: the reference's Request type switch, kept with the view.
+  const kinds = [
+    { value: "INCIDENT", label: "Incidents" },
+    { value: "SERVICE_REQUEST", label: "Service requests" },
+    { value: "", label: "Both" },
+  ];
+  const kindNow = p.kind === "INCIDENT" || p.kind === "SERVICE_REQUEST" ? p.kind : "";
+
   // Saved views sit in the view drop-down, under the built-in views.
   const saved = (
     <>
+      {myGroups.length ? (
+        <nav aria-label="My groups" className="pb-1">
+          <div className={menuHeading}>My groups</div>
+          {groupLinks.map((g) => (
+            <div key={g.key} data-view-label={g.label} className={menuRow(g.key === currentView)}>
+              <Link href={g.href} aria-current={g.key === currentView ? "page" : undefined} className={menuLink(g.key === currentView)}>
+                {g.label}
+              </Link>
+              {fav.star(g)}
+            </div>
+          ))}
+        </nav>
+      ) : null}
       {views.length ? (
         <nav aria-label="My views" className="pb-1">
           <div className="px-2 pb-1 pt-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400">My views</div>
           {views.map((v) => (
-            <div key={v.id} className="flex items-center gap-1 rounded pl-2 hover:bg-slate-50">
+            <div key={v.id} data-view-label={v.name} className="flex items-center gap-1 rounded pl-2 hover:bg-slate-50">
               <Link href={viewHref(v)} className="min-w-0 flex-1 truncate py-1 text-[0.8667rem] text-slate-700 hover:text-indigo-700">
                 {v.name}
               </Link>
+              <FavouriteStar list="requests" viewKey={customViewKey(v.id)} label={v.name} on={favKeys.includes(customViewKey(v.id))} />
               <ConfirmButton action={deleteViewAction.bind(null, v.id)} label="×" variant="ghost" confirm={`Remove the view "${v.name}"?`} ariaLabel={`Remove view ${v.name}`} className="h-6! px-1.5!" />
             </div>
           ))}
@@ -195,6 +273,21 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           <p className="text-xs text-slate-500">Keeps the current view, filters, sort and columns. Saving with an existing name replaces it.</p>
         </ActionForm>
       </details>
+      <nav aria-label="Request type" className="mt-1 border-t border-sd-border px-2 pb-1 pt-1">
+        <div className="pb-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400">Request type</div>
+        <div className="inline-flex overflow-hidden rounded border border-sd-input">
+          {kinds.map((k, i) => (
+            <Link
+              key={k.label}
+              href={`/requests${qs({ kind: k.value, page: 1, open: null })}`}
+              aria-current={k.value === kindNow ? "page" : undefined}
+              className={cx("px-2.5 py-1 text-[0.8125rem]", i > 0 && "border-l border-sd-input", k.value === kindNow ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-700 hover:bg-slate-50")}
+            >
+              {k.label}
+            </Link>
+          ))}
+        </div>
+      </nav>
     </>
   );
 
@@ -253,9 +346,9 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       </summary>
       <form className="absolute left-0 z-30 mt-1 w-56 space-y-1 rounded-md border border-sd-border bg-white p-3 text-[0.8667rem] shadow-lg">
         {hiddenFor(currentQuery, ["col"])}
-        {LIST_COLUMNS.map((c) => (
+        {[...LIST_COLUMNS.map((c) => ({ key: c.key as string, label: c.label })), ...fieldColumns(fieldDefs)].map((c) => (
           <label key={c.key} className="flex items-center gap-2">
-            <input type="checkbox" name="col" value={c.key} defaultChecked={cols.includes(c.key)} />
+            <input type="checkbox" name="col" value={c.key} defaultChecked={cols.includes(c.key as ColumnKey)} />
             {c.label}
           </label>
         ))}
@@ -269,21 +362,14 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       <Download className="h-4 w-4" aria-hidden />
     </a>
   );
+  // Phase 213: the reference's Table settings (sort by column, rows per page, refresh frequency),
+  // where the rows-per-page menu and the filter panel's sort were. The rest of the address rides along.
+  const settingsKeep: Record<string, string[]> = {};
+  for (const [k, v] of entries(currentQuery, ["sort", "dir", "size", "page"])) (settingsKeep[k] ??= []).push(v);
   const tools = (
     <>
       {exportLink}
-      <details data-menu="rows" className="relative">
-        <summary title="Rows per page" aria-label="Rows per page" className={cx(iconTool, "cursor-pointer list-none")}>
-          <List className="h-4 w-4" aria-hidden />
-        </summary>
-        <div className="absolute right-0 z-30 mt-1 w-28 rounded border border-sd-border bg-white py-1 shadow-lg">
-          {[10, 25, 50, 75, 100].map((size) => (
-            <Link key={size} href={`/requests${qs({ size, page: 1 })}`} aria-current={size === p.size ? "true" : undefined} className={cx(menuItem, size === p.size && "font-semibold")}>
-              {size}
-            </Link>
-          ))}
-        </div>
-      </details>
+      <TableSettings action="/requests" sorts={{ ...REQUEST_SORTS, ...fieldSorts(fieldDefs) }} sort={p.sort} dir={p.dir} size={p.size} keep={settingsKeep} defaultOrder="Newest first" refresh={{ list: "requests", minutes: refreshEvery }} density={density} />
     </>
   );
   const paging = <Paging total={total} page={p.page} size={p.size} hrefFor={(n) => `/requests${qs({ page: n })}`} />;
@@ -294,14 +380,23 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     <ListScreen
       selector={
         <ViewSelector
-          title={VIEWS[p.view]}
+          title={groupView ? groupView.name : VIEWS[p.view]}
           label="Request views"
-          current={p.view}
-          views={(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => ({ key: v, label: VIEWS[v], href: `/requests${qs({ view: v, page: 1, open: null })}` }))}
+          current={currentView}
+          views={viewLinks}
+          search={fav.search}
+          favourites={fav.favourites}
+          star={fav.star}
           saved={saved}
         />
       }
-      filter={filters}
+      filter={
+        <>
+          {filters}
+          {/* Phase 220: pinned favourites, after the filters as the reference places them. */}
+          {fav.quickLinks}
+        </>
+      }
       right={
         trash ? null : (
           <>
@@ -394,17 +489,21 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           newButton={newButton}
           paging={paging}
           tools={tools}
+          compact={density === "compact"}
           columnSearch={{
-            params: Object.fromEntries(COLUMN_SEARCH.map((k) => [k, columnSearchParam(k)])),
-            values: p.cs as Record<string, string>,
-            hidden: hiddenFor(currentQuery, COLUMN_SEARCH.map(columnSearchParam)),
-            clearHref: `/requests${qs({ cs: {}, page: 1 })}`,
+            // Phase 222: the shown additional field columns have their boxes too (`cs_cf.<key>`).
+            params: Object.fromEntries([...COLUMN_SEARCH.map((k) => [k, columnSearchParam(k)]), ...shownFields.map((f) => [fieldColumnKey(f.key), fieldSearchParam(f.key)])]),
+            values: { ...(p.cs as Record<string, string>), ...Object.fromEntries(Object.entries(p.csf).map(([k, v]) => [fieldColumnKey(k), v])) },
+            hidden: hiddenFor(currentQuery, [...COLUMN_SEARCH.map(columnSearchParam), ...shownFields.map((f) => fieldSearchParam(f.key)), ...Object.keys(p.csf).map(fieldSearchParam)]),
+            clearHref: `/requests${qs({ cs: {}, csf: {}, page: 1 })}`,
           }}
           sort={{
             current: p.sort,
-            number: `/requests${qs({ sort: "number", page: 1 })}`,
-            due: `/requests${qs({ sort: "due", page: 1 })}`,
-            created: `/requests${qs({ sort: p.sort === "newest" ? "oldest" : "newest", page: 1 })}`,
+            dir: p.dir,
+            number: `/requests${qs({ sort: "id", dir: "desc", page: 1 })}`,
+            due: `/requests${qs({ sort: "dueBy", dir: "asc", page: 1 })}`,
+            // Newest first (the list's own order), then oldest first, then back.
+            created: `/requests${qs(p.sort === "created" && p.dir === "asc" ? { sort: null, page: 1 } : { sort: "created", dir: "asc", page: 1 })}`,
           }}
         />
       )}

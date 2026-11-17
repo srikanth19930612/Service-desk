@@ -5,6 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { LayoutList, List } from "lucide-react";
 import { CustomViewBuilder } from "@/components/custom-view-builder";
 import { CustomViewList } from "@/components/custom-view-list";
+import { favouriteMenu } from "@/components/favourite-star";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { ListExport } from "@/components/list-export";
 import { ListScreen, ModuleIcon, NewSplitButton, Paging, RecordCell, ViewSelector } from "@/components/screens";
@@ -14,13 +15,16 @@ import { TableSettings } from "@/components/table-settings";
 import { Badge, cx, listToolButton, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { customViewKey } from "@/lib/favourite-views";
+import { favouriteStateFor } from "@/lib/favourite-views-store";
 import { listColumnsFor } from "@/lib/list-columns-store";
-import { listRefreshFor } from "@/lib/list-refresh-store";
+import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { pageSizeOf } from "@/lib/list-table";
 import { formatMoney, moneyFormatter } from "@/lib/money";
 import { PURCHASE_STATUS_LABEL } from "@/lib/purchases/labels";
-import { AWAITED_STATUSES, PURCHASE_SORTS, PURCHASE_VIEWS, type PurchaseView } from "@/lib/purchases/list";
-import { computedSortIds, inIdOrder, purchaseListQuery } from "@/lib/purchases/list-query";
+import { AWAITED_STATUSES, PURCHASE_VIEWS, type PurchaseView } from "@/lib/purchases/list";
+import { inIdOrder, listSortIds, purchaseListQuery } from "@/lib/purchases/list-query";
+import { fieldColumns, fieldOf, fieldText } from "@/lib/list-fields";
 import { orderTotal, PURCHASE_TRASH_DAYS } from "@/lib/purchases/service";
 import { pageNumber } from "@/lib/record-number";
 import { formatRef } from "@/lib/requests/ref";
@@ -64,12 +68,14 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
   // The List view (the reference's default) unless the Template view's cards are asked for.
   const cards = sp.layout === "template";
   const size = pageSizeOf(sp.size);
-  const columns = cards ? [] : await listColumnsFor(user.id, "purchases");
-  const refreshEvery = await listRefreshFor(user.id, "purchases");
+  // Phase 215: the order's additional fields can be List view columns.
+  const fieldCols = fieldColumns(list.fieldDefs);
+  const columns = cards ? [] : await listColumnsFor(user.id, "purchases", fieldCols);
+  const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "purchases"), listDensityFor(user.id, "purchases")]);
   const include: Prisma.PurchaseOrderInclude = cards ? CARD_INCLUDE : Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}));
   const canCreate = can(user, "purchases", "create") && !trash;
   // Phase 196: a sort worked out per order (vendor, owner, total cost ...) pages through the ids in its order.
-  const sortedIds = list.computed ? await computedSortIds(where, list.computed) : null;
+  const sortedIds = await listSortIds(list, where);
   const pageIds = sortedIds ? sortedIds.slice((page - 1) * size, page * size) : null;
   const [rows, total, settings, requestSettings, money, templates] = await Promise.all([
     pageIds
@@ -111,6 +117,20 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
       <span className="text-slate-400">—</span>
     );
   };
+  // Phase 218: the person's favourite views and the view search in the view menu.
+  const viewLinks = (Object.keys(PURCHASE_VIEWS) as PurchaseView[])
+    .filter((v) => v !== "trash" || canDelete)
+    .map((v) => ({ key: v, label: PURCHASE_VIEWS[v], href: `/purchases${qs({ view: v, saved: null, cv: null, page: null })}` }));
+  const cvHref = (id: string, edit?: boolean) => `/purchases${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`;
+  const { keys: favKeys, pinned } = await favouriteStateFor(user.id, "purchases");
+  const fav = favouriteMenu(
+    "purchases",
+    favKeys,
+    viewLinks,
+    cvs.views.map((v) => ({ id: v.id, name: v.name, href: cvHref(v.id) })),
+    custom ? (cvs.saved ? customViewKey(cvs.saved.id) : undefined) : view,
+    pinned,
+  );
 
   return (
     <ListScreen
@@ -120,10 +140,11 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
             title={custom ? (cvs.saved?.name ?? "Custom view") : PURCHASE_VIEWS[view]}
             label="Purchase views"
             current={custom ? undefined : view}
-            views={(Object.keys(PURCHASE_VIEWS) as PurchaseView[])
-              .filter((v) => v !== "trash" || canDelete)
-              .map((v) => ({ key: v, label: PURCHASE_VIEWS[v], href: `/purchases${qs({ view: v, saved: null, cv: null, page: null })}` }))}
-            saved={<CustomViewList module="purchases" views={cvs.views} current={cvs.saved?.id} hrefFor={(id, edit) => `/purchases${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`} />}
+            views={viewLinks}
+            search={fav.search}
+            favourites={fav.favourites}
+            star={fav.star}
+            saved={<CustomViewList module="purchases" views={cvs.views} current={cvs.saved?.id} hrefFor={cvHref} favourites={favKeys} />}
           />
           <CustomViewBuilder
             key={`${JSON.stringify(cvs.keep)}${cvs.editing ? "-edit" : ""}`}
@@ -140,6 +161,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
             open={cvs.editing}
             editing={cvs.editing}
           />
+          {fav.quickLinks}
         </div>
       }
       right={
@@ -180,8 +202,8 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
         <>
           {/* Phase 195: the reference's Data Export (CSV); not in the trash. */}
           {!trash ? <ListExport href={`/purchases/export?${new URLSearchParams(keep)}`} form={FORM} noun="purchase orders" /> : null}
-          {!cards ? <ListColumnsMenu list="purchases" shown={columns} /> : null}
-          <TableSettings action="/purchases" sorts={PURCHASE_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: cards ? "template" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "purchases", minutes: refreshEvery }} />
+          {!cards ? <ListColumnsMenu list="purchases" shown={columns} extra={fieldCols} /> : null}
+          <TableSettings action="/purchases" sorts={list.sorts} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: cards ? "template" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "purchases", minutes: refreshEvery }} density={density} />
         </>
       }
     >
@@ -208,7 +230,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
         <form id={FORM} aria-hidden="true" className="hidden" />
       )}
       {cards ? (
-        <Table flush head={[<SelectAll key="s" name="ids" form={FORM} label="Select all purchase orders" />, "Purchase orders", "Total cost", "Required by", ...(trash ? ["Deleted time"] : [])]} empty={trash ? "No purchase orders in the trash." : "No purchase orders here."}>
+        <Table flush compact={density === "compact"} head={[<SelectAll key="s" name="ids" form={FORM} label="Select all purchase orders" />, "Purchase orders", "Total cost", "Required by", ...(trash ? ["Deleted time"] : [])]} empty={trash ? "No purchase orders in the trash." : "No purchase orders here."}>
           {rows.map((raw) => {
             const p = raw as unknown as PurchaseRow;
             return (
@@ -238,7 +260,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
         </Table>
       ) : (
         <Table
-          flush
+          flush compact={density === "compact"}
           head={[<SelectAll key="s" name="ids" form={FORM} label="Select all purchase orders" />, "PO #", "Name", ...(trash ? ["Deleted time"] : []), ...columns.map((c) => c.label)]}
           empty={trash ? "No purchase orders in the trash." : "No purchase orders here."}
         >
@@ -270,7 +292,15 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
                 {trash ? <Td className="whitespace-nowrap">{deletedTime(p)}</Td> : null}
                 {columns.map((col) => (
                   <Td key={col.key} className={cx("whitespace-nowrap", col.key === "total" && "tabular-nums")}>
-                    {col.key === "total" ? totalOf(p) : col.key === "requiredBy" ? requiredCell(p) : col.key === "request" && p.request ? formatRef(p.request, requestSettings) : purchaseCell(col.key, p)}
+                    {fieldOf(list.fieldDefs, col.key)
+                      ? fieldText(fieldOf(list.fieldDefs, col.key)!, p.customFields) || <span className="text-slate-400">—</span>
+                      : col.key === "total"
+                        ? totalOf(p)
+                        : col.key === "requiredBy"
+                          ? requiredCell(p)
+                          : col.key === "request" && p.request
+                            ? formatRef(p.request, requestSettings)
+                            : purchaseCell(col.key, p)}
                   </Td>
                 ))}
               </tr>
@@ -285,6 +315,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
 type Named = { name: string } | null;
 type PurchaseRow = {
   id: string;
+  customFields: unknown;
   number: number;
   title: string;
   status: keyof typeof PURCHASE_STATUS_LABEL;

@@ -192,6 +192,12 @@ model User {
   rowColours                 Json?
   /// Phase 193: Table settings' refresh frequency per list ({ list: minutes }); a list not named never refreshes by itself.
   listRefresh                Json?
+  /// Phase 214: Table settings' display density per list ({ list: "compact" }); a list not named shows Comfort rows.
+  listDensity                Json?
+  /// Phase 218: the views starred as favourites per list ({ list: ["open", "cv:<saved view id>"] }), listed first in its view menu.
+  favouriteViews             Json?
+  /// Phase 220: the lists whose favourites are pinned as quick links beside the list's title.
+  pinnedFavouriteLists       String[]                    @default([])
   /// The Activities board's columns per grouping ({ status: { order, pinned, hidden } }); none: the standard columns.
   boardColumns               Json?
   /// "Do not disturb": no bell notices (emails still arrive).
@@ -1092,6 +1098,9 @@ model Attachment {
   requestTask   RequestTask?      @relation(fields: [requestTaskId], references: [id], onDelete: Cascade)
   workTaskId    String?
   workTask      WorkTask?         @relation(fields: [workTaskId], references: [id], onDelete: Cascade)
+  /// Phase 203: the box a release file sits in, such as "testing.testCases" (src/lib/releases/file-boxes.ts);
+  /// null for the release's own Attachments and for every other record's files.
+  slot          String?
   fileName      String
   mimeType      String
   size          Int
@@ -1105,6 +1114,7 @@ model Attachment {
   @@index([problemId])
   @@index([changeId])
   @@index([releaseId])
+  @@index([releaseId, slot])
   @@index([projectId])
   @@index([milestoneId])
   @@index([projectTaskId])
@@ -2323,9 +2333,14 @@ model Change {
   // Schedule
   scheduledStart   DateTime?
   scheduledEnd     DateTime?
+  /// Phase 205: the Review stage's Next review on, and the UAT and Release stages' own schedules.
+  nextReviewAt     DateTime?
+  stageSchedules   ChangeStageSchedule[]
   downtimeStart    DateTime?
   downtimeEnd      DateTime?
   releaseDowntimes CiDowntimeChange[]
+  /// Phase 207: the change's own downtimes (Planning > Downtime schedule).
+  ownDowntimes     CiDowntime[]          @relation("ChangeOwnDowntimes")
   approvalLevels   ChangeApprovalLevel[]
   downtimeTypeId   String?
   downtimeType     DowntimeType?         @relation(fields: [downtimeTypeId], references: [id], onDelete: SetNull)
@@ -2523,8 +2538,11 @@ model Release {
   createdById String?
   createdBy   User?   @relation("ReleaseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
+  /// Phase 201: the Planning stage's Impact details and Checklist, as the reference has them.
+  impactDetails  String?
   rolloutPlan    String?
   backoutPlan    String?
+  checklist      String?
   /// Free-text notes per stage key.
   stageNotes     Json?
   scheduledStart DateTime?
@@ -2542,6 +2560,10 @@ model Release {
   /// Projects and milestones that started the release (Phase 127).
   projectLinks   ReleaseProjectLink[]
   milestoneLinks ReleaseMilestoneLink[]
+  /// Phase 202: the stages' own schedules (Development to Review).
+  stageSchedules ReleaseStageSchedule[]
+  /// Phase 205: the Review stage's Next review on.
+  nextReviewAt   DateTime?
   downtimes      CiDowntime[]
   approvalLevels ReleaseApprovalLevel[]
   notes          WorkNote[]
@@ -2573,6 +2595,38 @@ model Release {
   @@index([managerId])
   @@index([groupId])
   @@index([isDeleted, createdAt])
+}
+
+/// Phase 205: a change stage's own schedule, as the reference has it: UAT's scheduled and actual
+/// start and end, the Release stage's actual start and end; each set by hand.
+model ChangeStageSchedule {
+  id             String    @id @default(cuid())
+  changeId       String
+  change         Change    @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  stage          String
+  scheduledStart DateTime?
+  scheduledEnd   DateTime?
+  actualStart    DateTime?
+  actualEnd      DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([changeId, stage])
+}
+
+/// Phase 202: a release stage's own schedule (Development to Review), as the reference has it:
+/// scheduled and actual start and end, each set by hand.
+model ReleaseStageSchedule {
+  id             String    @id @default(cuid())
+  releaseId      String
+  release        Release   @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  stage          String
+  scheduledStart DateTime?
+  scheduledEnd   DateTime?
+  actualStart    DateTime?
+  actualEnd      DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([releaseId, stage])
 }
 
 model ReleaseChangeLink {
@@ -3157,6 +3211,9 @@ model CiDowntime {
   changes          CiDowntimeChange[]
   releaseId        String?
   release          Release?           @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  /// Phase 207: a change's own downtime (Planning > Downtime schedule): kept and edited from the change.
+  changeId         String?
+  change           Change?            @relation("ChangeOwnDowntimes", fields: [changeId], references: [id], onDelete: Cascade)
   createdById      String?
   createdBy        User?              @relation("CiDowntimeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   cis              CiDowntimeCi[]
@@ -3165,6 +3222,7 @@ model CiDowntime {
 
   @@index([scheduledStart])
   @@index([releaseId])
+  @@index([changeId])
 }
 
 /// A release downtime's associated changes (among the release's own).

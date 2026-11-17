@@ -7,7 +7,13 @@ import { BOARD_SORTS, type TaskSort } from "./board";
 
 /** The List view's sorts, the reference's that have a field here; none chosen keeps the tab's own order. */
 export const TASK_SORT_COLUMNS = Object.fromEntries(
-  [...BOARD_SORTS.filter((s) => s.value !== "order"), { value: "status", label: "Status" }, { value: "taskType", label: "Task type" }].map((s) => [s.value, { label: s.label, field: s.value, nullable: true }]),
+  [
+    ...BOARD_SORTS.filter((s) => s.value !== "order"),
+    { value: "status", label: "Status" },
+    { value: "taskType", label: "Task type" },
+    // Phase 217: Phase 182 left the reference's Task template sort out.
+    { value: "template", label: "Task template" },
+  ].map((s) => [s.value, { label: s.label, field: s.value, nullable: true }]),
 ) as Record<Exclude<TaskSort, "order">, SortColumn>;
 
 /** A sort from the address, or null for the tab's own order (scheduled start, then task order). */

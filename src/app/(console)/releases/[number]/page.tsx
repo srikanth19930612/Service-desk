@@ -33,8 +33,15 @@ import {
 import { HistoryTab, TasksTab, TimeTab } from "@/components/work-tabs";
 import { readConversationFilter } from "@/components/conversations-tab";
 import { RecordConversationsTab } from "@/components/record-conversations";
+import { PlanSections } from "@/components/plan-sections";
+import { NextReview, StageScheduleBlock } from "@/components/release-stage-schedule";
+import { stageUpdates } from "@/lib/stage-updates";
+import { saveReleaseNextReviewAction, saveReleaseStageScheduleAction } from "../actions";
+import { releaseStageSchedules } from "@/lib/releases/service";
+import { EMPTY_SCHEDULE, hasStageSchedule } from "@/lib/releases/stage-schedule";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
-import { RecordAttachments } from "@/components/record-attachments";
+import { RecordAttachments, StageFileBox } from "@/components/record-attachments";
+import { boxesOf } from "@/lib/releases/file-boxes";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
@@ -91,6 +98,8 @@ const HISTORY_LABELS: Record<string, string> = {
   "release.copied_from": "Copied from another release",
   // Phase 200: Send notification.
   "release.notified": "Notification sent",
+  // Phase 202: a stage's own schedule.
+  "release.stage_schedule": "Stage schedule changed",
   "release.stage_approved": "Stage signed off",
   "announcement.added": "Announcement added",
   "announcement.deleted": "Announcement deleted",
@@ -207,6 +216,13 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
         ])
       : [[], [], []];
   const mayEditStage = (stage: string) => editable > 0 && open && Boolean(rights?.canEdit(stage));
+  // Phase 203: a box's files follow the release's own Attachments (a file is not a field, so a closed
+  // release still takes one), with the box's own stage under the person's release roles.
+  const mayFillBox = (stage: string) => editable > 0 && !release.isDeleted && Boolean(rights?.canEdit(stage));
+  // Phase 202: the stages' own schedules, for the Stage notes tab.
+  const stageSchedules: Awaited<ReturnType<typeof releaseStageSchedules>> = tab === "stages" ? await releaseStageSchedules(release.id) : {};
+  // Phase 206: who last updated each stage.
+  const updatesByStage = tab === "stages" ? await stageUpdates("release", release.id, RELEASE_STAGE_KEYS) : {};
   const canEdit = mayEditStage(release.stage);
   const canSignOff = open && Boolean(signOff?.needed && !signOff.given && rights?.canApprove(release.stage));
   const ref = `${settings.releasePrefix}${release.number}`;
@@ -483,14 +499,20 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
     >
       {tab === "planning" ? (
         <Card className="p-5">
-          <ActionForm action={saveReleasePlan.bind(null, release.id)} hideSubmit={!mayEditStage("planning")} className="space-y-4">
-            <Field label="Rollout plan" name="rolloutPlan" hint="How the release goes live.">
-              <Textarea name="rolloutPlan" rows={5} defaultValue={release.rolloutPlan ?? ""} disabled={!mayEditStage("planning")} />
-            </Field>
-            <Field label="Backout plan" name="backoutPlan" hint="How to undo it.">
-              <Textarea name="backoutPlan" rows={5} defaultValue={release.backoutPlan ?? ""} disabled={!mayEditStage("planning")} />
-            </Field>
-          </ActionForm>
+          {/* Phase 201: the reference's four sections, each with who last changed it. */}
+          <PlanSections
+            kind="release"
+            id={release.id}
+            values={{ impactDetails: release.impactDetails, rolloutPlan: release.rolloutPlan, backoutPlan: release.backoutPlan, checklist: release.checklist }}
+            canEdit={mayEditStage("planning")}
+            action={saveReleasePlan.bind(null, release.id)}
+          />
+          {/* Phase 203: each section's own files (beside the plan's one form, which cannot hold them). */}
+          <div className="mt-4 grid gap-3" aria-label="Planning files" role="group">
+            {boxesOf("planning").map((b) => (
+              <StageFileBox key={b.slot} recordId={release.id} box={b} canEdit={mayFillBox("planning")} />
+            ))}
+          </div>
           <ReleaseDowntimes releaseId={release.id} canEdit={mayEditStage("planning") && !release.isDeleted} user={user} changePrefix={settings.changePrefix} />
         </Card>
       ) : tab === "stages" ? (
@@ -503,11 +525,31 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
               </Card>
             ) : (
               <Card key={s} id={`stage-${s}`} className="scroll-mt-16 p-4">
+                {/* Phase 205: the Review stage's Next review on, as the reference shows it first. */}
+                {s === "review" ? <NextReview value={release.nextReviewAt} canEdit={mayEditStage("review")} action={saveReleaseNextReviewAction.bind(null, release.id)} /> : null}
+                {/* Phase 202: the stage's own schedule, Development to Review. */}
+                {hasStageSchedule(s) ? (
+                  <StageScheduleBlock
+                    stage={s}
+                    label={RELEASE_STAGE_LABEL[s]}
+                    schedule={stageSchedules[s] ?? EMPTY_SCHEDULE}
+                    canEdit={mayEditStage(s)}
+                    action={saveReleaseStageScheduleAction.bind(null, release.id, s)}
+                  />
+                ) : null}
                 <ActionForm action={saveReleaseNote.bind(null, release.id, s)} hideSubmit={!mayEditStage(s) || i > current} className="space-y-2">
                   <Field label={`${RELEASE_STAGE_LABEL[s]} notes`} name="note" id={`note-${s}`}>
                     <Textarea name="note" id={`note-${s}`} rows={3} defaultValue={notes[s] ?? ""} disabled={!mayEditStage(s) || i > current} />
                   </Field>
                 </ActionForm>
+                {/* Phase 203: the stage's own file boxes (Planning's are on its tab). */}
+                {s !== "planning" && boxesOf(s).length ? (
+                  <div className="mt-3 grid gap-3">
+                    {boxesOf(s).map((b) => (
+                      <StageFileBox key={b.slot} recordId={release.id} box={b} canEdit={mayFillBox(s)} />
+                    ))}
+                  </div>
+                ) : null}
                 <div className="mt-3">
                   <TasksTab owner={owner} canEdit={mayEditStage(s) && i >= current} technicians={options.technician} stage={s} />
                 </div>
@@ -528,6 +570,12 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
                     actFor={actFor}
                     technicians={approverChoices}
                   />
+                ) : null}
+                {/* Phase 206: who last updated the stage, as the reference says under its details. */}
+                {updatesByStage[s] ? (
+                  <p data-stage-updated className="mt-3 text-[0.8rem] text-sd-muted">
+                    Last updated by {updatesByStage[s].by} on {formatDateTime(updatesByStage[s].at)}
+                  </p>
                 ) : null}
               </Card>
             ),
@@ -811,14 +859,15 @@ async function SubReleasesTab({ releaseId, parentId, canEdit, user, releasePrefi
       <section className="space-y-3">
         <h2 className="font-semibold">Parent release</h2>
         {parent ? (
-          <p className="flex flex-wrap items-center gap-2 text-sm">
+          // A div, not a paragraph: Remove is a form, which a paragraph may not hold.
+          <div className="flex flex-wrap items-center gap-2 text-sm">
             <Link href={`/releases/${parent.number}`} className="text-indigo-700 hover:underline">
               {releasePrefix}
               {parent.number} {parent.title}
             </Link>
             <Badge color={parent.status.color}>{parent.status.name}</Badge>
             {canEdit ? <ConfirmButton action={removeParentReleaseAction.bind(null, releaseId)} label="Remove" variant="ghost" /> : null}
-          </p>
+          </div>
         ) : (
           <p className="text-sm text-slate-500">This release is not part of another release.</p>
         )}
@@ -887,6 +936,14 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
   ]);
   // The release's changes, for a downtime's "Associated changes" (those the person may see).
   const ownChanges = cScope ? await db.releaseChangeLink.findMany({ where: { releaseId, change: { AND: [cScope, { isDeleted: false }] } }, select: { change: { select: { id: true, number: true, title: true } } }, orderBy: { change: { number: "asc" } } }) : [];
+  // Phase 207: those changes' own downtimes (Planning > Downtime schedule), kept on the change.
+  const changeDowntimes = cScope
+    ? await db.ciDowntime.findMany({
+        where: { change: { AND: [cScope, { isDeleted: false, releaseLinks: { some: { releaseId } } }] } },
+        orderBy: { scheduledStart: "asc" },
+        include: { type: { select: { name: true } }, cis: { include: { ci: { select: { name: true } } } }, change: { select: { number: true } } },
+      })
+    : [];
   const when = (d: Date | null) => (d ? formatDateTime(d) : "—");
   const typeOpts = types.map((t) => ({ value: t.id, label: t.name }));
   const fields = (idp: string, d?: (typeof own)[number]) => (
@@ -1003,6 +1060,28 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
               {when(change.downtimeStart)} → {when(change.downtimeEnd)}
             </Td>
             <Td>—</Td>
+            <Td>Change</Td>
+            <Td />
+          </tr>
+        ))}
+        {changeDowntimes.map((d) => (
+          <tr key={d.id} data-downtime="change">
+            <Td>
+              {d.description}
+              {d.change ? (
+                <span className="block text-xs text-sd-muted">
+                  <Link href={`/changes/${d.change.number}?tab=planning`} className="text-indigo-700 hover:underline">
+                    {changePrefix}
+                    {d.change.number}
+                  </Link>
+                </span>
+              ) : null}
+            </Td>
+            <Td>{d.type?.name ?? "—"}</Td>
+            <Td className="whitespace-nowrap">
+              {when(d.scheduledStart)} → {when(d.scheduledEnd)}
+            </Td>
+            <Td>{d.cis.map((l) => l.ci.name).join(", ") || "—"}</Td>
             <Td>Change</Td>
             <Td />
           </tr>

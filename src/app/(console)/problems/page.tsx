@@ -17,10 +17,14 @@ import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listRefreshFor } from "@/lib/list-refresh-store";
-import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
-import { PROBLEM_STATUS_LABEL, PROBLEM_STATUSES, type ProblemStatusKey } from "@/lib/problems/labels";
+import { changeWhereFor } from "@/lib/changes/scope";
+import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
+import { PROBLEM_APPROVAL_LABEL, PROBLEM_STATUS_LABEL, PROBLEM_STATUSES, type ProblemStatusKey } from "@/lib/problems/labels";
 import { COMPLETED_STATUSES, isProblemView, PROBLEM_SORTS, PROBLEM_VIEWS, problemViewOrder, problemViewWhere, type ProblemView } from "@/lib/problems/list";
 import { problemWhereFor } from "@/lib/problems/scope";
+import { isProblemComputedSort } from "@/lib/problems/sort";
+import { problemLinkCounts, problemSortIds } from "@/lib/problems/sort-ids";
+import { requestWhereFor } from "@/lib/requests/scope";
 import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -48,9 +52,9 @@ const COLUMN_INCLUDE: Record<string, Prisma.ProblemInclude> = {
   subCategory: { subCategory: { select: { name: true } } },
   template: { template: { select: { name: true } } },
   urgency: { urgency: { select: { name: true } } },
+  // Phase 210 (Changes and Requests are counted per page: problemLinkCounts).
+  tasks: { tasks: { select: { status: true } } },
 };
-
-const APPROVAL_LABEL: Record<string, string> = { NOT_CONFIGURED: "Not configured", PENDING: "Pending approval", APPROVED: "Approved", REJECTED: "Rejected" };
 
 export default async function ProblemsPage({ searchParams }: PageProps<"/problems">) {
   const user = await requireUser();
@@ -86,7 +90,10 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const search: Prisma.ProblemWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
   const viewWhere = custom ? (cvs.where as Prisma.ProblemWhereInput) : problemViewWhere(view, { userId: user.id });
   const where: Prisma.ProblemWhereInput = { AND: [base, viewWhere, search] };
-  const orderBy = (sort ? orderFor(PROBLEM_SORTS[sort], dir) : problemViewOrder()) as Prisma.ProblemOrderByWithRelationInput[];
+  // Phase 210: people, pick lists, status and approval status are sorted per problem
+  // (problemSortIds); the dates, ID and title by the database.
+  const computed = sort && isProblemComputedSort(sort) ? sort : null;
+  const orderBy = (sort && !computed ? orderFor(PROBLEM_SORTS[sort], dir) : problemViewOrder()) as Prisma.ProblemOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "problems") : [];
   const refreshEvery = await listRefreshFor(user.id, "problems");
   const include: Prisma.ProblemInclude = table
@@ -97,9 +104,16 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
         reportedBy: { select: { name: true } },
         tasks: { select: { status: true } },
       };
+  // A worked-out sort pages through its ids (the view's newest PROBLEM_SORT_CANDIDATES at most).
+  const sortedIds = computed && !board ? await problemSortIds(where, computed, dir) : null;
+  const pageIds = sortedIds?.slice((page - 1) * size, page * size) ?? [];
   const [rows, total, settings, templates, people] = await Promise.all([
-    board ? [] : db.problem.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
-    board ? 0 : db.problem.count({ where }),
+    board
+      ? []
+      : sortedIds
+        ? db.problem.findMany({ where: { id: { in: pageIds } }, include }).then((found) => inIdOrder(pageIds, found))
+        : db.problem.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
+    board ? 0 : sortedIds ? sortedIds.length : db.problem.count({ where }),
     getSetting("itsm"),
     canCreate ? db.problemTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
     bulk && canAssign && view !== "trash"
@@ -115,6 +129,15 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
       ? (await db.problem.findMany({ where: { AND: [editScope, { id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id)
       : [],
   );
+  // Phase 210: the Changes and Requests columns of the page's rows.
+  const shown = new Set(columns.map((c) => c.key));
+  const counts =
+    shown.has("changes") || shown.has("requests")
+      ? await problemLinkCounts(
+          rows.map((r) => r.id),
+          { changes: shown.has("changes") ? changeWhereFor(user, "view") : null, requests: shown.has("requests") ? requestWhereFor(user, "view") : null },
+        )
+      : { changes: null, requests: null };
   const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
     const p = new URLSearchParams(keep);
@@ -285,7 +308,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
                     </Td>
                     {columns.map((col) => (
                       <Td key={col.key} className="whitespace-nowrap">
-                        {problemCell(col.key, p as unknown as ProblemRow)}
+                        {problemCell(col.key, p as unknown as ProblemRow, counts)}
                       </Td>
                     ))}
                   </tr>
@@ -356,7 +379,9 @@ type CardRow = {
   tasks: { status: string }[];
 };
 type ProblemRow = {
+  id: string;
   status: ProblemStatusKey;
+  tasks?: { status: string }[];
   approvalStatus: string;
   knownError: boolean;
   createdAt: Date;
@@ -370,9 +395,21 @@ type ProblemRow = {
 const dash = <span className="text-slate-400">—</span>;
 const when = (d: Date | null) => (d ? formatDateTime(d) : dash);
 
+type LinkCounts = { changes: Map<string, number> | null; requests: Map<string, number> | null };
+
 /** One List view cell. */
-function problemCell(key: string, p: ProblemRow): ReactNode {
+function problemCell(key: string, p: ProblemRow, counts: LinkCounts): ReactNode {
   switch (key) {
+    // Phase 210: counts of what the person may see (none without access to the module), and the task ring.
+    case "changes":
+    case "requests": {
+      const of = counts[key];
+      return of ? String(of.get(p.id) ?? 0) : dash;
+    }
+    case "tasks": {
+      const tasks = p.tasks ?? [];
+      return <TaskRing done={tasks.filter((t) => t.status === "COMPLETED").length} total={tasks.length} />;
+    }
     case "priority":
       return p.priority ? (
         <Badge color={p.priority.color} shape="square">
@@ -384,7 +421,7 @@ function problemCell(key: string, p: ProblemRow): ReactNode {
     case "status":
       return PROBLEM_STATUS_LABEL[p.status].label;
     case "approval":
-      return APPROVAL_LABEL[p.approvalStatus] ?? p.approvalStatus;
+      return PROBLEM_APPROVAL_LABEL[p.approvalStatus] ?? p.approvalStatus;
     case "knownError":
       return p.knownError ? "Yes" : "No";
     case "created":

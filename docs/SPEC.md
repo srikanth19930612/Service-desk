@@ -3972,6 +3972,49 @@ Before this phase, ours sorted by Release ID, Title and five dates only.
     - The Template view keeps the sort.
     - The Linked release, Tasks and Last updated time columns, with a sub release set from its Sub releases tab.
 
+## Phase 210 — The problem list's sorts and columns as the reference has them
+
+Seen in the reference while checking this phase: its problem list's Table Settings and column chooser. Changes, Reported Date, Requests and Tasks were shown to see what they hold, then taken off again, so the list is back to its five columns.
+- **Sorts:** it sorts problems by Template, Updated Date, Problem ID, Title, Life cycle, Urgency, Reported By, Group, Created Date, Item, Workflow, Approval Status, Impact, Technician, Closed Date, Priority, Due By Date, Site, Reported Date, Category, Sub Category, Status and Closure Code, and by its demo's four additional fields (Impact Start Time, Problem Type, Reason for Outage, Impact End Time).
+- **Columns:** its chooser offers the same fields, with Changes, Known Error, Requests and Tasks.
+- **What its new columns hold:** Changes and Requests are counts ("1", "5"), Tasks reads "0% 0 / 1" or "-", and Reported Date is a date of its own, not the created date.
+
+Before this phase, ours sorted by Problem ID, Title and five dates only.
+
+- **Sort columns** in Table settings (`PROBLEM_SORTS`, `src/lib/problems/list.ts`): after the seven it had (Resolved date stays, though the reference lacks it), every one of the reference's that has a field here.
+  - All of them are worked out per problem (`src/lib/problems/sort.ts`, pure, and `problemSortIds`, `src/lib/problems/sort-ids.ts`), as Phases 208 and 209 do for changes and releases.
+  - People, Template, Life cycle and the other pick lists go by name, case and accents aside, numbers in order. **Priority**, **Impact** and **Urgency** follow their order in Setup (`pickListRanks`).
+  - **Status** and **Approval status** go by the words the list shows (Cancelled, Closed, In progress, Open, Pending, Resolved; Approved, Not configured, Pending approval, Rejected), our reading: the reference's statuses are records sorted by name.
+  - Problems without a value come last whichever way. Ties go by problem number, newest first.
+- **Paging under such a sort** works as on the change and release lists:
+  - It looks through the newest 5,000 problems of the view.
+  - The count and the pages follow the sort.
+  - Both the List view and the Template view follow it; the board keeps its own order.
+- **Columns** for the List view (`LIST_COLUMN_SETS.problems`, off until picked):
+  - **Changes** and **Requests:** how many the problem has. They count only what the person may see, never the trash, as the problem's own page counts them (`problemLinkCounts`). Without access to changes or requests, the column shows a dash.
+  - **Tasks:** the Template view's ring, done in percent and done of all, or "-" without tasks.
+- The approval status words moved to `PROBLEM_APPROVAL_LABEL` (`src/lib/problems/labels.ts`), so the column and the sort say the same.
+- Not built:
+  - **Reported date:** a problem has no reported date apart from its created date here. Neither the sort nor the column is built.
+  - **Workflow:** problems have no workflow here.
+  - **Additional fields:** sorts and columns on a problem's additional fields (the reference's demo has four) are not built, for this or any other list.
+- **Tests:**
+  - **Unit tests:**
+    - The reference's sort columns are offered (Workflow and Reported date are not).
+    - Each sort is either worked out per problem or a date the database sorts.
+    - A problem's value: a trimmed name, a ranked pick list, and the status and approval words.
+    - The order by status both ways (ties newest first) and with no technician last both ways.
+    - The new columns are off until picked.
+  - **An integration test on real problems:**
+    - Technicians by name, with none last both ways.
+    - An urgency in its Setup order against its name.
+    - Status and approval status by their words, with the list's own filter kept.
+    - The Changes and Requests counts skip a change the person cannot see, a trashed change and a trashed request, and give no count without access.
+  - **A browser test:**
+    - Status sorts both ways from Table settings, with the address kept.
+    - The Template view keeps the sort.
+    - The Changes, Requests and Tasks columns on a problem with nothing linked.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

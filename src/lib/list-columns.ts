@@ -177,6 +177,10 @@ export const LIST_COLUMN_SETS = {
       { key: "updated", label: "Updated date", default: false },
       { key: "urgency", label: "Urgency", default: false },
       { key: "resolved", label: "Resolved date", default: false },
+      // Phase 210: the reference's Changes, Requests and Tasks.
+      { key: "changes", label: "Changes", default: false },
+      { key: "requests", label: "Requests", default: false },
+      { key: "tasks", label: "Tasks", default: false },
     ],
   },
   // The project List view (Phase 175): the reference's four columns first, then its others that have a field here.

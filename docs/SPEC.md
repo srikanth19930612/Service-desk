@@ -3555,7 +3555,7 @@ Seen in the reference on 14 November 2026: its project list's views and Trashed 
 - **Search** over the title, the project code and the number. **Table settings:** sort by Project ID, Title, Project code, Schedule start or end, Actual start or end, Projected end, Estimated hours, Estimated cost, Created time or Updated time, either way (empty values last); 10, 25, 50, 75 or 100 to a page. Before it was always 25, soonest schedule end first, which stays the order when no column is picked.
 - **Custom views,** the Phase 173 builder and view menu with the project's columns: Title, Description, Project code, Status (the project status list), Priority, Project type, Project template, Project manager and Project requester (by name: anyone can be either), Department, Site, Created by, Schedule start and end, Actual start and end, Projected end, Created and Updated time, and the project's additional fields. Saved views are kept to the project list, and saving one needs the project view permission.
 - **Trash:** Delete on the list (Phase 146) already moved projects to a trash nobody could see. Trash, for people who may delete projects, lists them; Restore brings the selected ones back, each checked against the person's delete scope on the trash itself, and the project's history says "Restored from the trash" (Project feeds: "Project restored").
-- Deleting from the trash for good, the purge after 30 days and the Deleted time column came in Phase 189, and Refresh frequency in Phase 193. Not built: conditions and sorting on % completed, actual hours and actual cost (worked out from tasks and the time log, or stored only at closure), and conditions on the estimated hours and cost (no number conditions yet). Pinned views are not built here either; favourites came in Phase 218.
+- Deleting from the trash for good, the purge after 30 days and the Deleted time column came in Phase 189, and Refresh frequency in Phase 193. Not built: conditions and sorting on % completed, actual hours and actual cost (worked out from tasks and the time log, or stored only at closure). Conditions on the estimated hours and cost came in Phase 223. Pinned views are not built here either; favourites came in Phase 218.
 - **Tests:** unit tests for the views (the reference's names and order, every older key, the default), each view's filter, the order and sort columns, the default columns, and the project catalogue (the status list, the manager by name, a schedule day in the desk's time zone, another list's column refused); an integration test on real projects for every view, a status added in Setup in Pending, My projects for the manager and for a member, Restore within the delete scope only with its history entry, conditions on status, manager, code, schedule end, an additional field and any-of, the builder's columns and statuses, a saved view kept to its list, and the List view columns per person and per list; a browser test for the views, the List view with the column chooser, sorting by title, the feeds keeping the layout, a custom view on status, and Delete then Restore from the Trash.
 
 ## Phase 176 — A project's Milestones tab
@@ -4464,6 +4464,49 @@ Phase 216 left the column search row (Phase 80, the reference's search under the
     - With the Subject box, nothing matches.
     - Clear brings both requests back.
     - The field is switched off at the end.
+
+## Phase 223 — Number conditions in custom views
+
+Seen in the reference while checking this phase: its project list's New Custom View offers Estimated Cost, Estimated Hours, Actual Cost, Actual Hours and % Completed. For a number column, its operators are is, is not, is empty, is not empty, greater than, lesser than, greater or equal, lesser or equal, between and not between. Nothing was saved there.
+
+Before this phase, custom views had no number conditions. The projects' estimated hours and cost were left out (Phase 175), and number additional fields took only is, is not and empty.
+
+- **Number columns** (`kind: "number"`, `src/lib/record-criteria.ts`) take the reference's operators, worded for numbers: is, is not, greater than, less than, greater than or equal to, less than or equal to, between, not between, is empty, is not empty (`NUMBER_OPS`, `operatorLabel`).
+  - **Between and not between** take two numbers, in either order.
+  - **Is not and not between** keep records with no number, as "is not" does for the other columns.
+  - A whole-number column takes whole numbers only ("Enter a whole number.").
+- **On the project list:** Estimated hours (whole numbers) and Estimated cost.
+  - Still left out: % completed and actual cost, because the list shows figures worked out from the tasks or at closure, which a condition on the stored value would not match. Actual hours (summed from the time log) is left out too.
+- **Number additional fields** on the change, release, problem, project and purchase order lists take the same operators.
+  - They are compared as JSON numbers in the database.
+  - A value kept as text never compares.
+- **The builder:**
+  - Number boxes, two of them ("From" and "To") for a range.
+  - Its row check names a missing end ("Row 1: enter both numbers.").
+  - The server checks the conditions again whenever they are read, and leaves out a condition that is not a number.
+- **Not built:**
+  - Number conditions on the request list's advanced filter (its own criteria).
+  - The purchase order's total cost, which is worked out from the lines and not stored.
+- **Tests:**
+  - **Unit tests:**
+    - The number operators and their words.
+    - Range checks (both numbers, either order) and whole numbers.
+    - Number columns' filters, with empty records kept for "is not" and "not between", and not added where every record has a number.
+    - Number fields' comparisons and ranges.
+    - The project columns.
+    - Older tests now expect number fields to take the comparisons.
+  - **An integration test on real projects:**
+    - The estimated cost compared, decimals included.
+    - The hours in a range either way round, with projects without a figure kept by "not between" and "is not".
+    - "Is empty".
+    - A number additional field compared and in ranges.
+    - Joined with all and any.
+    - A fraction for the hours, and a range with one end, left out.
+  - **A browser test:**
+    - The operators' words for Estimated cost.
+    - "Between" refused with one end.
+    - Then 2,000 and 100 keep the two cheaper projects.
+    - "Greater than 1,500" keeps only the dearest.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

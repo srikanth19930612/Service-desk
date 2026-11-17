@@ -68,7 +68,11 @@ describe("project custom views", () => {
     );
     // Stored only in part (by hand, or at closure): not offered.
     expect(Object.keys(PROJECT_CRITERIA)).not.toEqual(expect.arrayContaining(["percentComplete"]));
-    expect(Object.keys(PROJECT_CRITERIA).some((k) => /percent|actualCost|actualHours|estimated/i.test(k))).toBe(false);
+    expect(Object.keys(PROJECT_CRITERIA).some((k) => /percent|actualCost|actualHours/i.test(k))).toBe(false);
+    // Phase 223: the estimated hours (whole numbers) and cost, compared as numbers.
+    expect(PROJECT_CRITERIA.estimatedHours).toEqual({ kind: "number", label: "Estimated hours", column: "estimatedHours", integer: true });
+    expect(PROJECT_CRITERIA.estimatedCost).toEqual({ kind: "number", label: "Estimated cost", column: "estimatedCost" });
+    expect(operatorsFor(PROJECT_CRITERIA.estimatedCost)).toContain("between");
   });
 
   it("test the status list, the manager by name and the schedule", () => {

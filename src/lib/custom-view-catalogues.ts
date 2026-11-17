@@ -142,9 +142,10 @@ export const PROBLEM_CRITERIA: FieldCatalogue = {
 
 /**
  * The project list's columns (Phase 175). The status is the editable project status list. The
- * project manager and requester can be anyone, so they are matched by name. Left out: % completed
- * and actual cost (stored only when entered by hand or worked out at closure), actual hours
- * (summed from the time log), and the estimated hours and cost (no number conditions yet).
+ * project manager and requester can be anyone, so they are matched by name. The estimated hours and
+ * cost are compared as numbers (Phase 223). Left out: % completed and actual cost (stored only when
+ * entered by hand or worked out at closure, so the list shows other figures) and actual hours
+ * (summed from the time log).
  */
 export const PROJECT_CRITERIA: FieldCatalogue = {
   title: { kind: "text", label: "Title", path: ["title"], nullable: false },
@@ -159,6 +160,8 @@ export const PROJECT_CRITERIA: FieldCatalogue = {
   departmentId: ref("Department", "departmentId", "department"),
   siteId: ref("Site", "siteId", "site"),
   createdById: ref("Created by", "createdById", "technician"),
+  estimatedHours: { kind: "number", label: "Estimated hours", column: "estimatedHours", integer: true },
+  estimatedCost: { kind: "number", label: "Estimated cost", column: "estimatedCost" },
   startDate: date("Schedule start", "startDate"),
   endDate: date("Schedule end", "endDate"),
   actualStart: date("Actual start", "actualStart"),
@@ -199,4 +202,4 @@ export const catalogueOf = (module: ViewModule) => CATALOGUES[module];
 export const RECORD_FIELD_MODULE = { changes: "CHANGE", releases: "RELEASE", problems: "PROBLEM", projects: "PROJECT", purchases: "PURCHASE" } as const satisfies Record<ViewModule, string>;
 
 /** What the builder needs of a column (no filter functions, so it can go to the browser). */
-export type BuilderField = { key: string; label: string; kind: CriteriaField["kind"] | "custom"; nullable?: boolean; options?: Option[]; customKind?: CustomKind };
+export type BuilderField = { key: string; label: string; kind: CriteriaField["kind"] | "custom"; nullable?: boolean; options?: Option[]; customKind?: CustomKind; integer?: boolean };

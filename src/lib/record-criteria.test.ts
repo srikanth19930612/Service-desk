@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Prisma } from "@/generated/prisma/client";
 import { APPROVED_CHANGE } from "./changes/list";
 import { CHANGE_CRITERIA, RELEASE_CRITERIA } from "./custom-view-catalogues";
-import { conditionProblem, customOperators, dateSpan, operatorsFor, parseCriteria, type Clock, type Condition, type CustomKinds } from "./record-criteria";
+import { conditionProblem, customOperators, dateSpan, isRangeOperator, operatorLabel, operatorsFor, parseCriteria, type Clock, type Condition, type CustomKinds } from "./record-criteria";
 import { conditionWhere, criteriaWhere } from "./record-criteria-where";
 
 const zone = "Asia/Kolkata";
@@ -57,8 +57,19 @@ describe("operators", () => {
     expect(operatorsFor(CHANGE_CRITERIA.createdAt)).not.toContain("isEmpty");
     expect(operatorsFor(CHANGE_CRITERIA.retrospective)).toEqual(["is"]);
     expect(customOperators("text")).toContain("contains");
-    expect(customOperators("number")).toEqual(["is", "isNot", "isEmpty", "isNotEmpty"]);
+    // Phase 223: number fields are compared as numbers, as the reference's are.
+    expect(customOperators("number")).toEqual(["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween", "isEmpty", "isNotEmpty"]);
+    expect(customOperators("choice")).toEqual(["is", "isNot", "isEmpty", "isNotEmpty"]);
     expect(customOperators("flag")).toEqual(["is"]);
+  });
+
+  it("word the comparisons for numbers as the reference does (Phase 223)", () => {
+    expect(operatorLabel("gt", true)).toBe("greater than");
+    expect(operatorLabel("lte", true)).toBe("less than or equal to");
+    expect(operatorLabel("between", true)).toBe("between");
+    expect(operatorLabel("gt")).toBe("after");
+    expect(isRangeOperator("notBetween")).toBe(true);
+    expect(isRangeOperator("gte")).toBe(false);
   });
 });
 
@@ -80,6 +91,13 @@ describe("conditions read from an address or a saved view", () => {
     expect(ok({ field: "cf.hours", operator: "contains", value: "4" })).toMatch(/operator/);
     expect(ok({ field: "cf.hours", operator: "is", value: "four" })).toMatch(/number/);
     expect(ok({ field: "cf.hours", operator: "is", value: "4.5" })).toBeNull();
+    // Phase 223: comparisons and ranges of numbers.
+    expect(ok({ field: "cf.hours", operator: "gte", value: "-2" })).toBeNull();
+    expect(ok({ field: "cf.hours", operator: "between", value: ["10", "2"] })).toBeNull();
+    expect(ok({ field: "cf.hours", operator: "between", value: ["2"] })).toMatch(/both numbers/);
+    expect(ok({ field: "cf.hours", operator: "notBetween", value: ["2", "lots"] })).toMatch(/both numbers/);
+    expect(ok({ field: "cf.hours", operator: "lt", value: ["2", "3"] })).toMatch(/a number/);
+    expect(ok({ field: "cf.region", operator: "gt", value: "west" })).toMatch(/operator/);
     expect(ok({ field: "cf.urgent", operator: "is", value: "maybe" })).toMatch(/ticked/);
     expect(ok({ field: "cf.urgent", operator: "isNot", value: "true" })).toMatch(/operator/);
   });
@@ -159,6 +177,31 @@ describe("filters", () => {
     expect(w({ field: "cf.hours", operator: "isNot", value: "4.5" })).toEqual({ OR: [{ NOT: { customFields: { path: ["hours"], equals: 4.5 } } }, blank("hours")] });
     expect(w({ field: "cf.urgent", operator: "is", value: "true" })).toEqual({ customFields: { path: ["urgent"], equals: true } });
     expect(w({ field: "cf.urgent", operator: "is", value: "false" })).toEqual({ OR: [{ NOT: { customFields: { path: ["urgent"], equals: true } } }, blank("urgent")] });
+    // Phase 223: a number field compared and in a range (either way round); "not between" keeps the blank.
+    expect(w({ field: "cf.hours", operator: "gt", value: "8" })).toEqual({ customFields: { path: ["hours"], gt: 8 } });
+    expect(w({ field: "cf.hours", operator: "lte", value: "0.5" })).toEqual({ customFields: { path: ["hours"], lte: 0.5 } });
+    const inside = { AND: [{ customFields: { path: ["hours"], gte: 2 } }, { customFields: { path: ["hours"], lte: 10 } }] };
+    expect(w({ field: "cf.hours", operator: "between", value: ["10", "2"] })).toEqual(inside);
+    expect(w({ field: "cf.hours", operator: "notBetween", value: ["2", "10"] })).toEqual({ OR: [{ NOT: inside }, blank("hours")] });
+  });
+
+  it("compare number columns, keeping records with no number for 'is not' and 'not between' (Phase 223)", () => {
+    const fields = { cost: { kind: "number" as const, label: "Cost", column: "cost" }, hours: { kind: "number" as const, label: "Hours", column: "hours", nullable: false, integer: true } };
+    const n = (c: Condition) => conditionWhere(c, fields, clock);
+    expect(n({ field: "cost", operator: "is", value: "1500" })).toEqual({ cost: { equals: 1500 } });
+    expect(n({ field: "cost", operator: "isNot", value: "1500" })).toEqual({ OR: [{ NOT: { cost: { equals: 1500 } } }, { cost: null }] });
+    expect(n({ field: "cost", operator: "gte", value: "99.5" })).toEqual({ cost: { gte: 99.5 } });
+    expect(n({ field: "cost", operator: "between", value: ["500", "100"] })).toEqual({ cost: { gte: 100, lte: 500 } });
+    expect(n({ field: "cost", operator: "notBetween", value: ["100", "500"] })).toEqual({ OR: [{ OR: [{ cost: { lt: 100 } }, { cost: { gt: 500 } }] }, { cost: null }] });
+    expect(n({ field: "cost", operator: "isEmpty" })).toEqual({ cost: null });
+    // A column every record fills keeps no empty ones to add.
+    expect(n({ field: "hours", operator: "isNot", value: "8" })).toEqual({ NOT: { hours: { equals: 8 } } });
+    expect(operatorsFor(fields.hours)).not.toContain("isEmpty");
+    expect(operatorsFor(fields.cost)).toEqual(["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween", "isEmpty", "isNotEmpty"]);
+    // Whole numbers only in a whole-number column; two numbers for a range.
+    expect(conditionProblem({ field: "hours", operator: "gt", value: "7.5" }, fields, {})).toMatch(/whole number/);
+    expect(conditionProblem({ field: "hours", operator: "gt", value: "7" }, fields, {})).toBeNull();
+    expect(conditionProblem({ field: "cost", operator: "between", value: ["1", ""] }, fields, {})).toMatch(/both numbers/);
   });
 
   it("join conditions with AND or OR; no conditions filter nothing", () => {

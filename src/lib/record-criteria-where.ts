@@ -74,18 +74,68 @@ function dateWhere(column: string, op: Operator, vs: string[], clock: Clock, via
   }
 }
 
+/** Phase 223: two numbers of a range as low and high, whichever was given first; null if either is not one. */
+function rangeOf(vs: string[]): [number, number] | null {
+  const [a, b] = [Number(vs[0]), Number(vs[1])];
+  if (vs.length < 2 || !Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return a <= b ? [a, b] : [b, a];
+}
+
+/**
+ * Phase 223: a number column. "Is not" and "not between" keep records with no number, as "is not"
+ * does for the other columns; between takes both ends, in either order.
+ */
+function numberWhere(column: string, op: Operator, vs: string[], nullable: boolean): Where {
+  const at = (f: unknown): Where => ({ [column]: f });
+  const orEmpty = (w: Where): Where => (nullable ? { OR: [w, { [column]: null }] } : w);
+  if (op === "isEmpty") return at(null);
+  if (op === "isNotEmpty") return { NOT: at(null) };
+  if (op === "between" || op === "notBetween") {
+    const r = rangeOf(vs);
+    if (!r) return { id: { in: [] } };
+    return op === "between" ? at({ gte: r[0], lte: r[1] }) : orEmpty({ OR: [at({ lt: r[0] }), at({ gt: r[1] })] });
+  }
+  const n = Number(vs[0]);
+  if (!Number.isFinite(n)) return { id: { in: [] } };
+  switch (op) {
+    case "is":
+      return at({ equals: n });
+    case "isNot":
+      return orEmpty({ NOT: at({ equals: n }) });
+    case "gt":
+    case "lt":
+    case "gte":
+    case "lte":
+      return at({ [op]: n });
+    default:
+      return {};
+  }
+}
+
 /**
  * An additional field (customFields JSON), by how its value is kept: text matches on the text, an
  * option key is equal, a multi-select holds the key, a number is equal as a number, a ticked box is
  * `true` (an unticked one has no value).
  */
-function customWhere(key: string, kind: CustomKind, op: Operator, v: string): Where {
+function customWhere(key: string, kind: CustomKind, op: Operator, vs: string[]): Where {
   const path = [key];
+  const v = vs[0] ?? "";
   // Never filled (no such key, read as null) or emptied, as the request conditions read it.
   const blank = { OR: [{ customFields: { path, equals: "" } }, { customFields: { path, equals: Prisma.AnyNull } }, { customFields: { path, equals: [] } }] };
   // A record without the value compares as unknown, which NOT alone would leave out: "is not"
   // and "not ticked" keep it, as "is not" does for the other columns.
   const notOrBlank = (w: Where): Where => ({ OR: [{ NOT: w }, blank] });
+  // Phase 223: a number field compared as a number (JSON numbers; a value kept as text never matches).
+  if (kind === "number" && (op === "gt" || op === "lt" || op === "gte" || op === "lte")) {
+    const n = Number(v);
+    return Number.isFinite(n) ? { customFields: { path, [op]: n } } : { id: { in: [] } };
+  }
+  if (kind === "number" && (op === "between" || op === "notBetween")) {
+    const r = rangeOf(vs);
+    if (!r) return { id: { in: [] } };
+    const inside = { AND: [{ customFields: { path, gte: r[0] } }, { customFields: { path, lte: r[1] } }] };
+    return op === "between" ? inside : notOrBlank(inside);
+  }
   if (kind === "flag") {
     const ticked = { customFields: { path, equals: true } };
     return v === "true" ? ticked : notOrBlank(ticked);
@@ -123,13 +173,15 @@ function customWhere(key: string, kind: CustomKind, op: Operator, v: string): Wh
 /** One condition as a filter. Conditions are checked (`parseCriteria`) before they get here. */
 export function conditionWhere(c: Condition, fields: FieldCatalogue, clock: Clock, custom: CustomKinds = {}): Where {
   const vs = valuesOf(c.value);
-  if (isCustomField(c.field)) return customWhere(c.field.slice(3), custom[c.field.slice(3)] ?? "text", c.operator, vs[0] ?? "");
+  if (isCustomField(c.field)) return customWhere(c.field.slice(3), custom[c.field.slice(3)] ?? "text", c.operator, vs);
   const field = fields[c.field];
   switch (field.kind) {
     case "text":
       return textWhere(field.path, c.operator, vs[0] ?? "", field.nullable !== false);
     case "date":
       return dateWhere(field.column, c.operator, vs, clock, field.via);
+    case "number":
+      return numberWhere(field.column, c.operator, vs, field.nullable !== false);
     case "flag":
       return { [field.column]: vs[0] === "true" };
     case "rule": {

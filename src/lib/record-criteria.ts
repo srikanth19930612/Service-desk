@@ -18,13 +18,15 @@ export type Where = Record<string, unknown>;
  * - date: a date and time in `column`; with `via`, the column of a related row picked by `match`
  *   (Phase 212: a change stage's own schedule, such as the UAT stage's scheduled start);
  * - flag: yes or no in `column`;
- * - rule: values the list turns into a filter itself (`where`), such as the approval state.
+ * - rule: values the list turns into a filter itself (`where`), such as the approval state;
+ * - number: a number in `column` (Phase 223: a project's estimated hours and cost).
  */
 export type CriteriaField =
   | { kind: "text"; label: string; path: string[]; nullable?: boolean }
   | { kind: "ref"; label: string; column: string; source: string; nullable?: boolean }
   | { kind: "choice"; label: string; column: string; options: Option[] }
   | { kind: "date"; label: string; column: string; nullable?: boolean; via?: DateVia }
+  | { kind: "number"; label: string; column: string; nullable?: boolean; integer?: boolean }
   | { kind: "flag"; label: string; column: string }
   | { kind: "rule"; label: string; options: Option[]; where: (value: string) => Where };
 export type FieldCatalogue = Record<string, CriteriaField>;
@@ -52,6 +54,15 @@ const operatorKeys = Object.keys(OPERATORS) as [Operator, ...Operator[]];
 
 const TEXT_OPS: Operator[] = ["is", "isNot", "contains", "notContains", "startsWith", "endsWith", "isEmpty", "isNotEmpty"];
 const DATE_OPS: Operator[] = ["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween", "isEmpty", "isNotEmpty"];
+/** Phase 223: the reference's number operators, the same as a date's in other words. */
+export const NUMBER_OPS: Operator[] = ["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween", "isEmpty", "isNotEmpty"];
+
+/** Phase 223: how a number column words the comparisons that a date words as after and before. */
+const NUMBER_WORDS: Partial<Record<Operator, string>> = { gt: "greater than", lt: "less than", gte: "greater than or equal to", lte: "less than or equal to" };
+/** An operator in words, for a number column or any other. */
+export const operatorLabel = (op: Operator, number = false) => (number ? (NUMBER_WORDS[op] ?? OPERATORS[op]) : OPERATORS[op]);
+/** The operators that take two values (a range, in either order). */
+export const isRangeOperator = (op: Operator) => op === "between" || op === "notBetween";
 
 /** An additional field of the list's module, by its key: `cf.<key>`. */
 export const CUSTOM_FIELD = /^cf\.[a-z][a-z0-9_]{0,39}$/;
@@ -72,6 +83,9 @@ export function customOperators(kind: CustomKind): Operator[] {
       return TEXT_OPS;
     case "flag":
       return ["is"];
+    case "number":
+      // Phase 223: compared as numbers, as the reference's number fields are.
+      return NUMBER_OPS;
     default:
       return ["is", "isNot", "isEmpty", "isNotEmpty"];
   }
@@ -85,6 +99,8 @@ export function operatorsFor(field: CriteriaField | undefined): Operator[] {
       return field.nullable === false ? TEXT_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty") : TEXT_OPS;
     case "date":
       return field.nullable === false ? DATE_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty") : DATE_OPS;
+    case "number":
+      return field.nullable === false ? NUMBER_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty") : NUMBER_OPS;
     case "ref":
       return field.nullable === false ? ["is", "isNot"] : ["is", "isNot", "isEmpty", "isNotEmpty"];
     case "choice":
@@ -190,7 +206,15 @@ export function conditionProblem(c: Condition, fields: FieldCatalogue, custom: C
   if (!needsValue(c.operator)) return null;
   const vs = valuesOf(c.value);
   if (!vs.length) return "Enter a value.";
-  if (kind === "number" && !Number.isFinite(Number(vs[0]))) return "Enter a number.";
+  if (kind === "number" || field?.kind === "number") {
+    // Phase 223: a number, or two for a range (in either order).
+    const want = isRangeOperator(c.operator) ? 2 : 1;
+    if (vs.length !== want) return want === 2 ? "Enter both numbers." : "Enter a number.";
+    if (vs.some((v) => v.trim() === "" || !Number.isFinite(Number(v)))) return want === 2 ? "Enter both numbers." : "Enter a number.";
+    // A whole-number column (hours) takes whole numbers only.
+    if (field?.kind === "number" && field.integer && vs.some((v) => !Number.isInteger(Number(v)))) return "Enter a whole number.";
+    return null;
+  }
   if (kind === "flag" && !["true", "false"].includes(vs[0])) return "Pick ticked or not ticked.";
   if (field?.kind === "date") {
     const want = c.operator === "between" || c.operator === "notBetween" ? 2 : 1;

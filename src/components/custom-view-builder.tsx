@@ -9,11 +9,13 @@ import { ListFilterPlus, Minus, Plus } from "lucide-react";
 import { cx } from "@/components/ui";
 import type { BuilderField, ViewModule } from "@/lib/custom-view-catalogues";
 import type { FormState } from "@/lib/form";
-import { CRITERIA_PARAM, needsValue, OPERATORS, PERIODS, type Condition, type Criteria, type Operator } from "@/lib/record-criteria";
+import { CRITERIA_PARAM, isRangeOperator, needsValue, NUMBER_OPS, operatorLabel, PERIODS, type Condition, type Criteria, type Operator } from "@/lib/record-criteria";
 
 const TEXT_OPS: Operator[] = ["is", "isNot", "contains", "notContains", "startsWith", "endsWith", "isEmpty", "isNotEmpty"];
 const DATE_OPS: Operator[] = ["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween", "isEmpty", "isNotEmpty"];
 const noEmpty = (ops: Operator[]) => ops.filter((o) => needsValue(o));
+/** Phase 223: a number column, or a number additional field. */
+const isNumber = (f: BuilderField | undefined) => f?.kind === "number" || (f?.kind === "custom" && f.customKind === "number");
 
 /** The operators a column takes (the same rules as the server's `operatorsFor`). */
 function opsFor(f: BuilderField | undefined): Operator[] {
@@ -23,6 +25,8 @@ function opsFor(f: BuilderField | undefined): Operator[] {
       return f.nullable === false ? noEmpty(TEXT_OPS) : TEXT_OPS;
     case "date":
       return f.nullable === false ? noEmpty(DATE_OPS) : DATE_OPS;
+    case "number":
+      return f.nullable === false ? noEmpty(NUMBER_OPS) : NUMBER_OPS;
     case "ref":
       return f.nullable === false ? ["is", "isNot"] : ["is", "isNot", "isEmpty", "isNotEmpty"];
     case "choice":
@@ -31,8 +35,9 @@ function opsFor(f: BuilderField | undefined): Operator[] {
     case "flag":
       return ["is"];
     case "custom":
-      // As the server's customOperators: text gets the text operators, a box is ticked or not.
-      return f.customKind === "flag" ? ["is"] : f.customKind === "text" || !f.customKind ? TEXT_OPS : ["is", "isNot", "isEmpty", "isNotEmpty"];
+      // As the server's customOperators: text gets the text operators, a box is ticked or not, a
+      // number is compared as a number (Phase 223).
+      return f.customKind === "flag" ? ["is"] : f.customKind === "text" || !f.customKind ? TEXT_OPS : f.customKind === "number" ? NUMBER_OPS : ["is", "isNot", "isEmpty", "isNotEmpty"];
   }
 }
 
@@ -93,8 +98,10 @@ export function CustomViewBuilder({
       if (!needsValue(r.operator)) continue;
       // "A day…" without the day picked is not a value yet.
       const vs = valuesOf(r).filter((v) => v && v !== DAY);
-      const want = f.kind === "date" && (r.operator === "between" || r.operator === "notBetween") ? 2 : 1;
-      if (vs.length < want) return `Row ${i + 1}: ${want === 2 ? "pick both dates" : "enter a value"}.`;
+      const want = (f.kind === "date" || isNumber(f)) && isRangeOperator(r.operator) ? 2 : 1;
+      if (vs.length < want) return `Row ${i + 1}: ${want === 2 ? (isNumber(f) ? "enter both numbers" : "pick both dates") : "enter a value"}.`;
+      if (isNumber(f) && vs.some((v) => !Number.isFinite(Number(v)))) return `Row ${i + 1}: enter a number.`;
+      if (f.integer && vs.some((v) => !Number.isInteger(Number(v)))) return `Row ${i + 1}: enter a whole number.`;
     }
     return null;
   };
@@ -170,7 +177,7 @@ export function CustomViewBuilder({
                 <select value={r.operator} aria-label={`Operator ${n}`} onChange={(e) => update(i, { operator: e.target.value as Operator, value: undefined })} className={control}>
                   {ops.map((o) => (
                     <option key={o} value={o}>
-                      {OPERATORS[o]}
+                      {operatorLabel(o, isNumber(f))}
                     </option>
                   ))}
                 </select>
@@ -244,8 +251,32 @@ export function CustomViewBuilder({
   );
 }
 
-/** The value part of a row: text, one or more picks, yes or no, or a date (a day or a period). */
+/** The value part of a row: text, one or more picks, yes or no, a date (a day or a period), or a number. */
 function ValueControl({ field, operator, values, n, onChange }: { field: BuilderField; operator: Operator; values: string[]; n: number; onChange: (v: Condition["value"]) => void }) {
+  if (isNumber(field)) {
+    // Phase 223: a number, or the two ends of a range in either order.
+    const step = field.integer ? 1 : "any";
+    const box = (i: number, label: string) => (
+      <input
+        type="number"
+        step={step}
+        inputMode="decimal"
+        value={values[i] ?? ""}
+        aria-label={label}
+        onChange={(e) => onChange(isRangeOperator(operator) ? (i === 0 ? [e.target.value, values[1] ?? ""] : [values[0] ?? "", e.target.value]) : e.target.value)}
+        className={cx(control, "w-32")}
+      />
+    );
+    return isRangeOperator(operator) ? (
+      <span className="flex flex-wrap items-center gap-1 text-[0.8667rem] text-sd-muted">
+        {box(0, `From ${n}`)}
+        and
+        {box(1, `To ${n}`)}
+      </span>
+    ) : (
+      box(0, `Value ${n}`)
+    );
+  }
   if (field.kind === "date") {
     const pair = operator === "between" || operator === "notBetween";
     if (pair) {

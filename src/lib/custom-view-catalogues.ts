@@ -14,6 +14,11 @@ export const isViewModule = (v: unknown): v is ViewModule => typeof v === "strin
 
 const ref = (label: string, column: string, source: string, nullable = true): CriteriaField => ({ kind: "ref", label, column, source, nullable });
 const date = (label: string, column: string, nullable = true): CriteriaField => ({ kind: "date", label, column, nullable });
+/** Phase 225: a number every record holds (amounts and rates default to 0). */
+const amount = (label: string, column: string, integer = false): CriteriaField => ({ kind: "number", label, column, nullable: false, ...(integer ? { integer } : {}) });
+const text = (label: string, column: string): CriteriaField => ({ kind: "text", label, path: [column] });
+/** Phase 226: a number worked out per record (custom-view-worked.ts); `nullable` when a record can have none. */
+const worked = (label: string, name: string, nullable = false): CriteriaField => ({ kind: "worked", label, worked: name, ...(nullable ? { nullable } : {}) });
 /** Phase 212: a date of a change stage's own schedule (Phase 205), as the reference's UAT and Release Details. */
 const changeStageDate = (label: string, stage: string, column: string): CriteriaField => ({ kind: "date", label, column, nullable: true, via: { relation: "stageSchedules", match: { stage } } });
 
@@ -143,9 +148,9 @@ export const PROBLEM_CRITERIA: FieldCatalogue = {
 /**
  * The project list's columns (Phase 175). The status is the editable project status list. The
  * project manager and requester can be anyone, so they are matched by name. The estimated hours and
- * cost are compared as numbers (Phase 223). Left out: % completed and actual cost (stored only when
- * entered by hand or worked out at closure, so the list shows other figures) and actual hours
- * (summed from the time log).
+ * cost are compared as numbers (Phase 223). Phase 227: % completed, actual hours and actual cost are
+ * worked out as the list shows them (the figure entered, else the tasks' progress; the time logged; the
+ * cost worked out at closure, else the cost logged).
  */
 export const PROJECT_CRITERIA: FieldCatalogue = {
   title: { kind: "text", label: "Title", path: ["title"], nullable: false },
@@ -162,6 +167,9 @@ export const PROJECT_CRITERIA: FieldCatalogue = {
   createdById: ref("Created by", "createdById", "technician"),
   estimatedHours: { kind: "number", label: "Estimated hours", column: "estimatedHours", integer: true },
   estimatedCost: { kind: "number", label: "Estimated cost", column: "estimatedCost" },
+  percentComplete: worked("% completed", "project.percent"),
+  actualHours: worked("Actual hours", "project.actualHours", true),
+  actualCost: worked("Actual cost", "project.actualCost", true),
   startDate: date("Schedule start", "startDate"),
   endDate: date("Schedule end", "endDate"),
   actualStart: date("Actual start", "actualStart"),
@@ -170,12 +178,6 @@ export const PROJECT_CRITERIA: FieldCatalogue = {
   createdAt: date("Created time", "createdAt", false),
   updatedAt: date("Updated time", "updatedAt", false),
 };
-
-/** Phase 225: a number every record holds (amounts and rates default to 0). */
-const amount = (label: string, column: string, integer = false): CriteriaField => ({ kind: "number", label, column, nullable: false, ...(integer ? { integer } : {}) });
-const text = (label: string, column: string): CriteriaField => ({ kind: "text", label, path: [column] });
-/** Phase 226: a number worked out per record (custom-view-worked.ts). */
-const worked = (label: string, name: string): CriteriaField => ({ kind: "worked", label, worked: name });
 
 /**
  * The purchase order list's columns (Phase 180). The status is the order's own list; the people

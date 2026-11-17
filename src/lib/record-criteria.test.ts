@@ -199,6 +199,15 @@ describe("filters", () => {
     expect(numberMatches(0, "notBetween", ["500", "1000"])).toBe(true);
     expect(numberMatches(560, "gt", ["lots"])).toBe(false);
     expect(numberMatches(560, "between", ["500"])).toBe(false);
+    // Phase 227: a record without the number is empty; "is not" and "not between" keep it.
+    expect(numberMatches(null, "isEmpty", [])).toBe(true);
+    expect(numberMatches(4, "isEmpty", [])).toBe(false);
+    expect(numberMatches(null, "isNotEmpty", [])).toBe(false);
+    expect(numberMatches(0, "isNotEmpty", [])).toBe(true);
+    expect(numberMatches(null, "gt", ["0"])).toBe(false);
+    expect(numberMatches(null, "isNot", ["5"])).toBe(true);
+    expect(numberMatches(null, "notBetween", ["1", "5"])).toBe(true);
+    expect(numberMatches(null, "between", ["1", "5"])).toBe(false);
   });
 
   it("filter a worked-out column by the records worked out first, or none without them (Phase 226)", () => {

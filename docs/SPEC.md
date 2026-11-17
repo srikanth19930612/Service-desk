@@ -3555,7 +3555,7 @@ Seen in the reference on 14 November 2026: its project list's views and Trashed 
 - **Search** over the title, the project code and the number. **Table settings:** sort by Project ID, Title, Project code, Schedule start or end, Actual start or end, Projected end, Estimated hours, Estimated cost, Created time or Updated time, either way (empty values last); 10, 25, 50, 75 or 100 to a page. Before it was always 25, soonest schedule end first, which stays the order when no column is picked.
 - **Custom views,** the Phase 173 builder and view menu with the project's columns: Title, Description, Project code, Status (the project status list), Priority, Project type, Project template, Project manager and Project requester (by name: anyone can be either), Department, Site, Created by, Schedule start and end, Actual start and end, Projected end, Created and Updated time, and the project's additional fields. Saved views are kept to the project list, and saving one needs the project view permission.
 - **Trash:** Delete on the list (Phase 146) already moved projects to a trash nobody could see. Trash, for people who may delete projects, lists them; Restore brings the selected ones back, each checked against the person's delete scope on the trash itself, and the project's history says "Restored from the trash" (Project feeds: "Project restored").
-- Deleting from the trash for good, the purge after 30 days and the Deleted time column came in Phase 189, and Refresh frequency in Phase 193. Not built: conditions and sorting on % completed, actual hours and actual cost (worked out from tasks and the time log, or stored only at closure). Conditions on the estimated hours and cost came in Phase 223. Pinned views are not built here either; favourites came in Phase 218.
+- Deleting from the trash for good, the purge after 30 days and the Deleted time column came in Phase 189, and Refresh frequency in Phase 193. Conditions on the estimated hours and cost came in Phase 223, sorting on % completed, actual hours and actual cost in Phase 211, and conditions on them in Phase 227. Pinned views are not built here either; favourites came in Phase 218.
 - **Tests:** unit tests for the views (the reference's names and order, every older key, the default), each view's filter, the order and sort columns, the default columns, and the project catalogue (the status list, the manager by name, a schedule day in the desk's time zone, another list's column refused); an integration test on real projects for every view, a status added in Setup in Pending, My projects for the manager and for a member, Restore within the delete scope only with its history entry, conditions on status, manager, code, schedule end, an additional field and any-of, the builder's columns and statuses, a saved view kept to its list, and the List view columns per person and per list; a browser test for the views, the List view with the column chooser, sorting by title, the feeds keeping the layout, a custom view on status, and Delete then Restore from the Trash.
 
 ## Phase 176 — A project's Milestones tab
@@ -4614,6 +4614,30 @@ Phase 225 left out the reference's Sub Total, Discount, Sales Tax, Additional Ta
     - The totals offered with no empty test.
     - "Total cost greater than 1,000" keeps the ten.
     - "Sub total between 500 and 100" keeps the one.
+
+## Phase 227 — A project's % completed, actual hours and actual cost in custom views
+
+Seen in the reference while checking Phase 223: its project custom views offer % Completed, Actual Hours and Actual Cost. Phase 175 left them out, as the list shows them worked out rather than stored. Phase 226's worked-out columns now carry them.
+
+- **Three new columns** of the project custom views, worked out as the project list and page show them (`projectFigures`, `src/lib/custom-view-worked.ts`):
+  - **% completed:** the figure entered on the project, else its live tasks' progress (a trashed milestone's tasks left out). There is no empty test: a project without tasks is at 0%.
+  - **Actual hours:** the time logged on the project, in hours.
+  - **Actual cost:** the cost worked out at closure when there is one, else the cost logged with its other charges.
+  - Actual hours and cost are empty until time is logged, as the page shows none. They take "is empty" and "is not empty"; "is not" and "not between" keep the empty ones, as they keep an empty stored number.
+- **The worked-out columns** (Phase 226) may now be empty (`nullable`), and `numberMatches` reads a record without the value as empty.
+  - Each source is read once for all of a view's conditions on it: every project with its live tasks' progress and its logged time.
+- **Tests:**
+  - **Unit tests:** an empty worked-out value for every operator; the project columns and which take the empty test.
+  - **An integration test on real projects through the list's custom view step:**
+    - % completed from tasks (a trashed task left out), from the figure entered, at 0 and in a range.
+    - Actual hours from the time logged, and empty.
+    - Actual cost from closure over the time logged, and from the time logged with other charges.
+    - Joined with stored columns, all or any.
+  - **A browser test:**
+    - Two projects at 85% and 10%.
+    - % completed has no empty test.
+    - "Greater than 50" keeps the first.
+    - "Actual hours is empty" keeps both (nothing logged).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

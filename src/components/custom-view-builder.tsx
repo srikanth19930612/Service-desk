@@ -28,7 +28,7 @@ function opsFor(f: BuilderField | undefined): Operator[] {
     case "number":
       return f.nullable === false ? noEmpty(NUMBER_OPS) : NUMBER_OPS;
     case "worked":
-      return noEmpty(NUMBER_OPS);
+      return f.nullable ? NUMBER_OPS : noEmpty(NUMBER_OPS);
     case "ref":
       return f.nullable === false ? ["is", "isNot"] : ["is", "isNot", "isEmpty", "isNotEmpty"];
     case "choice":

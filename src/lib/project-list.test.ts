@@ -66,9 +66,12 @@ describe("project custom views", () => {
     expect(Object.values(PROJECT_CRITERIA).map((f) => f.label)).toEqual(
       expect.arrayContaining(["Status", "Priority", "Project type", "Project template", "Project manager", "Project requester", "Department", "Site", "Created by", "Schedule start", "Schedule end", "Projected end"]),
     );
-    // Stored only in part (by hand, or at closure): not offered.
-    expect(Object.keys(PROJECT_CRITERIA)).not.toEqual(expect.arrayContaining(["percentComplete"]));
-    expect(Object.keys(PROJECT_CRITERIA).some((k) => /percent|actualCost|actualHours/i.test(k))).toBe(false);
+    // Phase 227: % completed, actual hours and cost are worked out as the list shows them; hours and
+    // cost are empty until time is logged.
+    expect(PROJECT_CRITERIA.percentComplete).toEqual({ kind: "worked", label: "% completed", worked: "project.percent" });
+    expect(PROJECT_CRITERIA.actualHours).toEqual({ kind: "worked", label: "Actual hours", worked: "project.actualHours", nullable: true });
+    expect(operatorsFor(PROJECT_CRITERIA.percentComplete)).not.toContain("isEmpty");
+    expect(operatorsFor(PROJECT_CRITERIA.actualCost)).toContain("isEmpty");
     // Phase 223: the estimated hours (whole numbers) and cost, compared as numbers.
     expect(PROJECT_CRITERIA.estimatedHours).toEqual({ kind: "number", label: "Estimated hours", column: "estimatedHours", integer: true });
     expect(PROJECT_CRITERIA.estimatedCost).toEqual({ kind: "number", label: "Estimated cost", column: "estimatedCost" });

@@ -29,7 +29,7 @@ export type CriteriaField =
   | { kind: "choice"; label: string; column: string; options: Option[] }
   | { kind: "date"; label: string; column: string; nullable?: boolean; via?: DateVia }
   | { kind: "number"; label: string; column: string; nullable?: boolean; integer?: boolean }
-  | { kind: "worked"; label: string; worked: string }
+  | { kind: "worked"; label: string; worked: string; nullable?: boolean }
   | { kind: "flag"; label: string; column: string }
   | { kind: "rule"; label: string; options: Option[]; where: (value: string) => Where };
 export type FieldCatalogue = Record<string, CriteriaField>;
@@ -72,9 +72,13 @@ const cents = (x: number) => Math.round(x * 100) / 100;
 /**
  * Phase 226: whether a number worked out for a record meets a number condition, as the database
  * filter of a stored number does (`numberWhere`): to the cent, a range in either order. Values that
- * are not numbers match nothing.
+ * are not numbers match nothing. Phase 227: a record without the number (null) is empty, and "is not"
+ * and "not between" keep it, as they keep an empty stored number.
  */
-export function numberMatches(value: number, op: Operator, values: string[]): boolean {
+export function numberMatches(value: number | null, op: Operator, values: string[]): boolean {
+  if (op === "isEmpty") return value === null;
+  if (op === "isNotEmpty") return value !== null;
+  if (value === null) return op === "isNot" || op === "notBetween";
   const v = cents(value);
   const [a, b] = [Number(values[0]), Number(values[1])];
   if (!Number.isFinite(a)) return false;
@@ -140,8 +144,9 @@ export function operatorsFor(field: CriteriaField | undefined): Operator[] {
     case "number":
       return field.nullable === false ? NUMBER_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty") : NUMBER_OPS;
     case "worked":
-      // Every record has one (0 at least): no empty test.
-      return NUMBER_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty");
+      // A purchase order's totals are 0 at least: no empty test. Phase 227: a project's actual hours
+      // and cost are empty until time is logged.
+      return field.nullable ? NUMBER_OPS : NUMBER_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty");
     case "ref":
       return field.nullable === false ? ["is", "isNot"] : ["is", "isNot", "isEmpty", "isNotEmpty"];
     case "choice":

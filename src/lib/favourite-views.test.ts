@@ -1,11 +1,14 @@
 // Phase 218: the favourite views kept per person and per list.
 import { describe, expect, it } from "vitest";
-import { customViewKey, favouritesFor, isFavouriteKey, isFavouriteList, MAX_FAVOURITES, withFavourite } from "./favourite-views";
+import { customViewKey, FAVOURITE_LISTS, favouritesFor, isFavouriteKey, isFavouriteList, MAX_FAVOURITES, withFavourite, withFavouriteMoved } from "./favourite-views";
 
 describe("favourite keys", () => {
   it("takes a built-in view's key or a custom view's id behind cv:", () => {
     expect(isFavouriteKey("open")).toBe(true);
     expect(isFavouriteKey("myPending")).toBe(true);
+    // Phase 219: the request list's views have underscores.
+    expect(isFavouriteKey("due_today")).toBe(true);
+    expect(isFavouriteKey("_open")).toBe(false);
     expect(isFavouriteKey(customViewKey("cmabc123def456"))).toBe(true);
     expect(isFavouriteKey("")).toBe(false);
     expect(isFavouriteKey("cv:")).toBe(false);
@@ -16,9 +19,10 @@ describe("favourite keys", () => {
     expect(isFavouriteKey(7)).toBe(false);
   });
 
-  it("knows the lists with a view menu", () => {
-    for (const list of ["changes", "releases", "problems", "projects", "purchases"]) expect(isFavouriteList(list)).toBe(true);
-    expect(isFavouriteList("requests")).toBe(false);
+  it("knows the lists with a view menu, the request list among them", () => {
+    expect(FAVOURITE_LISTS).toEqual(["changes", "releases", "problems", "projects", "purchases", "requests"]);
+    for (const list of FAVOURITE_LISTS) expect(isFavouriteList(list)).toBe(true);
+    expect(isFavouriteList("assets")).toBe(false);
     expect(isFavouriteList("")).toBe(false);
   });
 });
@@ -31,8 +35,9 @@ describe("favouritesFor", () => {
   });
 
   it("keeps known lists and well-formed keys, once each, in order", () => {
-    const saved = { changes: ["open", "bad key", "open", "cv:cmabc123def456", 4], requests: ["open"], problems: "open" };
+    const saved = { changes: ["open", "bad key", "open", "cv:cmabc123def456", 4], requests: ["due_today"], assets: ["open"], problems: "open" };
     expect(favouritesFor(saved, "changes")).toEqual(["open", "cv:cmabc123def456"]);
+    expect(favouritesFor(saved, "requests")).toEqual(["due_today"]);
     expect(favouritesFor(saved, "problems")).toEqual([]);
   });
 
@@ -66,6 +71,10 @@ describe("withFavourite", () => {
     expect(withFavourite(null, "changes", "drop table", true)).toEqual({});
   });
 
+  it("drops what is stored for a list it does not know", () => {
+    expect(withFavourite({ assets: ["open"] }, "requests", "overdue", true)).toEqual({ requests: ["overdue"] });
+  });
+
   it("keeps the newest stars up to the limit", () => {
     let saved: unknown = null;
     for (let i = 0; i < MAX_FAVOURITES + 3; i++) saved = withFavourite(saved, "projects", `v${i}`, true);
@@ -73,5 +82,22 @@ describe("withFavourite", () => {
     expect(keys).toHaveLength(MAX_FAVOURITES);
     expect(keys[0]).toBe("v3");
     expect(keys.at(-1)).toBe(`v${MAX_FAVOURITES + 2}`);
+  });
+});
+
+describe("withFavouriteMoved (Phase 219)", () => {
+  const saved = { requests: ["open", "overdue", "cv:cmabc123def456"], changes: ["all"] };
+
+  it("moves a favourite a place up or down, leaving the other lists alone", () => {
+    expect(favouritesFor(withFavouriteMoved(saved, "requests", "overdue", -1), "requests")).toEqual(["overdue", "open", "cv:cmabc123def456"]);
+    expect(favouritesFor(withFavouriteMoved(saved, "requests", "overdue", 1), "requests")).toEqual(["open", "cv:cmabc123def456", "overdue"]);
+    expect(favouritesFor(withFavouriteMoved(saved, "requests", "overdue", 1), "changes")).toEqual(["all"]);
+  });
+
+  it("leaves the order alone at either end, and for a view that is not a favourite", () => {
+    expect(favouritesFor(withFavouriteMoved(saved, "requests", "open", -1), "requests")).toEqual(saved.requests);
+    expect(favouritesFor(withFavouriteMoved(saved, "requests", "cv:cmabc123def456", 1), "requests")).toEqual(saved.requests);
+    expect(favouritesFor(withFavouriteMoved(saved, "requests", "trash", -1), "requests")).toEqual(saved.requests);
+    expect(withFavouriteMoved(null, "requests", "open", 1)).toEqual({});
   });
 });

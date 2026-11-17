@@ -29,8 +29,8 @@ test("favourite views and the view search in the problem list's view menu", asyn
   await search.fill("");
   await expect(views.getByRole("link", { name: "Known errors", exact: true })).toBeVisible();
 
-  // No favourites yet: no Favourites section. A star adds Pending problems to it.
-  await expect(favourites).toHaveCount(0);
+  // No favourites yet: the section says so (Phase 219). A star adds Pending problems to it.
+  await expect(favourites).toContainText("No favourites yet");
   await views.getByRole("button", { name: "Add Pending problems to favourites" }).click();
   await expect(async () => {
     await openDetails(menu(page, "views"));
@@ -73,10 +73,10 @@ test("favourite views and the view search in the problem list's view menu", asyn
   await tech.goto("/problems");
   await openDetails(menu(tech, "views"));
   await expect(tech.getByRole("navigation", { name: "Problem views" }).getByRole("button", { name: "Add Pending problems to favourites" })).toBeVisible();
-  await expect(tech.getByRole("navigation", { name: "Favourite views" })).toHaveCount(0);
+  await expect(tech.getByRole("navigation", { name: "Favourite views" })).toContainText("No favourites yet");
   await ctx.close();
 
-  // Taking both stars off leaves no Favourites; then the view goes.
+  // Taking both stars off empties Favourites; then the view goes.
   await page.reload();
   await openDetails(menu(page, "views"));
   await favourites.getByRole("button", { name: "Remove Pending problems from favourites" }).click();
@@ -87,7 +87,7 @@ test("favourite views and the view search in the problem list's view menu", asyn
   await favourites.getByRole("button", { name: `Remove ${name} from favourites` }).click();
   await expect(async () => {
     await openDetails(menu(page, "views"));
-    await expect(favourites).toHaveCount(0, { timeout: 2_000 });
+    await expect(favourites).toContainText("No favourites yet", { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await expect(views.getByRole("button", { name: "Add Pending problems to favourites" })).toHaveAttribute("aria-pressed", "false");
   page.once("dialog", (d) => d.accept());

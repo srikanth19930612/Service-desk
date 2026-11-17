@@ -1,23 +1,27 @@
 // Phase 218: the reference's favourite views. A star on a view in a list's view menu adds it to the
-// person's Favourites at the top of the menu (a built-in view by its key, a custom view as
-// `cv:<id>`); the star again, or the cross in Favourites, takes it off. Kept per person and per list
-// on their user record. Pure.
-import { isViewModule, type ViewModule } from "@/lib/custom-view-catalogues";
+// person's Favourites at the top of the menu (a built-in view by its key, a custom or saved view as
+// `cv:<id>`); the star again takes it off. Phase 219: the request list too, and favourites move up
+// and down (the reference drags them). Kept per person and per list on their user record. Pure.
+import { VIEW_MODULES } from "@/lib/custom-view-catalogues";
 
-export type FavouriteList = ViewModule;
-export const isFavouriteList = isViewModule;
+/** The lists whose view menu has favourites: those with custom views, and the request list. */
+export const FAVOURITE_LISTS = [...VIEW_MODULES, "requests"] as const;
+export type FavouriteList = (typeof FAVOURITE_LISTS)[number];
+export const isFavouriteList = (v: unknown): v is FavouriteList => typeof v === "string" && (FAVOURITE_LISTS as readonly string[]).includes(v);
 
-/** A favourite's key: a built-in view's key, or a custom view's id behind `cv:`. */
-const KEY = /^(?:[a-zA-Z][a-zA-Z0-9]{0,29}|cv:[a-z0-9]{10,40})$/;
+/** A favourite's key: a built-in view's key (the request list's have underscores), or a view's id behind `cv:`. */
+const KEY = /^(?:[a-zA-Z][a-zA-Z0-9_]{0,29}|cv:[a-z0-9]{10,40})$/;
 export const isFavouriteKey = (v: unknown): v is string => typeof v === "string" && KEY.test(v);
 export const customViewKey = (id: string) => `cv:${id}`;
 
 /** Favourites a list keeps at most. */
 export const MAX_FAVOURITES = 20;
 
+type Stored = Partial<Record<FavouriteList, string[]>>;
+
 /** The stored favourites, keeping known lists and well-formed keys, once each. */
-function cleaned(saved: unknown): Partial<Record<FavouriteList, string[]>> {
-  const out: Partial<Record<FavouriteList, string[]>> = {};
+function cleaned(saved: unknown): Stored {
+  const out: Stored = {};
   if (!saved || typeof saved !== "object" || Array.isArray(saved)) return out;
   for (const [k, v] of Object.entries(saved)) {
     if (!isFavouriteList(k) || !Array.isArray(v)) continue;
@@ -27,17 +31,32 @@ function cleaned(saved: unknown): Partial<Record<FavouriteList, string[]>> {
   return out;
 }
 
-/** This person's favourites on a list, in the order they starred them. */
+/** This person's favourites on a list, in their order. */
 export function favouritesFor(saved: unknown, list: FavouriteList): string[] {
   return cleaned(saved)[list] ?? [];
 }
 
-/** The stored favourites with one view starred or not; the newest star goes last, up to MAX_FAVOURITES. */
-export function withFavourite(saved: unknown, list: FavouriteList, key: string, on: boolean): Partial<Record<FavouriteList, string[]>> {
-  const out = cleaned(saved);
-  const keys = (out[list] ?? []).filter((k) => k !== key);
-  if (on && isFavouriteKey(key)) keys.push(key);
+function withKeys(out: Stored, list: FavouriteList, keys: string[]): Stored {
   if (keys.length) out[list] = keys.slice(-MAX_FAVOURITES);
   else delete out[list];
   return out;
+}
+
+/** The stored favourites with one view starred or not; the newest star goes last, up to MAX_FAVOURITES. */
+export function withFavourite(saved: unknown, list: FavouriteList, key: string, on: boolean): Stored {
+  const out = cleaned(saved);
+  const keys = (out[list] ?? []).filter((k) => k !== key);
+  if (on && isFavouriteKey(key)) keys.push(key);
+  return withKeys(out, list, keys);
+}
+
+/** Phase 219: the stored favourites with one moved a place up (-1) or down (1); at either end it stays. */
+export function withFavouriteMoved(saved: unknown, list: FavouriteList, key: string, by: -1 | 1): Stored {
+  const out = cleaned(saved);
+  const keys = [...(out[list] ?? [])];
+  const at = keys.indexOf(key);
+  const to = at + by;
+  if (at < 0 || to < 0 || to >= keys.length) return out;
+  [keys[at], keys[to]] = [keys[to], keys[at]];
+  return withKeys(out, list, keys);
 }

@@ -2,12 +2,15 @@ import { DateTime } from "luxon";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { FavouriteStar, favouriteMenu } from "@/components/favourite-star";
 import { Columns2, Columns3, Download, LayoutGrid, List, PanelRight, SquareKanban } from "lucide-react";
 import { FilterPanel, ListScreen, listToolButton, menuItem, NewSplitButton, Paging, ViewSelector } from "@/components/screens";
 import { ToolbarSearch } from "@/components/screens-client";
 import { cx, Input } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { customViewKey } from "@/lib/favourite-views";
+import { favouriteViewsFor } from "@/lib/favourite-views-store";
 import { onlineUserIds } from "@/lib/presence";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { LIST_COLUMNS, listQuery, parseColumns, type ColumnKey } from "@/lib/requests/list-columns";
@@ -183,6 +186,17 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     </>
   );
 
+  // Phase 219: the person's favourite views and the view search in the view menu, as on the other lists.
+  const viewLinks = (Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => ({ key: v, label: VIEWS[v], href: `/requests${qs({ view: v, page: 1, open: null })}` }));
+  const favKeys = await favouriteViewsFor(user.id, "requests");
+  const fav = favouriteMenu(
+    "requests",
+    favKeys,
+    viewLinks,
+    views.map((v) => ({ id: v.id, name: v.name, href: viewHref(v) })),
+    p.view,
+  );
+
   // Saved views sit in the view drop-down, under the built-in views.
   const saved = (
     <>
@@ -190,10 +204,11 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         <nav aria-label="My views" className="pb-1">
           <div className="px-2 pb-1 pt-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400">My views</div>
           {views.map((v) => (
-            <div key={v.id} className="flex items-center gap-1 rounded pl-2 hover:bg-slate-50">
+            <div key={v.id} data-view-label={v.name} className="flex items-center gap-1 rounded pl-2 hover:bg-slate-50">
               <Link href={viewHref(v)} className="min-w-0 flex-1 truncate py-1 text-[0.8667rem] text-slate-700 hover:text-indigo-700">
                 {v.name}
               </Link>
+              <FavouriteStar list="requests" viewKey={customViewKey(v.id)} label={v.name} on={favKeys.includes(customViewKey(v.id))} />
               <ConfirmButton action={deleteViewAction.bind(null, v.id)} label="×" variant="ghost" confirm={`Remove the view "${v.name}"?`} ariaLabel={`Remove view ${v.name}`} className="h-6! px-1.5!" />
             </div>
           ))}
@@ -306,7 +321,10 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           title={VIEWS[p.view]}
           label="Request views"
           current={p.view}
-          views={(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => ({ key: v, label: VIEWS[v], href: `/requests${qs({ view: v, page: 1, open: null })}` }))}
+          views={viewLinks}
+          search={fav.search}
+          favourites={fav.favourites}
+          star={fav.star}
           saved={saved}
         />
       }

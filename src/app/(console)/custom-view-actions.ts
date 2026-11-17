@@ -6,6 +6,8 @@ import { requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { catalogueOf, customKindsOf, isViewModule, type ViewModule } from "@/lib/custom-view-fields";
 import { CustomViewError, deleteCustomView, saveCustomView } from "@/lib/custom-views";
+import { customViewKey } from "@/lib/favourite-views";
+import { setFavouriteView } from "@/lib/favourite-views-store";
 import type { FormState } from "@/lib/form";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { projectWhereFor } from "@/lib/projects/service";
@@ -69,6 +71,8 @@ export async function deleteCustomViewAction(module: ViewModule, id: string): Pr
   if (!isViewModule(module)) return { error: "That list has no views." };
   const user = await requireUser();
   if (!(await deleteCustomView(user.id, module, id))) return { error: "That view is gone, or it is not yours." };
+  // Phase 219: the owner's star goes with it; anyone else's star on a public view is only hidden.
+  await setFavouriteView(user.id, module, customViewKey(id), false);
   revalidatePath(`/${module}`);
   redirect(`/${module}`);
 }

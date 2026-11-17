@@ -4254,7 +4254,7 @@ Phases 172 to 175 left out two things seen in the reference's view menus: the st
   - It is on built-in views, public views and private views alike.
   - A star adds the view to **Favourites** at the top of the menu, in the order starred; the star again, in either place, takes it off.
   - The star is a plain form (`setFavouriteViewAction`), so it works before the page's scripts load; the list reloads with the new Favourites.
-  - No favourites: no Favourites section.
+  - No favourites: no Favourites section (Phase 219 shows it, saying it is empty).
 - **Favourites** are the person's own, per list:
   - They are kept on their user record (`User.favouriteViews`, JSON: list to view keys).
   - They are saved under the same row lock as the other list settings (Phase 214), so two stars at once both count.
@@ -4269,7 +4269,7 @@ Phases 172 to 175 left out two things seen in the reference's view menus: the st
   - `src/components/favourite-star.tsx`: the star, the Favourites section and `favouriteMenu` for a list page.
   - `src/components/view-menu-search.tsx`: the search box.
   - `ViewSelector` takes `search`, `favourites` and `star`.
-- **Not built:** pinned quick links (the reference's pinned views), favourites on the request list's saved views, and dropping a deleted view's star from the stored favourites (it is only hidden).
+- **Not built:** pinned quick links (the reference's pinned views). Favourites on the request list, and dropping a deleted view's star for its owner, came in Phase 219.
 - **Tests:**
   - **Unit tests:**
     - Favourite keys: built-in view keys and `cv:<id>` only.
@@ -4291,6 +4291,56 @@ Phases 172 to 175 left out two things seen in the reference's view menus: the st
     - The search reaching Favourites and My views.
     - Another technician has no Favourites.
     - Both stars taken off, then the view deleted.
+
+## Phase 219 — Favourites on the request list, and moving them
+
+Seen in the reference while checking this phase: its request list's view menu has the same Search Views box and FAVORITES section as its other lists.
+- Each view has "Add to favorites".
+- A starred view shows under FAVORITES and keeps its place in its group, with the star filled.
+- In FAVORITES each view has a cross ("Remove from favorites") and a handle to drag it.
+- An empty FAVORITES says "No favorites".
+
+A Pending Requests star was added there and taken off again.
+
+- **The request list's view menu** has Phase 218's search box, Favourites and stars:
+  - Each of its built-in views has a star.
+  - So does each of the person's saved views (My views).
+  - A saved view is kept as `cv:<id>`, as a custom view is.
+  - The request list is now one of the favourite lists (`FAVOURITE_LISTS`). Built-in view keys may hold underscores (`due_today`).
+- **Favourites always show**, as in the reference: with none, the section says "No favourites yet. Star a view to keep it here." This holds on every list with favourites.
+- **Moving favourites:**
+  - Each favourite has "Move up" (not the first) and "Move down" (not the last) in place of the reference's drag handle (`withFavouriteMoved`, `moveFavouriteViewAction`).
+  - A move swaps it with its neighbour under the person's row lock.
+  - At either end, or for a view that is not a favourite, nothing moves.
+- **Removing a view takes its star with it** for its owner:
+  - A request list saved view, or a custom view on the other lists.
+  - Someone else's star on a deleted public view is still only hidden.
+- **Not built:**
+  - Pinned quick links.
+  - Dragging favourites (they move with the buttons).
+  - The reference's request menu groups: My groups, Shared requests and Request type. Our request views are a single list.
+- **Tests:**
+  - **Unit tests:**
+    - The favourite lists with the request list.
+    - Keys with underscores.
+    - The request list's stored favourites read; a list not known dropped.
+    - Moving up and down, the other lists left alone.
+    - Nothing moved at either end or for a view that is not a favourite.
+  - **An integration test on real users:**
+    - The request list's built-in and saved views starred apart from another list.
+    - Moved up and down, and staying put at the ends.
+    - Moves sent at once keeping every favourite.
+    - A removed saved view's star dropped.
+    - A person who is gone.
+  - **A browser test on the request list:**
+    - The empty section.
+    - Search views.
+    - Two stars and a move up.
+    - A saved view starred.
+    - A favourite opening its view.
+    - Removing the saved view taking its star.
+    - Both stars off.
+  - The Phase 218 browser test now expects the empty section's words.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

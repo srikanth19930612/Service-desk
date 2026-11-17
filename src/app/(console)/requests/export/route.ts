@@ -20,7 +20,12 @@ export async function GET(request: Request) {
   // request list is (Phase 161, SEC-09). Requesters see their requests in the portal.
   if (user.userType !== "TECHNICIAN") return new Response("Forbidden", { status: 403 });
   const params = parseListParams(Object.fromEntries(new URL(request.url).searchParams));
-  const extra = params.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : params.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {};
+  // Phase 222: the additional field searches of the column search row export with the list.
+  const fieldDefs = await requestFieldDefs();
+  const extra = {
+    fieldDefs,
+    ...(params.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : params.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {}),
+  };
   const where = buildListWhere(user, params, new Date(), extra);
   if (!where) return new Response("Forbidden", { status: 403 });
 
@@ -28,7 +33,7 @@ export async function GET(request: Request) {
   // Phase 213: a sort worked out per request exports in that order, over the same newest rows.
   const computed = params.sort && isRequestComputedSort(params.sort) ? params.sort : null;
   // Phase 216: and a sort by an active additional field.
-  const field = params.sort ? fieldOf(await requestFieldDefs(), params.sort) : undefined;
+  const field = params.sort ? fieldOf(fieldDefs, params.sort) : undefined;
   const ids = field ? await requestFieldSortIds(where, field, params.dir, MAX_ROWS) : computed ? await requestSortIds(where, computed, params.dir, MAX_ROWS) : null;
   const [settings, customDefs, rows] = await Promise.all([
     getSetting("requests"),

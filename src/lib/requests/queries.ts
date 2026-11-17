@@ -9,6 +9,8 @@ import { CriteriaSchema, type Criteria } from "./criteria";
 import { criteriaWhere } from "./criteria-where";
 import { orderFor, type SortDir } from "@/lib/list-table";
 import { isRequestComputedSort, isRequestFieldSort, REQUEST_SORTS, requestSortOf, type RequestFieldSortKey, type RequestSortKey } from "./sort";
+import { fieldColumnKey, fieldSearchFilters, type ListFieldDef } from "@/lib/list-fields";
+import { KEY_PATTERN } from "./custom-fields";
 
 /**
  * The request list's views. Phase 221 adds the reference's "My" views, Canceled requests, Pending
@@ -81,11 +83,17 @@ export const COLUMN_SEARCH = ["id", "subject", "requester", "technician", "group
 export type ColumnSearchKey = (typeof COLUMN_SEARCH)[number];
 /** The query parameter for a column's search box. */
 export const columnSearchParam = (key: ColumnSearchKey) => `cs_${key}`;
+/** Phase 222: the query parameter for an additional field column's search box (`cs_cf.<key>`). */
+export const fieldSearchParam = (key: string) => `cs_${fieldColumnKey(key)}`;
+/** Field search boxes the address may hold at most. */
+const MAX_FIELD_SEARCHES = 20;
 
 export type ListParams = {
   view: ViewKey;
   /** Search in columns: a value per column, all of them must match. */
   cs: Partial<Record<ColumnSearchKey, string>>;
+  /** Phase 222: search in additional field columns, by field key; all of them must match too. */
+  csf: Record<string, string>;
   /** Updated during: a preset, or custom with `from` / `to` (yyyy-mm-dd, both days included). */
   range: RangeKey | "";
   from: string;
@@ -129,9 +137,16 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     const v = s(columnSearchParam(key)).trim().slice(0, 100);
     if (v) cs[key] = v;
   }
+  const csf: ListParams["csf"] = {};
+  for (const [param, raw] of Object.entries(sp)) {
+    const key = param.startsWith("cs_cf.") ? param.slice("cs_cf.".length) : "";
+    const v = typeof raw === "string" ? raw.trim().slice(0, 100) : "";
+    if (KEY_PATTERN.test(key) && v && Object.keys(csf).length < MAX_FIELD_SEARCHES) csf[key] = v;
+  }
   return {
     view,
     cs,
+    csf,
     range: (s("range") in RANGES ? s("range") : "") as RangeKey | "",
     from: day(s("from")),
     to: day(s("to")),
@@ -237,7 +252,23 @@ export async function maintenanceRequestIds() {
 }
 
 /** Ids some views need from other tables; the page looks them up before building the filter. */
-export type ListExtra = { updatedIds?: string[]; maintenanceIds?: string[] };
+/** What some views and searches need read first: ids from history, and (Phase 222) the active additional fields. */
+export type ListExtra = { updatedIds?: string[]; maintenanceIds?: string[]; fieldDefs?: ListFieldDef[] };
+
+/**
+ * Phase 222: one condition per filled field search box. A field that is gone or switched off is
+ * left out, as its column is; a box no value can match (no option label holds the words) matches nothing.
+ */
+export function fieldSearchWhere(csf: ListParams["csf"], defs: ListFieldDef[]): Prisma.RequestWhereInput[] {
+  const out: Prisma.RequestWhereInput[] = [];
+  for (const [key, q] of Object.entries(csf)) {
+    const def = defs.find((d) => d.key === key);
+    if (!def) continue;
+    const filters = fieldSearchFilters(def, q);
+    out.push(filters.length ? { OR: filters.map((f) => ({ customFields: f })) } : { id: { in: [] } });
+  }
+  return out;
+}
 
 const ZONE = appTimeZone();
 const inProgress = { status: { statusType: "IN_PROGRESS" as const } };
@@ -322,6 +353,7 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   if (span) filters.push({ lastActivityAt: span });
   if (p.adv) filters.push(criteriaWhere(p.adv));
   filters.push(...columnSearchWhere(p.cs));
+  filters.push(...fieldSearchWhere(p.csf, extra.fieldDefs ?? []));
   if (p.due) {
     const d = DateTime.fromISO(p.due, { zone: ZONE }).startOf("day");
     filters.push({ resolutionDueAt: { gte: d.toJSDate(), lt: d.plus({ days: 1 }).toJSDate() } });

@@ -2,7 +2,7 @@
 // as the record's page shows them.
 import { describe, expect, it } from "vitest";
 import { chooserColumns, chosenColumns, withColumns } from "./list-columns";
-import { fieldColumns, fieldOf, fieldSorts, fieldSortValue, fieldText, isFieldColumnKey, sortedByField, type ListFieldDef } from "./list-fields";
+import { fieldColumns, fieldOf, fieldSearchFilters, fieldSorts, fieldSortValue, fieldText, isFieldColumnKey, sortedByField, type ListFieldDef } from "./list-fields";
 
 const text: ListFieldDef = { key: "region", label: "Region", type: "TEXT", options: [] };
 const pick: ListFieldDef = { key: "tier", label: "Tier", type: "SELECT", options: [{ key: "gold", label: "Gold" }, { key: "bronze", label: "Bronze" }] };
@@ -67,5 +67,30 @@ describe("a record's field", () => {
     ];
     // By the option's label (Bronze, Gold), not its key's place.
     expect(sortedByField(pick, "asc", tiers)).toEqual(["b", "g"]);
+  });
+});
+
+describe("a field's search box (Phase 222)", () => {
+  it("finds options by their label, any option holding the words", () => {
+    expect(fieldSearchFilters(pick, "GOL")).toEqual([{ path: ["tier"], equals: "gold" }]);
+    expect(fieldSearchFilters(pick, "o")).toEqual([
+      { path: ["tier"], equals: "gold" },
+      { path: ["tier"], equals: "bronze" },
+    ]);
+    expect(fieldSearchFilters(many, "hq")).toEqual([{ path: ["areas"], array_contains: ["hq"] }]);
+    // No label holds the words: nothing matches.
+    expect(fieldSearchFilters(pick, "silver")).toEqual([]);
+  });
+
+  it("finds a ticked box by Yes, and text, dates and numbers by what they hold", () => {
+    expect(fieldSearchFilters(ticked, "ye")).toEqual([{ path: ["urgent"], equals: true }]);
+    expect(fieldSearchFilters(ticked, "no")).toEqual([]);
+    expect(fieldSearchFilters(text, " North ")).toEqual([{ path: ["region"], string_contains: "North", mode: "insensitive" }]);
+    expect(fieldSearchFilters(count, "12")).toEqual([
+      { path: ["seats"], equals: 12 },
+      { path: ["seats"], string_contains: "12", mode: "insensitive" },
+    ]);
+    expect(fieldSearchFilters(count, "a few")).toEqual([{ path: ["seats"], string_contains: "a few", mode: "insensitive" }]);
+    expect(fieldSearchFilters(text, "  ")).toEqual([]);
   });
 });

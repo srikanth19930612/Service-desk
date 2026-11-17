@@ -4209,7 +4209,7 @@ Seen in the reference while checking Phase 213: its request list's Sort By Colum
   - `parseColumns` and `requestSortOf` read the field keys.
   - The request table renders the field cells after its own.
   - Field definitions come from `requestFieldDefs`.
-- Not built: the request list's field columns in the card, split and board layouts, and the column search row for field columns.
+- Not built: the request list's field columns in the card, split and board layouts. The column search row for field columns came in Phase 222.
 - **Tests:**
   - **Unit tests:**
     - Field columns after the list's own, in order, key form only, at most 20.
@@ -4424,6 +4424,46 @@ The views opened there agreed with the readings below: All My Requests, My Open 
     - A technician's My groups: their group and All my groups, not another group.
     - A group's view titled by name with its request, marked in the menu, with a star, then left for All requests without the group.
     - The new views in the menu; Canceled requests opened; Request type Service requests kept with the view, then Both.
+
+## Phase 222 — Searching the request list's additional field columns
+
+Phase 216 left the column search row (Phase 80, the reference's search under the column heads) without boxes for the additional field columns. The reference offers a box under each of its columns; its field columns were not opened there for this phase.
+
+- **A box for each additional field column** in the request list's column search row, under the field's column when it is shown (`cs_cf.<key>` in the address, beside the list's own `cs_<column>`).
+- **What a box matches** is what the column shows (`fieldSearchFilters`, `src/lib/list-fields.ts`):
+  - **Pick lists and multi-selects:** any option whose label holds the words, case aside. The stored key alone does not match.
+  - **Check boxes:** "Yes" (or part of it) finds the ticked ones; nothing else matches.
+  - **Numbers:** the number itself; a value kept as text matches by its digits.
+  - **Text, text areas and dates** (kept as yyyy-mm-dd): the words, case aside.
+  - A box no value can match (no label holds the words) finds nothing.
+- **With the rest of the list:**
+  - Every box must match, the list's own boxes included.
+  - The boxes stay in the address with the view, the columns and the other filters, and in a saved view.
+  - Clear takes them all off.
+  - A field switched off or removed in Setup is left out, as its column is.
+  - At most 20 field boxes are read from the address, 100 characters each.
+- **The export** follows them: the CSV holds the same requests as the list (`buildListWhere` takes the active fields in both).
+- **In the database:** a JSON path filter on `Request.customFields`, case-insensitive for text, so nothing is filtered in memory.
+- **Not built:** the column search row on the card, split and board layouts, which have no column heads.
+- **Tests:**
+  - **Unit tests:**
+    - Options by label (one, several, none), a multi-select by label.
+    - A ticked box by "Yes" and not by "no".
+    - Text trimmed; a number by value and digits; an empty box.
+    - The address: key form only, trimmed, empty boxes dropped, at most 20.
+    - Kept in the address and a saved view, and cleared.
+  - **An integration test on real requests:**
+    - Text in any case; a date by its digits.
+    - A pick list and a multi-select by label (not by key).
+    - A number by its value; a ticked box by "Yes".
+    - Two boxes and the Subject box together.
+    - A switched-off or unknown field left out.
+  - **A browser test:**
+    - A text field made in Setup, shown as a column, searched in upper case.
+    - The box kept with its value and columns.
+    - With the Subject box, nothing matches.
+    - Clear brings both requests back.
+    - The field is switched off at the end.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

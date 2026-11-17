@@ -21,6 +21,23 @@ describe("the request list's field columns", () => {
   });
 });
 
+describe("the request list's field searches (Phase 222)", () => {
+  it("are read from the address in the key form, trimmed, at most 20", () => {
+    const p = parseListParams({ "cs_cf.tier": " gold ", "cs_cf.Bad": "x", "cs_cf.": "x", "cs_cf.empty": "  ", cs_subject: "vpn" });
+    expect(p.csf).toEqual({ tier: "gold" });
+    expect(p.cs).toEqual({ subject: "vpn" });
+    const many = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`cs_cf.f${i}`, "x"]));
+    expect(Object.keys(parseListParams(many).csf)).toHaveLength(20);
+  });
+
+  it("stay in the address and in a saved view", () => {
+    const p = parseListParams({ view: "all", "cs_cf.tier": "gold" });
+    expect(listQuery(p)).toBe("?view=all&cs_cf.tier=gold");
+    expect(listQuery(p, { csf: {} })).toBe("?view=all");
+    expect(normaliseViewQuery("view=all&cs_cf.tier=gold&page=3").params).toBe("view=all&cs_cf.tier=gold");
+  });
+});
+
 describe("the request list's field sorts", () => {
   it("are read from the address in the key form, either way", () => {
     expect(requestSortOf("cf.tier", "asc")).toEqual({ sort: "cf.tier", dir: "asc" });

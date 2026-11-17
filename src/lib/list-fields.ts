@@ -4,7 +4,7 @@
 import type { ListColumn } from "@/lib/list-columns";
 import type { SortColumn, SortDir, SortValue } from "@/lib/list-table";
 import { sortedIdsBy } from "@/lib/list-table";
-import { formatCustomValue, parseValues } from "@/lib/requests/custom-fields";
+import { formatCustomValue, parseOptions, parseValues } from "@/lib/requests/custom-fields";
 
 /** What a list needs of one additional field. */
 export type ListFieldDef = { key: string; label: string; type: string; options: unknown };
@@ -59,6 +59,38 @@ export function sortItemsByField<T extends { customFields: unknown }>(def: ListF
     const c = typeof x === "number" && typeof y === "number" ? x - y : byText.compare(String(x), String(y));
     return c !== 0 ? sign * c : tie(a, b);
   });
+}
+
+/** Phase 222: one condition on a record's additional fields (a Prisma JSON filter on `customFields`). */
+export type FieldJsonFilter = { path: string[]; equals?: string | number | boolean; string_contains?: string; mode?: "insensitive"; array_contains?: string[] };
+
+/**
+ * Phase 222: what a field's box in the column search row matches, as the column shows the value:
+ * an option by its label (any option whose label holds the words), a ticked box by "Yes", a number
+ * by its value or its digits, the rest (text and yyyy-mm-dd dates) by the words, case aside. Any
+ * one of the conditions matches; none means nothing does.
+ */
+export function fieldSearchFilters(def: ListFieldDef, query: string): FieldJsonFilter[] {
+  const q = query.trim();
+  const words = q.toLowerCase();
+  const path = [def.key];
+  if (!q) return [];
+  switch (def.type) {
+    case "SELECT":
+    case "MULTI_SELECT":
+      return parseOptions(def.options)
+        .filter((o) => o.label.toLowerCase().includes(words))
+        .map((o) => (def.type === "SELECT" ? { path, equals: o.key } : { path, array_contains: [o.key] }));
+    case "CHECKBOX":
+      return "yes".includes(words) ? [{ path, equals: true }] : [];
+    case "NUMBER": {
+      const n = Number(q);
+      // Numbers are kept as numbers; an older value kept as text matches by its digits.
+      return [...(Number.isFinite(n) ? [{ path, equals: n }] : []), { path, string_contains: q, mode: "insensitive" as const }];
+    }
+    default:
+      return [{ path, string_contains: q, mode: "insensitive" }];
+  }
 }
 
 /** Records' ids in a field's order: empty last whichever way, ties newest first. */

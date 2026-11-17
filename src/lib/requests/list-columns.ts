@@ -1,7 +1,7 @@
 // Columns the request list can show, and the query-string form of a list (for saved views).
 // ID and subject are always shown; the rest can be switched off or on. Phase 216: and the request's
 // additional fields (`cf.<key>`), after the list's own, while they are active.
-import { COLUMN_SEARCH, columnSearchParam, parseListParams, type ListParams } from "./queries";
+import { COLUMN_SEARCH, columnSearchParam, fieldSearchParam, parseListParams, type ListParams } from "./queries";
 
 export const LIST_COLUMNS = [
   { key: "requester", label: "Requester", default: true },
@@ -51,6 +51,7 @@ export function listQuery(p: ListParams, patch: Partial<ListParams> = {}, cols: 
   if (m.adv?.conditions.length) out.set("adv", JSON.stringify(m.adv));
   if (m.due) out.set("due", m.due);
   for (const key of COLUMN_SEARCH) if (m.cs?.[key]) out.set(columnSearchParam(key), m.cs[key]!);
+  for (const [key, v] of Object.entries(m.csf ?? {})) if (v) out.set(fieldSearchParam(key), v);
   if (m.q) out.set("q", m.q);
   if (m.statusId) out.set("status", m.statusId);
   if (m.priorityId) out.set("priority", m.priorityId);

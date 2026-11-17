@@ -15,7 +15,7 @@ import { onlineUserIds } from "@/lib/presence";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { LIST_COLUMNS, listQuery, parseColumns, type ColumnKey } from "@/lib/requests/list-columns";
 import { fieldColumnKey, fieldColumns, fieldOf, fieldSorts, fieldText } from "@/lib/list-fields";
-import { buildListWhere, COLUMN_SEARCH, columnSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, requestOrderBy, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
+import { buildListWhere, COLUMN_SEARCH, columnSearchParam, fieldSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, requestOrderBy, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
 import { isRequestComputedSort, REQUEST_SORTS } from "@/lib/requests/sort";
 import { requestFieldDefs, requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
 import { TableSettings } from "@/components/table-settings";
@@ -47,7 +47,13 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const cols = parseColumns(sp.col);
   const qs = (patch: Parameters<typeof listQuery>[1] = {}) => listQuery(p, patch, cols);
   // Two views come from the history table, so their ids are looked up first.
-  const extra = p.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : p.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {};
+  // Phase 216: the request's additional fields are sort columns and columns too, while active;
+  // Phase 222: and their columns are searched in the column search row.
+  const fieldDefs = await requestFieldDefs();
+  const extra = {
+    fieldDefs,
+    ...(p.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : p.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {}),
+  };
   const where = buildListWhere(user, p, new Date(), extra);
   if (!where) redirect("/forbidden");
   // The trash has no board: moving deleted requests between statuses means nothing.
@@ -62,8 +68,6 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   // Phase 213: a sort worked out per request (people and pick lists) pages through its ids, the
   // view's newest REQUEST_SORT_CANDIDATES at most; the board and By template keep their own order.
   const computed = p.sort && isRequestComputedSort(p.sort) && !board && !byTemplate ? p.sort : null;
-  // Phase 216: the request's additional fields are sort columns and columns too, while active.
-  const fieldDefs = await requestFieldDefs();
   const field = p.sort && !board && !byTemplate ? fieldOf(fieldDefs, p.sort) : undefined;
   const sortedIds = field ? await requestFieldSortIds(where, field, p.dir) : computed ? await requestSortIds(where, computed, p.dir) : null;
   const pageIds = sortedIds?.slice((p.page - 1) * p.size, p.page * p.size) ?? [];
@@ -487,10 +491,11 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           tools={tools}
           compact={density === "compact"}
           columnSearch={{
-            params: Object.fromEntries(COLUMN_SEARCH.map((k) => [k, columnSearchParam(k)])),
-            values: p.cs as Record<string, string>,
-            hidden: hiddenFor(currentQuery, COLUMN_SEARCH.map(columnSearchParam)),
-            clearHref: `/requests${qs({ cs: {}, page: 1 })}`,
+            // Phase 222: the shown additional field columns have their boxes too (`cs_cf.<key>`).
+            params: Object.fromEntries([...COLUMN_SEARCH.map((k) => [k, columnSearchParam(k)]), ...shownFields.map((f) => [fieldColumnKey(f.key), fieldSearchParam(f.key)])]),
+            values: { ...(p.cs as Record<string, string>), ...Object.fromEntries(Object.entries(p.csf).map(([k, v]) => [fieldColumnKey(k), v])) },
+            hidden: hiddenFor(currentQuery, [...COLUMN_SEARCH.map(columnSearchParam), ...shownFields.map((f) => fieldSearchParam(f.key)), ...Object.keys(p.csf).map(fieldSearchParam)]),
+            clearHref: `/requests${qs({ cs: {}, csf: {}, page: 1 })}`,
           }}
           sort={{
             current: p.sort,

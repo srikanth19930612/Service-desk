@@ -9,8 +9,11 @@ export const FAVOURITE_LISTS = [...VIEW_MODULES, "requests"] as const;
 export type FavouriteList = (typeof FAVOURITE_LISTS)[number];
 export const isFavouriteList = (v: unknown): v is FavouriteList => typeof v === "string" && (FAVOURITE_LISTS as readonly string[]).includes(v);
 
-/** A favourite's key: a built-in view's key (the request list's have underscores), or a view's id behind `cv:`. */
-const KEY = /^(?:[a-zA-Z][a-zA-Z0-9_]{0,29}|cv:[a-z0-9]{10,40})$/;
+/**
+ * A favourite's key: a built-in view's key (the request list's have underscores, and its group views
+ * are `grp_<group id>`), or a view's id behind `cv:`.
+ */
+const KEY = /^(?:[a-zA-Z][a-zA-Z0-9_]{0,49}|cv:[a-z0-9]{10,40})$/;
 export const isFavouriteKey = (v: unknown): v is string => typeof v === "string" && KEY.test(v);
 export const customViewKey = (id: string) => `cv:${id}`;
 

@@ -4380,6 +4380,51 @@ Seen in the reference while checking this phase: its FAVORITES heading has a pin
     - The problem list with none.
     - Unpinned, then the stars taken off.
 
+## Phase 221 — The request list's views as the reference has them
+
+Seen in the reference while checking Phase 219: its request list's view menu offers more than ours had.
+- **Public Views:** All My Requests, All Requests, Awaiting My Update, Canceled Requests, Completed Requests, My Completed Requests, My Open Or Unassigned, My Open Requests, My Overdue Requests, My Pending Requests, My Pending Requests or Tasks, My Requests Due Today, My Requests On Hold, Open Requests, Overdue Requests, Pending Requests, and a view each for requests approved by me, created today, due today, followed by me, from maintenance, on hold, pending approval, raised by direct reportees, rejected by me, unassigned, and updated by me.
+- **Shared Request:** Pending Requests Shared with me, Requests Shared with Me.
+- **My Groups:** a view per group, and All My Groups.
+- **Request Type:** Incidents, Service or Both.
+- Trashed and Archived Requests.
+
+The views opened there agreed with the readings below: All My Requests, My Open Requests, My Open Or Unassigned, My Pending Requests and a group's view, over its "updated during the last 30 days". The others are read from their names. Its All My Groups left out an unassigned request of a group it lists under My Groups (perhaps a group the demo's technician is not in); ours takes every group the person is in, our reading.
+
+- **New views** (`VIEWS`, `buildListWhere`, `src/lib/requests/queries.ts`); "my" is the request's technician, as in the views we had:
+  - **My open or unassigned:** open requests that are the person's or have no technician.
+  - **All my requests:** the person's requests, in any status.
+  - **My overdue requests**, **My requests due today** and **My requests on hold:** the existing Overdue, Due today and On hold views, for the person's own requests.
+  - **My completed requests:** the person's requests in a completed status (resolved, closed or canceled).
+  - **Canceled requests:** requests in the Canceled status (by its system key), whoever holds them.
+  - **Pending requests shared with me:** Shared with me, open ones only.
+- **My groups** in the view menu (`view=my_groups`):
+  - A view per active technician group the person belongs to, by name: the group's open requests, titled with the group's name (`view=my_groups&group=<id>`).
+  - **All my groups:** the open requests of all of them.
+  - A group the person is not in shows nothing there.
+  - The section shows only for people in a group.
+  - Each group view takes a star (`grp_<id>`) like the other views.
+  - Leaving a group's view for another view leaves its group behind; a group chosen in the filter panel still stays with the view.
+- **Request type** at the foot of the view menu: Incidents, Service requests or Both. It sets the list's kind filter (the filter panel's Kind) and keeps the view.
+- **Read with care:** the address's view is taken only from the list's own views. Before, `view=toString` was read as a view and broke the list.
+- **Not changed:**
+  - Our Open requests stays every open request; the reference's Open Requests is the Open status alone, and its Pending Requests is ours.
+  - Our names stay where the views were already there (Unassigned, Overdue, Due today), so links and saved views keep them.
+- **Not built:** the reference's grouping of the views under Public views and Shared request (ours are one list), and its My groups for a person outside every group (it lists them; ours hides the section).
+- **Tests:**
+  - **An integration test on real requests:**
+    - The new views' names.
+    - The person's own requests by state: all, open or unassigned, overdue, on hold, completed (closed and canceled).
+    - Due today for the person, with an overdue one due two days ago left out.
+    - Canceled whoever holds them; Shared with me and its open part.
+    - My groups: all, one, and a group the person is not in.
+    - `toString` and `constructor` not read as views.
+  - **Unit test:** a group view's key is a favourite key.
+  - **Browser tests:**
+    - A technician's My groups: their group and All my groups, not another group.
+    - A group's view titled by name with its request, marked in the menu, with a star, then left for All requests without the group.
+    - The new views in the menu; Canceled requests opened; Request type Service requests kept with the view, then Both.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

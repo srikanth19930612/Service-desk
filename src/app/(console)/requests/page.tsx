@@ -34,6 +34,9 @@ import { RequestTemplateView } from "./request-template-view";
 import { RequestTable, type RequestRow } from "./request-table";
 import { deleteViewAction, saveViewAction } from "./view-actions";
 
+/** Phase 221: a group's view under My groups, as a favourite's key. */
+const groupViewKey = (id: string) => `grp_${id}`;
+
 /** A 25px icon button at the right end of the toolbar (export, rows per page). */
 const iconTool = "inline-flex h-[1.6667rem] w-[1.6667rem] items-center justify-center rounded text-slate-600 hover:bg-slate-100";
 
@@ -79,6 +82,12 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     listRefreshFor(user.id, "requests"),
     listDensityFor(user.id, "requests"),
   ]);
+  // Phase 221: the person's active technician groups, for My groups in the view menu.
+  const myGroups = (
+    await db.technicianGroupMember.findMany({ where: { userId: user.id, group: { isActive: true } }, select: { group: { select: { id: true, name: true } } } })
+  )
+    .map((m) => m.group)
+    .sort((a, b) => a.name.localeCompare(b.name));
   // The list's own columns in their order, then the chosen additional fields that are still active.
   const shownFields = cols.flatMap((k) => {
     const f = fieldOf(fieldDefs, k);
@@ -187,20 +196,53 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   );
 
   // Phase 219: the person's favourite views and the view search in the view menu, as on the other lists.
-  const viewLinks = (Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => ({ key: v, label: VIEWS[v], href: `/requests${qs({ view: v, page: 1, open: null })}` }));
+  // Phase 221: All my groups sits under My groups, with a view per group the person belongs to.
+  const viewLinks = (Object.keys(VIEWS) as (keyof typeof VIEWS)[])
+    .filter((v) => v !== "my_groups")
+    // Leaving a group's view leaves its group; a group filter set in the filter panel stays.
+    .map((v) => ({ key: v, label: VIEWS[v], href: `/requests${qs({ view: v, ...(p.view === "my_groups" ? { groupId: "" } : {}), page: 1, open: null })}` }));
+  const groupLinks = [
+    ...myGroups.map((g) => ({ key: groupViewKey(g.id), label: g.name, href: `/requests${qs({ view: "my_groups", groupId: g.id, page: 1, open: null })}` })),
+    { key: "my_groups", label: VIEWS.my_groups, href: `/requests${qs({ view: "my_groups", groupId: "", page: 1, open: null })}` },
+  ];
+  const groupView = p.view === "my_groups" && p.groupId ? myGroups.find((g) => g.id === p.groupId) : undefined;
+  const currentView = groupView ? groupViewKey(groupView.id) : p.view;
   const { keys: favKeys, pinned } = await favouriteStateFor(user.id, "requests");
   const fav = favouriteMenu(
     "requests",
     favKeys,
-    viewLinks,
+    [...viewLinks, ...groupLinks],
     views.map((v) => ({ id: v.id, name: v.name, href: viewHref(v) })),
-    p.view,
+    currentView,
     pinned,
   );
+  const menuHeading = "px-2 pb-1 pt-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400";
+  const menuRow = (on: boolean) => cx("flex items-center gap-1 rounded pl-2", on ? "bg-indigo-50" : "hover:bg-slate-50");
+  const menuLink = (on: boolean) => cx("min-w-0 flex-1 truncate py-1 text-[0.8667rem]", on ? "font-medium text-indigo-700" : "text-slate-700 hover:text-indigo-700");
+  // Phase 221: the reference's Request type switch, kept with the view.
+  const kinds = [
+    { value: "INCIDENT", label: "Incidents" },
+    { value: "SERVICE_REQUEST", label: "Service requests" },
+    { value: "", label: "Both" },
+  ];
+  const kindNow = p.kind === "INCIDENT" || p.kind === "SERVICE_REQUEST" ? p.kind : "";
 
   // Saved views sit in the view drop-down, under the built-in views.
   const saved = (
     <>
+      {myGroups.length ? (
+        <nav aria-label="My groups" className="pb-1">
+          <div className={menuHeading}>My groups</div>
+          {groupLinks.map((g) => (
+            <div key={g.key} data-view-label={g.label} className={menuRow(g.key === currentView)}>
+              <Link href={g.href} aria-current={g.key === currentView ? "page" : undefined} className={menuLink(g.key === currentView)}>
+                {g.label}
+              </Link>
+              {fav.star(g)}
+            </div>
+          ))}
+        </nav>
+      ) : null}
       {views.length ? (
         <nav aria-label="My views" className="pb-1">
           <div className="px-2 pb-1 pt-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400">My views</div>
@@ -227,6 +269,21 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           <p className="text-xs text-slate-500">Keeps the current view, filters, sort and columns. Saving with an existing name replaces it.</p>
         </ActionForm>
       </details>
+      <nav aria-label="Request type" className="mt-1 border-t border-sd-border px-2 pb-1 pt-1">
+        <div className="pb-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400">Request type</div>
+        <div className="inline-flex overflow-hidden rounded border border-sd-input">
+          {kinds.map((k, i) => (
+            <Link
+              key={k.label}
+              href={`/requests${qs({ kind: k.value, page: 1, open: null })}`}
+              aria-current={k.value === kindNow ? "page" : undefined}
+              className={cx("px-2.5 py-1 text-[0.8125rem]", i > 0 && "border-l border-sd-input", k.value === kindNow ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-700 hover:bg-slate-50")}
+            >
+              {k.label}
+            </Link>
+          ))}
+        </div>
+      </nav>
     </>
   );
 
@@ -319,9 +376,9 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     <ListScreen
       selector={
         <ViewSelector
-          title={VIEWS[p.view]}
+          title={groupView ? groupView.name : VIEWS[p.view]}
           label="Request views"
-          current={p.view}
+          current={currentView}
           views={viewLinks}
           search={fav.search}
           favourites={fav.favourites}

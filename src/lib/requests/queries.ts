@@ -10,9 +10,20 @@ import { criteriaWhere } from "./criteria-where";
 import { orderFor, type SortDir } from "@/lib/list-table";
 import { isRequestComputedSort, isRequestFieldSort, REQUEST_SORTS, requestSortOf, type RequestFieldSortKey, type RequestSortKey } from "./sort";
 
+/**
+ * The request list's views. Phase 221 adds the reference's "My" views, Canceled requests, Pending
+ * requests shared with me and All my groups (shown under My groups in the view menu, with a view per
+ * group the person belongs to: `view=my_groups&group=<id>`).
+ */
 export const VIEWS = {
   open: "Open requests",
   mine: "My open requests",
+  my_open_unassigned: "My open or unassigned",
+  all_mine: "All my requests",
+  my_overdue: "My overdue requests",
+  my_due_today: "My requests due today",
+  my_on_hold: "My requests on hold",
+  my_completed: "My completed requests",
   unassigned: "Unassigned",
   overdue: "Overdue",
   due_today: "Due today",
@@ -24,6 +35,7 @@ export const VIEWS = {
   waiting_editor: "Waiting for the editor",
   following: "Following",
   shared: "Shared with me",
+  pending_shared: "Pending requests shared with me",
   approved_by_me: "Approved by me",
   rejected_by_me: "Rejected by me",
   updated_by_me: "Updated by me",
@@ -31,7 +43,9 @@ export const VIEWS = {
   from_maintenance: "From maintenance",
   reportees: "Raised by my direct reportees",
   completed: "Completed",
+  canceled: "Canceled requests",
   all: "All requests",
+  my_groups: "All my groups",
   archived: "Archived requests",
   trash: "Trash",
 } as const;
@@ -106,7 +120,8 @@ const LAYOUTS = ["list", "board", "templates", "card", "split"] as const;
 
 export function parseListParams(sp: Record<string, string | string[] | undefined>): ListParams {
   const s = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
-  const view = (s("view") in VIEWS ? s("view") : "open") as ViewKey;
+  // Own keys only: `in` would take "toString" as a view.
+  const view = (Object.hasOwn(VIEWS, s("view")) ? s("view") : "open") as ViewKey;
   const { sort, dir } = requestSortOf(s("sort"), s("dir"));
   const day = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) && DateTime.fromISO(v).isValid ? v : "");
   const cs: ListParams["cs"] = {};
@@ -240,13 +255,23 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
 
   const startOfDay = DateTime.fromJSDate(now, { zone: ZONE }).startOf("day");
   const endOfDay = startOfDay.plus({ days: 1 });
+  const overdue: Prisma.RequestWhereInput = { OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] };
+  const dueToday: Prisma.RequestWhereInput = { resolutionDueAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } };
+  const onHold: Prisma.RequestWhereInput = { status: { statusType: "IN_PROGRESS", stopTimer: true } };
   const viewWhere: Record<ViewKey, Prisma.RequestWhereInput> = {
     open: inProgress,
     mine: { ...inProgress, technicianId: user.id },
+    // Phase 221: the reference's views of the person's own requests ("my" is the technician).
+    my_open_unassigned: { ...inProgress, OR: [{ technicianId: user.id }, { technicianId: null }] },
+    all_mine: { technicianId: user.id },
+    my_overdue: { AND: [inProgress, overdue, { technicianId: user.id }] },
+    my_due_today: { AND: [inProgress, dueToday, { technicianId: user.id }] },
+    my_on_hold: { AND: [onHold, { technicianId: user.id }] },
+    my_completed: { status: { statusType: "COMPLETED" }, technicianId: user.id },
     unassigned: { ...inProgress, technicianId: null },
-    overdue: { ...inProgress, OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] },
-    due_today: { ...inProgress, resolutionDueAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } },
-    on_hold: { status: { statusType: "IN_PROGRESS", stopTimer: true } },
+    overdue: { AND: [inProgress, overdue] },
+    due_today: { AND: [inProgress, dueToday] },
+    on_hold: onHold,
     pending_approval: { approvalStatus: "PENDING", status: { statusType: "IN_PROGRESS" } },
     created_today: { createdAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } },
     // The requester wrote and no technician has replied since.
@@ -256,6 +281,7 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     waiting_editor: { ...inProgress, editorWaitingSince: { not: null } },
     following: { followers: { some: { userId: user.id } } },
     shared: { shares: { some: { userId: user.id } } },
+    pending_shared: { ...inProgress, shares: { some: { userId: user.id } } },
     approved_by_me: { approvalStages: { some: { approvals: { some: { approverId: user.id, status: "APPROVED" } } } } },
     rejected_by_me: { approvalStages: { some: { approvals: { some: { approverId: user.id, status: "REJECTED" } } } } },
     updated_by_me: { id: { in: extra.updatedIds ?? [] } },
@@ -264,7 +290,10 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     reportees: { requester: { reportingToId: user.id } },
     from_maintenance: { id: { in: extra.maintenanceIds ?? [] } },
     completed: { status: { statusType: "COMPLETED" } },
+    canceled: { status: { systemKey: "canceled" } },
     all: {},
+    // Open requests of the person's groups; a group's own view adds its `group` filter.
+    my_groups: { ...inProgress, group: { members: { some: { userId: user.id } } } },
     archived: {},
     trash: {},
   };

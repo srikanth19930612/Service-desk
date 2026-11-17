@@ -15,7 +15,9 @@ describe("favourite keys", () => {
     expect(isFavouriteKey("cv:ABC")).toBe(false);
     expect(isFavouriteKey("1open")).toBe(false);
     expect(isFavouriteKey("open view")).toBe(false);
-    expect(isFavouriteKey("a".repeat(31))).toBe(false);
+    // Phase 221: a group view of the request list.
+    expect(isFavouriteKey("grp_cmabc123def456ghi789jkl0")).toBe(true);
+    expect(isFavouriteKey("a".repeat(51))).toBe(false);
     expect(isFavouriteKey(7)).toBe(false);
   });
 

@@ -4831,6 +4831,31 @@ Seen in the reference on 17 November 2026: its request list's export opens "Data
     - Selected data disabled until one is ticked, then offered with its count.
     - The current view's file with both, the selected one with only the ticked request, and all data with more.
 
+## Phase 234 — The request list's search row for its newer columns
+
+Seen in the reference on 17 November 2026: with its Phase 229 columns shown, its search row has a text box under these columns: Created By, Department, Mode, Request Type, SLA, Template, Impact, Item, Last Updated By, Level, Maintenance, Service Category, Sub Category and Urgency. The dates, Tasks, Approval Status, Linked Requests and Worklog Timer have none. Columns were ticked there to see this and put back after.
+
+- **New boxes** in the request list's search row (Phase 80), under the same columns: Created by, Department, Request type, Mode, Level, Impact, Urgency, Sub category, Item, Service category, Template, SLA and Editor. Each matches the record's name, ignoring case. Service category is the request template's.
+- **Last updated by and Maintenance** are looked up first, as their sorts are (Phase 228):
+  - **Last updated by:** the requests whose last person in the history has a name containing the text.
+  - **Maintenance:** those raised by a schedule whose name contains it.
+  - Each looks through the newest 5,000 matches at most, as the sorts do (`columnSearchIds`, `src/lib/requests/sort-ids.ts`).
+- The boxes stay in the address and saved views, and the export takes them, as the others do.
+- **Not seen in the reference** (they could not be ticked there): Editor has a box here, a person's name like Created by; Project ID and Total cost have none.
+- **Tests:**
+  - **Unit tests:**
+    - The columns with boxes and those without.
+    - The name and service category conditions.
+    - The looked-up ones matching their ids, or none.
+    - The boxes kept in the address.
+  - **An integration test on real requests:**
+    - Department, level, editor and service category.
+    - Last updated by (the last person only).
+    - Maintenance, alone and with another box.
+  - **A browser test:**
+    - Boxes under Created by and Last updated by, none under Response due date.
+    - Each filtering the list.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

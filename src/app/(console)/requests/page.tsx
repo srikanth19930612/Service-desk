@@ -22,7 +22,7 @@ import { colourValuesFor } from "@/lib/row-colours-values";
 import { fieldColumnKey, fieldColumns, fieldOf, fieldSorts, fieldText } from "@/lib/list-fields";
 import { buildListWhere, COLUMN_SEARCH, columnSearchParam, fieldSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, requestOrderBy, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
 import { isRequestComputedSort, REQUEST_SORTS } from "@/lib/requests/sort";
-import { requestFieldDefs, requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
+import { columnSearchIds, requestFieldDefs, requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
 import { TableSettings } from "@/components/table-settings";
 import { inIdOrder } from "@/lib/list-table";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
@@ -58,6 +58,8 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const fieldDefs = await requestFieldDefs();
   const extra = {
     fieldDefs,
+    // Phase 234: the column searches matched in other tables (Last updated by, Maintenance).
+    searchIds: await columnSearchIds(p.cs),
     ...(p.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : p.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {}),
   };
   const where = buildListWhere(user, p, new Date(), extra);

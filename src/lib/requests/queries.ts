@@ -79,8 +79,41 @@ export type RangeKey = keyof typeof RANGES;
  * Columns the list can search one by one (the reference's search row under the column heads):
  * each value matches as "contains", ignoring case. Dates are not searched this way.
  */
-export const COLUMN_SEARCH = ["id", "subject", "requester", "technician", "group", "status", "priority", "category", "site"] as const;
+export const COLUMN_SEARCH = [
+  "id",
+  "subject",
+  "requester",
+  "technician",
+  "group",
+  "status",
+  "priority",
+  "category",
+  "site",
+  // Phase 234: the Phase 229 columns the reference's search row has a box for (names of records
+  // the request points to, and two looked up in other tables); its dates, Tasks, Approval status,
+  // Linked requests and Worklog timer have none.
+  "createdBy",
+  "department",
+  "requestType",
+  "mode",
+  "level",
+  "impact",
+  "urgency",
+  "subCategory",
+  "item",
+  "serviceCategory",
+  "template",
+  "sla",
+  "editor",
+  "lastUpdatedBy",
+  "maintenance",
+] as const;
 export type ColumnSearchKey = (typeof COLUMN_SEARCH)[number];
+/** Phase 234: column searches matched against requests looked up first (their history, maintenance runs). */
+export const LOOKED_UP_SEARCH = ["lastUpdatedBy", "maintenance"] as const;
+export type LookedUpSearchKey = (typeof LOOKED_UP_SEARCH)[number];
+/** The requests each looked-up column search matched (columnSearchIds), by column. */
+export type SearchIds = Partial<Record<LookedUpSearchKey, string[]>>;
 /** The query parameter for a column's search box. */
 export const columnSearchParam = (key: ColumnSearchKey) => `cs_${key}`;
 /** Phase 222: the query parameter for an additional field column's search box (`cs_cf.<key>`). */
@@ -169,14 +202,24 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
   };
 }
 
-/** One condition per filled column search box. */
-export function columnSearchWhere(cs: ListParams["cs"]): Prisma.RequestWhereInput[] {
+/**
+ * One condition per filled column search box. Phase 234: Last updated by and Maintenance match the
+ * requests looked up for them (`searchIds`); none looked up matches none.
+ */
+export function columnSearchWhere(cs: ListParams["cs"], searchIds: SearchIds = {}): Prisma.RequestWhereInput[] {
   const has = (v: string) => ({ contains: v, mode: "insensitive" as const });
   const out: Prisma.RequestWhereInput[] = [];
   for (const key of COLUMN_SEARCH) {
     const v = cs[key];
     if (!v) continue;
     switch (key) {
+      case "lastUpdatedBy":
+      case "maintenance":
+        out.push({ id: { in: searchIds[key] ?? [] } });
+        break;
+      case "serviceCategory":
+        out.push({ template: { serviceCategory: { name: has(v) } } });
+        break;
       case "id": {
         // The number, with or without its prefix ("INC-12", "#12", "12").
         const digits = v.match(/\d+/)?.[0];
@@ -252,7 +295,7 @@ export async function maintenanceRequestIds() {
 }
 
 /** What some views and searches need read first: ids from history, and (Phase 222) the active additional fields. */
-export type ListExtra = { updatedIds?: string[]; maintenanceIds?: string[]; fieldDefs?: ListFieldDef[] };
+export type ListExtra = { updatedIds?: string[]; maintenanceIds?: string[]; fieldDefs?: ListFieldDef[]; /** Phase 234 */ searchIds?: SearchIds };
 
 /**
  * Phase 222: one condition per filled field search box. A field that is gone or switched off is
@@ -351,7 +394,7 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   const span = rangeSpan(p, now);
   if (span) filters.push({ lastActivityAt: span });
   if (p.adv) filters.push(criteriaWhere(p.adv));
-  filters.push(...columnSearchWhere(p.cs));
+  filters.push(...columnSearchWhere(p.cs, extra.searchIds));
   filters.push(...fieldSearchWhere(p.csf, extra.fieldDefs ?? []));
   if (p.due) {
     const d = DateTime.fromISO(p.due, { zone: ZONE }).startOf("day");

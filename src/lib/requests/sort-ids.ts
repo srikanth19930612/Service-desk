@@ -5,6 +5,7 @@ import { isRankedSort, RANK_ID, RANKED_SORTS } from "@/lib/changes/sort";
 import { db } from "@/lib/db";
 import type { SortDir, SortValue } from "@/lib/list-table";
 import { sortedByField, type ListFieldDef } from "@/lib/list-fields";
+import type { ListParams, SearchIds } from "./queries";
 import { pickListRanks } from "@/lib/pick-list-ranks";
 import { isRequestLookedUpSort, REQUEST_SORT_CANDIDATES, sortedRequestIds, type RequestComputedSort, type RequestLookedUpSort, type RequestSortContext, type RequestSortRow } from "./sort";
 
@@ -60,6 +61,42 @@ export async function lookedUpValues(key: RequestLookedUpSort, ids: string[]): P
       return new Map(sums.map((s) => [s.requestId, Math.round((Number(s._sum.cost ?? 0) + Number(s._sum.otherCharges ?? 0)) * 100) / 100] as const));
     }
   }
+}
+
+/**
+ * Phase 234: the requests a looked-up column search box matches. Last updated by: those whose last
+ * person in the history (as the column shows it) has a name containing the text; Maintenance: those
+ * raised by a schedule whose name contains it. Each looks through the newest REQUEST_SORT_CANDIDATES
+ * matches at most, as the sorts do. Nothing is read for a box left empty.
+ */
+export async function columnSearchIds(cs: ListParams["cs"]): Promise<SearchIds> {
+  const has = (v: string) => ({ contains: v, mode: "insensitive" as const });
+  const out: SearchIds = {};
+  if (cs.maintenance) {
+    const runs = await db.maintenanceRun.findMany({
+      where: { recordType: "REQUEST", ok: true, recordId: { not: null }, schedule: { name: has(cs.maintenance) } },
+      orderBy: { ranAt: "desc" },
+      distinct: ["recordId"],
+      take: REQUEST_SORT_CANDIDATES,
+      select: { recordId: true },
+    });
+    out.maintenance = runs.flatMap((r) => (r.recordId ? [r.recordId] : []));
+  }
+  if (cs.lastUpdatedBy) {
+    // Requests the person touched at all, then those where they were the last.
+    const touched = await db.auditLog.findMany({
+      where: { entityType: "Request", entityId: { not: null }, actorType: "user", actor: { name: has(cs.lastUpdatedBy) } },
+      orderBy: { createdAt: "desc" },
+      distinct: ["entityId"],
+      take: REQUEST_SORT_CANDIDATES,
+      select: { entityId: true },
+    });
+    const ids = touched.flatMap((t) => (t.entityId ? [t.entityId] : []));
+    const last = await lookedUpValues("lastUpdatedBy", ids);
+    const needle = cs.lastUpdatedBy.toLowerCase();
+    out.lastUpdatedBy = ids.filter((id) => String(last.get(id) ?? "").toLowerCase().includes(needle));
+  }
+  return out;
 }
 
 /** The newest `limit` requests `where` picks, in the sort, reading only what it needs. */

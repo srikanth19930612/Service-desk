@@ -5,7 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { exportRequestOf } from "./export-scope";
 import { buildListWhere, maintenanceRequestIds, parseListParams, updatedByMeIds } from "./queries";
-import { requestFieldDefs } from "./sort-ids";
+import { columnSearchIds, requestFieldDefs } from "./sort-ids";
 
 /** What the export reads, or null when the person may not see that list. */
 export async function requestExportWhere(user: CurrentUser, sp: URLSearchParams) {
@@ -15,6 +15,8 @@ export async function requestExportWhere(user: CurrentUser, sp: URLSearchParams)
   const fieldDefs = await requestFieldDefs();
   const extra = {
     fieldDefs,
+    // Phase 234: the column searches matched in other tables.
+    searchIds: await columnSearchIds(params.cs),
     ...(params.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : params.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {}),
   };
   const viewWhere = buildListWhere(user, params, new Date(), extra);

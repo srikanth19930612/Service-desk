@@ -32,6 +32,9 @@ function textCondition(field: "subject" | "description" | "requesterEmail", c: C
       return field === "requesterEmail" ? { id: { in: [] } } : { OR: [{ [field]: null }, { [field]: "" }] };
     case "isNotEmpty":
       return field === "requesterEmail" ? {} : { AND: [{ NOT: { [field]: null } }, { NOT: { [field]: "" } }] };
+    default:
+      // A comparison does not apply to text (the conditions refuse it): it finds nothing.
+      return { id: { in: [] } };
   }
 }
 
@@ -52,15 +55,41 @@ function refCondition(field: Exclude<CriteriaField, "subject" | "description" | 
   }
 }
 
-/** An additional field (customFields JSON): equality and text matches on its value. */
+/** A value as the field may keep it: as text, and (Phase 224) as a number when it reads as one. */
+const equalsAny = (path: string[], x: string): Where[] => [
+  { customFields: { path, equals: x } },
+  ...(x.trim() !== "" && Number.isFinite(Number(x)) ? [{ customFields: { path, equals: Number(x) } }] : []),
+];
+
+/**
+ * An additional field (customFields JSON): equality and text matches on its value, and (Phase 224)
+ * comparisons of numbers. Number fields keep JSON numbers, so "is 12" also looks for the number 12
+ * (it looked only for the text "12" before, and found none).
+ */
 function customCondition(key: string, c: Condition): Where {
   const path = [key];
   const v = values(c.value);
+  const blank: Where = { OR: [{ customFields: { path, equals: "" } }, { customFields: { path, equals: Prisma.AnyNull } }] };
   switch (c.operator) {
     case "is":
-      return { OR: v.map((x) => ({ customFields: { path, equals: x } })) };
+      return { OR: v.flatMap((x) => equalsAny(path, x)) };
     case "isNot":
-      return { NOT: { OR: v.map((x) => ({ customFields: { path, equals: x } })) } };
+      return { NOT: { OR: v.flatMap((x) => equalsAny(path, x)) } };
+    case "gt":
+      return { customFields: { path, gt: Number(v[0]) } };
+    case "lt":
+      return { customFields: { path, lt: Number(v[0]) } };
+    case "gte":
+      return { customFields: { path, gte: Number(v[0]) } };
+    case "lte":
+      return { customFields: { path, lte: Number(v[0]) } };
+    case "between":
+    case "notBetween": {
+      const [a, b] = [Number(v[0]), Number(v[1])];
+      const inside: Where = { AND: [{ customFields: { path, gte: Math.min(a, b) } }, { customFields: { path, lte: Math.max(a, b) } }] };
+      // "Not between" keeps requests without the value, as the rules do.
+      return c.operator === "between" ? inside : { OR: [{ NOT: inside }, blank] };
+    }
     case "contains":
       return { customFields: { path, string_contains: v[0] ?? "" } };
     case "notContains":
@@ -71,7 +100,7 @@ function customCondition(key: string, c: Condition): Where {
       return { customFields: { path, string_ends_with: v[0] ?? "" } };
     case "isEmpty":
       // Never filled (no such key, read as null) or emptied.
-      return { OR: [{ customFields: { path, equals: "" } }, { customFields: { path, equals: Prisma.AnyNull } }] };
+      return blank;
     case "isNotEmpty":
       return { AND: [{ NOT: { customFields: { path, equals: "" } } }, { NOT: { customFields: { path, equals: Prisma.AnyNull } } }] };
   }

@@ -103,6 +103,35 @@ describe("conditions on additional fields", () => {
     expect(evaluateCriteria(cond("cf.gone", "is", ["x"]), {})).toBe(false);
   });
 
+  it("compares number fields as numbers (Phase 224)", () => {
+    const subject = { "cf.seats": "12", "cf.cost": "1500.5", "cf.note": "lots", "cf.apps": ["office"] };
+    expect(evaluateCriteria(cond("cf.seats", "gt", "9"), subject)).toBe(true);
+    // As numbers, not text: "12" is not less than "9".
+    expect(evaluateCriteria(cond("cf.seats", "lt", "9"), subject)).toBe(false);
+    expect(evaluateCriteria(cond("cf.seats", "gte", "12"), subject)).toBe(true);
+    expect(evaluateCriteria(cond("cf.cost", "lte", "1500.49"), subject)).toBe(false);
+    expect(evaluateCriteria(cond("cf.seats", "between", ["20", "10"]), subject)).toBe(true);
+    expect(evaluateCriteria(cond("cf.seats", "notBetween", ["10", "20"]), subject)).toBe(false);
+    // A value that is not a number is never greater or between; "not between" keeps it, and an empty one.
+    expect(evaluateCriteria(cond("cf.note", "gt", "0"), subject)).toBe(false);
+    expect(evaluateCriteria(cond("cf.apps", "between", ["0", "9"]), subject)).toBe(false);
+    expect(evaluateCriteria(cond("cf.note", "notBetween", ["0", "9"]), subject)).toBe(true);
+    expect(evaluateCriteria(cond("cf.gone", "notBetween", ["0", "9"]), subject)).toBe(true);
+    expect(evaluateCriteria(cond("cf.gone", "lt", "9"), subject)).toBe(false);
+  });
+
+  it("takes a comparison on additional fields only, with a number or two for a range (Phase 224)", () => {
+    expect(cond("cf.seats", "gt", "4")).not.toBeNull();
+    expect(cond("cf.seats", "between", ["4", "-2.5"])).not.toBeNull();
+    expect(cond("cf.seats", "gt", "four")).toBeNull();
+    expect(cond("cf.seats", "gt", " ")).toBeNull();
+    expect(cond("cf.seats", "between", ["4"])).toBeNull();
+    expect(cond("cf.seats", "between", ["4", ""])).toBeNull();
+    expect(cond("cf.seats", "lt", ["4", "5"])).toBeNull();
+    expect(cond("subject", "gt", "4")).toBeNull();
+    expect(cond("priorityId", "between", ["1", "2"])).toBeNull();
+  });
+
   it("lists the additional fields a criteria object names", () => {
     expect(customFieldsIn(parseCriteria({ match: "any", conditions: [
       { field: "cf.os", operator: "is", value: ["win"] },

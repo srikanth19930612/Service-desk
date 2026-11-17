@@ -4508,6 +4508,38 @@ Before this phase, custom views had no number conditions. The projects' estimate
     - Then 2,000 and 100 keep the two cheaper projects.
     - "Greater than 1,500" keeps only the dearest.
 
+## Phase 224 — Number comparisons in request conditions
+
+Phase 223 gave custom views the reference's number operators. The request conditions are a separate language (`src/lib/requests/criteria.ts`) shared by the request list's Advanced filter, SLAs, business rules, auto-assign, form rules, triggers, notifications, custom actions and the archive's exclusions, and it had only the text and pick-list operators.
+
+- **Number additional fields** take the same operators as in custom views: is, is not, greater than, less than, greater than or equal to, less than or equal to, between, not between, is empty, is not empty (`NUMBER_OPERATORS`).
+  - A comparison takes a number, a range two in either order. Anything else is refused when the conditions are saved or read from the address.
+  - The comparisons apply to additional fields only; the request's own fields keep their operators.
+  - The reference's request conditions were not opened for this phase; these are the operators its custom views use for numbers (Phase 223).
+- **The same answer in the list and the rules:**
+  - The Advanced filter compares in the database (JSON numbers, `criteria-where.ts`).
+  - The rules compare on the request as they run (`evaluateCriteria`).
+  - A value that is not a number is never greater, less or between; "not between" keeps it, and an empty value.
+- **Fixed:** "is" on a number field in the Advanced filter looked for the text "12" while the field keeps the number 12, so it found nothing. It now finds either; "is not" leaves both out.
+- **The condition editor:**
+  - Offers the comparisons on number fields only, with number boxes and two for a range ("From" and "To").
+  - Text, text area and date fields keep the text operators, as before.
+  - A saved condition keeps an operator the field no longer offers, such as a number field's old "contains".
+- **Not built:** comparisons on dates kept as text in additional fields, and on the request's own numbers (none are offered in the conditions).
+- **Tests:**
+  - **Unit tests:**
+    - Number fields compared as numbers ("12" is not less than "9").
+    - Ranges either way round.
+    - A value that is not a number, a list and an empty value.
+    - Comparisons refused on the request's own fields, without a number, or with one end of a range.
+  - **An integration test on real requests:** the Advanced filter and the rules give the same requests for greater than, less than or equal to, between and not between; "is" finds the number and decimals; "is not" and "is empty"; comparisons joined with a subject condition, all or any.
+  - **A browser test:**
+    - A number field made in Setup, with the operators' words.
+    - "Greater than 9" keeps 12 and 120, not 3.
+    - Between 100 and 10, the other way round, keeps 12.
+    - "Is 120" finds that request.
+    - The field is switched off at the end.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

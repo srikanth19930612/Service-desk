@@ -40,11 +40,25 @@ export const OPERATORS = {
   endsWith: "ends with",
   isEmpty: "is empty",
   isNotEmpty: "is not empty",
+  // Phase 224: number additional fields compared as numbers, as in custom views (Phase 223).
+  gt: "greater than",
+  lt: "less than",
+  gte: "greater than or equal to",
+  lte: "less than or equal to",
+  between: "between",
+  notBetween: "not between",
 } as const;
 export type Operator = keyof typeof OPERATORS;
 
 export const TEXT_OPERATORS: Operator[] = ["is", "isNot", "contains", "notContains", "startsWith", "endsWith", "isEmpty", "isNotEmpty"];
 export const REF_OPERATORS: Operator[] = ["is", "isNot", "isEmpty", "isNotEmpty"];
+/** Phase 224: what a number additional field takes. */
+export const NUMBER_OPERATORS: Operator[] = ["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween", "isEmpty", "isNotEmpty"];
+/** The operators that compare numbers; between and not between take two, in either order. */
+export type Comparison = "gt" | "lt" | "gte" | "lte" | "between" | "notBetween";
+export const isComparison = (op: Operator): op is Comparison => op === "gt" || op === "lt" || op === "gte" || op === "lte" || op === "between" || op === "notBetween";
+export const isRange = (op: Operator) => op === "between" || op === "notBetween";
+const isNumberText = (v: string) => v.trim() !== "" && Number.isFinite(Number(v));
 /** Address lists (To, Cc): one of them is (or none is) the address, or there are none. */
 export const LIST_OPERATORS: Operator[] = REF_OPERATORS;
 
@@ -65,7 +79,8 @@ export const ConditionSchema = z
   })
   .refine(
     (c) => {
-      // Additional fields hold text, numbers, dates or option keys: every operator applies.
+      // Additional fields hold text, numbers, dates or option keys: every operator applies (a
+      // comparison finds nothing on a value that is not a number).
       if (isCustomField(c.field)) return true;
       const type = CRITERIA_FIELDS[c.field].type;
       const allowed = type === "text" ? TEXT_OPERATORS : type === "list" ? LIST_OPERATORS : REF_OPERATORS;
@@ -75,7 +90,16 @@ export const ConditionSchema = z
   )
   .refine((c) => c.operator === "isEmpty" || c.operator === "isNotEmpty" || (c.value !== undefined && c.value.length > 0), {
     error: "Enter a value.",
-  });
+  })
+  // Phase 224: a comparison takes a number, a range two.
+  .refine(
+    (c) => {
+      if (!isComparison(c.operator)) return true;
+      const vs = Array.isArray(c.value) ? c.value : c.value === undefined ? [] : [c.value];
+      return vs.length === (isRange(c.operator) ? 2 : 1) && vs.every(isNumberText);
+    },
+    { error: "Enter a number, or both numbers for a range." },
+  );
 
 export const CriteriaSchema = z.object({
   match: z.enum(["all", "any"]).default("all"),
@@ -103,8 +127,35 @@ export function customFieldsIn(criteria: Criteria | null | undefined): string[] 
 
 const norm = (v: string | null | undefined) => (v ?? "").trim().toLowerCase();
 
+/**
+ * Phase 224: a comparison of numbers. A value that is not a number (empty, text, a list) is not
+ * greater, less or between anything; "not between" keeps it, as "is not" keeps empty values.
+ */
+function compareNumbers(c: Condition, actual: string | string[] | null | undefined): boolean {
+  const vs = (Array.isArray(c.value) ? c.value : c.value !== undefined ? [c.value] : []).map(Number);
+  const n = typeof actual === "string" && isNumberText(actual) ? Number(actual) : NaN;
+  const has = Number.isFinite(n);
+  if (isRange(c.operator)) {
+    const [lo, hi] = vs[0] <= vs[1] ? [vs[0], vs[1]] : [vs[1], vs[0]];
+    const inside = has && n >= lo && n <= hi;
+    return c.operator === "between" ? inside : !inside;
+  }
+  if (!has) return false;
+  switch (c.operator) {
+    case "gt":
+      return n > vs[0];
+    case "lt":
+      return n < vs[0];
+    case "gte":
+      return n >= vs[0];
+    default:
+      return n <= vs[0];
+  }
+}
+
 export function evaluateCondition(c: Condition, subject: CriteriaSubject): boolean {
   const actual = (subject as Record<string, string | string[] | null | undefined>)[c.field];
+  if (isComparison(c.operator)) return compareNumbers(c, actual);
   const values = (Array.isArray(c.value) ? c.value : c.value !== undefined ? [c.value] : []).map(norm);
   // A multi-select field holds a list: "is" means it holds one of the values, "is not" that it
   // holds none of them, and the text operators look at each entry.

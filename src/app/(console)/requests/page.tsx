@@ -10,10 +10,11 @@ import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { onlineUserIds } from "@/lib/presence";
 import { loadRequestOptions } from "@/lib/requests/options";
-import { LIST_COLUMNS, listQuery, parseColumns } from "@/lib/requests/list-columns";
+import { LIST_COLUMNS, listQuery, parseColumns, type ColumnKey } from "@/lib/requests/list-columns";
+import { fieldColumnKey, fieldColumns, fieldOf, fieldSorts, fieldText } from "@/lib/list-fields";
 import { buildListWhere, COLUMN_SEARCH, columnSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, requestOrderBy, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
 import { isRequestComputedSort, REQUEST_SORTS } from "@/lib/requests/sort";
-import { requestSortIds } from "@/lib/requests/sort-ids";
+import { requestFieldDefs, requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
 import { TableSettings } from "@/components/table-settings";
 import { inIdOrder } from "@/lib/list-table";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
@@ -55,7 +56,10 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   // Phase 213: a sort worked out per request (people and pick lists) pages through its ids, the
   // view's newest REQUEST_SORT_CANDIDATES at most; the board and By template keep their own order.
   const computed = p.sort && isRequestComputedSort(p.sort) && !board && !byTemplate ? p.sort : null;
-  const sortedIds = computed ? await requestSortIds(where, computed, p.dir) : null;
+  // Phase 216: the request's additional fields are sort columns and columns too, while active.
+  const fieldDefs = await requestFieldDefs();
+  const field = p.sort && !board && !byTemplate ? fieldOf(fieldDefs, p.sort) : undefined;
+  const sortedIds = field ? await requestFieldSortIds(where, field, p.dir) : computed ? await requestSortIds(where, computed, p.dir) : null;
   const pageIds = sortedIds?.slice((p.page - 1) * p.size, p.page * p.size) ?? [];
   const include = { ...LIST_INCLUDE, site: { select: { name: true, timeZone: true } }, category: { select: { name: true } } };
   const [settings, options, views, total, requests, closureRules, refreshEvery, density] = await Promise.all([
@@ -72,6 +76,15 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     listRefreshFor(user.id, "requests"),
     listDensityFor(user.id, "requests"),
   ]);
+  // The list's own columns in their order, then the chosen additional fields that are still active.
+  const shownFields = cols.flatMap((k) => {
+    const f = fieldOf(fieldDefs, k);
+    return f ? [f] : [];
+  });
+  const shown: { key: ColumnKey; label: string }[] = [
+    ...LIST_COLUMNS.filter((c) => cols.includes(c.key)).map((c) => ({ key: c.key as ColumnKey, label: c.label })),
+    ...shownFields.map((f) => ({ key: fieldColumnKey(f.key) as ColumnKey, label: f.label })),
+  ];
   // One query for the technicians' presence dots.
   const online = await onlineUserIds(requests.flatMap((r) => (r.technicianId ? [r.technicianId] : [])));
   const now = new Date();
@@ -97,8 +110,9 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     lastActivity: formatDateTime(r.lastActivityAt, r.site?.timeZone),
     unread: isUnreadFor(user.id, r),
     quickViewHref: `/requests${qs({ layout: "split", open: r.number })}`,
+    // Phase 216: the chosen additional fields, as the request's page shows them.
+    fields: Object.fromEntries(shownFields.map((f) => [fieldColumnKey(f.key), fieldText(f, r.customFields)])),
   }));
-  const shown = LIST_COLUMNS.filter((c) => cols.includes(c.key));
   const currentQuery = qs({ page: 1 });
   const entries = (query: string, skip: string[] = []) => [...new URLSearchParams(query.replace(/^\?/, "")).entries()].filter(([k]) => !skip.includes(k));
   const hiddenFor = (query: string, skip: string[] = []) => entries(query, skip).map(([k, v], i) => <input key={`${k}-${i}`} type="hidden" name={k} value={v} />);
@@ -255,9 +269,9 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       </summary>
       <form className="absolute left-0 z-30 mt-1 w-56 space-y-1 rounded-md border border-sd-border bg-white p-3 text-[0.8667rem] shadow-lg">
         {hiddenFor(currentQuery, ["col"])}
-        {LIST_COLUMNS.map((c) => (
+        {[...LIST_COLUMNS.map((c) => ({ key: c.key as string, label: c.label })), ...fieldColumns(fieldDefs)].map((c) => (
           <label key={c.key} className="flex items-center gap-2">
-            <input type="checkbox" name="col" value={c.key} defaultChecked={cols.includes(c.key)} />
+            <input type="checkbox" name="col" value={c.key} defaultChecked={cols.includes(c.key as ColumnKey)} />
             {c.label}
           </label>
         ))}
@@ -278,7 +292,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const tools = (
     <>
       {exportLink}
-      <TableSettings action="/requests" sorts={REQUEST_SORTS} sort={p.sort} dir={p.dir} size={p.size} keep={settingsKeep} defaultOrder="Newest first" refresh={{ list: "requests", minutes: refreshEvery }} density={density} />
+      <TableSettings action="/requests" sorts={{ ...REQUEST_SORTS, ...fieldSorts(fieldDefs) }} sort={p.sort} dir={p.dir} size={p.size} keep={settingsKeep} defaultOrder="Newest first" refresh={{ list: "requests", minutes: refreshEvery }} density={density} />
     </>
   );
   const paging = <Paging total={total} page={p.page} size={p.size} hrefFor={(n) => `/requests${qs({ page: n })}`} />;

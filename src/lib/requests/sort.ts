@@ -65,9 +65,17 @@ export const LEGACY_REQUEST_SORTS: Record<string, { sort: RequestSortKey; dir: S
   number: { sort: "id", dir: "desc" },
 };
 
+/**
+ * Phase 216: an additional field's sort key, `cf.<key>` (the custom view key form). The address only
+ * checks its form; the page sorts by it while the field is active, else the list's own order.
+ */
+export type RequestFieldSortKey = `cf.${string}`;
+const FIELD_SORT = /^cf\.[a-z][a-z0-9_]{0,39}$/;
+export const isRequestFieldSort = (v: unknown): v is RequestFieldSortKey => typeof v === "string" && FIELD_SORT.test(v);
+
 /** The sort in an address: a column and a way, an older sort's equivalent, or none (newest first). */
-export function requestSortOf(rawSort: unknown, rawDir: unknown): { sort: RequestSortKey | null; dir: SortDir } {
-  const column = sortKeyOf(REQUEST_SORTS, rawSort);
+export function requestSortOf(rawSort: unknown, rawDir: unknown): { sort: RequestSortKey | RequestFieldSortKey | null; dir: SortDir } {
+  const column = sortKeyOf(REQUEST_SORTS, rawSort) ?? (isRequestFieldSort(rawSort) ? rawSort : null);
   if (column) return { sort: column, dir: sortDirOf(rawDir) ?? "desc" };
   const legacy = typeof rawSort === "string" && Object.hasOwn(LEGACY_REQUEST_SORTS, rawSort) ? LEGACY_REQUEST_SORTS[rawSort] : null;
   return legacy ?? { sort: null, dir: "desc" };

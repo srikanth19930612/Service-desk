@@ -6,7 +6,8 @@ import { inIdOrder } from "@/lib/list-table";
 import { buildListWhere, isOverdueNow, LIST_INCLUDE, maintenanceRequestIds, parseListParams, requestOrderBy, updatedByMeIds } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import { isRequestComputedSort } from "@/lib/requests/sort";
-import { requestSortIds } from "@/lib/requests/sort-ids";
+import { requestFieldDefs, requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
+import { fieldOf } from "@/lib/list-fields";
 import { getSetting } from "@/lib/settings";
 
 const MAX_ROWS = 10_000;
@@ -26,7 +27,9 @@ export async function GET(request: Request) {
   const include = { ...LIST_INCLUDE, category: { select: { name: true } }, site: { select: { name: true } } };
   // Phase 213: a sort worked out per request exports in that order, over the same newest rows.
   const computed = params.sort && isRequestComputedSort(params.sort) ? params.sort : null;
-  const ids = computed ? await requestSortIds(where, computed, params.dir, MAX_ROWS) : null;
+  // Phase 216: and a sort by an active additional field.
+  const field = params.sort ? fieldOf(await requestFieldDefs(), params.sort) : undefined;
+  const ids = field ? await requestFieldSortIds(where, field, params.dir, MAX_ROWS) : computed ? await requestSortIds(where, computed, params.dir, MAX_ROWS) : null;
   const [settings, customDefs, rows] = await Promise.all([
     getSetting("requests"),
     db.customField.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),

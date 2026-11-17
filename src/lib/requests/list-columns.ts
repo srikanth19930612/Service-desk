@@ -1,5 +1,6 @@
 // Columns the request list can show, and the query-string form of a list (for saved views).
-// ID and subject are always shown; the rest can be switched off or on.
+// ID and subject are always shown; the rest can be switched off or on. Phase 216: and the request's
+// additional fields (`cf.<key>`), after the list's own, while they are active.
 import { COLUMN_SEARCH, columnSearchParam, parseListParams, type ListParams } from "./queries";
 
 export const LIST_COLUMNS = [
@@ -14,16 +15,27 @@ export const LIST_COLUMNS = [
   { key: "site", label: "Site", default: false },
   { key: "lastActivity", label: "Last activity", default: false },
 ] as const;
-export type ColumnKey = (typeof LIST_COLUMNS)[number]["key"];
+/** One of the list's own columns. */
+export type OwnColumnKey = (typeof LIST_COLUMNS)[number]["key"];
+/** Phase 216: an additional field's column. */
+export type FieldColumnKey = `cf.${string}`;
+export type ColumnKey = OwnColumnKey | FieldColumnKey;
 
 const KEYS = new Set<string>(LIST_COLUMNS.map((c) => c.key));
+const FIELD_COLUMN = /^cf\.[a-z][a-z0-9_]{0,39}$/;
+export const isFieldColumn = (k: string): k is FieldColumnKey => FIELD_COLUMN.test(k);
 export const DEFAULT_COLUMNS: ColumnKey[] = LIST_COLUMNS.filter((c) => c.default).map((c) => c.key);
 
-/** Columns from `col` query values, in the fixed order; unknown keys are dropped. */
+/**
+ * Columns from `col` query values: the list's own in their fixed order, then additional fields in
+ * the order given (at most 20; the page leaves out those no longer active). Unknown keys are dropped.
+ */
 export function parseColumns(raw: string | string[] | undefined): ColumnKey[] {
-  const asked = new Set((Array.isArray(raw) ? raw : raw ? raw.split(",") : []).filter((k) => KEYS.has(k)));
-  if (asked.size === 0) return DEFAULT_COLUMNS;
-  return LIST_COLUMNS.filter((c) => asked.has(c.key)).map((c) => c.key);
+  const values = (Array.isArray(raw) ? raw : raw ? raw.split(",") : []).map((k) => k.trim());
+  const asked = new Set(values.filter((k) => KEYS.has(k)));
+  const fields = [...new Set(values.filter(isFieldColumn))].slice(0, 20);
+  if (asked.size === 0 && fields.length === 0) return DEFAULT_COLUMNS;
+  return [...LIST_COLUMNS.filter((c) => asked.has(c.key)).map((c) => c.key), ...fields];
 }
 
 const sameAsDefault = (cols: ColumnKey[]) => cols.length === DEFAULT_COLUMNS.length && cols.every((c, i) => c === DEFAULT_COLUMNS[i]);

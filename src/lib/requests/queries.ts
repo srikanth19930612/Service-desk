@@ -8,7 +8,7 @@ import { pageNumber, recordNumber } from "@/lib/record-number";
 import { CriteriaSchema, type Criteria } from "./criteria";
 import { criteriaWhere } from "./criteria-where";
 import { orderFor, type SortDir } from "@/lib/list-table";
-import { isRequestComputedSort, REQUEST_SORTS, requestSortOf, type RequestSortKey } from "./sort";
+import { isRequestComputedSort, isRequestFieldSort, REQUEST_SORTS, requestSortOf, type RequestFieldSortKey, type RequestSortKey } from "./sort";
 
 export const VIEWS = {
   open: "Open requests",
@@ -43,7 +43,7 @@ export type ViewKey = keyof typeof VIEWS;
  * (requestSortIds), and the board and By template keep newest first within their columns.
  */
 export function requestOrderBy(p: Pick<ListParams, "sort" | "dir">): Prisma.RequestOrderByWithRelationInput[] {
-  if (!p.sort || isRequestComputedSort(p.sort)) return [{ createdAt: "desc" }, { number: "desc" }];
+  if (!p.sort || isRequestComputedSort(p.sort) || isRequestFieldSort(p.sort)) return [{ createdAt: "desc" }, { number: "desc" }];
   return orderFor(REQUEST_SORTS[p.sort], p.dir) as Prisma.RequestOrderByWithRelationInput[];
 }
 
@@ -91,7 +91,7 @@ export type ListParams = {
   /** Service category of the request's template ("template categories"). */
   serviceCategoryId: string;
   /** Phase 213: the sort column (null: newest first) and its way; older sort names are read as their column. */
-  sort: RequestSortKey | null;
+  sort: RequestSortKey | RequestFieldSortKey | null;
   dir: SortDir;
   page: number;
   /** Rows per page: 10, 25, 50, 75 or 100 (the reference's choices). */

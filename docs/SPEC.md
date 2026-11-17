@@ -4173,7 +4173,7 @@ Seen in the reference while checking Phases 210 and 213: its problem and request
   - The purchase order list's Data Export keeps such a sort, as it keeps the other worked-out sorts (`listSortIds`, `src/lib/purchases/list-query.ts`).
 - **The column lists** (`src/lib/list-columns.ts`) take a list's extra columns where they offer, choose and save its own; nothing changes for lists without additional fields.
 - Not built:
-  - **The request list's additional fields** (requests keep theirs in their own field list, with their own columns) as columns and sorts.
+  - **The request list's additional fields** (requests keep theirs in their own field list, with their own columns) as columns and sorts (built in Phase 216).
   - **Other columns and sorts:** the Template views' cards do not show additional fields, and Project Tasks and Milestones offer none.
 - **Tests:**
   - **Unit tests:**
@@ -4190,6 +4190,39 @@ Seen in the reference while checking Phases 210 and 213: its problem and request
   - The Milestones tab's sort steps (phase191) open, fill and apply Table settings in one retried step, because a menu closed by a late refresh after the layout change left Apply hidden.
   - The consumables test (phase11) names its consumable per run, and waits longer for the Issued message.
   The three tests that need dev settings ran on the dev server and passed.
+
+## Phase 216 — The request list's additional fields as columns and sorts
+
+Seen in the reference while checking Phase 213: its request list's Sort By Column lists the demo's additional fields after the request's own columns, and its column chooser offers them.
+
+- **Columns:** the request list's column chooser offers the request's active additional fields (Setup › Request fields) after its own columns.
+  - Each field column shows its value as the request's page does (an option's label, "Yes" for a ticked box, the text, number or date as kept).
+  - Field columns come after the list's own, in the order chosen.
+  - As the request list's columns always have, they live in the address (`col=cf.<key>`), so links and saved views keep them. The address takes only the key form, at most 20 fields.
+  - A field that is gone or switched off is left out, as it is from the request form.
+- **Sorts:** Table settings offers the same fields as sort columns (`sort=cf.<key>`), either way.
+  - **Worked out per request** (`requestFieldSortIds`, `src/lib/requests/sort-ids.ts`), as Phase 215's lists do: a number by its number, the rest by the words shown, empty last whichever way, over the view's newest 5,000.
+  - The export follows such a sort over the rows it writes (10,000 at most).
+  - The board and By template keep newest first within their columns.
+  - A sort by a field no longer active falls back to newest first.
+- **The pieces:**
+  - `parseColumns` and `requestSortOf` read the field keys.
+  - The request table renders the field cells after its own.
+  - Field definitions come from `requestFieldDefs`.
+- Not built: the request list's field columns in the card, split and board layouts, and the column search row for field columns.
+- **Tests:**
+  - **Unit tests:**
+    - Field columns after the list's own, in order, key form only, at most 20.
+    - Kept in the address and a saved view.
+    - Field sorts read in the key form either way and written back.
+    - No database order for a field sort.
+  - **An integration test on real requests:**
+    - The active fields in Setup's order.
+    - Requests sorted by a number and by a pick list's label, empty last both ways, with the list's filter kept.
+  - **A browser test:**
+    - A number field made in Setup sorts the request list most first.
+    - It shows as a column kept in the address.
+    - The field is switched off at the end.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

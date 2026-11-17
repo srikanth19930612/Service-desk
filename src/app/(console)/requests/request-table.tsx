@@ -6,7 +6,7 @@ import { useActionState, useState, type MouseEvent, type ReactNode } from "react
 import { ListToolbar, ModuleIcon } from "@/components/screens";
 import { Badge, Button, compactRows, cx, listToolButton, pillStyle, rowIconLink } from "@/components/ui";
 import type { ColumnKey } from "@/lib/requests/list-columns";
-import type { RequestSortKey } from "@/lib/requests/sort";
+import type { RequestFieldSortKey, RequestSortKey } from "@/lib/requests/sort";
 import { bulkAction } from "./actions";
 
 export type RequestRow = {
@@ -33,6 +33,8 @@ export type RequestRow = {
   unread?: boolean;
   /** The split view with this request in the preview pane. */
   quickViewHref: string;
+  /** Phase 216: the chosen additional fields' values as shown, by column key (`cf.<key>`). */
+  fields?: Record<string, string>;
 };
 
 type Option = { value: string; label: string };
@@ -61,7 +63,7 @@ const NEED_ONE = "Select at least one request.";
 const NEED_TWO = "Select at least two requests.";
 
 /** The arrow of a sortable head: down for descending, up for ascending, none when another column sorts. */
-const arrowFor = (sort: { current: RequestSortKey | null; dir: "asc" | "desc" }, key: RequestSortKey) => (sort.current === key ? (sort.dir === "desc" ? "down" : "up") : null);
+const arrowFor = (sort: { current: RequestSortKey | RequestFieldSortKey | null; dir: "asc" | "desc" }, key: RequestSortKey) => (sort.current === key ? (sort.dir === "desc" ? "down" : "up") : null);
 
 /** A column head that sorts the list, with an arrow on the active sort. */
 function SortHead({ label, href, arrow }: { label: string; href: string; arrow: "down" | "up" | null }) {
@@ -110,7 +112,7 @@ export function RequestTable({
   /** Icon tools after the paging (export, rows per page). */
   tools?: ReactNode;
   /** The current sort and where each sortable head leads. */
-  sort: { current: RequestSortKey | null; dir: "asc" | "desc"; number: string; due: string; created: string };
+  sort: { current: RequestSortKey | RequestFieldSortKey | null; dir: "asc" | "desc"; number: string; due: string; created: string };
   /**
    * Search in columns: the query parameter of each searchable column ("id" and "subject"
    * included), the values in use, hidden fields carrying the rest of the list's query, and
@@ -496,6 +498,14 @@ export function RequestTable({
                   {show.has("category") ? <td className={td}>{r.category ?? "—"}</td> : null}
                   {show.has("site") ? <td className={td}>{r.site ?? "—"}</td> : null}
                   {show.has("lastActivity") ? <td className={cx(td, "whitespace-nowrap")}>{r.lastActivity}</td> : null}
+                  {/* Phase 216: additional fields, after the list's own columns as in the heads. */}
+                  {columns
+                    .filter((c) => c.key.startsWith("cf."))
+                    .map((c) => (
+                      <td key={c.key} className={td}>
+                        {r.fields?.[c.key] || "—"}
+                      </td>
+                    ))}
                 </tr>
               ))
             )}

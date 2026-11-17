@@ -4806,6 +4806,31 @@ Seen in the reference on 17 November 2026: its problem and release lists have th
     - A release coloured by stage on the Title column.
     - Reset first and last.
 
+## Phase 233 — The request list's data export as the reference has it
+
+Seen in the reference on 17 November 2026: its request list's export opens "Data Export (CSV)". You pick All data (up to 10000 records), All data from the current view, or Selected data from the current view; the last was disabled with nothing ticked. The file is sent by email and push notification later. The dialog was opened and cancelled; nothing was exported.
+
+- **The export icon** on the request list (and its other layouts) opens **Data export (CSV)** with the same three choices:
+  - **All data (up to 10,000 records):** every request the person may see, whatever the view, search or filters.
+  - **All data from the current view:** the view, filters, search and sort, as the export did before. It is the default.
+  - **Selected data from the current view:** the requests ticked in the list, still within the view and the person's scope. Offered (with how many) only once some are ticked, and only in the list, which knows the ticks.
+- **The file downloads at once**, as ours did; the reference sends its file by email instead. Its columns are ours as before. The reference's file was not seen, so whether it has the list's columns is not known.
+- **How it is built:** `src/lib/requests/export-scope.ts` reads and writes the choice in the export's address (`scope=all|selected`, `ids=`); `src/lib/requests/export-where.ts` turns it into the requests to read for the export route.
+- **Tests:**
+  - **Unit tests:**
+    - The three choices, the current view as before.
+    - All data ignoring the view.
+    - Ticked ids read once each and well formed, at most 500.
+    - Each choice's address and the round trip.
+  - **An integration test on real requests:**
+    - The current view.
+    - All data beyond the view's search.
+    - Ticked requests limited to the view, others and unknown ids left out, none ticked giving none.
+  - **A browser test:**
+    - Two requests.
+    - Selected data disabled until one is ticked, then offered with its count.
+    - The current view's file with both, the selected one with only the ticked request, and all data with more.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

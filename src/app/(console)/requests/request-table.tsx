@@ -9,6 +9,7 @@ import type { ColumnKey } from "@/lib/requests/list-columns";
 import type { RequestFieldSortKey, RequestSortKey } from "@/lib/requests/sort";
 import { colourApplies, colourStyle, type RowColourPrefs } from "@/lib/row-colours";
 import { bulkAction } from "./actions";
+import { RequestExportMenu } from "./export-menu";
 
 export type RequestRow = {
   id: string;
@@ -109,7 +110,10 @@ export function RequestTable({
   columnSearch,
   compact = false,
   colours,
+  exportQuery,
 }: {
+  /** Phase 233: the current view's list query, for the Data export menu (which offers the ticked rows too). */
+  exportQuery?: string;
   /** Phase 231: the person's row colours (the columns they go on and the opacity). */
   colours?: RowColourPrefs;
   rows: RequestRow[];
@@ -197,7 +201,15 @@ export function RequestTable({
     <div>
       {/* The toolbar sits outside the bulk form, so the column chooser and the search keep their
           own forms; the submit buttons reach the bulk form through their form attribute. */}
-      <ListToolbar paging={paging} tools={tools}>
+      <ListToolbar
+        paging={paging}
+        tools={
+          <>
+            {exportQuery !== undefined ? <RequestExportMenu viewQuery={exportQuery} selected={[...selected]} /> : null}
+            {tools}
+          </>
+        }
+      >
         {columnsMenu}
         {search}
         {trash ? (

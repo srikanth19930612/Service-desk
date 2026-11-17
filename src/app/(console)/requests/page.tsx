@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { FavouriteStar, favouriteMenu } from "@/components/favourite-star";
-import { Columns2, Columns3, Download, LayoutGrid, List, PanelRight, SquareKanban } from "lucide-react";
+import { Columns2, Columns3, LayoutGrid, List, PanelRight, SquareKanban } from "lucide-react";
 import { FilterPanel, ListScreen, listToolButton, menuItem, NewSplitButton, Paging, ViewSelector } from "@/components/screens";
 import { ToolbarSearch } from "@/components/screens-client";
 import { cx, Input } from "@/components/ui";
@@ -32,6 +32,7 @@ import { listSavedViews, viewHref } from "@/lib/saved-views";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { RequestExportMenu } from "./export-menu";
 import { RequestBoard } from "./request-board";
 import { RequestCards } from "./request-cards";
 import { RequestPreview } from "./request-preview";
@@ -377,12 +378,9 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       </form>
     </details>
   );
-  const exportLink = (
-    // A plain link: the file downloads without a client-side navigation (see DownloadLink).
-    <a href={`/requests/export${qs({ page: 1 })}`} download title="Export CSV" aria-label="Export CSV" className={iconTool}>
-      <Download className="h-4 w-4" aria-hidden />
-    </a>
-  );
+  // Phase 233: the reference's Data Export (CSV): all data, the current view, or (in the list,
+  // which knows the ticked rows) the selected requests.
+  const exportLink = <RequestExportMenu viewQuery={qs({ page: 1 })} />;
   // Phase 213: the reference's Table settings (sort by column, rows per page, refresh frequency),
   // where the rows-per-page menu and the filter panel's sort were. The rest of the address rides along.
   const settingsKeep: Record<string, string[]> = {};
@@ -391,7 +389,6 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const rowColoursMenu = colourValues ? <RowColoursMenu list="requests" prefs={colours} fields={ROW_COLOUR_LISTS.requests} values={colourValues} columns={colourColumnsOf("requests")} /> : null;
   const tools = (
     <>
-      {exportLink}
       {rowColoursMenu}
       <TableSettings action="/requests" sorts={{ ...REQUEST_SORTS, ...fieldSorts(fieldDefs) }} sort={p.sort} dir={p.dir} size={p.size} keep={settingsKeep} defaultOrder="Newest first" refresh={{ list: "requests", minutes: refreshEvery }} density={density} />
     </>
@@ -522,6 +519,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           newButton={newButton}
           paging={paging}
           tools={tools}
+          exportQuery={qs({ page: 1 })}
           compact={density === "compact"}
           colours={colours}
           columnSearch={{

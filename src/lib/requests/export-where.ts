@@ -1,0 +1,24 @@
+// Phase 233: the requests an export takes (export-scope.ts says which), as a list query and a
+// filter: all data is the view "all"; the selected requests stay within the current view and the
+// person's scope. Server only (the list's queries).
+import type { Prisma } from "@/generated/prisma/client";
+import type { CurrentUser } from "@/lib/auth/user-context";
+import { exportRequestOf } from "./export-scope";
+import { buildListWhere, maintenanceRequestIds, parseListParams, updatedByMeIds } from "./queries";
+import { requestFieldDefs } from "./sort-ids";
+
+/** What the export reads, or null when the person may not see that list. */
+export async function requestExportWhere(user: CurrentUser, sp: URLSearchParams) {
+  const asked = exportRequestOf(sp);
+  const params = parseListParams(asked.query);
+  // Phase 222: the additional field searches of the column search row export with the list.
+  const fieldDefs = await requestFieldDefs();
+  const extra = {
+    fieldDefs,
+    ...(params.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : params.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {}),
+  };
+  const viewWhere = buildListWhere(user, params, new Date(), extra);
+  if (!viewWhere) return null;
+  const where: Prisma.RequestWhereInput = asked.scope === "selected" ? { AND: [viewWhere, { id: { in: asked.ids } }] } : viewWhere;
+  return { scope: asked.scope, params, where, fieldDefs };
+}

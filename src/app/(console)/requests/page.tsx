@@ -16,7 +16,7 @@ import { isRequestComputedSort, REQUEST_SORTS } from "@/lib/requests/sort";
 import { requestSortIds } from "@/lib/requests/sort-ids";
 import { TableSettings } from "@/components/table-settings";
 import { inIdOrder } from "@/lib/list-table";
-import { listRefreshFor } from "@/lib/list-refresh-store";
+import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { CriteriaEditor } from "@/components/criteria-editor";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { listSavedViews, viewHref } from "@/lib/saved-views";
@@ -58,7 +58,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const sortedIds = computed ? await requestSortIds(where, computed, p.dir) : null;
   const pageIds = sortedIds?.slice((p.page - 1) * p.size, p.page * p.size) ?? [];
   const include = { ...LIST_INCLUDE, site: { select: { name: true, timeZone: true } }, category: { select: { name: true } } };
-  const [settings, options, views, total, requests, closureRules, refreshEvery] = await Promise.all([
+  const [settings, options, views, total, requests, closureRules, refreshEvery, density] = await Promise.all([
     getSetting("requests"),
     loadRequestOptions(),
     listSavedViews(user.id),
@@ -70,6 +70,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         : db.request.findMany({ where, include, orderBy: requestOrderBy(p), skip: (p.page - 1) * p.size, take: p.size }),
     getSetting("closureRules"),
     listRefreshFor(user.id, "requests"),
+    listDensityFor(user.id, "requests"),
   ]);
   // One query for the technicians' presence dots.
   const online = await onlineUserIds(requests.flatMap((r) => (r.technicianId ? [r.technicianId] : [])));
@@ -277,7 +278,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const tools = (
     <>
       {exportLink}
-      <TableSettings action="/requests" sorts={REQUEST_SORTS} sort={p.sort} dir={p.dir} size={p.size} keep={settingsKeep} defaultOrder="Newest first" refresh={{ list: "requests", minutes: refreshEvery }} />
+      <TableSettings action="/requests" sorts={REQUEST_SORTS} sort={p.sort} dir={p.dir} size={p.size} keep={settingsKeep} defaultOrder="Newest first" refresh={{ list: "requests", minutes: refreshEvery }} density={density} />
     </>
   );
   const paging = <Paging total={total} page={p.page} size={p.size} hrefFor={(n) => `/requests${qs({ page: n })}`} />;
@@ -388,6 +389,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           newButton={newButton}
           paging={paging}
           tools={tools}
+          compact={density === "compact"}
           columnSearch={{
             params: Object.fromEntries(COLUMN_SEARCH.map((k) => [k, columnSearchParam(k)])),
             values: p.cs as Record<string, string>,

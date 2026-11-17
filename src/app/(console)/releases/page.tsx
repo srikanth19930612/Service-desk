@@ -16,7 +16,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
-import { listRefreshFor } from "@/lib/list-refresh-store";
+import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { isReleaseView, RELEASE_SORTS, RELEASE_VIEWS, releaseViewOrder, releaseViewWhere, type ReleaseView } from "@/lib/releases/list";
 import { releaseWhereFor } from "@/lib/releases/scope";
@@ -94,7 +94,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   const computed = sort && isReleaseComputedSort(sort) ? sort : null;
   const orderBy = (sort && !computed ? orderFor(RELEASE_SORTS[sort], dir) : releaseViewOrder(view)) as Prisma.ReleaseOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "releases") : [];
-  const refreshEvery = await listRefreshFor(user.id, "releases");
+  const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "releases"), listDensityFor(user.id, "releases")]);
   const include: Prisma.ReleaseInclude = table
     ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
     : {
@@ -258,7 +258,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
             size={size}
             keep={{ ...viewKeep, q, layout: table ? "table" : "" }}
             defaultOrder={view === "scheduled" ? "The view's order (soonest first)" : "The view's order (newest first)"}
-            refresh={{ list: "releases", minutes: refreshEvery }}
+            refresh={{ list: "releases", minutes: refreshEvery }} density={density}
           />
         </>
       }
@@ -272,7 +272,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
       ) : null}
       {bulk ? <BulkForm id={FORM} action={bulkReleaseAction} confirm={{ trash: "Move the selected releases to the trash?" }} /> : null}
       {table ? (
-        <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all releases" /> : "", "Release ID", "Title", ...columns.map((c) => c.label)]} empty="No releases here.">
+        <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all releases" /> : "", "Release ID", "Title", ...columns.map((c) => c.label)]} empty="No releases here.">
           {rows.map((r) => {
             const ref = `${prefix}${r.number}`;
             return (
@@ -298,7 +298,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
           })}
         </Table>
       ) : (
-        <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all releases" /> : "", "Release", "Status", "Release engineer", "Tasks"]} empty="No releases here.">
+        <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all releases" /> : "", "Release", "Status", "Release engineer", "Tasks"]} empty="No releases here.">
           {rows.map((raw) => {
             const r = raw as unknown as CardRow;
             const ref = `${prefix}${r.number}`;

@@ -15,7 +15,7 @@ import { Badge, cx, listToolButton, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
-import { listRefreshFor } from "@/lib/list-refresh-store";
+import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { pageSizeOf } from "@/lib/list-table";
 import { formatMoney, moneyFormatter } from "@/lib/money";
 import { PURCHASE_STATUS_LABEL } from "@/lib/purchases/labels";
@@ -65,7 +65,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
   const cards = sp.layout === "template";
   const size = pageSizeOf(sp.size);
   const columns = cards ? [] : await listColumnsFor(user.id, "purchases");
-  const refreshEvery = await listRefreshFor(user.id, "purchases");
+  const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "purchases"), listDensityFor(user.id, "purchases")]);
   const include: Prisma.PurchaseOrderInclude = cards ? CARD_INCLUDE : Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}));
   const canCreate = can(user, "purchases", "create") && !trash;
   // Phase 196: a sort worked out per order (vendor, owner, total cost ...) pages through the ids in its order.
@@ -181,7 +181,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
           {/* Phase 195: the reference's Data Export (CSV); not in the trash. */}
           {!trash ? <ListExport href={`/purchases/export?${new URLSearchParams(keep)}`} form={FORM} noun="purchase orders" /> : null}
           {!cards ? <ListColumnsMenu list="purchases" shown={columns} /> : null}
-          <TableSettings action="/purchases" sorts={PURCHASE_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: cards ? "template" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "purchases", minutes: refreshEvery }} />
+          <TableSettings action="/purchases" sorts={PURCHASE_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: cards ? "template" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "purchases", minutes: refreshEvery }} density={density} />
         </>
       }
     >
@@ -208,7 +208,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
         <form id={FORM} aria-hidden="true" className="hidden" />
       )}
       {cards ? (
-        <Table flush head={[<SelectAll key="s" name="ids" form={FORM} label="Select all purchase orders" />, "Purchase orders", "Total cost", "Required by", ...(trash ? ["Deleted time"] : [])]} empty={trash ? "No purchase orders in the trash." : "No purchase orders here."}>
+        <Table flush compact={density === "compact"} head={[<SelectAll key="s" name="ids" form={FORM} label="Select all purchase orders" />, "Purchase orders", "Total cost", "Required by", ...(trash ? ["Deleted time"] : [])]} empty={trash ? "No purchase orders in the trash." : "No purchase orders here."}>
           {rows.map((raw) => {
             const p = raw as unknown as PurchaseRow;
             return (
@@ -238,7 +238,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
         </Table>
       ) : (
         <Table
-          flush
+          flush compact={density === "compact"}
           head={[<SelectAll key="s" name="ids" form={FORM} label="Select all purchase orders" />, "PO #", "Name", ...(trash ? ["Deleted time"] : []), ...columns.map((c) => c.label)]}
           empty={trash ? "No purchase orders in the trash." : "No purchase orders here."}
         >

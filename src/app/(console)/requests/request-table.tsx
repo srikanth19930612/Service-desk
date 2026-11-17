@@ -4,7 +4,7 @@ import { AlarmClock, ArrowDown, ArrowUp, ChevronDown, Eye, Mail, Pause, Pencil, 
 import Link from "next/link";
 import { useActionState, useState, type MouseEvent, type ReactNode } from "react";
 import { ListToolbar, ModuleIcon } from "@/components/screens";
-import { Badge, Button, cx, listToolButton, pillStyle, rowIconLink } from "@/components/ui";
+import { Badge, Button, compactRows, cx, listToolButton, pillStyle, rowIconLink } from "@/components/ui";
 import type { ColumnKey } from "@/lib/requests/list-columns";
 import type { RequestSortKey } from "@/lib/requests/sort";
 import { bulkAction } from "./actions";
@@ -91,6 +91,7 @@ export function RequestTable({
   tools,
   sort,
   columnSearch,
+  compact = false,
 }: {
   rows: RequestRow[];
   options: Record<"status" | "group" | "technician" | "priority" | "category" | "site" | "requestType" | "level" | "mode" | "impact" | "urgency" | "closureCode", Option[]>;
@@ -116,6 +117,8 @@ export function RequestTable({
    * the address without any column search.
    */
   columnSearch?: { params: Record<string, string>; values: Record<string, string>; hidden: ReactNode; clearHref: string };
+  /** Phase 214: Compact rows (the person's Display density). */
+  compact?: boolean;
 }) {
   const show = new Set(columns.map((c) => c.key));
   const searchingNow = Boolean(columnSearch && Object.keys(columnSearch.values).length);
@@ -324,7 +327,7 @@ export function RequestTable({
             {columnSearch.hidden}
           </form>
         ) : null}
-        <table className="min-w-full text-[0.8667rem] text-sd-text">
+        <table data-density={compact ? "compact" : undefined} className={cx("min-w-full text-[0.8667rem] text-sd-text", compact && compactRows)}>
           <thead className="border-y border-sd-border text-left text-xs font-medium text-sd-muted">
             <tr>
               <th className={cx(th, "w-9")}>

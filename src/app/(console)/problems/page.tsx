@@ -16,7 +16,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
-import { listRefreshFor } from "@/lib/list-refresh-store";
+import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { PROBLEM_APPROVAL_LABEL, PROBLEM_STATUS_LABEL, PROBLEM_STATUSES, type ProblemStatusKey } from "@/lib/problems/labels";
@@ -95,7 +95,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const computed = sort && isProblemComputedSort(sort) ? sort : null;
   const orderBy = (sort && !computed ? orderFor(PROBLEM_SORTS[sort], dir) : problemViewOrder()) as Prisma.ProblemOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "problems") : [];
-  const refreshEvery = await listRefreshFor(user.id, "problems");
+  const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "problems"), listDensityFor(user.id, "problems")]);
   const include: Prisma.ProblemInclude = table
     ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
     : {
@@ -266,7 +266,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
         !board ? (
           <>
             {table ? <ListColumnsMenu list="problems" shown={columns} /> : null}
-            <TableSettings action="/problems" sorts={PROBLEM_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "problems", minutes: refreshEvery }} />
+            <TableSettings action="/problems" sorts={PROBLEM_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "problems", minutes: refreshEvery }} density={density} />
           </>
         ) : null
       }
@@ -290,7 +290,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
         <>
           {bulk ? <BulkForm id={FORM} action={bulkProblemAction} confirm={{ trash: "Move the selected problems to the trash?" }} /> : null}
           {table ? (
-            <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all problems" /> : "", "Problem ID", "Title", ...columns.map((c) => c.label)]} empty="No problems here.">
+            <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all problems" /> : "", "Problem ID", "Title", ...columns.map((c) => c.label)]} empty="No problems here.">
               {rows.map((p) => {
                 const ref = `${prefix}${p.number}`;
                 return (
@@ -316,7 +316,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
               })}
             </Table>
           ) : (
-            <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all problems" /> : "", "Problems", "Status", "Tasks"]} empty="No problems here.">
+            <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all problems" /> : "", "Problems", "Status", "Tasks"]} empty="No problems here.">
               {rows.map((raw) => {
                 const p = raw as unknown as CardRow;
                 const ref = `${prefix}${p.number}`;

@@ -16,6 +16,7 @@ import { SelectAll } from "@/components/select-all";
 import { TableSettings } from "@/components/table-settings";
 import { Badge, cx, Input, listToolButton, rowIconLink, Table, Td } from "@/components/ui";
 import type { ListColumn } from "@/lib/list-columns";
+import type { ListDensity } from "@/lib/list-density";
 import { pageSizeOf, sortDirOf } from "@/lib/list-table";
 import { inMilestoneView, isMilestoneView, MILESTONE_SORT_COLUMNS, MILESTONE_VIEWS, milestonePage, milestoneSortOf, scheduleNote, sortMilestones, type MilestoneView } from "@/lib/projects/milestone-list";
 import type { TrashedMilestone } from "@/lib/projects/milestones";
@@ -72,6 +73,7 @@ export function MilestonesTab({
   trash,
   columns,
   refresh,
+  density,
 }: {
   projectId: string;
   /** In the project's milestone order, already narrowed to what the person sees. */
@@ -89,6 +91,8 @@ export function MilestonesTab({
   columns: ListColumn[];
   /** Phase 193: how often this person has the tab reload itself, in minutes (0: never). */
   refresh: number;
+  /** Phase 214: this person's row spacing for the tab. */
+  density: ListDensity;
 }) {
   const inTrash = Boolean(trash) && params.mview === "trash";
   const view: MilestoneView = isMilestoneView(params.mview) ? params.mview : "all";
@@ -291,6 +295,7 @@ export function MilestonesTab({
             keep={{ tab: "milestones", mview: view !== "all" ? view : "", mlayout: table ? "table" : "", mq: q }}
             defaultOrder="Milestone order"
             refresh={{ list: "projectMilestones", minutes: refresh }}
+            density={density}
           />
           <Paging total={ordered.length} page={page} size={size} hrefFor={(n) => href({ mpage: String(n) })} />
         </div>
@@ -299,7 +304,7 @@ export function MilestonesTab({
       {bulk ? <BulkForm id={FORM} action={bulkMilestoneAction.bind(null, projectId)} confirm={{ delete: TRASH_QUESTION }} /> : null}
 
       {table ? (
-        <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all milestones" /> : "", "Title", "Status", "Priority", ...columns.map((c) => c.label)]} empty="No milestones here.">
+        <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all milestones" /> : "", "Title", "Status", "Priority", ...columns.map((c) => c.label)]} empty="No milestones here.">
           {shown.map((m) => (
             <tr key={m.id}>
               <Td className="w-[1%]">{checkbox(m)}</Td>
@@ -322,7 +327,7 @@ export function MilestonesTab({
           ))}
         </Table>
       ) : (
-        <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all milestones" /> : "", "Milestones", "Schedule end", "Tasks"]} empty="No milestones here.">
+        <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all milestones" /> : "", "Milestones", "Schedule end", "Tasks"]} empty="No milestones here.">
           {shown.map((m, i) => (
             <tr key={m.id}>
               <Td className="w-[1%] whitespace-nowrap">

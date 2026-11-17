@@ -115,13 +115,30 @@ export function Badge({ color, children, shape = "dot" }: { color?: string | nul
   );
 }
 
-export function Table({ head, children, empty, flush }: { head: ReactNode[]; children: ReactNode; empty?: string; /** No card around it: the rows fill a page panel. */ flush?: boolean }) {
+/** Phase 214: Compact rows (Table settings' Display density): less space above and below each cell. */
+export const compactRows = "[&_td]:py-1.5";
+
+export function Table({
+  head,
+  children,
+  empty,
+  flush,
+  compact,
+}: {
+  head: ReactNode[];
+  children: ReactNode;
+  empty?: string;
+  /** No card around it: the rows fill a page panel. */
+  flush?: boolean;
+  /** Compact rows (the person's Display density). */
+  compact?: boolean;
+}) {
   // Rows may come as several lists (one per kind of row): an empty list is no row.
   const rows = Array.isArray(children) ? children.flat().filter(Boolean) : children ? [children] : [];
   const Wrap = flush ? "div" : Card;
   return (
     <Wrap className="overflow-x-auto">
-      <table className="min-w-full text-[0.8125rem]">
+      <table data-density={compact ? "compact" : undefined} className={cx("min-w-full text-[0.8125rem]", compact && compactRows)}>
         <thead className={cx("border-b border-sd-border text-left text-xs font-semibold text-sd-muted", flush && "border-t")}>
           <tr>
             {head.map((h, i) => (

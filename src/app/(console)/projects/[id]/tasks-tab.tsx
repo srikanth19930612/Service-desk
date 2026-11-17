@@ -16,6 +16,7 @@ import { Badge, cx, Input, listToolButton, Table, Td } from "@/components/ui";
 import { TASK_STATUS_LABEL } from "@/lib/activities";
 import { db } from "@/lib/db";
 import type { ListColumn } from "@/lib/list-columns";
+import type { ListDensity } from "@/lib/list-density";
 import { pageSizeOf, sortDirOf } from "@/lib/list-table";
 import { BOARD_VIEWS, boardView, inView, sortTasks, type BoardTask } from "@/lib/projects/board";
 import type { ProjectAccess } from "@/lib/projects/service";
@@ -54,6 +55,8 @@ type Props<T extends TaskRow> = {
   columns: ListColumn[];
   /** Phase 193: how often this person has the tab reload itself, in minutes (0: never). */
   refresh: number;
+  /** Phase 214: this person's row spacing for the tab. */
+  density: ListDensity;
   money: (amount: number) => string;
   /** Midnight today: a scheduled end before it, with the task not done, is overdue. */
   today: Date;
@@ -63,7 +66,7 @@ type Props<T extends TaskRow> = {
   board: ReactNode;
 };
 
-export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones, access, userId, members, params, columns, refresh, money, today, editor, board }: Props<T>) {
+export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones, access, userId, members, params, columns, refresh, density, money, today, editor, board }: Props<T>) {
   const layout: TaskLayout = taskLayout(params.layout);
   const view = boardView(params.view, milestones.map((m) => m.value));
   const sort = taskListSort(params.sort);
@@ -290,6 +293,7 @@ export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones
             keep={{ tab: "tasks", view: view !== "all" ? view : "", layout: layout !== "cards" ? layout : "" }}
             defaultOrder="Scheduled start, then task order"
             refresh={{ list: "projectTasks", minutes: refresh }}
+            density={density}
           />
           <Paging total={ordered.length} page={page} size={size} hrefFor={(n) => href({ page: String(n) })} />
         </div>
@@ -298,7 +302,7 @@ export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones
       {bulk ? <BulkForm id={FORM} action={bulkTaskAction.bind(null, projectId)} confirm={{ delete: "Delete the selected tasks with their comments and files? Time logged on them stays on the project." }} /> : null}
 
       {layout === "table" ? (
-        <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all tasks" /> : "", "Title", ...columns.map((c) => c.label)]} empty={access.limit ? "No tasks of yours here." : "No tasks here."}>
+        <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all tasks" /> : "", "Title", ...columns.map((c) => c.label)]} empty={access.limit ? "No tasks of yours here." : "No tasks here."}>
           {shown.map((t) => (
             <tr key={t.id}>
               <Td className="w-[1%]">{checkbox(t)}</Td>

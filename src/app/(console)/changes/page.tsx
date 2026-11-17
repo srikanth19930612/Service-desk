@@ -20,7 +20,7 @@ import { customViewState } from "@/lib/custom-view-page";
 import { CHANGE_STAGE_ICON, CHANGE_STAGE_LABEL, CHANGE_STAGES, type ChangeStageKey } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
-import { listRefreshFor } from "@/lib/list-refresh-store";
+import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { approvalLabel, isChangeComputedSort, isStageDateSort, maintenanceLabel, stageDate } from "@/lib/changes/sort";
 import { approvedChangeIds, changeSortIds, maintenanceChangeIds } from "@/lib/changes/sort-ids";
@@ -106,7 +106,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   const computed = sort && isChangeComputedSort(sort) ? sort : null;
   const orderBy = (sort && !computed ? orderFor(CHANGE_SORTS[sort], dir) : changeViewOrder(view)) as Prisma.ChangeOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "changes") : [];
-  const refreshEvery = await listRefreshFor(user.id, "changes");
+  const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "changes"), listDensityFor(user.id, "changes")]);
   const include: Prisma.ChangeInclude = table
     ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
     : {
@@ -289,7 +289,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
               size={size}
               keep={{ ...viewKeep, q, layout: table ? "table" : "" }}
               defaultOrder={view === "upcoming" ? "The view's order (soonest first)" : "The view's order (newest first)"}
-              refresh={{ list: "changes", minutes: refreshEvery }}
+              refresh={{ list: "changes", minutes: refreshEvery }} density={density}
             />
           </>
         ) : null
@@ -312,7 +312,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
           {showBulk ? <BulkForm id={FORM} action={bulkChangeAction} confirm={{ trash: "Move the selected changes to the trash?" }} /> : null}
           {table ? (
             <Table
-              flush
+              flush compact={density === "compact"}
               head={[showBulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all changes" /> : "", "Change ID", "Title", ...columns.map((c) => c.label)]}
               empty="No changes here."
             >
@@ -341,7 +341,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
               })}
             </Table>
           ) : (
-            <Table flush head={[showBulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all changes" /> : "", "Changes", "Status", "Tasks"]} empty="No changes here.">
+            <Table flush compact={density === "compact"} head={[showBulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all changes" /> : "", "Changes", "Status", "Tasks"]} empty="No changes here.">
               {rows.map((raw) => {
                 const c = raw as unknown as CardRow;
                 const ref = `${prefix}${c.number}`;

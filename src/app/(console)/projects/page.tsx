@@ -16,7 +16,7 @@ import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { listColumnsFor } from "@/lib/list-columns-store";
-import { listRefreshFor } from "@/lib/list-refresh-store";
+import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { projectFeeds } from "@/lib/projects/feeds";
 import { DEFAULT_PROJECT_VIEW, isProjectView, PROJECT_SORTS, PROJECT_VIEWS, projectViewOrder, projectViewWhere, type ProjectView } from "@/lib/projects/list";
@@ -101,7 +101,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
   const computed = sort && isProjectComputedSort(sort) ? sort : null;
   const orderBy = (sort && !computed ? orderFor(PROJECT_SORTS[sort], dir) : projectViewOrder()) as Prisma.ProjectOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "projects") : [];
-  const refreshEvery = await listRefreshFor(user.id, "projects");
+  const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "projects"), listDensityFor(user.id, "projects")]);
   const include: Prisma.ProjectInclude = table ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {})) : CARD_INCLUDE;
   // A worked-out sort pages through its ids (the view's newest PROJECT_SORT_CANDIDATES at most).
   const sortedIds = computed ? await projectSortIds(where, computed, dir) : null;
@@ -240,7 +240,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
         tools={
           <>
             {table ? <ListColumnsMenu list="projects" shown={columns} /> : null}
-            <TableSettings action="/projects" sorts={PROJECT_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (soonest schedule end first)" refresh={{ list: "projects", minutes: refreshEvery }} />
+            <TableSettings action="/projects" sorts={PROJECT_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (soonest schedule end first)" refresh={{ list: "projects", minutes: refreshEvery }} density={density} />
           </>
         }
       >
@@ -265,7 +265,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
           />
         ) : null}
         {table ? (
-          <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all projects" /> : "", "Project ID", "Title", ...columns.map((c) => c.label), ...(trash ? ["Deleted time"] : [])]} empty="No projects here.">
+          <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all projects" /> : "", "Project ID", "Title", ...columns.map((c) => c.label), ...(trash ? ["Deleted time"] : [])]} empty="No projects here.">
             {rows.map((raw) => {
               const p = raw as unknown as ProjectRow;
               const ref = `${prefix}${p.number}`;
@@ -302,7 +302,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
             })}
           </Table>
         ) : (
-          <Table flush head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all projects" /> : "", "Projects", "Milestones", "Tasks", "Project code", "Schedule end", ...(trash ? ["Deleted time"] : [])]} empty="No projects here.">
+          <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all projects" /> : "", "Projects", "Milestones", "Tasks", "Project code", "Schedule end", ...(trash ? ["Deleted time"] : [])]} empty="No projects here.">
             {rows.map((raw) => {
               const p = raw as unknown as CardRow;
               const ref = `${prefix}${p.number}`;

@@ -192,6 +192,8 @@ model User {
   rowColours                 Json?
   /// Phase 193: Table settings' refresh frequency per list ({ list: minutes }); a list not named never refreshes by itself.
   listRefresh                Json?
+  /// Phase 214: Table settings' display density per list ({ list: "compact" }); a list not named shows Comfort rows.
+  listDensity                Json?
   /// The Activities board's columns per grouping ({ status: { order, pinned, hidden } }); none: the standard columns.
   boardColumns               Json?
   /// "Do not disturb": no bell notices (emails still arrive).

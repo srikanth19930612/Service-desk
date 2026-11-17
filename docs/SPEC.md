@@ -4139,6 +4139,28 @@ Ours had five fixed sorts in the filter panel (Newest first, Oldest first, Due s
     - An older `sort=oldest` link still sorts oldest first.
     - The refresh frequency is kept across a reload, then turned off.
 
+## Phase 214 — Display density in Table settings
+
+Seen in the reference while checking Phase 213: its lists' Table Settings end with Display Density, Compact or Comfort, beside Refresh Frequency. Ours had neither choice on its lists (the Activities board has its own, Phase 156).
+
+- **Display density** at the foot of Table settings on every list that has them:
+  - the change, release, problem, project, purchase order and request lists;
+  - a project's Tasks and Milestones tabs.
+- **Compact or Comfort**, kept for each person and apart for each list, on their user record as the refresh frequency is (Phase 193).
+  - It has its own Save ("Compact rows." / "Comfort rows."), so it does not wait on the sort and page settings.
+  - **Comfort** is the rows every list had before, so nobody's lists change until they choose; **Compact** takes about half the space above and below each cell.
+  - Table settings' icon shows as in use when Compact is chosen.
+  - Other people's choices are untouched, and the refresh frequency and the density do not overwrite each other.
+- **Where it is kept** (`src/lib/list-density.ts`, pure, with `listDensityFor` and `saveListDensity` in `list-refresh-store.ts`):
+  - Migration `phase214_list_density` adds one empty column, `User.listDensity`; no rows change.
+  - A list set to Comfort is left out of what is stored, and anything stored that is not a choice is ignored.
+- **The tables** (`Table` in `src/components/ui.tsx`, and the request list's own table) take a `compact` flag and mark themselves `data-density="compact"`.
+- Not built: the reference's density on lists without Table settings (Activities keeps its own, on its board), and a density for the whole desk at once.
+- **Tests:**
+  - **Unit tests:** the two choices, the lists that have them, Comfort until chosen, and the store with one list changed (Comfort left out, junk dropped).
+  - **An integration test on user records:** kept per person and per list; Comfort leaves the list out; the refresh frequency and the density leave each other alone; junk and a missing person are ignored.
+  - **A browser test:** the problem list goes Compact across a reload while the request list stays Comfort until it is set on its own, then both go back to Comfort.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

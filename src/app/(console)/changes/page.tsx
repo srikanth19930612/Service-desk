@@ -21,7 +21,9 @@ import { CHANGE_STAGE_ICON, CHANGE_STAGE_LABEL, CHANGE_STAGES, type ChangeStageK
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listRefreshFor } from "@/lib/list-refresh-store";
-import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
+import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
+import { approvalLabel, isChangeComputedSort, isStageDateSort, maintenanceLabel, stageDate } from "@/lib/changes/sort";
+import { approvedChangeIds, changeSortIds, maintenanceChangeIds } from "@/lib/changes/sort-ids";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { saveCustomViewAction } from "../custom-view-actions";
@@ -50,13 +52,18 @@ const COLUMN_INCLUDE: Record<string, Prisma.ChangeInclude> = {
   impact: { impact: { select: { name: true } } },
   urgency: { urgency: { select: { name: true } } },
   template: { template: { select: { name: true } } },
+  // Phase 208.
+  closureCode: { closureCode: { select: { name: true } } },
+  item: { item: { select: { name: true } } },
+  reason: { reason: { select: { name: true } } },
+  subCategory: { subCategory: { select: { name: true } } },
+  ...Object.fromEntries(
+    ["uatScheduledStart", "uatScheduledEnd", "uatActualStart", "uatActualEnd", "releaseActualStart", "releaseActualEnd"].map((k) => [
+      k,
+      { stageSchedules: { where: { stage: { in: ["uat", "release"] } }, select: { stage: true, scheduledStart: true, scheduledEnd: true, actualStart: true, actualEnd: true } } },
+    ]),
+  ),
 };
-
-/** Changes raised by maintenance schedules (MaintenanceRun rows; the change may since be deleted). */
-async function maintenanceChangeIds() {
-  const runs = await db.maintenanceRun.findMany({ where: { recordType: "CHANGE", recordId: { not: null } }, select: { recordId: true }, distinct: ["recordId"] });
-  return runs.map((r) => r.recordId!);
-}
 
 export default async function ChangesPage({ searchParams }: PageProps<"/changes">) {
   const user = await requireUser();
@@ -94,7 +101,10 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
     ? (cvs.where as Prisma.ChangeWhereInput)
     : changeViewWhere(view, { userId: user.id, now, maintenanceIds: view === "maintenance" ? await maintenanceChangeIds() : [] });
   const where: Prisma.ChangeWhereInput = { AND: [base, viewWhere, search] };
-  const orderBy = (sort ? orderFor(CHANGE_SORTS[sort], dir) : changeViewOrder(view)) as Prisma.ChangeOrderByWithRelationInput[];
+  // Phase 208: pick lists, people, stage, approval, maintenance and the stages' own dates are sorted
+  // per change (changeSortIds); every other column by the database.
+  const computed = sort && isChangeComputedSort(sort) ? sort : null;
+  const orderBy = (sort && !computed ? orderFor(CHANGE_SORTS[sort], dir) : changeViewOrder(view)) as Prisma.ChangeOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "changes") : [];
   const refreshEvery = await listRefreshFor(user.id, "changes");
   const include: Prisma.ChangeInclude = table
@@ -107,9 +117,14 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
         workflow: { select: { name: true } },
         tasks: { select: { status: true } },
       };
+  // A worked-out sort pages through its ids (the view's newest CHANGE_SORT_CANDIDATES at most).
+  const sortedIds = computed && !board ? await changeSortIds(where, computed, dir) : null;
+  const pageIds = sortedIds?.slice((page - 1) * size, page * size) ?? [];
   const [rows, total, settings, templates, people, closureCodes] = await Promise.all([
-    db.change.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
-    db.change.count({ where }),
+    sortedIds
+      ? db.change.findMany({ where: { id: { in: pageIds } }, include }).then((found) => inIdOrder(pageIds, found))
+      : db.change.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
+    sortedIds ? sortedIds.length : db.change.count({ where }),
     getSetting("itsm"),
     canCreate ? db.changeTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
     bulk && canAssign && view !== "trash"
@@ -126,6 +141,12 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
       ? (await db.change.findMany({ where: { AND: [editScope, { completedAt: null, id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id)
       : [],
   );
+  // Phase 208: the Approval status and Maintenance columns of the page's rows.
+  const shown = new Set(columns.map((c) => c.key));
+  const cellCtx: CellContext = {
+    approved: shown.has("approval") && rows.length ? await approvedChangeIds({ id: { in: rows.map((r) => r.id) } }) : new Set(),
+    maintenance: shown.has("maintenance") && rows.length ? new Set(await maintenanceChangeIds()) : new Set(),
+  };
   const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
     const p = new URLSearchParams(keep);
@@ -312,7 +333,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
                     </Td>
                     {columns.map((col) => (
                       <Td key={col.key} className="whitespace-nowrap">
-                        {changeCell(col.key, c as unknown as ChangeRow)}
+                        {changeCell(col.key, c as unknown as ChangeRow, cellCtx)}
                       </Td>
                     ))}
                   </tr>
@@ -394,22 +415,37 @@ type CardRow = {
   tasks: { status: string }[];
 };
 type ChangeRow = {
+  id: string;
   stage: string;
   createdAt: Date;
   completedAt: Date | null;
   scheduledStart: Date | null;
   scheduledEnd: Date | null;
+  nextReviewAt: Date | null;
+  retrospective: boolean;
   priority?: { name: string; color: string | null } | null;
   changeType?: { name: string; color: string | null } | null;
   risk?: { name: string; color: string | null } | null;
-} & Partial<Record<"owner" | "category" | "status" | "workflow" | "requester" | "manager" | "group" | "site" | "impact" | "urgency" | "template", Named>>;
+  stageSchedules?: { stage: string; scheduledStart: Date | null; scheduledEnd: Date | null; actualStart: Date | null; actualEnd: Date | null }[];
+} & Partial<Record<"owner" | "category" | "status" | "workflow" | "requester" | "manager" | "group" | "site" | "impact" | "urgency" | "template" | "closureCode" | "item" | "reason" | "subCategory", Named>>;
+type CellContext = { approved: Set<string>; maintenance: Set<string> };
 
 const dash = <span className="text-slate-400">—</span>;
 const when = (d: Date | null) => (d ? formatDateTime(d) : dash);
 
 /** One List view cell. */
-function changeCell(key: string, c: ChangeRow): ReactNode {
+function changeCell(key: string, c: ChangeRow, ctx: CellContext): ReactNode {
+  if (isStageDateSort(key)) return when(stageDate(c, key));
   switch (key) {
+    // Phase 208.
+    case "approval":
+      return approvalLabel(ctx.approved.has(c.id));
+    case "maintenance":
+      return maintenanceLabel(ctx.maintenance.has(c.id));
+    case "nextReview":
+      return when(c.nextReviewAt);
+    case "retrospective":
+      return c.retrospective ? "Yes" : "No";
     case "priority":
     case "changeType":
     case "risk": {

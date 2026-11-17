@@ -7,6 +7,8 @@ import { requestWhereFor, type ScopedUser } from "./scope";
 import { pageNumber, recordNumber } from "@/lib/record-number";
 import { CriteriaSchema, type Criteria } from "./criteria";
 import { criteriaWhere } from "./criteria-where";
+import { orderFor, type SortDir } from "@/lib/list-table";
+import { isRequestComputedSort, REQUEST_SORTS, requestSortOf, type RequestSortKey } from "./sort";
 
 export const VIEWS = {
   open: "Open requests",
@@ -35,14 +37,15 @@ export const VIEWS = {
 } as const;
 export type ViewKey = keyof typeof VIEWS;
 
-export const SORTS = {
-  newest: { label: "Newest first", orderBy: { createdAt: "desc" } },
-  oldest: { label: "Oldest first", orderBy: { createdAt: "asc" } },
-  due: { label: "Due soonest", orderBy: { resolutionDueAt: { sort: "asc", nulls: "last" } } },
-  updated: { label: "Recently updated", orderBy: { lastActivityAt: "desc" } },
-  number: { label: "Number", orderBy: { number: "desc" } },
-} as const satisfies Record<string, { label: string; orderBy: Prisma.RequestOrderByWithRelationInput }>;
-export type SortKey = keyof typeof SORTS;
+/**
+ * The database order of a list: its sort column either way (Phase 213, sort.ts), or newest first.
+ * A sort worked out per request has no database order: the list pages through its ids
+ * (requestSortIds), and the board and By template keep newest first within their columns.
+ */
+export function requestOrderBy(p: Pick<ListParams, "sort" | "dir">): Prisma.RequestOrderByWithRelationInput[] {
+  if (!p.sort || isRequestComputedSort(p.sort)) return [{ createdAt: "desc" }, { number: "desc" }];
+  return orderFor(REQUEST_SORTS[p.sort], p.dir) as Prisma.RequestOrderByWithRelationInput[];
+}
 
 /** The reference's "Requests updated during" choices; "" is all time (the default here). */
 export const RANGES = {
@@ -87,7 +90,9 @@ export type ListParams = {
   templateId: string;
   /** Service category of the request's template ("template categories"). */
   serviceCategoryId: string;
-  sort: SortKey;
+  /** Phase 213: the sort column (null: newest first) and its way; older sort names are read as their column. */
+  sort: RequestSortKey | null;
+  dir: SortDir;
   page: number;
   /** Rows per page: 10, 25, 50, 75 or 100 (the reference's choices). */
   size: number;
@@ -102,7 +107,7 @@ const LAYOUTS = ["list", "board", "templates", "card", "split"] as const;
 export function parseListParams(sp: Record<string, string | string[] | undefined>): ListParams {
   const s = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   const view = (s("view") in VIEWS ? s("view") : "open") as ViewKey;
-  const sort = (s("sort") in SORTS ? s("sort") : "newest") as SortKey;
+  const { sort, dir } = requestSortOf(s("sort"), s("dir"));
   const day = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) && DateTime.fromISO(v).isValid ? v : "");
   const cs: ListParams["cs"] = {};
   for (const key of COLUMN_SEARCH) {
@@ -126,6 +131,7 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     templateId: s("template"),
     serviceCategoryId: s("service"),
     sort,
+    dir,
     page: pageNumber(s("page")),
     size: [10, 25, 50, 75, 100].includes(Number(s("size"))) ? Number(s("size")) : 25,
     layout: LAYOUTS.find((l) => l === s("layout")) ?? "list",

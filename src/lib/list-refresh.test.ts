@@ -19,11 +19,13 @@ describe("the choices", () => {
 });
 
 describe("the lists", () => {
-  it("are the seven with Table settings, each also a column list", () => {
-    expect([...REFRESH_LISTS].sort()).toEqual(["changes", "problems", "projectMilestones", "projectTasks", "projects", "purchases", "releases"]);
-    for (const list of REFRESH_LISTS) expect(Object.hasOwn(LIST_COLUMN_SETS, list)).toBe(true);
+  it("are the eight with Table settings, each also a column list but the request list (its own columns)", () => {
+    expect([...REFRESH_LISTS].sort()).toEqual(["changes", "problems", "projectMilestones", "projectTasks", "projects", "purchases", "releases", "requests"]);
+    for (const list of REFRESH_LISTS) if (list !== "requests") expect(Object.hasOwn(LIST_COLUMN_SETS, list)).toBe(true);
     expect(isRefreshList("projects")).toBe(true);
-    for (const bad of ["requests", "contracts", "activities", "toString", "", null]) expect(isRefreshList(bad)).toBe(false);
+    // Phase 213: the request list got Table settings, refresh included.
+    expect(isRefreshList("requests")).toBe(true);
+    for (const bad of ["contracts", "activities", "toString", "", null]) expect(isRefreshList(bad)).toBe(false);
   });
 });
 
@@ -45,7 +47,7 @@ describe("each person's choice", () => {
     expect(two).toEqual({ projects: 3, purchases: 30 });
     expect(refreshFor(two, "projects")).toBe(3);
     expect(withRefresh(two, "projects", 0)).toEqual({ purchases: 30 });
-    expect(withRefresh({ projects: 99, requests: 5, toString: 3, problems: 10 }, "changes", 15)).toEqual({ problems: 10, changes: 15 });
+    expect(withRefresh({ projects: 99, contracts: 5, toString: 3, problems: 10 }, "changes", 15)).toEqual({ problems: 10, changes: 15 });
   });
 });
 

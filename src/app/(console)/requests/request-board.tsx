@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
 import { ActionForm } from "@/components/action-form";
 import { db } from "@/lib/db";
-import { isOverdueNow, LIST_INCLUDE, SORTS, type ListParams } from "@/lib/requests/queries";
+import { isOverdueNow, LIST_INCLUDE, requestOrderBy, type ListParams } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import { formatDateTime } from "@/lib/time";
 import { bulkAction } from "./actions";
@@ -43,7 +43,7 @@ export async function RequestBoard({
       db.request.findMany({
         where: { AND: [where, { statusId: s.value }] },
         include: LIST_INCLUDE,
-        orderBy: [SORTS[params.sort].orderBy, { number: "desc" }],
+        orderBy: requestOrderBy(params),
         take: PER_COLUMN,
       }),
     ),

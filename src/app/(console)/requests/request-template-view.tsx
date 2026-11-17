@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
 import { Badge } from "@/components/ui";
 import { db } from "@/lib/db";
-import { LIST_INCLUDE, SORTS, type ListParams } from "@/lib/requests/queries";
+import { LIST_INCLUDE, requestOrderBy, type ListParams } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import { formatDateTime } from "@/lib/time";
 
@@ -32,7 +32,7 @@ export async function RequestTemplateView({
       rows: await db.request.findMany({
         where: { AND: [where, { templateId: c.templateId }] },
         include: LIST_INCLUDE,
-        orderBy: [SORTS[params.sort].orderBy, { number: "desc" }],
+        orderBy: requestOrderBy(params),
         take: PER_GROUP,
       }),
     })),

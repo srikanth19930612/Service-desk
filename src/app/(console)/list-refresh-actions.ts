@@ -15,7 +15,8 @@ export async function saveListRefreshAction(list: string, _: FormState, formData
   if (minutes === null) return { error: "Choose how often the list refreshes." };
   await saveListRefresh(user.id, list, minutes);
   // A list inside a record page (a project's tasks) names its route pattern, which needs the type.
-  const path = LIST_COLUMN_SETS[list].path;
+  // The request list keeps its own columns (Phase 213 added its refresh), the others are column lists.
+  const path = list === "requests" ? "/requests" : LIST_COLUMN_SETS[list].path;
   if (path.includes("[")) revalidatePath(path, "page");
   else revalidatePath(path);
   return { ok: true, message: minutes ? `Refreshes every ${refreshLabel(minutes)}.` : "Refresh turned off." };

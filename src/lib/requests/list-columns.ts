@@ -47,7 +47,10 @@ export function listQuery(p: ListParams, patch: Partial<ListParams> = {}, cols: 
   if (m.kind) out.set("kind", m.kind);
   if (m.templateId) out.set("template", m.templateId);
   if (m.serviceCategoryId) out.set("service", m.serviceCategoryId);
-  if (m.sort !== "newest") out.set("sort", m.sort);
+  if (m.sort) {
+    out.set("sort", m.sort);
+    out.set("dir", m.dir);
+  }
   if (m.page > 1) out.set("page", String(m.page));
   if (m.size !== 25) out.set("size", String(m.size));
   if (m.layout !== "list") out.set("layout", m.layout);

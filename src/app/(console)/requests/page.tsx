@@ -11,7 +11,12 @@ import { db } from "@/lib/db";
 import { onlineUserIds } from "@/lib/presence";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { LIST_COLUMNS, listQuery, parseColumns } from "@/lib/requests/list-columns";
-import { buildListWhere, COLUMN_SEARCH, columnSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, SORTS, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
+import { buildListWhere, COLUMN_SEARCH, columnSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, requestOrderBy, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
+import { isRequestComputedSort, REQUEST_SORTS } from "@/lib/requests/sort";
+import { requestSortIds } from "@/lib/requests/sort-ids";
+import { TableSettings } from "@/components/table-settings";
+import { inIdOrder } from "@/lib/list-table";
+import { listRefreshFor } from "@/lib/list-refresh-store";
 import { CriteriaEditor } from "@/components/criteria-editor";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { listSavedViews, viewHref } from "@/lib/saved-views";
@@ -47,21 +52,24 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const trash = p.view === "trash";
 
   const serviceCategories = (await db.serviceCategory.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } })).map((c) => ({ value: c.id, label: c.name }));
-  const [settings, options, views, total, requests, closureRules] = await Promise.all([
+  // Phase 213: a sort worked out per request (people and pick lists) pages through its ids, the
+  // view's newest REQUEST_SORT_CANDIDATES at most; the board and By template keep their own order.
+  const computed = p.sort && isRequestComputedSort(p.sort) && !board && !byTemplate ? p.sort : null;
+  const sortedIds = computed ? await requestSortIds(where, computed, p.dir) : null;
+  const pageIds = sortedIds?.slice((p.page - 1) * p.size, p.page * p.size) ?? [];
+  const include = { ...LIST_INCLUDE, site: { select: { name: true, timeZone: true } }, category: { select: { name: true } } };
+  const [settings, options, views, total, requests, closureRules, refreshEvery] = await Promise.all([
     getSetting("requests"),
     loadRequestOptions(),
     listSavedViews(user.id),
-    db.request.count({ where }),
+    sortedIds ? sortedIds.length : db.request.count({ where }),
     board || byTemplate
       ? []
-      : db.request.findMany({
-      where,
-      include: { ...LIST_INCLUDE, site: { select: { name: true, timeZone: true } }, category: { select: { name: true } } },
-      orderBy: [SORTS[p.sort].orderBy, { number: "desc" }],
-      skip: (p.page - 1) * p.size,
-      take: p.size,
-    }),
+      : sortedIds
+        ? db.request.findMany({ where: { id: { in: pageIds } }, include }).then((found) => inIdOrder(pageIds, found))
+        : db.request.findMany({ where, include, orderBy: requestOrderBy(p), skip: (p.page - 1) * p.size, take: p.size }),
     getSetting("closureRules"),
+    listRefreshFor(user.id, "requests"),
   ]);
   // One query for the technicians' presence dots.
   const online = await onlineUserIds(requests.flatMap((r) => (r.technicianId ? [r.technicianId] : [])));
@@ -112,7 +120,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     <>
       <FilterPanel active={Boolean(p.statusId || p.priorityId || p.groupId || p.technicianId || p.serviceCategoryId || p.kind)}>
         <form className="flex flex-wrap items-center gap-2">
-          {hiddenFor(currentQuery, ["status", "priority", "group", "technician", "service", "kind", "sort"])}
+          {hiddenFor(currentQuery, ["status", "priority", "group", "technician", "service", "kind"])}
           {filterSelect("status", p.statusId, "Status", options.status)}
           {filterSelect("priority", p.priorityId, "Priority", options.priority)}
           {filterSelect("group", p.groupId, "Group", options.group, { value: "none", label: "No group" })}
@@ -122,13 +130,6 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
             { value: "INCIDENT", label: "Incidents" },
             { value: "SERVICE_REQUEST", label: "Service requests" },
           ])}
-          <select name="sort" defaultValue={p.sort} aria-label="Sort" className={control}>
-            {(Object.keys(SORTS) as (keyof typeof SORTS)[]).map((s) => (
-              <option key={s} value={s}>
-                {SORTS[s].label}
-              </option>
-            ))}
-          </select>
           <button className={listToolButton}>Apply</button>
           <Link href={`/requests${qs({ statusId: "", priorityId: "", groupId: "", technicianId: "", serviceCategoryId: "", kind: "", page: 1 })}`} className="px-2 text-[0.8667rem] text-sd-muted hover:underline">
             Clear
@@ -269,21 +270,14 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       <Download className="h-4 w-4" aria-hidden />
     </a>
   );
+  // Phase 213: the reference's Table settings (sort by column, rows per page, refresh frequency),
+  // where the rows-per-page menu and the filter panel's sort were. The rest of the address rides along.
+  const settingsKeep: Record<string, string[]> = {};
+  for (const [k, v] of entries(currentQuery, ["sort", "dir", "size", "page"])) (settingsKeep[k] ??= []).push(v);
   const tools = (
     <>
       {exportLink}
-      <details data-menu="rows" className="relative">
-        <summary title="Rows per page" aria-label="Rows per page" className={cx(iconTool, "cursor-pointer list-none")}>
-          <List className="h-4 w-4" aria-hidden />
-        </summary>
-        <div className="absolute right-0 z-30 mt-1 w-28 rounded border border-sd-border bg-white py-1 shadow-lg">
-          {[10, 25, 50, 75, 100].map((size) => (
-            <Link key={size} href={`/requests${qs({ size, page: 1 })}`} aria-current={size === p.size ? "true" : undefined} className={cx(menuItem, size === p.size && "font-semibold")}>
-              {size}
-            </Link>
-          ))}
-        </div>
-      </details>
+      <TableSettings action="/requests" sorts={REQUEST_SORTS} sort={p.sort} dir={p.dir} size={p.size} keep={settingsKeep} defaultOrder="Newest first" refresh={{ list: "requests", minutes: refreshEvery }} />
     </>
   );
   const paging = <Paging total={total} page={p.page} size={p.size} hrefFor={(n) => `/requests${qs({ page: n })}`} />;
@@ -402,9 +396,11 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           }}
           sort={{
             current: p.sort,
-            number: `/requests${qs({ sort: "number", page: 1 })}`,
-            due: `/requests${qs({ sort: "due", page: 1 })}`,
-            created: `/requests${qs({ sort: p.sort === "newest" ? "oldest" : "newest", page: 1 })}`,
+            dir: p.dir,
+            number: `/requests${qs({ sort: "id", dir: "desc", page: 1 })}`,
+            due: `/requests${qs({ sort: "dueBy", dir: "asc", page: 1 })}`,
+            // Newest first (the list's own order), then oldest first, then back.
+            created: `/requests${qs(p.sort === "created" && p.dir === "asc" ? { sort: null, page: 1 } : { sort: "created", dir: "asc", page: 1 })}`,
           }}
         />
       )}

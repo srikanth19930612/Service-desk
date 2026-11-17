@@ -3762,7 +3762,7 @@ Seen in the reference while checking this phase: the Table Settings of its proje
 - **Table settings** (`src/components/table-settings.tsx`) on the seven lists that have them (projects, problems, changes, releases, purchase orders, and a project's Tasks and Milestones tabs) end with **Refresh frequency** and its own Save, under the sort and page settings, which stay in the address as before. The message says "Refreshes every 3 minutes." or "Refresh turned off."; the settings icon is highlighted while one is on. The board layouts have no Table settings and do not refresh.
 - **The refresh** (`src/components/list-refresher.tsx`): every so many minutes the list's data is fetched again in place (Next's router refresh), so the address, the view, the search, the layout, the scroll position and anything typed stay. A refresh that comes due waits, and tries again 15 seconds later, while a menu of the page is open, rows are ticked for a bulk action, or the cursor is in a field (the search, Quick add, a form), so nothing closes or is lost under the person; in a background tab it waits until the tab is looked at again. On a project page only the open tab's list refreshes.
 - **Trashed projects** are no longer links: their pages are gone while they are in the trash (Phase 189), so the trash shows each project's number and title as plain text in both layouts, as the purchase order trash does (Phase 192).
-- Not built: a refresh on the lists without Table settings (the request list, Activities and the others), and taking a choice the moment it is picked, as the reference does (ours has its Save).
+- Not built: a refresh on the lists without Table settings (Activities and the others; the request list got Table settings with its refresh in Phase 213), and taking a choice the moment it is picked, as the reference does (ours has its Save).
 - **Tests:** unit tests for the choices and their labels, reading them from a form or the store, the seven lists, each person's choice per list (Never for none, junk dropped, Never leaving the list out) and when a due refresh waits (a background tab, an open menu, ticked rows, typing); an integration test for the choice kept per person and per list, replaced and cleared, three lists saved at the same moment, the columns and the refresh leaving each other alone, and junk or a missing person ignored; a browser test, with the browser's clock moved on, for the reference's choices, the choice kept across a reload and apart from the purchase list, a project added elsewhere appearing after 3 minutes with nothing done, ticked rows and an open menu holding the refresh back until they are cleared, a background tab waiting and refreshing once it is shown again, and Never stopping it. The Phase 189 browser test checks that the trash links to no project in either layout.
 
 ## Phase 194 — Files on the new and edit forms
@@ -4092,6 +4092,52 @@ Ours had none of these dates in either builder.
     - Next review on this week and not set.
     - A release's Next review on and Last updated time.
   - **A browser test:** the change builder offers the new columns, and "UAT scheduled start is empty" shows a new change while "is not empty" hides it.
+
+## Phase 213 — The request list's Table settings as the reference has them
+
+Seen in the reference while checking this phase: its request list has the Table Settings the other lists have:
+- Records Per Page.
+- Sort By Column, either way. It offers 38 of the request's columns: Total Cost, Subject, Mode, Last Updated By, Group, Requester Name, Created Date, Item, Workflow, Level, On Behalf Of User, Impact, Service Category, SLA, Resolved Time, Priority, Created By, Scheduled Start and End Time, Response Due Date, Last Updated Time, Sub Category, Status, Template, Request Type, Completed by Denial, ID, Responded Time, Urgency, Department, Editor, Technician, Due by date, Site, Completed Time, Service Cost, Category, Maintenance and Project ID. It also offers its demo's additional fields.
+- Refresh Frequency.
+- Display Density.
+
+Ours had five fixed sorts in the filter panel (Newest first, Oldest first, Due soonest, Recently updated, Number), a rows-per-page menu, and no refresh.
+
+- **Table settings** on the request list (`src/components/table-settings.tsx`, as on the other lists) replace the rows-per-page menu and the filter panel's sort. They keep the rest of the address: the view, filters, column searches, the advanced filter, the time range, the layout and the chosen columns. Table settings now carry a repeated address value, such as the request list's columns.
+- **Sort columns** (`REQUEST_SORTS`, `src/lib/requests/sort.ts`): every one of the reference's that has a field here, either way.
+  - **In the database:** ID, Subject, Created date, Due by date, Response due date, Responded time, Resolved time, Completed time (the closing time), Last updated time (the last activity) and Status (by name). Empty dates come last either way; ties go by request number, newest first.
+  - **Worked out per request** (`requestSortIds`, `src/lib/requests/sort-ids.ts`), as on the change, release, problem and project lists:
+    - Requester name, Technician, Group, Created by, Department, Site, Category, Sub category, Item, Level, Mode, Request type, SLA and Template go by name.
+    - **Service category** goes by the template's service category.
+    - **Priority**, **Impact** and **Urgency** follow their order in Setup.
+    - Requests without a value come last either way.
+    - The list pages through the view's newest 5,000.
+    - The export follows such a sort over the same rows it exports (10,000 at most).
+    - The board and By template keep newest first within their columns.
+- **Older sorts are still read:** saved views and links keep working. Oldest first reads as Created date ascending, Due soonest as Due by date ascending, Recently updated as Last updated time descending, Number as ID descending, and Newest first as no column. A saved view is stored in the new form (`sort` and `dir`).
+- **The column heads** that sorted the list (ID, Due by, Created) lead to the same columns, with the arrow showing which way.
+- **Refresh frequency:** kept for each person, as on the other lists (Phase 193). The request list is now one of the lists that have it.
+- Not built:
+  - **Sorts:** Total Cost, Service Cost, Last Updated By, On Behalf Of User, Workflow, Scheduled Start and End Time, Completed by Denial, Editor, Maintenance and Project ID. None has a field to sort by here.
+  - **Other settings:** sorting by additional fields, and Display Density.
+- **Tests:**
+  - **Unit tests:**
+    - The reference's sort columns are offered (not those without a field).
+    - Each sort is either worked out per request or a database order: due dates with empty last, status by name, the number alone.
+    - The sort in an address: a column and a way, each older sort read as its column, and junk read as none.
+    - The address written back with its way.
+    - A request's sort value: a name, the template's service category, a pick list's place, with no technician last both ways.
+    - Older tests now expect a saved "oldest first" view stored as Created date ascending, and the request list among the refresh lists.
+  - **An integration test on real requests:**
+    - Technicians by name, with none last both ways.
+    - Urgency in its Setup order against its name.
+    - The template's service category, and the template.
+    - The list's own filter kept.
+    - Due by date with no date last both ways.
+  - **A browser test:**
+    - Subject sorts both ways from Table settings, with 10 rows a page and the chosen columns kept in the address.
+    - An older `sort=oldest` link still sorts oldest first.
+    - The refresh frequency is kept across a reload, then turned off.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

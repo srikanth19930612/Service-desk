@@ -32,8 +32,8 @@ export function TableSettings({
   sort: string | null;
   dir: SortDir;
   size: number;
-  /** Other address values to keep (view, search, layout). */
-  keep: Record<string, string>;
+  /** Other address values to keep (view, search, layout); a list of values for a repeated one (Phase 213: the request list's columns). */
+  keep: Record<string, string | string[]>;
   /** What the view sorts by when no column is picked, as words. */
   defaultOrder: string;
   /** The address names of the three settings (Phase 191: a tab beside another list uses its own). */
@@ -53,9 +53,9 @@ export function TableSettings({
       <div className="absolute right-0 z-30 mt-1 w-64 space-y-3 rounded-md border border-sd-border bg-white p-3 text-[0.8rem] shadow-lg">
         <form method="get" action={action} className="space-y-2">
           {Object.entries(keep)
-            .filter(([, v]) => v)
-            .map(([k, v]) => (
-              <input key={k} type="hidden" name={k} value={v} />
+            .flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).filter(Boolean).map((one, i) => [k, one, i] as const))
+            .map(([k, v, i]) => (
+              <input key={`${k}-${i}`} type="hidden" name={k} value={v} />
             ))}
           {/* Labels apart from their selects, so each select is named by its label alone. */}
           <div>

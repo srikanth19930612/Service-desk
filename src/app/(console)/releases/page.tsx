@@ -17,7 +17,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { customViewKey } from "@/lib/favourite-views";
-import { favouriteViewsFor } from "@/lib/favourite-views-store";
+import { favouriteStateFor } from "@/lib/favourite-views-store";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { fieldColumns, fieldOf, fieldSorts, fieldText, type ListFieldDef } from "@/lib/list-fields";
@@ -169,13 +169,14 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
     .filter((v) => v !== "trash" || deleteScope)
     .map((v) => ({ key: v, label: RELEASE_VIEWS[v], href: `/releases${qs({ view: v, saved: null, cv: null, page: null })}` }));
   const cvHref = (id: string, edit?: boolean) => `/releases${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`;
-  const favKeys = await favouriteViewsFor(user.id, "releases");
+  const { keys: favKeys, pinned } = await favouriteStateFor(user.id, "releases");
   const fav = favouriteMenu(
     "releases",
     favKeys,
     viewLinks,
     cvs.views.map((v) => ({ id: v.id, name: v.name, href: cvHref(v.id) })),
     custom ? (cvs.saved ? customViewKey(cvs.saved.id) : undefined) : view,
+    pinned,
   );
 
   return (
@@ -207,6 +208,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
             open={cvs.editing}
             editing={cvs.editing}
           />
+          {fav.quickLinks}
         </div>
       }
       right={

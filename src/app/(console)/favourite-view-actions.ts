@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth/session";
 import { isFavouriteKey, isFavouriteList } from "@/lib/favourite-views";
-import { moveFavouriteView, setFavouriteView } from "@/lib/favourite-views-store";
+import { moveFavouriteView, setFavouritesPinned, setFavouriteView } from "@/lib/favourite-views-store";
 
 /**
  * Phase 218: stars a view of a list as a favourite (`on`), or takes the star off. The list's page
@@ -13,6 +13,14 @@ export async function setFavouriteViewAction(list: string, key: string, on: bool
   const user = await requireUser();
   if (!isFavouriteList(list) || !isFavouriteKey(key)) return;
   await setFavouriteView(user.id, list, key, on);
+  revalidatePath(`/${list}`);
+}
+
+/** Phase 220: pins the person's favourites on a list as quick links beside its title, or unpins them. */
+export async function setFavouritesPinnedAction(list: string, on: boolean): Promise<void> {
+  const user = await requireUser();
+  if (!isFavouriteList(list)) return;
+  await setFavouritesPinned(user.id, list, on === true);
   revalidatePath(`/${list}`);
 }
 

@@ -1,6 +1,6 @@
 // Phase 218: the favourite views kept per person and per list.
 import { describe, expect, it } from "vitest";
-import { customViewKey, FAVOURITE_LISTS, favouritesFor, isFavouriteKey, isFavouriteList, MAX_FAVOURITES, withFavourite, withFavouriteMoved } from "./favourite-views";
+import { customViewKey, FAVOURITE_LISTS, favouritesFor, isFavouriteKey, isFavouriteList, MAX_FAVOURITES, pinnedListsWith, withFavourite, withFavouriteMoved } from "./favourite-views";
 
 describe("favourite keys", () => {
   it("takes a built-in view's key or a custom view's id behind cv:", () => {
@@ -82,6 +82,19 @@ describe("withFavourite", () => {
     expect(keys).toHaveLength(MAX_FAVOURITES);
     expect(keys[0]).toBe("v3");
     expect(keys.at(-1)).toBe(`v${MAX_FAVOURITES + 2}`);
+  });
+});
+
+describe("pinnedListsWith (Phase 220)", () => {
+  it("pins a list once and unpins it, leaving the other lists pinned", () => {
+    expect(pinnedListsWith(null, "changes", true)).toEqual(["changes"]);
+    expect(pinnedListsWith(["changes"], "changes", true)).toEqual(["changes"]);
+    expect(pinnedListsWith(["requests", "changes"], "changes", false)).toEqual(["requests"]);
+    expect(pinnedListsWith([], "problems", false)).toEqual([]);
+  });
+
+  it("drops lists it does not know and repeats", () => {
+    expect(pinnedListsWith(["assets", "requests", "requests"], "projects", true)).toEqual(["requests", "projects"]);
   });
 });
 

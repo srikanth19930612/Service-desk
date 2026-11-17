@@ -1,11 +1,12 @@
 // Phase 218: the star beside a view in a list's view menu (the reference's "Add to favorites"), and
 // the Favourites section at the top of the menu. Plain forms, so they work before the page's
 // scripts load; the list reloads with the new Favourites. Phase 219: the section shows when it is
-// empty too (as the reference's does), and each favourite moves up and down.
+// empty too (as the reference's does), and each favourite moves up and down. Phase 220: a pin on the
+// section shows the favourites as quick links beside the list's title.
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ChevronDown, ChevronUp, Star } from "lucide-react";
-import { moveFavouriteViewAction, setFavouriteViewAction } from "@/app/(console)/favourite-view-actions";
+import { ChevronDown, ChevronUp, Pin, PinOff, Star } from "lucide-react";
+import { moveFavouriteViewAction, setFavouritesPinnedAction, setFavouriteViewAction } from "@/app/(console)/favourite-view-actions";
 import type { ViewLink } from "@/components/screens";
 import { ViewMenuSearch } from "@/components/view-menu-search";
 import { cx } from "@/components/ui";
@@ -37,11 +38,32 @@ function MoveButton({ list, viewKey, label, by }: { list: FavouriteList; viewKey
 
 const heading = "px-2 pb-1 pt-1 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted";
 
+/** Phase 220: the pin on the Favourites heading (the reference's "pin-unpin-favorites"). */
+function PinButton({ list, pinned }: { list: FavouriteList; pinned: boolean }) {
+  const Icon = pinned ? PinOff : Pin;
+  return (
+    <form action={setFavouritesPinnedAction.bind(null, list, !pinned)} className="flex shrink-0">
+      <button
+        type="submit"
+        aria-label={pinned ? "Unpin favourites" : "Pin favourites as quick links"}
+        aria-pressed={pinned}
+        title={pinned ? "Unpin favourites" : "Pinning shows the favourites as quick links beside the list's title."}
+        className={cx(iconButton, pinned ? "text-indigo-700" : "", "hover:text-indigo-700")}
+      >
+        <Icon className="h-3.5 w-3.5" aria-hidden />
+      </button>
+    </form>
+  );
+}
+
 /** The person's favourite views of a list, in their order, each to move or take off. */
-export function FavouriteViews({ list, links, current }: { list: FavouriteList; links: ViewLink[]; current?: string }) {
+export function FavouriteViews({ list, links, current, pinned = false }: { list: FavouriteList; links: ViewLink[]; current?: string; pinned?: boolean }) {
   return (
     <nav aria-label="Favourite views" className="mb-1 border-b border-sd-border pb-1">
-      <div className={heading}>Favourites</div>
+      <div className="flex items-center justify-between pr-0.5">
+        <div className={heading}>Favourites</div>
+        <PinButton list={list} pinned={pinned} />
+      </div>
       {links.length ? (
         links.map((v, i) => (
           <div key={v.key} data-view-label={v.label} className={cx("flex items-center gap-0.5 rounded-md", v.key === current ? "bg-indigo-50" : "hover:bg-slate-100")}>
@@ -61,10 +83,36 @@ export function FavouriteViews({ list, links, current }: { list: FavouriteList; 
 }
 
 /**
- * What a list's view menu needs for favourites: the search box, the Favourites section, and the
- * star for each built-in view. `custom` are the list's custom or saved views the person sees, with
- * their links. A favourite that is not among the views given (deleted, or no longer the person's to
- * see) is left out.
+ * Phase 220: pinned favourites as quick links beside the list's title, as the reference shows them.
+ * They scroll sideways when there are more than the width holds (the reference shows as many as the
+ * screen allows); on a phone they stay in the view menu only.
+ */
+export function QuickLinks({ links, current }: { links: ViewLink[]; current?: string }) {
+  if (!links.length) return null;
+  return (
+    <nav aria-label="Quick links" className="hidden max-w-[min(36rem,45vw)] items-center gap-1 overflow-x-auto sm:flex">
+      {links.map((v) => (
+        <Link
+          key={v.key}
+          href={v.href}
+          aria-current={v.key === current ? "page" : undefined}
+          className={cx(
+            "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 text-[0.75rem]",
+            v.key === current ? "border-indigo-300 bg-indigo-50 font-medium text-indigo-700" : "border-sd-border bg-white text-sd-text hover:bg-slate-50",
+          )}
+        >
+          {v.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * What a list's view menu needs for favourites: the search box, the Favourites section, the star
+ * for each built-in view, and (Phase 220) the quick links when the person pinned them. `custom` are
+ * the list's custom or saved views the person sees, with their links. A favourite that is not among
+ * the views given (deleted, or no longer the person's to see) is left out.
  */
 export function favouriteMenu(
   list: FavouriteList,
@@ -72,7 +120,8 @@ export function favouriteMenu(
   builtIn: ViewLink[],
   custom: { id: string; name: string; href: string }[],
   current?: string,
-): { search: ReactNode; favourites: ReactNode; star: (v: ViewLink) => ReactNode } {
+  pinned = false,
+): { search: ReactNode; favourites: ReactNode; star: (v: ViewLink) => ReactNode; quickLinks: ReactNode } {
   const byKey = new Map<string, ViewLink>([
     ...builtIn.map((v) => [v.key, v] as const),
     ...custom.map((c) => [customViewKey(c.id), { key: customViewKey(c.id), label: c.name, href: c.href }] as const),
@@ -81,7 +130,8 @@ export function favouriteMenu(
   const on = new Set(keys);
   return {
     search: <ViewMenuSearch />,
-    favourites: <FavouriteViews list={list} links={links} current={current} />,
+    favourites: <FavouriteViews list={list} links={links} current={current} pinned={pinned} />,
     star: (v) => <FavouriteStar list={list} viewKey={v.key} label={v.label} on={on.has(v.key)} />,
+    quickLinks: pinned ? <QuickLinks links={links} current={current} /> : null,
   };
 }

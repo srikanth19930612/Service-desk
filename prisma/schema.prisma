@@ -196,6 +196,8 @@ model User {
   listDensity                Json?
   /// Phase 218: the views starred as favourites per list ({ list: ["open", "cv:<saved view id>"] }), listed first in its view menu.
   favouriteViews             Json?
+  /// Phase 220: the lists whose favourites are pinned as quick links beside the list's title.
+  pinnedFavouriteLists       String[]                    @default([])
   /// The Activities board's columns per grouping ({ status: { order, pinned, hidden } }); none: the standard columns.
   boardColumns               Json?
   /// "Do not disturb": no bell notices (emails still arrive).

@@ -4269,7 +4269,7 @@ Phases 172 to 175 left out two things seen in the reference's view menus: the st
   - `src/components/favourite-star.tsx`: the star, the Favourites section and `favouriteMenu` for a list page.
   - `src/components/view-menu-search.tsx`: the search box.
   - `ViewSelector` takes `search`, `favourites` and `star`.
-- **Not built:** pinned quick links (the reference's pinned views). Favourites on the request list, and dropping a deleted view's star for its owner, came in Phase 219.
+- **Not built here:** pinned quick links (the reference's pinned views) came in Phase 220. Favourites on the request list, and dropping a deleted view's star for its owner, came in Phase 219.
 - **Tests:**
   - **Unit tests:**
     - Favourite keys: built-in view keys and `cv:<id>` only.
@@ -4316,7 +4316,7 @@ A Pending Requests star was added there and taken off again.
   - A request list saved view, or a custom view on the other lists.
   - Someone else's star on a deleted public view is still only hidden.
 - **Not built:**
-  - Pinned quick links.
+  - Pinned quick links (built in Phase 220).
   - Dragging favourites (they move with the buttons).
   - The reference's request menu groups: My groups, Shared requests and Request type. Our request views are a single list.
 - **Tests:**
@@ -4341,6 +4341,44 @@ A Pending Requests star was added there and taken off again.
     - Removing the saved view taking its star.
     - Both stars off.
   - The Phase 218 browser test now expects the empty section's words.
+
+## Phase 220 — Favourites pinned as quick links
+
+Seen in the reference while checking this phase: its FAVORITES heading has a pin, titled "Pinning will show the favorites as quick links on the top. Quick link count will be based on the screen resolution."
+- Pinned, the favourites show as a row of pill links after the list's title and filter icon, and the pin reads "Unpin favorites".
+- Two request views were starred and pinned there to see it; all of it was taken off again.
+
+- **The pin** sits on the Favourites heading of every list with favourites:
+  - The change, release, problem, project, purchase order and request lists.
+  - "Pin favourites as quick links" or "Unpin favourites", with its state for screen readers.
+  - Pinning keeps the favourites as they are; unpinning only hides the quick links.
+- **Quick links** (`QuickLinks`, `src/components/favourite-star.tsx`):
+  - When pinned, the person's favourites show after the list's title and filter icon (the request list's after its filters), in their order.
+  - Each is a link to its view; the open view is marked.
+  - They scroll sideways when there are more than the width holds, where the reference shows as many as the screen allows.
+  - On a phone they stay in the view menu only.
+  - No favourites: no quick links.
+- **Kept per person and per list:** `User.pinnedFavouriteLists`, the lists pinned.
+  - Migration `phase220_pinned_favourites` adds the column with an empty default; no rows change.
+  - The pin is saved under the person's row lock, with their favourites (`setFavouritesPinned`).
+  - The page reads both in one query (`favouriteStateFor`).
+- **Not built:** dragging quick links to reorder them (they follow the Favourites order, which moves with its buttons).
+- **Tests:**
+  - **Unit tests:**
+    - A list pinned once and unpinned, the others kept.
+    - Lists not known, and repeats, dropped.
+  - **An integration test on real users:**
+    - Not pinned for a new person.
+    - Pinned per person and per list, and unpinned again.
+    - The favourites kept through both.
+    - Pins sent at once beside a star counting each list once.
+    - A person who is gone.
+  - **A browser test on the change list:**
+    - Two favourites with no quick links until pinned.
+    - Pinned: the quick links in order, the open view marked.
+    - A quick link opening its view, and kept through a reload.
+    - The problem list with none.
+    - Unpinned, then the stars taken off.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

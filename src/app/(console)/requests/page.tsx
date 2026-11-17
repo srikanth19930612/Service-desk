@@ -10,7 +10,7 @@ import { cx, Input } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { customViewKey } from "@/lib/favourite-views";
-import { favouriteViewsFor } from "@/lib/favourite-views-store";
+import { favouriteStateFor } from "@/lib/favourite-views-store";
 import { onlineUserIds } from "@/lib/presence";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { LIST_COLUMNS, listQuery, parseColumns, type ColumnKey } from "@/lib/requests/list-columns";
@@ -188,13 +188,14 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
 
   // Phase 219: the person's favourite views and the view search in the view menu, as on the other lists.
   const viewLinks = (Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => ({ key: v, label: VIEWS[v], href: `/requests${qs({ view: v, page: 1, open: null })}` }));
-  const favKeys = await favouriteViewsFor(user.id, "requests");
+  const { keys: favKeys, pinned } = await favouriteStateFor(user.id, "requests");
   const fav = favouriteMenu(
     "requests",
     favKeys,
     viewLinks,
     views.map((v) => ({ id: v.id, name: v.name, href: viewHref(v) })),
     p.view,
+    pinned,
   );
 
   // Saved views sit in the view drop-down, under the built-in views.
@@ -328,7 +329,13 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           saved={saved}
         />
       }
-      filter={filters}
+      filter={
+        <>
+          {filters}
+          {/* Phase 220: pinned favourites, after the filters as the reference places them. */}
+          {fav.quickLinks}
+        </>
+      }
       right={
         trash ? null : (
           <>

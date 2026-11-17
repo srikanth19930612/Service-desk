@@ -16,7 +16,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { customViewKey } from "@/lib/favourite-views";
-import { favouriteViewsFor } from "@/lib/favourite-views-store";
+import { favouriteStateFor } from "@/lib/favourite-views-store";
 import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
@@ -165,13 +165,14 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
     .filter((v) => v !== "trash" || canDelete)
     .map((v) => ({ key: v, label: PROJECT_VIEWS[v], href: `/projects${qs({ view: v, saved: null, cv: null, page: null })}` }));
   const cvHref = (id: string, edit?: boolean) => `/projects${qs({ saved: id, cv: null, view: null, page: null, ...(edit ? { edit: "1" } : {}) })}`;
-  const favKeys = await favouriteViewsFor(user.id, "projects");
+  const { keys: favKeys, pinned } = await favouriteStateFor(user.id, "projects");
   const fav = favouriteMenu(
     "projects",
     favKeys,
     viewLinks,
     cvs.views.map((v) => ({ id: v.id, name: v.name, href: cvHref(v.id) })),
     custom ? (cvs.saved ? customViewKey(cvs.saved.id) : undefined) : view,
+    pinned,
   );
 
   return (
@@ -204,6 +205,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
               open={cvs.editing}
               editing={cvs.editing}
             />
+            {fav.quickLinks}
           </div>
         }
         right={

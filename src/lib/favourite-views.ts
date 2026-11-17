@@ -50,6 +50,17 @@ export function withFavourite(saved: unknown, list: FavouriteList, key: string, 
   return withKeys(out, list, keys);
 }
 
+/**
+ * Phase 220: the lists whose favourites are pinned as quick links (the reference's "Pinning will
+ * show the favorites as quick links on the top"), with one list pinned or not. Unknown lists and
+ * repeats are dropped.
+ */
+export function pinnedListsWith(saved: readonly string[] | null | undefined, list: FavouriteList, on: boolean): FavouriteList[] {
+  const lists = [...new Set((saved ?? []).filter(isFavouriteList))].filter((l) => l !== list);
+  if (on) lists.push(list);
+  return lists;
+}
+
 /** Phase 219: the stored favourites with one moved a place up (-1) or down (1); at either end it stays. */
 export function withFavouriteMoved(saved: unknown, list: FavouriteList, key: string, by: -1 | 1): Stored {
   const out = cleaned(saved);

@@ -4118,7 +4118,7 @@ Ours had five fixed sorts in the filter panel (Newest first, Oldest first, Due s
 - **The column heads** that sorted the list (ID, Due by, Created) lead to the same columns, with the arrow showing which way.
 - **Refresh frequency:** kept for each person, as on the other lists (Phase 193). The request list is now one of the lists that have it.
 - Not built:
-  - **Sorts:** Total Cost, Service Cost, Last Updated By, On Behalf Of User, Workflow, Scheduled Start and End Time, Completed by Denial, Editor, Maintenance and Project ID. None has a field to sort by here.
+  - **Sorts:** Total Cost, Service Cost, Last Updated By, On Behalf Of User, Workflow, Scheduled Start and End Time, Completed by Denial, Editor, Maintenance and Project ID. None has a field to sort by here. (Phase 228 adds Total cost, Last updated by, Editor, Maintenance and Project ID.)
   - **Other settings:** sorting by additional fields, and Display Density.
 - **Tests:**
   - **Unit tests:**
@@ -4638,6 +4638,38 @@ Seen in the reference while checking Phase 223: its project custom views offer %
     - % completed has no empty test.
     - "Greater than 50" keeps the first.
     - "Actual hours is empty" keeps both (nothing logged).
+
+## Phase 228 — More of the reference's request list sorts
+
+Phase 213 left out ten of the reference's request list sorts as having no field here. Five now have something behind them.
+
+- **New sort columns** in the request list's Table settings, worked out over the view's newest 5,000 as the other worked-out sorts are (empty last whichever way, ties newest first):
+  - **Editor:** the request editor's name (Phase 61).
+  - **Last updated by:** the last person in the request's history; automation and the system do not count.
+  - **Maintenance:** the name of the maintenance schedule whose latest successful run raised the request.
+  - **Project ID:** the number of the project the request is linked to, the lowest when there are several.
+  - **Total cost:** its worklogs' cost and other charges. A request without worklogs has none.
+- **How they are read:**
+  - Each is looked up in its own table for the candidates only (`lookedUpValues`, `src/lib/requests/sort-ids.ts`): the history, the maintenance runs, the project links, the worklogs.
+  - The export follows these sorts over the rows it writes, as it follows the others.
+- **Still not built:** Workflow, Scheduled start and end time, Service cost, On behalf of user and Completed by denial, which have nothing behind them here.
+- **Tests:**
+  - **Unit tests:**
+    - The new labels offered and the five still left out.
+    - A looked-up value sorted both ways, with ties newest first and none last.
+    - The editor's name trimmed.
+    - A sort read from the address.
+  - **An integration test on real requests:**
+    - Editors by name.
+    - Who last updated each, a later system entry ignored.
+    - The raising schedule's name.
+    - The lowest linked project number.
+    - Worklog totals with other charges, and none without worklogs.
+    - Each both ways where the order differs.
+  - **A browser test:**
+    - Three requests, two with a worklog's other charges.
+    - The five new sorts offered.
+    - Total cost most first and least first, the unlogged one last both times.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

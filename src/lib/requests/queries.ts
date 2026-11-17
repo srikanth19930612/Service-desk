@@ -251,7 +251,6 @@ export async function maintenanceRequestIds() {
   return rows.map((r) => r.entityId).filter((id): id is string => Boolean(id));
 }
 
-/** Ids some views need from other tables; the page looks them up before building the filter. */
 /** What some views and searches need read first: ids from history, and (Phase 222) the active additional fields. */
 export type ListExtra = { updatedIds?: string[]; maintenanceIds?: string[]; fieldDefs?: ListFieldDef[] };
 

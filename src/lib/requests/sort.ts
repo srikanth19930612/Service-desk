@@ -37,16 +37,31 @@ export const REQUEST_SORTS = {
   technician: { label: "Technician", field: "technician" },
   template: { label: "Template", field: "template" },
   urgency: { label: "Urgency", field: "urgency" },
+  // Phase 228: the reference's sorts that Phase 213 found nothing behind, now there is.
+  editor: { label: "Editor", field: "editor" },
+  lastUpdatedBy: { label: "Last updated by", field: "lastUpdatedBy" },
+  maintenance: { label: "Maintenance", field: "maintenance" },
+  project: { label: "Project ID", field: "project" },
+  totalCost: { label: "Total cost", field: "totalCost" },
 } satisfies Record<string, SortColumn>;
 export type RequestSortKey = keyof typeof REQUEST_SORTS;
 
 /** Sorted by the name of a record the request points to. */
-export const REQUEST_NAMED_SORTS = ["category", "createdBy", "department", "group", "item", "level", "mode", "requestType", "requester", "site", "sla", "subCategory", "technician", "template"] as const;
+export const REQUEST_NAMED_SORTS = ["category", "createdBy", "department", "editor", "group", "item", "level", "mode", "requestType", "requester", "site", "sla", "subCategory", "technician", "template"] as const;
 export type RequestNamedSort = (typeof REQUEST_NAMED_SORTS)[number];
 export const isRequestNamedSort = (v: string): v is RequestNamedSort => (REQUEST_NAMED_SORTS as readonly string[]).includes(v);
 
+/**
+ * Phase 228: sorted by something kept in another table, looked up per request (sort-ids.ts): who last
+ * updated it (its history), the maintenance schedule that raised it, the project it is linked to (the
+ * lowest number), and its total cost (its worklogs' cost and other charges).
+ */
+export const REQUEST_LOOKED_UP_SORTS = ["lastUpdatedBy", "maintenance", "project", "totalCost"] as const;
+export type RequestLookedUpSort = (typeof REQUEST_LOOKED_UP_SORTS)[number];
+export const isRequestLookedUpSort = (v: string): v is RequestLookedUpSort => (REQUEST_LOOKED_UP_SORTS as readonly string[]).includes(v);
+
 /** Worked out per request rather than by the database. */
-export const REQUEST_COMPUTED_SORTS = [...REQUEST_NAMED_SORTS, "impact", "priority", "serviceCategory", "urgency"] as const;
+export const REQUEST_COMPUTED_SORTS = [...REQUEST_NAMED_SORTS, ...REQUEST_LOOKED_UP_SORTS, "impact", "priority", "serviceCategory", "urgency"] as const;
 export type RequestComputedSort = (typeof REQUEST_COMPUTED_SORTS)[number];
 export const isRequestComputedSort = (v: unknown): v is RequestComputedSort => typeof v === "string" && (REQUEST_COMPUTED_SORTS as readonly string[]).includes(v);
 
@@ -88,6 +103,8 @@ export type RequestSortRow = {
   impactId?: string | null;
   urgencyId?: string | null;
   template?: { name: string; serviceCategory?: { name: string } | null } | null;
+  /** Phase 228: the value looked up in another table (a name, a project number, a cost), or none. */
+  looked?: SortValue;
 } & Partial<Record<Exclude<RequestNamedSort, "template">, { name: string } | null>>;
 
 /** What a worked-out sort needs besides the request: the pick list's order. */
@@ -95,6 +112,7 @@ export type RequestSortContext = { ranks?: Map<string, number> };
 
 /** What a request is sorted by. */
 export function requestSortValue(key: RequestComputedSort, row: RequestSortRow, ctx: RequestSortContext = {}): SortValue {
+  if (isRequestLookedUpSort(key)) return row.looked ?? null;
   if (key === "serviceCategory") return row.template?.serviceCategory?.name?.trim() || null;
   if (key === "template") return row.template?.name?.trim() || null;
   if (isRankedSort(key)) {

@@ -35,7 +35,14 @@ export type RequestRow = {
   quickViewHref: string;
   /** Phase 216: the chosen additional fields' values as shown, by column key (`cf.<key>`). */
   fields?: Record<string, string>;
+  /** Phase 229: the other columns shown, as text by column key (null: none). */
+  cells?: Partial<Record<string, string | null>>;
 };
+
+/** The columns drawn with their own markup; the others shown are text from `cells`. */
+const DRAWN = new Set<string>(["requester", "technician", "group", "status", "priority", "dueBy", "created", "category", "site", "lastActivity"]);
+/** Text columns kept on one line: times, amounts and references. */
+const NO_WRAP = new Set<string>(["responseDue", "responded", "resolved", "completed", "project", "totalCost", "linkedTo"]);
 
 type Option = { value: string; label: string };
 
@@ -498,6 +505,14 @@ export function RequestTable({
                   {show.has("category") ? <td className={td}>{r.category ?? "—"}</td> : null}
                   {show.has("site") ? <td className={td}>{r.site ?? "—"}</td> : null}
                   {show.has("lastActivity") ? <td className={cx(td, "whitespace-nowrap")}>{r.lastActivity}</td> : null}
+                  {/* Phase 229: the reference's other columns, as text, after the first ten as in the heads. */}
+                  {columns
+                    .filter((c) => !c.key.startsWith("cf.") && !DRAWN.has(c.key))
+                    .map((c) => (
+                      <td key={c.key} className={cx(td, NO_WRAP.has(c.key) && "whitespace-nowrap")}>
+                        {r.cells?.[c.key] ?? "—"}
+                      </td>
+                    ))}
                   {/* Phase 216: additional fields, after the list's own columns as in the heads. */}
                   {columns
                     .filter((c) => c.key.startsWith("cf."))

@@ -14,6 +14,7 @@ import { favouriteStateFor } from "@/lib/favourite-views-store";
 import { onlineUserIds } from "@/lib/presence";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { LIST_COLUMNS, listQuery, parseColumns, type ColumnKey } from "@/lib/requests/list-columns";
+import { requestListCells } from "@/lib/requests/list-cells-data";
 import { fieldColumnKey, fieldColumns, fieldOf, fieldSorts, fieldText } from "@/lib/list-fields";
 import { buildListWhere, COLUMN_SEARCH, columnSearchParam, fieldSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, requestOrderBy, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
 import { isRequestComputedSort, REQUEST_SORTS } from "@/lib/requests/sort";
@@ -101,8 +102,12 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     ...LIST_COLUMNS.filter((c) => cols.includes(c.key)).map((c) => ({ key: c.key as ColumnKey, label: c.label })),
     ...shownFields.map((f) => ({ key: fieldColumnKey(f.key) as ColumnKey, label: f.label })),
   ];
-  // One query for the technicians' presence dots.
-  const online = await onlineUserIds(requests.flatMap((r) => (r.technicianId ? [r.technicianId] : [])));
+  // One query for the technicians' presence dots; Phase 229: and the reference's other columns, read
+  // for this page's requests when the table shows them.
+  const [online, cells] = await Promise.all([
+    onlineUserIds(requests.flatMap((r) => (r.technicianId ? [r.technicianId] : []))),
+    list ? requestListCells(requests.map((r) => r.id), cols) : new Map<string, never>(),
+  ]);
   const now = new Date();
   const rows: RequestRow[] = requests.map((r) => ({
     id: r.id,
@@ -128,6 +133,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     quickViewHref: `/requests${qs({ layout: "split", open: r.number })}`,
     // Phase 216: the chosen additional fields, as the request's page shows them.
     fields: Object.fromEntries(shownFields.map((f) => [fieldColumnKey(f.key), fieldText(f, r.customFields)])),
+    cells: cells.get(r.id),
   }));
   const currentQuery = qs({ page: 1 });
   const entries = (query: string, skip: string[] = []) => [...new URLSearchParams(query.replace(/^\?/, "")).entries()].filter(([k]) => !skip.includes(k));
@@ -346,12 +352,15 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       </summary>
       <form className="absolute left-0 z-30 mt-1 w-56 space-y-1 rounded-md border border-sd-border bg-white p-3 text-[0.8667rem] shadow-lg">
         {hiddenFor(currentQuery, ["col"])}
-        {[...LIST_COLUMNS.map((c) => ({ key: c.key as string, label: c.label })), ...fieldColumns(fieldDefs)].map((c) => (
-          <label key={c.key} className="flex items-center gap-2">
-            <input type="checkbox" name="col" value={c.key} defaultChecked={cols.includes(c.key as ColumnKey)} />
-            {c.label}
-          </label>
-        ))}
+        {/* Phase 229: over thirty columns now, so the list scrolls under the button. */}
+        <div className="max-h-80 space-y-1 overflow-y-auto pr-1">
+          {[...LIST_COLUMNS.map((c) => ({ key: c.key as string, label: c.label })), ...fieldColumns(fieldDefs)].map((c) => (
+            <label key={c.key} className="flex items-center gap-2">
+              <input type="checkbox" name="col" value={c.key} defaultChecked={cols.includes(c.key as ColumnKey)} />
+              {c.label}
+            </label>
+          ))}
+        </div>
         <button className={cx(listToolButton, "mt-2")}>Show columns</button>
       </form>
     </details>

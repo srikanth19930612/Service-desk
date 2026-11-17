@@ -4671,6 +4671,42 @@ Phase 213 left out ten of the reference's request list sorts as having no field 
     - The five new sorts offered.
     - Total cost most first and least first, the unlogged one last both times.
 
+## Phase 229 — More of the reference's request list columns
+
+The reference's column chooser for the request list offers about seventy columns; ours had ten. Twenty-three more are now columns here, each one whose value in the reference is clear and has a field here.
+
+- **New columns** in the request list's Columns menu, all off by default and shown after the first ten, before additional fields:
+  - **Times:** Response due date, Responded time, Resolved time and Completed time, in the request's site's time zone.
+  - **Records the request points to:** Created by, Department, Request type, Mode, Level, Impact, Urgency, Sub category, Item, Template, Service category (its template's), SLA and Editor.
+  - **Approval status:** Pending approval, Approved or Rejected; none while the request has no approvals.
+  - **Kept in other tables,** read as their sorts are (Phase 228): Last updated by, Maintenance, Project ID (with the project prefix) and Total cost (in the desk's currency).
+  - **Linked requests:** the request this one is linked to, as the reference shows it.
+- **How they are read:**
+  - Only for the requests on the page and only for the columns shown (`src/lib/requests/list-cells-data.ts`): one query for the request's own values, and one per looked-up column.
+  - The column texts are worked out in `src/lib/requests/list-cells.ts`.
+  - The chosen columns stay in the address and in saved views, as the first ten do.
+  - The Columns menu scrolls, now that it lists over thirty columns.
+- **Not changed:** the export keeps its own fixed columns, and the new columns have no box in the column search row.
+- **Still not built:**
+  - **Not yet checked against how the reference shows them,** though there is something here they could read: Email id (the requester's address, or the addresses to notify), Tasks, Editor status and Worklog timer.
+  - **Nothing behind them here:** On behalf of user, Completed by denial, Service cost, Workflow, and Scheduled start and end time.
+  - **The demo's own additional fields:** Employee ID, Employee name, Employee type, Resolvers involved, Role, Address, Root cause, Workaround and the like. Our own additional fields are columns since Phase 216.
+- **Tests:**
+  - **Unit tests:**
+    - The new columns off by default, after the first ten, with the sorts' names.
+    - Their place in the address and a saved view.
+    - What each reads.
+    - The texts for names, dates, the approval, the linked request, a project and an amount, and none when empty.
+  - **An integration test on real requests:**
+    - Nothing read when none is shown.
+    - Every pointed-to record's name, the dates and the approval.
+    - Last updated by, the raising schedule, the project with its prefix and the worklogs' total with other charges.
+    - None on a request without them, and the request it is linked to.
+  - **A browser test:**
+    - A request with a worklog's other charges.
+    - The new columns offered and off in the Columns menu.
+    - Total cost, Created by and Approval status ticked, shown in that order after Created, with the cost and no approval.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

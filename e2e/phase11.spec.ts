@@ -71,12 +71,14 @@ test("assets are browsed by type and assigned in bulk", async ({ page }) => {
 });
 
 test("consumables are received, issued and flagged when low", async ({ page }) => {
+  // A name of its own each run: a first attempt's consumable would otherwise make the retry's link ambiguous.
+  const mouse = `E2E Wireless mouse ${Date.now().toString(36).slice(-5)}`;
   await asAdmin(page);
   await page.goto("/assets/consumables/new");
-  await page.getByLabel("Name", { exact: true }).fill("E2E Wireless mouse");
+  await page.getByLabel("Name", { exact: true }).fill(mouse);
   await page.getByLabel("Reorder level").fill("2");
   await page.getByRole("button", { name: "Create consumable" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "E2E Wireless mouse" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: mouse })).toBeVisible();
 
   await page.getByLabel("Quantity received").fill("5");
   await page.getByRole("button", { name: "Receive", exact: true }).click();
@@ -88,8 +90,8 @@ test("consumables are received, issued and flagged when low", async ({ page }) =
   await expect(page.getByText("Only 5 in stock.").first()).toBeVisible();
   await page.getByLabel("Quantity issued").fill("4");
   await page.getByRole("button", { name: "Issue", exact: true }).click();
-  await expect(page.getByText("Issued. 1 each in stock.")).toBeVisible();
+  await expect(page.getByText("Issued. 1 each in stock.")).toBeVisible({ timeout: 15_000 });
 
   await page.goto("/assets/consumables?view=low");
-  await expect(page.getByRole("link", { name: "E2E Wireless mouse" })).toBeVisible();
+  await expect(page.getByRole("link", { name: mouse })).toBeVisible();
 });

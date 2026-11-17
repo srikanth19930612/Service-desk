@@ -17,6 +17,8 @@ import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
+import { fieldColumns, fieldOf, fieldSorts, fieldText, type ListFieldDef } from "@/lib/list-fields";
+import { fieldSortIds, listFieldDefs } from "@/lib/list-fields-store";
 import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { isReleaseView, RELEASE_SORTS, RELEASE_VIEWS, releaseViewOrder, releaseViewWhere, type ReleaseView } from "@/lib/releases/list";
 import { releaseWhereFor } from "@/lib/releases/scope";
@@ -74,7 +76,12 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   // Cards (the reference's Template view) unless the List view's table is asked for.
   const table = sp.layout === "table";
   const size = pageSizeOf(sp.size);
-  const sort = sortKeyOf(RELEASE_SORTS, sp.sort);
+  // Phase 215: the record's additional fields are sort columns and List view columns too.
+  const fieldDefs = await listFieldDefs("releases");
+  const sorts = { ...RELEASE_SORTS, ...fieldSorts(fieldDefs) };
+  const sort: string | null = sortKeyOf(sorts, sp.sort);
+  const own = sortKeyOf(RELEASE_SORTS, sort);
+  const field = sort ? fieldOf(fieldDefs, sort) : undefined;
   const dir = sortDirOf(sp.dir) ?? "desc";
   const deleteScope = releaseWhereFor(user, "delete");
   const editScope = releaseWhereFor(user, "edit");
@@ -91,9 +98,9 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   const where: Prisma.ReleaseWhereInput = { AND: [base, viewWhere, search] };
   // Phase 209: people, pick lists and stage are sorted per release (releaseSortIds); every other
   // column by the database.
-  const computed = sort && isReleaseComputedSort(sort) ? sort : null;
-  const orderBy = (sort && !computed ? orderFor(RELEASE_SORTS[sort], dir) : releaseViewOrder(view)) as Prisma.ReleaseOrderByWithRelationInput[];
-  const columns = table ? await listColumnsFor(user.id, "releases") : [];
+  const computed = own && isReleaseComputedSort(own) ? own : null;
+  const orderBy = (own && !computed ? orderFor(RELEASE_SORTS[own], dir) : releaseViewOrder(view)) as Prisma.ReleaseOrderByWithRelationInput[];
+  const columns = table ? await listColumnsFor(user.id, "releases", fieldColumns(fieldDefs)) : [];
   const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "releases"), listDensityFor(user.id, "releases")]);
   const include: Prisma.ReleaseInclude = table
     ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
@@ -106,7 +113,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
         tasks: { select: { status: true } },
       };
   // A worked-out sort pages through its ids (the view's newest RELEASE_SORT_CANDIDATES at most).
-  const sortedIds = computed ? await releaseSortIds(where, computed, dir) : null;
+  const sortedIds = field ? await fieldSortIds("releases", where, field, dir) : computed ? await releaseSortIds(where, computed, dir) : null;
   const pageIds = sortedIds?.slice((page - 1) * size, page * size) ?? [];
   const [rows, total, settings, templates, technicians, closureCodes] = await Promise.all([
     sortedIds
@@ -129,6 +136,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   const cellCtx: CellContext = {
     prefix,
     linked: table && columns.some((c) => c.key === "linked") ? await linkedReleases(scope, rows) : new Map(),
+    fields: fieldDefs,
   };
   const keep = { ...viewKeep, ...(q ? { q } : {}), ...(table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
@@ -249,10 +257,10 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
       paging={<Paging total={total} page={page} size={size} hrefFor={(n) => `/releases${qs({ page: n })}`} />}
       tools={
         <>
-          {table ? <ListColumnsMenu list="releases" shown={columns} /> : null}
+          {table ? <ListColumnsMenu list="releases" shown={columns} extra={fieldColumns(fieldDefs)} /> : null}
           <TableSettings
             action="/releases"
-            sorts={RELEASE_SORTS}
+            sorts={sorts}
             sort={sort}
             dir={dir}
             size={size}
@@ -373,6 +381,7 @@ type CardRow = {
 };
 type ReleaseRow = {
   id: string;
+  customFields: unknown;
   stage: string;
   createdAt: Date;
   updatedAt: Date;
@@ -385,13 +394,16 @@ type ReleaseRow = {
 } & Partial<
   Record<"type" | "status" | "engineer" | "manager" | "requester" | "category" | "group" | "site" | "impact" | "urgency" | "template" | "closureCode" | "item" | "reason" | "subCategory", Named>
 >;
-type CellContext = { prefix: string; linked: Map<string, { parent: number | null; subs: number }> };
+type CellContext = { prefix: string; linked: Map<string, { parent: number | null; subs: number }>; fields: ListFieldDef[] };
 
 const dash = <span className="text-slate-400">—</span>;
 const when = (d: Date | null) => (d ? formatDateTime(d) : dash);
 
 /** One List view cell. */
 function releaseCell(key: string, r: ReleaseRow, ctx: CellContext): ReactNode {
+  // Phase 215: an additional field, as the release's page shows it.
+  const field = fieldOf(ctx.fields, key);
+  if (field) return fieldText(field, r.customFields) || dash;
   switch (key) {
     // Phase 209.
     case "updated":

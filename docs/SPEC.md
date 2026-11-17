@@ -4161,6 +4161,36 @@ Seen in the reference while checking Phase 213: its lists' Table Settings end wi
   - **An integration test on user records:** kept per person and per list; Comfort leaves the list out; the refresh frequency and the density leave each other alone; junk and a missing person are ignored.
   - **A browser test:** the problem list goes Compact across a reload while the request list stays Comfort until it is set on its own, then both go back to Comfort.
 
+## Phase 215 — Additional fields as list columns and sorts
+
+Seen in the reference while checking Phases 210 and 213: its problem and request lists offer the demo's additional fields as columns and in Sort By Column (Impact Start Time, Problem Type, Reason for Outage, Impact End Time on problems). Ours offered a record's additional fields in custom views only (Phase 173).
+
+- **Columns:** the change, release, problem, project and purchase order lists' column choosers offer the module's active additional fields (Setup › Additional fields) after their own columns, off until picked. Each shows its value as the record's page does: an option's label, the labels of a multi-select, "Yes" for a ticked box, the text or date as kept. A field switched off in Setup drops out of the chooser and of the columns it was picked in, and comes back with them when it is switched on again. Its key is `cf.<key>`, as in custom views (`src/lib/list-fields.ts`, pure, and `list-fields-store.ts`).
+- **Sorts:** the same fields are sort columns in Table settings, either way.
+  - **Worked out per record** (`fieldSortIds`), over the view's newest 5,000, as the other worked-out sorts.
+  - A number field sorts by its number; the others by the words shown (an option by its label, not its key's place); dates, kept as yyyy-mm-dd, sort in order.
+  - Records without a value come last whichever way; ties go by number, newest first.
+  - The purchase order list's Data Export keeps such a sort, as it keeps the other worked-out sorts (`listSortIds`, `src/lib/purchases/list-query.ts`).
+- **The column lists** (`src/lib/list-columns.ts`) take a list's extra columns where they offer, choose and save its own; nothing changes for lists without additional fields.
+- Not built:
+  - **The request list's additional fields** (requests keep theirs in their own field list, with their own columns) as columns and sorts.
+  - **Other columns and sorts:** the Template views' cards do not show additional fields, and Project Tasks and Milestones offer none.
+- **Tests:**
+  - **Unit tests:**
+    - The fields as columns and sorts.
+    - Chosen, kept in order, and dropped when switched off.
+    - The value as shown, and the sort value: a number, a label, none.
+    - The order, empty last both ways, an option by its label.
+  - **An integration test on real problems:**
+    - The module's active fields in Setup's order (none for a list without them).
+    - A chosen field column kept for the person, while a switched-off one is not.
+    - Records sorted by a number and by a pick list's label, empty last both ways, with the list's own filter kept.
+  - **A browser test:** a number field made in Setup sorts the problem list most first and shows as a column, then the columns go back as they were.
+- **Batch check for Phases 201–214:** the full browser suite was run on a production build (462 passed). Two older tests failed there on timing, not on the product, and passed on the dev server; both are now hardened:
+  - The Milestones tab's sort steps (phase191) open, fill and apply Table settings in one retried step, because a menu closed by a late refresh after the layout change left Apply hidden.
+  - The consumables test (phase11) names its consumable per run, and waits longer for the Issued message.
+  The three tests that need dev settings ran on the dev server and passed.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -17,6 +17,8 @@ import { db } from "@/lib/db";
 import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
+import { fieldColumns, fieldOf, fieldSorts, fieldText, type ListFieldDef } from "@/lib/list-fields";
+import { fieldSortIds, listFieldDefs } from "@/lib/list-fields-store";
 import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { projectFeeds } from "@/lib/projects/feeds";
 import { DEFAULT_PROJECT_VIEW, isProjectView, PROJECT_SORTS, PROJECT_VIEWS, projectViewOrder, projectViewWhere, type ProjectView } from "@/lib/projects/list";
@@ -79,7 +81,12 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
   // Cards (the reference's Template view) unless the List view's table is asked for.
   const table = sp.layout === "table";
   const size = pageSizeOf(sp.size);
-  const sort = sortKeyOf(PROJECT_SORTS, sp.sort);
+  // Phase 215: the record's additional fields are sort columns and List view columns too.
+  const fieldDefs = await listFieldDefs("projects");
+  const sorts = { ...PROJECT_SORTS, ...fieldSorts(fieldDefs) };
+  const sort: string | null = sortKeyOf(sorts, sp.sort);
+  const own = sortKeyOf(PROJECT_SORTS, sort);
+  const field = sort ? fieldOf(fieldDefs, sort) : undefined;
   const dir = sortDirOf(sp.dir) ?? "desc";
   const feedsOpen = sp.feeds === "1" && !trash;
   const feedQ = typeof sp.feedq === "string" ? sp.feedq.slice(0, 100) : "";
@@ -98,13 +105,13 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
   const where: Prisma.ProjectWhereInput = { AND: [base, viewWhere, search] };
   // Phase 211: people, pick lists, % completed, actual hours and actual cost are sorted per project
   // (projectSortIds); every other column by the database.
-  const computed = sort && isProjectComputedSort(sort) ? sort : null;
-  const orderBy = (sort && !computed ? orderFor(PROJECT_SORTS[sort], dir) : projectViewOrder()) as Prisma.ProjectOrderByWithRelationInput[];
-  const columns = table ? await listColumnsFor(user.id, "projects") : [];
+  const computed = own && isProjectComputedSort(own) ? own : null;
+  const orderBy = (own && !computed ? orderFor(PROJECT_SORTS[own], dir) : projectViewOrder()) as Prisma.ProjectOrderByWithRelationInput[];
+  const columns = table ? await listColumnsFor(user.id, "projects", fieldColumns(fieldDefs)) : [];
   const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "projects"), listDensityFor(user.id, "projects")]);
   const include: Prisma.ProjectInclude = table ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {})) : CARD_INCLUDE;
   // A worked-out sort pages through its ids (the view's newest PROJECT_SORT_CANDIDATES at most).
-  const sortedIds = computed ? await projectSortIds(where, computed, dir) : null;
+  const sortedIds = field ? await fieldSortIds("projects", where, field, dir) : computed ? await projectSortIds(where, computed, dir) : null;
   const pageIds = sortedIds?.slice((page - 1) * size, page * size) ?? [];
   const [rows, total, settings, templates] = await Promise.all([
     sortedIds
@@ -239,8 +246,8 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
         paging={<Paging total={total} page={page} size={size} hrefFor={(n) => `/projects${qs({ page: n })}`} />}
         tools={
           <>
-            {table ? <ListColumnsMenu list="projects" shown={columns} /> : null}
-            <TableSettings action="/projects" sorts={PROJECT_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (soonest schedule end first)" refresh={{ list: "projects", minutes: refreshEvery }} density={density} />
+            {table ? <ListColumnsMenu list="projects" shown={columns} extra={fieldColumns(fieldDefs)} /> : null}
+            <TableSettings action="/projects" sorts={sorts} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (soonest schedule end first)" refresh={{ list: "projects", minutes: refreshEvery }} density={density} />
           </>
         }
       >
@@ -293,7 +300,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
                   </Td>
                   {columns.map((col) => (
                     <Td key={col.key} className="whitespace-nowrap">
-                      {projectCell(col.key, p, { creator: p.createdById ? (creatorName.get(p.createdById) ?? null) : null, late: late(p), logged: logged?.get(p.id) })}
+                      {projectCell(col.key, p, { creator: p.createdById ? (creatorName.get(p.createdById) ?? null) : null, late: late(p), logged: logged?.get(p.id), fields: fieldDefs })}
                     </Td>
                   ))}
                   {trash ? <Td className="whitespace-nowrap">{deletedTime(raw)}</Td> : null}
@@ -418,6 +425,7 @@ type CardRow = {
 };
 type ProjectRow = {
   id: string;
+  customFields: unknown;
   number: number;
   title: string;
   code: string | null;
@@ -450,7 +458,10 @@ function milestoneText(ms: { done: boolean }[]) {
 }
 
 /** One List view cell. */
-function projectCell(key: string, p: ProjectRow, extra: { creator: string | null; late: ReactNode; logged?: { entries: number; minutes: number; cost: number } }): ReactNode {
+function projectCell(key: string, p: ProjectRow, extra: { creator: string | null; late: ReactNode; logged?: { entries: number; minutes: number; cost: number }; fields: ListFieldDef[] }): ReactNode {
+  // Phase 215: an additional field, as the project's page shows it.
+  const field = fieldOf(extra.fields, key);
+  if (field) return fieldText(field, p.customFields) || dash;
   switch (key) {
     // Phase 211: as the project's page shows them (none logged: nothing).
     case "actualCost": {

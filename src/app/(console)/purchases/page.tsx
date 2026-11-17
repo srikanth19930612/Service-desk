@@ -19,8 +19,9 @@ import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { pageSizeOf } from "@/lib/list-table";
 import { formatMoney, moneyFormatter } from "@/lib/money";
 import { PURCHASE_STATUS_LABEL } from "@/lib/purchases/labels";
-import { AWAITED_STATUSES, PURCHASE_SORTS, PURCHASE_VIEWS, type PurchaseView } from "@/lib/purchases/list";
-import { computedSortIds, inIdOrder, purchaseListQuery } from "@/lib/purchases/list-query";
+import { AWAITED_STATUSES, PURCHASE_VIEWS, type PurchaseView } from "@/lib/purchases/list";
+import { inIdOrder, listSortIds, purchaseListQuery } from "@/lib/purchases/list-query";
+import { fieldColumns, fieldOf, fieldText } from "@/lib/list-fields";
 import { orderTotal, PURCHASE_TRASH_DAYS } from "@/lib/purchases/service";
 import { pageNumber } from "@/lib/record-number";
 import { formatRef } from "@/lib/requests/ref";
@@ -64,12 +65,14 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
   // The List view (the reference's default) unless the Template view's cards are asked for.
   const cards = sp.layout === "template";
   const size = pageSizeOf(sp.size);
-  const columns = cards ? [] : await listColumnsFor(user.id, "purchases");
+  // Phase 215: the order's additional fields can be List view columns.
+  const fieldCols = fieldColumns(list.fieldDefs);
+  const columns = cards ? [] : await listColumnsFor(user.id, "purchases", fieldCols);
   const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "purchases"), listDensityFor(user.id, "purchases")]);
   const include: Prisma.PurchaseOrderInclude = cards ? CARD_INCLUDE : Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}));
   const canCreate = can(user, "purchases", "create") && !trash;
   // Phase 196: a sort worked out per order (vendor, owner, total cost ...) pages through the ids in its order.
-  const sortedIds = list.computed ? await computedSortIds(where, list.computed) : null;
+  const sortedIds = await listSortIds(list, where);
   const pageIds = sortedIds ? sortedIds.slice((page - 1) * size, page * size) : null;
   const [rows, total, settings, requestSettings, money, templates] = await Promise.all([
     pageIds
@@ -180,8 +183,8 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
         <>
           {/* Phase 195: the reference's Data Export (CSV); not in the trash. */}
           {!trash ? <ListExport href={`/purchases/export?${new URLSearchParams(keep)}`} form={FORM} noun="purchase orders" /> : null}
-          {!cards ? <ListColumnsMenu list="purchases" shown={columns} /> : null}
-          <TableSettings action="/purchases" sorts={PURCHASE_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: cards ? "template" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "purchases", minutes: refreshEvery }} density={density} />
+          {!cards ? <ListColumnsMenu list="purchases" shown={columns} extra={fieldCols} /> : null}
+          <TableSettings action="/purchases" sorts={list.sorts} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: cards ? "template" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "purchases", minutes: refreshEvery }} density={density} />
         </>
       }
     >
@@ -270,7 +273,15 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
                 {trash ? <Td className="whitespace-nowrap">{deletedTime(p)}</Td> : null}
                 {columns.map((col) => (
                   <Td key={col.key} className={cx("whitespace-nowrap", col.key === "total" && "tabular-nums")}>
-                    {col.key === "total" ? totalOf(p) : col.key === "requiredBy" ? requiredCell(p) : col.key === "request" && p.request ? formatRef(p.request, requestSettings) : purchaseCell(col.key, p)}
+                    {fieldOf(list.fieldDefs, col.key)
+                      ? fieldText(fieldOf(list.fieldDefs, col.key)!, p.customFields) || <span className="text-slate-400">—</span>
+                      : col.key === "total"
+                        ? totalOf(p)
+                        : col.key === "requiredBy"
+                          ? requiredCell(p)
+                          : col.key === "request" && p.request
+                            ? formatRef(p.request, requestSettings)
+                            : purchaseCell(col.key, p)}
                   </Td>
                 ))}
               </tr>
@@ -285,6 +296,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
 type Named = { name: string } | null;
 type PurchaseRow = {
   id: string;
+  customFields: unknown;
   number: number;
   title: string;
   status: keyof typeof PURCHASE_STATUS_LABEL;

@@ -21,6 +21,8 @@ import { CHANGE_STAGE_ICON, CHANGE_STAGE_LABEL, CHANGE_STAGES, type ChangeStageK
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
+import { fieldColumns, fieldOf, fieldSorts, fieldText, type ListFieldDef } from "@/lib/list-fields";
+import { fieldSortIds, listFieldDefs } from "@/lib/list-fields-store";
 import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { approvalLabel, isChangeComputedSort, isStageDateSort, maintenanceLabel, stageDate } from "@/lib/changes/sort";
 import { approvedChangeIds, changeSortIds, maintenanceChangeIds } from "@/lib/changes/sort-ids";
@@ -83,7 +85,12 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   const board = sp.layout === "board" && view !== "trash";
   const table = !board && sp.layout === "table";
   const size = pageSizeOf(sp.size);
-  const sort = sortKeyOf(CHANGE_SORTS, sp.sort);
+  // Phase 215: the change's additional fields are sort columns and List view columns too.
+  const fieldDefs = await listFieldDefs("changes");
+  const sorts = { ...CHANGE_SORTS, ...fieldSorts(fieldDefs) };
+  const sort: string | null = sortKeyOf(sorts, sp.sort);
+  const own = sortKeyOf(CHANGE_SORTS, sort);
+  const field = sort ? fieldOf(fieldDefs, sort) : undefined;
   const dir = sortDirOf(sp.dir) ?? "desc";
 
   const deleteScope = changeWhereFor(user, "delete");
@@ -103,9 +110,9 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   const where: Prisma.ChangeWhereInput = { AND: [base, viewWhere, search] };
   // Phase 208: pick lists, people, stage, approval, maintenance and the stages' own dates are sorted
   // per change (changeSortIds); every other column by the database.
-  const computed = sort && isChangeComputedSort(sort) ? sort : null;
-  const orderBy = (sort && !computed ? orderFor(CHANGE_SORTS[sort], dir) : changeViewOrder(view)) as Prisma.ChangeOrderByWithRelationInput[];
-  const columns = table ? await listColumnsFor(user.id, "changes") : [];
+  const computed = own && isChangeComputedSort(own) ? own : null;
+  const orderBy = (own && !computed ? orderFor(CHANGE_SORTS[own], dir) : changeViewOrder(view)) as Prisma.ChangeOrderByWithRelationInput[];
+  const columns = table ? await listColumnsFor(user.id, "changes", fieldColumns(fieldDefs)) : [];
   const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "changes"), listDensityFor(user.id, "changes")]);
   const include: Prisma.ChangeInclude = table
     ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
@@ -118,7 +125,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
         tasks: { select: { status: true } },
       };
   // A worked-out sort pages through its ids (the view's newest CHANGE_SORT_CANDIDATES at most).
-  const sortedIds = computed && !board ? await changeSortIds(where, computed, dir) : null;
+  const sortedIds = board ? null : field ? await fieldSortIds("changes", where, field, dir) : computed ? await changeSortIds(where, computed, dir) : null;
   const pageIds = sortedIds?.slice((page - 1) * size, page * size) ?? [];
   const [rows, total, settings, templates, people, closureCodes] = await Promise.all([
     sortedIds
@@ -146,6 +153,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   const cellCtx: CellContext = {
     approved: shown.has("approval") && rows.length ? await approvedChangeIds({ id: { in: rows.map((r) => r.id) } }) : new Set(),
     maintenance: shown.has("maintenance") && rows.length ? new Set(await maintenanceChangeIds()) : new Set(),
+    fields: fieldDefs,
   };
   const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
@@ -280,10 +288,10 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
       tools={
         !board ? (
           <>
-            {table ? <ListColumnsMenu list="changes" shown={columns} /> : null}
+            {table ? <ListColumnsMenu list="changes" shown={columns} extra={fieldColumns(fieldDefs)} /> : null}
             <TableSettings
               action="/changes"
-              sorts={CHANGE_SORTS}
+              sorts={sorts}
               sort={sort}
               dir={dir}
               size={size}
@@ -416,6 +424,7 @@ type CardRow = {
 };
 type ChangeRow = {
   id: string;
+  customFields: unknown;
   stage: string;
   createdAt: Date;
   completedAt: Date | null;
@@ -428,13 +437,16 @@ type ChangeRow = {
   risk?: { name: string; color: string | null } | null;
   stageSchedules?: { stage: string; scheduledStart: Date | null; scheduledEnd: Date | null; actualStart: Date | null; actualEnd: Date | null }[];
 } & Partial<Record<"owner" | "category" | "status" | "workflow" | "requester" | "manager" | "group" | "site" | "impact" | "urgency" | "template" | "closureCode" | "item" | "reason" | "subCategory", Named>>;
-type CellContext = { approved: Set<string>; maintenance: Set<string> };
+type CellContext = { approved: Set<string>; maintenance: Set<string>; fields: ListFieldDef[] };
 
 const dash = <span className="text-slate-400">—</span>;
 const when = (d: Date | null) => (d ? formatDateTime(d) : dash);
 
 /** One List view cell. */
 function changeCell(key: string, c: ChangeRow, ctx: CellContext): ReactNode {
+  // Phase 215: an additional field, as the change's page shows it.
+  const field = fieldOf(ctx.fields, key);
+  if (field) return fieldText(field, c.customFields) || dash;
   if (isStageDateSort(key)) return when(stageDate(c, key));
   switch (key) {
     // Phase 208.

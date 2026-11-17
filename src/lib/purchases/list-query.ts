@@ -12,6 +12,8 @@ import { isBillingView, isPurchaseView, PURCHASE_SORTS, purchaseBillingIds, purc
 import { purchaseTrashWhereFor, purchaseWhereFor } from "@/lib/purchases/service";
 import { isComputedSort, SORT_CANDIDATES, sortedPurchaseIds, type ComputedSort, type SortRow } from "@/lib/purchases/sort";
 import { trailingRecordNumber } from "@/lib/record-number";
+import { fieldOf, fieldSorts, type ListFieldDef } from "@/lib/list-fields";
+import { fieldSortIds, listFieldDefs } from "@/lib/list-fields-store";
 
 /** Orders a billing view looks through at most (each one's total is worked out from its lines). */
 const BILLING_CANDIDATES = 5000;
@@ -36,7 +38,12 @@ export async function purchaseListQuery(user: CurrentUser, sp: Params, { now = n
   const view: PurchaseView = custom ? "all" : asked === "trash" && !canDelete ? "open" : asked;
   const trash = view === "trash";
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
-  const sort = sortKeyOf(PURCHASE_SORTS, sp.sort);
+  // Phase 215: the order's additional fields are sort columns too.
+  const fieldDefs = await listFieldDefs("purchases");
+  const sorts = { ...PURCHASE_SORTS, ...fieldSorts(fieldDefs) };
+  const sort: string | null = sortKeyOf(sorts, sp.sort);
+  const own = sortKeyOf(PURCHASE_SORTS, sort);
+  const field = sort ? fieldOf(fieldDefs, sort) : undefined;
   const dir = sortDirOf(sp.dir) ?? "desc";
   const todayStart = new Date(`${dayIn(now, zone)}T00:00:00Z`);
 
@@ -70,10 +77,19 @@ export async function purchaseListQuery(user: CurrentUser, sp: Params, { now = n
   }
   // Phase 196: vendor, owner, requester, cost center, GL code and total cost are sorted per order
   // (computedSortIds); every other column by the database.
-  const computed = sort && isComputedSort(sort) ? { key: sort, dir } : null;
+  const computed = own && isComputedSort(own) ? { key: own, dir } : null;
   // The trash lists the latest deleted first, unless a column is picked.
-  const orderBy = (sort && !computed ? orderFor(PURCHASE_SORTS[sort], dir) : trash ? [{ deletedAt: "desc" }, { id: "desc" }] : purchaseViewOrder()) as Prisma.PurchaseOrderOrderByWithRelationInput[];
-  return { scope, trashScope, canDelete, cvs, custom, view, trash, q, sort, dir, where, orderBy, rowScope, computed };
+  const orderBy = (own && !computed ? orderFor(PURCHASE_SORTS[own], dir) : trash ? [{ deletedAt: "desc" }, { id: "desc" }] : purchaseViewOrder()) as Prisma.PurchaseOrderOrderByWithRelationInput[];
+  return { scope, trashScope, canDelete, cvs, custom, view, trash, q, sort, sorts, fieldDefs, field, dir, where, orderBy, rowScope, computed };
+}
+
+/**
+ * The ids of the orders `where` picks in a sort worked out per order (Phase 196) or by an additional
+ * field (Phase 215), or null when the database sorts the list.
+ */
+export async function listSortIds(list: { field?: ListFieldDef; computed: { key: ComputedSort; dir: "asc" | "desc" } | null; dir: "asc" | "desc" }, where: Prisma.PurchaseOrderWhereInput): Promise<string[] | null> {
+  if (list.field) return fieldSortIds("purchases", where, list.field, list.dir);
+  return list.computed ? computedSortIds(where, list.computed) : null;
 }
 
 const NAME = { select: { name: true } } as const;

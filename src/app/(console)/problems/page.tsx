@@ -17,6 +17,8 @@ import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
+import { fieldColumns, fieldOf, fieldSorts, fieldText, type ListFieldDef } from "@/lib/list-fields";
+import { fieldSortIds, listFieldDefs } from "@/lib/list-fields-store";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { PROBLEM_APPROVAL_LABEL, PROBLEM_STATUS_LABEL, PROBLEM_STATUSES, type ProblemStatusKey } from "@/lib/problems/labels";
@@ -74,7 +76,12 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const board = sp.layout === "board" && view !== "trash";
   const table = !board && sp.layout === "table";
   const size = pageSizeOf(sp.size);
-  const sort = sortKeyOf(PROBLEM_SORTS, sp.sort);
+  // Phase 215: the problem's additional fields are sort columns and List view columns too.
+  const fieldDefs = await listFieldDefs("problems");
+  const sorts = { ...PROBLEM_SORTS, ...fieldSorts(fieldDefs) };
+  const sort: string | null = sortKeyOf(sorts, sp.sort);
+  const own = sortKeyOf(PROBLEM_SORTS, sort);
+  const field = sort ? fieldOf(fieldDefs, sort) : undefined;
   const dir = sortDirOf(sp.dir) ?? "desc";
 
   const deleteScope = problemWhereFor(user, "delete");
@@ -92,9 +99,9 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const where: Prisma.ProblemWhereInput = { AND: [base, viewWhere, search] };
   // Phase 210: people, pick lists, status and approval status are sorted per problem
   // (problemSortIds); the dates, ID and title by the database.
-  const computed = sort && isProblemComputedSort(sort) ? sort : null;
-  const orderBy = (sort && !computed ? orderFor(PROBLEM_SORTS[sort], dir) : problemViewOrder()) as Prisma.ProblemOrderByWithRelationInput[];
-  const columns = table ? await listColumnsFor(user.id, "problems") : [];
+  const computed = own && isProblemComputedSort(own) ? own : null;
+  const orderBy = (own && !computed ? orderFor(PROBLEM_SORTS[own], dir) : problemViewOrder()) as Prisma.ProblemOrderByWithRelationInput[];
+  const columns = table ? await listColumnsFor(user.id, "problems", fieldColumns(fieldDefs)) : [];
   const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "problems"), listDensityFor(user.id, "problems")]);
   const include: Prisma.ProblemInclude = table
     ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
@@ -105,7 +112,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
         tasks: { select: { status: true } },
       };
   // A worked-out sort pages through its ids (the view's newest PROBLEM_SORT_CANDIDATES at most).
-  const sortedIds = computed && !board ? await problemSortIds(where, computed, dir) : null;
+  const sortedIds = board ? null : field ? await fieldSortIds("problems", where, field, dir) : computed ? await problemSortIds(where, computed, dir) : null;
   const pageIds = sortedIds?.slice((page - 1) * size, page * size) ?? [];
   const [rows, total, settings, templates, people] = await Promise.all([
     board
@@ -265,8 +272,8 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
       tools={
         !board ? (
           <>
-            {table ? <ListColumnsMenu list="problems" shown={columns} /> : null}
-            <TableSettings action="/problems" sorts={PROBLEM_SORTS} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "problems", minutes: refreshEvery }} density={density} />
+            {table ? <ListColumnsMenu list="problems" shown={columns} extra={fieldColumns(fieldDefs)} /> : null}
+            <TableSettings action="/problems" sorts={sorts} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "problems", minutes: refreshEvery }} density={density} />
           </>
         ) : null
       }
@@ -308,7 +315,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
                     </Td>
                     {columns.map((col) => (
                       <Td key={col.key} className="whitespace-nowrap">
-                        {problemCell(col.key, p as unknown as ProblemRow, counts)}
+                        {problemCell(col.key, p as unknown as ProblemRow, counts, fieldDefs)}
                       </Td>
                     ))}
                   </tr>
@@ -380,6 +387,7 @@ type CardRow = {
 };
 type ProblemRow = {
   id: string;
+  customFields: unknown;
   status: ProblemStatusKey;
   tasks?: { status: string }[];
   approvalStatus: string;
@@ -398,7 +406,10 @@ const when = (d: Date | null) => (d ? formatDateTime(d) : dash);
 type LinkCounts = { changes: Map<string, number> | null; requests: Map<string, number> | null };
 
 /** One List view cell. */
-function problemCell(key: string, p: ProblemRow, counts: LinkCounts): ReactNode {
+function problemCell(key: string, p: ProblemRow, counts: LinkCounts, fields: ListFieldDef[]): ReactNode {
+  // Phase 215: an additional field, as the problem's page shows it.
+  const field = fieldOf(fields, key);
+  if (field) return fieldText(field, p.customFields) || dash;
   switch (key) {
     // Phase 210: counts of what the person may see (none without access to the module), and the task ring.
     case "changes":

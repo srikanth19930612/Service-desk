@@ -2,6 +2,7 @@
 // custom-view-catalogues.ts) with each pick list's choices, and the additional fields. Server only.
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
 import { catalogueOf, RECORD_FIELD_MODULE, type BuilderField, type ViewModule } from "@/lib/custom-view-catalogues";
+import { currencyChoices, currencyName } from "@/lib/currencies";
 import { db } from "@/lib/db";
 import type { CustomKind, CustomKinds, Option } from "@/lib/record-criteria";
 import { RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
@@ -101,9 +102,11 @@ async function sources(module: ViewModule): Promise<Record<string, Option[]>> {
       return { ...shared, projectStatus: named(projectStatus), projectType: named(projectType), projectTemplate: named(projectTemplate), department: named(department) };
     }
     case "purchases": {
-      // The order status is a fixed list in the catalogue itself.
-      const [vendor, costCenter, glCode] = await Promise.all([db.vendor.findMany(byName), db.costCenter.findMany(byName), db.glCode.findMany(byName)]);
-      return { ...shared, vendor: named(vendor), costCenter: named(costCenter), glCode: named(glCode) };
+      // The order status is a fixed list in the catalogue itself. Phase 225: the listed currencies by
+      // their code (an order in the base currency keeps none, which "is empty" finds).
+      const [vendor, costCenter, glCode, currencies] = await Promise.all([db.vendor.findMany(byName), db.costCenter.findMany(byName), db.glCode.findMany(byName), currencyChoices()]);
+      const currency = currencies.list.map((c) => ({ value: c.code, label: `${c.code} · ${currencyName(c.code)}` }));
+      return { ...shared, vendor: named(vendor), costCenter: named(costCenter), glCode: named(glCode), currency };
     }
   }
 }

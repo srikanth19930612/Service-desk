@@ -6,6 +6,7 @@ import { orderFor, sortKeyOf } from "./list-table";
 import { PURCHASE_STATUSES } from "./purchases/labels";
 import { AWAITED_STATUSES, FINISHED_STATUSES, isBillingView, isPurchaseView, paidInFull, purchaseBillingIds, PURCHASE_SORTS, PURCHASE_VIEWS, purchaseViewWhere } from "./purchases/list";
 import { operatorsFor, parseCriteria } from "./record-criteria";
+import { conditionWhere } from "./record-criteria-where";
 
 const clock = { now: new Date("2026-11-14T06:00:00Z"), todayStart: new Date("2026-11-14T00:00:00Z") };
 
@@ -82,5 +83,24 @@ describe("purchase order custom views", () => {
     expect(Object.keys(PURCHASE_CRITERIA)).not.toContain("total");
     const raw = { conditions: [{ field: "statusId", operator: "is", value: ["x"] }, { field: "status", operator: "is", value: ["ORDERED"] }] };
     expect(parseCriteria(raw, PURCHASE_CRITERIA, {})).toEqual({ criteria: { match: "all", conditions: [{ field: "status", operator: "is", value: ["ORDERED"] }] }, dropped: 1 });
+  });
+
+  it("offer the reference's other columns the order keeps (Phase 225)", () => {
+    const labels = Object.values(PURCHASE_CRITERIA).map((f) => f.label);
+    expect(labels).toEqual(
+      expect.arrayContaining(["PO number", "Currency", "Discount rate", "Shipping cost", "Sales tax rate", "Additional tax rate", "Cost adjustment", "Shipping address", "Billing address", "Terms", "Place", "Signing authority", "Notes"]),
+    );
+    // Amounts and rates are on every order (0 by default): no empty test. The PO number is whole.
+    expect(operatorsFor(PURCHASE_CRITERIA.shippingCost)).toEqual(["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween"]);
+    expect(PURCHASE_CRITERIA.number).toMatchObject({ kind: "number", integer: true });
+    // The base currency is kept as none: "is empty".
+    expect(operatorsFor(PURCHASE_CRITERIA.currency)).toEqual(["is", "isNot", "isEmpty", "isNotEmpty"]);
+    const clock = { now: new Date("2026-11-17T06:00:00Z"), zone: "Asia/Kolkata", firstWeekday: 1 };
+    expect(conditionWhere({ field: "shippingCost", operator: "between", value: ["50", "10"] }, PURCHASE_CRITERIA, clock)).toEqual({ shippingCost: { gte: 10, lte: 50 } });
+    expect(conditionWhere({ field: "discountPercent", operator: "isNot", value: "0" }, PURCHASE_CRITERIA, clock)).toEqual({ NOT: { discountPercent: { equals: 0 } } });
+    expect(conditionWhere({ field: "terms", operator: "contains", value: "net 30" }, PURCHASE_CRITERIA, clock)).toEqual({ terms: { contains: "net 30", mode: "insensitive" } });
+    expect(conditionWhere({ field: "currency", operator: "is", value: ["EUR"] }, PURCHASE_CRITERIA, clock)).toEqual({ currency: { in: ["EUR"] } });
+    // The totals worked out from the lines are still not offered.
+    expect(Object.keys(PURCHASE_CRITERIA).some((k) => /total|subTotal/i.test(k))).toBe(false);
   });
 });

@@ -4486,7 +4486,7 @@ Before this phase, custom views had no number conditions. The projects' estimate
   - The server checks the conditions again whenever they are read, and leaves out a condition that is not a number.
 - **Not built:**
   - Number conditions on the request list's advanced filter (its own criteria).
-  - The purchase order's total cost, which is worked out from the lines and not stored.
+  - The purchase order's total cost, which is worked out from the lines and not stored (its stored amounts and rates came in Phase 225).
 - **Tests:**
   - **Unit tests:**
     - The number operators and their words.
@@ -4539,6 +4539,45 @@ Phase 223 gave custom views the reference's number operators. The request condit
     - Between 100 and 10, the other way round, keeps 12.
     - "Is 120" finds that request.
     - The field is switched off at the end.
+
+## Phase 225 — The purchase order's other columns in custom views
+
+Seen in the reference while checking this phase: its purchase order list's New Custom View offers Additional Tax, Additional Tax Rate, Billing address, Cost Adjustment, Cost Center, Created Date, Currency, Discount, Discount Rate, Exchange Rate, GL Code, Name, Owner, Place, PO #, Received Date, Remarks, Requested by, Required By, Sales Tax, Sales Tax Rate, Shipping address, Shipping Cost, Signing Authority, Sites, Status, Sub Total, Template, Terms, Total (Net), Total Cost and Vendor. Nothing was saved there.
+
+Ours (Phase 180) offered the people, vendor, status, cost center, GL code, site and dates.
+
+- **New columns,** all kept on the order (`PURCHASE_CRITERIA`):
+  - **Numbers** (Phase 223's operators): PO number (whole numbers), Discount rate, Shipping cost, Sales tax rate, Additional tax rate and Cost adjustment.
+    - Every order holds them (0 by default), so they have no empty test.
+  - **Currency:** the currencies listed in Setup, by code and name.
+    - An order in the base currency keeps none, which "is empty" finds.
+  - **Text:** Shipping address, Billing address, Terms, Place, Signing authority and Notes (the reference's Remarks), matched in any case.
+- **Not built:**
+  - The totals worked out from the lines: Sub total, Discount and Sales and Additional tax as amounts, Total (net) and Total cost. They are not stored, so a condition would need each order's lines worked out first.
+  - Exchange rate: the order keeps none; it is the currency's, in Setup.
+  - Received date: an order keeps the quantity received on each line, not a date.
+  - Template: an order does not record the template it was made from.
+- **Tests:**
+  - **Unit tests:**
+    - The new columns' names.
+    - No empty test on amounts; whole numbers for the PO number.
+    - The currency's operators.
+    - The filters for a range of shipping costs, a discount rate that is not 0, terms in any case and a currency.
+    - The worked-out totals still not offered.
+  - **An integration test on real orders:**
+    - Shipping cost over an amount, in a range and 0.
+    - A discount rate that is not 0.
+    - The sales and additional tax rates together.
+    - A negative cost adjustment.
+    - The PO number from one order on, and a fraction refused.
+    - A listed currency, and the base one as empty, with the builder offering the listed currency by code and name.
+    - Each text column in any case, and an empty one.
+  - **A browser test:**
+    - Two orders made with a shipping cost and terms.
+    - The builder lists the new columns.
+    - Shipping cost has no empty test.
+    - "Greater than 100" keeps the dearer delivery.
+    - "Terms contains NET 30" keeps the other.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

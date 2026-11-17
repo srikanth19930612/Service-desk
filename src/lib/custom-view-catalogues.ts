@@ -171,14 +171,21 @@ export const PROJECT_CRITERIA: FieldCatalogue = {
   updatedAt: date("Updated time", "updatedAt", false),
 };
 
+/** Phase 225: a number every record holds (amounts and rates default to 0). */
+const amount = (label: string, column: string, integer = false): CriteriaField => ({ kind: "number", label, column, nullable: false, ...(integer ? { integer } : {}) });
+const text = (label: string, column: string): CriteriaField => ({ kind: "text", label, path: [column] });
+
 /**
  * The purchase order list's columns (Phase 180). The status is the order's own list; the people
- * (who asked for it, its owner, who decided) are matched by name. Left out: the total cost
- * (worked out from the lines, not stored) and the reference's item-level cost center and GL code
- * (ours are the order's).
+ * (who asked for it, its owner, who decided) are matched by name. Phase 225 adds the reference's
+ * other columns the order keeps: the PO number, the rates and amounts of its totals, the currency
+ * (the base currency is "empty") and the delivery and terms text. Left out: the totals worked out from
+ * the lines (sub total, discount, taxes, total net and total cost) and the reference's item-level cost
+ * center and GL code (ours are the order's).
  */
 export const PURCHASE_CRITERIA: FieldCatalogue = {
   title: { kind: "text", label: "Name", path: ["title"], nullable: false },
+  number: amount("PO number", "number", true),
   status: { kind: "choice", label: "Status", column: "status", options: PURCHASE_STATUSES.map((s) => ({ value: s, label: PURCHASE_STATUS_LABEL[s].label })) },
   vendorId: ref("Vendor", "vendorId", "vendor"),
   requestedBy: { kind: "text", label: "Requested by", path: ["requestedBy", "name"], nullable: false },
@@ -187,6 +194,18 @@ export const PURCHASE_CRITERIA: FieldCatalogue = {
   costCenterId: ref("Cost center", "costCenterId", "costCenter"),
   glCodeId: ref("GL code", "glCodeId", "glCode"),
   siteId: ref("Site", "siteId", "site"),
+  currency: ref("Currency", "currency", "currency"),
+  discountPercent: amount("Discount rate", "discountPercent"),
+  shippingCost: amount("Shipping cost", "shippingCost"),
+  salesTaxPercent: amount("Sales tax rate", "salesTaxPercent"),
+  additionalTaxPercent: amount("Additional tax rate", "additionalTaxPercent"),
+  costAdjustment: amount("Cost adjustment", "costAdjustment"),
+  shippingAddress: text("Shipping address", "shippingAddress"),
+  billingAddress: text("Billing address", "billingAddress"),
+  terms: text("Terms", "terms"),
+  place: text("Place", "place"),
+  signingAuthority: text("Signing authority", "signingAuthority"),
+  notes: text("Notes", "notes"),
   requiredBy: date("Required by", "requiredBy"),
   expectedAt: date("Expected date", "expectedAt"),
   orderedAt: date("Ordered date", "orderedAt"),

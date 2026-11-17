@@ -17,10 +17,12 @@ import { db } from "@/lib/db";
 import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listRefreshFor } from "@/lib/list-refresh-store";
-import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
+import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { projectFeeds } from "@/lib/projects/feeds";
 import { DEFAULT_PROJECT_VIEW, isProjectView, PROJECT_SORTS, PROJECT_VIEWS, projectViewOrder, projectViewWhere, type ProjectView } from "@/lib/projects/list";
 import { PROJECT_TRASH_DAYS, projectProgress, projectWhereFor } from "@/lib/projects/service";
+import { isProjectComputedSort, projectActualFigures } from "@/lib/projects/sort";
+import { loggedTime, projectSortIds } from "@/lib/projects/sort-ids";
 import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -94,13 +96,21 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
     : {};
   const viewWhere = custom ? (cvs.where as Prisma.ProjectWhereInput) : projectViewWhere(view, { userId: user.id });
   const where: Prisma.ProjectWhereInput = { AND: [base, viewWhere, search] };
-  const orderBy = (sort ? orderFor(PROJECT_SORTS[sort], dir) : projectViewOrder()) as Prisma.ProjectOrderByWithRelationInput[];
+  // Phase 211: people, pick lists, % completed, actual hours and actual cost are sorted per project
+  // (projectSortIds); every other column by the database.
+  const computed = sort && isProjectComputedSort(sort) ? sort : null;
+  const orderBy = (sort && !computed ? orderFor(PROJECT_SORTS[sort], dir) : projectViewOrder()) as Prisma.ProjectOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "projects") : [];
   const refreshEvery = await listRefreshFor(user.id, "projects");
   const include: Prisma.ProjectInclude = table ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {})) : CARD_INCLUDE;
+  // A worked-out sort pages through its ids (the view's newest PROJECT_SORT_CANDIDATES at most).
+  const sortedIds = computed ? await projectSortIds(where, computed, dir) : null;
+  const pageIds = sortedIds?.slice((page - 1) * size, page * size) ?? [];
   const [rows, total, settings, templates] = await Promise.all([
-    db.project.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
-    db.project.count({ where }),
+    sortedIds
+      ? db.project.findMany({ where: { id: { in: pageIds } }, include }).then((found) => inIdOrder(pageIds, found))
+      : db.project.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
+    sortedIds ? sortedIds.length : db.project.count({ where }),
     getSetting("operations"),
     canCreate && !trash ? db.projectTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
   ]);
@@ -113,6 +123,8 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
     editScope && !trash && ids.length ? db.project.findMany({ where: { AND: [editScope, { id: { in: ids } }] }, select: { id: true } }) : [],
   ]);
   const creatorName = new Map(creators.map((u) => [u.id, u.name]));
+  // Phase 211: the Actual cost and Actual hours columns of the page's rows.
+  const logged = table && columns.some((c) => c.key === "actualCost" || c.key === "actualHours") ? await loggedTime(ids) : null;
   const canEdit = new Set(editable.map((r) => r.id));
   const feeds = feedsOpen ? await projectFeeds(user, { q: feedQ }) : [];
 
@@ -281,7 +293,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
                   </Td>
                   {columns.map((col) => (
                     <Td key={col.key} className="whitespace-nowrap">
-                      {projectCell(col.key, p, { creator: p.createdById ? (creatorName.get(p.createdById) ?? null) : null, late: late(p) })}
+                      {projectCell(col.key, p, { creator: p.createdById ? (creatorName.get(p.createdById) ?? null) : null, late: late(p), logged: logged?.get(p.id) })}
                     </Td>
                   ))}
                   {trash ? <Td className="whitespace-nowrap">{deletedTime(raw)}</Td> : null}
@@ -417,6 +429,7 @@ type ProjectRow = {
   estimatedHours: number | null;
   estimatedCost: { toString(): string } | null;
   percentComplete: number | null;
+  actualCost: { toString(): string } | null;
   createdById: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -437,8 +450,17 @@ function milestoneText(ms: { done: boolean }[]) {
 }
 
 /** One List view cell. */
-function projectCell(key: string, p: ProjectRow, extra: { creator: string | null; late: ReactNode }): ReactNode {
+function projectCell(key: string, p: ProjectRow, extra: { creator: string | null; late: ReactNode; logged?: { entries: number; minutes: number; cost: number } }): ReactNode {
   switch (key) {
+    // Phase 211: as the project's page shows them (none logged: nothing).
+    case "actualCost": {
+      const { cost } = projectActualFigures(p, extra.logged);
+      return cost !== null ? cost.toFixed(2) : dash;
+    }
+    case "actualHours": {
+      const { hours } = projectActualFigures(p, extra.logged);
+      return hours !== null ? `${hours} h` : dash;
+    }
     case "status":
       return p.status ? <Badge color={p.status.color ?? "#64748b"}>{p.status.name}</Badge> : dash;
     case "priority":

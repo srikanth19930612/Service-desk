@@ -859,14 +859,15 @@ async function SubReleasesTab({ releaseId, parentId, canEdit, user, releasePrefi
       <section className="space-y-3">
         <h2 className="font-semibold">Parent release</h2>
         {parent ? (
-          <p className="flex flex-wrap items-center gap-2 text-sm">
+          // A div, not a paragraph: Remove is a form, which a paragraph may not hold.
+          <div className="flex flex-wrap items-center gap-2 text-sm">
             <Link href={`/releases/${parent.number}`} className="text-indigo-700 hover:underline">
               {releasePrefix}
               {parent.number} {parent.title}
             </Link>
             <Badge color={parent.status.color}>{parent.status.name}</Badge>
             {canEdit ? <ConfirmButton action={removeParentReleaseAction.bind(null, releaseId)} label="Remove" variant="ghost" /> : null}
-          </p>
+          </div>
         ) : (
           <p className="text-sm text-slate-500">This release is not part of another release.</p>
         )}

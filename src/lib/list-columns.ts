@@ -210,6 +210,9 @@ export const LIST_COLUMN_SETS = {
       { key: "site", label: "Site", default: false },
       { key: "tasks", label: "Tasks", default: false },
       { key: "updated", label: "Updated time", default: false },
+      // Phase 211: the reference's Actual cost and Actual hours, as the project's page shows them.
+      { key: "actualCost", label: "Actual cost", default: false },
+      { key: "actualHours", label: "Actual hours", default: false },
     ],
   },
   // The purchase order List view (Phase 180): the reference's six columns first, then the order's other fields.

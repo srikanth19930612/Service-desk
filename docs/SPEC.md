@@ -4015,6 +4015,49 @@ Before this phase, ours sorted by Problem ID, Title and five dates only.
     - The Template view keeps the sort.
     - The Changes, Requests and Tasks columns on a problem with nothing linked.
 
+## Phase 211 — The project list's sorts and columns as the reference has them
+
+Seen in the reference while checking this phase (its project list's Table Settings and column chooser; nothing was changed there):
+- **Sorts:** it sorts projects by Project Template, % Completed, Project ID, Title, Actual Hours, Actual End, Actual Start, Department, Owner, Project Type, Created Time, Project Code, Priority, Created By, Schedule End, Site, Actual Cost, Project Requester, Estimated Cost, Estimated Hours, Projected End, Status and Schedule Start.
+- **Columns:** its chooser offers the same fields, with Actual Cost and Actual Hours among them.
+
+Before this phase, ours sorted by twelve stored fields only. Phase 175 had left % completed, actual hours and actual cost out because they are worked out rather than stored.
+
+- **Sort columns** in Table settings (`PROJECT_SORTS`, `src/lib/projects/list.ts`): after the twelve it had (Updated time stays, though the reference lacks it), every one of the reference's.
+  - **Status** goes by name in the database.
+  - The rest are worked out per project (`src/lib/projects/sort.ts`, pure, and `projectSortIds`, `src/lib/projects/sort-ids.ts`), as on the change, release and problem lists:
+    - People, Department, Site, Project type and Project template go by name, case and accents aside, numbers in order.
+    - **Created by** goes by the creator's name (it is not a relation here).
+    - **Priority** follows its order in Setup.
+    - **% completed** is the figure entered by hand, else the live tasks' progress, as the list's column shows it. A trashed milestone's tasks do not count (Phase 190).
+    - **Actual hours** is the time logged on the project.
+    - **Actual cost** is the cost worked out at closure, else the cost logged (labour and other charges), as the project's page shows it.
+  - Projects without a value (nothing logged, nobody named) come last whichever way. Ties go by project number, newest first.
+- **Paging under such a sort** works as on the other lists:
+  - It looks through the newest 5,000 projects of the view.
+  - The count and the pages follow the sort.
+  - Both layouts follow it.
+- **Columns** for the List view (`LIST_COLUMN_SETS.projects`, off until picked): **Actual cost** (two decimals) and **Actual hours** ("1.5 h"), read for the page's rows in one query (`loggedTime`). A project with nothing logged and no closing cost shows a dash, as its page shows nothing.
+- **Fix:** a release's Sub releases tab put its parent release, with the Remove button's form, inside a paragraph, which HTML does not allow; React warned of a hydration error each time the tab showed a parent. The row is now a `div`.
+- **Tests:**
+  - **Unit tests:**
+    - Every sort column the reference offers is here, each either worked out per project or one the database sorts; Status sorts by name.
+    - Actual hours and cost: the time logged, the closing cost first, nothing when none.
+    - A project's sort value: a figure, a name, the creator, the priority's place.
+    - The order by actual hours with nothing logged last both ways (ties newest first), and by % completed.
+    - The new columns are off until picked.
+  - **An integration test on real projects:**
+    - Project managers and creators by name, with none last both ways.
+    - Priority in its Setup order against its name.
+    - % completed: by hand, from live tasks, with a trashed milestone's task left out.
+    - Actual hours and actual cost: from the time logged and the closing cost, with the list's own filter kept.
+    - Status by the database.
+    - The time logged read per project.
+  - **A browser test:**
+    - % completed sorts both ways from Table settings, with the address kept.
+    - The Template view keeps the sort.
+    - The % completed, Actual cost and Actual hours columns.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

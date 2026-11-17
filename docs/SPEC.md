@@ -3928,6 +3928,50 @@ Seen in the reference while checking this phase (its change list's Table Setting
 - Not built: Budget, Implementation status and Emergency (no field behind them here; Emergency is not read from a change type, as in Phase 173), the Release stage's scheduled start and end (it keeps actual dates only, Phase 205), the reference's Linked Changes, Problems, Roles and Tasks columns (not seen filled), and Next review on and the stages' dates in the custom view builder.
 - **Tests:** unit tests for the reference's sort columns offered (Budget and the Release stage's scheduled dates not), each one either worked out per change or a field the database sorts, Status and Workflow by name and Next review on with empty dates last, a change's value for each kind (a trimmed name, a ranked pick list, a stage, approval, maintenance, a stage's date), the order by name (case aside, numbers in order, ties newest first, none last both ways), by stage and by a stage's date, and the new columns off until picked; an integration test on real changes for owners by name with none last both ways, a risk in its Setup order against its name, stages in a change's life, approved first, a UAT date with none last, the list's own filter kept, and Next review on and Status sorted by the database; a browser test for Stage both ways from Table settings with the address kept, the Template view keeping the sort, and the Approval status, Retrospective, Next review on and UAT scheduled start columns.
 
+## Phase 209 — The release list's sorts and columns as the reference has them
+
+Seen in the reference while checking this phase: its release list's Table Settings and column chooser. Linked Release, Roles and Tasks were shown to see what they hold, then taken off again, so the list is back to its seven columns.
+- **Sorts:** it sorts releases by Template, Release ID, Release Requester, Title, Release Engineer, Urgency, Group, Reason for Change, Created Time, Item, Workflow, Release Manager, Impact, Type, Priority, Scheduled End, Site, Scope, Completed Time, Stage, Last Updated Time, Risk, Category, Sub Category, Scheduled Start, Status and Closure Code.
+- **Columns:** its chooser shows Type, Stage, Status, Priority, Release Engineer, Scheduled End and Emergency, and offers Category, Closure Code, Completed Time, Created Time, Group, Impact, Item, Last Updated Time, Linked Release, Reason for Change, Release Manager, Release Requester, Risk, Roles, Scheduled Start, Scope, Site, Sub Category, Tasks, Template, Urgency and Workflow.
+- **What its new columns hold:** Linked Release reads "Linked to RL-1" on a release that is part of another and "3 release(s) linked" on that other. Tasks reads "0% 0 / 15", or "-" without tasks. Roles was empty on every row.
+
+Before this phase, ours sorted by Release ID, Title and five dates only.
+
+- **Sort columns** in Table settings (`RELEASE_SORTS`, `src/lib/releases/list.ts`): after the seven it had, every one of the reference's that has a field here.
+  - **Status** goes by name in the database.
+  - The rest are worked out per release (`src/lib/releases/sort.ts`, pure, and `releaseSortIds`, `src/lib/releases/sort-ids.ts`), as Phase 208 does for changes. People, Type, Template and the other pick lists go by name, case and accents aside, numbers in order. **Priority**, **Impact**, **Urgency** and **Risk** follow their order in Setup (the same pick lists as on changes; their positions come from `pickListRanks`, `src/lib/pick-list-ranks.ts`, now shared by both lists). **Stage** follows the order a release goes through them.
+  - Releases without a value come last whichever way. Ties go by release number, newest first.
+- **Paging under such a sort** works as on the change list:
+  - It looks through the newest 5,000 releases of the view.
+  - The count and the pages follow the sort.
+  - Both layouts (List view and Template view) follow it.
+- **Columns** for the List view (`LIST_COLUMN_SETS.releases`, off until picked):
+  - Closure code, Item, Last updated time, Reason for change and Sub category.
+  - **Linked release**, in the reference's words: "Linked to RL-1" for the release this one is part of, and "3 releases linked" for those part of it. A release can be both, as sub releases can have their own. Both count only releases the person may see, as the Sub releases tab does, so the trash is left out (`linkedReleases`).
+  - **Tasks**, as the Template view's ring: done in percent and done of all, or "-" without tasks.
+- Not built:
+  - **Sort columns:** Workflow and Scope, which releases do not have here.
+  - **Columns:** Emergency (as on changes, Phase 208), Roles (custom release roles; not seen filled), Scope and Workflow.
+- **Tests:**
+  - **Unit tests:**
+    - The reference's sort columns are offered (Workflow and Scope are not).
+    - Each sort is either worked out per release or a field the database sorts; Status sorts by name.
+    - A release's value: a trimmed name, a ranked pick list, a stage.
+    - The order by name (case aside, ties newest first, none last both ways) and by stage.
+    - The new columns are off until picked.
+    - The Linked release wording: parent, one or several sub releases, both, neither.
+    - An older test now checks that releases have no Workflow sort, since they now sort by Priority.
+  - **An integration test on real releases:**
+    - Engineers and types by name, with none last both ways.
+    - A risk in its Setup order against its name.
+    - Stages in a release's life, with the list's own filter kept.
+    - Status by the database.
+    - The Linked release column counts a person's visible sub releases only, never the trash.
+  - **A browser test:**
+    - Stage sorts both ways from Table settings, with the address kept.
+    - The Template view keeps the sort.
+    - The Linked release, Tasks and Last updated time columns, with a sub release set from its Sub releases tab.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

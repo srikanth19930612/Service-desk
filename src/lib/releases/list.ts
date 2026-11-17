@@ -58,7 +58,12 @@ export function releaseViewWhere(view: ReleaseView, ctx: { userId: string }): Pr
 export const releaseViewOrder = (view: ReleaseView): Prisma.ReleaseOrderByWithRelationInput[] =>
   view === "scheduled" ? [{ scheduledStart: { sort: "asc", nulls: "last" } }, { number: "desc" }] : [{ createdAt: "desc" }, { number: "desc" }];
 
-/** Columns the list can be sorted by (Table settings). */
+/**
+ * Columns the list can be sorted by (Table settings). Phase 209: the reference's others that have a
+ * field here, after the first seven (it also offers Workflow and Scope, which releases do not have
+ * here). Status (every release has one) goes by name in the database; the rest are worked out per
+ * release (sort.ts, RELEASE_COMPUTED_SORTS), so that releases without a value come last whichever way.
+ */
 export const RELEASE_SORTS = {
   number: { label: "Release ID", field: "number" },
   title: { label: "Title", field: "title" },
@@ -67,4 +72,22 @@ export const RELEASE_SORTS = {
   scheduledStart: { label: "Scheduled start", field: "scheduledStart", nullable: true },
   scheduledEnd: { label: "Scheduled end", field: "scheduledEnd", nullable: true },
   completed: { label: "Completed time", field: "completedAt", nullable: true },
+  category: { label: "Category", field: "category" },
+  closureCode: { label: "Closure code", field: "closureCode" },
+  group: { label: "Group", field: "group" },
+  impact: { label: "Impact", field: "impact" },
+  item: { label: "Item", field: "item" },
+  priority: { label: "Priority", field: "priority" },
+  reason: { label: "Reason for change", field: "reason" },
+  engineer: { label: "Release engineer", field: "engineer" },
+  manager: { label: "Release manager", field: "manager" },
+  requester: { label: "Release requester", field: "requester" },
+  risk: { label: "Risk", field: "risk" },
+  site: { label: "Site", field: "site" },
+  stage: { label: "Stage", field: "stage" },
+  status: { label: "Status", field: "status.name" },
+  subCategory: { label: "Sub category", field: "subCategory" },
+  template: { label: "Template", field: "template" },
+  type: { label: "Type", field: "type" },
+  urgency: { label: "Urgency", field: "urgency" },
 } satisfies Record<string, SortColumn>;

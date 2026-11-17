@@ -17,9 +17,11 @@ import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { listRefreshFor } from "@/lib/list-refresh-store";
-import { orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
+import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { isReleaseView, RELEASE_SORTS, RELEASE_VIEWS, releaseViewOrder, releaseViewWhere, type ReleaseView } from "@/lib/releases/list";
 import { releaseWhereFor } from "@/lib/releases/scope";
+import { isReleaseComputedSort, linkedReleaseLabel } from "@/lib/releases/sort";
+import { linkedReleases, releaseSortIds } from "@/lib/releases/sort-ids";
 import { RELEASE_STAGE_ICON, RELEASE_STAGE_LABEL, type ReleaseStageKey } from "@/lib/releases/stages";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -48,6 +50,12 @@ const COLUMN_INCLUDE: Record<string, Prisma.ReleaseInclude> = {
   impact: { impact: { select: { name: true } } },
   urgency: { urgency: { select: { name: true } } },
   template: { template: { select: { name: true } } },
+  // Phase 209 (Linked release is read per page: linkedReleases).
+  closureCode: { closureCode: { select: { name: true } } },
+  item: { item: { select: { name: true } } },
+  reason: { reason: { select: { name: true } } },
+  subCategory: { subCategory: { select: { name: true } } },
+  tasks: { tasks: { select: { status: true } } },
 };
 
 export default async function ReleasesPage({ searchParams }: PageProps<"/releases">) {
@@ -81,7 +89,10 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   const search: Prisma.ReleaseWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
   const viewWhere = custom ? (cvs.where as Prisma.ReleaseWhereInput) : releaseViewWhere(view, { userId: user.id });
   const where: Prisma.ReleaseWhereInput = { AND: [base, viewWhere, search] };
-  const orderBy = (sort ? orderFor(RELEASE_SORTS[sort], dir) : releaseViewOrder(view)) as Prisma.ReleaseOrderByWithRelationInput[];
+  // Phase 209: people, pick lists and stage are sorted per release (releaseSortIds); every other
+  // column by the database.
+  const computed = sort && isReleaseComputedSort(sort) ? sort : null;
+  const orderBy = (sort && !computed ? orderFor(RELEASE_SORTS[sort], dir) : releaseViewOrder(view)) as Prisma.ReleaseOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "releases") : [];
   const refreshEvery = await listRefreshFor(user.id, "releases");
   const include: Prisma.ReleaseInclude = table
@@ -94,9 +105,14 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
         engineer: { select: { name: true } },
         tasks: { select: { status: true } },
       };
+  // A worked-out sort pages through its ids (the view's newest RELEASE_SORT_CANDIDATES at most).
+  const sortedIds = computed ? await releaseSortIds(where, computed, dir) : null;
+  const pageIds = sortedIds?.slice((page - 1) * size, page * size) ?? [];
   const [rows, total, settings, templates, technicians, closureCodes] = await Promise.all([
-    db.release.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
-    db.release.count({ where }),
+    sortedIds
+      ? db.release.findMany({ where: { id: { in: pageIds } }, include }).then((found) => inIdOrder(pageIds, found))
+      : db.release.findMany({ where, orderBy, take: size, skip: (page - 1) * size, include }),
+    sortedIds ? sortedIds.length : db.release.count({ where }),
     getSetting("itsm"),
     canCreate ? db.releaseTemplate.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
     bulk && canAssign && view !== "trash" ? db.user.findMany({ where: { userType: "TECHNICIAN", isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
@@ -108,6 +124,12 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
       ? (await db.release.findMany({ where: { AND: [editScope, { completedAt: null, id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id)
       : [],
   );
+  const prefix = settings.releasePrefix;
+  // Phase 209: the Linked release column of the page's rows.
+  const cellCtx: CellContext = {
+    prefix,
+    linked: table && columns.some((c) => c.key === "linked") ? await linkedReleases(scope, rows) : new Map(),
+  };
   const keep = { ...viewKeep, ...(q ? { q } : {}), ...(table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
     const p = new URLSearchParams(keep);
@@ -117,7 +139,6 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
     }
     return `?${p}`;
   };
-  const prefix = settings.releasePrefix;
   const personSelect = (name: string, label: string, none: string) => (
     <label className="block text-[0.8rem] text-sd-muted">
       {label}
@@ -269,7 +290,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
                 </Td>
                 {columns.map((col) => (
                   <Td key={col.key} className="whitespace-nowrap">
-                    {releaseCell(col.key, r as unknown as ReleaseRow)}
+                    {releaseCell(col.key, r as unknown as ReleaseRow, cellCtx)}
                   </Td>
                 ))}
               </tr>
@@ -351,21 +372,36 @@ type CardRow = {
   tasks: { status: string }[];
 };
 type ReleaseRow = {
+  id: string;
   stage: string;
   createdAt: Date;
+  updatedAt: Date;
   completedAt: Date | null;
   scheduledStart: Date | null;
   scheduledEnd: Date | null;
   priority?: { name: string; color: string | null } | null;
   risk?: { name: string; color: string | null } | null;
-} & Partial<Record<"type" | "status" | "engineer" | "manager" | "requester" | "category" | "group" | "site" | "impact" | "urgency" | "template", Named>>;
+  tasks?: { status: string }[];
+} & Partial<
+  Record<"type" | "status" | "engineer" | "manager" | "requester" | "category" | "group" | "site" | "impact" | "urgency" | "template" | "closureCode" | "item" | "reason" | "subCategory", Named>
+>;
+type CellContext = { prefix: string; linked: Map<string, { parent: number | null; subs: number }> };
 
 const dash = <span className="text-slate-400">—</span>;
 const when = (d: Date | null) => (d ? formatDateTime(d) : dash);
 
 /** One List view cell. */
-function releaseCell(key: string, r: ReleaseRow): ReactNode {
+function releaseCell(key: string, r: ReleaseRow, ctx: CellContext): ReactNode {
   switch (key) {
+    // Phase 209.
+    case "updated":
+      return when(r.updatedAt);
+    case "linked":
+      return linkedReleaseLabel(ctx.linked.get(r.id), ctx.prefix) ?? dash;
+    case "tasks": {
+      const tasks = r.tasks ?? [];
+      return <TaskRing done={tasks.filter((t) => t.status === "COMPLETED").length} total={tasks.length} />;
+    }
     case "priority":
     case "risk": {
       const v = r[key];

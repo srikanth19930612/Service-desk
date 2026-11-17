@@ -141,6 +141,14 @@ export const LIST_COLUMN_SETS = {
       { key: "scheduledStart", label: "Scheduled start", default: false },
       { key: "created", label: "Created time", default: false },
       { key: "completed", label: "Completed time", default: false },
+      // Phase 209: the reference's other columns that have a field here.
+      { key: "closureCode", label: "Closure code", default: false },
+      { key: "item", label: "Item", default: false },
+      { key: "updated", label: "Last updated time", default: false },
+      { key: "linked", label: "Linked release", default: false },
+      { key: "reason", label: "Reason for change", default: false },
+      { key: "subCategory", label: "Sub category", default: false },
+      { key: "tasks", label: "Tasks", default: false },
     ],
   },
   // The problem List view (Phase 174): the reference's five columns first, then its others that have a field here.

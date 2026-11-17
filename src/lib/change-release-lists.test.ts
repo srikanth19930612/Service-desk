@@ -20,7 +20,8 @@ describe("table settings", () => {
   it("take only the list's own sort columns and a known order", () => {
     expect(sortKeyOf(CHANGE_SORTS, "scheduledStart")).toBe("scheduledStart");
     expect(sortKeyOf(CHANGE_SORTS, "__proto__")).toBeNull();
-    expect(sortKeyOf(RELEASE_SORTS, "priority")).toBeNull();
+    // Releases have no workflow here (Phase 209 added the reference's other sorts).
+    expect(sortKeyOf(RELEASE_SORTS, "workflow")).toBeNull();
     expect(sortDirOf("asc")).toBe("asc");
     expect(sortDirOf("up")).toBeNull();
   });

@@ -4,6 +4,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import type { SortDir } from "@/lib/list-table";
+import { pickListRanks } from "@/lib/pick-list-ranks";
 import { APPROVED_CHANGE } from "./list";
 import { CHANGE_SORT_CANDIDATES, isNamedSort, isRankedSort, isStageDateSort, RANK_ID, RANKED_SORTS, sortedChangeIds, STAGE_DATE_SORTS, type ChangeComputedSort, type ChangeSortContext, type ChangeSortRow } from "./sort";
 
@@ -18,21 +19,6 @@ export async function approvedChangeIds(where: Prisma.ChangeWhereInput) {
   return new Set((await db.change.findMany({ where: { AND: [where, APPROVED_CHANGE] }, select: { id: true } })).map((c) => c.id));
 }
 
-/** A pick list's entries in their Setup order (then by name), as positions. */
-async function ranksOf(model: (typeof RANKED_SORTS)[keyof typeof RANKED_SORTS]) {
-  const order = [{ sortOrder: "asc" as const }, { name: "asc" as const }];
-  const select = { id: true } as const;
-  const rows =
-    model === "priority"
-      ? await db.priority.findMany({ orderBy: order, select })
-      : model === "impact"
-        ? await db.impact.findMany({ orderBy: order, select })
-        : model === "urgency"
-          ? await db.urgency.findMany({ orderBy: order, select })
-          : await db.changeRisk.findMany({ orderBy: order, select });
-  return new Map(rows.map((r, i) => [r.id, i]));
-}
-
 export async function changeSortIds(where: Prisma.ChangeWhereInput, key: ChangeComputedSort, dir: SortDir): Promise<string[]> {
   const select: Prisma.ChangeSelect = { id: true, number: true };
   if (key === "stage") select.stage = true;
@@ -43,6 +29,6 @@ export async function changeSortIds(where: Prisma.ChangeWhereInput, key: ChangeC
   const ctx: ChangeSortContext = {};
   if (key === "approval") ctx.approved = await approvedChangeIds(where);
   if (key === "maintenance") ctx.maintenance = new Set(await maintenanceChangeIds());
-  if (isRankedSort(key)) ctx.ranks = await ranksOf(RANKED_SORTS[key]);
+  if (isRankedSort(key)) ctx.ranks = await pickListRanks(RANKED_SORTS[key]);
   return sortedChangeIds(key, dir, rows, ctx);
 }

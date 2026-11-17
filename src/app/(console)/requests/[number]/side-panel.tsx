@@ -15,7 +15,8 @@ import { isOverdueNow } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import type { SettingValue } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { link, linkContractAction, linkReleaseAction, quickUpdate, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
+import { link, linkContractAction, linkReleaseAction, quickUpdate, startMyTimer, stopMyTimer, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
+import { WorklogTimerMenu, type RunningTimer } from "./worklog-timer-menu";
 import type { RequestAssociations, RequestDetail } from "./detail-data";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
 import { FcrBox, StatusSchedulerFields, suggestedFcr } from "@/components/status-scheduler-fields";
@@ -86,7 +87,10 @@ export function SidePanel({
   order = DEFAULT_REQUEST_LAYOUT.pane,
   properties = DEFAULT_REQUEST_LAYOUT.properties,
   customDefs = [],
+  timer = { text: "No one is working on this request", timers: [] },
 }: {
+  /** Phase 230: who is working on the request (worded for the viewer) and the running timers. */
+  timer?: { text: string; timers: RunningTimer[] };
   /** The properties in the panel, in order (request details page layout). */
   properties?: PanelProperty[];
   /** The active additional fields, for those the layout shows as properties. */
@@ -448,6 +452,20 @@ export function SidePanel({
                 formatDateTime(request.resolutionDueAt, tz)
               )
             ) : null}
+          </PropRow>
+        );
+      case "worklogTimer":
+        // Phase 230: who is working on the request, and the person's own timer.
+        return (
+          <PropRow label="Worklog timer">
+            <WorklogTimerMenu
+              text={timer.text}
+              timers={timer.timers}
+              canEdit={canEdit}
+              start={startMyTimer.bind(null, request.id)}
+              stop={stopMyTimer.bind(null, request.id)}
+              addHref={`/requests/${request.number}?tab=worklogs#log-time`}
+            />
           </PropRow>
         );
       case "sla":

@@ -13,7 +13,8 @@ const format: CellFormat = {
 describe("the request list's other columns", () => {
   it("are columns of the list, off by default, after its first ten", () => {
     const keys = LIST_COLUMNS.map((c) => c.key as string);
-    expect(keys.slice(10)).toEqual([...CELL_COLUMNS]);
+    // Phase 230's drawn columns (Tasks, Worklog timer) come after them.
+    expect(keys.slice(10)).toEqual([...CELL_COLUMNS, "tasks", "worklogTimer"]);
     for (const k of CELL_COLUMNS) expect(LIST_COLUMNS.find((c) => c.key === k)?.default).toBe(false);
     expect(keys.filter(isCellColumn)).toHaveLength(CELL_COLUMNS.length);
     expect(isCellColumn("requester")).toBe(false);

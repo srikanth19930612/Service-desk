@@ -4707,6 +4707,44 @@ The reference's column chooser for the request list offers about seventy columns
     - The new columns offered and off in the Columns menu.
     - Total cost, Created by and Approval status ticked, shown in that order after Created, with the cost and no approval.
 
+## Phase 230 — The worklog timer in the request's Properties, and the Tasks and Worklog timer columns
+
+Seen in the reference on 17 November 2026: the request's Properties end with a Worklog Timer row; its list's Tasks and Worklog Timer columns show a request's tasks done and who is timing it. We had a timer on the Worklogs tab only (a worklog without an end while it runs).
+
+- **Worklog timer row** in the request's Properties, after Due by:
+  - It says who is working on the request, worded for the viewer: "No one is working on this request", "I am working on this request", "1 technician is working on this request", "I and one other technician are working on this request" and so on.
+  - Opened, it lists each running timer, the viewer's own first: how long it has run ("00h 05m", the time it would log now, so without non-operational hours when Request settings leave them out), whose it is and when it started.
+  - **Start my timer** takes optional comments, kept with the timer. A second start of a running timer is refused ("Your timer is already running."), two at once included.
+  - **Add my worklog** opens the Worklogs tab's Log time form, filled from the timer: its hours, minutes and comments.
+  - **Stop my timer** asks first, then stops the timer without logging its time ("Timer stopped without logging time" in the history).
+  - Only people who may edit the request start or stop a timer. It is a new panel property, shown by default, so the default panel now uses 19 of the 20 properties allowed; layouts saved before keep their own choice.
+  - The Worklogs tab's Start timer and Start my timer take the same lock on the request, so one person never has two timers running on it.
+- **Logging time while one's timer runs** on the request stops that timer, as the reference's "Adding worklog will stop the worklog timer": the timer's entry becomes the logged one, from the timer's start. The form says so. Time logged on a task leaves the timer running. The Worklogs tab's Stop timer button still logs the time at once.
+- **Request list columns,** off by default:
+  - **Tasks:** the share of the request's tasks completed, a bar and "done / total". A task at 100% that is not completed does not count, as in the reference.
+  - **Worklog timer:** a timer icon with how many are working on the request, named for the viewer as in the Properties.
+  - Both are read only for the page's requests and only when shown (`requestListActivity`, `src/lib/requests/list-cells-data.ts`). The wording and counts are in `src/lib/requests/worklog-timer.ts`.
+- **Still not built:**
+  - The reference's per-timer "Include non operational hours" switch: Request settings decide it for every timer.
+  - Email id and Editor status: no request in the reference demo has a value in them, so what they show is not known.
+- **Tests:**
+  - **Unit tests:**
+    - Every wording of who is working, each technician counted once.
+    - The elapsed time.
+    - Tasks done of all, none without tasks.
+    - The panel property's place and default, and the columns off.
+  - **An integration test on real requests:**
+    - Two starts at once making one timer, with its comments, and the same with the Worklogs tab's start.
+    - Stopping without logging, and an error when none runs.
+    - Logging time turning the timer's entry into the log, while another technician's timer and a task's time leave theirs running.
+    - The Tasks column counting completed tasks only.
+    - The Worklog timer column worded for two viewers.
+  - **A browser test:**
+    - Start my timer with comments.
+    - The list's Worklog timer column for the viewer.
+    - Add my worklog filling Log time from the timer, which stops it.
+    - Stop my timer logging nothing.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

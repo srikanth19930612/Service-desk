@@ -21,6 +21,8 @@ import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { filledTemplates } from "@/lib/requests/response-templates";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
+import { timerMinutesNow } from "@/lib/requests/service-extras";
+import { elapsedText, workingOf, workingText } from "@/lib/requests/worklog-timer";
 import { acceptCancelFlagAction, autoStartTimerAction, cancelStatusScheduleAction, changeEditorAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
 import { AutoStartTimer } from "./auto-start-timer";
 import { ApprovalsTab } from "./tabs/approvals";
@@ -166,6 +168,29 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const { layout, allowPersonal } = await requestLayoutOf(user.id);
   // Additional fields the layout shows in the side panel.
   const customDefs = layout.properties.some(isCustomProperty) ? await db.customField.findMany({ where: { isActive: true } }) : [];
+  // Phase 230: the running worklog timers (worklogs without an end), for the Worklog timer row;
+  // each shows the time it would log now, the viewer's own first.
+  const runningLogs = layout.properties.includes("worklogTimer")
+    ? await db.worklog.findMany({ where: { requestId: request.id, endedAt: null }, orderBy: { startedAt: "asc" }, select: { id: true, technicianId: true, startedAt: true, technician: { select: { name: true } } } })
+    : [];
+  const working = workingOf(
+    runningLogs.map((l) => l.technicianId),
+    user.id,
+  );
+  const timer = {
+    text: workingText(working.mine, working.others),
+    timers: await Promise.all(
+      [...runningLogs]
+        .sort((a, b) => Number(b.technicianId === user.id) - Number(a.technicianId === user.id))
+        .map(async (l) => ({
+          id: l.id,
+          name: l.technician.name,
+          mine: l.technicianId === user.id,
+          elapsed: elapsedText(await timerMinutesNow(request.id, l.startedAt)),
+          startedOn: formatDateTime(l.startedAt, tz),
+        })),
+    ),
+  };
   const resolutionTemplates = tab === "details" && canEdit ? await filledTemplates(request.id, "RESOLUTION", user) : [];
   const asTab = (key: RequestTabKey): RecordTab => ({
     key,
@@ -427,6 +452,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             order={layout.pane}
             properties={layout.properties}
             customDefs={customDefs}
+            timer={timer}
             request={request}
             options={options}
             canEdit={canEdit}

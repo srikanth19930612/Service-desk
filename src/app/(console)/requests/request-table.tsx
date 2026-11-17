@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClock, ArrowDown, ArrowUp, ChevronDown, Eye, Mail, Pause, Pencil, Search, Shield, StickyNote } from "lucide-react";
+import { AlarmClock, ArrowDown, ArrowUp, ChevronDown, Eye, Mail, Pause, Pencil, Search, Shield, StickyNote, Timer } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState, type MouseEvent, type ReactNode } from "react";
 import { ListToolbar, ModuleIcon } from "@/components/screens";
@@ -37,10 +37,14 @@ export type RequestRow = {
   fields?: Record<string, string>;
   /** Phase 229: the other columns shown, as text by column key (null: none). */
   cells?: Partial<Record<string, string | null>>;
+  /** Phase 230: the tasks done of all (none without tasks), when the Tasks column shows. */
+  progress?: { done: number; total: number; percent: number } | null;
+  /** Phase 230: how many are working on it and who, worded for the viewer; none when no timer runs. */
+  working?: { count: number; text: string } | null;
 };
 
 /** The columns drawn with their own markup; the others shown are text from `cells`. */
-const DRAWN = new Set<string>(["requester", "technician", "group", "status", "priority", "dueBy", "created", "category", "site", "lastActivity"]);
+const DRAWN = new Set<string>(["requester", "technician", "group", "status", "priority", "dueBy", "created", "category", "site", "lastActivity", "tasks", "worklogTimer"]);
 /** Text columns kept on one line: times, amounts and references. */
 const NO_WRAP = new Set<string>(["responseDue", "responded", "resolved", "completed", "project", "totalCost", "linkedTo"]);
 
@@ -513,6 +517,36 @@ export function RequestTable({
                         {r.cells?.[c.key] ?? "—"}
                       </td>
                     ))}
+                  {/* Phase 230: the tasks done, as a bar, and who is working on it. */}
+                  {show.has("tasks") ? (
+                    <td className={cx(td, "whitespace-nowrap")}>
+                      {r.progress ? (
+                        <span className="inline-flex items-center gap-2 tabular-nums" title={`${r.progress.done} of ${r.progress.total} tasks completed`}>
+                          <span className="w-9 text-right">{r.progress.percent}%</span>
+                          <span aria-hidden className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-200">
+                            <span className="block h-full rounded-full bg-sd-ok" style={{ width: `${r.progress.percent}%` }} />
+                          </span>
+                          <span>
+                            {r.progress.done} / {r.progress.total}
+                          </span>
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  ) : null}
+                  {show.has("worklogTimer") ? (
+                    <td className={cx(td, "whitespace-nowrap")}>
+                      {r.working ? (
+                        <span role="img" aria-label={r.working.text} title={r.working.text} className="inline-flex items-center gap-1 text-green-700">
+                          <Timer className="h-4 w-4" aria-hidden />
+                          <span className="text-xs font-medium">{r.working.count}</span>
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  ) : null}
                   {/* Phase 216: additional fields, after the list's own columns as in the heads. */}
                   {columns
                     .filter((c) => c.key.startsWith("cf."))

@@ -14,7 +14,7 @@ import { favouriteStateFor } from "@/lib/favourite-views-store";
 import { onlineUserIds } from "@/lib/presence";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { LIST_COLUMNS, listQuery, parseColumns, type ColumnKey } from "@/lib/requests/list-columns";
-import { requestListCells } from "@/lib/requests/list-cells-data";
+import { requestListActivity, requestListCells } from "@/lib/requests/list-cells-data";
 import { fieldColumnKey, fieldColumns, fieldOf, fieldSorts, fieldText } from "@/lib/list-fields";
 import { buildListWhere, COLUMN_SEARCH, columnSearchParam, fieldSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, requestOrderBy, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
 import { isRequestComputedSort, REQUEST_SORTS } from "@/lib/requests/sort";
@@ -104,9 +104,11 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   ];
   // One query for the technicians' presence dots; Phase 229: and the reference's other columns, read
   // for this page's requests when the table shows them.
-  const [online, cells] = await Promise.all([
+  // Phase 230: and the tasks done and who is working on each.
+  const [online, cells, activity] = await Promise.all([
     onlineUserIds(requests.flatMap((r) => (r.technicianId ? [r.technicianId] : []))),
     list ? requestListCells(requests.map((r) => r.id), cols) : new Map<string, never>(),
+    list ? requestListActivity(requests.map((r) => r.id), cols, user.id) : new Map<string, never>(),
   ]);
   const now = new Date();
   const rows: RequestRow[] = requests.map((r) => ({
@@ -134,6 +136,8 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     // Phase 216: the chosen additional fields, as the request's page shows them.
     fields: Object.fromEntries(shownFields.map((f) => [fieldColumnKey(f.key), fieldText(f, r.customFields)])),
     cells: cells.get(r.id),
+    progress: activity.get(r.id)?.progress,
+    working: activity.get(r.id)?.working,
   }));
   const currentQuery = qs({ page: 1 });
   const entries = (query: string, skip: string[] = []) => [...new URLSearchParams(query.replace(/^\?/, "")).entries()].filter(([k]) => !skip.includes(k));

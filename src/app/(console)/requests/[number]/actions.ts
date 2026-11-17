@@ -37,6 +37,8 @@ import {
   toggleFollow,
   toggleTimer,
   autoStartTimer,
+  discardTimer,
+  startTimer,
   trashRequests,
 } from "@/lib/requests/service-extras";
 import { linkChildren, unlinkChild } from "@/lib/requests/links";
@@ -333,10 +335,12 @@ export async function logTime(id: string, _: FormState, formData: FormData): Pro
   const raw = formToObject(formData);
   const minutes = Number(raw.hours || 0) * 60 + Number(raw.minutes || 0);
   try {
+    // Phase 230: time logged while the person's timer runs here is that timer's, and stops it.
     await addWorklog(
       id,
       { minutes, description: String(raw.description ?? "") || null, worklogTypeId: String(raw.worklogTypeId ?? "") || null, otherCharges: String(raw.otherCharges ?? "").trim() || 0 },
       actorOf(user),
+      { useTimer: true },
     );
   } catch (err) {
     if (err instanceof z.ZodError) return { fieldErrors: { minutes: ["Enter the time spent."] } };
@@ -351,6 +355,35 @@ export async function timer(id: string): Promise<FormState> {
   if (!request) return { error: "You cannot edit this request." };
   await toggleTimer(id, actorOf(user));
   refresh(request.number);
+}
+
+/**
+ * Phase 230: "Start my timer" in the request's Properties, with the comments given. Called from a
+ * button (the Properties may sit inside the quick update form), so it takes the comments as text.
+ */
+export async function startMyTimer(id: string, comment: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  try {
+    await startTimer(id, actorOf(user), typeof comment === "string" ? comment : "");
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Worklog timer started." };
+}
+
+/** Phase 230: "Stop my timer": stops the person's timer without logging its time. */
+export async function stopMyTimer(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  try {
+    await discardTimer(id, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Worklog timer stopped." };
 }
 
 /** Opening the request as its technician starts their timer (Request settings). */

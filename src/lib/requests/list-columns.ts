@@ -38,6 +38,9 @@ export const LIST_COLUMNS = [
   { key: "project", label: "Project ID", default: false },
   { key: "totalCost", label: "Total cost", default: false },
   { key: "linkedTo", label: "Linked requests", default: false },
+  // Phase 230: the tasks done and who is working on the request (worklog-timer.ts).
+  { key: "tasks", label: "Tasks", default: false },
+  { key: "worklogTimer", label: "Worklog timer", default: false },
 ] as const;
 /** One of the list's own columns. */
 export type OwnColumnKey = (typeof LIST_COLUMNS)[number]["key"];

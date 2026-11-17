@@ -24,6 +24,7 @@ const ACTION_LABELS: Record<string, string> = {
   "worklog.added": "Time logged",
   "worklog.timer_started": "Timer started",
   "worklog.timer_stopped": "Timer stopped",
+  "worklog.timer_discarded": "Timer stopped without logging time",
   "worklog.deleted": "Time entry deleted",
   "approval.submitted": "Sent for approval",
   "approval.approved": "Approved",

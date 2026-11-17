@@ -129,8 +129,13 @@ export const WorklogSchema = z.object({
   otherCharges: z.coerce.number().min(0).max(100_000_000).default(0),
 });
 
-/** Logs time on a request, or on one of its tasks (`requestTaskId`). */
-export async function addWorklog(requestId: string, input: z.input<typeof WorklogSchema>, actor: Actor, options: { requestTaskId?: string } = {}) {
+/**
+ * Logs time on a request, or on one of its tasks (`requestTaskId`). Phase 230: with `useTimer`, time
+ * logged on the request itself while the person's timer runs on it is that timer's: the timer's
+ * entry becomes the logged one (from the timer's start), so the timer stops, as the reference's
+ * "Adding worklog will stop the worklog timer".
+ */
+export async function addWorklog(requestId: string, input: z.input<typeof WorklogSchema>, actor: Actor, options: { requestTaskId?: string; useTimer?: boolean } = {}) {
   if (!actor.id) throw new RequestError("Only people can log time.");
   if ((await getSetting("requests")).blockWorklogOnClosed) {
     const r = await db.request.findUnique({ where: { id: requestId }, select: { status: { select: { systemKey: true } } } });
@@ -139,6 +144,23 @@ export async function addWorklog(requestId: string, input: z.input<typeof Worklo
   const data = WorklogSchema.parse(input);
   const startedAt = data.startedAt ?? new Date(Date.now() - data.minutes * 60_000);
   return db.$transaction(async (tx) => {
+    const running = options.useTimer && !options.requestTaskId ? await tx.worklog.findFirst({ where: { requestId, technicianId: actor.id!, endedAt: null } }) : null;
+    if (running) {
+      const minutes = data.minutes;
+      const log = await tx.worklog.update({
+        where: { id: running.id },
+        data: {
+          description: data.description ?? null,
+          worklogTypeId: data.worklogTypeId ?? null,
+          minutes,
+          cost: labourCost(minutes, await rateOf(tx, actor.id!)).toFixed(2),
+          otherCharges: data.otherCharges.toFixed(2),
+          endedAt: new Date(),
+        },
+      });
+      await recordHistory(tx, requestId, actor, "worklog.timer_stopped", { minutes });
+      return log;
+    }
     const task = options.requestTaskId ? await tx.requestTask.findFirst({ where: { id: options.requestTaskId, requestId } }) : null;
     if (options.requestTaskId && !task) throw new RequestError("That task is not on this request.");
     const log = await tx.worklog.create({
@@ -168,6 +190,8 @@ export async function addWorklog(requestId: string, input: z.input<typeof Worklo
 export async function toggleTimer(requestId: string, actor: Actor) {
   if (!actor.id) throw new RequestError("Only people can log time.");
   return db.$transaction(async (tx) => {
+    // Phase 230: the same lock as startTimer, so a start here and one in the Properties make one timer.
+    await tx.$queryRaw`SELECT id FROM "Request" WHERE id = ${requestId} FOR UPDATE`;
     const running = await tx.worklog.findFirst({ where: { requestId, technicianId: actor.id!, endedAt: null } });
     const now = new Date();
     if (running) {
@@ -180,6 +204,42 @@ export async function toggleTimer(requestId: string, actor: Actor) {
     await recordHistory(tx, requestId, actor, "worklog.timer_started");
     return { running: true, minutes: 0 };
   });
+}
+
+/**
+ * Phase 230: starts the person's timer on the request ("Start my timer"), with the comments they
+ * gave, which "Add my worklog" offers as the entry's description.
+ */
+export async function startTimer(requestId: string, actor: Actor, comment?: string | null) {
+  if (!actor.id) throw new RequestError("Only people can log time.");
+  const text = comment?.trim().slice(0, 5000) || null;
+  return db.$transaction(async (tx) => {
+    // Locked, so two starts at once make one timer.
+    await tx.$queryRaw`SELECT id FROM "Request" WHERE id = ${requestId} FOR UPDATE`;
+    if (await tx.worklog.count({ where: { requestId, technicianId: actor.id!, endedAt: null } })) throw new RequestError("Your timer is already running.");
+    const log = await tx.worklog.create({ data: { requestId, technicianId: actor.id!, startedAt: new Date(), description: text } });
+    await recordHistory(tx, requestId, actor, "worklog.timer_started");
+    return log;
+  });
+}
+
+/**
+ * Phase 230: stops the person's timer without logging its time ("Stop my timer"; the reference
+ * warns that the worklog data is lost and offers "Add my worklog" instead).
+ */
+export async function discardTimer(requestId: string, actor: Actor) {
+  if (!actor.id) throw new RequestError("Only people can log time.");
+  return db.$transaction(async (tx) => {
+    const running = await tx.worklog.findFirst({ where: { requestId, technicianId: actor.id!, endedAt: null } });
+    if (!running) throw new RequestError("Your timer is not running.");
+    await tx.worklog.delete({ where: { id: running.id } });
+    await recordHistory(tx, requestId, actor, "worklog.timer_discarded");
+  });
+}
+
+/** Phase 230: how much time a timer started at `from` would log if stopped now. */
+export async function timerMinutesNow(requestId: string, from: Date) {
+  return timerMinutes(db, requestId, from, new Date());
 }
 
 /**

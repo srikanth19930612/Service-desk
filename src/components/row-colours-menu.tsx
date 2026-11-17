@@ -9,7 +9,7 @@ import { saveRowColoursAction, setRowColoursOnAction } from "@/app/(console)/row
 import { ActionForm, FieldError } from "@/components/action-form";
 import { listToolButton } from "@/components/screens";
 import { cx } from "@/components/ui";
-import { colourApplies, colourStyle, MAX_COLOUR_RULES, type RowColourList, type RowColourPrefs } from "@/lib/row-colours";
+import { colourApplies, colourStyle, MAX_COLOUR_RULES, templateViewLabel, type RowColourList, type RowColourPrefs } from "@/lib/row-colours";
 import type { ColourValue } from "@/lib/row-colours-values";
 
 const iconTool = "inline-flex h-[1.6667rem] w-[1.6667rem] items-center justify-center rounded text-slate-600 hover:bg-slate-100";
@@ -55,6 +55,9 @@ function Swatch({ colour }: { colour: string | null }) {
 export function RowColoursMenu(props: Props) {
   const { list, prefs, fields, values, columns } = props;
   const dialog = useRef<HTMLDialogElement>(null);
+  // Phase 231: the editor exists only while open, so its labels (the list's column names) are not
+  // on the page otherwise; each opening starts from the saved colours.
+  const [editing, setEditing] = useState(false);
   const byLabel = fields.find((f) => f.key === prefs.by)?.label ?? prefs.by;
   const nameOf = (id: string) => values[prefs.by]?.find((v) => v.id === id)?.name ?? "Removed value";
   const applies = prefs.columns.length ? prefs.columns.map((k) => columns.find((c) => c.key === k)?.label ?? k).join(", ") : "All Columns";
@@ -67,7 +70,7 @@ export function RowColoursMenu(props: Props) {
         <div className="absolute right-0 z-30 mt-1 w-80 rounded-md border border-sd-border bg-white text-[0.8667rem] shadow-lg">
           <div className="space-y-2 border-b border-sd-border bg-sd-canvas p-3">
             <Switch list={list} which="list" on={prefs.list} label="Row colours" />
-            <Switch list={list} which="template" on={prefs.template} disabled={!prefs.list} label="Row colours in Template View" />
+            <Switch list={list} which="template" on={prefs.template} disabled={!prefs.list} label={templateViewLabel(list)} />
           </div>
           <dl className="grid grid-cols-[7rem_1fr] gap-x-2 gap-y-2 p-3">
             <dt className="text-sd-muted">Colour based on</dt>
@@ -94,13 +97,20 @@ export function RowColoursMenu(props: Props) {
             <dd>{prefs.opacity}%</dd>
           </dl>
           <div className="border-t border-sd-border p-2 text-center">
-            <button type="button" className="text-indigo-700 hover:underline" onClick={() => dialog.current?.showModal()}>
+            <button
+              type="button"
+              className="text-indigo-700 hover:underline"
+              onClick={() => {
+                setEditing(true);
+                dialog.current?.showModal();
+              }}
+            >
               Edit row colours
             </button>
           </div>
         </div>
       </details>
-      <dialog ref={dialog} aria-labelledby={`${list}-colours-title`} className="w-[min(56rem,94vw)] rounded-lg p-0 text-[0.8667rem] shadow-xl backdrop:bg-black/30">
+      <dialog ref={dialog} onClose={() => setEditing(false)} aria-labelledby={`${list}-colours-title`} className="w-[min(56rem,94vw)] rounded-lg p-0 text-[0.8667rem] shadow-xl backdrop:bg-black/30">
         <div className="flex items-center justify-between border-b border-sd-border px-4 py-2.5">
           <h2 id={`${list}-colours-title`} className="font-semibold">
             Row colours
@@ -109,9 +119,11 @@ export function RowColoursMenu(props: Props) {
             <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
-        <ActionForm action={saveRowColoursAction.bind(null, list)} hideSubmit className="p-4">
-          <Editor {...props} onCancel={() => dialog.current?.close()} />
-        </ActionForm>
+        {editing ? (
+          <ActionForm action={saveRowColoursAction.bind(null, list)} hideSubmit className="p-4">
+            <Editor {...props} onCancel={() => dialog.current?.close()} />
+          </ActionForm>
+        ) : null}
       </dialog>
     </>
   );

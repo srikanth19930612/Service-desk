@@ -495,6 +495,14 @@ select option {
   outline: none;
 }
 
+/* Phase 231: Tailwind's reset takes the browser's centring off a modal dialog (the row colour editor,
+   the quick incident); put it back, in the base layer so a dialog's own classes still win. */
+@layer base {
+  dialog:modal {
+    margin: auto;
+  }
+}
+
 /* Text size preference: everything is sized in rem, so the root size scales the whole app. */
 html[data-font="small"] {
   font-size: 15px;

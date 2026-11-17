@@ -15,6 +15,10 @@ import { onlineUserIds } from "@/lib/presence";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { LIST_COLUMNS, listQuery, parseColumns, type ColumnKey } from "@/lib/requests/list-columns";
 import { requestListActivity, requestListCells } from "@/lib/requests/list-cells-data";
+import { RowColoursMenu } from "@/components/row-colours-menu";
+import { colourColumnsOf, requestColourValue, ROW_COLOUR_LISTS, rowColour } from "@/lib/row-colours";
+import { rowColoursFor } from "@/lib/row-colours-store";
+import { colourValuesFor } from "@/lib/row-colours-values";
 import { fieldColumnKey, fieldColumns, fieldOf, fieldSorts, fieldText } from "@/lib/list-fields";
 import { buildListWhere, COLUMN_SEARCH, columnSearchParam, fieldSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, requestOrderBy, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
 import { isRequestComputedSort, REQUEST_SORTS } from "@/lib/requests/sort";
@@ -93,6 +97,9 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   )
     .map((m) => m.group)
     .sort((a, b) => a.name.localeCompare(b.name));
+  // Phase 231: the person's row colours (by status, priority or category), in the list and the cards.
+  const [colours, colourValues] = await Promise.all([rowColoursFor(user.id, "requests"), list || card ? colourValuesFor("requests") : null]);
+  const colourValue = (r: { statusId: string; priorityId: string | null; categoryId: string | null }) => requestColourValue(r, colours.by);
   // The list's own columns in their order, then the chosen additional fields that are still active.
   const shownFields = cols.flatMap((k) => {
     const f = fieldOf(fieldDefs, k);
@@ -138,6 +145,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     cells: cells.get(r.id),
     progress: activity.get(r.id)?.progress,
     working: activity.get(r.id)?.working,
+    colour: list ? rowColour(colours, colourValue(r), "list") : card ? rowColour(colours, colourValue(r), "template") : null,
   }));
   const currentQuery = qs({ page: 1 });
   const entries = (query: string, skip: string[] = []) => [...new URLSearchParams(query.replace(/^\?/, "")).entries()].filter(([k]) => !skip.includes(k));
@@ -379,9 +387,12 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   // where the rows-per-page menu and the filter panel's sort were. The rest of the address rides along.
   const settingsKeep: Record<string, string[]> = {};
   for (const [k, v] of entries(currentQuery, ["sort", "dir", "size", "page"])) (settingsKeep[k] ??= []).push(v);
+  // Phase 231: the reference's Row Color Settings, on the list and the cards.
+  const rowColoursMenu = colourValues ? <RowColoursMenu list="requests" prefs={colours} fields={ROW_COLOUR_LISTS.requests} values={colourValues} columns={colourColumnsOf("requests")} /> : null;
   const tools = (
     <>
       {exportLink}
+      {rowColoursMenu}
       <TableSettings action="/requests" sorts={{ ...REQUEST_SORTS, ...fieldSorts(fieldDefs) }} sort={p.sort} dir={p.dir} size={p.size} keep={settingsKeep} defaultOrder="Newest first" refresh={{ list: "requests", minutes: refreshEvery }} density={density} />
     </>
   );
@@ -449,7 +460,16 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       }
       paging={card || split ? paging : undefined}
       // The list layout shows the export in its own toolbar; the other layouts keep it here.
-      tools={list ? undefined : exportLink}
+      tools={
+        list ? undefined : card ? (
+          <>
+            {exportLink}
+            {rowColoursMenu}
+          </>
+        ) : (
+          exportLink
+        )
+      }
     >
       {board ? (
         <div className="p-4 md:p-6">
@@ -468,7 +488,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         </div>
       ) : card ? (
         <div className="p-4 md:p-6">
-          <RequestCards rows={rows} />
+          <RequestCards rows={rows} opacity={colours.opacity} />
         </div>
       ) : split ? (
         <div className="grid min-h-[60vh] lg:grid-cols-[minmax(18rem,24rem)_1fr]">
@@ -503,6 +523,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           paging={paging}
           tools={tools}
           compact={density === "compact"}
+          colours={colours}
           columnSearch={{
             // Phase 222: the shown additional field columns have their boxes too (`cs_cf.<key>`).
             params: Object.fromEntries([...COLUMN_SEARCH.map((k) => [k, columnSearchParam(k)]), ...shownFields.map((f) => [fieldColumnKey(f.key), fieldSearchParam(f.key)])]),

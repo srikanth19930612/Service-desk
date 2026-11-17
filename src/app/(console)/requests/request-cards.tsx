@@ -4,16 +4,34 @@ import { Shield } from "lucide-react";
 import Link from "next/link";
 import { ModuleIcon } from "@/components/screens";
 import { Badge, cx } from "@/components/ui";
+import { colourStyle } from "@/lib/row-colours";
 import type { RequestRow } from "./request-table";
 
 const kindIcon = (r: RequestRow) => (r.kind === "INCIDENT" ? "incident" : "service");
+
+/** Phase 231: a card's row colour, laid over its white background (so the page's grey stays out). */
+function tint(colour: string, opacity: number) {
+  const s = colourStyle(colour, opacity);
+  return { backgroundImage: `linear-gradient(${s.backgroundColor}, ${s.backgroundColor})`, ...(s.color ? { color: s.color } : {}) };
+}
 
 /** The technician's online dot (aria-hidden; the title says it), or nothing when unassigned. */
 function PresenceDot({ online }: { online: boolean }) {
   return <span aria-hidden title={online ? "Online" : "Offline"} className={cx("h-[7px] w-[7px] shrink-0 rounded-full", online ? "bg-sd-ok" : "bg-slate-300")} />;
 }
 
-export function RequestCards({ rows, compact = false, open = null }: { rows: RequestRow[]; compact?: boolean; open?: number | null }) {
+export function RequestCards({
+  rows,
+  compact = false,
+  open = null,
+  opacity = 100,
+}: {
+  rows: RequestRow[];
+  compact?: boolean;
+  open?: number | null;
+  /** Phase 231: the row colours' opacity, for the cards a colour applies to (row.colour). */
+  opacity?: number;
+}) {
   if (!rows.length) return <p className="px-4 py-10 text-center text-[0.8667rem] text-sd-muted">No requests match.</p>;
   if (compact) {
     return (
@@ -59,7 +77,12 @@ export function RequestCards({ rows, compact = false, open = null }: { rows: Req
   return (
     <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Requests">
       {rows.map((r) => (
-        <li key={r.id} className="rounded-lg border border-sd-border bg-white p-3" style={r.priority?.color ? { boxShadow: `inset 3px 0 0 ${r.priority.color}` } : undefined}>
+        <li
+          key={r.id}
+          data-colour={r.colour ?? undefined}
+          className="rounded-lg border border-sd-border bg-white p-3"
+          style={{ ...(r.priority?.color ? { boxShadow: `inset 3px 0 0 ${r.priority.color}` } : {}), ...(r.colour ? tint(r.colour, opacity) : {}) }}
+        >
           <div className="flex items-center justify-between gap-2 text-[0.8rem] text-slate-500">
             <span>{r.ref}</span>
             <Badge color={r.status.color}>{r.status.name}</Badge>

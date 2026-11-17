@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { colourValueOf, layoutOf } from "@/lib/maintenance/list";
-import { colourApplies, colourColumnsOf, colourStyle, defaultRowColours, readRowColourForm, rowColour, rowColoursOf, withRowColours, type RowColourPrefs } from "@/lib/row-colours";
+import { colourApplies, colourColumnsOf, colourStyle, defaultRowColours, readRowColourForm, requestColourValue, ROW_COLOUR_LISTS, rowColour, rowColourPath, rowColoursOf, templateViewLabel, withRowColours, type RowColourPrefs } from "@/lib/row-colours";
+import { LIST_COLUMNS } from "@/lib/requests/list-column-defs";
 
 const L = "maintenance.requests" as const;
 const on = (over: Partial<RowColourPrefs> = {}): RowColourPrefs => ({ ...defaultRowColours(L), list: true, ...over });
@@ -104,6 +105,39 @@ describe("a row's colour", () => {
   it("can apply to each list's own columns", () => {
     expect(colourColumnsOf(L).map((c) => c.key).slice(0, 4)).toEqual(["select", "actions", "ref", "title"]);
     expect(colourColumnsOf("maintenance.changes").map((c) => c.label)).toContain("Change Type");
+  });
+});
+
+describe("the request list's row colours (Phase 231)", () => {
+  it("colour by the reference's three fields there, status first", () => {
+    expect(ROW_COLOUR_LISTS.requests.map((f) => f.label)).toEqual(["Status", "Priority", "Category"]);
+    expect(defaultRowColours("requests").by).toBe("status");
+    expect(rowColoursOf({ requests: { by: "level", list: true } }, "requests").by).toBe("status");
+  });
+
+  it("apply to the box, the actions, ID, Subject and every column of the list", () => {
+    const cols = colourColumnsOf("requests");
+    expect(cols.slice(0, 4).map((c) => c.label)).toEqual(["Checkbox", "Actions", "ID", "Subject"]);
+    expect(cols.slice(4).map((c) => c.key)).toEqual(LIST_COLUMNS.map((c) => c.key));
+    expect(rowColoursOf({ requests: { columns: ["status", "totalCost", "worklogTimer", "nope"] } }, "requests").columns).toEqual(["status", "totalCost", "worklogTimer"]);
+  });
+
+  it("live on the request list, whose cards are its Template View", () => {
+    expect(rowColourPath("requests")).toBe("/requests");
+    expect(rowColourPath("maintenance.tasks")).toBe("/maintenance");
+    expect(templateViewLabel("requests")).toBe("Row colours in Card view");
+    expect(templateViewLabel("maintenance.requests")).toBe("Row colours in Template View");
+  });
+
+  it("colour a request by its own status, priority or category", () => {
+    const r = { statusId: "open", priorityId: "high", categoryId: null };
+    expect(["status", "priority", "category", "level"].map((by) => requestColourValue(r, by))).toEqual(["open", "high", null, null]);
+  });
+
+  it("are kept beside the maintenance lists' own", () => {
+    const saved = withRowColours({ "maintenance.requests": { by: "priority", list: true } }, "requests", { ...defaultRowColours("requests"), list: true, by: "category" });
+    expect(rowColoursOf(saved, "requests")).toMatchObject({ list: true, by: "category" });
+    expect(rowColoursOf(saved, "maintenance.requests")).toMatchObject({ list: true, by: "priority" });
   });
 });
 

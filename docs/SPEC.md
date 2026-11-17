@@ -4745,6 +4745,40 @@ Seen in the reference on 17 November 2026: the request's Properties end with a W
     - Add my worklog filling Log time from the timer, which stops it.
     - Stop my timer logging nothing.
 
+## Phase 231 — Row colours on the request list
+
+Seen in the reference on 17 November 2026: its request list has the Row Color Settings that Phase 158 built for the maintenance lists. There the rows are coloured by Status, Priority or Category; the field is the editor's first visible choice. Its editor was opened and closed without saving.
+
+- **The same Row colours menu and editor** as the maintenance lists (Phase 158), on the request list's toolbar beside Table settings, and on the Card view's:
+  - The rows are coloured by **Status, Priority or Category**: a colour per value, a default colour for the rest, at an opacity.
+  - **Applies to** offers the checkbox, the actions, ID, Subject and every column of the list, the Phase 229 and 230 columns included. None ticked colours every column, additional field columns too.
+  - A request is coloured by its own status, priority or category; one without a priority or category takes the default colour.
+  - The second switch is **Row colours in Card view**: the request list's cards are its Template View. A coloured card keeps its white ground under the colour.
+  - The colours are each person's own, kept beside their maintenance list colours.
+- **Fixed along the way:** the row colour editor opened in the top left corner, here and on the maintenance lists: Tailwind's reset had taken the browser's centring off modal dialogs. It is back for every modal dialog, which also centres the quick incident dialog (built the same way, not seen); the business view's dialog centred itself already.
+- **A selected row** in a strong colour keeps the colour, so its tick box is what shows it is selected, as on the maintenance lists.
+- **How it is built:**
+  - The editor's contents exist only while it is open, so the list's column names it shows are not hidden in the page otherwise.
+  - The request list's own columns moved to `src/lib/requests/list-column-defs.ts`, so the browser's row colours can name them.
+- **Still not built:** separate colours for the light and dark display modes, as in Phase 158. The reference keeps the colours per display mode.
+- **Tests:**
+  - **Unit tests:**
+    - The three fields, Status first, and others refused.
+    - Applies to over the list's columns.
+    - The path and the switch's name.
+    - A request's value by each field.
+    - The request colours kept beside the maintenance lists'.
+  - **An integration test on real data:**
+    - The desk's statuses, priorities and categories offered.
+    - The editor's form checked against them.
+    - Each person's colours kept and reset apart from their maintenance colours.
+    - A real request coloured by its status, not in the Card view until switched on, and the default colour without a category.
+  - **A browser test:**
+    - Open coloured red on the Status column only.
+    - Off and on again, the Card view's switch disabled while off.
+    - The Card view coloured by its own switch.
+    - Reset first and last.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

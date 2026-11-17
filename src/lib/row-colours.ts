@@ -13,6 +13,21 @@ export const ROW_COLOUR_LISTS = {
     { key: "priority", label: "Priority" },
     { key: "category", label: "Category" },
   ],
+  // Phase 232: the problem and release lists, by the reference's fields there that we keep
+  // (releases also offer Workflow, which ours do not have).
+  problems: [
+    { key: "status", label: "Status" },
+    { key: "priority", label: "Priority" },
+    { key: "category", label: "Category" },
+  ],
+  releases: [
+    { key: "stage", label: "Stage" },
+    { key: "type", label: "Type" },
+    { key: "priority", label: "Priority" },
+    { key: "impact", label: "Impact" },
+    { key: "template", label: "Template" },
+    { key: "risk", label: "Risk" },
+  ],
   "maintenance.requests": [
     { key: "status", label: "Status" },
     { key: "priority", label: "Priority" },
@@ -49,7 +64,14 @@ export const isHex = (v: unknown): v is string => typeof v === "string" && HEX.t
 
 /** Columns a list's colours can apply to: the selection box, the actions, the ID, the name, then the list's own columns. */
 export function colourColumnsOf(list: RowColourList): { key: string; label: string }[] {
-  const named = list === "maintenance.requests" || list === "requests" ? ["ID", "Subject"] : ["Maintenance ID", "Title"];
+  const named =
+    list === "maintenance.requests" || list === "requests"
+      ? ["ID", "Subject"]
+      : list === "problems"
+        ? ["Problem ID", "Title"]
+        : list === "releases"
+          ? ["Release ID", "Title"]
+          : ["Maintenance ID", "Title"];
   return [
     { key: "select", label: "Checkbox" },
     { key: "actions", label: "Actions" },
@@ -65,6 +87,20 @@ export const rowColourPath = (list: RowColourList) => (list === "requests" ? "/r
 /** Phase 231: the value a request is coloured by: its own status, priority or category (none unset). */
 export function requestColourValue(r: { statusId: string; priorityId: string | null; categoryId: string | null }, by: string): string | null {
   return by === "priority" ? r.priorityId : by === "category" ? r.categoryId : by === "status" ? r.statusId : null;
+}
+
+/** Phase 232: the value a problem is coloured by: its own status, priority or category. */
+export function problemColourValue(p: { status: string; priorityId: string | null; categoryId: string | null }, by: string): string | null {
+  return by === "status" ? p.status : by === "priority" ? p.priorityId : by === "category" ? p.categoryId : null;
+}
+
+/** Phase 232: the value a release is coloured by: its own stage, type, priority, impact, template or risk. */
+export function releaseColourValue(
+  r: { stage: string; typeId: string | null; priorityId: string | null; impactId: string | null; templateId: string | null; riskId: string | null },
+  by: string,
+): string | null {
+  const ids: Record<string, string | null> = { stage: r.stage, type: r.typeId, priority: r.priorityId, impact: r.impactId, template: r.templateId, risk: r.riskId };
+  return Object.hasOwn(ids, by) ? ids[by] : null;
 }
 
 /** Phase 231: what the menu calls the second switch (the request list's cards are its Template View). */

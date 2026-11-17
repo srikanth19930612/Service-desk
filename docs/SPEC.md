@@ -3515,7 +3515,7 @@ Seen in the reference on 11 November 2026: its change and release lists' views, 
 - **Table settings** (the sliders icon): sort by Change or Release ID, Title, Created time, Last updated time, Scheduled start or end, or Completed time, either way (empty dates last, ties by number); records per page 10, 25, 50, 75 or 100. Both stay in the address and through views, search and layouts. Without a column picked each view keeps its own order (scheduled ones soonest first, the rest newest first).
 - **Close on the list** (next to Assign, for people who may edit and close): Completed or Cancelled, a status comment, a closure code (or keep each record's) and closure comments. Each selected record goes through its own page's checks: its edit scope, the change or release roles for its stage, and the close permission. Completed closes only records already in their Close (changes) or Closure (releases) stage, with every task done, the closure code when required and the closure rules met; Cancelled closes any open record and needs the comment. The closure code and comments are written in the same step as the status, so a record that is not closed keeps them as they were. The result names each record that was not closed and why ("CH-5: it is not in its Close stage yet; move it there from its page"). The reference offers Close on a change still in Submission; we keep the stages, as on the record's page.
 - After a list action, every box of the list's form goes back to its default, so "Select all" clears with the rows (before, it could stay ticked while the rows were cleared).
-- Not built: pinned views, row colours, and Print. Saved views came in Phase 173 as custom views; favourites came in Phase 218.
+- Not built: pinned views, row colours, and Print. Saved views came in Phase 173 as custom views; favourites came in Phase 218; row colours on the release list in Phase 232 (the change list in the reference showed none).
 - **Tests:** unit tests for the page sizes, sort columns and order, every view's filter, the approved rule and the column sets; an integration test for completing with a closure code that a setting requires (and nothing written when the close is refused), an inactive code, cancelling with a code and without a reason, the same for releases, the cancelled releases view, and the approved and my-unapproved views against CAB and approval-level fixtures; a browser test for the List view and its column chooser, sort and page size kept in the address, a new view, Close with one change refused by name, and Cancelled needing a comment, then the release List view and a release view.
 
 ## Phase 173 — Custom views on the change and release lists
@@ -4777,6 +4777,33 @@ Seen in the reference on 17 November 2026: its request list has the Row Color Se
     - Open coloured red on the Status column only.
     - Off and on again, the Card view's switch disabled while off.
     - The Card view coloured by its own switch.
+    - Reset first and last.
+
+## Phase 232 — Row colours on the problem and release lists
+
+Seen in the reference on 17 November 2026: its problem and release lists have the same Row Color Settings. Problems are coloured by Status, Priority or Category; releases by Stage, Type, Priority, Impact, Workflow, Template or Risk. Its project list has none, and its change list showed none. The editors were opened and closed without saving.
+
+- **The same Row colours menu and editor** (Phases 158 and 231) on the problem and release lists, in the List view and, by its own switch, the Template view:
+  - **Problems** are coloured by their **Status** (the fixed set, all always offered), **Priority** or **Category**.
+  - **Releases** are coloured by their **Stage** (the fixed set), **Type**, **Priority**, **Impact**, **Template** or **Risk**.
+  - **Applies to** offers the checkbox, the actions, Problem ID or Release ID, Title and every column of the list.
+  - In the Template view each cell stands for the columns it shows: the first for the checkbox and actions, the record for the ID and title, then status (and stage for releases), release engineer and tasks.
+  - The colours are each person's own, per list, beside their other lists' colours.
+- **Not built:** the reference's Workflow colouring of releases, as our releases have no workflow; separate light and dark colours, as on the other lists.
+- **Tests:**
+  - **Unit tests:**
+    - Each list's fields, a field it does not offer refused.
+    - Applies to and the paths.
+    - A problem's and a release's value by each field.
+  - **An integration test on real data:**
+    - Problem statuses and release stages offered as fixed sets, the rest from Setup.
+    - The editor's form checked against them.
+    - A real problem coloured by status and a real release by stage, in the views switched on.
+    - The default colour without a risk.
+    - Each list's colours kept apart.
+  - **A browser test:**
+    - A problem coloured by status on the Status column, then in the Template view by its switch.
+    - A release coloured by stage on the Title column.
     - Reset first and last.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)

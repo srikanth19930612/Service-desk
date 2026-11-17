@@ -19,6 +19,10 @@ import { db } from "@/lib/db";
 import { customViewKey } from "@/lib/favourite-views";
 import { favouriteStateFor } from "@/lib/favourite-views-store";
 import { listColumnsFor } from "@/lib/list-columns-store";
+import { RowColoursMenu } from "@/components/row-colours-menu";
+import { colourApplies, colourColumnsOf, colourStyle, problemColourValue, ROW_COLOUR_LISTS, rowColour } from "@/lib/row-colours";
+import { rowColoursFor } from "@/lib/row-colours-store";
+import { colourValuesFor } from "@/lib/row-colours-values";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { fieldColumns, fieldOf, fieldSorts, fieldText, type ListFieldDef } from "@/lib/list-fields";
 import { fieldSortIds, listFieldDefs } from "@/lib/list-fields-store";
@@ -106,6 +110,13 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const orderBy = (own && !computed ? orderFor(PROBLEM_SORTS[own], dir) : problemViewOrder()) as Prisma.ProblemOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "problems", fieldColumns(fieldDefs)) : [];
   const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "problems"), listDensityFor(user.id, "problems")]);
+  // Phase 232: the person's row colours (by status, priority or category), in both views.
+  const [colours, colourValues] = await Promise.all([rowColoursFor(user.id, "problems"), board ? null : colourValuesFor("problems")]);
+  /** A row's cell style for the columns `keys` stand for (none when the colour is off or elsewhere). */
+  const tintFor = (p: { status: string; priorityId: string | null; categoryId: string | null }) => {
+    const colour = rowColour(colours, problemColourValue(p, colours.by), table ? "list" : "template");
+    return { colour, style: (...keys: string[]) => (colour && keys.some((k) => colourApplies(colours, k)) ? colourStyle(colour, colours.opacity) : undefined) };
+  };
   const include: Prisma.ProblemInclude = table
     ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
     : {
@@ -292,6 +303,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
         !board ? (
           <>
             {table ? <ListColumnsMenu list="problems" shown={columns} extra={fieldColumns(fieldDefs)} /> : null}
+            {colourValues ? <RowColoursMenu list="problems" prefs={colours} fields={ROW_COLOUR_LISTS.problems} values={colourValues} columns={colourColumnsOf("problems")} /> : null}
             <TableSettings action="/problems" sorts={sorts} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "problems", minutes: refreshEvery }} density={density} />
           </>
         ) : null
@@ -319,21 +331,24 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
             <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all problems" /> : "", "Problem ID", "Title", ...columns.map((c) => c.label)]} empty="No problems here.">
               {rows.map((p) => {
                 const ref = `${prefix}${p.number}`;
+                const tint = tintFor(p);
                 return (
-                  <tr key={p.id}>
-                    <Td className="w-[1%]">{bulk ? <input type="checkbox" form={FORM} name="ids" value={p.id} aria-label={`Select ${ref}`} className="h-4 w-4 accent-indigo-600" /> : null}</Td>
-                    <Td className="whitespace-nowrap font-mono text-[0.8125rem] text-sd-ref">
+                  <tr key={p.id} data-colour={tint.colour ?? undefined}>
+                    <Td className="w-[1%]" style={tint.style("select")}>
+                      {bulk ? <input type="checkbox" form={FORM} name="ids" value={p.id} aria-label={`Select ${ref}`} className="h-4 w-4 accent-indigo-600" /> : null}
+                    </Td>
+                    <Td className="whitespace-nowrap font-mono text-[0.8125rem] text-sd-ref" style={tint.style("ref")}>
                       <Link href={`/problems/${p.number}`} className="hover:text-indigo-700">
                         {ref}
                       </Link>
                     </Td>
-                    <Td className="min-w-[14rem]">
+                    <Td className="min-w-[14rem]" style={tint.style("title")}>
                       <Link href={`/problems/${p.number}`} className="font-semibold text-sd-title hover:text-indigo-700">
                         {p.title}
                       </Link>
                     </Td>
                     {columns.map((col) => (
-                      <Td key={col.key} className="whitespace-nowrap">
+                      <Td key={col.key} className="whitespace-nowrap" style={tint.style(col.key)}>
                         {problemCell(col.key, p as unknown as ProblemRow, counts, fieldDefs)}
                       </Td>
                     ))}
@@ -347,9 +362,10 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
                 const p = raw as unknown as CardRow;
                 const ref = `${prefix}${p.number}`;
                 const done = p.tasks.filter((t) => t.status === "COMPLETED").length;
+                const tint = tintFor(raw);
                 return (
-                  <tr key={p.id}>
-                    <Td className="w-[1%] whitespace-nowrap">
+                  <tr key={p.id} data-colour={tint.colour ?? undefined}>
+                    <Td className="w-[1%] whitespace-nowrap" style={tint.style("select", "actions")}>
                       <div className="flex items-center gap-1">
                         {bulk ? <input type="checkbox" form={FORM} name="ids" value={p.id} aria-label={`Select ${ref}`} className="mr-1 h-4 w-4 accent-indigo-600" /> : null}
                         {editable.has(p.id) ? (
@@ -363,7 +379,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
                       </div>
                     </Td>
                     {/* From md up, w-full with max-w-0 gives the record column the free width and truncates its meta line; phones scroll sideways. */}
-                    <Td className="w-full md:max-w-0">
+                    <Td className="w-full md:max-w-0" style={tint.style("ref", "title")}>
                       <RecordCell
                         icon={<ModuleIcon module="problem" />}
                         reference={ref}
@@ -377,8 +393,10 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
                         ]}
                       />
                     </Td>
-                    <Td className="w-40 whitespace-nowrap text-[0.8667rem] text-sd-text">{PROBLEM_STATUS_LABEL[p.status].label}</Td>
-                    <Td className="w-44 py-2">
+                    <Td className="w-40 whitespace-nowrap text-[0.8667rem] text-sd-text" style={tint.style("status")}>
+                      {PROBLEM_STATUS_LABEL[p.status].label}
+                    </Td>
+                    <Td className="w-44 py-2" style={tint.style("tasks")}>
                       <TaskRing done={done} total={p.tasks.length} />
                     </Td>
                   </tr>

@@ -19,6 +19,10 @@ import { db } from "@/lib/db";
 import { customViewKey } from "@/lib/favourite-views";
 import { favouriteStateFor } from "@/lib/favourite-views-store";
 import { listColumnsFor } from "@/lib/list-columns-store";
+import { RowColoursMenu } from "@/components/row-colours-menu";
+import { colourApplies, colourColumnsOf, colourStyle, releaseColourValue, ROW_COLOUR_LISTS, rowColour } from "@/lib/row-colours";
+import { rowColoursFor } from "@/lib/row-colours-store";
+import { colourValuesFor } from "@/lib/row-colours-values";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { fieldColumns, fieldOf, fieldSorts, fieldText, type ListFieldDef } from "@/lib/list-fields";
 import { fieldSortIds, listFieldDefs } from "@/lib/list-fields-store";
@@ -105,6 +109,13 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   const orderBy = (own && !computed ? orderFor(RELEASE_SORTS[own], dir) : releaseViewOrder(view)) as Prisma.ReleaseOrderByWithRelationInput[];
   const columns = table ? await listColumnsFor(user.id, "releases", fieldColumns(fieldDefs)) : [];
   const [refreshEvery, density] = await Promise.all([listRefreshFor(user.id, "releases"), listDensityFor(user.id, "releases")]);
+  // Phase 232: the person's row colours (by stage, type, priority, impact, template or risk), in both views.
+  const [colours, colourValues] = await Promise.all([rowColoursFor(user.id, "releases"), colourValuesFor("releases")]);
+  /** A row's cell style for the columns `keys` stand for (none when the colour is off or elsewhere). */
+  const tintFor = (r: Parameters<typeof releaseColourValue>[0]) => {
+    const colour = rowColour(colours, releaseColourValue(r, colours.by), table ? "list" : "template");
+    return { colour, style: (...keys: string[]) => (colour && keys.some((k) => colourApplies(colours, k)) ? colourStyle(colour, colours.opacity) : undefined) };
+  };
   const include: Prisma.ReleaseInclude = table
     ? Object.assign({}, ...columns.map((c) => COLUMN_INCLUDE[c.key] ?? {}))
     : {
@@ -277,6 +288,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
       tools={
         <>
           {table ? <ListColumnsMenu list="releases" shown={columns} extra={fieldColumns(fieldDefs)} /> : null}
+          <RowColoursMenu list="releases" prefs={colours} fields={ROW_COLOUR_LISTS.releases} values={colourValues} columns={colourColumnsOf("releases")} />
           <TableSettings
             action="/releases"
             sorts={sorts}
@@ -302,21 +314,24 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
         <Table flush compact={density === "compact"} head={[bulk ? <SelectAll key="s" name="ids" form={FORM} label="Select all releases" /> : "", "Release ID", "Title", ...columns.map((c) => c.label)]} empty="No releases here.">
           {rows.map((r) => {
             const ref = `${prefix}${r.number}`;
+            const tint = tintFor(r);
             return (
-              <tr key={r.id}>
-                <Td className="w-[1%]">{bulk ? <input type="checkbox" form={FORM} name="ids" value={r.id} aria-label={`Select ${ref}`} className="h-4 w-4 accent-indigo-600" /> : null}</Td>
-                <Td className="whitespace-nowrap font-mono text-[0.8125rem] text-sd-ref">
+              <tr key={r.id} data-colour={tint.colour ?? undefined}>
+                <Td className="w-[1%]" style={tint.style("select")}>
+                  {bulk ? <input type="checkbox" form={FORM} name="ids" value={r.id} aria-label={`Select ${ref}`} className="h-4 w-4 accent-indigo-600" /> : null}
+                </Td>
+                <Td className="whitespace-nowrap font-mono text-[0.8125rem] text-sd-ref" style={tint.style("ref")}>
                   <Link href={`/releases/${r.number}`} className="hover:text-indigo-700">
                     {ref}
                   </Link>
                 </Td>
-                <Td className="min-w-[14rem]">
+                <Td className="min-w-[14rem]" style={tint.style("title")}>
                   <Link href={`/releases/${r.number}`} className="font-semibold text-sd-title hover:text-indigo-700">
                     {r.title}
                   </Link>
                 </Td>
                 {columns.map((col) => (
-                  <Td key={col.key} className="whitespace-nowrap">
+                  <Td key={col.key} className="whitespace-nowrap" style={tint.style(col.key)}>
                     {releaseCell(col.key, r as unknown as ReleaseRow, cellCtx)}
                   </Td>
                 ))}
@@ -331,9 +346,10 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
             const ref = `${prefix}${r.number}`;
             const done = r.tasks.filter((t) => t.status === "COMPLETED").length;
             const StageIcon = RELEASE_STAGE_ICON[r.stage as ReleaseStageKey] ?? RELEASE_STAGE_ICON.submission;
+            const tint = tintFor(raw);
             return (
-              <tr key={r.id}>
-                <Td className="w-[1%] whitespace-nowrap">
+              <tr key={r.id} data-colour={tint.colour ?? undefined}>
+                <Td className="w-[1%] whitespace-nowrap" style={tint.style("select", "actions")}>
                   <div className="flex items-center gap-1">
                     {bulk ? <input type="checkbox" form={FORM} name="ids" value={r.id} aria-label={`Select ${ref}`} className="mr-1 h-4 w-4 accent-indigo-600" /> : null}
                     {editable.has(r.id) ? (
@@ -350,7 +366,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
                   </div>
                 </Td>
                 {/* From md up, w-full with max-w-0 gives the record column the free width and truncates its meta line; phones scroll sideways. */}
-                <Td className="w-full md:max-w-0">
+                <Td className="w-full md:max-w-0" style={tint.style("ref", "title")}>
                   <RecordCell
                     icon={<ModuleIcon module="release" />}
                     reference={ref}
@@ -364,15 +380,17 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
                     ]}
                   />
                 </Td>
-                <Td className="w-48">
+                <Td className="w-48" style={tint.style("status", "stage")}>
                   <div className="text-[0.8667rem] text-sd-text">{r.status.name} /</div>
                   <div className="mt-1 flex items-center gap-1 text-[0.8rem] text-sd-muted">
                     <StageIcon className="h-3 w-3 shrink-0" aria-hidden />
                     <span>{RELEASE_STAGE_LABEL[r.stage] ?? r.stage}</span>
                   </div>
                 </Td>
-                <Td className="w-48 text-[0.8667rem] text-sd-text">{r.engineer?.name ?? "-"}</Td>
-                <Td className="w-44 py-2">
+                <Td className="w-48 text-[0.8667rem] text-sd-text" style={tint.style("engineer")}>
+                  {r.engineer?.name ?? "-"}
+                </Td>
+                <Td className="w-44 py-2" style={tint.style("tasks")}>
                   <TaskRing done={done} total={r.tasks.length} />
                 </Td>
               </tr>

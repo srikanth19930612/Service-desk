@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { colourValueOf, layoutOf } from "@/lib/maintenance/list";
-import { colourApplies, colourColumnsOf, colourStyle, defaultRowColours, readRowColourForm, requestColourValue, ROW_COLOUR_LISTS, rowColour, rowColourPath, rowColoursOf, templateViewLabel, withRowColours, type RowColourPrefs } from "@/lib/row-colours";
+import { colourApplies, colourColumnsOf, colourStyle, defaultRowColours, problemColourValue, readRowColourForm, releaseColourValue, requestColourValue, ROW_COLOUR_LISTS, rowColour, rowColourPath, rowColoursOf, templateViewLabel, withRowColours, type RowColourPrefs } from "@/lib/row-colours";
 import { LIST_COLUMNS } from "@/lib/requests/list-column-defs";
 
 const L = "maintenance.requests" as const;
@@ -138,6 +138,33 @@ describe("the request list's row colours (Phase 231)", () => {
     const saved = withRowColours({ "maintenance.requests": { by: "priority", list: true } }, "requests", { ...defaultRowColours("requests"), list: true, by: "category" });
     expect(rowColoursOf(saved, "requests")).toMatchObject({ list: true, by: "category" });
     expect(rowColoursOf(saved, "maintenance.requests")).toMatchObject({ list: true, by: "priority" });
+  });
+});
+
+describe("the problem and release lists' row colours (Phase 232)", () => {
+  it("colour by the reference's fields there that we keep", () => {
+    expect(ROW_COLOUR_LISTS.problems.map((f) => f.label)).toEqual(["Status", "Priority", "Category"]);
+    expect(ROW_COLOUR_LISTS.releases.map((f) => f.label)).toEqual(["Stage", "Type", "Priority", "Impact", "Template", "Risk"]);
+    expect(defaultRowColours("releases").by).toBe("stage");
+    expect(rowColoursOf({ releases: { by: "workflow" } }, "releases").by).toBe("stage");
+  });
+
+  it("apply to the box, the actions, the ID, the title and the list's columns", () => {
+    expect(colourColumnsOf("problems").slice(0, 4).map((c) => c.label)).toEqual(["Checkbox", "Actions", "Problem ID", "Title"]);
+    expect(colourColumnsOf("releases").slice(0, 4).map((c) => c.label)).toEqual(["Checkbox", "Actions", "Release ID", "Title"]);
+    expect(colourColumnsOf("releases").map((c) => c.key)).toEqual(expect.arrayContaining(["stage", "status", "engineer", "tasks"]));
+    expect(rowColourPath("problems")).toBe("/problems");
+    expect(templateViewLabel("releases")).toBe("Row colours in Template View");
+  });
+
+  it("colour a problem by its own status, priority or category", () => {
+    const p = { status: "OPEN", priorityId: "high", categoryId: null };
+    expect(["status", "priority", "category", "stage"].map((by) => problemColourValue(p, by))).toEqual(["OPEN", "high", null, null]);
+  });
+
+  it("colour a release by its stage, type, priority, impact, template or risk", () => {
+    const r = { stage: "testing", typeId: "t", priorityId: null, impactId: "i", templateId: "tp", riskId: "r" };
+    expect(["stage", "type", "priority", "impact", "template", "risk", "workflow", "toString"].map((by) => releaseColourValue(r, by))).toEqual(["testing", "t", null, "i", "tp", "r", null, null]);
   });
 });
 

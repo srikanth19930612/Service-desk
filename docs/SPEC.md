@@ -3925,7 +3925,7 @@ Seen in the reference while checking this phase (its change list's Table Setting
 - **Sort columns** in Table settings (`CHANGE_SORTS`, `src/lib/changes/list.ts`): after the seven it had (Last updated time stays, though the reference's change list lacks it), every one of the reference's that has a field here. **Status** and **Workflow** go by name and **Next review on** by date (empty last), in the database. The rest are worked out per change (`src/lib/changes/sort.ts`, pure, and `changeSortIds`, `src/lib/changes/sort-ids.ts`), as the purchase order list's are (Phase 196): people and pick lists by name, case and accents aside, numbers in order; **Priority**, **Impact**, **Urgency** and **Change risk** in their order in Setup, as their pick lists show them (our reading: the reference's demo has too few changes to tell); **Stage** in the order a change goes through them; **Approval status** (Approved, Not approved, the Phase 172 rule); **Maintenance** (Yes for a change a maintenance schedule raised, as the Changes from maintenance view counts them, our reading); and the UAT stage's four dates and the Release stage's actual ones (Phase 205). Changes without a value come last whichever way; ties go by change number, newest first, so a row keeps its place between pages.
 - **Paging under such a sort** looks through the newest 5,000 changes of the view, as Phase 196 does, reading only what the sort needs; the count and the pages follow it, and the page's rows are read by id. Both layouts follow the sort, and it stays in the address through views, custom views, search and layouts; the board keeps its own order.
 - **Columns** for the List view (`LIST_COLUMN_SETS.changes`, off until picked): Approval status, Closure code, Item, Maintenance, Next review on, Reason for change, Retrospective (Yes or No), Sub category, UAT scheduled start and end, UAT actual start and end, and Release actual start and end, each in the viewer's time zone where it is a date.
-- Not built: Budget, Implementation status and Emergency (no field behind them here; Emergency is not read from a change type, as in Phase 173), the Release stage's scheduled start and end (it keeps actual dates only, Phase 205), the reference's Linked Changes, Problems, Roles and Tasks columns (not seen filled), and Next review on and the stages' dates in the custom view builder.
+- Not built: Budget, Implementation status and Emergency (no field behind them here; Emergency is not read from a change type, as in Phase 173), the Release stage's scheduled start and end (it keeps actual dates only, Phase 205), the reference's Linked Changes, Problems, Roles and Tasks columns (not seen filled), and Next review on and the stages' dates in the custom view builder (built in Phase 212).
 - **Tests:** unit tests for the reference's sort columns offered (Budget and the Release stage's scheduled dates not), each one either worked out per change or a field the database sorts, Status and Workflow by name and Next review on with empty dates last, a change's value for each kind (a trimmed name, a ranked pick list, a stage, approval, maintenance, a stage's date), the order by name (case aside, numbers in order, ties newest first, none last both ways), by stage and by a stage's date, and the new columns off until picked; an integration test on real changes for owners by name with none last both ways, a risk in its Setup order against its name, stages in a change's life, approved first, a UAT date with none last, the list's own filter kept, and Next review on and Status sorted by the database; a browser test for Stage both ways from Table settings with the address kept, the Template view keeping the sort, and the Approval status, Retrospective, Next review on and UAT scheduled start columns.
 
 ## Phase 209 — The release list's sorts and columns as the reference has them
@@ -4057,6 +4057,41 @@ Before this phase, ours sorted by twelve stored fields only. Phase 175 had left 
     - % completed sorts both ways from Table settings, with the address kept.
     - The Template view keeps the sort.
     - The % completed, Actual cost and Actual hours columns.
+
+## Phase 212 — Custom views on a change's stage dates and Next review on
+
+Seen in the reference while checking this phase (the New Custom View builders of its change and release lists; nothing was saved):
+- **Change list:** its columns include four groups. Review Details holds Next Review On; UAT Details holds UAT Scheduled and Actual Start and End; Release Details holds Release Scheduled and Actual Start and End; Close Details holds Closure Code. It also offers Maintenance, Emergency, Freezed, Freeze Conflicted, Region and Workflow Execution.
+- **Release list:** it offers Last Updated Time and Next Review On, with Roles, Scope, Emergency and Workflow.
+
+Ours had none of these dates in either builder.
+
+- **A date on a related row** (`via` on a date column, `src/lib/record-criteria.ts`): a condition can test a date kept on a to-many relation's row picked by a match, here a change stage's own schedule (Phase 205, `{ stageSchedules, stage }`).
+  - A change "has" the date when that stage's row holds it.
+  - A change without the stage's row has no date, the same as one whose row leaves it empty: "is empty" finds both.
+  - "Is not" and "not between" keep the changes with no date, as on the change's own dates.
+  - The filter is built in `record-criteria-where.ts`. The record's own dates keep the filter they had, so saved views and tests are unchanged.
+- **The change builder** (`CHANGE_CRITERIA`) gains:
+  - **Next review on.**
+  - **UAT scheduled start** and **end**, and **UAT actual start** and **end**.
+  - **Release actual start** and **end.**
+- **The release builder** (`RELEASE_CRITERIA`) gains **Last updated time** (never empty) and **Next review on**.
+- Every one takes the date operators and periods the other dates take.
+- Not built:
+  - **Release scheduled dates:** the Release stage's scheduled start and end (it keeps actual dates only, Phase 205).
+  - **Maintenance:** changes from maintenance are known by the maintenance runs, not by a field of the change.
+  - **Other reference columns:** Emergency, Freezed, Freeze Conflicted, Region, Workflow Execution, the release's Roles and Scope, and Workflow on releases. None has a field here.
+- **Tests:**
+  - **Unit tests:**
+    - The new columns are offered (not the Release stage's scheduled dates) and take the date operators.
+    - A stage's date as a filter: it holds the date; empty or missing counts as none; "is not" and "not between" keep undated changes; a range works either way round.
+    - The record's own dates keep their old filters.
+  - **An integration test on real changes and releases:**
+    - UAT and Release dates before a day, between two days, on a day, and not empty.
+    - "Is empty", "is not" and "not between" with a change lacking the row and one whose row leaves the date empty.
+    - Next review on this week and not set.
+    - A release's Next review on and Last updated time.
+  - **A browser test:** the change builder offers the new columns, and "UAT scheduled start is empty" shows a new change while "is not empty" hides it.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

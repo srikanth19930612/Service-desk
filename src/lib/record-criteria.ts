@@ -15,7 +15,8 @@ export type Where = Record<string, unknown>;
  * - text: free text on `path` (a column, or a relation's column such as ["requester", "name"]);
  * - ref: a record id in `column`, its choices from the page's `source` list;
  * - choice: a fixed value in `column` (the stage), from `options`;
- * - date: a date and time in `column`;
+ * - date: a date and time in `column`; with `via`, the column of a related row picked by `match`
+ *   (Phase 212: a change stage's own schedule, such as the UAT stage's scheduled start);
  * - flag: yes or no in `column`;
  * - rule: values the list turns into a filter itself (`where`), such as the approval state.
  */
@@ -23,10 +24,12 @@ export type CriteriaField =
   | { kind: "text"; label: string; path: string[]; nullable?: boolean }
   | { kind: "ref"; label: string; column: string; source: string; nullable?: boolean }
   | { kind: "choice"; label: string; column: string; options: Option[] }
-  | { kind: "date"; label: string; column: string; nullable?: boolean }
+  | { kind: "date"; label: string; column: string; nullable?: boolean; via?: DateVia }
   | { kind: "flag"; label: string; column: string }
   | { kind: "rule"; label: string; options: Option[]; where: (value: string) => Where };
 export type FieldCatalogue = Record<string, CriteriaField>;
+/** Where a date lives when it is not the record's own: a to-many relation, and the row of it to read (e.g. `{ stage: "uat" }`). */
+export type DateVia = { relation: string; match: Record<string, string> };
 
 export const OPERATORS = {
   is: "is",

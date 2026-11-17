@@ -17,6 +17,7 @@ import { TASK_STATUS_LABEL } from "@/lib/activities";
 import { db } from "@/lib/db";
 import type { ListColumn } from "@/lib/list-columns";
 import type { ListDensity } from "@/lib/list-density";
+import { fieldColumnKey, fieldColumns, fieldOf, fieldSorts, fieldText, sortItemsByField, type ListFieldDef } from "@/lib/list-fields";
 import { pageSizeOf, sortDirOf } from "@/lib/list-table";
 import { BOARD_VIEWS, boardView, inView, sortTasks, type BoardTask } from "@/lib/projects/board";
 import type { ProjectAccess } from "@/lib/projects/service";
@@ -39,6 +40,8 @@ export type TaskRow = BoardTask & {
   /** Phase 187: the task template it was added from. */
   template: { name: string } | null;
   createdById: string | null;
+  /** Phase 217: the task module's additional fields. */
+  customFields: unknown;
 };
 
 type Props<T extends TaskRow> = {
@@ -57,6 +60,8 @@ type Props<T extends TaskRow> = {
   refresh: number;
   /** Phase 214: this person's row spacing for the tab. */
   density: ListDensity;
+  /** Phase 217: the task module's active additional fields (columns and sorts of the List view). */
+  fields: ListFieldDef[];
   money: (amount: number) => string;
   /** Midnight today: a scheduled end before it, with the task not done, is overdue. */
   today: Date;
@@ -66,14 +71,17 @@ type Props<T extends TaskRow> = {
   board: ReactNode;
 };
 
-export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones, access, userId, members, params, columns, refresh, density, money, today, editor, board }: Props<T>) {
+export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones, access, userId, members, params, columns, refresh, density, fields, money, today, editor, board }: Props<T>) {
   const layout: TaskLayout = taskLayout(params.layout);
   const view = boardView(params.view, milestones.map((m) => m.value));
   const sort = taskListSort(params.sort);
+  // Phase 217: or one of the task's additional fields, while it is active.
+  const fieldSort = typeof params.sort === "string" ? fieldOf(fields, params.sort) : undefined;
+  const sortKey = fieldSort ? fieldColumnKey(fieldSort.key) : sort;
   const dir = sortDirOf(params.dir) ?? "asc";
   const size = pageSizeOf(params.size, 25);
   // What every link keeps: the view and the sort follow the person between layouts.
-  const keep: Record<string, string> = { tab: "tasks", ...(view !== "all" ? { view } : {}), ...(layout !== "cards" ? { layout } : {}), ...(sort ? { sort, dir } : {}), ...(size !== 25 ? { size: String(size) } : {}) };
+  const keep: Record<string, string> = { tab: "tasks", ...(view !== "all" ? { view } : {}), ...(layout !== "cards" ? { layout } : {}), ...(sortKey ? { sort: sortKey, dir } : {}), ...(size !== 25 ? { size: String(size) } : {}) };
   const href = (patch: Record<string, string | null>) => {
     const p = new URLSearchParams(keep);
     for (const [k, v] of Object.entries(patch)) {
@@ -110,7 +118,11 @@ export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones
 
   const counts = Object.fromEntries(BOARD_VIEWS.map((v) => [v.value, inView(tasks, v.value, userId).length]));
   const inThisView = inView(tasks, view, userId);
-  const ordered = sort ? sortTasks(inThisView, sort, dir === "desc") : inThisView;
+  const ordered = fieldSort
+    ? sortItemsByField(fieldSort, dir, inThisView, (a, b) => a.sortOrder - b.sortOrder)
+    : sort
+      ? sortTasks(inThisView, sort, dir === "desc")
+      : inThisView;
   const page = taskPage(params.page, ordered.length, size);
   const shown = ordered.slice((page - 1) * size, page * size);
   const milestoneView = view.startsWith("m:") ? view.slice(2) : null;
@@ -130,6 +142,9 @@ export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones
   const creatorIds = columns.some((c) => c.key === "createdBy") ? [...new Set(shown.map((t) => t.createdById).filter((x): x is string => Boolean(x)))] : [];
   const creators = new Map(creatorIds.length ? (await db.user.findMany({ where: { id: { in: creatorIds } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]) : []);
   const cell = (t: TaskRow, key: string): ReactNode => {
+    // Phase 217: an additional field, as the task's page shows it.
+    const field = fieldOf(fields, key);
+    if (field) return fieldText(field, t.customFields) || "—";
     switch (key) {
       case "status":
         return statusOf(t);
@@ -283,11 +298,11 @@ export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones
           </button>
         ) : null}
         <div className="ml-auto flex items-center gap-1">
-          {layout === "table" ? <ListColumnsMenu list="projectTasks" shown={columns} /> : null}
+          {layout === "table" ? <ListColumnsMenu list="projectTasks" shown={columns} extra={fieldColumns(fields)} /> : null}
           <TableSettings
             action={`/projects/${projectId}`}
-            sorts={TASK_SORT_COLUMNS}
-            sort={sort}
+            sorts={{ ...TASK_SORT_COLUMNS, ...fieldSorts(fields) }}
+            sort={sortKey}
             dir={dir}
             size={size}
             keep={{ tab: "tasks", view: view !== "all" ? view : "", layout: layout !== "cards" ? layout : "" }}

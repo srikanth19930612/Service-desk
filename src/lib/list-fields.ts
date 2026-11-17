@@ -44,6 +44,23 @@ export function fieldSortValue(def: ListFieldDef, customFields: unknown): SortVa
   return fieldText(def, customFields).trim() || null;
 }
 
+const byText = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
+/**
+ * Phase 217: items already in memory (a project's tasks) in a field's order: empty last whichever
+ * way, ties by `tie` (the tab's own order).
+ */
+export function sortItemsByField<T extends { customFields: unknown }>(def: ListFieldDef, dir: SortDir, items: T[], tie: (a: T, b: T) => number): T[] {
+  const sign = dir === "asc" ? 1 : -1;
+  const value = new Map(items.map((i) => [i, fieldSortValue(def, i.customFields)]));
+  return [...items].sort((a, b) => {
+    const [x, y] = [value.get(a) ?? null, value.get(b) ?? null];
+    if (x === null || y === null) return x === y ? tie(a, b) : x === null ? 1 : -1;
+    const c = typeof x === "number" && typeof y === "number" ? x - y : byText.compare(String(x), String(y));
+    return c !== 0 ? sign * c : tie(a, b);
+  });
+}
+
 /** Records' ids in a field's order: empty last whichever way, ties newest first. */
 export function sortedByField(def: ListFieldDef, dir: SortDir, rows: { id: string; number: number; customFields: unknown }[]): string[] {
   return sortedIdsBy(

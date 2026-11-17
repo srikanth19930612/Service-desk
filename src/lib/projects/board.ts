@@ -61,10 +61,12 @@ export type BoardTask = {
   owner?: { name: string } | null;
   priority?: { sortOrder: number; name: string } | null;
   taskType?: { name: string } | null;
+  /** Phase 217: the task template it was added from (the List view sorts by it). */
+  template?: { name: string } | null;
 };
 
-/** Phase 182: the Tasks tab's List view also sorts by status (in its workflow order) and task type. */
-export type TaskSort = BoardSort | "status" | "taskType";
+/** Phase 182: the Tasks tab's List view also sorts by status (in its workflow order) and task type; Phase 217: and task template. */
+export type TaskSort = BoardSort | "status" | "taskType" | "template";
 const STATUS_ORDER: Record<string, number> = { OPEN: 0, IN_PROGRESS: 1, ON_HOLD: 2, COMPLETED: 3, CANCELED: 4 };
 
 /** The tasks a view shows. Pure. */
@@ -85,6 +87,8 @@ export function sortTasks<T extends BoardTask>(tasks: T[], sort: TaskSort, desc 
         return STATUS_ORDER[t.status] ?? 9;
       case "taskType":
         return t.taskType?.name.toLowerCase() ?? null;
+      case "template":
+        return t.template?.name.toLowerCase() ?? null;
       case "title":
         return t.title.toLowerCase();
       case "due":

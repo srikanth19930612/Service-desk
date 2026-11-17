@@ -13,7 +13,7 @@ export async function saveListColumnsAction(list: string, _: FormState, formData
   const user = await requireUser();
   if (!isColumnList(list)) return { error: "That list has no column chooser." };
   const reset = formData.get("op") === "reset";
-  // Phase 215: the list's active additional fields can be picked too.
+  // Phase 215: the list's active additional fields can be picked too (Phase 217: on a project's Tasks tab as well).
   await saveListColumns(user.id, list, reset ? null : formData.getAll("column").map(String), fieldColumns(await listFieldDefs(list)));
   // A list inside a record page (a project's tasks) names its route pattern, which needs the type.
   const path = LIST_COLUMN_SETS[list].path;

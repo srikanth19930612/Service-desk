@@ -3642,7 +3642,7 @@ Seen in the reference on 14 November 2026: a project's Tasks tab with its views 
 - **On the selected tasks** (`src/lib/projects/task-bulk.ts`), each task going through its own page's or the board's code (closure rules, the project's rules, notices, history, its files on delete): **Close** (completed, 100 %), **Pick up** (for members of the project), **Assign owner** (a member, or nobody; not offered to a role that sees only its own tasks, and refused if it would hand one away), **Assign milestone** (one of the project's milestones the person sees, or none; someone limited to their own milestones cannot move a task out of them), and **Delete** (asks first; needs the delete right). Tasks of another project, or that the role does not show, are left out. The message says how many were done and why the others were not ("1 task(s) moved. 1 could not be moved: This task is complete ..."); closing a closed task or picking up one's own changes nothing and is not counted.
 - **Table settings:** sort by title, scheduled end or start, % completed, actual start or end, additional cost, created date, owner, priority, status (in its workflow order) or task type, either way (empty values last); without a choice the tab keeps its own order (scheduled start, then task order). 10, 25 (the default), 50, 75 or 100 to a page, with paging.
 - The column chooser's save now refreshes a list inside a record page (its route pattern with the page type).
-- Not built: Trigger (custom actions on tasks), the reference's ID, Maintenance and WorkLog Timer columns and sorts, sorting on the task template (its column came in Phase 187), Add Task as a dialog (the tab keeps its "Add a task" form), and the 10-row default page. Refresh frequency came in Phase 193.
+- Not built: Trigger (custom actions on tasks), the reference's ID, Maintenance and WorkLog Timer columns and sorts, sorting on the task template (its column came in Phase 187, its sort in Phase 217), Add Task as a dialog (the tab keeps its "Add a task" form), and the 10-row default page. Refresh frequency came in Phase 193.
 - **Tests:** unit tests for the sorts (status in its workflow order, task type, empty values last, no sort for the tab's own order), the layouts, the page bounds and the bulk messages; an integration test on real tasks and project roles for the rights needed (task edit or delete, a watcher and an outsider refused), Close with another project's task and an unknown id left out and a closed task not counted, Pick up for members only and within what the role shows, Assign owner to members only and never away from a doer, Assign milestone within the project and the person's milestones, a project rule's refusal reported in the message, and Delete; a browser test for Quick add, the view counts, Assign milestone and a milestone's view, Pick up, Assign owner, Close, the completed and pending views, the List view keeping the view, the column chooser, sorting by title in both views, Delete after asking, and the board layout.
 
 ## Phase 183 — The task dependency rule
@@ -4174,7 +4174,7 @@ Seen in the reference while checking Phases 210 and 213: its problem and request
 - **The column lists** (`src/lib/list-columns.ts`) take a list's extra columns where they offer, choose and save its own; nothing changes for lists without additional fields.
 - Not built:
   - **The request list's additional fields** (requests keep theirs in their own field list, with their own columns) as columns and sorts (built in Phase 216).
-  - **Other columns and sorts:** the Template views' cards do not show additional fields, and Project Tasks and Milestones offer none.
+  - **Other columns and sorts:** the Template views' cards do not show additional fields, and Project Tasks and Milestones offer none (a project's Tasks tab got them in Phase 217).
 - **Tests:**
   - **Unit tests:**
     - The fields as columns and sorts.
@@ -4223,6 +4223,27 @@ Seen in the reference while checking Phase 213: its request list's Sort By Colum
     - A number field made in Setup sorts the request list most first.
     - It shows as a column kept in the address.
     - The field is switched off at the end.
+
+## Phase 217 — The Tasks tab's task template sort and task fields
+
+A project's Tasks tab (Phase 182) had left out the reference's Task Template sort, and Phase 215 left its additional fields out.
+
+- **Task template** is a sort column of the Tasks tab's Table settings, by the template's name, case aside; tasks added without a template come last whichever way (`TASK_SORT_COLUMNS`, `sortTasks`).
+- **The task module's active additional fields** (Setup › Additional fields › Tasks) are List view columns and sort columns of the Tasks tab, as on the other lists (Phase 215):
+  - Columns show the value as the task's page does.
+  - Sorts are worked out over the project's tasks in memory, as the tab's other sorts are (`sortItemsByField`): a number by its number, the rest by the words shown, case aside, empty last whichever way, ties in the tab's own order.
+  - The sort stays in the tab's address through its views and layouts; a field switched off drops out of both.
+  - Another module's fields are not offered.
+- Not built: additional fields on the Milestones tab (milestones have none), and the reference's task ID and WorkLog Timer columns (Phase 182).
+- **Tests:**
+  - **Unit tests:**
+    - The Task template sort is offered and read.
+    - Tasks by the template's name with none last both ways.
+    - Tasks in a field's order: case aside, empty last both ways, ties in the tab's order.
+  - **An integration test:** the task module's active fields only (not a switched-off one, not another module's), chosen as a column and kept for the person.
+  - **A browser test:**
+    - A task field made in Setup and filled on two tasks sorts the List view A to Z, with Task template offered.
+    - The field shows as a column, then the columns go back as they were.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

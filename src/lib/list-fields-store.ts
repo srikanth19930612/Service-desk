@@ -7,7 +7,8 @@ import type { SortDir } from "@/lib/list-table";
 import { sortedByField, type ListFieldDef } from "@/lib/list-fields";
 
 /** The lists whose records carry additional fields, with the fields' module. */
-const MODULE_OF: Partial<Record<ColumnList, RecordFieldModule>> = { changes: "CHANGE", releases: "RELEASE", problems: "PROBLEM", projects: "PROJECT", purchases: "PURCHASE" };
+// Phase 217: and a project's Tasks tab, whose tasks carry the task module's fields.
+const MODULE_OF: Partial<Record<ColumnList, RecordFieldModule>> = { changes: "CHANGE", releases: "RELEASE", problems: "PROBLEM", projects: "PROJECT", purchases: "PURCHASE", projectTasks: "TASK" };
 export type FieldList = "changes" | "releases" | "problems" | "projects" | "purchases";
 
 /** Records a sort by a field looks through at most (the view's newest), as the other worked-out sorts. */

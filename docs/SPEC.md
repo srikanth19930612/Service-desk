@@ -6049,7 +6049,7 @@ A request page stays open while other people work on the request. Its properties
 - **Assign:** its fields are also drawn again from the request's values after any change made on the page, as the panel's were in Phase 271.
 - **Not built:**
   - **The same property changed in two places:** the later save wins, with no warning that it overwrote the other.
-  - **The Edit page** still saves every field of the request.
+  - **The Edit page** still saves every field of the request (it asks before replacing changes made since it was opened, from Phase 273).
 - **No migration and no new setting.**
 - **Tests:**
   - **Unit tests:**
@@ -6064,6 +6064,48 @@ A request page stays open while other people work on the request. Its properties
     - **Priority:** the other tab sets High. The first tab, still showing the old priority, moves the status to In Progress, and High stays.
     - **Assign:** the other tab picks the request up. Assign on the first tab, still showing it unassigned, changes only the group, and E2E Admin stays the technician.
     - **Checked against the old code:** with the fix switched off, the test fails at the priority, put back to Medium.
+
+## Phase 273 — The request's Edit page asks before replacing changes made since it was opened
+
+The Edit page sends every field it shows. A page opened before someone else's change put the old values back when saved, with no word: picked up in another tab while the page was open, the request went back to unassigned. The page cannot tell which fields the person meant to change (form rules, the rich-text editor and the additional fields all write values), so it does not merge: it stops and asks. This is the usual check for two people editing at once.
+
+- **What the page has seen** (`seenMark` in `src/lib/requests/edit-collisions.ts`):
+  - **The mark:** the time of the request's newest history entry, read as the page is drawn and sent with the form.
+  - **Not the record's own update time:** that moves on writes that change no field (seen flags, SLA stamps) and would ask for nothing.
+  - **Read before the request:** a change landing in between counts as not seen, so the page only asks.
+- **The check** (`updateRequest`'s `unseenSince` option, inside its transaction):
+  - **Fields changed since:** those in history entries after the mark, each with its latest change. Entries that changed no field (a comment alone, a note) do not count.
+  - **Refused:** when this save would change one of those fields. Only the fields the page sent count: the SLA's own dates and a business rule's settings do not.
+  - **The message:** "This request was changed after you opened this page", then each field with what it was changed to, by whom and when, in the person's time zone ("Technician: changed to Rahul by Meera, 19 Nov 2026, 10:42 pm."). Nothing is saved.
+  - **Saved as usual:** when the save changes only other fields, sends the values they now have, or nothing changed since.
+  - **A stale page in practice:** it sends the old value of every field it shows, so almost any change made since to a field on the form stops the save. That is what the check is for.
+  - **Your own changes from another tab** count like anyone's.
+- **On the page** (`OverwriteBox` in `src/components/action-form.tsx`):
+  - **A box above the message** lists the changes.
+  - **"See it as it is now"** opens the request in a new tab.
+  - **"Save anyway, replacing those changes with the values here"** saves the page's values on the next Save.
+  - **What was typed** stays in the form throughout.
+- **Not built:**
+  - **A per-field merge** (keeping their change where the person left the field alone).
+  - **The edit pages of the other modules** (problems, changes, releases, assets and the others) and the requester's own edit form in the portal.
+  - **The properties panel** when both change the same field: the later Update still wins (Phase 272).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **The collisions:** only the fields this save changes, an additional field included.
+    - **The lines:** each change worded, "to none" for a cleared one, and long values shortened.
+    - **The mark:** read back from the form, nothing else accepted.
+  - **An integration test on real requests,** each opened and then changed by someone else:
+    - **Refused:** a save that would undo a technician change, and the system's priority change, names both. Nothing is saved, the subject included.
+    - **Other fields:** a page that does not send the technician (the template hides it) saves, and the technician stays. So does one sending the technician the other person set.
+    - **A comment alone** since then does not stop the save.
+    - **Saved anyway:** without the mark, the page's values go back.
+    - **Opened after the change:** saves as usual.
+  - **A browser test:**
+    - **The refusal:** a request is picked up in another tab while its Edit page is open with a new subject typed. Save is refused, naming the technician change by E2E Admin, the typed subject is still there, and the link opens a new tab.
+    - **Save anyway:** ticking the box saves the new subject and the page's unassigned technician.
+    - **Checked against the old code:** with the check switched off, the test fails at the refusal.
+  - **Other browser tests:** those that save through the request's Edit page (and the portal's) still pass.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

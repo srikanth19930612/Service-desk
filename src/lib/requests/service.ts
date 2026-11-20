@@ -19,7 +19,8 @@ import { leaveMove, movedHistory } from "./leave-delegation";
 import type { Answer } from "./catalog";
 import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest, pickedTechnicianEmails } from "./notify";
 import { plainMentions, resolveMentions } from "./mentions";
-import { applyCustomValues, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
+import { applyCustomValues, CUSTOM_PREFIX, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
+import { collisionLines, collisions, unseenChanges } from "./edit-collisions";
 import { missingRequired, parseDefaults, parseFieldConfig, type FieldConfig } from "./form-fields";
 import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, toFormRule, type FormValues } from "./form-rules";
 import { formatRef } from "./ref";
@@ -716,6 +717,14 @@ export async function updateRequest(
     html?: RequestHtml;
     /** Phase 259: a hand-off to a backup already decided: the backup is not checked again (one hop). */
     noLeaveMove?: boolean;
+    /**
+     * Phase 273: the newest history entry the edit page had seen when drawn. A save that would change
+     * a field someone changed after it is refused (fieldErrors.overwrite names them), so a page opened
+     * before their change does not put the old value back. Left out to save anyway.
+     */
+    unseenSince?: Date;
+    /** The zone the refusal's times are written in (the person's). */
+    zone?: string;
   } = {},
 ) {
   let ruleActions: RuleOutcome["custom"] = [];
@@ -960,6 +969,14 @@ export async function updateRequest(
       ...(await diffRequest(tx, before as unknown as Record<string, unknown>, data as Record<string, unknown>)),
       ...diffCustomValues(defs, beforeCustom, afterCustom),
     ];
+    // Phase 273: the fields this save changes because they were sent (not the SLA's dates or a
+    // business rule's settings) that someone changed after the edit page was drawn.
+    if (options.unseenSince) {
+      const sent = new Set([...Object.keys(changes), ...Object.entries(typed).filter(([, v]) => v !== undefined).map(([k]) => k)]);
+      const own = fieldChanges.filter((c) => sent.has(c.field) || (customInput !== undefined && c.field.startsWith(CUSTOM_PREFIX)));
+      const clash = collisions(own, await unseenChanges(tx, id, options.unseenSince));
+      if (clash.length) throw new RequestError("This request was changed after you opened this page. Saving would replace those changes with the values here.", { overwrite: collisionLines(clash, options.zone) });
+    }
     // Answers edited on the portal: each changed one is a history entry of its own; new files too.
     if (options.answers) {
       const was = new Map((Array.isArray(before.answers) ? (before.answers as Answer[]) : []).map((a) => [a.id, a]));

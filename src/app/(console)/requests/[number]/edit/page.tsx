@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { ActionForm, FormMessages, SubmitButton } from "@/components/action-form";
+import { ActionForm, FormMessages, OverwriteBox, SubmitButton } from "@/components/action-form";
+import { seenMark, SEEN_FIELD } from "@/lib/requests/edit-collisions";
 import { formLayoutOf } from "@/lib/requests/form-layout";
 import { FormRulesRunner } from "@/components/form-rules-runner";
 import { FormFooter, FormScreen } from "@/components/screens";
@@ -27,6 +28,10 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
   const number = recordNumber((await params).number) ?? 0;
   const scope = requestWhereFor(user, "edit");
   if (!scope || !Number.isInteger(number)) notFound();
+  const found = await db.request.findFirst({ where: { AND: [scope, { number }] }, select: { id: true } });
+  if (!found) notFound();
+  // Taken before the request is read: a change landing in between counts as not seen (it only asks).
+  const seen = await seenMark(found.id);
   const request = await db.request.findFirst({
     where: { AND: [scope, { number }] },
     include: { requester: { select: { id: true, name: true, email: true } }, template: true },
@@ -71,6 +76,9 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
         />
         <FormRulesRunner rules={formRules.rules} base={formRules.base} />
         <AcknowledgeBox show={(await getSetting("closureRules")).request.confirmAcknowledgement} id="edit-ack" />
+        {/* Phase 273: what this page has seen, so a save does not put back changes made after it. */}
+        <input type="hidden" name={SEEN_FIELD} value={seen.toISOString()} />
+        <OverwriteBox href={back} />
         <FormMessages />
         <FormFooter>
           <SubmitButton label="Save changes" />

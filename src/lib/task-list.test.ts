@@ -32,6 +32,14 @@ describe("the Tasks tab's sorts", () => {
     expect(taskListSort(["title"])).toBeNull();
   });
 
+  it("sort by who is timing a task, most first or fewest first, none last (Phase 235)", () => {
+    expect(TASK_SORT_COLUMNS.worklogTimer.label).toBe("Worklog timer");
+    expect(taskListSort("worklogTimer")).toBe("worklogTimer");
+    const rows = [task({ title: "none" }), task({ title: "two", timers: ["a", "b"] }), task({ title: "one", timers: ["a"] }), task({ title: "same", timers: ["c", "c"] }), task({ title: "empty", timers: [] })];
+    expect(sortTasks(rows, "worklogTimer").map((t) => t.title)).toEqual(["one", "same", "two", "none", "empty"]);
+    expect(sortTasks(rows, "worklogTimer", true).map((t) => t.title)).toEqual(["two", "one", "same", "none", "empty"]);
+  });
+
   it("sort by status in its workflow order and by task type, empty ones last either way", () => {
     const rows = [task({ title: "c", status: "COMPLETED" }), task({ title: "o", status: "OPEN" }), task({ title: "h", status: "ON_HOLD" }), task({ title: "p", status: "IN_PROGRESS" })];
     expect(sortTasks(rows, "status").map((t) => t.title)).toEqual(["o", "p", "h", "c"]);

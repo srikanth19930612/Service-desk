@@ -12,6 +12,9 @@ describe("the worklog timer and the tasks done", () => {
     expect(workingText(false, 3)).toBe("3 technicians are working on this request");
     expect(workingText(true, 1)).toBe("I and one other technician are working on this request");
     expect(workingText(true, 2)).toBe("I and 2 other technicians are working on this request");
+    // Phase 235: and on a task.
+    expect(workingText(true, 0, "task")).toBe("I am working on this task");
+    expect(workingText(false, 3, "task")).toBe("3 technicians are working on this task");
   });
 
   it("count each technician once, the viewer apart", () => {

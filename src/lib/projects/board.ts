@@ -63,10 +63,15 @@ export type BoardTask = {
   taskType?: { name: string } | null;
   /** Phase 217: the task template it was added from (the List view sorts by it). */
   template?: { name: string } | null;
+  /** Phase 235: the people whose worklog timer runs on the task (the List view's Worklog timer). */
+  timers?: string[];
 };
 
-/** Phase 182: the Tasks tab's List view also sorts by status (in its workflow order) and task type; Phase 217: and task template. */
-export type TaskSort = BoardSort | "status" | "taskType" | "template";
+/**
+ * Phase 182: the Tasks tab's List view also sorts by status (in its workflow order) and task type;
+ * Phase 217: and task template; Phase 235: and Worklog timer (how many are timing it, none last).
+ */
+export type TaskSort = BoardSort | "status" | "taskType" | "template" | "worklogTimer";
 const STATUS_ORDER: Record<string, number> = { OPEN: 0, IN_PROGRESS: 1, ON_HOLD: 2, COMPLETED: 3, CANCELED: 4 };
 
 /** The tasks a view shows. Pure. */
@@ -89,6 +94,8 @@ export function sortTasks<T extends BoardTask>(tasks: T[], sort: TaskSort, desc 
         return t.taskType?.name.toLowerCase() ?? null;
       case "template":
         return t.template?.name.toLowerCase() ?? null;
+      case "worklogTimer":
+        return t.timers?.length ? new Set(t.timers).size : null;
       case "title":
         return t.title.toLowerCase();
       case "due":

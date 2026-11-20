@@ -5,7 +5,7 @@
 // and the task board as the third layout.
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ChevronDown, LayoutList, List, Columns3 } from "lucide-react";
+import { ChevronDown, LayoutList, List, Columns3, Timer } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { Paging } from "@/components/screens";
@@ -23,6 +23,8 @@ import { BOARD_VIEWS, boardView, inView, sortTasks, type BoardTask } from "@/lib
 import type { ProjectAccess } from "@/lib/projects/service";
 import { NOBODY, TASK_SORT_COLUMNS, taskLayout, taskListSort, taskPage, type TaskLayout } from "@/lib/projects/task-list";
 import { formatDateTime } from "@/lib/time";
+import { workingOf, workingText } from "@/lib/requests/worklog-timer";
+import { projectTaskTimers } from "@/lib/projects/task-timers";
 import { taskAction } from "../actions";
 import { bulkTaskAction } from "../task-actions";
 
@@ -117,7 +119,14 @@ export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones
   }
 
   const counts = Object.fromEntries(BOARD_VIEWS.map((v) => [v.value, inView(tasks, v.value, userId).length]));
-  const inThisView = inView(tasks, view, userId);
+  // Phase 235: who is timing each task, when the Worklog timer column or sort needs it.
+  const timed = layout === "table" && (columns.some((c) => c.key === "worklogTimer") || sort === "worklogTimer");
+  const timersOf = timed ? await projectTaskTimers(tasks.map((t) => t.id)) : new Map<string, string[]>();
+  const inThisView = inView(
+    timed ? tasks.map((t) => ({ ...t, timers: timersOf.get(t.id) ?? [] })) : tasks,
+    view,
+    userId,
+  );
   const ordered = fieldSort
     ? sortItemsByField(fieldSort, dir, inThisView, (a, b) => a.sortOrder - b.sortOrder)
     : sort
@@ -182,6 +191,18 @@ export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones
         return t.taskType?.name ?? "—";
       case "template":
         return t.template?.name ?? "—";
+      case "worklogTimer": {
+        // Phase 235: as the request list's column (Phase 230): a timer, how many, and who in its name.
+        const w = workingOf(t.timers ?? [], userId);
+        if (!w.count) return "—";
+        const text = workingText(w.mine, w.others, "task");
+        return (
+          <span role="img" aria-label={text} title={text} className="inline-flex items-center gap-1 text-green-700">
+            <Timer className="h-4 w-4" aria-hidden />
+            <span className="text-xs font-medium">{w.count}</span>
+          </span>
+        );
+      }
       default:
         return null;
     }

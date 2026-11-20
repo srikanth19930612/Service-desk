@@ -239,7 +239,8 @@ export const LIST_COLUMN_SETS = {
     ],
   },
   // A project's Tasks tab in its List view (Phase 182): the reference's three columns first, then its
-  // others that have a field here (not its ID, maintenance or worklog timer). Task template: Phase 187.
+  // others that have a field here (not its ID or maintenance). Task template: Phase 187; Worklog
+  // timer (who is timing the task): Phase 235.
   projectTasks: {
     path: "/projects/[id]",
     always: "Task title",
@@ -259,6 +260,7 @@ export const LIST_COLUMN_SETS = {
       { key: "scheduledStart", label: "Scheduled start", default: false },
       { key: "taskType", label: "Task type", default: false },
       { key: "template", label: "Task template", default: false },
+      { key: "worklogTimer", label: "Worklog timer", default: false },
     ],
   },
   // A project's Milestones tab in its List view (Phase 191): the reference keeps Title, Status and

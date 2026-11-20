@@ -3642,7 +3642,7 @@ Seen in the reference on 14 November 2026: a project's Tasks tab with its views 
 - **On the selected tasks** (`src/lib/projects/task-bulk.ts`), each task going through its own page's or the board's code (closure rules, the project's rules, notices, history, its files on delete): **Close** (completed, 100 %), **Pick up** (for members of the project), **Assign owner** (a member, or nobody; not offered to a role that sees only its own tasks, and refused if it would hand one away), **Assign milestone** (one of the project's milestones the person sees, or none; someone limited to their own milestones cannot move a task out of them), and **Delete** (asks first; needs the delete right). Tasks of another project, or that the role does not show, are left out. The message says how many were done and why the others were not ("1 task(s) moved. 1 could not be moved: This task is complete ..."); closing a closed task or picking up one's own changes nothing and is not counted.
 - **Table settings:** sort by title, scheduled end or start, % completed, actual start or end, additional cost, created date, owner, priority, status (in its workflow order) or task type, either way (empty values last); without a choice the tab keeps its own order (scheduled start, then task order). 10, 25 (the default), 50, 75 or 100 to a page, with paging.
 - The column chooser's save now refreshes a list inside a record page (its route pattern with the page type).
-- Not built: Trigger (custom actions on tasks), the reference's ID, Maintenance and WorkLog Timer columns and sorts, sorting on the task template (its column came in Phase 187, its sort in Phase 217), Add Task as a dialog (the tab keeps its "Add a task" form), and the 10-row default page. Refresh frequency came in Phase 193.
+- Not built: Trigger (custom actions on tasks), the reference's ID, Maintenance and WorkLog Timer columns and sorts (WorkLog Timer came in Phase 235), sorting on the task template (its column came in Phase 187, its sort in Phase 217), Add Task as a dialog (the tab keeps its "Add a task" form), and the 10-row default page. Refresh frequency came in Phase 193.
 - **Tests:** unit tests for the sorts (status in its workflow order, task type, empty values last, no sort for the tab's own order), the layouts, the page bounds and the bulk messages; an integration test on real tasks and project roles for the rights needed (task edit or delete, a watcher and an outsider refused), Close with another project's task and an unknown id left out and a closed task not counted, Pick up for members only and within what the role shows, Assign owner to members only and never away from a doer, Assign milestone within the project and the person's milestones, a project rule's refusal reported in the message, and Delete; a browser test for Quick add, the view counts, Assign milestone and a milestone's view, Pick up, Assign owner, Close, the completed and pending views, the List view keeping the view, the column chooser, sorting by title in both views, Delete after asking, and the board layout.
 
 ## Phase 183 — The task dependency rule
@@ -4855,6 +4855,29 @@ Seen in the reference on 17 November 2026: with its Phase 229 columns shown, its
   - **A browser test:**
     - Boxes under Created by and Last updated by, none under Response due date.
     - Each filtering the list.
+
+## Phase 235 — The Worklog timer column and sort on a project's Tasks tab
+
+Phase 182 left out the reference's WorkLog Timer column and sort on a project's Tasks tab. A project task's timer is each person's own (the task page's Start timer). On 17 November 2026 the reference's project, problem and release pages did not open (its request pages did), so the look follows the request list's Worklog timer column (Phase 230).
+
+- **Worklog timer column** in the Tasks tab's List view, off by default: a timer icon with how many are timing the task, its name worded for the viewer ("I am working on this task", "2 technicians are working on this task"); a dash when nobody is.
+- **Worklog timer sort** in Table settings: by how many are timing the task, either way, the tasks nobody times last.
+- The timers are read only when the column or the sort needs them (`projectTaskTimers`, `src/lib/projects/task-timers.ts`). The wording is shared with the request's (`workingText`, now with a noun).
+- **Still not built:** the reference's task ID column (tasks here have no number) and its Maintenance column (what it shows on project tasks was not seen).
+- **Tests:**
+  - **Unit tests:**
+    - The sort offered and read from the address.
+    - Most or fewest first, a person counted once, none and empty last.
+    - The task wording.
+  - **An integration test on real tasks:**
+    - Three tasks, timers started through the task page's own code.
+    - Who times each.
+    - The wording for two viewers.
+    - The sort both ways, and after a timer stops.
+  - **A browser test:**
+    - Two quick-added tasks, one timed from its page.
+    - The column ticked in the Columns menu, showing "I am working on this task" for the timed one only.
+    - The sort putting it first.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

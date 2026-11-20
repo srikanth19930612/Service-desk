@@ -3,14 +3,18 @@
 // and the request's tasks done. Pure. A running timer is a worklog without an end
 // (service-extras.ts: startTimer, discardTimer, addWorklog's useTimer).
 
-/** Who is working on the request, worded for the person looking: their own timer, and the others'. */
-export function workingText(mine: boolean, others: number): string {
+/**
+ * Who is working on the request, worded for the person looking: their own timer, and the others'.
+ * Phase 235: or on a task (`noun`).
+ */
+export function workingText(mine: boolean, others: number, noun: "request" | "task" = "request"): string {
+  const on = `working on this ${noun}`;
   if (!mine) {
-    if (others <= 0) return "No one is working on this request";
-    return others === 1 ? "1 technician is working on this request" : `${others} technicians are working on this request`;
+    if (others <= 0) return `No one is ${on}`;
+    return others === 1 ? `1 technician is ${on}` : `${others} technicians are ${on}`;
   }
-  if (others <= 0) return "I am working on this request";
-  return others === 1 ? "I and one other technician are working on this request" : `I and ${others} other technicians are working on this request`;
+  if (others <= 0) return `I am ${on}`;
+  return others === 1 ? `I and one other technician are ${on}` : `I and ${others} other technicians are ${on}`;
 }
 
 /** The running timers as the viewer sees them: whether one is theirs, and how many others run. */

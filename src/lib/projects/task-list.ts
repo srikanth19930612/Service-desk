@@ -13,6 +13,8 @@ export const TASK_SORT_COLUMNS = Object.fromEntries(
     { value: "taskType", label: "Task type" },
     // Phase 217: Phase 182 left the reference's Task template sort out.
     { value: "template", label: "Task template" },
+    // Phase 235: and its WorkLog Timer sort.
+    { value: "worklogTimer", label: "Worklog timer" },
   ].map((s) => [s.value, { label: s.label, field: s.value, nullable: true }]),
 ) as Record<Exclude<TaskSort, "order">, SortColumn>;
 

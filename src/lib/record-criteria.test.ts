@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Prisma } from "@/generated/prisma/client";
 import { APPROVED_CHANGE } from "./changes/list";
 import { CHANGE_CRITERIA, RELEASE_CRITERIA } from "./custom-view-catalogues";
-import { conditionProblem, customOperators, dateSpan, isRangeOperator, numberMatches, operatorLabel, operatorsFor, parseCriteria, type Clock, type Condition, type CustomKinds } from "./record-criteria";
+import { conditionProblem, customOperators, dateSpan, daySpan, isRangeOperator, numberMatches, operatorLabel, operatorsFor, parseCriteria, type Clock, type Condition, type CustomKinds } from "./record-criteria";
 import { conditionWhere, criteriaWhere } from "./record-criteria-where";
 
 const zone = "Asia/Kolkata";
@@ -250,5 +250,47 @@ describe("filters", () => {
     expect(conditionWhere({ field: "engineerId", operator: "is", value: ["u1"] }, RELEASE_CRITERIA, clock)).toEqual({ engineerId: { in: ["u1"] } });
     expect(conditionWhere({ field: "typeId", operator: "isEmpty" }, RELEASE_CRITERIA, clock)).toEqual({ typeId: null });
     expect(RELEASE_CRITERIA.approval).toBeUndefined();
+  });
+});
+
+// Phase 264: date additional fields compared as days and periods.
+describe("date additional fields in custom views", () => {
+  const kinds: CustomKinds = { due: "date" };
+  const problem = (operator: string, value?: string | string[]) => conditionProblem({ field: "cf.due", operator: operator as Condition["operator"], value }, CHANGE_CRITERIA, kinds);
+
+  it("name their days in the desk's time zone, near midnight too", () => {
+    // 23:30 on 31 December 2026 in Kolkata is still 2026 there, while it is 18:00 UTC.
+    const late: Clock = { now: new Date("2026-12-31T18:00:00Z"), zone, firstWeekday: 1 };
+    expect(daySpan("today", late)).toEqual({ from: "2026-12-31", to: "2027-01-01" });
+    expect(daySpan("last_7_days", late)).toEqual({ from: "2026-12-25", to: "2027-01-01" });
+    // 00:30 on 1 January in Kolkata is the new year, while UTC is still in 2026.
+    const early: Clock = { now: new Date("2026-12-31T19:00:00Z"), zone, firstWeekday: 1 };
+    expect(daySpan("today", early)).toEqual({ from: "2027-01-01", to: "2027-01-02" });
+    expect(daySpan("2026-05-10", clock)).toEqual({ from: "2026-05-10", to: "2026-05-11" });
+    expect(daySpan("2026-02-30", clock)).toBeNull();
+  });
+
+  it("take a date column's operators, and a day or a period", () => {
+    expect(customOperators("date")).toEqual(["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween", "isEmpty", "isNotEmpty"]);
+    expect(problem("gt", "2026-05-10")).toBeNull();
+    expect(problem("is", "this_month")).toBeNull();
+    expect(problem("between", ["2026-05-10", "last_week"])).toBeNull();
+    expect(problem("gt", "soon")).toBe("Pick a date or a period.");
+    expect(problem("between", ["2026-05-10"])).toBe("Pick both dates.");
+  });
+
+  it("keep an old view's text conditions on them", () => {
+    expect(problem("contains", "2026-05")).toBeNull();
+    expect(problem("is", "soon")).toBeNull();
+  });
+
+  it("filter as days, keeping to the days' bounds", () => {
+    const where = (operator: string, value: string | string[]) => JSON.stringify(conditionWhere({ field: "cf.due", operator: operator as Condition["operator"], value }, CHANGE_CRITERIA, clock, kinds));
+    expect(where("is", "this_month")).toContain('"gte":"2026-11-01"');
+    expect(where("is", "this_month")).toContain('"lt":"2026-12-01"');
+    expect(where("gt", "2026-05-10")).toContain('"gte":"2026-05-11"');
+    expect(where("gt", "2026-05-10")).toContain('"lte":"9999-12-31"');
+    expect(where("lt", "2026-05-10")).toContain('"gte":"0000-01-01"');
+    expect(where("contains", "2026-05")).toContain('"string_contains":"2026-05"');
   });
 });

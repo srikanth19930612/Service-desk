@@ -19,8 +19,8 @@ async function customFieldsOf(module: ViewModule) {
   });
 }
 
-/** How a field type keeps its value (the shared custom field parser): dates are yyyy-mm-dd text. */
-const KIND_OF: Record<string, CustomKind> = { TEXT: "text", TEXTAREA: "text", DATE: "text", SELECT: "choice", MULTI_SELECT: "multi", NUMBER: "number", CHECKBOX: "flag" };
+/** How a field type keeps its value (the shared custom field parser): dates are yyyy-mm-dd text, compared as days (Phase 264). */
+const KIND_OF: Record<string, CustomKind> = { TEXT: "text", TEXTAREA: "text", DATE: "date", SELECT: "choice", MULTI_SELECT: "multi", NUMBER: "number", CHECKBOX: "flag" };
 const kindOf = (type: string): CustomKind => KIND_OF[type] ?? "text";
 
 /** The module's active additional fields and how each keeps its value (to check and filter conditions). */

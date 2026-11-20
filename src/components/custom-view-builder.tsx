@@ -16,6 +16,8 @@ const DATE_OPS: Operator[] = ["is", "isNot", "gt", "lt", "gte", "lte", "between"
 const noEmpty = (ops: Operator[]) => ops.filter((o) => needsValue(o));
 /** Phase 223: a number column, or a number additional field. */
 const isNumber = (f: BuilderField | undefined) => f?.kind === "number" || f?.kind === "worked" || (f?.kind === "custom" && f.customKind === "number");
+/** Phase 264: a date column, or a date additional field (days and periods alike). */
+const isDate = (f: BuilderField | undefined) => f?.kind === "date" || (f?.kind === "custom" && f.customKind === "date");
 
 /** The operators a column takes (the same rules as the server's `operatorsFor`). */
 function opsFor(f: BuilderField | undefined): Operator[] {
@@ -38,8 +40,16 @@ function opsFor(f: BuilderField | undefined): Operator[] {
       return ["is"];
     case "custom":
       // As the server's customOperators: text gets the text operators, a box is ticked or not, a
-      // number is compared as a number (Phase 223).
-      return f.customKind === "flag" ? ["is"] : f.customKind === "text" || !f.customKind ? TEXT_OPS : f.customKind === "number" ? NUMBER_OPS : ["is", "isNot", "isEmpty", "isNotEmpty"];
+      // number is compared as a number (Phase 223), a date as days (Phase 264).
+      return f.customKind === "flag"
+        ? ["is"]
+        : f.customKind === "text" || !f.customKind
+          ? TEXT_OPS
+          : f.customKind === "number"
+            ? NUMBER_OPS
+            : f.customKind === "date"
+              ? DATE_OPS
+              : ["is", "isNot", "isEmpty", "isNotEmpty"];
   }
 }
 
@@ -100,7 +110,7 @@ export function CustomViewBuilder({
       if (!needsValue(r.operator)) continue;
       // "A day…" without the day picked is not a value yet.
       const vs = valuesOf(r).filter((v) => v && v !== DAY);
-      const want = (f.kind === "date" || isNumber(f)) && isRangeOperator(r.operator) ? 2 : 1;
+      const want = (isDate(f) || isNumber(f)) && isRangeOperator(r.operator) ? 2 : 1;
       if (vs.length < want) return `Row ${i + 1}: ${want === 2 ? (isNumber(f) ? "enter both numbers" : "pick both dates") : "enter a value"}.`;
       if (isNumber(f) && vs.some((v) => !Number.isFinite(Number(v)))) return `Row ${i + 1}: enter a number.`;
       if (f.integer && vs.some((v) => !Number.isInteger(Number(v)))) return `Row ${i + 1}: enter a whole number.`;
@@ -177,7 +187,8 @@ export function CustomViewBuilder({
                   ) : null}
                 </select>
                 <select value={r.operator} aria-label={`Operator ${n}`} onChange={(e) => update(i, { operator: e.target.value as Operator, value: undefined })} className={control}>
-                  {ops.map((o) => (
+                  {/* A saved view keeps an operator the column no longer offers (Phase 264: a date field's "contains"). */}
+                  {(ops.includes(r.operator) || !f ? ops : [r.operator, ...ops]).map((o) => (
                     <option key={o} value={o}>
                       {operatorLabel(o, isNumber(f))}
                     </option>
@@ -279,7 +290,8 @@ function ValueControl({ field, operator, values, n, onChange }: { field: Builder
       box(0, `Value ${n}`)
     );
   }
-  if (field.kind === "date") {
+  // Phase 264: a date additional field as a date column (a saved view's old "contains" stays text).
+  if (isDate(field) && DATE_OPS.includes(operator)) {
     const pair = operator === "between" || operator === "notBetween";
     if (pair) {
       return (

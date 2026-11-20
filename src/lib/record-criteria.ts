@@ -111,10 +111,11 @@ export const CUSTOM_FIELD = /^cf\.[a-z][a-z0-9_]{0,39}$/;
 export const isCustomField = (f: string) => CUSTOM_FIELD.test(f);
 
 /**
- * How an additional field keeps its value (the shared custom field parser): text (also dates,
- * as yyyy-mm-dd), one option key, a list of option keys, a JSON number, or `true` when ticked.
+ * How an additional field keeps its value (the shared custom field parser): text, a day (Phase 264:
+ * yyyy-mm-dd text, compared as days), one option key, a list of option keys, a JSON number, or
+ * `true` when ticked.
  */
-export type CustomKind = "text" | "choice" | "multi" | "number" | "flag";
+export type CustomKind = "text" | "date" | "choice" | "multi" | "number" | "flag";
 /** The module's active additional fields, by key. */
 export type CustomKinds = Readonly<Record<string, CustomKind>>;
 
@@ -123,6 +124,9 @@ export function customOperators(kind: CustomKind): Operator[] {
   switch (kind) {
     case "text":
       return TEXT_OPS;
+    case "date":
+      // Phase 264: a date field takes a date column's operators, days and periods.
+      return DATE_OPS;
     case "flag":
       return ["is"];
     case "number":
@@ -132,6 +136,12 @@ export function customOperators(kind: CustomKind): Operator[] {
       return ["is", "isNot", "isEmpty", "isNotEmpty"];
   }
 }
+
+/**
+ * Phase 264: the text operators a date field took before it compared days. A saved view keeps them
+ * (they still match the text), so it filters as before; the builder no longer offers them.
+ */
+export const LEGACY_DATE_TEXT_OPS: Operator[] = ["contains", "notContains", "startsWith", "endsWith"];
 
 /** The operators a column takes (the reference's, in plain words). */
 export function operatorsFor(field: CriteriaField | undefined): Operator[] {
@@ -228,6 +238,17 @@ export function dateSpan(value: string, clock: Clock): { start: Date; end: Date 
   }
 }
 
+/**
+ * Phase 264: the days a date value names, for a field that keeps days as yyyy-mm-dd text: the first
+ * day and the day after the last (exclusive), in the desk's time zone. Null for anything else.
+ */
+export function daySpan(value: string, clock: Clock): { from: string; to: string } | null {
+  const s = dateSpan(value, clock);
+  if (!s) return null;
+  const day = (d: Date) => DateTime.fromJSDate(d, { zone: clock.zone }).toISODate()!;
+  return { from: day(s.start), to: day(s.end) };
+}
+
 const text = z.string().trim().max(200);
 export const ConditionSchema = z.object({
   field: z.string().max(60),
@@ -248,10 +269,18 @@ export function conditionProblem(c: Condition, fields: FieldCatalogue, custom: C
   const kind = isCustomField(c.field) && Object.hasOwn(custom, c.field.slice(3)) ? custom[c.field.slice(3)] : undefined;
   if (isCustomField(c.field) ? !kind : !Object.hasOwn(fields, c.field)) return "That column is not on this list.";
   const field = kind ? undefined : fields[c.field];
-  if (!(kind ? customOperators(kind) : operatorsFor(field)).includes(c.operator)) return "That operator does not apply to the column.";
+  const allowed = kind ? [...customOperators(kind), ...(kind === "date" ? LEGACY_DATE_TEXT_OPS : [])] : operatorsFor(field);
+  if (!allowed.includes(c.operator)) return "That operator does not apply to the column.";
   if (!needsValue(c.operator)) return null;
   const vs = valuesOf(c.value);
   if (!vs.length) return "Enter a value.";
+  // Phase 264: a date field compares days or periods; "is" and "is not" may still name plain text
+  // (from before), and its old text operators any text.
+  if (kind === "date" && !LEGACY_DATE_TEXT_OPS.includes(c.operator) && !(c.operator === "is" || c.operator === "isNot")) {
+    const want = isRangeOperator(c.operator) ? 2 : 1;
+    if (vs.length !== want || vs.some((v) => !DAY.test(v) && !isPeriod(v))) return want === 2 ? "Pick both dates." : "Pick a date or a period.";
+    return null;
+  }
   if (kind === "number" || field?.kind === "number" || field?.kind === "worked") {
     // Phase 223: a number, or two for a range (in either order).
     const want = isRangeOperator(c.operator) ? 2 : 1;

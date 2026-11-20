@@ -1,5 +1,6 @@
 // Custom (additional) request fields: validation and display. Pure: no database access, so
 // the same rules run in the request service, the forms and the tests.
+import { isCalendarDay } from "@/lib/calendar-day";
 
 export type CustomFieldType = "TEXT" | "TEXTAREA" | "NUMBER" | "DATE" | "SELECT" | "MULTI_SELECT" | "CHECKBOX";
 export type CustomOption = { key: string; label: string };
@@ -110,8 +111,7 @@ function parseOne(def: CustomFieldDef, input: unknown): { value?: CustomValue; e
     }
     case "DATE": {
       if (!text) return {};
-      const ok = /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(`${text}T00:00:00Z`)) && new Date(`${text}T00:00:00Z`).toISOString().startsWith(text);
-      return ok ? { value: text } : { error: "Pick a date." };
+      return isCalendarDay(text) ? { value: text } : { error: "Pick a date." };
     }
     case "SELECT": {
       if (!text) return {};

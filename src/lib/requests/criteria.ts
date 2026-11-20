@@ -1,5 +1,6 @@
 // Shared condition language for SLAs, business rules and auto-assign exclusions.
 import * as z from "zod";
+import { isCalendarDay } from "@/lib/calendar-day";
 
 /** Fields a condition can test. "ref" fields hold record ids; "text" fields hold free text. */
 export const CRITERIA_FIELDS = {
@@ -54,11 +55,19 @@ export const TEXT_OPERATORS: Operator[] = ["is", "isNot", "contains", "notContai
 export const REF_OPERATORS: Operator[] = ["is", "isNot", "isEmpty", "isNotEmpty"];
 /** Phase 224: what a number additional field takes. */
 export const NUMBER_OPERATORS: Operator[] = ["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween", "isEmpty", "isNotEmpty"];
-/** The operators that compare numbers; between and not between take two, in either order. */
+/** Phase 264: what a date additional field takes: the same comparisons, of days (yyyy-mm-dd). */
+export const DATE_OPERATORS: Operator[] = NUMBER_OPERATORS;
+/** Phase 264: a date field words the comparisons as a custom view's date columns do. */
+const DATE_WORDS: Partial<Record<Operator, string>> = { gt: "after", lt: "before", gte: "on or after", lte: "on or before" };
+/** An operator in words; a date field's comparisons say after and before. */
+export const operatorWord = (op: Operator, date = false) => (date ? (DATE_WORDS[op] ?? OPERATORS[op]) : OPERATORS[op]);
+/** The operators that compare numbers or days; between and not between take two, in either order. */
 export type Comparison = "gt" | "lt" | "gte" | "lte" | "between" | "notBetween";
 export const isComparison = (op: Operator): op is Comparison => op === "gt" || op === "lt" || op === "gte" || op === "lte" || op === "between" || op === "notBetween";
 export const isRange = (op: Operator) => op === "between" || op === "notBetween";
 const isNumberText = (v: string) => v.trim() !== "" && Number.isFinite(Number(v));
+/** Phase 264: a comparison of days, not numbers: every value it names is a calendar day. */
+export const comparesDays = (values: readonly string[]) => values.length > 0 && values.every(isCalendarDay);
 /** Address lists (To, Cc): one of them is (or none is) the address, or there are none. */
 export const LIST_OPERATORS: Operator[] = REF_OPERATORS;
 
@@ -91,14 +100,14 @@ export const ConditionSchema = z
   .refine((c) => c.operator === "isEmpty" || c.operator === "isNotEmpty" || (c.value !== undefined && c.value.length > 0), {
     error: "Enter a value.",
   })
-  // Phase 224: a comparison takes a number, a range two.
+  // Phase 224: a comparison takes a number, a range two. Phase 264: or days (yyyy-mm-dd), never a mix.
   .refine(
     (c) => {
       if (!isComparison(c.operator)) return true;
       const vs = Array.isArray(c.value) ? c.value : c.value === undefined ? [] : [c.value];
-      return vs.length === (isRange(c.operator) ? 2 : 1) && vs.every(isNumberText);
+      return vs.length === (isRange(c.operator) ? 2 : 1) && (vs.every(isNumberText) || comparesDays(vs));
     },
-    { error: "Enter a number, or both numbers for a range." },
+    { error: "Enter a number or a date, or both for a range." },
   );
 
 export const CriteriaSchema = z.object({
@@ -130,11 +139,17 @@ const norm = (v: string | null | undefined) => (v ?? "").trim().toLowerCase();
 /**
  * Phase 224: a comparison of numbers. A value that is not a number (empty, text, a list) is not
  * greater, less or between anything; "not between" keeps it, as "is not" keeps empty values.
+ * Phase 264: a comparison naming days compares days the same way (yyyy-mm-dd sorts as text); only
+ * a calendar day is one, so an empty value or other text is never after, before or between.
  */
 function compareNumbers(c: Condition, actual: string | string[] | null | undefined): boolean {
-  const vs = (Array.isArray(c.value) ? c.value : c.value !== undefined ? [c.value] : []).map(Number);
-  const n = typeof actual === "string" && isNumberText(actual) ? Number(actual) : NaN;
-  const has = Number.isFinite(n);
+  const raw = Array.isArray(c.value) ? c.value : c.value !== undefined ? [c.value] : [];
+  const days = comparesDays(raw);
+  // A day as a number that sorts the same way: 2026-05-10 is 20260510.
+  const toNumber = days ? (v: string) => Number(v.replaceAll("-", "")) : Number;
+  const has = days ? isCalendarDay(actual) : typeof actual === "string" && isNumberText(actual);
+  const n = has ? toNumber(actual as string) : NaN;
+  const vs = raw.map(toNumber);
   if (isRange(c.operator)) {
     const [lo, hi] = vs[0] <= vs[1] ? [vs[0], vs[1]] : [vs[1], vs[0]];
     const inside = has && n >= lo && n <= hi;

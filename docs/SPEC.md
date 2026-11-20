@@ -4485,7 +4485,7 @@ Before this phase, custom views had no number conditions. The projects' estimate
   - Its row check names a missing end ("Row 1: enter both numbers.").
   - The server checks the conditions again whenever they are read, and leaves out a condition that is not a number.
 - **Not built:**
-  - Number conditions on the request list's advanced filter (its own criteria).
+  - Number conditions on the request list's advanced filter (its own criteria; built in Phase 224).
   - The purchase order's total cost, which is worked out from the lines and not stored (its stored amounts and rates came in Phase 225).
 - **Tests:**
   - **Unit tests:**
@@ -4523,9 +4523,9 @@ Phase 223 gave custom views the reference's number operators. The request condit
 - **Fixed:** "is" on a number field in the Advanced filter looked for the text "12" while the field keeps the number 12, so it found nothing. It now finds either; "is not" leaves both out.
 - **The condition editor:**
   - Offers the comparisons on number fields only, with number boxes and two for a range ("From" and "To").
-  - Text, text area and date fields keep the text operators, as before.
+  - Text, text area and date fields keep the text operators, as before (date fields compare days from Phase 264).
   - A saved condition keeps an operator the field no longer offers, such as a number field's old "contains".
-- **Not built:** comparisons on dates kept as text in additional fields, and on the request's own numbers (none are offered in the conditions).
+- **Not built:** comparisons on dates kept as text in additional fields (built in Phase 264), and on the request's own numbers (none are offered in the conditions).
 - **Tests:**
   - **Unit tests:**
     - Number fields compared as numbers ("12" is not less than "9").
@@ -5751,6 +5751,43 @@ The reference says that besides approvers, technicians with its change manager a
 
     Problems refuse their technician (no manager path). The Phase 262 tests expect the new refusal wording ("Only the approver or the change manager …").
   - **A browser test:** the admin, as a change's manager, delegates the E2E technician's approval from the Stages tab to the E2E editor. The editor decides it "On behalf of" the technician from My approvals, and the history shows the delegation. The setting is put back afterwards.
+
+## Phase 264 — Date comparisons on date additional fields
+
+Phase 224 left date additional fields with the text operators: a condition could ask whether "Needed by" contains "2026-05", but not whether it falls after a day. The custom views (Phases 173–223) had the same gap, though their date columns compare days and periods. The reference was not opened for this phase (its demo session had expired). The operators and words are those of the custom views' date columns.
+
+- **Request conditions** (the request list's Advanced filter, SLAs, business rules, auto-assign, form rules, triggers, notifications, custom actions and the archive's exclusions, all one language in `src/lib/requests/criteria.ts`):
+  - **Operators:** a date additional field takes is, is not, after, before, on or after, on or before, between, not between, is empty, is not empty. Its comparisons are worded for days.
+  - **Days only:** the conditions name days (yyyy-mm-dd), not periods. The rules run without a clock to place "this month".
+  - **Days or numbers, never mixed:** a comparison names days or numbers, never both. A range takes two of the same kind, in either order. A day that does not exist (2026-02-30) is refused, by the same check the date field itself uses (`src/lib/calendar-day.ts`).
+  - **The same answer in the list and the rules:**
+    - The Advanced filter compares the stored day as text, which sorts as the days do (`criteria-where.ts`).
+    - The rules compare days as they run.
+    - An emptied value or other text is never after, before or between. "Not between" keeps it, as with numbers.
+    - In the database, a one-sided comparison also keeps to the days' bounds (0000-01-01 to 9999-12-31). That keeps an emptied value out of "before" and other text out of "after".
+  - **The editor** offers date boxes, two for a range. A saved condition keeps an operator the field no longer offers, such as its old "contains".
+- **Custom views** on the change, release, problem, project and purchase order lists:
+  - **A date additional field is now a date column:** a day or a period (today, this week, last month, last 30 days and the rest), in the desk's time zone. The period is turned into its days (`daySpan` in `src/lib/record-criteria.ts`), and the filter compares from the first day to the day after the last.
+  - **Ranges** are two days in the builder, as for date columns, in either order. A saved view or an address that names a period at either end still works. "Is not" and "not between" keep records without a day.
+  - **Saved views keep working.** A view that used the old text operators on a date field ("contains", "starts with", "is" with plain text) still filters as before; the builder no longer offers those operators but keeps one a view already has.
+- **Why text comparison is safe:** a field's type cannot change once it exists, and a date field only ever saves a real day as yyyy-mm-dd. So stored days compare correctly as text.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - days compared as days, the day itself excluded from after and before, and across years;
+    - a range either way round; not between keeping an empty value and other text; neither ever after, before or between;
+    - a mixed range, a day that does not exist and a day in another format refused;
+    - impossible months and days (2026-13-01, 2026-05-32) refused without an error, in conditions and when a date field is saved;
+    - the date words;
+    - a period's days in a time zone ahead of UTC, either side of midnight;
+    - a date field's operators and values in custom views, with an old view's text conditions kept;
+    - the filters' day bounds.
+  - **An integration test on real requests and problems:**
+    - the Advanced filter and the rules agree on after, on or after, before (an emptied value left out), on or before, between either way round, not between (keeping requests without a day) and "is", alone and joined with another condition;
+    - a problem date field in a custom view compares this month, a day, before this month and on or after last month;
+    - a range of a period and a day either way round; is not, not between and is empty;
+    - an old "contains" condition still filtering, and a comparison naming no day dropped.
+  - **A browser test:** a date field made in Setup, with the operators' words in the Advanced filter. "After 1 May" keeps May and July, not March. "Between 30 June and 1 April" keeps May. "On or before 5 March" keeps March.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

@@ -3,11 +3,12 @@
 import { useState } from "react";
 import {
   CRITERIA_FIELDS,
+  DATE_OPERATORS,
   isCustomField,
   isRange,
-  OPERATORS,
   LIST_OPERATORS,
   NUMBER_OPERATORS,
+  operatorWord,
   REF_OPERATORS,
   TEXT_OPERATORS,
   type Condition,
@@ -21,9 +22,10 @@ type Option = { value: string; label: string };
 export type CriteriaOptions = Record<string, Option[]>;
 /**
  * An additional request field conditions can test. `choices` are its options (pick lists, check
- * boxes); `number` marks a number field, which takes the comparisons (Phase 224).
+ * boxes); `number` marks a number field, which takes the comparisons (Phase 224); `date` a date
+ * field, which compares days (Phase 264).
  */
-export type CriteriaCustomField = { key: string; label: string; choices?: Option[]; number?: boolean };
+export type CriteriaCustomField = { key: string; label: string; choices?: Option[]; number?: boolean; date?: boolean };
 
 type Field = CriteriaField | CustomCriteriaField;
 
@@ -55,13 +57,16 @@ export function CriteriaEditor({
   const typeOf = (f: Field) => (CRITERIA_FIELDS[f as CriteriaField] as { type: string }).type;
   const isText = (f: Field) => (isCustomField(f) ? !custom(f)?.choices : typeOf(f) === "text" || typeOf(f) === "list");
   const isNumber = (f: Field) => isCustomField(f) && Boolean(custom(f)?.number);
+  const isDate = (f: Field) => isCustomField(f) && Boolean(custom(f)?.date);
   const operatorsFor = (f: Field): Operator[] =>
     isCustomField(f)
       ? custom(f)?.choices
         ? REF_OPERATORS
         : isNumber(f)
           ? NUMBER_OPERATORS
-          : TEXT_OPERATORS
+          : isDate(f)
+            ? DATE_OPERATORS
+            : TEXT_OPERATORS
       : typeOf(f) === "list"
         ? LIST_OPERATORS
         : isText(f)
@@ -129,15 +134,26 @@ export function CriteriaEditor({
               }}
               className="rounded border border-slate-300 px-2 py-1"
             >
-              {/* A saved condition keeps its operator even when the field no longer offers it (a number field's "contains"). */}
+              {/* A saved condition keeps its operator even when the field no longer offers it (a number or date field's "contains"). */}
               {(operatorsFor(c.field).includes(c.operator) ? operatorsFor(c.field) : [c.operator, ...operatorsFor(c.field)]).map((o) => (
                 <option key={o} value={o}>
-                  {OPERATORS[o]}
+                  {operatorWord(o, isDate(c.field))}
                 </option>
               ))}
             </select>
             {needsValue ? (
-              isNumber(c.field) && (isRange(c.operator) || NUMBER_OPERATORS.includes(c.operator)) ? (
+              isDate(c.field) && DATE_OPERATORS.includes(c.operator) ? (
+                // Phase 264: a day, or the two days of a range in either order.
+                isRange(c.operator) ? (
+                  <span className="flex items-center gap-1 text-slate-500">
+                    <input type="date" value={values[0] ?? ""} onChange={(e) => update(i, { value: [e.target.value, values[1] ?? ""] })} aria-label="From" className="rounded border border-slate-300 px-2 py-1" />
+                    and
+                    <input type="date" value={values[1] ?? ""} onChange={(e) => update(i, { value: [values[0] ?? "", e.target.value] })} aria-label="To" className="rounded border border-slate-300 px-2 py-1" />
+                  </span>
+                ) : (
+                  <input type="date" value={typeof c.value === "string" ? c.value : ""} onChange={(e) => update(i, { value: e.target.value })} aria-label="Value" className="rounded border border-slate-300 px-2 py-1" />
+                )
+              ) : isNumber(c.field) && (isRange(c.operator) || NUMBER_OPERATORS.includes(c.operator)) ? (
                 isRange(c.operator) ? (
                   <span className="flex items-center gap-1 text-slate-500">
                     <input type="number" step="any" value={values[0] ?? ""} onChange={(e) => update(i, { value: [e.target.value, values[1] ?? ""] })} aria-label="From" className="w-28 rounded border border-slate-300 px-2 py-1" />

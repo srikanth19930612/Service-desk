@@ -1,6 +1,7 @@
 // Custom view conditions as a database filter (server only: it names Prisma's JSON null).
 import { Prisma } from "@/generated/prisma/client";
-import { dateSpan, isCustomField, type Clock, type Condition, type Criteria, type CustomKind, type CustomKinds, type DateVia, type FieldCatalogue, type Operator, type Where } from "./record-criteria";
+import { DAY_CEIL, DAY_FLOOR } from "@/lib/calendar-day";
+import { dateSpan, daySpan, isCustomField, type Clock, type Condition, type Criteria, type CustomKind, type CustomKinds, type DateVia, type FieldCatalogue, type Operator, type Where } from "./record-criteria";
 
 const valuesOf = (v: Condition["value"]) => (Array.isArray(v) ? v : v === undefined || v === "" ? [] : [v]).filter(Boolean);
 
@@ -113,11 +114,47 @@ function numberWhere(column: string, op: Operator, vs: string[], nullable: boole
 }
 
 /**
+ * Phase 264: a date additional field (yyyy-mm-dd text) against a day or a period, as a date column
+ * is compared: the period's days from the first to the day after the last. Text bounds meet only
+ * text, and yyyy-mm-dd sorts as the days do; a one-sided comparison also keeps to the days' bounds,
+ * so an emptied value ("") is never before and other text never after. "Is not" and "not between"
+ * keep records without a day. Null when the values are not days or periods (left to the text path).
+ */
+function customDayWhere(path: string[], op: Operator, vs: string[], clock: Clock, notOrBlank: (w: Where) => Where): Where | null {
+  if (op !== "is" && op !== "isNot" && op !== "gt" && op !== "lt" && op !== "gte" && op !== "lte" && op !== "between" && op !== "notBetween") return null;
+  const a = daySpan(vs[0] ?? "", clock);
+  if (!a) return null;
+  const at = (f: object): Where => ({ customFields: { path, ...f } });
+  const within = (from: string, to: string): Where => ({ AND: [at({ gte: from }), at({ lt: to })] });
+  switch (op) {
+    case "is":
+      return within(a.from, a.to);
+    case "isNot":
+      return notOrBlank(within(a.from, a.to));
+    case "gt":
+      return { AND: [at({ gte: a.to }), at({ lte: DAY_CEIL })] };
+    case "lt":
+      return { AND: [at({ lt: a.from }), at({ gte: DAY_FLOOR })] };
+    case "gte":
+      return { AND: [at({ gte: a.from }), at({ lte: DAY_CEIL })] };
+    case "lte":
+      return { AND: [at({ lt: a.to }), at({ gte: DAY_FLOOR })] };
+    default: {
+      const b = daySpan(vs[1] ?? "", clock);
+      if (!b) return { id: { in: [] } };
+      // Either order: from the earlier first day to the later end.
+      const w = within(a.from < b.from ? a.from : b.from, a.to > b.to ? a.to : b.to);
+      return op === "between" ? w : notOrBlank(w);
+    }
+  }
+}
+
+/**
  * An additional field (customFields JSON), by how its value is kept: text matches on the text, an
  * option key is equal, a multi-select holds the key, a number is equal as a number, a ticked box is
  * `true` (an unticked one has no value).
  */
-function customWhere(key: string, kind: CustomKind, op: Operator, vs: string[]): Where {
+function customWhere(key: string, kind: CustomKind, op: Operator, vs: string[], clock: Clock): Where {
   const path = [key];
   const v = vs[0] ?? "";
   // Never filled (no such key, read as null) or emptied, as the request conditions read it.
@@ -125,6 +162,11 @@ function customWhere(key: string, kind: CustomKind, op: Operator, vs: string[]):
   // A record without the value compares as unknown, which NOT alone would leave out: "is not"
   // and "not ticked" keep it, as "is not" does for the other columns.
   const notOrBlank = (w: Where): Where => ({ OR: [{ NOT: w }, blank] });
+  if (kind === "date") {
+    const dated = customDayWhere(path, op, vs, clock, notOrBlank);
+    if (dated) return dated;
+    // Otherwise text, as before Phase 264: an old view's "contains", or "is" naming plain text.
+  }
   // Phase 223: a number field compared as a number (JSON numbers; a value kept as text never matches).
   if (kind === "number" && (op === "gt" || op === "lt" || op === "gte" || op === "lte")) {
     const n = Number(v);
@@ -179,7 +221,7 @@ export type WorkedMatches = (c: Condition) => string[] | undefined;
 /** One condition as a filter. Conditions are checked (`parseCriteria`) before they get here. */
 export function conditionWhere(c: Condition, fields: FieldCatalogue, clock: Clock, custom: CustomKinds = {}, worked?: WorkedMatches): Where {
   const vs = valuesOf(c.value);
-  if (isCustomField(c.field)) return customWhere(c.field.slice(3), custom[c.field.slice(3)] ?? "text", c.operator, vs);
+  if (isCustomField(c.field)) return customWhere(c.field.slice(3), custom[c.field.slice(3)] ?? "text", c.operator, vs, clock);
   const field = fields[c.field];
   switch (field.kind) {
     case "text":

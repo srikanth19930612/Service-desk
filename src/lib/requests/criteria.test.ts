@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customFieldsIn, evaluateCriteria, parseCriteria, type Criteria } from "./criteria";
+import { comparesDays, customFieldsIn, evaluateCriteria, operatorWord, parseCriteria, type Criteria } from "./criteria";
 
 const subject = {
   subject: "Printer on 3rd floor jammed",
@@ -139,5 +139,53 @@ describe("conditions on additional fields", () => {
       { field: "cf.os", operator: "isEmpty" },
       { field: "cf.apps", operator: "isEmpty" },
     ] }))).toEqual(["os", "apps"]);
+  });
+});
+
+// Phase 264: comparisons of days on date additional fields (kept as yyyy-mm-dd).
+describe("date comparisons", () => {
+  const when = (operator: string, value: string | string[]) => parseCriteria({ match: "all", conditions: [{ field: "cf.due", operator, value }] });
+  const hit = (operator: string, value: string | string[], due: string | undefined) => evaluateCriteria(when(operator, value)!, { "cf.due": due });
+
+  it("compare days, after and before excluding the day itself", () => {
+    expect(hit("gt", "2026-05-10", "2026-05-11")).toBe(true);
+    expect(hit("gt", "2026-05-10", "2026-05-10")).toBe(false);
+    expect(hit("gte", "2026-05-10", "2026-05-10")).toBe(true);
+    expect(hit("lt", "2026-05-10", "2026-05-09")).toBe(true);
+    expect(hit("lte", "2026-05-10", "2026-05-10")).toBe(true);
+    // Across months and years, as days and not as text that happens to sort.
+    expect(hit("lt", "2027-01-01", "2026-12-31")).toBe(true);
+  });
+
+  it("take a range either way round; not between keeps an empty value and other text", () => {
+    expect(hit("between", ["2026-06-30", "2026-05-01"], "2026-05-10")).toBe(true);
+    expect(hit("between", ["2026-05-01", "2026-06-30"], "2026-07-01")).toBe(false);
+    expect(hit("notBetween", ["2026-05-01", "2026-06-30"], "2026-07-01")).toBe(true);
+    expect(hit("notBetween", ["2026-05-01", "2026-06-30"], undefined)).toBe(true);
+    expect(hit("notBetween", ["2026-05-01", "2026-06-30"], "soon")).toBe(true);
+  });
+
+  it("never find an empty value or other text after, before or between", () => {
+    for (const v of [undefined, "", "soon", "2026-5-1"]) {
+      expect(hit("gt", "2000-01-01", v)).toBe(false);
+      expect(hit("lt", "2999-01-01", v)).toBe(false);
+      expect(hit("between", ["2000-01-01", "2999-01-01"], v)).toBe(false);
+    }
+  });
+
+  it("refuse a range mixing a day and a number, and a day that does not exist", () => {
+    expect(when("between", ["2026-05-01", "12"])).toBeNull();
+    expect(when("gt", "2026-02-30")).toBeNull();
+    expect(when("gt", "10/05/2026")).toBeNull();
+    expect(when("gt", "2026-02-28")).not.toBeNull();
+    expect(comparesDays(["2026-02-28", "2024-02-29"])).toBe(true);
+    expect(comparesDays(["2026-02-29"])).toBe(false);
+  });
+
+  it("word a date field's comparisons as days", () => {
+    expect(operatorWord("gt", true)).toBe("after");
+    expect(operatorWord("lte", true)).toBe("on or before");
+    expect(operatorWord("between", true)).toBe("between");
+    expect(operatorWord("gt")).toBe("greater than");
   });
 });

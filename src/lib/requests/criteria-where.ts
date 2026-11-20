@@ -2,7 +2,8 @@
 // condition language turned into a database filter. Pure, so it can be tested without a
 // database. Text comparisons ignore case; additional fields are read from customFields.
 import { Prisma } from "@/generated/prisma/client";
-import { CRITERIA_FIELDS, isCustomField, type Condition, type Criteria, type CriteriaField } from "./criteria";
+import { DAY_CEIL, DAY_FLOOR } from "@/lib/calendar-day";
+import { comparesDays, CRITERIA_FIELDS, isCustomField, type Condition, type Criteria, type CriteriaField } from "./criteria";
 
 type Where = Prisma.RequestWhereInput;
 const values = (v: Condition["value"]) => (Array.isArray(v) ? v : v === undefined ? [] : [v]);
@@ -70,6 +71,8 @@ function customCondition(key: string, c: Condition): Where {
   const path = [key];
   const v = values(c.value);
   const blank: Where = { OR: [{ customFields: { path, equals: "" } }, { customFields: { path, equals: Prisma.AnyNull } }] };
+  const dated = dayComparison(path, c, v, blank);
+  if (dated) return dated;
   switch (c.operator) {
     case "is":
       return { OR: v.flatMap((x) => equalsAny(path, x)) };
@@ -106,6 +109,34 @@ function customCondition(key: string, c: Condition): Where {
   }
 }
 
+
+/**
+ * Phase 264: a comparison naming days (a date field's after, before, between), as text: date fields
+ * keep yyyy-mm-dd, which sorts as the days do, and a text bound only meets text values. A one-sided
+ * comparison also keeps to the days' bounds, so an emptied value ("") is never before and other
+ * text never after. "Not between" keeps requests without a day, as the rules do. Null for anything
+ * that is not a comparison of days.
+ */
+function dayComparison(path: string[], c: Condition, v: string[], blank: Where): Where | null {
+  if (!(c.operator === "gt" || c.operator === "lt" || c.operator === "gte" || c.operator === "lte" || c.operator === "between" || c.operator === "notBetween") || !comparesDays(v)) return null;
+  const at = (f: { gt?: string; gte?: string; lt?: string; lte?: string }): Where => ({ customFields: { path, ...f } as Prisma.JsonFilter<"Request"> });
+  switch (c.operator) {
+    case "gt":
+      return { AND: [at({ gt: v[0] }), at({ lte: DAY_CEIL })] };
+    case "lt":
+      return { AND: [at({ lt: v[0] }), at({ gte: DAY_FLOOR })] };
+    case "gte":
+      return { AND: [at({ gte: v[0] }), at({ lte: DAY_CEIL })] };
+    case "lte":
+      return { AND: [at({ lte: v[0] }), at({ gte: DAY_FLOOR })] };
+    default: {
+      // Either order; both ends are days, so they bound the values themselves.
+      const [lo, hi] = v[0] <= v[1] ? [v[0], v[1]] : [v[1], v[0]];
+      const inside: Where = { AND: [at({ gte: lo }), at({ lte: hi })] };
+      return c.operator === "between" ? inside : { OR: [{ NOT: inside }, blank] };
+    }
+  }
+}
 
 /** To and Cc: the request's address lists (stored in lower case). */
 function listCondition(field: "to" | "cc", c: Condition): Where {

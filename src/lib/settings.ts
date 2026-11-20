@@ -156,9 +156,15 @@ export const SETTINGS = {
     autoApproveEarlier: z.boolean().default(false),
     /** Ask a service request's template approvers again after its resources (answers) change. */
     restartOnResourceUpdate: z.boolean().default(false),
-    /** Remind pending approvers once a day for this many days (0: no reminders), at this hour. */
+    /**
+     * Phase 251, the reference's Approval Reminder Settings: once an approver has taken no action
+     * for more than `reminderWaitDays` operational days, remind them on `reminderDays` consecutive
+     * operational days (0: no reminders) at reminderHour:reminderMinute, in the request site's time.
+     */
     reminderDays: z.number().int().min(0).max(9).default(0),
+    reminderWaitDays: z.number().int().min(1).max(9).default(1),
     reminderHour: z.number().int().min(0).max(23).default(9),
+    reminderMinute: z.union([z.literal(0), z.literal(15), z.literal(30), z.literal(45)]).default(0),
   }),
   portal: z.object({
     /** Requesters may close their own resolved requests. */

@@ -23,8 +23,9 @@ import { formatRef } from "./ref";
 import { deleteRules, RequestError, runRuleActions, SYSTEM_ACTOR, updateRequest, type Actor } from "./service";
 import { autoCompleteRequest } from "./auto-complete";
 import { appTimeZone } from "@/lib/time";
-import { businessMinutesBetween } from "./business-hours";
+import { businessMinutesBetween, type BusinessCalendar } from "./business-hours";
 import { loadCalendar } from "./calendar";
+import { inReminderSlot, reminderDue } from "./approval-reminder-time";
 
 type Tx = Prisma.TransactionClient;
 
@@ -330,6 +331,7 @@ export async function submitForApproval(requestId: string, stages: string[][], a
           requestId,
           stage: i + 1,
           isActive: i === 0,
+          activatedAt: i === 0 ? new Date() : null,
           anyone: Boolean(options.anyone),
           approvals: { create: approvers.map((approverId) => ({ approverId })) },
         },
@@ -357,7 +359,7 @@ async function settleStage(tx: Tx, requestId: string, stage: number, actor: Acto
   for (let n = stage; ; n++) {
     const row = await tx.approvalStage.findUnique({ where: { requestId_stage: { requestId, stage: n } }, include: { approvals: true } });
     if (!row) return "APPROVED";
-    if (!row.isActive) await tx.approvalStage.update({ where: { id: row.id }, data: { isActive: true } });
+    if (!row.isActive) await tx.approvalStage.update({ where: { id: row.id }, data: { isActive: true, activatedAt: new Date() } });
     const request = await tx.request.findUniqueOrThrow({ where: { id: requestId }, select: { requesterId: true, technicianId: true } });
     const earlier = rules.autoApproveEarlier
       ? new Set((await tx.approval.findMany({ where: { stage: { requestId, stage: { lt: n } }, status: "APPROVED" }, select: { approverId: true } })).map((a) => a.approverId))
@@ -492,37 +494,61 @@ export async function decideApproval(approvalId: string, decision: "APPROVED" | 
 }
 
 /**
- * Approval reminders (Approval settings): at the set hour, approvers still pending are reminded
- * once a day, for at most the set number of days. Runs hourly (worker job approvals.reminders).
+ * Approval reminders, the reference's Approval Reminder Settings (Phase 251): once an approver has
+ * taken no action for more than the set number of operational days since being asked, they are
+ * reminded at the set time on the set number of consecutive operational days. Operational days and
+ * the time follow the request site's calendar (working days that are not holidays, its time zone).
+ * Runs every 15 minutes (worker job approvals.reminders), once in each quarter-hour slot.
  */
 export async function sendApprovalReminders(now = new Date()) {
   const rules = await getSetting("approvals");
   if (!rules.reminderDays) return 0;
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: appTimeZone() }).format(now));
-  if (hour !== rules.reminderHour) return 0;
+  // Nothing to do unless some calendar's clock shows the reminder time.
+  const zones = new Set([appTimeZone(), ...(await db.site.findMany({ select: { timeZone: true }, distinct: ["timeZone"] })).map((s) => s.timeZone)]);
+  if (![...zones].some((zone) => inReminderSlot(now, zone, rules.reminderHour, rules.reminderMinute))) return 0;
+  // Lower bounds only: operational time never runs ahead of the clock. The rest is decided per approval.
+  const waited = new Date(now.getTime() - rules.reminderWaitDays * 86_400_000);
   const dayAgo = new Date(now.getTime() - 20 * 60 * 60_000);
-  const due = await db.approval.findMany({
-    where: {
-      status: "PENDING",
-      reminderCount: { lt: rules.reminderDays },
-      createdAt: { lt: dayAgo },
-      OR: [{ remindedAt: null }, { remindedAt: { lt: dayAgo } }],
-      stage: { isActive: true, request: { ...DECIDABLE_REQUEST, approvalStatus: "PENDING" } },
-      // Waiting for the requester's answer (Need more info): no reminders until it comes.
-      NOT: { infoRequestedAt: { not: null }, infoAnsweredAt: null },
-    },
-    include: { approver: { select: { email: true } }, stage: { select: { requestId: true } } },
-    take: 500,
-  });
+  const calendars = new Map<string, Promise<BusinessCalendar>>();
+  const calendarOf = (siteId: string | null) => {
+    if (!calendars.has(siteId ?? "")) calendars.set(siteId ?? "", loadCalendar(siteId));
+    return calendars.get(siteId ?? "")!;
+  };
   const settings = await getSetting("requests");
-  for (const a of due) {
-    await db.$transaction(async (tx) => {
-      const full = await tx.request.findUniqueOrThrow({ where: { id: a.stage.requestId }, include: NOTIFY_INCLUDE });
-      await notifyRequest(tx, "approval.reminder.approver", full, [a.approver.email], settings, { "actor.name": "Service Desk" });
-      await tx.approval.update({ where: { id: a.id }, data: { remindedAt: now, reminderCount: { increment: 1 } } });
+  let sent = 0;
+  // In pages by id, so approvals not yet due cannot crowd out those that are.
+  for (let after = ""; ; ) {
+    const page = await db.approval.findMany({
+      where: {
+        id: { gt: after },
+        status: "PENDING",
+        reminderCount: { lt: rules.reminderDays },
+        createdAt: { lt: waited },
+        OR: [{ remindedAt: null }, { remindedAt: { lt: dayAgo } }],
+        stage: { isActive: true, OR: [{ activatedAt: null }, { activatedAt: { lt: waited } }], request: { ...DECIDABLE_REQUEST, approvalStatus: "PENDING" } },
+        // Waiting for the requester's answer (Need more info): no reminders until it comes.
+        NOT: { infoRequestedAt: { not: null }, infoAnsweredAt: null },
+      },
+      include: { approver: { select: { email: true } }, stage: { select: { requestId: true, activatedAt: true, request: { select: { siteId: true } } } } },
+      orderBy: { id: "asc" },
+      take: 500,
     });
+    for (const a of page) {
+      // Asked when the stage became active (later stages wait for the earlier ones), or when added.
+      const sentAt = a.stage.activatedAt && a.stage.activatedAt > a.createdAt ? a.stage.activatedAt : a.createdAt;
+      const cal = await calendarOf(a.stage.request.siteId);
+      if (!reminderDue({ sentAt, remindedAt: a.remindedAt, reminderCount: a.reminderCount, now, cal, rules })) continue;
+      await db.$transaction(async (tx) => {
+        const full = await tx.request.findUniqueOrThrow({ where: { id: a.stage.requestId }, include: NOTIFY_INCLUDE });
+        await notifyRequest(tx, "approval.reminder.approver", full, [a.approver.email], settings, { "actor.name": "Service Desk" });
+        await tx.approval.update({ where: { id: a.id }, data: { remindedAt: now, reminderCount: { increment: 1 } } });
+      });
+      sent++;
+    }
+    if (page.length < 500) break;
+    after = page[page.length - 1].id;
   }
-  return due.length;
+  return sent;
 }
 
 // ---------------------------------------------------------------------------

@@ -199,8 +199,9 @@ export const JOBS: ScheduledJob[] = [
     run: () => sendDueReminders(),
   },
   {
+    // Phase 251: the reminder time is a quarter hour (H:00, :15, :30 or :45), checked in each slot.
     name: "approvals.reminders",
-    cron: "5 * * * *",
+    cron: "*/15 * * * *",
     run: () => sendApprovalReminders(),
   },
   {

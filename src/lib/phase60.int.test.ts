@@ -7,7 +7,9 @@ import { answerInfo, askForInfo, openInfoQuestions } from "@/lib/requests/need-i
 import { addComment, createRequest, updateRequest, type Actor } from "@/lib/requests/service";
 import { decideApproval, sendApprovalReminders, submitForApproval } from "@/lib/requests/service-extras";
 import { getSetting, saveSetting } from "@/lib/settings";
-import { appTimeZone } from "@/lib/time";
+import { onOperationalDay } from "@/lib/requests/approval-reminder-time";
+import { loadCalendar } from "@/lib/requests/calendar";
+import { DateTime } from "luxon";
 
 const MARK = "@p60.int.test";
 const P = "INTP60 ";
@@ -110,10 +112,15 @@ describe("need more info", () => {
     await askForInfo(approvalId, "Still needed?", actorOf(people.approver));
     // A control approval with no question, so the run below is known to send reminders.
     const control = await awaitingApproval("Control");
-    const now = new Date();
-    const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: appTimeZone() }).format(now));
-    await saveSetting("approvals", { ...originalApprovals, reminderDays: 3, reminderHour: hour });
-    await db.approval.updateMany({ where: { id: { in: [approvalId, control.approvalId] } }, data: { createdAt: new Date(now.getTime() - 2 * 86_400_000) } });
+    // Phase 251: 10:05 on an operational day of the request site's calendar, whatever day the test runs.
+    const cal = await loadCalendar(control.r.siteId);
+    let at = DateTime.now().setZone(cal.timeZone).set({ hour: 10, minute: 5, second: 0, millisecond: 0 });
+    while (!onOperationalDay(at.toJSDate(), cal)) at = at.plus({ days: 1 });
+    const now = at.toJSDate();
+    const longAgo = new Date(now.getTime() - 10 * 86_400_000);
+    await saveSetting("approvals", { ...originalApprovals, reminderDays: 3, reminderWaitDays: 1, reminderHour: 10, reminderMinute: 0 });
+    await db.approval.updateMany({ where: { id: { in: [approvalId, control.approvalId] } }, data: { createdAt: longAgo } });
+    await db.approvalStage.updateMany({ where: { requestId: { in: [r.id, control.r.id] } }, data: { activatedAt: longAgo } });
     await sendApprovalReminders(now);
     expect((await db.approval.findUniqueOrThrow({ where: { id: control.approvalId } })).reminderCount).toBe(1);
     expect((await db.approval.findUniqueOrThrow({ where: { id: approvalId } })).reminderCount).toBe(0);

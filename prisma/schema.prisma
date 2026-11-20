@@ -1275,17 +1275,19 @@ enum ApprovalDecision {
 
 /// Approval stages run in order; a stage is approved when all its approvers approve.
 model ApprovalStage {
-  id        String           @id @default(cuid())
-  requestId String
-  request   Request          @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  stage     Int
-  status    ApprovalDecision @default(PENDING)
+  id          String           @id @default(cuid())
+  requestId   String
+  request     Request          @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  stage       Int
+  status      ApprovalDecision @default(PENDING)
   /// Approvers of a stage are asked only once all earlier stages are approved.
-  isActive  Boolean          @default(false)
+  isActive    Boolean          @default(false)
   /// When true, one approval completes the stage; otherwise everyone must approve.
-  anyone    Boolean          @default(false)
-  approvals Approval[]
-  createdAt DateTime         @default(now())
+  anyone      Boolean          @default(false)
+  /// When the stage became active and its approvers were asked (approval reminders wait from here).
+  activatedAt DateTime?
+  approvals   Approval[]
+  createdAt   DateTime         @default(now())
 
   @@unique([requestId, stage])
 }

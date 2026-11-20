@@ -9,6 +9,7 @@ import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { lowestNext, MAX_REQUEST_NUMBER } from "@/lib/requests/request-numbering";
 import { requestNumbering } from "@/lib/requests/request-numbering-data";
+import { REMINDER_MINUTES, REMINDER_WAIT_DAYS } from "@/lib/requests/approval-reminder-time";
 
 const STATUS_OPTIONS = [
   { value: "open", label: "Open" },
@@ -266,16 +267,31 @@ export default async function RequestSettingsPage() {
           <Checkbox name="autoApproveTechnician" label="Approve automatically when the approver is the assigned technician" defaultChecked={approvals.autoApproveTechnician} />
           <Checkbox name="autoApproveEarlier" label="Approve automatically when the same approver approved an earlier stage" defaultChecked={approvals.autoApproveEarlier} />
           <Checkbox name="restartOnResourceUpdate" label="Restart the approval of a service request after its resources are updated" defaultChecked={approvals.restartOnResourceUpdate} />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Remind pending approvers daily for (days, 0 = never)" name="reminderDays">
-              <Input name="reminderDays" type="number" min={0} max={9} defaultValue={approvals.reminderDays} className="w-28" />
-              <FieldError name="reminderDays" />
-            </Field>
-            <Field label="Reminder hour (0-23)" name="reminderHour">
-              <Input name="reminderHour" type="number" min={0} max={23} defaultValue={approvals.reminderHour} className="w-28" />
-              <FieldError name="reminderHour" />
-            </Field>
-          </div>
+          {/* Phase 251: the reference's Approval Reminder Settings. */}
+          <fieldset className="rounded-md border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-slate-700">Approval reminders</legend>
+            <p className="mb-3 text-xs text-slate-500">
+              Operational days are working days that are not holidays in the calendar of the request&apos;s site, and the time is that site&apos;s time.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Remind pending approvers on this many consecutive operational days (0 = never)" name="reminderDays">
+                <Input name="reminderDays" type="number" min={0} max={9} defaultValue={approvals.reminderDays} className="w-28" />
+                <FieldError name="reminderDays" />
+              </Field>
+              <Field label="When no action is taken for more than (operational days)" name="reminderWaitDays">
+                <Select name="reminderWaitDays" options={REMINDER_WAIT_DAYS.map((d) => ({ value: String(d), label: String(d) }))} defaultValue={String(approvals.reminderWaitDays)} className="w-28" />
+                <FieldError name="reminderWaitDays" />
+              </Field>
+              <Field label="Reminder hour" name="reminderHour">
+                <Select name="reminderHour" options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: String(h).padStart(2, "0") }))} defaultValue={String(approvals.reminderHour)} className="w-28" />
+                <FieldError name="reminderHour" />
+              </Field>
+              <Field label="Reminder minute" name="reminderMinute">
+                <Select name="reminderMinute" options={REMINDER_MINUTES.map((m) => ({ value: String(m), label: String(m).padStart(2, "0") }))} defaultValue={String(approvals.reminderMinute)} className="w-28" />
+                <FieldError name="reminderMinute" />
+              </Field>
+            </div>
+          </fieldset>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="While waiting for approval" name="pendingStatus">
               <Select name="pendingStatus" options={STATUS_OPTIONS} placeholder="— Leave unchanged —" defaultValue={approvals.pendingStatus ?? ""} />

@@ -110,7 +110,7 @@ test("request settings ask for status reasons and approval options", async ({ pa
   await expect(page.getByLabel("Ask for a reason when the status changes")).toBeVisible();
   await expect(page.getByLabel(/Prevent adding worklogs to closed requests/)).toBeVisible();
   await expect(page.getByLabel(/Approve automatically when the approver is the requester/)).toBeVisible();
-  await expect(page.getByLabel(/Remind pending approvers daily/)).toBeVisible();
+  await expect(page.getByLabel(/Remind pending approvers on this many consecutive operational days/)).toBeVisible();
   await page.goto("/admin/notifications");
   await expect(page.getByText("Junk notification filter")).toBeVisible();
   await page.goto("/requests?view=reportees");

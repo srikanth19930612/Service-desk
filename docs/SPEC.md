@@ -5463,6 +5463,29 @@ The reference's Advanced Portal Settings hold two settings ours lacked: "Request
   - **An integration test** on the real sequence: moved forward, a new request takes the number; behind the sequence, at a used number and non-numbers are refused, and nothing moves.
   - **A browser test:** a number set forward, a lower one refused with its reason, the next request numbered from it, and Log time's box ticked and unticked as the setting is turned on and off (put back afterwards).
 
+## Phase 251 — Approval reminder timing
+
+The reference's Advanced Portal Settings hold "Approval Reminder Settings": notify approvers for 3 operational days consecutively when action is not taken for more than N operational days (1–9) at H Hr : M Min (hours 0–23, minutes 0, 15, 30 or 45). Ours reminded once a day for a set number of days at a set hour, starting 20 hours after the approval was raised, weekends included.
+
+- **Settings** (Setup > Request settings > Approvals, "Approval reminders"; `src/lib/requests/approval-reminder-time.ts`):
+  - "Remind pending approvers on this many consecutive operational days (0 = never)": the number of reminders, one an operational day. 0, the default, sends none.
+  - "When no action is taken for more than (operational days)": 1 to 9, default 1.
+  - "Reminder hour" (0–23, default 9) and "Reminder minute" (00, 15, 30 or 45, default 00).
+- **When a reminder goes:**
+  - **Operational days** are whole days that are working days and not holidays (nor taken out by a special-hours date) in the calendar of the request's site, or the default calendar. On a 24x7 calendar every day counts. On one with no working day at all, every day counts too, so reminders still go.
+  - The wait runs **from when the approver was asked**: when their stage became active. Later stages wait for the earlier ones, so their approvers are not reminded about time spent before they were asked. Stages active before this phase count from when the approval was raised.
+  - The wait is measured in operational-day time: an approval raised on Friday afternoon has waited more than one operational day on Tuesday morning, not on Monday.
+  - The time is the site's own time, so each site is reminded at its local H:M. The worker job (approvals.reminders) now runs every 15 minutes and sends in the quarter hour that starts at H:M.
+  - At most one reminder a day (20 hours apart), only on operational days, until the set number is reached. Approvals waiting for the requester's answer (Need more info) are still not reminded.
+  - The job reads pending approvals in pages, so a large backlog not yet due cannot hold back those that are.
+- **A change in behaviour** for anyone who had switched reminders on: no reminders on weekends or holidays, and the first one now waits more than one operational day (it used to be 20 hours).
+- **Data:** ApprovalStage.activatedAt (when the stage became active), set when an approval starts and when a later stage is reached. One migration.
+- **Different from the reference:** the reference always sends 3 reminders when switched on; ours sets how many (0 = off, as the reference's unticked box).
+- **Tests:**
+  - **Unit tests:** a wait across a weekend and a holiday, a special-hours day taken out, two days' wait, 24x7 and no-working-day calendars, the quarter-hour slot at its edges, the site's time zone, once a day, the count cap and switched off.
+  - **An integration test** on the real job: a second stage reached just now is not reminded though raised long ago; not outside the quarter hour; once that day; not on a day off; the next operational day the last reminder, then no more; nothing when switched off; the settings' defaults and allowed values. Phases 34 and 60's reminder tests now pick an operational day at the set time, so they pass on any day and hour.
+  - **A browser test:** the reminder days, wait, hour and minute saved and shown again (put back afterwards), with the reference's choices offered.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

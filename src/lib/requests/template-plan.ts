@@ -47,7 +47,7 @@ export async function planApprovals(
 export async function createApprovalStages(tx: Tx, requestId: string, stages: string[][]) {
   for (const [i, approvers] of stages.entries()) {
     await tx.approvalStage.create({
-      data: { requestId, stage: i + 1, isActive: i === 0, approvals: { create: approvers.map((approverId) => ({ approverId })) } },
+      data: { requestId, stage: i + 1, isActive: i === 0, activatedAt: i === 0 ? new Date() : null, approvals: { create: approvers.map((approverId) => ({ approverId })) } },
     });
   }
 }

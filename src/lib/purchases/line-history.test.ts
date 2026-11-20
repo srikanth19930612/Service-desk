@@ -50,6 +50,41 @@ describe("purchase order line history", () => {
     expect(linesChange([stored], [{ ...stored, productId: "p1" }])?.to).toBe("2 × Mouse at 10.00 (changed: line 1 product)");
   });
 
+  // Phase 277: orders with many lines are edited like any other, and their summary is cut short.
+  describe("for an order whose summary is cut short", () => {
+    const many = (n: number): LineValues[] => Array.from({ length: n }, (_, i) => ({ description: `Replacement toner cartridge ${i + 1}`, quantity: i + 1, unitPrice: 10 }));
+
+    it("ends the summary with how many lines there are", () => {
+      const text = linesSummary(many(12))!;
+      expect(text.startsWith("1 × Replacement toner cartridge 1 at 10.00; 2 × Replacement toner cartridge 2 at 10.00; ")).toBe(true);
+      expect(text.endsWith("… (12 lines)")).toBe(true);
+      expect(text.length).toBe(300 + "… (12 lines)".length);
+      // A short one is as before.
+      expect(linesSummary(many(2))).toBe("1 × Replacement toner cartridge 1 at 10.00; 2 × Replacement toner cartridge 2 at 10.00");
+    });
+
+    it("shows a line added or removed past the cut", () => {
+      const change = linesChange(many(12), many(13))!;
+      expect([change.from?.endsWith("… (12 lines)"), change.to?.endsWith("… (13 lines)")]).toEqual([true, true]);
+      expect(change.from).not.toBe(change.to);
+    });
+
+    it("names the line whose quantity, price or description changed past the cut", () => {
+      const after = many(12).map((l, i) => (i === 11 ? { ...l, quantity: 40 } : l));
+      const change = linesChange(many(12), after)!;
+      expect(change.to).toBe(`${change.from} (changed: line 12)`);
+      // A detail the summary never shows is still named, beside a line changed out of sight.
+      const both = many(12).map((l, i) => (i === 9 ? { ...l, partNumber: "T-10" } : i === 11 ? { ...l, unitPrice: 11, glCodeId: "gl1" } : l));
+      expect(linesChange(many(12), both)!.to).toBe(`${change.from} (changed: line 10 part number, line 12)`);
+    });
+
+    it("names the first lines and counts the rest when many changed past the cut", () => {
+      const after = many(20).map((l, i) => (i >= 10 ? { ...l, quantity: 99 } : l));
+      const change = linesChange(many(20), after)!;
+      expect(change.to).toBe(`${change.from} (changed: line 11, line 12, line 13, line 14, line 15, line 16 and 4 more)`);
+    });
+  });
+
   it("compares dates by their UTC day", () => {
     expect(sameDay(new Date("2031-01-01T10:30:00Z"), new Date("2031-01-01T00:00:00Z"))).toBe(true);
     expect(sameDay(new Date("2031-01-01T23:30:00Z"), new Date("2031-01-02T00:00:00Z"))).toBe(false);

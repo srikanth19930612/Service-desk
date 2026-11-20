@@ -38,13 +38,16 @@ export function sameLines(a: LineValues[], b: LineValues[]) {
 // As the history keeps other text (requests/history.ts): long values are cut.
 const SHORT_TEXT = 300;
 
-/** "2 × 27-inch monitor at 280.00; 1 × Cable at 5.00, tax 18%"; null without lines. */
+/**
+ * "2 × 27-inch monitor at 280.00; 1 × Cable at 5.00, tax 18%"; null without lines. Phase 277: cut
+ * short, it ends with how many lines there are, so a line added or removed past the cut still shows.
+ */
 export function linesSummary(lines: LineValues[]): string | null {
   if (!lines.length) return null;
   const text = lines
     .map((l) => `${num(l.quantity)} × ${l.description.trim()} at ${amount(l.unitPrice)}${num(l.taxRate) ? `, tax ${num(l.taxRate)}%` : ""}`)
     .join("; ");
-  return text.length > SHORT_TEXT ? `${text.slice(0, SHORT_TEXT)}…` : text;
+  return text.length > SHORT_TEXT ? `${text.slice(0, SHORT_TEXT)}… (${lines.length} lines)` : text;
 }
 
 // The line details the summary leaves out, by name.
@@ -55,14 +58,26 @@ const DETAILS: [string, (l: LineValues) => string | null][] = [
   ["GL code", (l) => opt(l.glCodeId)],
 ];
 
-/** "line 1 cost centre, line 2 part number": the details the summary does not show that changed. */
+/** What the summary says of a line: its quantity, description, price and tax. */
+const shown = (l: LineValues) => JSON.stringify([num(l.quantity), l.description.trim(), amount(l.unitPrice), amount(l.taxRate)]);
+
+// The most lines named one by one where the summary reads the same; the rest are counted.
+const MOST_NAMED = 6;
+
+/**
+ * "line 1 cost centre, line 2 part number": the lines that changed where the summary reads the same
+ * before and after, with the details the summary does not show by name. Phase 277: a long order's
+ * summary is cut short, so a line whose quantity, description, price or tax changed past the cut is
+ * named alone ("line 12").
+ */
 function hiddenChanges(before: LineValues[], after: LineValues[]) {
   const out: string[] = [];
   for (let i = 0; i < Math.min(before.length, after.length); i++) {
-    const changed = DETAILS.filter(([, of]) => of(before[i]) !== of(after[i])).map(([name]) => name);
-    if (changed.length) out.push(`line ${i + 1} ${changed.join(" and ")}`);
+    const details = DETAILS.filter(([, of]) => of(before[i]) !== of(after[i])).map(([name]) => name);
+    if (shown(before[i]) !== shown(after[i])) out.push(`line ${i + 1}`);
+    else if (details.length) out.push(`line ${i + 1} ${details.join(" and ")}`);
   }
-  return out.join(", ");
+  return out.length > MOST_NAMED ? `${out.slice(0, MOST_NAMED).join(", ")} and ${out.length - MOST_NAMED} more` : out.join(", ");
 }
 
 /**

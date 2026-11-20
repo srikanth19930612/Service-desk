@@ -262,6 +262,7 @@ Built and tested (unit, integration and browser tests):
   group, so narrower grants mean "own" (owner, requester or member); purchases with SITE use
   the delivery site.
 Purchase order forms hold up to 8 lines at a time (edit the order again to replace them).
+(Phase 277: the form now has a row for every line, Add line for more, up to 100.)
 Not built in Stage 6: maintenance for tasks (only requests and changes), SQL / query
 reports. (Report drill-down came in Phase 14.)
 
@@ -477,7 +478,7 @@ Still pending against the reference after Phase 11: see the Phase 12 section.
   dates counted in days from the project's start (undated when it has none). Tasks name
   their milestone; unknown or duplicate milestone names are refused when saving.
 - Purchase order templates (header values and up to 8 lines, as many as the order form
-  has) and contract templates (values and a usual length in months; the end date is
+  has; from Phase 277, up to 100, as many as an order holds) and contract templates (values and a usual length in months; the end date is
   counted in the desk's time zone). They prefill the New forms, whose own checks apply.
 - Project, purchase order and contract templates are managed under Assets & CMDB
   (`admin.assets`); the fields for problems, changes, releases and assets under the
@@ -6206,7 +6207,7 @@ Three more forms send every field they show: a project milestone's edit form, a 
   - **Milestone dates:** dates are compared to the moment, not by day. An actual end stamped with a time of day (by closing) is saved back as that day's midnight by any later form save, and recorded as a change. This was so before.
   - **The portal's mark:** it is the time of the request's latest history entry, so a requester could read in the page source when the request last changed, even by a step they do not see.
   - **A per-field merge.**
-- **Known problem, not changed here:** the purchase order form offers 8 line rows. Saving an order with more lines (from replenishment or a duplicate) from its edit page drops lines 9 and after. The new "Lines" entry in the history now shows it.
+- **Known problem, not changed here:** the purchase order form offers 8 line rows. Saving an order with more lines (from replenishment or a duplicate) from its edit page drops lines 9 and after. The new "Lines" entry in the history now shows it. (Fixed in Phase 277.)
 - **No migration and no new setting.**
 - **Tests:**
   - **Unit tests:**
@@ -6237,6 +6238,48 @@ Three more forms send every field they show: a project milestone's edit form, a 
     - **Checked against the old code:** with the check switched off, all three refusal tests fail at the refusal.
   - **A read-only review** of the whole change (three lenses, each serious finding put to two skeptics) found the History crash and the portal fill-in. Both are fixed above, with the smaller amount and Lines findings.
   - **Other browser tests:** those that save through these forms still pass (Phases 24, 28, 49, 82, 122, 126, 145, 147, 180, 194 and 266, operations and the portal, and Phases 273-275).
+
+## Phase 277 — A purchase order form with a row for every line
+
+Saving a purchase order replaces all its lines with the rows the form sent. The form drew eight rows and its action read eight, but an order can hold more: restocking raises one line per consumable, and Duplicate copies every line. Such an order lost every line after the eighth the first time anyone opened it and saved, even to change only its title.
+
+- **The form** (`src/app/(console)/purchases/line-rows.tsx`, `src/lib/purchases/line-rows.ts`):
+  - **Rows:** a new order starts with eight rows, as before. An order with more lines gets a row for each line and two empty rows after them (an order with seven or eight lines gets nine or ten rows).
+  - **Add line** under the table adds one more row and puts the focus in its Product box. What is typed stays when a row is added and when a save is refused.
+  - **At 100 rows** Add line is switched off and the form says "An order holds up to 100 lines." (announced to screen readers and tied to the button). The rows of an order already holding more are all drawn.
+- **The save:**
+  - **Every row posted:** the action reads the row numbers from the posted field names, so it takes as many rows as the page had, in order. Empty rows are still ignored.
+  - **The most lines:** 100, as before; a save with more is refused with the same words, before any line is looked up.
+  - **A page with too few rows** cannot delete lines: the action tells the save how many rows the page had, and when the order has more lines than that, the save is refused before anything is written: "This order has 12 lines and this page shows 8, so saving would delete the rest. Open the order again to change it." This covers a page opened before this change. Lines added by someone else since the page was opened are first named by the Phase 276 check ("Lines: changed to …"); "Save anyway" then replaces them knowingly and is not held to the row count. The form posts a marker (`lineRowsDrawn`) saying it drew a row for every line; a page without it (one drawn before this change) is held to the row count even when saved anyway, because its refusal may have named only other fields (found in review).
+- **Restocking** more than 100 consumables of one vendor at once now says so in words ("An order holds up to 100 lines. Tick fewer consumables of one vendor at a time.") instead of showing an error page. Orders already started for other vendors in the same go stay as drafts.
+- **Templates** (Setup > operations templates): a purchase order template holds up to 100 lines, as many as an order holds (it was eight, as many as the form had). The New order form shows them all.
+- **The history's "Lines" entry:** the summary is cut short at 300 characters, so a long order's change could read the same before and after. The cut summary now ends with how many lines there are ("… (13 lines)"). When the summary still reads the same, the entry names the lines that changed out of sight ("(changed: line 12)", or "line 10 part number"), the first six and then "and 4 more".
+- **Not built:**
+  - **Large orders:** each row draws the full product, cost centre and GL code lists, so a 100-line order's form is heavy. A picker that loads on demand would be lighter.
+  - **Add line** before the page has loaded its script does nothing; the two empty rows are there meanwhile.
+  - **Removing a row** is done by clearing it; there is no remove button, and the rows cannot be reordered.
+  - **The lines are still one field** for the Phase 276 check: a change to any line by one person stops a stale save from another.
+- **Found in the same sweep, not changed here:** a read-only search for other forms that draw only part of a list and then save the whole list from it found five that a skeptic could not refute. Each can delete stored rows when someone opens the form and saves without touching them:
+  - **"Assets involved" and "CIs involved"** on problem, change and release edit forms: the pickers offer only what the editing person may see (at most 1000 each), so links someone else made outside that scope are removed on save (`src/lib/involved.ts`).
+  - **Technician group members** (Setup > Technician groups): only active technicians are drawn, so an inactive technician's membership is removed on save.
+  - **A technician's groups** (Setup > Users): only active groups are drawn, so membership of an inactive group is removed on save.
+  - **The priority matrix:** only active impacts and urgencies are drawn and the save deletes every cell first, so cells of an inactive impact or urgency are lost.
+  - **Service request answers:** only the template's current questions are drawn, so answers to a question since removed from the template are dropped when the request's answers are edited.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **Rows:** eight for a new or short order; every line plus two for a longer one; never more than 100 added, and never fewer than the lines stored.
+    - **Posted rows:** read from the field names in order, once each, leaving out anything that is not a line field (and numbers written with leading zeros, which the form never writes).
+  - **A read-only review** (three lenses, two skeptics per finding) kept one finding, the "Save anyway" path from a page drawn before this change, fixed above with the marker; the leading-zero rows and the screen reader note came from findings the skeptics judged minor.
+    - **Templates:** twelve lines are kept and read back whole; 100 is accepted and 101 refused.
+    - **History:** a cut summary ends with the line count; a line added past the cut shows; a change past the cut is named by its line; many changes name six and count the rest.
+  - **Integration tests:** an order raised with twelve lines keeps them in order; saved again from a page that showed them all it changes nothing (no "Lines" entry); changing only the title records only the title; a page with eight rows is refused and nothing is written; lines cleared on a full page are removed and recorded; lines added on empty rows are kept; lines someone added since the page was opened are asked about first and saving anyway puts the page's lines back; a duplicated twelve-line order copies and edits whole; 100 lines are kept and 101 refused, for a new order and an existing one.
+  - **Browser tests:**
+    - **Twelve lines made without the form** (as restocking makes them): renaming the order keeps all twelve. With the old eight-row form this fails: the order keeps eight.
+    - **Add line:** a new order gets a ninth and tenth row and saves ten lines; its edit form shows the ten and two empty rows; renaming it records only the title; a page with rows for only eight of them is refused; clearing a line removes it and the history shows it.
+    - **Kept on refusal:** an added row keeps what was typed when the save is refused for a missing title.
+    - **The most lines:** Add line stops at 100 rows with the note.
+  - **Other browser tests** that use the order form still pass (Phases 12, 24, 53, 58, 69, 82, 92, 180, 192, 195, 196, 225, 226, 266 and 276, and operations).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

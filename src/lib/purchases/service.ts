@@ -20,6 +20,7 @@ import { isUsableCurrency, toBase } from "@/lib/currencies";
 import { collidingLines, collisionMessage, type SeenOptions } from "@/lib/edit-collisions";
 import { diffFields } from "@/lib/requests/history";
 import { linesChange, sameDay } from "./line-history";
+import { MAX_LINES_MESSAGE, PURCHASE_MAX_LINES } from "./line-rows";
 
 type Tx = Prisma.TransactionClient;
 export type Actor = { id: string; name: string; type: "user" };
@@ -98,7 +99,7 @@ export const PurchaseSchema = z.object({
   /** When the goods or services are needed. */
   requiredBy: z.coerce.date().nullish(),
   notes: z.string().trim().max(5000).nullish(),
-  lines: z.array(LineSchema).max(100),
+  lines: z.array(LineSchema).max(PURCHASE_MAX_LINES, { error: MAX_LINES_MESSAGE }),
   discountPercent: percent,
   shippingCost: money,
   salesTaxPercent: percent,
@@ -126,8 +127,8 @@ export async function purchaseRef(number: number) {
   return `${(await getSetting("operations")).purchasePrefix}${number}`;
 }
 
-/** Rows offered by the order form. */
-export const PURCHASE_LINE_ROWS = 8;
+// The order form's rows and the most lines an order holds (Phase 277: line-rows.ts, shared with the form).
+export { PURCHASE_LINE_ROWS, PURCHASE_MAX_LINES } from "./line-rows";
 
 /** Phase 276: the order's fields its history records, with the form's labels (the lines are one more, "Lines"). */
 const TRACKED: Record<string, { label: string; ref?: string }> = {
@@ -159,8 +160,18 @@ const AMOUNT_FIELDS = ["discountPercent", "shippingCost", "salesTaxPercent", "ad
 /** The order's total cost (lines with their tax, discount, taxes, shipping, adjustment). */
 export const orderTotal = (lines: LineAmounts[], order: OrderAmounts = {}) => orderTotals(lines, order).total;
 
+/** What a save may be told about the form it came from. */
+export type SaveOptions = {
+  custom?: Record<string, unknown>;
+  /**
+   * Phase 277: the line rows the edit page posted, filled or empty. The lines are replaced as a
+   * whole, so a page with fewer rows than the order has lines would delete the rest.
+   */
+  rowsShown?: number;
+} & SeenOptions;
+
 /** Creates a draft, or replaces a draft's (or rejected order's) details and lines. */
-export async function savePurchase(id: string | null, input: PurchaseInput, actor: Actor, options: { custom?: Record<string, unknown> } & SeenOptions = {}) {
+export async function savePurchase(id: string | null, input: PurchaseInput, actor: Actor, options: SaveOptions = {}) {
   const { lines, ...data } = parse(input);
   // Phase 276: the amounts at the two places the database keeps, rounded half up as it rounds them, so
   // what is written and what the history compares are the same (7.125 is 7.13 in both).
@@ -200,6 +211,11 @@ export async function savePurchase(id: string | null, input: PurchaseInput, acto
     if (options.unseenSince) {
       const clash = await collidingLines(tx, "PurchaseOrder", id, options.unseenSince, changes, options.zone);
       if (clash) throw new PurchaseError(collisionMessage("purchase order"), { overwrite: clash });
+    }
+    // Phase 277: the lines are about to be replaced by the rows the page posted. A page that had no
+    // row for some of them (one drawn before the form showed every line) would delete those unseen.
+    if (options.rowsShown !== undefined && options.rowsShown < current.lines.length) {
+      throw new PurchaseError(`This order has ${current.lines.length} lines and this page shows ${options.rowsShown}, so saving would delete the rest. Open the order again to change it.`);
     }
     await tx.purchaseLine.deleteMany({ where: { orderId: id } });
     // Always written, unchanged or not: saving a rejected order returns it to draft.

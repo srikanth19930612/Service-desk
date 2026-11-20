@@ -365,6 +365,21 @@ async function historyDaysAgo(number: string | undefined, action: string | undef
   if (count !== 1) throw new Error(`Expected one "${action}" entry, found ${count}.`);
 }
 
+/**
+ * Phase 277: an E2E purchase order given this many lines ("<prefix> 1", "<prefix> 2", …), as restocking
+ * or Duplicate can make them, without the order form. Only orders whose title starts with "E2E ".
+ */
+async function purchaseLines(id: string | undefined, count: string | undefined, prefix: string | undefined) {
+  const po = await db.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { id: true, title: true } });
+  if (!po.title.startsWith("E2E ")) throw new Error("Only E2E purchase orders.");
+  const n = Number(count);
+  if (!Number.isInteger(n) || n < 1 || n > 100) throw new Error("Give 1 to 100 lines.");
+  await db.$transaction([
+    db.purchaseLine.deleteMany({ where: { orderId: po.id } }),
+    db.purchaseLine.createMany({ data: Array.from({ length: n }, (_, i) => ({ orderId: po.id, description: `${prefix ?? "Line"} ${i + 1}`, quantity: i + 1, unitPrice: 10, sortOrder: i })) }),
+  ]);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -384,7 +399,9 @@ const task = process.argv[2];
                 ? daysAgo(process.argv[3], process.argv[4], process.argv[5])
                 : task === "history-days-ago"
                   ? historyDaysAgo(process.argv[3], process.argv[4], process.argv[5])
-                  : cleanup())
+                  : task === "po-lines"
+                    ? purchaseLines(process.argv[3], process.argv[4], process.argv.slice(5).join(" ") || undefined)
+                    : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

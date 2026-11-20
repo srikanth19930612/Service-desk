@@ -43,9 +43,14 @@ export function readSeenMark(value: unknown): Date | null {
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
+/** Whether the person ticked "Save anyway" on the refusal (OverwriteBox). */
+export function savingAnyway(formData: FormData): boolean {
+  return formData.get("overwrite") === "on";
+}
+
 /** The mark an edit form posted, unless the person ticked "Save anyway" (then nothing is checked). */
 export function postedSeenMark(formData: FormData): Date | null {
-  return formData.get("overwrite") === "on" ? null : readSeenMark(formData.get(SEEN_FIELD));
+  return savingAnyway(formData) ? null : readSeenMark(formData.get(SEEN_FIELD));
 }
 
 /** The save's options for the check: the posted mark and the person's zone; none to save anyway. */

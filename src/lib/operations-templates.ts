@@ -1,7 +1,7 @@
 // Purchase order and contract templates: values that prefill the New forms (the forms' own
 // validation applies on save). Pure: no database access.
 import { DateTime } from "luxon";
-import { PURCHASE_LINE_ROWS } from "@/lib/purchases/service";
+import { PURCHASE_MAX_LINES } from "@/lib/purchases/line-rows";
 
 export type TemplateLine = { productId: string | null; description: string; quantity: number; unitPrice: number };
 
@@ -16,7 +16,7 @@ export function purchaseTemplateDefaults(json: unknown) {
   return Object.fromEntries(PURCHASE_TEMPLATE_KEYS.flatMap((k) => (str(j, k) ? [[k, str(j, k)!]] : []))) as Partial<Record<(typeof PURCHASE_TEMPLATE_KEYS)[number], string>>;
 }
 
-/** Stored lines, at most as many as the order form shows. */
+/** Stored lines, at most as many as an order holds (Phase 277: the order form draws a row for each). */
 export function purchaseTemplateLines(json: unknown): TemplateLine[] {
   if (!Array.isArray(json)) return [];
   return json
@@ -25,7 +25,7 @@ export function purchaseTemplateLines(json: unknown): TemplateLine[] {
         ? [{ productId: typeof l.productId === "string" ? l.productId : null, description: l.description, quantity: l.quantity, unitPrice: l.unitPrice }]
         : [],
     )
-    .slice(0, PURCHASE_LINE_ROWS);
+    .slice(0, PURCHASE_MAX_LINES);
 }
 
 /**
@@ -45,7 +45,7 @@ export function readPurchaseLines(text: string, products: { id: string; name: st
     if (product && !p) return { lines, error: `There is no product called "${product}".` };
     lines.push({ productId: p?.id ?? null, description: description.slice(0, 300), quantity, unitPrice: Math.round(unitPrice * 100) / 100 });
   }
-  if (lines.length > PURCHASE_LINE_ROWS) return { lines, error: `Up to ${PURCHASE_LINE_ROWS} lines (as many as the order form has).` };
+  if (lines.length > PURCHASE_MAX_LINES) return { lines, error: `Up to ${PURCHASE_MAX_LINES} lines (as many as an order holds).` };
   return { lines };
 }
 

@@ -5341,6 +5341,56 @@ The form was opened and cancelled; nothing was saved. On the same visit:
     - A webhook naming a missing variable refused on its test call; one naming a real variable going out.
     - The group deleted.
 
+## Phase 247 — Total time elapsed under each status, group and technician
+
+Seen in the reference on 18 November 2026, under Reports > All Reports. Its "Request Timespent Reports" offer:
+- Time Elapsed by Changes in Status, Group and Technician.
+- Total Time Elapsed under each Status, Group and Technician.
+- Time elapsed under On-Hold Status, with the Group and the Technician assigned under On-Hold Status.
+- Total Running, Idle and On-Hold Hours.
+- Time Elapsed When Groups, and when Technicians, Assigned and not Assigned.
+- Detailed On-hold Time Periods.
+
+"Total Time Elapsed under each Status" opened. It lists, under each Request Id, its Subject, Status Name, Total Time Elapsed (hh:mm:ss) and No. of Times. On request #36, On Hold read 00:00:29 once, and Open "-" twice (it is still open). The other reports did not open in the demo.
+
+Our report library had the reference's Request Metrics, but nothing worked out from each request's history.
+- **The library gains "Request time spent",** with three reports (`/reports/time-elapsed?by=status|group|technician`, `src/lib/reports/time-elapsed-report.ts`):
+  - Total time elapsed under each status.
+  - Total time elapsed under each group.
+  - Total time elapsed under each technician.
+- **Each lists the requests raised in a period, newest first:**
+  - Each request's values, with the total time and the number of times.
+  - The current one is marked "(now)".
+  - The request links to its own Time elapsed analysis.
+- **Above them, the totals for each value:** time, share, stays, and how many requests had it.
+- **The periods:** Last 30 days (the default), Last 90 days, This month, Last month, This quarter, This year and All, by the date raised, in the reader's days.
+- **The same reading as Phase 244:**
+  - Working hours of each request's site.
+  - The life ends at completion.
+  - Group and technician time leaves out time on hold.
+  - "No group" and "Unassigned" count as values.
+- **Who sees it:** people who may see reports and requests, counting only the requests they may see. Archived requests are left out (the reference keeps them in reports of their own).
+- **At most 500 requests,** the newest raised in the period, are worked out at once; the page says so when more were raised. The data is read in bulk: the requests, their history and one calendar per site.
+- **Different from the reference:**
+  - Its current stay read "-"; ours counts it until now, as the request's own tab does.
+  - Times read as hours and minutes.
+- **Not built:**
+  - The changes one by one (Time Elapsed by Changes in …).
+  - Running, idle and on-hold hours.
+  - Assigned against not assigned.
+  - The on-hold breakdowns, and Detailed On-hold Time Periods.
+  - Export, scheduling and saving these three as custom reports (the report builder works on stored fields).
+- **Tests:**
+  - **Unit tests:** many requests' times added up, counting the requests at each value.
+  - **An integration test** on real requests (one given a technician and put on hold, one left unassigned, one raised 60 days ago):
+    - Each request's statuses rebuilt, the current one marked.
+    - Unassigned time counted and the technician's totals.
+    - The period, and the 500 cap.
+  - **A browser test:**
+    - From the library: a picked-up request's two technician rows (E2E Admin now, and Unassigned), and the totals.
+    - Switched to status: its Open row.
+    - Its link opening the request's analysis.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

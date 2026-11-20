@@ -76,6 +76,21 @@ export function timeByValue(stays: readonly Stay[], measure: Measure): ValueTime
   return [...totals.values()].sort((a, b) => b.minutes - a.minutes || Number(b.current) - Number(a.current));
 }
 
+/** Phase 247: many requests' times at each value added up: the time, the stays and how many requests had it; most first. */
+export function sumByValue(lists: readonly (readonly ValueTime[])[]) {
+  const totals = new Map<string | null, { value: string | null; minutes: number; visits: number; requests: number }>();
+  for (const list of lists) {
+    for (const v of list) {
+      const t = totals.get(v.value) ?? { value: v.value, minutes: 0, visits: 0, requests: 0 };
+      t.minutes += v.minutes;
+      t.visits += v.visits;
+      t.requests += 1;
+      totals.set(v.value, t);
+    }
+  }
+  return [...totals.values()].sort((a, b) => b.minutes - a.minutes || b.requests - a.requests);
+}
+
 /** Null where there is no such time (never on hold, never in a group, no response yet). */
 export type ElapsedSummary = { life: number; total: number; onHold: number | null; inGroups: number | null; byTechnicians: number | null; response: number | null; resolution: number | null };
 

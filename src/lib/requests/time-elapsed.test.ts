@@ -1,7 +1,7 @@
 // Phase 244: a request's Time Elapsed Analysis, in working time.
 import { describe, expect, it } from "vitest";
 import { businessMinutesBetween, type BusinessCalendar } from "./business-hours";
-import { elapsedSummary, formatWorking, lifeEnd, movesOf, outsideHold, staysOf, timeByValue, type Stay } from "./time-elapsed";
+import { elapsedSummary, formatWorking, lifeEnd, movesOf, outsideHold, staysOf, sumByValue, timeByValue, type Stay } from "./time-elapsed";
 
 // The reference's demo desk: Monday to Friday, 09:00 to 18:00, in India.
 const CAL: BusinessCalendar = {
@@ -103,6 +103,19 @@ describe("a request's time elapsed", () => {
     expect(lifeEnd({ completed: true, closedAt: closed, resolvedAt: resolved }, now)).toEqual(closed);
     expect(lifeEnd({ completed: true, closedAt: null, resolvedAt: resolved }, now)).toEqual(resolved);
     expect(lifeEnd({ completed: false, closedAt: closed, resolvedAt: resolved }, now)).toEqual(now);
+  });
+
+  it("Phase 247: adds up many requests' times at each value, counting the requests that had it", () => {
+    const a = [
+      { value: "Open", minutes: 100, visits: 2, current: true },
+      { value: null, minutes: 30, visits: 1, current: false },
+    ];
+    const b = [{ value: "Open", minutes: 50, visits: 1, current: false }];
+    expect(sumByValue([a, b])).toEqual([
+      { value: "Open", minutes: 150, visits: 3, requests: 2 },
+      { value: null, minutes: 30, visits: 1, requests: 1 },
+    ]);
+    expect(sumByValue([])).toEqual([]);
   });
 
   it("shows working time as hours and minutes, never days", () => {

@@ -100,6 +100,28 @@ export default async function ReportsPage() {
               </ul>
             </Card>
           ))}
+          {/* Phase 247: the reference's Request Timespent reports, worked out from each request's history. */}
+          {allowed.has("requests") ? (
+            <Card className="p-4">
+              <h3 className="mb-2 text-sm font-semibold">Request time spent</h3>
+              <ul className="space-y-1.5 text-sm">
+                {(
+                  [
+                    ["status", "Total time elapsed under each status", "How long requests stayed in each status."],
+                    ["group", "Total time elapsed under each group", "How long requests stayed with each group, on hold left out."],
+                    ["technician", "Total time elapsed under each technician", "How long requests stayed with each technician, unassigned included."],
+                  ] as const
+                ).map(([by, title, about]) => (
+                  <li key={by}>
+                    <Link href={`/reports/time-elapsed?by=${by}`} className="text-indigo-700 hover:underline">
+                      {title}
+                    </Link>
+                    <span className="text-slate-500"> · {about}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
         </div>
       </section>
     </div>

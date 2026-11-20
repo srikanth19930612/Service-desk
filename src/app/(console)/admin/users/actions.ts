@@ -11,6 +11,7 @@ import { clientIp } from "@/lib/auth/throttle";
 import { turnOff } from "@/lib/auth/two-factor";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
+import { saveUserGroups } from "@/lib/group-members";
 import { dbErrorToState, parseForm, zCheckbox, zIdList, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
 
 const UserSchema = z.object({
@@ -106,10 +107,10 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
       const user = id ? await tx.user.update({ where: { id }, data: withFields }) : await tx.user.create({ data: withFields });
       await tx.userRole.deleteMany({ where: { userId: user.id } });
       await tx.userRole.createMany({ data: roles.map((roleId) => ({ userId: user.id, roleId })) });
-      await tx.technicianGroupMember.deleteMany({ where: { userId: user.id } });
-      if (data.userType === "TECHNICIAN") {
-        await tx.technicianGroupMember.createMany({ data: groupIds.map((groupId) => ({ userId: user.id, groupId })) });
-      }
+      // A technician's groups: the active ones ticked, and (Phase 279) memberships of groups the form
+      // does not list (inactive ones) kept. A requester belongs to no group.
+      if (data.userType === "TECHNICIAN") await saveUserGroups(tx, user.id, groupIds);
+      else await tx.technicianGroupMember.deleteMany({ where: { userId: user.id } });
       if (!data.isActive || !data.loginEnabled) await tx.session.deleteMany({ where: { userId: user.id } });
       if (!id && sendInvite && data.loginEnabled) await sendPasswordLink(user, "invite", tx);
       await audit(

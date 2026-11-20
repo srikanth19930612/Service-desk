@@ -5,6 +5,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Card, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { userFormGroup } from "@/lib/group-members";
 import { randomName } from "@/lib/privacy/anonymize";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -24,7 +25,8 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
     db.site.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
     db.department.findMany({ orderBy: { name: "asc" }, include: { site: true } }),
     db.role.findMany({ where: { name: { not: "Requester" } }, orderBy: { name: "asc" } }),
-    db.technicianGroup.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, include: { site: true } }),
+    // The groups to tick (Phase 279: the save keeps memberships of the others, see group-members.ts).
+    db.technicianGroup.findMany({ where: userFormGroup, orderBy: { name: "asc" }, include: { site: true } }),
     db.user.findMany({ where: { isActive: true, NOT: { id } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   if (!isNew && !user) notFound();

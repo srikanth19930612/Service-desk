@@ -417,6 +417,28 @@ async function involvedSetup(email: string | undefined) {
   console.log(`P278 ${problem.number}`);
 }
 
+/**
+ * Phase 279: "E2E P279 group" with E2E Tech and an inactive technician (`email`) as members, and an
+ * inactive "E2E P279 old" group E2E Tech belongs to. Prints their ids as JSON after "P279 ".
+ */
+async function membershipSetup(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await db.user.deleteMany({ where: { email } });
+  await db.technicianGroup.deleteMany({ where: { name: { startsWith: "E2E P279 " } } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  const gone = await db.user.create({ data: { email, name: "E2E P279 Gone", userType: "TECHNICIAN", isActive: false } });
+  const group = await db.technicianGroup.create({ data: { name: "E2E P279 group", members: { create: [{ userId: tech.id }, { userId: gone.id }] }, notifyNewIds: [gone.id] } });
+  const old = await db.technicianGroup.create({ data: { name: "E2E P279 old", isActive: false, members: { create: { userId: tech.id } } } });
+  console.log(`P279 ${JSON.stringify({ group: group.id, old: old.id, tech: tech.id, gone: gone.id })}`);
+}
+
+/** Phase 279: the members of an E2E group and its notify-new list, as JSON after "P279 ". */
+async function membershipRead(groupId: string | undefined) {
+  const g = await db.technicianGroup.findUniqueOrThrow({ where: { id: groupId }, select: { name: true, notifyNewIds: true, members: { select: { userId: true } } } });
+  if (!g.name.startsWith("E2E ")) throw new Error("Only E2E groups.");
+  console.log(`P279 ${JSON.stringify({ members: g.members.map((m) => m.userId).sort(), notifyNewIds: g.notifyNewIds })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -440,7 +462,11 @@ const task = process.argv[2];
                     ? purchaseLines(process.argv[3], process.argv[4], process.argv.slice(5).join(" ") || undefined)
                     : task === "involved"
                       ? involvedSetup(process.argv[3])
-                      : cleanup())
+                      : task === "memberships"
+                        ? membershipSetup(process.argv[3])
+                        : task === "members-of"
+                          ? membershipRead(process.argv[3])
+                          : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

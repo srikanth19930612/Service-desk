@@ -6261,8 +6261,8 @@ Saving a purchase order replaces all its lines with the rows the form sent. The 
   - **The lines are still one field** for the Phase 276 check: a change to any line by one person stops a stale save from another.
 - **Found in the same sweep, not changed here:** a read-only search for other forms that draw only part of a list and then save the whole list from it found five that a skeptic could not refute. Each can delete stored rows when someone opens the form and saves without touching them:
   - **"Assets involved" and "CIs involved"** on problem, change and release edit forms: the pickers offer only what the editing person may see (at most 1000 each), so links someone else made outside that scope are removed on save (`src/lib/involved.ts`). (Fixed in Phase 278.)
-  - **Technician group members** (Setup > Technician groups): only active technicians are drawn, so an inactive technician's membership is removed on save.
-  - **A technician's groups** (Setup > Users): only active groups are drawn, so membership of an inactive group is removed on save.
+  - **Technician group members** (Setup > Technician groups): only active technicians are drawn, so an inactive technician's membership is removed on save. (Fixed in Phase 279.)
+  - **A technician's groups** (Setup > Users): only active groups are drawn, so membership of an inactive group is removed on save. (Fixed in Phase 279.)
   - **The priority matrix:** only active impacts and urgencies are drawn and the save deletes every cell first, so cells of an inactive impact or urgency are lost.
   - **Service request answers:** only the template's current questions are drawn, so answers to a question since removed from the template are dropped when the request's answers are edited.
 - **No migration and no new setting.**
@@ -6297,6 +6297,24 @@ The edit pages of problems, changes and releases offer "Assets involved" and "CI
   - **Integration tests,** for problems, changes and releases alike: a person who sees only their own asset and CI saves what they were shown and the record keeps all four links, recording nothing; unticking their own unlinks only those and records what remains; a person who sees none unlinks nothing; one who sees everything unlinks what they untick; and, without the limit, the old behaviour unlinks the unseen ones. The edit page's choices hold the record's own links, sorted and once each.
   - **A browser test:** a technician who sees only their own asset and CI renames a problem linked to two of each; an administrator then still finds all four, and the technician's unticking of their own asset leaves the other. With the limit switched off it fails: the administrator finds one asset.
   - **Other browser tests** on these edit pages still pass (Phases 32, 194, 199 and 274, problems and changes).
+
+## Phase 279 — Group memberships the forms do not list stay
+
+A technician group's form (Setup > Technician groups) lists only active technicians as members to tick, and a technician's own form (Setup > Users) lists only active groups. Both saves replaced every membership with the boxes ticked. So a member switched off (or turned into a requester), or a membership of a group switched off, was lost the next time anyone saved either form, even to change only the description. The group's notify lists ("Technicians to notify") list only active technicians too, and dropped such a member from them as well. These were the second and third forms named in Phase 277.
+
+- **The saves** (`src/lib/group-members.ts`):
+  - **A group's form** (`saveGroupMembers`) replaces only the members it lists: the active technicians ticked are the members among them; members it does not list stay. Their places on the three notify lists stay too; the lists still hold only members.
+  - **A technician's form** (`saveUserGroups`) replaces only the active groups; memberships of inactive groups stay. Saving a person as a requester still removes every membership, as before.
+  - **The forms** take their lists from the same rules the saves use (`groupFormMember`, `userFormGroup`), so they cannot drift apart.
+- **Not built:**
+  - **The forms do not say** that unlisted members or groups exist; they show again when the person or group is switched back on.
+  - **The other two forms** named in Phase 277 (the priority matrix, service request answers).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** a list saved from a form that drew only part of it holds what was ticked and the stored entries the form never drew; a drawn entry left unticked goes; each entry once.
+  - **Integration tests:** a group keeps an inactive technician and a requester among its members while taking the technicians ticked, and unticking everything removes only the listed technicians; a new group starts with those ticked; a technician keeps an inactive group's membership while the active groups follow the ticks.
+  - **A browser test:** saving a group with an inactive member keeps the member and their place on the notify list; saving E2E Tech's form keeps their inactive group; unticking the active group removes only it. With the old saves it fails at once: the inactive member is lost.
+  - **Other browser tests** on these forms still pass (admin, requests, Phases 19, 59 and 252).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

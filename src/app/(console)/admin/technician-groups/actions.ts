@@ -6,6 +6,7 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { keepUndrawn, saveGroupMembers } from "@/lib/group-members";
 import { dbErrorToState, parseForm, zCheckbox, zIdList, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
 
 const GroupSchema = z.object({
@@ -31,23 +32,20 @@ export async function saveTechnicianGroup(id: string | null, _: FormState, formD
   const parsed = parseForm(GroupSchema, formData);
   if (!parsed.ok) return parsed.state;
   const { memberIds, unpickedDays, unpickedHours, unpickedMinutes, ...rest } = parsed.data;
-  // Only members can be picked to hear of the group's requests.
-  const members = (ids: string[]) => ids.filter((id) => memberIds.includes(id));
   const unpickedAfterMinutes = unpickedDays * 1440 + unpickedHours * 60 + unpickedMinutes;
   if (rest.notifyUnpicked && unpickedAfterMinutes < 1) return { fieldErrors: { unpickedMinutes: ["Say how long a request may wait unpicked."] } };
-  const data = {
-    ...rest,
-    notifyNewIds: members(rest.notifyNewIds),
-    notifyUpdatedIds: members(rest.notifyUpdatedIds),
-    notifyUnpickedIds: members(rest.notifyUnpickedIds),
-    unpickedAfterMinutes: Math.max(1, unpickedAfterMinutes),
-  };
+  const data = { ...rest, unpickedAfterMinutes: Math.max(1, unpickedAfterMinutes) };
   try {
     const group = await db.$transaction(async (tx) => {
+      const before = id ? await tx.technicianGroup.findUnique({ where: { id }, select: { notifyNewIds: true, notifyUpdatedIds: true, notifyUnpickedIds: true } }) : null;
       const g = id ? await tx.technicianGroup.update({ where: { id }, data }) : await tx.technicianGroup.create({ data });
-      await tx.technicianGroupMember.deleteMany({ where: { groupId: g.id } });
-      await tx.technicianGroupMember.createMany({ data: memberIds.map((userId) => ({ groupId: g.id, userId })) });
-      return g;
+      // Phase 279: members the form did not list (inactive technicians) stay, and so do their places
+      // in the lists to notify, which list only active technicians too.
+      const { members, unseen } = await saveGroupMembers(tx, g.id, memberIds);
+      // Only members can be picked to hear of the group's requests.
+      const notify = (key: "notifyNewIds" | "notifyUpdatedIds" | "notifyUnpickedIds") =>
+        keepUndrawn(before?.[key] ?? [], data[key], (userId) => !unseen.includes(userId)).filter((userId) => members.includes(userId));
+      return tx.technicianGroup.update({ where: { id: g.id }, data: { notifyNewIds: notify("notifyNewIds"), notifyUpdatedIds: notify("notifyUpdatedIds"), notifyUnpickedIds: notify("notifyUnpickedIds") } });
     });
     await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "TechnicianGroup", entityId: group.id, changes: parsed.data });
   } catch (err) {

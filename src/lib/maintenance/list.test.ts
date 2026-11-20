@@ -1,10 +1,15 @@
 import { DateTime } from "luxon";
 import { describe, expect, it } from "vitest";
-import { generatedRange, MAINTENANCE_STATES, maintenanceRef, maintenanceState, monthDays, stateWhere, type MaintenanceState } from "./list";
+import { generatedRange, MAINTENANCE_STATES, maintenanceRef, maintenanceState, monthDays, prefixesOf, stateWhere, type MaintenanceState } from "./list";
 
 describe("maintenance IDs", () => {
   it("numbers each kind with the reference's prefix", () => {
     expect([maintenanceRef({ kind: "REQUEST", number: 2 }), maintenanceRef({ kind: "CHANGE", number: 1 }), maintenanceRef({ kind: "TASK", number: 1 })]).toEqual(["RQM-2", "CHM-1", "TKM-1"]);
+  });
+
+  it("uses the prefixes set in Maintenance settings (Phase 255)", () => {
+    const prefixes = prefixesOf({ requestPrefix: "PM-", changePrefix: "", taskPrefix: "JOB/" });
+    expect([maintenanceRef({ kind: "REQUEST", number: 7 }, prefixes), maintenanceRef({ kind: "CHANGE", number: 3 }, prefixes), maintenanceRef({ kind: "TASK", number: 12 }, prefixes)]).toEqual(["PM-7", "3", "JOB/12"]);
   });
 });
 

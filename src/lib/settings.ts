@@ -366,6 +366,15 @@ export const SETTINGS = {
     required: z.enum(["none", "admins", "technicians", "everyone"]).default("none"),
   }),
   /**
+   * Phase 255, the reference's Maintenance Management > Configuration > Maintenance ID Settings:
+   * the prefix of each kind's schedule IDs (RQM-2, CHM-1, TKM-1 by default).
+   */
+  maintenance: z.object({
+    requestPrefix: z.string().trim().max(10).default("RQM-"),
+    changePrefix: z.string().trim().max(10).default("CHM-"),
+    taskPrefix: z.string().trim().max(10).default("TKM-"),
+  }),
+  /**
    * Phase 252, the reference's Privacy Settings: offer "Anonymize" on a person (their name
    * replaced, their personal details and the PII fields marked for erasing removed). Off by default.
    */

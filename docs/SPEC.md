@@ -5554,6 +5554,22 @@ The reference's Requester Portal Settings offer six choices for "List recipients
   - **An integration test:** on the real database, each scope's people among requesters, a technician and an inactive person; editors; earlier stored settings read the same and unknown ones refused.
   - **A browser test:** the six choices offered; with "All requesters" a requester's Request for lists their colleague but not a technician, with "All users" both (settings put back afterwards).
 
+## Phase 255 — Maintenance ID settings
+
+The reference's Maintenance Management > Configuration has "Maintenance ID Settings": an ID prefix and "ID Starts From" for request maintenance and for task maintenance, and a date format. Ours numbered each kind on its own (Phase 152) with fixed prefixes, RQM-, CHM- and TKM-.
+
+- **Setup > Helpdesk > Maintenance settings** (`/admin/maintenance-settings`; `src/lib/maintenance/numbering.ts`):
+  - For request, change and task maintenance: an ID prefix (up to 10 characters; RQM-, CHM- and TKM- by default) and the number the kind's next schedule gets. The reference has no change maintenance setting; ours has change maintenance, so it gets one too.
+  - A new prefix shows on every schedule of its kind, old ones too, on the list and the record.
+  - Numbers only move forward, as request numbers do (Phase 250): not below the number that comes next, nor at or below one a schedule of that kind holds. A number left as it is changes nothing. Two admins setting one at once take turns.
+  - Every number is checked before anything is saved, so a refused number saves nothing. Someone raising a schedule in the same instant can leave that number refused while the rest is saved; the page says which.
+  - The save is audited ("Setting.maintenance").
+- **Date format:** not a setting here. Maintenance dates follow each person's own format (My account), as all dates do.
+- **Tests:**
+  - **Unit tests:** IDs with the default and with set prefixes (an empty prefix too).
+  - **An integration test:** on the real sequences, a task number moved forward and the next task schedule taking it, under a set prefix; the other kinds untouched; numbers behind or used refused, non-numbers too; the number already next accepted without moving; the default prefixes and their length limit.
+  - **A browser test:** a task prefix and a number forward saved and shown again; a number backwards refused with its reason, with nothing saved; the prefix put back afterwards.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

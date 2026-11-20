@@ -22,6 +22,7 @@ import {
   maintenanceState,
   MODULE_KIND,
   moduleOf,
+  prefixesOf,
   REQUEST_TYPES,
   requestTypeOf,
   SCHEDULE_TYPE,
@@ -33,6 +34,7 @@ import { pageNumber } from "@/lib/record-number";
 import { colourApplies, colourColumnsOf, colourStyle, ROW_COLOUR_LISTS, rowColour } from "@/lib/row-colours";
 import { rowColoursFor } from "@/lib/row-colours-store";
 import { colourValuesFor } from "@/lib/row-colours-values";
+import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { deleteMaintenancesAction, generateNowAction, saveMaintenanceAction, setMaintenanceActiveAction } from "./actions";
 import { MaintenanceForm } from "./maintenance-form";
@@ -82,7 +84,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
     db.site.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   const list = `maintenance.${mod}` as const;
-  const [columns, colours, colourValues] = await Promise.all([listColumnsFor(user.id, list), rowColoursFor(user.id, list), colourValuesFor(list)]);
+  const [columns, colours, colourValues, prefixes] = await Promise.all([listColumnsFor(user.id, list), rowColoursFor(user.id, list), colourValuesFor(list), getSetting("maintenance").then(prefixesOf)]);
   const template = layout === "template";
   const head = template
     ? [mod === "requests" ? "Subject" : "Title", "Schedule Type", "Next Schedule", mod === "requests" ? "Maintenance State" : "State"]
@@ -180,7 +182,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
       {canEdit ? <BulkForm id={FORM} action={deleteMaintenancesAction} confirm={{ delete: "Delete the selected maintenance? The records it raised stay." }} /> : null}
       <Table flush head={[...(canEdit ? [<SelectAll key="all" name="ids" form={FORM} label="Select all maintenance" />, <span key="a" className="sr-only">Actions</span>] : []), ...head]} empty="No maintenance here.">
         {rows.map((m) => {
-          const ref = maintenanceRef(m);
+          const ref = maintenanceRef(m, prefixes);
           const st = maintenanceState(m);
           const stateCell = <Badge color={STATE_COLOUR[st]}>{MAINTENANCE_STATES[st]}</Badge>;
           const next = <span className="whitespace-nowrap">{m.nextRunAt && m.isActive ? formatDateTime(m.nextRunAt) : "—"}</span>;

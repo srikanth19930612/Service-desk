@@ -73,6 +73,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
         short: "Other record fields",
       },
       { href: "/admin/request-settings", label: "Request settings" },
+      { href: "/admin/maintenance-settings", label: "Maintenance settings" },
     ],
   },
   {

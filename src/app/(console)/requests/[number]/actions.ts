@@ -188,7 +188,7 @@ export async function resolveRequest(id: string, _: FormState, formData: FormDat
     description: String(formData.get("wlDescription") ?? ""),
   });
   if ("error" in wl) return { fieldErrors: { wlMinutes: [wl.error] } };
-  const state = String(formData.get("target")) === "save" ? await saveResolution(id, undefined, formData) : await closeWithResolution(id, formData);
+  const state = await applyResolution(id, formData);
   if (!state?.ok) return state;
   const { user, request } = await guard(id, "edit");
   if (!request) return state;
@@ -218,14 +218,42 @@ export async function resolveRequest(id: string, _: FormState, formData: FormDat
   return { ok: true, message: notes.length ? `${state.message} (${notes.join(", ")}.)` : state.message };
 }
 
-/** Resolves or closes the request with its resolution (the Action "Mark resolved" or "Close"). */
-async function closeWithResolution(id: string, formData: FormData): Promise<FormState> {
+/**
+ * Phase 249: the reference's "Request Status" on the Resolution form. The current status saves the
+ * resolution alone; another moves the request with it; a completed one resolves or closes it (which
+ * needs the close permission). The life cycle's rules hold, as for any status change.
+ */
+async function applyResolution(id: string, formData: FormData): Promise<FormState> {
+  const current = await db.request.findUnique({ where: { id }, select: { statusId: true } });
+  const picked = String(formData.get("resolutionStatusId") ?? "");
+  if (!current || !picked || picked === current.statusId) return saveResolution(id, undefined, formData);
+  const status = await db.status.findUnique({ where: { id: picked }, select: { id: true, name: true, statusType: true, systemKey: true, isActive: true } });
+  if (!status?.isActive) return { fieldErrors: { resolutionStatusId: ["Choose a status."] } };
+  return status.statusType === "COMPLETED" ? closeWithResolution(id, formData, status) : moveWithResolution(id, formData, status);
+}
+
+/** Saves the resolution and moves the request to a status that does not complete it. */
+async function moveWithResolution(id: string, formData: FormData, status: { id: string; name: string }): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const resolutionHtml = takeRichText(formData, "resolution");
+  try {
+    await updateRequest(id, { statusId: status.id, resolution: String(formData.get("resolution") ?? "").trim() || null }, actorOf(user), {
+      ...(resolutionHtml !== undefined ? { html: { resolution: resolutionHtml } } : {}),
+    });
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: `Resolution saved; the request is now ${status.name}.` };
+}
+
+/** Resolves or closes the request (a completed status) with its resolution, closure code and comments. */
+async function closeWithResolution(id: string, formData: FormData, status: { id: string; name: string; systemKey: string | null }): Promise<FormState> {
   const resolutionHtml = takeRichText(formData, "resolution");
   const raw = formToObject(formData);
   const { user, request } = await guard(id, "close");
   if (!request) return { error: "You cannot close this request." };
-  const target = String(raw.target) === "closed" ? "closed" : "resolved";
-  const status = await db.status.findUniqueOrThrow({ where: { systemKey: target } });
   try {
     await updateRequest(
       id,
@@ -242,7 +270,7 @@ async function closeWithResolution(id: string, formData: FormData): Promise<Form
     return fail(err);
   }
   refresh(request.number);
-  return { ok: true, message: target === "closed" ? "Request closed." : "Request resolved." };
+  return { ok: true, message: status.systemKey === "closed" ? "Request closed." : status.systemKey === "resolved" ? "Request resolved." : `Request set to ${status.name}.` };
 }
 
 export async function saveResolution(id: string, _: FormState, formData: FormData): Promise<FormState> {

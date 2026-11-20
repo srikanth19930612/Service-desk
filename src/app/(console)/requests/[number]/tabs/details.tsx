@@ -24,6 +24,7 @@ import { RichText } from "@/components/rich-text";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { editorHtml } from "@/lib/rich-text/text";
 import { ResolutionExtras } from "./resolution-extras";
+import { resolutionStatusChoices } from "@/lib/requests/resolution-status";
 
 /** A row that takes both columns of a DetailSection (long text). */
 function WideRow({ label, children }: { label: string; children: ReactNode }) {
@@ -57,6 +58,7 @@ export async function DetailsTab({
   const solutionSettings = await getSetting("solutions");
   const solPrefix = solutionSettings.prefix;
   const completed = request.status.statusType === "COMPLETED";
+  const statusChoice = resolutionStatusChoices(options.status, request.statusId, canClose);
   const askAcknowledgement = (await getSetting("closureRules")).request.confirmAcknowledgement;
   const [found, linked, customDefs, userDefs] = await Promise.all([
     solutionQuery ? searchSolutions({ q: solutionQuery, status: solutionSettings.approvedOnlySuggestions ? "APPROVED" : undefined, limit: 5, viewer: solutionViewer }) : null,
@@ -184,20 +186,10 @@ export async function DetailsTab({
               <FieldError name="resolution" />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Action" name="target">
-                <Select
-                  name="target"
-                  options={[
-                    { value: "save", label: "Save resolution only" },
-                    ...(canClose
-                      ? [
-                          { value: "resolved", label: "Mark resolved (requester can reopen)" },
-                          { value: "closed", label: "Close" },
-                        ]
-                      : []),
-                  ]}
-                  defaultValue={canClose ? "resolved" : "save"}
-                />
+              {/* Phase 249: the reference's Request Status, from the statuses the life cycle allows. */}
+              <Field label="Request status" name="resolutionStatusId" hint="As now saves the resolution alone. Resolved lets the requester reopen; Closed does not.">
+                <Select name="resolutionStatusId" options={statusChoice.options} defaultValue={statusChoice.defaultValue} />
+                <FieldError name="resolutionStatusId" />
               </Field>
               {canClose ? (
                 <Field label="Closure code" name="closureCodeId">

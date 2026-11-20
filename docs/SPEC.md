@@ -5420,6 +5420,28 @@ Ours keeps the resolution in the Details tab: forty older specs work that form, 
     - A request resolved with an hour and a file, through Save and add to solutions to a new solution holding the resolution.
     - Then the request: resolved, the hour on the Worklogs tab, the file among its attachments and in History.
 
+## Phase 249 — The resolution's Request status
+
+The reference's Resolution form sets the request's status with the resolution: "Request Status", showing Open on request #36 (Phase 248's look).
+
+Ours had an Action: save only, mark resolved or close.
+- **The Action becomes "Request status"** (`src/lib/requests/resolution-status.ts`). It offers the statuses the request's life cycle allows from where it is: the side panel's own choices, Phase 17.
+  - The current status reads "(as now)" and saves the resolution alone.
+  - Another open status moves the request with its resolution ("Resolution saved; the request is now In Progress.").
+  - A completed status (Resolved, Closed, or one of the desk's own) completes it with the closure code and comments: "Request resolved.", "Request closed.", or "Request set to …".
+  - Completed statuses are offered only to people who may close requests.
+  - Resolved is picked at first when it is offered, as the form always resolved by default. Otherwise the current status is.
+- **The usual rules hold:** the life cycle's moves, closure rules, mandatory fields and the acknowledgement. A status no longer active is refused.
+- **Different from the reference:** the form stays in the Details tab (Phase 248).
+- **Tests:**
+  - **Unit tests:** the allowed statuses with the current one marked; Resolved first; completed ones only for closers; a completed current status kept; no Resolved pick on a resolved request.
+  - **An integration test** on a real request: its life cycle's choices, Open "(as now)", Resolved first for a closer, and no completed status for others.
+  - **A browser test:**
+    - Resolved picked at first.
+    - Open (as now) saving the resolution alone.
+    - In Progress moving the request.
+    - Closed closing it with its resolution.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

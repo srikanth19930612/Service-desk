@@ -5000,6 +5000,36 @@ This is Phase 77's "Updated during", whose choices the reference has since chang
     - The trash showing it with no Time Filter.
     - Phase 77's test now opens an older "today" link.
 
+## Phase 239 — Auto notifications in a request's conversation
+
+Seen in the reference on 17 November 2026: a request's Conversations filter reads "Filter : Emails, Auto Notifications, Notes". Emails and Notes are ticked at first; Auto Notifications is not. The demo has sent no notifications on any request (its API lists none), so what the box adds was not seen; it is read from its name and from the problems' System notifications (Phase 197).
+
+- **The filter gains Auto notifications,** between Emails and Notes, unticked at first:
+  - Ticking it adds `show=auto` to the address, beside the `hide=` that Emails and Notes use. An open composer stays open.
+- **What it adds:** the mails the request's notification rules sent (Setup > Notification templates), among the messages by date. They sit on the desk's side, under a bell.
+  - Each shows its rule's name ("Request received", "Request assigned", an SLA escalation…), when it was sent and to whom (never the blind copies), then its subject and text.
+  - One notification goes out as one mail per date format and time zone among its readers. The mails of one rule sent in the same second read as one entry, with every reader named.
+- **Which mails they are** (`src/lib/requests/auto-notifications.ts`): every mail a rule sent about the request, through `notifyRequest` or `notifyEvent`. That includes received, assigned, updates, escalations, approvals, notes and mentions, surveys, follower notices and task reminders.
+  - **Left out:** the Technician reply rule's mail, which is the reply itself and shows under Emails.
+  - **Also left out:** mail sent by hand (Forward, Email the technician), which no rule sent.
+- **Each mail now keeps the rule that sent it** (`EmailMessage.notificationEvent`, migration 142). Mails queued before this phase have none and do not show.
+- **A survey's link is never shown:** it answers the survey as the requester, so any survey link in the text reads "(the requester's own survey link, not shown)".
+- **Not built:** remembering the box between visits (the address keeps it, as it keeps Emails and Notes).
+- **Tests:**
+  - **Unit tests:**
+    - Which rules' mails count, and the rules' names.
+    - One entry per notification, oldest first, readers merged and copies named.
+    - The same rule at different times kept apart.
+    - The survey link hidden.
+  - **An integration test on a real request:**
+    - The rule recorded on Request received and on the reply's mail, and none on a mail sent by hand.
+    - The list holding Request received to the requester, without the reply's mail or the hand-sent one.
+    - A survey mail's link hidden.
+  - **A browser test:**
+    - The three boxes, Auto notifications unticked.
+    - Ticking it shows Request received to the requester; unticking hides it.
+    - An open note composer stays open when it is ticked.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -45,24 +45,32 @@ export function ComposerKind({
   );
 }
 
+// Phase 239: Auto notifications sit between the two, as on the reference, and are left out until ticked.
 const KINDS = [
-  { key: "emails", label: "Emails" },
-  { key: "notes", label: "Notes" },
+  { key: "emails", label: "Emails", optIn: false },
+  { key: "auto", label: "Auto notifications", optIn: true },
+  { key: "notes", label: "Notes", optIn: false },
 ] as const;
 
+const toggled = (set: Set<string>, key: string) => {
+  const next = new Set(set);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  return next;
+};
+
 /**
- * "Filter : Emails Notes" over the conversation. Ticking or unticking reloads the tab with
- * hide= for each unticked kind, keeping `keep` (an open composer) in the address.
+ * "Filter : Emails Auto notifications Notes" over the conversation. Ticking or unticking reloads
+ * the tab with hide= for each unticked kind shown by default and show= for each ticked kind left
+ * out by default, keeping `keep` (an open composer) in the address.
  */
-export function ConversationFilter({ action, hide, keep }: { action: string; hide: string[]; keep?: Record<string, string> }) {
+export function ConversationFilter({ action, hide, show = [], keep }: { action: string; hide: string[]; show?: string[]; keep?: Record<string, string> }) {
   const [hidden, setHidden] = useState(() => new Set(hide));
+  const [shown, setShown] = useState(() => new Set(show));
   const form = useRef<HTMLFormElement>(null);
-  const flip = (key: string) => {
-    const next = new Set(hidden);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
+  const flip = (kind: (typeof KINDS)[number]) => {
     // The hidden inputs must hold the new choice before the form is sent.
-    flushSync(() => setHidden(next));
+    flushSync(() => (kind.optIn ? setShown(toggled(shown, kind.key)) : setHidden(toggled(hidden, kind.key))));
     form.current?.requestSubmit();
   };
   return (
@@ -74,10 +82,13 @@ export function ConversationFilter({ action, hide, keep }: { action: string; hid
       {[...hidden].map((h) => (
         <input key={h} type="hidden" name="hide" value={h} />
       ))}
+      {[...shown].map((s) => (
+        <input key={`show-${s}`} type="hidden" name="show" value={s} />
+      ))}
       <span className="text-sd-muted">Filter :</span>
       {KINDS.map((k) => (
         <label key={k.key} className="flex items-center gap-1.5">
-          <input type="checkbox" checked={!hidden.has(k.key)} onChange={() => flip(k.key)} className="h-4 w-4 accent-indigo-600" />
+          <input type="checkbox" checked={k.optIn ? shown.has(k.key) : !hidden.has(k.key)} onChange={() => flip(k)} className="h-4 w-4 accent-indigo-600" />
           {k.label}
         </label>
       ))}

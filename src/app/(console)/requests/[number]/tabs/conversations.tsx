@@ -1,4 +1,5 @@
-import { Mail, Reply, StickyNote } from "lucide-react";
+import { BellRing, Mail, Reply, StickyNote } from "lucide-react";
+import { requestAutoNotifications } from "@/lib/requests/auto-notifications-data";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ActionForm, FieldError } from "@/components/action-form";
@@ -29,6 +30,7 @@ export async function ConversationsTab({
   templates = [],
   compose = null,
   hide = [],
+  show = [],
   viewerId,
 }: {
   request: RequestDetail;
@@ -41,6 +43,8 @@ export async function ConversationsTab({
   compose?: "reply" | "note" | null;
   /** ?hide=: the kinds of message left out ("emails", "notes"). */
   hide?: string[];
+  /** Phase 239: ?show=: the kinds left out until asked for ("auto": Auto notifications). */
+  show?: string[];
   /** The person looking: left out of the @ suggestions. */
   viewerId: string;
 }) {
@@ -53,6 +57,12 @@ export async function ConversationsTab({
         include: { author: { select: { name: true } }, attachments: true },
       })
     : [];
+  // Phase 239: the mails the request's notification rules sent, when asked for, among the messages by date.
+  const autos = show.includes("auto") ? await requestAutoNotifications(request.id) : [];
+  const timeline = [
+    ...comments.map((c) => ({ at: c.createdAt, comment: c, auto: null })),
+    ...autos.map((a) => ({ at: a.at, comment: null, auto: a })),
+  ].sort((x, y) => x.at.getTime() - y.at.getTime());
   // Names of the people the notes really mention, so only those are shown as mentions.
   const mentionIds = [...new Set(comments.flatMap((c) => c.mentionIds))];
   const [mentionedNames, candidates] = await Promise.all([
@@ -81,7 +91,7 @@ export async function ConversationsTab({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-[1.0625rem] font-extrabold text-sd-title">Conversations</h2>
-        <ConversationFilter key={[...hidden].sort().join(",")} action={base} hide={[...hidden]} keep={compose ? { compose } : undefined} />
+        <ConversationFilter key={`${[...hidden].sort().join(",")}|${[...show].sort().join(",")}`} action={base} hide={[...hidden]} show={show} keep={compose ? { compose } : undefined} />
       </div>
 
       {compose ? (
@@ -123,50 +133,70 @@ export async function ConversationsTab({
           {/* Only the sanitized formatting is rendered as HTML (src/components/rich-text.tsx). */}
           {request.description ? <RichText html={request.descriptionHtml} text={request.description} /> : <span className="text-slate-400">No description.</span>}
         </TimelineEntry>
-        {comments.map((c) => (
-          <TimelineEntry
-            key={c.id}
-            icon={c.kind === "NOTE" ? <StickyNote className="h-3.5 w-3.5" aria-hidden /> : <Mail className="h-3.5 w-3.5" aria-hidden />}
-            label={KIND_LABEL[c.kind]}
-            note={c.kind === "NOTE"}
-            // The desk's replies and notes sit on the right; the requester's messages on the left.
-            mine={c.kind !== "REQUESTER_MESSAGE"}
-            header={
-              <>
-                <span className="font-semibold text-sd-title">{c.author?.name ?? c.authorEmail ?? "Unknown"}</span>
-                <span>-</span>
-                <span>{formatDateTime(c.createdAt, timeZone)}</span>
-                {c.kind === "NOTE" ? <span>{c.isPublic ? "· visible to requester" : "· internal"}</span> : null}
-                {c.emailMessageId ? <span>· by email</span> : null}
-                {c.ccAddresses.length ? <span>· cc {c.ccAddresses.join(", ")}</span> : null}
-              </>
-            }
-            footer={
-              <>
-                {c.attachments.length ? (
-                  <ul className="mt-2 flex flex-wrap gap-2 text-xs">
-                    {c.attachments.map((a) => (
-                      <li key={a.id}>
-                        <a href={`/attachments/${a.id}`} className="inline-flex items-center rounded-full bg-white px-2.5 py-1 font-semibold text-indigo-700 shadow-card hover:underline">
-                          {a.fileName}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {footer}
-              </>
-            }
-          >
-            {c.bodyHtml ? (
-              <RichText html={c.bodyHtml} decorate={c.kind === "NOTE" ? (h) => markMentionsHtml(h, new Set(mentionedNames.filter((u) => c.mentionIds.includes(u.id)).map((u) => u.name))) : undefined} />
-            ) : c.kind === "NOTE" ? (
-              <MentionText text={c.body} names={new Set(mentionedNames.filter((u) => c.mentionIds.includes(u.id)).map((u) => u.name))} />
-            ) : (
-              c.body
-            )}
-          </TimelineEntry>
-        ))}
+        {timeline.map(({ comment: c, auto }) =>
+          auto ? (
+            <TimelineEntry
+              key={`auto-${auto.id}`}
+              icon={<BellRing className="h-3.5 w-3.5" aria-hidden />}
+              label="Auto notification"
+              mine
+              header={
+                <>
+                  <span className="font-semibold text-sd-title">{auto.label}</span>
+                  <span>-</span>
+                  <span>{formatDateTime(auto.at, timeZone)}</span>
+                  <span>· to {auto.to.join(", ")}</span>
+                </>
+              }
+            >
+              <span className="block font-semibold">{auto.subject}</span>
+              {auto.body}
+            </TimelineEntry>
+          ) : c ? (
+            <TimelineEntry
+              key={c.id}
+              icon={c.kind === "NOTE" ? <StickyNote className="h-3.5 w-3.5" aria-hidden /> : <Mail className="h-3.5 w-3.5" aria-hidden />}
+              label={KIND_LABEL[c.kind]}
+              note={c.kind === "NOTE"}
+              // The desk's replies and notes sit on the right; the requester's messages on the left.
+              mine={c.kind !== "REQUESTER_MESSAGE"}
+              header={
+                <>
+                  <span className="font-semibold text-sd-title">{c.author?.name ?? c.authorEmail ?? "Unknown"}</span>
+                  <span>-</span>
+                  <span>{formatDateTime(c.createdAt, timeZone)}</span>
+                  {c.kind === "NOTE" ? <span>{c.isPublic ? "· visible to requester" : "· internal"}</span> : null}
+                  {c.emailMessageId ? <span>· by email</span> : null}
+                  {c.ccAddresses.length ? <span>· cc {c.ccAddresses.join(", ")}</span> : null}
+                </>
+              }
+              footer={
+                <>
+                  {c.attachments.length ? (
+                    <ul className="mt-2 flex flex-wrap gap-2 text-xs">
+                      {c.attachments.map((a) => (
+                        <li key={a.id}>
+                          <a href={`/attachments/${a.id}`} className="inline-flex items-center rounded-full bg-white px-2.5 py-1 font-semibold text-indigo-700 shadow-card hover:underline">
+                            {a.fileName}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {footer}
+                </>
+              }
+            >
+              {c.bodyHtml ? (
+                <RichText html={c.bodyHtml} decorate={c.kind === "NOTE" ? (h) => markMentionsHtml(h, new Set(mentionedNames.filter((u) => c.mentionIds.includes(u.id)).map((u) => u.name))) : undefined} />
+              ) : c.kind === "NOTE" ? (
+                <MentionText text={c.body} names={new Set(mentionedNames.filter((u) => c.mentionIds.includes(u.id)).map((u) => u.name))} />
+              ) : (
+                c.body
+              )}
+            </TimelineEntry>
+          ) : null,
+        )}
       </ConversationTimeline>
     </div>
   );

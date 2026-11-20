@@ -26,6 +26,8 @@ export type OutgoingEmail = {
   messageId?: string;
   /** An automatic answer (a receipt, a rejection): sent with Auto-Submitted so other systems do not answer it. */
   autoReply?: boolean;
+  /** Phase 239: the notification rule sending it (Setup > Notification templates); none for mail sent by hand. */
+  notificationEvent?: string;
 };
 
 /** Base URL of this app for links in emails. */
@@ -117,6 +119,7 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
       inReplyTo: email.inReplyTo ?? null,
       references: email.references ?? null,
       sendAfter: email.sendAfter ?? new Date(),
+      notificationEvent: email.notificationEvent ?? null,
       ...(email.autoReply ? { headers: { "auto-submitted": "auto-replied" } } : {}),
     },
   });

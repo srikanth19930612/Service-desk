@@ -66,6 +66,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   // ?compose= opens the reply or note composer on the conversation; ?hide= filters it.
   const compose = sp.compose === "reply" || sp.compose === "note" ? sp.compose : null;
   const hide = (Array.isArray(sp.hide) ? sp.hide : sp.hide ? [sp.hide] : []).filter((h) => h === "emails" || h === "notes");
+  // Phase 239: ?show= adds the kinds left out at first (Auto notifications).
+  const show = (Array.isArray(sp.show) ? sp.show : sp.show ? [sp.show] : []).filter((s) => s === "auto");
   const scope = requestWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();
   const request = await db.request.findFirst({ where: { AND: [scope, { number }] }, include: REQUEST_DETAIL_INCLUDE });
@@ -530,6 +532,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           templates={canEdit ? await filledTemplates(request.id, "REPLY", user) : []}
           compose={compose}
           hide={hide}
+          show={show}
           viewerId={user.id}
         />
       )}

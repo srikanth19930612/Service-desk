@@ -29,7 +29,8 @@ export async function notifyEvent(
   if (!row && def.defaultEnabled === false) return false;
   // Values that depend on the reader (dates in their own format and zone) render once per group of readers.
   await enqueueEmailFor(
-    { to: recipients, entityType: entity.entityType, entityId: entity.entityId, autoReply: entity.autoReply },
+    // Phase 239: the mail keeps which rule sent it (a request's conversation shows these as Auto notifications).
+    { to: recipients, entityType: entity.entityType, entityId: entity.entityId, autoReply: entity.autoReply, notificationEvent: event },
     (person) => {
       const v = typeof values === "function" ? values(person) : values;
       const subject = renderTemplate(row?.subject ?? def.subject, v).replace(/\s+/g, " ").trim();

@@ -581,6 +581,9 @@ model EmailMessage {
   note         String?
   /// Outbound only: files sent with it (StoredFile[] pointing at files already in storage).
   attachments  Json           @default("[]")
+  /// Outbound only (Phase 239): the notification rule that sent it (Setup > Notification templates), as
+  /// "request.created.requester"; null for mail sent by hand and for mail queued before Phase 239.
+  notificationEvent String?
   createdAt    DateTime       @default(now())
 
   @@index([direction, status, sendAfter])

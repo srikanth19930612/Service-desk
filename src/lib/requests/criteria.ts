@@ -229,3 +229,40 @@ export function parseCriteria(json: unknown): Criteria | null {
   const parsed = CriteriaSchema.safeParse(json);
   return parsed.success ? parsed.data : null;
 }
+
+/**
+ * Phase 289: whether a stored rule's conditions match. Conditions that cannot be read never match
+ * (an unreadable rule is not a rule with no conditions, which would match every request).
+ */
+export function storedCriteriaMatch(json: unknown, subject: CriteriaSubject): boolean {
+  const criteria = parseCriteria(json);
+  return criteria ? evaluateCriteria(criteria, subject) : false;
+}
+
+/**
+ * Phase 289: a stored rule's conditions for its editor. Each condition is read on its own, so one
+ * that no longer reads (an operator or value rules since tightened, a field taken out) does not
+ * empty the editor, which would make a save match every request. The ones that do not read are
+ * described, for the page to show; the save keeps only what the editor sends.
+ */
+export function criteriaForEditor(json: unknown): { criteria: Criteria; unreadable: string[] } {
+  const raw = json && typeof json === "object" ? (json as { match?: unknown; conditions?: unknown }) : {};
+  const match = raw.match === "any" ? "any" : "all";
+  const list = Array.isArray(raw.conditions) ? raw.conditions : [];
+  const conditions: Condition[] = [];
+  const unreadable: string[] = [];
+  for (const c of list.slice(0, 50)) {
+    const parsed = ConditionSchema.safeParse(c);
+    if (parsed.success) conditions.push(parsed.data);
+    else unreadable.push(describeRaw(c));
+  }
+  return { criteria: { match, conditions }, unreadable };
+}
+
+/** "field operator value" for a condition that cannot be read, as stored. */
+function describeRaw(c: unknown): string {
+  if (!c || typeof c !== "object") return String(c).slice(0, 120);
+  const { field, operator, value } = c as { field?: unknown; operator?: unknown; value?: unknown };
+  const text = [field, operator, Array.isArray(value) ? value.join(", ") : value].filter((x) => x !== undefined && x !== null && x !== "").map(String).join(" ");
+  return (text || JSON.stringify(c)).slice(0, 120);
+}

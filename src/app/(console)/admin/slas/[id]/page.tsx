@@ -4,7 +4,8 @@ import { CriteriaEditor } from "@/components/criteria-editor";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
-import { parseCriteria } from "@/lib/requests/criteria";
+import { criteriaForEditor } from "@/lib/requests/criteria";
+import { UnreadableConditions } from "@/components/unreadable-conditions";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { db } from "@/lib/db";
 import { deleteSla, saveSla } from "../actions";
@@ -77,7 +78,8 @@ export default async function SlaEdit({ params, searchParams }: PageProps<"/admi
 
         <div>
           <h2 className="mb-2 font-medium">Applies to requests matching</h2>
-          <CriteriaEditor name="criteria" initial={parseCriteria(sla?.criteria) ?? { match: "all", conditions: [] }} options={options} customFields={await criteriaCustomFields()} />
+          <UnreadableConditions items={criteriaForEditor(sla?.criteria).unreadable} />
+          <CriteriaEditor name="criteria" initial={criteriaForEditor(sla?.criteria).criteria} options={options} customFields={await criteriaCustomFields()} />
           <FieldError name="criteria" />
         </div>
 

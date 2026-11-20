@@ -708,6 +708,31 @@ async function kept288(step: string | undefined, email: string | undefined) {
   console.log(`P288 ${JSON.stringify({ announcement: announcement.id, group: group.id, contract: contract.id, type: type.id, vendor: vendor.id, gone: gone.id })}`);
 }
 
+/**
+ * Phase 289: an inactive "E2E P289 trigger" whose conditions are one that reads and one that no
+ * longer does. "make" prints its id after "P289 "; "read" prints its conditions.
+ */
+async function unreadableTrigger(step: string | undefined) {
+  if (step === "read") {
+    const t = await db.trigger.findFirstOrThrow({ where: { name: "E2E P289 trigger" } });
+    console.log(`P289 ${JSON.stringify({ criteria: t.criteria })}`);
+    return;
+  }
+  await db.trigger.deleteMany({ where: { name: "E2E P289 trigger" } });
+  await db.customAction.deleteMany({ where: { name: "E2E P289 action" } });
+  const action = await db.customAction.create({ data: { name: "E2E P289 action", kind: "WEBHOOK", isActive: false, config: { url: "https://example.invalid/hook", method: "POST" } } });
+  const t = await db.trigger.create({
+    data: {
+      name: "E2E P289 trigger",
+      isActive: false,
+      onCreate: true,
+      actionIds: [action.id],
+      criteria: { match: "all", conditions: [{ field: "subject", operator: "contains", value: "printer" }, { field: "subject", operator: "gt", value: "abc" }] },
+    },
+  });
+  console.log(`P289 ${JSON.stringify({ trigger: t.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -757,7 +782,9 @@ const task = process.argv[2];
                                               ? templateFields(process.argv[3])
                                               : task === "kept-288"
                                                 ? kept288(process.argv[3], process.argv[4])
-                                                : cleanup())
+                                                : task === "unreadable-trigger"
+                                                  ? unreadableTrigger(process.argv[3])
+                                                  : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

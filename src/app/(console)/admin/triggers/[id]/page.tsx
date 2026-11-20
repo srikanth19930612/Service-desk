@@ -7,7 +7,8 @@ import { requireAdmin } from "@/lib/auth/session";
 import { ACTION_KINDS, type ActionKind } from "@/lib/automation/actions";
 import { db } from "@/lib/db";
 import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
-import { parseCriteria } from "@/lib/requests/criteria";
+import { criteriaForEditor } from "@/lib/requests/criteria";
+import { UnreadableConditions } from "@/components/unreadable-conditions";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { deleteTrigger, saveTrigger } from "../actions";
@@ -78,7 +79,8 @@ export default async function TriggerEdit({ params }: PageProps<"/admin/triggers
         <div>
           <h2 className="mb-2 font-medium">When the request matches</h2>
           <p className="mb-2 text-sm text-slate-500">No conditions: every request.</p>
-          <CriteriaEditor name="criteria" initial={parseCriteria(trigger?.criteria) ?? { match: "all", conditions: [] }} options={options} customFields={await criteriaCustomFields()} />
+          <UnreadableConditions items={criteriaForEditor(trigger?.criteria).unreadable} />
+          <CriteriaEditor name="criteria" initial={criteriaForEditor(trigger?.criteria).criteria} options={options} customFields={await criteriaCustomFields()} />
           <FieldError name="criteria" />
         </div>
         <div>

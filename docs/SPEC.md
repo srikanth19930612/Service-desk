@@ -6440,6 +6440,20 @@ Three more forms offered only active choices, and lost or refused those made bef
   - **A browser test:** an announcement shared only with an inactive group, a contract with an inactive type, vendor and person to remind, and the "Approvers missing from organisation roles" rule picking an inactive technician each show their choice, marked, and keep it when saved (the rule is put back afterwards). With the old code it fails at the first: the group is not listed.
   - **Other browser tests** on announcements, contracts and notification rules still pass (Phases 32, 43, 46, 47, 48, 52, 53, 57, 63 and 275, and operations); Phase 53's purchase request test failed once there and passed on retry and alone.
 
+## Phase 289 — Rules whose conditions no longer read
+
+A rule's conditions are stored as one list and read back as a whole. When one condition no longer passed the rules for conditions (a comparison the rules have since tightened, such as "greater than" on text, or a field taken out), the whole list was treated as having no conditions.
+
+- **SLAs and triggers matched every request.** An SLA with such a condition matched every new request, so if it came first by order it took them all; a trigger with one ran its actions on every request. Both now match nothing until the rule is saved again with conditions that read. A rule that really has no conditions still matches everything, as before.
+- **The editor opened empty.** The business rule, form rule, SLA and trigger pages showed no conditions at all for such a rule, so saving it, even only to rename it, kept none and made it match every request. The editor now reads the conditions one by one: it shows those that read, and a warning above it lists the others in words ("subject gt abc") and says that saving keeps only the conditions shown. A stored list that cannot be read at all still opens with no conditions and no warning, as before.
+- **Not changed:** business rules and form rules were already matching nothing for an unreadable list; only their editors change.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the editor gets the conditions that read and a description of each of the others (a wrong operator, a removed field, a value that is not a condition at all); a stored rule that does not read never matches, and one with no conditions always does.
+  - **An integration test:** an SLA first by order whose only condition no longer reads does not take a request; the next SLA does. With the old code the unreadable SLA takes it.
+  - **A browser test:** a trigger with one readable and one unreadable condition shows the warning naming "subject gt abc" and the readable condition, and saving keeps only the readable one. With the old page it fails: there is no warning.
+  - **Other browser tests** on the rule editors still pass (Phases 8, 20, 29, 34, 74, 95 and 284, gaps and requests).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comparesDays, customFieldsIn, evaluateCriteria, operatorWord, parseCriteria, type Criteria } from "./criteria";
+import { comparesDays, criteriaForEditor, customFieldsIn, evaluateCriteria, operatorWord, parseCriteria, storedCriteriaMatch, type Criteria } from "./criteria";
 
 const subject = {
   subject: "Printer on 3rd floor jammed",
@@ -73,6 +73,44 @@ describe("parseCriteria", () => {
   it("requires a value except for empty checks", () => {
     expect(parseCriteria({ conditions: [{ field: "subject", operator: "contains" }] })).toBeNull();
     expect(parseCriteria({ conditions: [{ field: "groupId", operator: "isEmpty" }] })).not.toBeNull();
+  });
+});
+
+// Phase 289: one unreadable condition no longer empties the editor or makes a stored rule match all.
+describe("stored conditions read one by one", () => {
+  const stored = {
+    match: "any",
+    conditions: [
+      { field: "subject", operator: "contains", value: "printer" },
+      { field: "subject", operator: "gt", value: "abc" },
+      { field: "removed_field", operator: "is", value: ["x", "y"] },
+      "junk",
+      { field: "groupId", operator: "isEmpty" },
+    ],
+  };
+
+  it("give the editor every condition that still reads, and describe the rest", () => {
+    const { criteria, unreadable } = criteriaForEditor(stored);
+    expect(criteria).toEqual({
+      match: "any",
+      conditions: [
+        { field: "subject", operator: "contains", value: "printer" },
+        { field: "groupId", operator: "isEmpty" },
+      ],
+    });
+    expect(unreadable).toEqual(["subject gt abc", "removed_field is x, y", "junk"]);
+  });
+
+  it("read nothing stored as no conditions, matching all", () => {
+    expect(criteriaForEditor(null)).toEqual({ criteria: { match: "all", conditions: [] }, unreadable: [] });
+    expect(criteriaForEditor({ match: "nonsense", conditions: "x" })).toEqual({ criteria: { match: "all", conditions: [] }, unreadable: [] });
+  });
+
+  it("never match a stored rule that does not read, and match one with no conditions", () => {
+    expect(storedCriteriaMatch(stored, { subject: "printer jam" })).toBe(false);
+    expect(storedCriteriaMatch({ match: "all", conditions: [] }, { subject: "anything" })).toBe(true);
+    expect(storedCriteriaMatch({ match: "all", conditions: [{ field: "subject", operator: "contains", value: "printer" }] }, { subject: "printer jam" })).toBe(true);
+    expect(storedCriteriaMatch("garbage", {})).toBe(false);
   });
 });
 

@@ -23,6 +23,7 @@ import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import { restoreArchived } from "@/lib/requests/archive";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
+import { quickPatch } from "@/lib/requests/quick-patch";
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 import { readTaskFields, readTaskBase } from "@/lib/tasks/fields";
@@ -81,13 +82,8 @@ export async function quickUpdate(id: string, _: FormState, formData: FormData):
   const raw = formToObject(formData);
   // The properties panel's in-place editing can be switched off (Close and Cancel still use this).
   if (raw.spotEdit && !(await getSetting("requests")).spotEdit) return { error: "Change the request with Edit." };
-  const patch: Record<string, string | null> = {};
-  for (const k of ["statusId", "priorityId", "groupId", "technicianId", "closureCodeId", "closureComments", "resolution"]) {
-    if (k in raw) patch[k] = String(raw[k] ?? "") || null;
-  }
-  // Close and Cancel from the action bar send only what they set.
-  for (const k of ["closureCodeId", "closureComments", "resolution"]) if (patch[k] === null) delete patch[k];
-  if (patch.statusId === null) delete patch.statusId;
+  // Close and Cancel send only what they set; Phase 272: the panel and Assign only what was changed.
+  const patch = quickPatch(raw);
   const denied = await patchPermissionError(user, id, patch);
   if (denied) return { error: denied };
   // The status scheduler: a later status change set along with this one.

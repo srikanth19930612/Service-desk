@@ -8,6 +8,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { ActionGroup, BackButton, groupItem, groupPopover, MetaChip, MetaField, MetaSep, ModuleIcon, PrevNext, RecordScreen, type RecordTab } from "@/components/screens";
+import { TrackChanges } from "@/components/screens-client";
 import { Badge, Card, cx, Field, Select, Textarea } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -266,13 +267,17 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                 <summary className={groupItem}>Assign</summary>
                 <div className={groupPopover}>
                   <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Assign" className="space-y-2">
-                    <Field label="Group" name="groupId" id="assign-group">
-                      <Select id="assign-group" name="groupId" options={options.group} placeholder="— None —" defaultValue={request.groupId ?? ""} />
-                    </Field>
-                    <Field label="Technician" name="technicianId" id="assign-technician">
-                      <Select id="assign-technician" name="technicianId" options={options.technician} placeholder="— Unassigned —" defaultValue={request.technicianId ?? ""} />
-                    </Field>
-                    <FieldError name="technicianId" />
+                    {/* Phase 272: drawn again from the request's values after any change on the page,
+                        and only what is changed here is sent (the group alone keeps the technician). */}
+                    <TrackChanges key={request.updatedAt.getTime()} className="space-y-2">
+                      <Field label="Group" name="groupId" id="assign-group">
+                        <Select id="assign-group" name="groupId" options={options.group} placeholder="— None —" defaultValue={request.groupId ?? ""} />
+                      </Field>
+                      <Field label="Technician" name="technicianId" id="assign-technician">
+                        <Select id="assign-technician" name="technicianId" options={options.technician} placeholder="— Unassigned —" defaultValue={request.technicianId ?? ""} />
+                      </Field>
+                      <FieldError name="technicianId" />
+                    </TrackChanges>
                   </ActionForm>
                 </div>
               </details>

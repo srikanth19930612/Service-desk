@@ -516,9 +516,10 @@ export function SidePanel({
       <input type="hidden" name="spotEdit" value="1" />
       {/* The selects read as values; Update (and the reason) appear once one is changed. Phase 271: a
           select keeps the value it was first drawn with, so after a change made on this page (Pick up,
-          Assign) the fields start again from the request's new values, or the next Update would put
-          the old ones back. Keyed inside the form, so its own message stays. */}
-      <RevealOnChange key={request.updatedAt.getTime()}>
+          Assign) the fields start again from the request's new values. Keyed inside the form, so its
+          own message stays. Phase 272: Update sends only the properties changed here, so a page
+          someone else changed meanwhile does not put their old values back. */}
+      <RevealOnChange key={request.updatedAt.getTime()} track>
         {rows}
         <FieldError name="resolution" />
         <div data-reveal>

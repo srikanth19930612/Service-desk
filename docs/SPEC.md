@@ -6013,7 +6013,7 @@ The reference's Request Timespent Reports list "Time Elapsed by Changes in Statu
   Each value's rows therefore add up to its line in the totals report, time and number of times.
 - **Who raised it:** read from the request's history. Where the history does not say, it is who created the request, else "—". The names come in one extra query, only for this report; the totals and on-hold reports read the history as before.
 - **Fixed on the way:** the request's properties panel kept the values it was first drawn with. After Pick up or Assign on the page, its next Update put the old technician back and unassigned the request. After a change made on the page, the panel now starts again from the request's current values. Its own "Updated." message stays.
-- **Not built:** a page someone else changed meanwhile still holds their old values. Its next Update can put them back, because the panel sends every field. Sending only the fields changed is a change of its own.
+- **Not built:** a page someone else changed meanwhile still holds their old values. Its next Update can put them back, because the panel sends every field. Sending only the fields changed is a change of its own (built in Phase 272).
 - **No migration and no new setting.**
 - **Tests:**
   - **Unit tests:** who made each change is carried from the history to the stays it began, never to the first stay; read without people, the stays are as before.
@@ -6032,6 +6032,38 @@ The reference's Request Timespent Reports list "Time Elapsed by Changes in Statu
     - **Status:** the library's "Time elapsed by changes in status" shows Open (raised by E2E Admin) and In Progress (still now).
     - **Technician:** switched to technician, it stays on the changes, with Unassigned then E2E Admin.
     - **Back:** the totals, and the request's link to its analysis.
+
+## Phase 272 — The request page saves only the properties changed on it
+
+A request page stays open while other people work on the request. Its properties panel and its Assign form sent every property they showed. So a page drawn before someone else's change put the old values back with its next save, even though the person had changed only something else: the status Updated on a stale page dropped a new priority, and Assign of a group unassigned a technician who had picked the request up meanwhile.
+
+- **What the page sends** (`TrackChanges` and `RevealOnChange track` in `src/components/screens-client.tsx`, `src/lib/changed-fields.ts`):
+  - **Changed fields only:** the panel and Assign name each field that now differs from the value the page drew it with, in hidden "changed" fields.
+  - **Put back:** a field changed and then put back to its drawn value is no longer named.
+  - **The marker:** the form also says it names its changes, so the save knows the rest were not touched.
+- **What the save changes** (`quickPatch` in `src/lib/requests/quick-patch.ts`, used by the page's quick update):
+  - **From such a form:** only the properties named among status, priority, group and technician; a property changed to none is cleared.
+  - **The others** keep the values they have now, whoever set them.
+  - **Comments** saved with nothing else changed are still kept in the history (Phase 269).
+  - **Close and Cancel** in the action bar send only what they set, as before.
+- **Assign:** its fields are also drawn again from the request's values after any change made on the page, as the panel's were in Phase 271.
+- **Not built:**
+  - **The same property changed in two places:** the later save wins, with no warning that it overwrote the other.
+  - **The Edit page** still saves every field of the request.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **A field against its drawn value:** a select, including one drawn with nothing chosen and one with several choices; a box; and text.
+    - **The changed names:** read whether one name or several.
+    - **The patch:** every property without the marker; Close's own fields; only the named properties with it; a cleared one is null; nothing changed sends nothing.
+  - **An integration test on real requests,** each drawn before another person picks it up:
+    - **The panel:** a priority saved from the stale page keeps the new technician. The same post with every property sent would unassign it.
+    - **Assign** with only the group changed keeps the technician.
+    - **A comment** with nothing changed is kept, and the technician stays.
+  - **A browser test** with two tabs on one request:
+    - **Priority:** the other tab sets High. The first tab, still showing the old priority, moves the status to In Progress, and High stays.
+    - **Assign:** the other tab picks the request up. Assign on the first tab, still showing it unassigned, changes only the group, and E2E Admin stays the technician.
+    - **Checked against the old code:** with the fix switched off, the test fails at the priority, put back to Medium.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

@@ -21,6 +21,7 @@ import { sendTaskEndReminders } from "@/lib/tasks/end-reminders";
 import { sendApprovalReminders } from "@/lib/requests/service-extras";
 import { sendSolutionDateNotices } from "@/lib/solutions/notices";
 import { sendDowntimeNotices } from "@/lib/cmdb/downtimes";
+import { sendReviewReminders } from "@/lib/review-reminders";
 import { sendOverdueNotices } from "@/lib/purchases/notices";
 import { sendPaymentOverdueNotices } from "@/lib/purchases/mails";
 import { sendTaskOverdueNotices } from "@/lib/tasks/notices";
@@ -187,6 +188,12 @@ export const JOBS: ScheduledJob[] = [
     name: "solutions.date-notices",
     cron: "40 * * * *",
     run: () => sendSolutionDateNotices(),
+  },
+  {
+    // Phase 270: a change's or a release's Next review on coming up or come.
+    name: "reviews.reminders",
+    cron: "*/15 * * * *",
+    run: () => sendReviewReminders(),
   },
   {
     name: "maintenance.run",

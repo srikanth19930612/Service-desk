@@ -66,6 +66,7 @@ export const JOB_LABELS: Record<string, { module: string; subModule: string; lab
   "purchases.payment-overdue": { module: "Purchases", subModule: "Payments", label: "Overdue payment notices" },
   "cmdb.downtime-notices": { module: "CMDB", subModule: "Downtimes", label: "Downtime notices" },
   "solutions.date-notices": { module: "Solutions", subModule: "Notifications", label: "Solution review and expiry notices" },
+  "reviews.reminders": { module: "Changes", subModule: "Reviews", label: "Change and release review reminders" },
   "maintenance.run": { module: "Maintenance", subModule: "Schedules", label: "Preventive maintenance" },
   "reminders.send": { module: "Home", subModule: "Reminders", label: "Reminders" },
   "approvals.reminders": { module: "Requests", subModule: "Approvals", label: "Approval reminders" },

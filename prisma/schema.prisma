@@ -2369,6 +2369,8 @@ model Change {
   scheduledEnd     DateTime?
   /// Phase 205: the Review stage's Next review on, and the UAT and Release stages' own schedules.
   nextReviewAt     DateTime?
+  /// Phase 270: the Next review on whose reminder was last sent (or passed, the rule off).
+  reviewSentFor    DateTime?
   stageSchedules   ChangeStageSchedule[]
   downtimeStart    DateTime?
   downtimeEnd      DateTime?
@@ -2598,6 +2600,8 @@ model Release {
   stageSchedules ReleaseStageSchedule[]
   /// Phase 205: the Review stage's Next review on.
   nextReviewAt   DateTime?
+  /// Phase 270: the Next review on whose reminder was last sent (or passed, the rule off).
+  reviewSentFor  DateTime?
   downtimes      CiDowntime[]
   approvalLevels ReleaseApprovalLevel[]
   notes          WorkNote[]

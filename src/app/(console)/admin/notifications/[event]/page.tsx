@@ -63,7 +63,7 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
             <Field
               label={`${def.days} (${def.unit ?? "days"})`}
               name="leadDays"
-              hint={def.unit === "hours" ? "Empty or 0: one hour before." : def.when ? "Empty or 0: on the date itself." : "Empty or 0: this notice is not sent."}
+              hint={def.daysHint ? def.daysHint : def.unit === "hours" ? "Empty or 0: one hour before." : def.when ? "Empty or 0: on the date itself." : "Empty or 0: this notice is not sent."}
             >
               <div className="flex items-center gap-2">
                 <div className="w-28">

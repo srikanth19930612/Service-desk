@@ -3895,7 +3895,7 @@ Seen in the reference while checking Phase 204 (CH-3, every stage; nothing was c
 - **Storage** (migration `20261216190000_phase205_change_stage_schedule`: a new table and two empty columns; no rows change): a change's stage schedules (one row per change and stage once set), and the Next review on of changes and releases.
 - **A change's schedules** (`CHANGE_SCHEDULE_FIELDS`, `src/lib/changes/stage-schedule.ts`, pure; `saveChangeStageSchedule`, `src/lib/changes/service.ts`): on the UAT card of the Stage notes tab, the four dates; on the Release card, the actual start and end only (any scheduled date sent for it is left empty). As a release's (Phase 202, whose block and checks they share, `src/components/release-stage-schedule.tsx`): set by people who may edit that stage, ahead of time too, in their own time zone; read by others ("Not configured"); readable dates, each end after its start; only on a stage of the change's workflow (a Standard change has neither), never on a closed change or one in the trash; the history says "Stage schedule changed" with each date ("UAT scheduled start", "Release actual end"), and a save changing nothing writes nothing.
 - **Next review on** on the Review card of a change and of a release, first on the card as in the reference: a date and time for people who may edit the Review stage (the record's own save, so its history says "Next review on" from and to), read by others. Copy change does not copy it (nor the stage schedules); Copy release's form never had it.
-- Not built: reminders or notices when a Next review on comes, the change's schedules on the change calendar (built in Phase 268), and the reference's in-place editing (ours is a small form).
+- Not built: reminders or notices when a Next review on comes (built in Phase 270), the change's schedules on the change calendar (built in Phase 268), and the reference's in-place editing (ours is a small form).
 - **Tests:** unit tests for a change's stages with a schedule and their dates, the Release stage keeping only its actual dates, and the history's lines in the change's stage names; an integration test for UAT's four dates and the Release stage's actual ones with the history (scheduled dates sent for Release dropped, the same dates again writing nothing), the refusals (Planning, Review, Close or an unknown stage, UAT on a Standard change, an end before its start, a closed change) saving nothing, and Next review on saved on a change and a release with their history and not copied with a change; a browser test for a Normal change's UAT and Release blocks (only Release's actual dates, an end before its start refused, both kept after a reload), its Next review on kept, the history, and a release's Review card's Next review on.
 
 ## Phase 206 — Who last updated a stage, and Refresh schedule conflicts
@@ -5916,7 +5916,7 @@ Phases 202 and 205 gave release stages (Development to Review) and a change's UA
 
   As with downtimes, a window ending at midnight stays on its day, and one ending exactly where the period begins is not in it.
 - **No migration and no new setting.**
-- **Not built:** reminders or notices when a Next review on comes.
+- **Not built:** reminders or notices when a Next review on comes (built in Phase 270).
 - **Tests:**
   - **Unit tests:**
     - a stage's window: scheduled only, actual only (drawn as actual), both (the schedule wins), one-sided scheduled and actual, and nothing;
@@ -5952,6 +5952,46 @@ Phase 157's note said the reference's free "Comments" on a status change was not
     - a comment with nothing else changed is kept, by the person who wrote it; it is not kept without `keepComment` or from the system; the requester's History leaves it out;
     - with the settings asking on hold (required), another move needs no reason and keeps its comment, and the on-hold move without one is refused; with "any change" required, every move without one is refused.
   - **A browser test:** a request picked up and moved to In Progress in its properties with Comments, then to On Hold on the Activities board with the dialog's Comments; its History shows both comments.
+
+## Phase 270 — Reminders when a change's or a release's review comes
+
+Phase 205 gave the Review stage of changes and releases a "Next review on" date and time. Its note, and Phase 268's, said nothing reminded anyone when it came. The evidence is those notes; the reference was not opened for this phase (its demo session had expired), so the rules' wording and defaults are ours.
+
+- **Two notification rules** (Setup > Notification rules):
+  - **Change > "Change review due"**: to the change roles picked on the rule (built-in and custom, and the CAB members). At first the Reviewer and the Change owner.
+  - **Release > "Release review due"**: to the release roles picked on it. At first the Reviewer and the Release manager.
+  - **When:** "Notify before the review (hours)". Empty or 0 means when the review time comes.
+  - Both are on by default.
+  - Their text can use `{{change.reviewAt}}` / `{{release.reviewAt}}`: the date in each reader's own format and time zone (My account), as the downtime notices do.
+- **The worker** (every 15 minutes, `src/lib/review-reminders.ts`, shown on System log as "Change and release review reminders"):
+  - **Which records:** changes and releases not in the trash and not closed (cancelled ones are closed too), whose Next review on, less the rule's hours, has come.
+  - **Once per date:** each record keeps the date its reminder was for (`reviewSentFor`), so it is reminded once per date, and again when the date moves.
+  - **Rule off:** the date is kept as dealt with, so switching the rule on later sends no old news.
+  - **Records left alone:** keeping the date does not change the record's "updated" time.
+  - At most 500 records per run, the earliest review first. The rest go on the next run.
+- **Who hears:**
+  - only active people whose roles on the record show them the Review stage (Setup > Change / Release roles: View), as the record's Stages tab does;
+  - technicians get a link to the Review stage on the record's Stages tab; others get the mail without a link.
+- **Migration `20261221090000_phase270_review_reminders`:**
+  - a `reviewSentFor` column on changes and releases;
+  - review dates already past are marked as dealt with, so the first run sends nothing old.
+- **Tests:**
+  - **An integration test on real records:**
+    - **A change:**
+      - nothing a minute before its review time;
+      - at the time, the owner, the reviewer, a CAB member and a custom role showing Review hear once; a custom role showing only Planning does not;
+      - the stamp leaves its "updated" time alone;
+      - a later run sends nothing more;
+      - a new date reminds again only when it comes.
+    - **Records left out:** closed and trashed changes, neither reminded nor stamped.
+    - **Rule off:** the date is stamped, and nothing is sent after the rule is switched on.
+    - **A release with 24 hours before:**
+      - nothing at 25 hours; at 23 hours, the manager and the reviewer hear;
+      - a custom role showing only Development does not;
+      - the reviewer's mail has the date in their own zone, the release's title and the link to its Review stage.
+  - **A browser test:**
+    - **Change rule:** it lists the change roles, the hours box's meaning and `{{change.reviewAt}}`; the picks and hours stay after a save and reload, and it is put back after.
+    - **Release rule:** it lists the release roles, the hours box and `{{release.reviewAt}}`.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

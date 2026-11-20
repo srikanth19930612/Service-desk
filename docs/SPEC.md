@@ -5586,6 +5586,22 @@ The reference's Survey Settings have four Survey Details messages. From its publ
   - **An integration test:** on a real survey, a second submission and the page's check both give the Failure message set; blank, the standard text; the Thanks message in the survey's texts.
   - **A browser test:** the four messages offered; the Thanks and Failure messages saved and shown again; the Thanks message shown above the Send button in the survey preview (settings put back afterwards).
 
+## Phase 257 — Delegation settings
+
+The reference's Setup > Automation > Delegation: Enable Delegation; Delegate Request Ownership; Delegate Approvals (to an organization role); Technicians / Requesters can set up delegation for their unavailability; Enable ad-hoc delegations for approvals; Allow original approver to take action on delegated approvals. Ours had approval delegation set up by each person in My account (approvals and CAB votes, for a period, one hop), always on, with both the approver and the delegate deciding.
+
+- **Setup > Automation > Delegation** (`/admin/delegation`; `src/lib/delegation.ts`), defaults keeping how it worked:
+  - "Enable delegation" (on). Off: delegations count for nothing (no delegate decides, sees or is told of approvals; approvers decide their own), and none can be set up. Delegations are kept, and their owners can still end them.
+  - "Technicians can set up delegation" and "Requesters can set up delegation" (both on). Off for a kind: My account says so instead of offering the form, and the server refuses too. Delegations already set up keep running until they end.
+  - "Allow the original approver to act on delegated approvals" (on). Off: while a delegation runs to a delegate who can act (active, can sign in, not anonymized), only the delegate decides; the approver's own approvals leave their lists and buttons until it ends. If the delegate can no longer act, the approver decides again, so no approval is left with nobody.
+  - The page shows how many delegations run now. The save is audited ("Setting.delegation").
+- **Everywhere at once:** every decision (request, problem, change and release approvals, CAB votes, Need more info), every approvals list and every notice to delegates goes through the same checks, so all follow the settings.
+- **My account** says whether the approver can still decide while delegated, as set.
+- **Not yet built** (later phases): moving a technician's requests to unassigned while on leave, sending an absent approver's approvals to an organization role, and ad-hoc delegation of a single approval. Ours is set up by date, not tied to leave or unavailability as the reference's is.
+- **Tests:**
+  - **An integration test:** the defaults (both decide); the original approver not deciding while an able delegate covers, deciding again after it ends and when the delegate cannot sign in; turned off (no delegators, delegates or acting for anyone, nothing set up, ending still works); requesters or technicians not allowed to set one up, while existing ones keep running.
+  - **A browser test:** the settings page; with requesters not allowed, a requester's My account says so and has no Delegate approvals button (setting put back afterwards).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

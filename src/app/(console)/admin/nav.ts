@@ -173,6 +173,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/auto-assign", label: "Technician auto-assign" },
       { href: "/admin/closure-rules", label: "Closure rules" },
       { href: "/admin/notifications", label: "Notification templates" },
+      { href: "/admin/delegation", label: "Delegation" },
       { href: "/admin/leave", label: "Technician leave" },
       { href: "/admin/lookups/unavailability-types", label: "Unavailability types" },
     ],

@@ -372,6 +372,17 @@ export const SETTINGS = {
     required: z.enum(["none", "admins", "technicians", "everyone"]).default("none"),
   }),
   /**
+   * Phase 257, the reference's Setup > Automation > Delegation: whether approvals can be delegated
+   * at all, who may set up their own, and whether the approver may still decide while delegated.
+   * The defaults keep how delegation worked before.
+   */
+  delegation: z.object({
+    enabled: z.boolean().default(true),
+    technicians: z.boolean().default(true),
+    requesters: z.boolean().default(true),
+    originalApproverActs: z.boolean().default(true),
+  }),
+  /**
    * Phase 255, the reference's Maintenance Management > Configuration > Maintenance ID Settings:
    * the prefix of each kind's schedule IDs (RQM-2, CHM-1, TKM-1 by default).
    */

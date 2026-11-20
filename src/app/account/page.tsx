@@ -10,6 +10,7 @@ import { NavTabsForm } from "@/components/nav-tabs-form";
 import { parseNavLayout } from "@/lib/nav-tabs";
 import { getSetting } from "@/lib/settings";
 import { db } from "@/lib/db";
+import { delegationRefusal } from "@/lib/delegation";
 import { addDelegationAction, addMyLeave, endDelegationAction, removeMyLeave, saveAppearance, saveMyDateTimeFormat, saveMyTabs, saveMyTimeZone } from "./actions";
 import { DATE_TIME_FORMATS } from "@/lib/date-format";
 import { instanceSettings } from "@/lib/instance";
@@ -38,6 +39,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
     db.user.findUnique({ where: { id: user.id }, select: { phone: true, mobile: true, jobTitle: true, dateTimeFormat: true, timeZone: true } }),
   ]);
   const instance = await instanceSettings();
+  const [delegationRules, delegationRefused] = await Promise.all([getSetting("delegation"), delegationRefusal(user.userType)]);
   // Phase 164: two-factor sign-in, and the secret being set up if the person started that.
   const [twoFactor, twoFactorRequired] = await Promise.all([
     db.user.findUniqueOrThrow({ where: { id: user.id }, select: { totpEnabledAt: true, recoveryCodes: true, passwordHash: true } }),
@@ -142,8 +144,11 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
 
         <h2 className="mt-8 mb-2 text-lg font-semibold">Approval delegation</h2>
         <p className="mb-3 text-sm text-slate-600">
-          While you are away, someone else can decide your request approvals and CAB votes. You can still decide them yourself; the history shows who acted.
+          While you are away, someone else can decide your request approvals and CAB votes.{" "}
+          {delegationRules.originalApproverActs ? "You can still decide them yourself; the history shows who acted." : "While they cover for you, they decide them and you do not; the history shows who acted."}
         </p>
+        {/* Phase 257: the Delegation settings say whether new delegations can be set up; existing ones can always be ended. */}
+        {delegationRefused ? <p className="mb-3 text-sm text-amber-800">{delegationRefused}</p> : null}
         {given.length ? (
           <Table head={["Delegated to", "From", "Until", ""]}>
             {given.map((d) => (
@@ -160,6 +165,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
             ))}
           </Table>
         ) : null}
+        {delegationRefused ? null : (
         <ActionForm action={addDelegationAction} submitLabel="Delegate approvals" className="mt-3 grid max-w-3xl gap-3 sm:grid-cols-2">
           <Field label="Delegate to (email)" name="delegateEmail">
             <Input name="delegateEmail" type="email" autoComplete="off" />
@@ -177,6 +183,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
             <FieldError name="endsAt" />
           </Field>
         </ActionForm>
+        )}
         {received.length ? (
           <div className="mt-4 text-sm">
             <h3 className="font-medium">Covering for</h3>

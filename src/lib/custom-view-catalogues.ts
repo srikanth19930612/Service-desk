@@ -185,7 +185,7 @@ export const PROJECT_CRITERIA: FieldCatalogue = {
  * other columns the order keeps: the PO number, the rates and amounts of its totals, the currency
  * (the base currency is "empty") and the delivery and terms text. Phase 226 adds the totals worked out
  * from the lines (sub total, discount, total net, taxes and total cost), as the order's page shows them.
- * Left out: the reference's item-level cost center and GL code (ours are the order's).
+ * Phase 266: the reference's item-level cost center and GL code, from the order's lines (any line).
  */
 export const PURCHASE_CRITERIA: FieldCatalogue = {
   title: { kind: "text", label: "Name", path: ["title"], nullable: false },
@@ -197,6 +197,8 @@ export const PURCHASE_CRITERIA: FieldCatalogue = {
   approvedBy: { kind: "text", label: "Approved by", path: ["approvedBy", "name"] },
   costCenterId: ref("Cost center", "costCenterId", "costCenter"),
   glCodeId: ref("GL code", "glCodeId", "glCode"),
+  itemCostCenterId: { kind: "ref", label: "Item cost center", column: "costCenterId", source: "costCenter", many: "lines", fallback: "costCenterId" },
+  itemGlCodeId: { kind: "ref", label: "Item GL code", column: "glCodeId", source: "glCode", many: "lines", fallback: "glCodeId" },
   siteId: ref("Site", "siteId", "site"),
   currency: ref("Currency", "currency", "currency"),
   discountPercent: amount("Discount rate", "discountPercent"),

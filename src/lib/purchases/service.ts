@@ -333,8 +333,9 @@ export async function closePurchase(id: string, actor: Actor) {
     const rules = (await getSetting("closureRules", tx)).purchase.requiredFields;
     const missing = [
       rules.includes("requiredBy") && !po.requiredBy ? "a required-by date" : "",
-      rules.includes("costCenter") && po.lines.some((l) => !l.costCenterId) ? "a cost centre on every line" : "",
-      rules.includes("glCode") && po.lines.some((l) => !l.glCodeId) ? "a GL code on every line" : "",
+      // Phase 266: a line "Same as the order" has the order's own, as the form says.
+      rules.includes("costCenter") && po.lines.some((l) => !(l.costCenterId ?? po.costCenterId)) ? "a cost centre on every line" : "",
+      rules.includes("glCode") && po.lines.some((l) => !(l.glCodeId ?? po.glCodeId)) ? "a GL code on every line" : "",
     ].filter(Boolean);
     if (missing.length) throw new PurchaseError(`Add ${missing.join(", ")} before closing the order.`);
     await move(tx, id, ["RECEIVED", "PARTLY_RECEIVED"], { status: "CLOSED", closedAt: new Date() });

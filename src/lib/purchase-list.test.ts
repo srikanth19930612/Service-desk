@@ -4,7 +4,7 @@ import { catalogueOf, PURCHASE_CRITERIA } from "./custom-view-catalogues";
 import { chosenColumns, columnsOf } from "./list-columns";
 import { orderFor, sortKeyOf } from "./list-table";
 import { PURCHASE_STATUSES } from "./purchases/labels";
-import { AWAITED_STATUSES, FINISHED_STATUSES, isBillingView, isPurchaseView, paidInFull, purchaseBillingIds, PURCHASE_SORTS, PURCHASE_VIEWS, purchaseViewWhere } from "./purchases/list";
+import { AWAITED_STATUSES, FINISHED_STATUSES, isBillingView, isPurchaseView, itemNames, paidInFull, purchaseBillingIds, PURCHASE_SORTS, PURCHASE_VIEWS, purchaseViewWhere } from "./purchases/list";
 import { operatorsFor, parseCriteria } from "./record-criteria";
 import { conditionWhere } from "./record-criteria-where";
 
@@ -109,5 +109,39 @@ describe("purchase order custom views", () => {
     // Every order has them (0 without lines): no empty test.
     expect(operatorsFor(PURCHASE_CRITERIA.subTotal)).toEqual(["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween"]);
     expect(parseCriteria({ conditions: [{ field: "total", operator: "between", value: ["1"] }] }, PURCHASE_CRITERIA, {}).dropped).toBe(1);
+  });
+});
+
+// Phase 266: the reference's item-level cost center and GL code, from the order's lines.
+describe("item-level cost center and GL code", () => {
+  const vclock = { now: clock.now, zone: "Asia/Kolkata", firstWeekday: 1 };
+  const where = (field: string, operator: string, value?: string | string[]) =>
+    conditionWhere({ field, operator: operator as "is", value }, PURCHASE_CRITERIA, vclock);
+
+  it("name each line's value once, in line order; a line without one has the order's", () => {
+    const lines = [{ costCenter: { name: "IT" }, glCode: null }, { costCenter: null, glCode: { name: "6100" } }, { costCenter: { name: "Facilities" } }, { costCenter: { name: "IT" } }];
+    expect(itemNames(lines, "costCenter")).toEqual(["IT", "Facilities"]);
+    expect(itemNames(lines, "costCenter", { name: "Ops" })).toEqual(["IT", "Ops", "Facilities"]);
+    expect(itemNames(lines, "glCode")).toEqual(["6100"]);
+    // An order without lines has no items, whatever its own.
+    expect(itemNames([], "costCenter", { name: "Ops" })).toEqual([]);
+  });
+
+  it("are List view columns, not offered as sorts (an order may have several)", () => {
+    expect(columnsOf("purchases").map((c) => c.key)).toEqual(expect.arrayContaining(["itemCostCenter", "itemGlCode"]));
+    expect(Object.keys(PURCHASE_SORTS)).not.toContain("itemCostCenter");
+    expect(Object.keys(PURCHASE_SORTS)).not.toContain("itemGlCode");
+  });
+
+  it("filter custom views on any line: is, is not (no line has it), empty and not empty", () => {
+    expect(operatorsFor(PURCHASE_CRITERIA.itemCostCenterId)).toEqual(["is", "isNot", "isEmpty", "isNotEmpty"]);
+    // A line of its own, or a line "Same as the order" on an order that has it.
+    const holds = (column: string, f: unknown) => ({ OR: [{ lines: { some: { [column]: f } } }, { AND: [{ [column]: { not: null } }, { [column]: f }, { lines: { some: { [column]: null } } }] }] });
+    expect(where("itemCostCenterId", "is", ["cc1", "cc2"])).toEqual(holds("costCenterId", { in: ["cc1", "cc2"] }));
+    expect(where("itemCostCenterId", "isNot", ["cc1"])).toEqual({ NOT: holds("costCenterId", { in: ["cc1"] }) });
+    expect(where("itemGlCodeId", "isEmpty")).toEqual({ NOT: holds("glCodeId", { not: null }) });
+    expect(where("itemGlCodeId", "isNotEmpty")).toEqual(holds("glCodeId", { not: null }));
+    // The order's own cost center keeps its column filter.
+    expect(where("costCenterId", "is", ["cc1"])).toEqual({ costCenterId: { in: ["cc1"] } });
   });
 });

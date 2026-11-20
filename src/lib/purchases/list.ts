@@ -115,6 +115,19 @@ export function purchaseBillingIds(view: BillingView, rows: BillingRow[]) {
   return rows.filter((o) => (view === "paymentDone" ? paidInFull(o) : o.invoices.length > 0 && !paidInFull(o))).map((o) => o.id);
 }
 
+/**
+ * Phase 266: the reference's item-level cost center or GL code of an order: those of its lines, each
+ * once, in line order. A line left "Same as the order" (none of its own) has the order's own, `fallback`.
+ * An order without lines has none.
+ */
+export function itemNames(
+  lines: readonly { costCenter?: { name: string } | null; glCode?: { name: string } | null }[],
+  key: "costCenter" | "glCode",
+  fallback?: { name: string } | null,
+): string[] {
+  return [...new Set(lines.map((l) => (l[key] ?? fallback)?.name).filter((n): n is string => Boolean(n)))];
+}
+
 /** The order before anyone picks a column: newest first, as the list always was. */
 export const purchaseViewOrder = (): Prisma.PurchaseOrderOrderByWithRelationInput[] => [{ createdAt: "desc" }, { id: "desc" }];
 

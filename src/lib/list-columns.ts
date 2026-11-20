@@ -231,6 +231,9 @@ export const LIST_COLUMN_SETS = {
       { key: "costCenter", label: "Cost center", default: false },
       { key: "expected", label: "Expected date", default: false },
       { key: "glCode", label: "GL code", default: false },
+      // Phase 266: the reference's item-level cost center and GL code (the lines', each once).
+      { key: "itemCostCenter", label: "Item cost center", default: false },
+      { key: "itemGlCode", label: "Item GL code", default: false },
       { key: "ordered", label: "Ordered date", default: false },
       { key: "owner", label: "Owner", default: false },
       { key: "request", label: "Service request", default: false },

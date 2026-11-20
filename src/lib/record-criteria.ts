@@ -13,7 +13,9 @@ export type Where = Record<string, unknown>;
 /**
  * A column a condition can test.
  * - text: free text on `path` (a column, or a relation's column such as ["requester", "name"]);
- * - ref: a record id in `column`, its choices from the page's `source` list;
+ * - ref: a record id in `column`, its choices from the page's `source` list; with `many`, the column of
+ *   each row of a to-many relation (Phase 266: a purchase order's lines), any row matching, and a row
+ *   without one taking the record's own `fallback` column (a line "Same as the order");
  * - choice: a fixed value in `column` (the stage), from `options`;
  * - date: a date and time in `column`; with `via`, the column of a related row picked by `match`
  *   (Phase 212: a change stage's own schedule, such as the UAT stage's scheduled start);
@@ -25,7 +27,7 @@ export type Where = Record<string, unknown>;
  */
 export type CriteriaField =
   | { kind: "text"; label: string; path: string[]; nullable?: boolean }
-  | { kind: "ref"; label: string; column: string; source: string; nullable?: boolean }
+  | { kind: "ref"; label: string; column: string; source: string; nullable?: boolean; many?: string; fallback?: string }
   | { kind: "choice"; label: string; column: string; options: Option[] }
   | { kind: "date"; label: string; column: string; nullable?: boolean; via?: DateVia }
   | { kind: "number"; label: string; column: string; nullable?: boolean; integer?: boolean }

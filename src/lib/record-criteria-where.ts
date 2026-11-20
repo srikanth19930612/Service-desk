@@ -213,6 +213,33 @@ function customWhere(key: string, kind: CustomKind, op: Operator, vs: string[], 
 }
 
 /**
+ * Phase 266: a choice held by each row of a to-many relation (a purchase order's lines, each with its
+ * own cost center). A row without one has the record's own `fallback` (a line "Same as the order"), and
+ * a record without rows has none. "Is" when some row has one of the values; "is not" when none has,
+ * which keeps records with no rows or no values, as "is not" keeps empty values elsewhere; "is empty"
+ * when no row has a value, "is not empty" when some row has.
+ */
+function manyRefWhere(relation: string, column: string, op: Operator, vs: string[], fallback?: string): Where {
+  const some = (f: unknown): Where => ({ [relation]: { some: { [column]: f } } });
+  // A row of its own with one of the values, or a row without one on a record whose own is one. The
+  // record's own is tested as set first, so a record without one makes that branch false, not unknown
+  // (unknown would stay unknown under NOT, and "is not" would lose the record).
+  const holds = (f: unknown): Where => (fallback ? { OR: [some(f), { AND: [{ [fallback]: { not: null } }, { [fallback]: f }, some(null)] }] } : some(f));
+  switch (op) {
+    case "is":
+      return holds({ in: vs });
+    case "isNot":
+      return { NOT: holds({ in: vs }) };
+    case "isEmpty":
+      return { NOT: holds({ not: null }) };
+    case "isNotEmpty":
+      return holds({ not: null });
+    default:
+      return {};
+  }
+}
+
+/**
  * The records a worked-out condition matches, which the list looks up before it filters (Phase 226:
  * custom-view-worked.ts). Without them, a worked-out condition matches nothing.
  */
@@ -240,6 +267,7 @@ export function conditionWhere(c: Condition, fields: FieldCatalogue, clock: Cloc
     }
     case "ref":
     case "choice": {
+      if (field.kind === "ref" && field.many) return manyRefWhere(field.many, field.column, c.operator, vs, field.fallback);
       const nullable = field.kind === "ref" && field.nullable !== false;
       switch (c.operator) {
         case "is":

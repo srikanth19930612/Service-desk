@@ -3616,7 +3616,7 @@ Seen in the reference on 14 November 2026: its purchase order list's views, List
 - **Search** over the name, the PO number and the vendor. **Table settings:** sort by PO #, Name, Created date, Required by, Expected date, Ordered date, Closed date or Updated date, either way (empty dates last); 10, 25, 50, 75 or 100 to a page.
 - **Custom views,** the Phase 173 builder with the order's columns: Name, Status (the order's own list), Vendor, Requested by, Owner and Approved by (by name), Cost center, GL code, Site, Required by, Expected, Ordered, Closed, Created and Updated dates, and the order's additional fields. Saved views are kept to the purchase list.
 - The status labels moved to `src/lib/purchases/labels.ts` (pure), still exported from the purchase service as before.
-- Delete and Trashed Purchase Orders came in Phase 192, the list's export in Phase 195, sorting on the total cost (and on status, vendor, owner and requester) in Phase 196. Not built: filtering on the total cost, and the reference's item-level cost center and GL code (ours are the order's).
+- Delete and Trashed Purchase Orders came in Phase 192, the list's export in Phase 195, sorting on the total cost (and on status, vendor, owner and requester) in Phase 196. Not built: filtering on the total cost, and the reference's item-level cost center and GL code (built in Phase 266).
 - **Tests:** unit tests for the views (every older key, Draft for the reference's Open, the overdue and next-days windows), paid in full against the order's total (a payment matching an invoice short of the total is not), the two billing views never both, the sort columns, the default columns and the catalogue; an integration test on real orders for every status view, overdue and the next 7 and 30 days, the billing views with real invoices and payments, conditions on status, vendor, owner and requester by name, an empty date and an additional field, a saved view kept to its list, and the List view columns per person; a browser test for the views, the List view with the column chooser and the total with tax, sorting by name, the Template view, and a custom view on status.
 
 ## Phase 181 — Attachments on each milestone and each project task
@@ -3794,7 +3794,7 @@ Seen in the reference while checking this phase (nothing was saved there): its p
 - **New sort columns** in Table settings (`PURCHASE_SORTS`, `src/lib/purchases/list.ts`): **Status**, in the order's life (draft, approval pending, approved, rejected, ordered, partly received, received, closed, cancelled), by the database; **Vendor**, **Requested by** and **Owner** by name; **Total cost** by amount; and **Cost center** and **GL code**, the order's own, standing in for the reference's item-level ones. The dates, PO # and Name stay as they were.
 - **Worked out per order** (`src/lib/purchases/sort.ts`, pure, and `computedSortIds` in `src/lib/purchases/list-query.ts`): the names and the total are sorted in code, since the database cannot put an order without a vendor or owner last both ways and the total is not stored (it is worked out from the lines, discount, taxes, shipping and adjustment, as the order's page does). Names go alphabetically, case and accents aside, numbers in order; orders without one come last whichever way; ties go by PO number, newest first, so a row keeps its place between pages. Such a sort reads only what it needs and looks through the newest 5,000 orders of the view, as the billing views do; the page then reads its rows by id.
 - **Everywhere the list goes:** both layouts, paging and the Data Export of the current view or of ticked rows (Phase 195) follow the chosen sort; All data stays newest first, as the reference's choice says nothing of the view. Sorted by one of these columns, the view (on the list and in its export) holds at most the 5,000 orders the sort looks through, not the export's 10,000.
-- Not built: the reference's Template sort (an order does not record the template it was made from), its item-level cost center and GL code, and filtering on the total cost.
+- Not built: the reference's Template sort (an order does not record the template it was made from), its item-level cost center and GL code (built in Phase 266), and filtering on the total cost.
 - **Tests:** unit tests for which sorts are worked out per order and that each is a column, the reference's column names, an order's value (a trimmed name, nothing, its total), the order by name (case aside, numbers in order, ties newest first, no vendor last both ways) and by total, and the Phase 180 test now expecting the total and status sorts; an integration test on real orders for status in the order's life both ways, vendor (a tie newest first, none last both ways), owner, requester and cost center by name, total cost both ways, the view and search kept, an unknown column meaning the view's order, and the export of the view and of ticked rows in the sort with All data newest first; a browser test for the columns offered, total cost both ways from Table settings with the address kept, the Template view in the sort, paging, and the export following the sort.
 
 ## Phase 197 — Record pages' header buttons and Actions as the reference has them
@@ -4595,7 +4595,7 @@ Phase 225 left out the reference's Sub Total, Discount, Sales Tax, Additional Ta
   - A view with such a condition reads every order's lines once, however many total conditions it has.
   - A view without one reads nothing more.
   - There is no cap; a desk with very many orders would see such views take longer.
-- **Not built:** sorting a custom view by a total beyond the list's own Total cost sort (Phase 196), and the reference's item-level cost center and GL code.
+- **Not built:** sorting a custom view by a total beyond the list's own Total cost sort (Phase 196), and the reference's item-level cost center and GL code (built in Phase 266).
 - **Tests:**
   - **Unit tests:**
     - A worked-out number matched to the cent, a range either way round, and a value that is not a number.
@@ -5827,6 +5827,39 @@ Phase 247 built three of the reference's Request Timespent Reports. Two more of 
     - a request never on hold is left out, and so is a request the reader may not see;
     - the Phase 247 report reads as before.
   - **A browser test:** a request put on hold with Stop timer shows in "Time elapsed under on-hold status", reached from the report library, with its status. In "Detailed on-hold time periods" it is one period, still on hold.
+
+## Phase 266 — Item-level cost center and GL code on the purchase order list
+
+Three earlier notes (Phases 192–196 and 226) recorded the reference's item-level cost center and GL code as missing from our purchase order list. Each line of an order already kept its own cost center and GL code (the order form's "Line N cost centre", where "Same as the order" leaves the line without one). The list, its export and its custom views only knew the order's own.
+
+- **What an item's value is:** a line's own cost center (or GL code), or for a line "Same as the order", the order's own, as the form says. An order without lines has none.
+- **Two List view columns,** off until picked in the Columns menu: Item cost center and Item GL code (`LIST_COLUMN_SETS.purchases`, `itemNames` in `src/lib/purchases/list.ts`).
+  - Each shows the order's items' values, each once, in line order.
+  - They are not offered as sorts: an order can have several values, so there is no single order to sort them in.
+- **The Data Export** gains the same two columns, after the order's own Cost center and GL code.
+- **Custom views** gain Item cost center and Item GL code (`PURCHASE_CRITERIA`):
+  - **is:** some item has one of the values;
+  - **is not:** no item has, which keeps orders without lines or values, as "is not" keeps empty values elsewhere;
+  - **is empty:** no item has a value;
+  - **is not empty:** some item has.
+
+  These sit beside the order's own Cost center and GL code conditions. A ref column can now be reached through a to-many relation with a fallback column (`many` and `fallback`, `src/lib/record-criteria.ts`). The order's own value is tested as set before it is compared, so "is not" keeps an order without one rather than losing it to the database's unknown.
+- **Fixed:** the purchase closure rule's "a cost centre (GL code) on every line" refused lines left "Same as the order" even when the order had one. It now counts the order's own for them.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - items' values each once, in line order, a line without one taking the order's, and none for an order without lines;
+    - the two columns offered, and not as sorts;
+    - the conditions' filters for is, is not, is empty and is not empty, and the order's own Cost center filter unchanged;
+    - the export's two columns after the order's own.
+  - **An integration test on real orders:**
+    - an order with lines in two cost centers;
+    - one with a line in another cost center than its own;
+    - one with a line "Same as the order";
+    - one with neither, and one without lines.
+
+    It checks is, is not, is empty and is not empty on the item cost center; is on the item GL code; and the order's own Cost center alone and joined with an item condition. It also checks that the closure rule takes a line "Same as the order" while still refusing one with neither, and the export's item columns.
+  - **A browser test:** an order's line gets a cost centre; the List view's Item cost center column, picked in the Columns menu, shows it; the columns are put back.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

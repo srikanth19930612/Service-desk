@@ -4,6 +4,7 @@
 import { csvLine } from "@/lib/csv-out";
 import { formatCustomValue, parseValues, type CustomFieldDef } from "@/lib/requests/custom-fields";
 import { PURCHASE_STATUS_LABEL } from "@/lib/purchases/labels";
+import { itemNames } from "@/lib/purchases/list";
 
 /** The most orders one export writes (the reference's "Upto 10000 records"). */
 export const EXPORT_LIMIT = 10_000;
@@ -42,6 +43,9 @@ export const PURCHASE_EXPORT_HEADER = [
   "Updated date",
   "Cost center",
   "GL code",
+  // Phase 266: the lines' (the reference's item-level), each once.
+  "Item cost center",
+  "Item GL code",
   "Site",
   "Service request",
   "Currency",
@@ -68,6 +72,8 @@ export type ExportOrder = {
   costCenter?: Named;
   glCode?: Named;
   site?: Named;
+  /** Phase 266: the lines' cost centers and GL codes. */
+  lines?: { costCenter?: Named; glCode?: Named }[];
 };
 
 export type ExportContext = {
@@ -101,6 +107,8 @@ export function purchaseExportRow(p: ExportOrder, total: number, request: string
     p.updatedAt,
     p.costCenter?.name,
     p.glCode?.name,
+    itemNames(p.lines ?? [], "costCenter", p.costCenter).join(", "),
+    itemNames(p.lines ?? [], "glCode", p.glCode).join(", "),
     p.site?.name,
     request,
     p.currency ?? ctx.currency,

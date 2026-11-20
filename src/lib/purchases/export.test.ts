@@ -45,9 +45,22 @@ describe("the reference's choices", () => {
 describe("an order's line", () => {
   it("has the order's own columns, its currency or the desk's, and its total", () => {
     expect(purchaseExportRow(order(), 12345.5, "SR-7", ctx)).toBe(
-      "PO-42,Desks for the new floor,Ordered,Acme Furniture,Asha Rao,,Ben Ode,2026-11-10T09:30:00.000Z,2026-11-30,,2026-11-11T08:00:00.000Z,,2026-11-12T10:00:00.000Z,Facilities,,Bengaluru,SR-7,INR,12345.50",
+      "PO-42,Desks for the new floor,Ordered,Acme Furniture,Asha Rao,,Ben Ode,2026-11-10T09:30:00.000Z,2026-11-30,,2026-11-11T08:00:00.000Z,,2026-11-12T10:00:00.000Z,Facilities,,,,Bengaluru,SR-7,INR,12345.50",
     );
     expect(purchaseExportRow(order({ currency: "USD" }), 10, null, ctx).split(",").slice(-3)).toEqual(["", "USD", "10.00"]);
+  });
+
+  it("has the lines' cost centers and GL codes after the order's own, each once (Phase 266)", () => {
+    const lines = [
+      { costCenter: { name: "Facilities" }, glCode: { name: "6100" } },
+      { costCenter: { name: "IT" }, glCode: null },
+      { costCenter: { name: "Facilities" }, glCode: { name: "6100" } },
+    ];
+    const cells = purchaseExportRow(order({ lines }), 1, null, ctx);
+    const at = PURCHASE_EXPORT_HEADER.indexOf("Item cost center");
+    expect(PURCHASE_EXPORT_HEADER[at - 1]).toBe("GL code");
+    expect(PURCHASE_EXPORT_HEADER[at + 1]).toBe("Item GL code");
+    expect(cells).toContain(',Facilities,,"Facilities, IT",6100,Bengaluru,');
   });
 
   it("quotes commas and quotes, and keeps a spreadsheet from running a name as a formula", () => {

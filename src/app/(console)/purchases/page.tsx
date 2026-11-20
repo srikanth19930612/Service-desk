@@ -22,7 +22,7 @@ import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { pageSizeOf } from "@/lib/list-table";
 import { formatMoney, moneyFormatter } from "@/lib/money";
 import { PURCHASE_STATUS_LABEL } from "@/lib/purchases/labels";
-import { AWAITED_STATUSES, PURCHASE_VIEWS, type PurchaseView } from "@/lib/purchases/list";
+import { AWAITED_STATUSES, itemNames, PURCHASE_VIEWS, type PurchaseView } from "@/lib/purchases/list";
 import { inIdOrder, listSortIds, purchaseListQuery } from "@/lib/purchases/list-query";
 import { fieldColumns, fieldOf, fieldText } from "@/lib/list-fields";
 import { orderTotal, PURCHASE_TRASH_DAYS } from "@/lib/purchases/service";
@@ -39,12 +39,17 @@ const FORM = "purchase-bulk";
 const layoutLink = (on: boolean) => cx("flex w-[2rem] items-center justify-center", on ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50");
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
-const LINES = { select: { quantity: true, unitPrice: true, taxRate: true } } as const;
-/** What each List view column needs loaded (the total needs the lines). */
+// The lines, for the total and (Phase 266) the item-level cost center and GL code; one shape, so the
+// columns that need them merge into one include.
+const LINES = { select: { quantity: true, unitPrice: true, taxRate: true, costCenter: { select: { name: true } }, glCode: { select: { name: true } } }, orderBy: { sortOrder: "asc" } } as const;
+/** What each List view column needs loaded (the total and the item columns need the lines). */
 const COLUMN_INCLUDE: Record<string, Prisma.PurchaseOrderInclude> = {
   requestedBy: { requestedBy: { select: { name: true } } },
   vendor: { vendor: { select: { name: true } } },
   total: { lines: LINES },
+  // A line "Same as the order" has the order's own.
+  itemCostCenter: { lines: LINES, costCenter: { select: { name: true } } },
+  itemGlCode: { lines: LINES, glCode: { select: { name: true } } },
   approvedBy: { approvedBy: { select: { name: true } } },
   costCenter: { costCenter: { select: { name: true } } },
   glCode: { glCode: { select: { name: true } } },
@@ -333,7 +338,7 @@ type PurchaseRow = {
   salesTaxPercent: { toString(): string };
   additionalTaxPercent: { toString(): string };
   costAdjustment: { toString(): string };
-  lines?: { quantity: number; unitPrice: { toString(): string }; taxRate: { toString(): string } | null }[];
+  lines?: { quantity: number; unitPrice: { toString(): string }; taxRate: { toString(): string } | null; costCenter?: Named; glCode?: Named }[];
   request?: { number: number; kind: "INCIDENT" | "SERVICE_REQUEST" } | null;
 } & Partial<Record<"requestedBy" | "vendor" | "approvedBy" | "costCenter" | "glCode" | "owner" | "site", Named>>;
 
@@ -356,6 +361,12 @@ function purchaseCell(key: string, p: PurchaseRow): ReactNode {
       return p.closedAt ? formatDateTime(p.closedAt) : dash;
     case "request":
       return dash;
+    // Phase 266: the lines' cost centers or GL codes, each once (a line "Same as the order" has the order's).
+    case "itemCostCenter":
+    case "itemGlCode": {
+      const names = key === "itemCostCenter" ? itemNames(p.lines ?? [], "costCenter", p.costCenter) : itemNames(p.lines ?? [], "glCode", p.glCode);
+      return names.length ? names.join(", ") : dash;
+    }
     default: {
       const v = p[key as "vendor"];
       return v?.name ?? dash;

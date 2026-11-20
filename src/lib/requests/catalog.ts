@@ -103,6 +103,19 @@ export function readAnswers(questions: Question[], form: FormData): { answers: A
   return { answers, errors };
 }
 
+/**
+ * Phase 281: the answers to save when a request's answers are edited. The form asks only the
+ * template's current questions, so the stored answers to questions taken off the template since
+ * (or re-added under a new id) were never on it; they stay, after the answers given. Pure.
+ */
+export function withUnaskedAnswers(stored: unknown, given: Answer[], questions: Question[]): Answer[] {
+  const asked = new Set(questions.map((q) => q.id));
+  const kept = (Array.isArray(stored) ? stored : []).filter(
+    (a): a is Answer => Boolean(a) && typeof a === "object" && typeof a.id === "string" && typeof a.label === "string" && typeof a.value === "string" && !asked.has(a.id),
+  );
+  return [...given, ...kept.filter((a, i) => kept.findIndex((b) => b.id === a.id) === i)];
+}
+
 /** Turns approval rules into approver ids per stage. Stages with nobody resolvable are dropped. */
 export function resolveApprovers(
   config: ApprovalConfig,

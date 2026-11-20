@@ -1,5 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { isVisibleTo, readAnswers, resolveApprovers, type Question } from "./catalog";
+import { isVisibleTo, readAnswers, resolveApprovers, withUnaskedAnswers, type Question } from "./catalog";
+
+// Phase 281: the answers to save keep those to questions no longer on the template.
+describe("withUnaskedAnswers", () => {
+  const questions: Question[] = [
+    { id: "model", label: "Model", type: "TEXT", required: false },
+    { id: "why", label: "Justification", type: "TEXT", required: false },
+  ];
+  const stored = [
+    { id: "model", label: "Model", value: "Small" },
+    { id: "old", label: "Cost centre", value: "CC-9" },
+    { id: "why", label: "Justification", value: "New starter" },
+  ];
+
+  it("keeps the stored answers to questions no longer asked, after the answers given", () => {
+    expect(withUnaskedAnswers(stored, [{ id: "model", label: "Model", value: "Large" }], questions)).toEqual([
+      { id: "model", label: "Model", value: "Large" },
+      { id: "old", label: "Cost centre", value: "CC-9" },
+    ]);
+  });
+
+  it("drops an answer to a question still asked and left empty", () => {
+    expect(withUnaskedAnswers(stored, [], questions)).toEqual([{ id: "old", label: "Cost centre", value: "CC-9" }]);
+  });
+
+  it("ignores stored values that are not answers, and repeats", () => {
+    const odd = [null, "x", { id: "old" }, { id: "old", label: "A", value: "1" }, { id: "old", label: "A", value: "2" }];
+    expect(withUnaskedAnswers(odd, [], questions)).toEqual([{ id: "old", label: "A", value: "1" }]);
+    expect(withUnaskedAnswers(null, [], questions)).toEqual([]);
+    expect(withUnaskedAnswers({ id: "old" }, [], questions)).toEqual([]);
+  });
+});
 
 const form = (entries: [string, string][]) => {
   const fd = new FormData();

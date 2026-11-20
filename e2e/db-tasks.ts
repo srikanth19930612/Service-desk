@@ -474,6 +474,39 @@ async function matrixRead() {
   console.log(`P280 ${JSON.stringify(cells.map((c) => `${c.impactId}=${c.priorityId}`).sort())}`);
 }
 
+/**
+ * Phase 281: an "E2E P281 Laptop" service whose request (by the E2E requester) answered "Cost centre",
+ * a question then taken off the service. Prints the request's number after "P281 ".
+ */
+async function answersSetup() {
+  await db.requestTemplate.deleteMany({ where: { name: "E2E P281 Laptop" } });
+  const asked = [
+    { id: "model", label: "Laptop model", type: "SELECT", required: true, options: ["Small", "Large"] },
+    { id: "why", label: "Justification", type: "TEXT", required: false },
+  ];
+  const template = await db.requestTemplate.create({ data: { name: "E2E P281 Laptop", kind: "SERVICE_REQUEST", questions: [...asked, { id: "cc", label: "Cost centre", type: "TEXT", required: false }] } });
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({
+    data: {
+      number: Number(nextval),
+      subject: `E2E P281 laptop ${Date.now().toString(36)}`,
+      kind: "SERVICE_REQUEST",
+      templateId: template.id,
+      requesterId: requester.id,
+      statusId: open.id,
+      answers: [
+        { id: "model", label: "Laptop model", value: "Small" },
+        { id: "why", label: "Justification", value: "E2E P281 new starter" },
+        { id: "cc", label: "Cost centre", value: "E2E P281 CC-9" },
+      ],
+    },
+  });
+  await db.requestTemplate.update({ where: { id: template.id }, data: { questions: asked } });
+  console.log(`P281 ${request.number}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -507,7 +540,9 @@ const task = process.argv[2];
                               ? matrixRead()
                               : task === "matrix-clear"
                                 ? matrixClear()
-                                : cleanup())
+                                : task === "answers"
+                                  ? answersSetup()
+                                  : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

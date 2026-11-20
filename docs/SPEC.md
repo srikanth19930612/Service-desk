@@ -6264,7 +6264,7 @@ Saving a purchase order replaces all its lines with the rows the form sent. The 
   - **Technician group members** (Setup > Technician groups): only active technicians are drawn, so an inactive technician's membership is removed on save. (Fixed in Phase 279.)
   - **A technician's groups** (Setup > Users): only active groups are drawn, so membership of an inactive group is removed on save. (Fixed in Phase 279.)
   - **The priority matrix:** only active impacts and urgencies are drawn and the save deletes every cell first, so cells of an inactive impact or urgency are lost. (Fixed in Phase 280.)
-  - **Service request answers:** only the template's current questions are drawn, so answers to a question since removed from the template are dropped when the request's answers are edited.
+  - **Service request answers:** only the template's current questions are drawn, so answers to a question since removed from the template are dropped when the request's answers are edited. (Fixed in Phase 281.)
 - **No migration and no new setting.**
 - **Tests:**
   - **Unit tests:**
@@ -6329,6 +6329,20 @@ The priority matrix (Setup > Priority matrix) draws a cell for each active impac
   - **Integration tests:** a save keeps the three cells of an inactive impact or urgency while setting the one posted; an empty posted cell is cleared and only it; a cell's inactive priority posted back stays; cells naming a missing impact, urgency or priority are skipped.
   - **A browser test:** a cell of an inactive priority shows it, selected; an inactive impact has no row; saving keeps both cells; choosing an active priority replaces it while the hidden cell stays. With the old page it fails at the cell (shown as "—"); with the old save it fails at the hidden cell (deleted).
   - **Other browser tests** on requests still pass (requests, Phase 272).
+
+## Phase 281 — Answers to questions taken off a service stay
+
+A service request's answers are edited on two forms: the console's Resources (technicians) and the portal's edit form (the requester). Both ask the service's current questions, and both saves replaced every stored answer with those given. So an answer to a question since taken off the service, or re-added under a new id, was lost the next time anyone saved either form, and the portal's save recorded it as removed. The request's details show every stored answer, so the loss was visible only afterwards. This was the last of the five forms named in Phase 277.
+
+- **The saves** (`withUnaskedAnswers` in `src/lib/requests/catalog.ts`, used by `updateResources` and `portalEdit`): the answers given to the questions asked replace those questions' answers; stored answers to questions no longer asked stay, after them. An answer to a question still asked and left empty is removed, as before. Stored values that are not answers, and repeats, are left out.
+- **Unchanged:** a new request stores the answers to its questions; changed answers still restart the service's approvals when that setting is on (the kept answers are not counted as changes).
+- **Not built:** the forms cannot change an answer to a question no longer asked; put the question back on the service to change it.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the answers to save keep those to questions no longer asked, after the answers given; an answer still asked and left empty goes; odd stored values and repeats are left out.
+  - **Integration tests:** saving the Resources keeps the removed question's answer while changing and clearing others, and records nothing for it; a portal edit (as its action builds the answers) keeps it with only the changed answer recorded; without keeping, the answer is lost and recorded as removed.
+  - **A browser test:** a request answered "Cost centre" before that question was taken off its service keeps the answer after a technician changes the model in Resources. With the old save it fails: the answer is gone from the details.
+  - **Other browser tests** on answers and the portal still pass (Phases 62, 126 and 276, and the portal).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

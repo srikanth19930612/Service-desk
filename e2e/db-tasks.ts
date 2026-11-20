@@ -148,6 +148,8 @@ async function cleanup() {
   // Votes on seeded articles by throwaway users go with the users.
   await db.sla.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.technicianGroup.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  // Phase 280: the priority matrix test's impact and priority (their cells go with them).
+  await matrixClear();
   await db.site.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.department.deleteMany({ where: { name: { startsWith: "E2E " } } });
   // Export jobs the test users made, with their files (a failed run can leave one behind).
@@ -439,6 +441,39 @@ async function membershipRead(groupId: string | undefined) {
   console.log(`P279 ${JSON.stringify({ members: g.members.map((m) => m.userId).sort(), notifyNewIds: g.notifyNewIds })}`);
 }
 
+/** Phase 280: the matrix's E2E impacts and priorities go (their cells with them). */
+async function matrixClear() {
+  await db.impact.deleteMany({ where: { name: { startsWith: "E2E P280 " } } });
+  await db.priority.deleteMany({ where: { name: { startsWith: "E2E P280 " } } });
+}
+
+/**
+ * Phase 280: an active impact "E2E P280 team" whose cell with the first active urgency holds an
+ * inactive priority "E2E P280 gone", and an inactive impact "E2E P280 site" with a cell of its own.
+ * Prints the ids as JSON after "P280 ".
+ */
+async function matrixSetup() {
+  await matrixClear();
+  const urgency = await db.urgency.findFirstOrThrow({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+  const priority = await db.priority.findFirstOrThrow({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+  const team = await db.impact.create({ data: { name: "E2E P280 team", sortOrder: 9001 } });
+  const site = await db.impact.create({ data: { name: "E2E P280 site", sortOrder: 9002, isActive: false } });
+  const gone = await db.priority.create({ data: { name: "E2E P280 gone", sortOrder: 9001, isActive: false } });
+  await db.priorityMatrix.createMany({
+    data: [
+      { impactId: team.id, urgencyId: urgency.id, priorityId: gone.id },
+      { impactId: site.id, urgencyId: urgency.id, priorityId: priority.id },
+    ],
+  });
+  console.log(`P280 ${JSON.stringify({ team: team.id, site: site.id, gone: gone.id, urgency: urgency.id, urgencyName: urgency.name, priority: priority.id })}`);
+}
+
+/** Phase 280: the cells of the E2E impacts, as "impact=priority" (by id) JSON after "P280 ". */
+async function matrixRead() {
+  const cells = await db.priorityMatrix.findMany({ where: { impact: { name: { startsWith: "E2E P280 " } } } });
+  console.log(`P280 ${JSON.stringify(cells.map((c) => `${c.impactId}=${c.priorityId}`).sort())}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -466,7 +501,13 @@ const task = process.argv[2];
                         ? membershipSetup(process.argv[3])
                         : task === "members-of"
                           ? membershipRead(process.argv[3])
-                          : cleanup())
+                          : task === "matrix"
+                            ? matrixSetup()
+                            : task === "matrix-read"
+                              ? matrixRead()
+                              : task === "matrix-clear"
+                                ? matrixClear()
+                                : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

@@ -6263,7 +6263,7 @@ Saving a purchase order replaces all its lines with the rows the form sent. The 
   - **"Assets involved" and "CIs involved"** on problem, change and release edit forms: the pickers offer only what the editing person may see (at most 1000 each), so links someone else made outside that scope are removed on save (`src/lib/involved.ts`). (Fixed in Phase 278.)
   - **Technician group members** (Setup > Technician groups): only active technicians are drawn, so an inactive technician's membership is removed on save. (Fixed in Phase 279.)
   - **A technician's groups** (Setup > Users): only active groups are drawn, so membership of an inactive group is removed on save. (Fixed in Phase 279.)
-  - **The priority matrix:** only active impacts and urgencies are drawn and the save deletes every cell first, so cells of an inactive impact or urgency are lost.
+  - **The priority matrix:** only active impacts and urgencies are drawn and the save deletes every cell first, so cells of an inactive impact or urgency are lost. (Fixed in Phase 280.)
   - **Service request answers:** only the template's current questions are drawn, so answers to a question since removed from the template are dropped when the request's answers are edited.
 - **No migration and no new setting.**
 - **Tests:**
@@ -6315,6 +6315,20 @@ A technician group's form (Setup > Technician groups) lists only active technici
   - **Integration tests:** a group keeps an inactive technician and a requester among its members while taking the technicians ticked, and unticking everything removes only the listed technicians; a new group starts with those ticked; a technician keeps an inactive group's membership while the active groups follow the ticks.
   - **A browser test:** saving a group with an inactive member keeps the member and their place on the notify list; saving E2E Tech's form keeps their inactive group; unticking the active group removes only it. With the old saves it fails at once: the inactive member is lost.
   - **Other browser tests** on these forms still pass (admin, requests, Phases 19, 59 and 252).
+
+## Phase 280 — The priority matrix keeps the cells it does not show
+
+The priority matrix (Setup > Priority matrix) draws a cell for each active impact and active urgency, offering the active priorities, and its save deleted every cell before writing back those posted. So the cells of an impact or urgency switched off were lost on the next save, and they were missing when it was switched back on. And a cell set to a priority since switched off showed as "—" (the list had no such choice) and was cleared on save, so requests with that impact and urgency silently lost their matrix priority. This was the fourth form named in Phase 277.
+
+- **The save** (`savePriorityCells` in `src/lib/priority-matrix.ts`): changes only the cells the page posted. A chosen priority is set, an empty choice clears that cell, and cells the page did not post (an impact or urgency switched off) stay as they are. Cells naming an impact, urgency or priority that no longer exists are skipped. The audit entry counts the cells set and cleared.
+- **The page:** a cell whose priority is switched off offers it, selected, as "Name (inactive)", until another is chosen. The description says impacts and urgencies switched off are not shown and their cells are kept.
+- **Not built:** the matrix cannot show or edit the cells of an impact or urgency switched off; switch it on to change them.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the posted cells are read from the cell fields (empty as none), leaving out anything that is not a whole cell field, and files.
+  - **Integration tests:** a save keeps the three cells of an inactive impact or urgency while setting the one posted; an empty posted cell is cleared and only it; a cell's inactive priority posted back stays; cells naming a missing impact, urgency or priority are skipped.
+  - **A browser test:** a cell of an inactive priority shows it, selected; an inactive impact has no row; saving keeps both cells; choosing an active priority replaces it while the hidden cell stays. With the old page it fails at the cell (shown as "—"); with the old save it fails at the hidden cell (deleted).
+  - **Other browser tests** on requests still pass (requests, Phase 272).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

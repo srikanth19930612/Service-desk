@@ -161,13 +161,22 @@ export default async function PortalSettingsPage() {
               <FieldError name="validDays" />
             </Field>
           </div>
-          <Field label="Introduction" name="intro">
+          {/* Phase 256: the reference's four survey messages. */}
+          <Field label="Welcome message" name="intro" hint="Shown when the survey opens.">
             <Textarea name="intro" rows={2} defaultValue={survey.intro} />
             <FieldError name="intro" />
           </Field>
-          <Field label="Thank-you message" name="thanks">
+          <Field label="Thanks message" name="beforeSend" hint="Shown just above the Send button. Leave blank for none.">
+            <Textarea name="beforeSend" rows={2} defaultValue={survey.beforeSend} />
+            <FieldError name="beforeSend" />
+          </Field>
+          <Field label="Success message" name="thanks" hint="Shown once the answers are sent.">
             <Textarea name="thanks" rows={2} defaultValue={survey.thanks} />
             <FieldError name="thanks" />
+          </Field>
+          <Field label="Failure message" name="failure" hint="Shown to someone who already answered. Leave blank for the standard text.">
+            <Textarea name="failure" rows={2} defaultValue={survey.failure} />
+            <FieldError name="failure" />
           </Field>
         </ActionForm>
       </Card>

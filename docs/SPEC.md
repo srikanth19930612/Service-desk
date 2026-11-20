@@ -5570,6 +5570,22 @@ The reference's Maintenance Management > Configuration has "Maintenance ID Setti
   - **An integration test:** on the real sequences, a task number moved forward and the next task schedule taking it, under a set prefix; the other kinds untouched; numbers behind or used refused, non-numbers too; the number already next accepted without moving; the default prefixes and their length limit.
   - **A browser test:** a task prefix and a number forward saved and shown again; a number backwards refused with its reason, with nothing saved; the prefix put back afterwards.
 
+## Phase 256 — Survey messages
+
+The reference's Survey Settings have four Survey Details messages. From its public help: the Welcome message is shown when the survey opens; the Success message once it has been answered; the Failure message to someone who already answered; and the Thanks message just before the submit button. Ours had an introduction and a thank-you message (shown after sending), and a fixed text for an answered survey.
+
+- **Setup > Portal settings > Satisfaction survey** now has the four, by the reference's names:
+  - "Welcome message": our introduction, as before.
+  - "Thanks message": new, shown just above the Send button. Blank by default, so nothing shows until it is written.
+  - "Success message": our thank-you message, shown once the answers are sent, as before.
+  - "Failure message": new, shown to someone who opens or sends a survey already answered. It starts as the text shown before ("Thanks, we already have your answers for this request."); left blank, that text shows.
+- **Survey translations** (Phase 110) list the messages by the same names, with a box for the Thanks message; a translation's Failure message replaces the answered text, as before.
+- The expired and not-valid link texts stay fixed (translatable), as the reference has no setting for them.
+- **Tests:**
+  - **Unit tests:** the four messages from the settings, blanks (no Thanks message, the standard Failure text), and their translations.
+  - **An integration test:** on a real survey, a second submission and the page's check both give the Failure message set; blank, the standard text; the Thanks message in the survey's texts.
+  - **A browser test:** the four messages offered; the Thanks and Failure messages saved and shown again; the Thanks message shown above the Send button in the survey preview (settings put back afterwards).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

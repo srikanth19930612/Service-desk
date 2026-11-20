@@ -66,6 +66,18 @@ describe("translating the survey", () => {
     expect(out.texts.thanks).toBe("Thanks!");
   });
 
+  it("takes the reference's Thanks and Failure messages from the settings (Phase 256)", () => {
+    const texts = defaultSurveyTexts({ intro: "Tell us.", thanks: "Sent, thank you.", beforeSend: " Your answers help us. ", failure: "Already done, thanks." });
+    expect([texts.intro, texts.beforeSend, texts.thanks, texts.answered]).toEqual(["Tell us.", "Your answers help us.", "Sent, thank you.", "Already done, thanks."]);
+    // Blank: no Thanks message, and the standard text for someone who already answered.
+    const plain = defaultSurveyTexts({ intro: "Tell us.", thanks: "Thanks!", beforeSend: "", failure: "  " });
+    expect([plain.beforeSend, plain.answered]).toEqual(["", "Thanks, we already have your answers for this request."]);
+    // Translated like the other texts.
+    const t = parseTranslation({ questions: {}, levels: {}, messages: { beforeSend: "Diolch.", answered: "Wedi'i wneud." } });
+    const out = translateSurvey({ ...survey, texts }, t);
+    expect([out.texts.beforeSend, out.texts.answered, out.texts.thanks]).toEqual(["Diolch.", "Wedi'i wneud.", "Sent, thank you."]);
+  });
+
   it("follows a level that moved, since levels are keyed by name", () => {
     const t = parseTranslation({ questions: {}, levels: { Poor: "Mauvais" }, messages: {} });
     expect(translateSurvey({ ...survey, levels: ["Good", "Poor"] }, t).levels).toEqual(["Good", "Mauvais"]);

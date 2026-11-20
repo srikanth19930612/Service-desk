@@ -70,6 +70,8 @@ export function SurveyForm({
           <textarea name="comment" rows={3} className="mt-2 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
         </label>
         <FormError message={state?.error} />
+        {/* Phase 256: the reference's Thanks Message, just above the Send button. */}
+        {texts.beforeSend ? <p className="whitespace-pre-line text-sm text-slate-700">{texts.beforeSend}</p> : null}
         <Button type="submit" disabled={pending || preview}>
           {texts.send}
         </Button>

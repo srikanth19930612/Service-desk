@@ -262,8 +262,14 @@ export const SETTINGS = {
     everyNth: z.number().int().min(1).max(100).default(1),
     /** Days the survey link stays valid. */
     validDays: z.number().int().min(1).max(90).default(14),
+    /** The reference's Welcome Message, shown when the survey opens. */
     intro: z.string().max(1000).default("Please tell us how we did with your request. It takes under a minute."),
+    /** The reference's Success Message, shown once the answers are sent. */
     thanks: z.string().max(1000).default("Thank you for your feedback."),
+    /** Phase 256, the reference's Thanks Message: shown just above the Send button (blank: none). */
+    beforeSend: z.string().max(1000).default(""),
+    /** Phase 256, the reference's Failure Message: for someone who already answered (blank: the standard text). */
+    failure: z.string().max(1000).default("Thanks, we already have your answers for this request."),
   }),
   /** Instance settings (Setup > Instance settings); saved by their own page, logo included. */
   instance: z.object({

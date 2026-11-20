@@ -6399,6 +6399,21 @@ A single or multiple choice additional field (on requests and on every record th
   - **A browser test:** a problem's edit form shows its removed value, selected and marked, and keeps it when only the title changes. With the old code it fails: the field shows "Choose…".
   - **Other browser tests** on additional fields still pass (Phases 8, 12, 33, 84, 94, 107, 114, 117, 124, 215, 216, 222, 224 and 264, and the gaps tests).
 
+## Phase 286 — A request template keeps choices switched off since they were made
+
+A request template's form offered its service category, its portal visibility sites and its approval stages' people and organization roles from active choices only (the people from the first thousand).
+
+- **What was lost:**
+  - **Service category:** a category switched off after it was chosen showed as "— None —" and was cleared on the next save, taking the service off its place in the portal catalog.
+  - **Portal sites:** a site switched off after it was chosen was dropped. With no portal choice left, everyone may use the template, so the save widened who could request the service.
+  - **Approvers:** a stage's person (switched off, or past the first thousand) or organization role (switched off) was not shown. It stayed only while nobody touched that stage; editing the stage dropped it.
+- **The fix** (`listedOrChosen`, `choiceLabel` from Phase 284): the page lists the choices the template already holds besides the active ones, marked "(inactive)" when switched off, and selected, so the save keeps them until someone changes them.
+- **Not built:** the template's lists of user groups and departments already offered every one; its additional fields' per-template settings still list only active fields (switching a field off keeps its stored settings, but saving the template drops them).
+- **No migration and no new setting.**
+- **Tests:**
+  - **A browser test:** a service template whose category, portal site and stage approver were switched off shows each, marked and selected, and keeps all three when saved. With the old page it fails at the category ("— None —").
+  - **Other browser tests** on templates and the portal still pass (Phases 17, 21, 61, 101, 102, 105, 113, 114, 116, 117, 120 and 122, and the portal).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

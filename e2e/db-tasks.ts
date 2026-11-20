@@ -597,6 +597,38 @@ async function removedChoice(step: string | undefined) {
   console.log(`P285 ${JSON.stringify({ number: problem.number })}`);
 }
 
+/**
+ * Phase 286: an "E2E P286 template" service whose category, portal site and stage approver were all
+ * switched off since they were chosen. "make <email>" prints its id after "P286 "; "read" prints what
+ * it holds; "off" removes the category (the run's cleanup takes the rest).
+ */
+async function templateKept(step: string | undefined, email: string | undefined) {
+  if (step === "read") {
+    const t = await db.requestTemplate.findFirstOrThrow({ where: { name: "E2E P286 template" } });
+    console.log(`P286 ${JSON.stringify({ serviceCategoryId: t.serviceCategoryId, visibility: t.visibility, approvalConfig: t.approvalConfig })}`);
+    return;
+  }
+  await db.requestTemplate.deleteMany({ where: { name: "E2E P286 template" } });
+  await db.serviceCategory.deleteMany({ where: { name: "E2E P286 category" } });
+  await db.site.deleteMany({ where: { name: "E2E P286 site" } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await db.user.deleteMany({ where: { email } });
+  const gone = await db.user.create({ data: { email, name: "E2E P286 Gone", userType: "TECHNICIAN", isActive: false } });
+  const category = await db.serviceCategory.create({ data: { name: "E2E P286 category", isActive: false } });
+  const site = await db.site.create({ data: { name: "E2E P286 site", isActive: false } });
+  const t = await db.requestTemplate.create({
+    data: {
+      name: "E2E P286 template",
+      kind: "SERVICE_REQUEST",
+      serviceCategoryId: category.id,
+      visibility: { userGroupIds: [], siteIds: [site.id], departmentIds: [] },
+      approvalConfig: [{ approvers: [{ type: "user", userId: gone.id }] }],
+    },
+  });
+  console.log(`P286 ${JSON.stringify({ template: t.id, category: category.id, site: site.id, gone: gone.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -640,7 +672,9 @@ const task = process.argv[2];
                                         ? keptChoices(process.argv[3], process.argv[4])
                                         : task === "removed-choice"
                                           ? removedChoice(process.argv[3])
-                                          : cleanup())
+                                          : task === "template-kept"
+                                            ? templateKept(process.argv[3], process.argv[4])
+                                            : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

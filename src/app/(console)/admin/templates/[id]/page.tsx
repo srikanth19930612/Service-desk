@@ -3,6 +3,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { ApprovalsEditor, QuestionsEditor, TaskTemplatesEditor } from "@/components/catalog-editors";
 import { parseApprovalConfig, parseQuestions, parseTaskTemplates, parseVisibility } from "@/lib/requests/catalog";
 import { parseDefaults, parseFieldConfig, TEMPLATE_FIELDS } from "@/lib/requests/form-fields";
@@ -18,20 +19,31 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
   await requireAdmin("admin.templates");
   const { id } = await params;
   const isNew = id === "new";
-  const [template, options, serviceCategories, userGroupRows, peopleRows, customFields, lifeCycles, orgRoles] = await Promise.all([
-    isNew ? null : db.requestTemplate.findUnique({ where: { id } }),
+  const template = isNew ? null : await db.requestTemplate.findUnique({ where: { id } });
+  if (!isNew && !template) notFound();
+  // Phase 284/286: choices the template already holds stay listed (marked when switched off), so a
+  // save keeps them: its service category, the approvers and roles of its stages, its portal sites.
+  const visibility = parseVisibility(template?.visibility);
+  const chosenApprovers = parseApprovalConfig(template?.approvalConfig).flatMap((s) => s.approvers);
+  const chosenUsers = chosenApprovers.flatMap((a) => (a.type === "user" ? [a.userId] : []));
+  const chosenRoles = chosenApprovers.flatMap((a) => (a.type === "org_role" ? [a.roleId] : []));
+  const personPick = { id: true, name: true, email: true, isActive: true } as const;
+  const [options, serviceCategories, userGroupRows, firstPeople, chosenPeople, customFields, lifeCycles, orgRoles, chosenSites] = await Promise.all([
     loadRequestOptions(),
-    db.serviceCategory.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    db.serviceCategory.findMany({ where: listedOrChosen({ isActive: true }, template?.serviceCategoryId ? [template.serviceCategoryId] : []), orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     db.userGroup.findMany({ orderBy: { name: "asc" } }),
-    db.user.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 1000 }),
+    db.user.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: personPick, take: 1000 }),
+    chosenUsers.length ? db.user.findMany({ where: { id: { in: chosenUsers } }, select: personPick }) : [],
     db.customField.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
     db.lifeCycle.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
-    db.orgRole.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.orgRole.findMany({ where: listedOrChosen({ isActive: true }, chosenRoles), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
+    visibility.siteIds.length ? db.site.findMany({ where: { id: { in: visibility.siteIds }, isActive: false }, select: { id: true, name: true } }) : [],
   ]);
-  if (!isNew && !template) notFound();
   const userGroups = userGroupRows.map((g) => ({ value: g.id, label: g.name }));
-  const people = peopleRows.map((p) => ({ value: p.id, label: `${p.name} (${p.email})` }));
-  const visibility = parseVisibility(template?.visibility);
+  const people = [...new Map([...firstPeople, ...chosenPeople].map((p) => [p.id, p])).values()]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((p) => ({ value: p.id, label: choiceLabel(`${p.name} (${p.email})`, p.isActive) }));
+  const siteOptions = [...options.site, ...chosenSites.map((s) => ({ value: s.id, label: choiceLabel(s.name, false) }))];
   const defaults = parseDefaults(template?.defaults);
   const config = parseFieldConfig(template?.fieldConfig);
   // Where each field sits in the form layout and in the requester view, for the designers.
@@ -120,7 +132,7 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
             <Field label="Service category" name="serviceCategoryId" hint="Where it appears in the portal catalog.">
               <Select
                 name="serviceCategoryId"
-                options={serviceCategories.map((c) => ({ value: c.id, label: c.name }))}
+                options={serviceCategories.map((c) => ({ value: c.id, label: choiceLabel(c.name, c.isActive) }))}
                 placeholder="— None —"
                 defaultValue={template?.serviceCategoryId ?? ""}
               />
@@ -140,7 +152,7 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
           </div>
           <div>
             <h3 className="mb-2 text-sm font-medium">Approvals (started automatically when the request is submitted)</h3>
-            <ApprovalsEditor initial={parseApprovalConfig(template?.approvalConfig)} people={people} roles={orgRoles.map((r) => ({ value: r.id, label: r.name }))} />
+            <ApprovalsEditor initial={parseApprovalConfig(template?.approvalConfig)} people={people} roles={orgRoles.map((r) => ({ value: r.id, label: choiceLabel(r.name, r.isActive) }))} />
             <FieldError name="approvalConfig" />
           </div>
           <div>
@@ -155,7 +167,7 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
               {(
                 [
                   ["visUserGroups", "User groups", userGroups, visibility.userGroupIds],
-                  ["visSites", "Sites", options.site, visibility.siteIds],
+                  ["visSites", "Sites", siteOptions, visibility.siteIds],
                   ["visDepartments", "Departments", options.department, visibility.departmentIds],
                 ] as const
               ).map(([name, label, opts, selected]) => (

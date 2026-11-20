@@ -381,6 +381,13 @@ export const SETTINGS = {
     technicians: z.boolean().default(true),
     requesters: z.boolean().default(true),
     originalApproverActs: z.boolean().default(true),
+    /**
+     * Phase 258, the reference's Delegate Request Ownership: a request whose technician is on leave
+     * on the date chosen (the request's created date, due date, or when it is assigned) is moved to
+     * unassigned. "none" (the default) leaves it.
+     */
+    requestOwnership: z.enum(["none", "unassign"]).default("none"),
+    requestBasedOn: z.enum(["created", "due", "assignment"]).default("created"),
   }),
   /**
    * Phase 255, the reference's Maintenance Management > Configuration > Maintenance ID Settings:

@@ -15,6 +15,7 @@ import { loadCalendar } from "./calendar";
 import type { CriteriaSubject } from "./criteria";
 import { isWithinBusinessHours } from "./business-hours";
 import { diffRequest, recordHistory } from "./history";
+import { leaveMove, movedHistory } from "./leave-delegation";
 import type { Answer } from "./catalog";
 import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest, pickedTechnicianEmails } from "./notify";
 import { plainMentions, resolveMentions } from "./mentions";
@@ -564,6 +565,11 @@ export async function createRequest(
         : null;
       if (slaState && status.stopTimer) slaState = { ...slaState, ...pauseClock(slaState, now, sla, cal) };
 
+      // Phase 258: a technician on leave at the date the Delegation settings name does not get it
+      // (the group hears of it instead). The due date is known only now, after the SLA.
+      const leave = await leaveMove(tx, (f.technicianId as string) ?? null, { createdAt: now, dueAt: slaState?.resolutionDueAt ?? null, at: now });
+      if (leave) f.technicianId = null;
+
       const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
 
       const created = await tx.request.create({
@@ -617,6 +623,7 @@ export async function createRequest(
         autoAssigned: Boolean(auto),
         sla: sla?.name ?? null,
       });
+      if (leave) await recordHistory(tx, created.id, SYSTEM_ACTOR, "request.delegated", movedHistory(leave));
 
       // Template tasks and approvals, in the same transaction as the request.
       await createTemplateTasks(tx, created.id, "create");
@@ -784,6 +791,14 @@ export async function updateRequest(
       const auto = await pickTechnician(tx, assignSettings, "update", { kind: next.kind as "INCIDENT", groupId: (next.groupId as string) ?? null, technicianId: null }, criteriaSubject(next, before.requester.email, afterCustom), now);
       if (auto) next.technicianId = auto;
     }
+
+    // Phase 258: a technician newly given the request while on leave (Delegation settings) does
+    // not get it; it moves to unassigned and the history says why. Unassigning never checks.
+    const leave =
+      next.technicianId && next.technicianId !== before.technicianId
+        ? await leaveMove(tx, String(next.technicianId), { createdAt: before.createdAt, dueAt: before.resolutionDueAt, at: now })
+        : null;
+    if (leave) next.technicianId = null;
 
     // Status transition rules.
     const newStatus = next.statusId !== before.statusId ? await tx.status.findUniqueOrThrow({ where: { id: String(next.statusId) } }) : before.status;
@@ -953,6 +968,8 @@ export async function updateRequest(
       const formatting = htmlColumns(html, next);
       const reformatted = Object.entries(formatting).some(([k, v]) => (before as unknown as Record<string, unknown>)[k] !== v);
       if (reformatted) await tx.request.update({ where: { id }, data: formatting });
+      // Phase 258: an unassigned request given to someone on leave stays unassigned; the history says why.
+      if (leave) await recordHistory(tx, id, SYSTEM_ACTOR, "request.delegated", movedHistory(leave));
       return loadNotifiable(tx, id);
     }
     if (customInput) data.customFields = afterCustom;
@@ -976,6 +993,7 @@ export async function updateRequest(
       ...(options.reason ? { reason: options.reason } : {}),
       ...(rules.applied.length ? { rulesApplied: rules.applied } : {}),
     } as never);
+    if (leave) await recordHistory(tx, id, SYSTEM_ACTOR, "request.delegated", movedHistory(leave));
 
     const full = await loadNotifiable(tx, id);
     const extra = { "actor.name": actor.name };

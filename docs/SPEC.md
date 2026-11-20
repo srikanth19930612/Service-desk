@@ -5602,6 +5602,23 @@ The reference's Setup > Automation > Delegation: Enable Delegation; Delegate Req
   - **An integration test:** the defaults (both decide); the original approver not deciding while an able delegate covers, deciding again after it ends and when the delegate cannot sign in; turned off (no delegators, delegates or acting for anyone, nothing set up, ending still works); requesters or technicians not allowed to set one up, while existing ones keep running.
   - **A browser test:** the settings page; with requesters not allowed, a requester's My account says so and has no Delegate approvals button (setting put back afterwards).
 
+## Phase 258 — Requests of a technician on leave
+
+The reference's Delegation page has "Delegate Request Ownership": Take No Action or Move To Unassigned, "based on" Created Date, Due Date or Assignment Time. Its help: a request is delegated if the assigned technician is unavailable on the request's created date, or on its due date.
+
+- **Setup > Automation > Delegation > Requests of a technician on leave** (`src/lib/requests/leave-delegation.ts`): "Take no action" (the default) or "Move to unassigned", based on "Created date" (the default), "Due date" or "Assignment time". Only while "Enable delegation" is on.
+- **Leave** means an unavailability whose type counts as leave, or one with no type. A meeting or being away does not count. (Availability for auto-assign counts every type; this does not.) On leave at a moment means the moment falls inside it.
+- **When a request is created or given to someone** (by a person, a rule, auto-assign or a category default): if that technician is on leave at the request's created date, its due date, or the moment it is given to them, as set, it moves to unassigned instead. The group is told of a new request as for any unassigned one; the technician on leave gets no "assigned to you" notice. The history has an entry, "Moved to unassigned: technician on leave", naming the technician, the basis and the date. Unassigning never checks.
+  - With the due date, a request without one never moves; the due date is the one the request has when it is given (on creation, the one its SLA sets).
+  - Auto-assign is not asked again for someone else: a request auto-assigned to a technician who is on leave on its due date stays unassigned for the group to pick up.
+  - "Assignment time" is our reading of the reference's third choice, which its help does not describe: on leave when it is given to them.
+- **Leave entered later** (by an admin or the technician): their open requests (not trashed, archived or completed) created inside it, or due inside it, as set, move to unassigned, one by one through the request service, with the same history entry. With "Assignment time" nothing moves then. Removing leave hands nothing back.
+- **Not yet built:** backup technicians for each person (the reference's user-specific delegation, which overrides this), and absent approvers' approvals to an organization role.
+- **Tests:**
+  - **Unit tests:** the date each basis looks at (none without a due date); the history entry.
+  - **An integration test:** nothing moves by default or with delegation off; created while on leave moves, with history, and a meeting does not count; given while on leave moves, unassigning does not check, and an unassigned request given to someone on leave records it; due inside leave moves, due after or undated does not; leave entered later moves open requests due inside it but not completed ones or those due outside, a meeting moves nothing; leave entered for the past moves requests created inside it, by the system.
+  - **A browser test:** the new choices saved and shown again, and put back afterwards.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

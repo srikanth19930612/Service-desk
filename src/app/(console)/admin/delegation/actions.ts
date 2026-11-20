@@ -12,6 +12,9 @@ const DelegationSchema = z.object({
   technicians: zCheckbox,
   requesters: zCheckbox,
   originalApproverActs: zCheckbox,
+  /** Phase 258: Delegate Request Ownership. */
+  requestOwnership: z.enum(["none", "unassign"]).default("none"),
+  requestBasedOn: z.enum(["created", "due", "assignment"]).default("created"),
 });
 
 /** Phase 257: Setup > Automation > Delegation. */

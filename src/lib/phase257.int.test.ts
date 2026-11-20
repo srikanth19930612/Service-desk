@@ -38,7 +38,7 @@ afterAll(async () => {
 
 describe("delegation settings", () => {
   it("default to how delegation worked: both the approver and the delegate decide", async () => {
-    await saveSetting("delegation", { enabled: true, technicians: true, requesters: true, originalApproverActs: true });
+    await saveSetting("delegation", { ...original, enabled: true, technicians: true, requesters: true, originalApproverActs: true });
     expect(await actingFor(db, people.approver, people.approver)).toEqual({ onBehalfOf: null });
     expect(await actingFor(db, people.approver, people.delegate)).toEqual({ onBehalfOf: "P257 approver" });
     expect(await approverIdsFor(db, people.approver)).toEqual([people.approver]);
@@ -77,10 +77,10 @@ describe("delegation settings", () => {
   });
 
   it("let only the kinds of people allowed set one up", async () => {
-    await saveSetting("delegation", { enabled: true, technicians: true, requesters: false, originalApproverActs: true });
+    await saveSetting("delegation", { ...original, enabled: true, technicians: true, requesters: false, originalApproverActs: true });
     await expect(addDelegation(people.requester, { delegateId: people.other, ...span(1, 5), reason: null })).rejects.toThrow("Requesters cannot set up delegation.");
     await expect(addDelegation(people.tech, { delegateId: people.other, ...span(1, 5), reason: null })).resolves.toMatchObject({ delegatorId: people.tech });
-    await saveSetting("delegation", { enabled: true, technicians: false, requesters: true, originalApproverActs: true });
+    await saveSetting("delegation", { ...original, enabled: true, technicians: false, requesters: true, originalApproverActs: true });
     await expect(addDelegation(people.other, { delegateId: people.tech, ...span(30, 40), reason: null })).rejects.toThrow("Technicians cannot set up delegation.");
     // Those already set up keep running.
     expect(await actingFor(db, people.approver, people.delegate)).toEqual({ onBehalfOf: "P257 approver" });

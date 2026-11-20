@@ -699,6 +699,11 @@ export async function updateRequest(
     files?: StoredFile[];
     /** A built-in flow (merge, approval, portal close) that is not held to the life cycle. */
     freeMove?: boolean;
+    /**
+     * Phase 269: `reason` is a person's own comment on the update (the properties' Comments): kept in
+     * the history even when nothing else changed, rather than lost.
+     */
+    keepComment?: boolean;
     /** The technician confirmed the requester accepted the fix (closure rule "confirm acknowledgement"). */
     acknowledged?: boolean;
     /** First Call Resolution as the person closing the request ticked it (else worked out from reopenings and reassignments). */
@@ -973,6 +978,8 @@ export async function updateRequest(
       if (reformatted) await tx.request.update({ where: { id }, data: formatting });
       // Phase 258: an unassigned request given to someone on leave stays unassigned; the history says why.
       if (leave) await recordHistory(tx, id, SYSTEM_ACTOR, "request.delegated", movedHistory(leave));
+      // Phase 269: a person's comment with nothing else changed is kept (the portal's history leaves such entries out).
+      if (options.keepComment && actor.type !== "system" && options.reason?.trim()) await recordHistory(tx, id, actor, "request.updated", { changes: [], reason: options.reason.trim() } as never);
       return loadNotifiable(tx, id);
     }
     if (customInput) data.customFields = afterCustom;

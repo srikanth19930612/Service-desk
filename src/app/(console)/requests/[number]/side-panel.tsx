@@ -529,15 +529,14 @@ export function SidePanel({
         <div data-reveal className="py-1">
           <StatusSchedulerFields statuses={options.status} idPrefix="panel-schedule" />
         </div>
-        {settings.statusChangeReason !== "NONE" ? (
-          <div data-reveal className="py-2">
-            <label htmlFor="panel-reason" className="block text-[0.8rem] text-sd-muted">
-              Reason for a status change{settings.statusReasonRequired ? " *" : ""}
-            </label>
-            <input id="panel-reason" name="reason" maxLength={500} className="mt-1 h-[1.8667rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8667rem]" />
-            <FieldError name="reason" />
-          </div>
-        ) : null}
+        {/* The reason the request settings ask for, or (Phase 269) the reference's free Comments. */}
+        <div data-reveal className="py-2">
+          <label htmlFor="panel-reason" className="block text-[0.8rem] text-sd-muted">
+            {settings.statusChangeReason !== "NONE" ? `Reason for a status change${settings.statusReasonRequired ? " *" : ""}` : "Comments"}
+          </label>
+          <input id="panel-reason" name="reason" maxLength={500} className="mt-1 h-[1.8667rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8667rem]" />
+          <FieldError name="reason" />
+        </div>
         <span data-reveal className="block py-2">
           <SubmitButton label="Update" />
         </span>

@@ -97,7 +97,9 @@ export async function quickUpdate(id: string, _: FormState, formData: FormData):
     // The schedule is checked before the status change is saved, so a refusal leaves both undone.
     if (schedule.value) await checkStatusSchedule(user, id, schedule.value);
     await updateRequest(id, patch, actorOf(user), {
-      reason: String(raw.reason ?? "") || undefined,
+      // Phase 269: the reason the settings ask for, or the person's own Comments; kept even alone.
+      reason: String(raw.reason ?? "").trim().slice(0, 500) || undefined,
+      keepComment: true,
       acknowledged: formData.get("acknowledged") === "on",
       // The First Call Resolution box, where the form showed it.
       ...(formData.get("fcrAsked") ? { firstCallResolved: formData.get("firstCallResolved") === "on" } : {}),

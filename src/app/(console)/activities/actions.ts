@@ -69,7 +69,8 @@ export async function moveActivityCardAction(card: { source: QueueSource; id: st
   let message: string;
   try {
     message = await moveCard(user, card, groupByOf(group), key, {
-      reason: text("reason"),
+      // The reason the settings ask for, or (Phase 269) the person's own Comments.
+      reason: text("reason")?.slice(0, 500) ?? null,
       resolution: text("resolution"),
       closureCodeId: text("closureCodeId"),
       closureComments: text("closureComments"),

@@ -3119,8 +3119,8 @@ Call Resolution (FCR) box. Nothing was saved there.
   It is ticked at first when the request was never reopened or reassigned (what was worked out
   before), and the person's answer is what reports count. Bulk close from the list, the portal
   and the system's own closes keep working it out.
-- Not built: the reference's free "Comments" on a status change beyond the reason that the
-  request settings ask for.
+- Built in Phase 269: the reference's free "Comments" on a status change beyond the reason that
+  the request settings ask for.
 
 ## Phase 158 — The maintenance list's Template View and row colours
 Seen in the reference on 7 November 2026: its maintenance list's Template View, and its Row Color
@@ -5929,6 +5929,29 @@ Phases 202 and 205 gave release stages (Development to Review) and a change's UA
     - the card's dates;
     - a change's UAT from its schedule and its Release from its actual dates.
   - **A browser test:** a release's Testing schedule set on its Stages tab shows on December 2032 under Stage schedules on the release calendar, linked to the stage, with its card and the stages' legend, and without the release itself. The change calendar lists the same choice.
+
+## Phase 269 — Comments on a request's status change
+
+Phase 157's note said the reference's free "Comments" on a status change was not built: the box appeared only when the request settings asked for a reason. The evidence is that note; the reference was not opened for this phase (its demo session had expired).
+
+- **Where the box is:** always, in both places a person changes a request's status:
+  - **The request's properties** (`#panel-reason`): labelled "Comments" when the settings ask for no reason (the default), else "Reason for a status change", with " *" when the reason is required.
+  - **The Activities board's status dialog:** "Comments" when the move asks for no reason, else "Reason", with " *" when required. The closing dialog has it too, after Closure comments.
+
+  Up to 500 characters.
+- **The asked reason keeps its rules** (Setup > Request settings): required only on the moves the settings name (on hold, or any change), optional on the others.
+- **Where it goes:** to the request's History, after the entry's label ("Updated · Checked the cable first"):
+  - with the change it came with;
+  - **alone when nothing else changed** (a comment saved from the properties with the same status). This is kept only for a person and only from the properties (`keepComment` on `updateRequest`). Other flows and the system's own updates write nothing when nothing changed, as before.
+- **Who sees it:** the technicians' History only. The requester's History in the portal never shows comments, and it leaves out a comment-only entry altogether (it has no change they may see). No notification template places it.
+- **The dialog scrolls:** the board's dialog overlay now scrolls, so the taller closing dialog keeps its buttons in reach on short screens.
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:**
+    - a comment goes to the History with the status change, when no reason is asked;
+    - a comment with nothing else changed is kept, by the person who wrote it; it is not kept without `keepComment` or from the system; the requester's History leaves it out;
+    - with the settings asking on hold (required), another move needs no reason and keeps its comment, and the on-hold move without one is refused; with "any change" required, every move without one is refused.
+  - **A browser test:** a request picked up and moved to In Progress in its properties with Comments, then to On Hold on the Activities board with the dialog's Comments; its History shows both comments.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

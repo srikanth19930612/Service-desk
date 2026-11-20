@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { describe, expect, it } from "vitest";
-import { approvedPeriodRange, calendarPeriod } from "./calendar-period";
+import { approvedPeriodRange, barEnd, calendarPeriod } from "./calendar-period";
 
 const zone = "Asia/Kolkata";
 const now = DateTime.fromISO("2026-10-31T15:00", { zone });
@@ -42,5 +42,22 @@ describe("approved changes periods", () => {
     expect(r("this_month")).toEqual(["2026-10-01", "2026-11-01"]);
     expect(r("next_month")).toEqual(["2026-11-01", "2026-12-01"]);
     expect(r("next_15")).toEqual(["2026-10-31", "2026-11-15"]);
+  });
+});
+
+// Phase 267: a timed entry's bar on the calendar (a change's planned downtime).
+describe("barEnd", () => {
+  it("ends a moment before the end, so midnight does not take the next day", () => {
+    const start = new Date("2026-11-20T18:30:00Z");
+    const end = new Date("2026-11-21T18:30:00Z");
+    expect(barEnd(start, end).getTime()).toBe(end.getTime() - 1);
+    expect(iso(barEnd(start, end))).toBe("2026-11-21");
+    expect(iso(end)).toBe("2026-11-22");
+  });
+
+  it("keeps an entry of no length, or a wrong way round one, as a point at its start", () => {
+    const at = new Date("2026-11-20T10:00:00Z");
+    expect(barEnd(at, at)).toBe(at);
+    expect(barEnd(at, new Date("2026-11-20T09:00:00Z"))).toBe(at);
   });
 });

@@ -81,3 +81,10 @@ export function approvedPeriodRange(key: ApprovedPeriod, now: DateTime, first: n
       return span(today, today.plus({ days: Number(key.slice(5)) }));
   }
 }
+
+/**
+ * Phase 267: where a timed entry's bar ends on a calendar: a moment before its end, so one ending at
+ * midnight does not take the next day (as the change windows are drawn); its card keeps the real end.
+ * One of no length is a point.
+ */
+export const barEnd = (start: Date, end: Date) => (end > start ? new Date(end.getTime() - 1) : start);

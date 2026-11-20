@@ -3915,7 +3915,7 @@ Seen in the reference while checking this phase (CH-3; the Add Downtime dialog w
 - **The Downtime schedule** at the foot of a change's Planning tab (`ChangeDowntimes`, `src/components/change-downtimes.tsx`): first the downtime window from the change's own form, read-only here (it is still edited with the change, so nothing moves); then the change's own downtimes, each with its services and CIs, Edit and Delete; then the downtimes of releases that name the change (Phase 136), among the releases the person may see, with the release linked as their Associated release. Add downtime opens a form with the reference's fields.
 - **Adding and changing them** (`saveChangeDowntime` and `deleteChangeDowntime`, `src/lib/changes/downtimes.ts`): on every change, as the plan's sections on the same tab are, whether or not its workflow has a Planning stage; by people who may edit Planning under their change roles (the right those sections use), ahead of time too, in their own time zone; a description, an optional active downtime type, the services affected as text, the CIs involved among the change's own CIs (none is allowed), and a scheduled start and end, the end after the start. Never on a closed change or one in the trash. The change's history says "Downtime added", "Downtime changed" or "Downtime deleted" with its description; each CI's history says it was added, changed, removed or deleted, as for any downtime.
 - **Elsewhere:** each CI involved lists it on its Downtimes tab with "Change" as its origin, linking to the change's Planning tab, without Edit or Delete there (the CI's own save and delete refuse it); a release's Downtime list shows its changes' own downtimes as from the change; the CMDB rules (Phase 52) tell the CIs' owners, managers and picked technicians when one is scheduled, moved or covers more CIs, and the hourly start and end notices cover it; a change in the trash takes its downtimes off its CIs' Downtimes tabs, the business views, its releases' lists and the notices until it is restored. Copy change does not copy them.
-- Not built: the reference's in-place dialog (ours is a form under the list), and the change's own downtimes on the change calendar.
+- Not built: the reference's in-place dialog (ours is a form under the list), and the change's own downtimes on the change calendar (built in Phase 267).
 - **Tests:** an integration test for a change's downtime (a CI not the change's, an end before its start and an empty description refused; the change's CIs, services and history; none of its CIs needed; an edit taking a CI off with the CI's history; the CI's own save and delete and another change refused; delete with both histories), and for one going with a change in the trash and back, refused on a closed change, and deleted with the change; a browser test for the form's window read-only, an end before its start refused, adding, editing, the CI's Downtimes tab showing it from the change without Edit or Delete, a release started from the change listing it, deleting, and the history.
 
 ## Phase 208 — The change list's sorts and columns as the reference has them
@@ -5860,6 +5860,38 @@ Three earlier notes (Phases 192–196 and 226) recorded the reference's item-lev
 
     It checks is, is not, is empty and is not empty on the item cost center; is on the item GL code; and the order's own Cost center alone and joined with an item condition. It also checks that the closure rule takes a line "Same as the order" while still refusing one with neither, and the export's item columns.
   - **A browser test:** an order's line gets a cost centre; the List view's Item cost center column, picked in the Columns menu, shows it; the columns are put back.
+
+## Phase 267 — Planned downtimes on the change calendar
+
+Phase 207 gave a change its own Downtime schedule on its Planning tab, and noted the change calendar did not show those downtimes. The reference's calendar was not opened for this phase (its demo session had expired).
+
+- **Showing gains "Planned downtimes"** (`/changes/calendar?show=downtimes`), after Changes and Freeze and maintenance windows. It draws the downtimes the Planning tab lists as the change's own (`src/lib/changes/calendar-downtimes.ts`):
+  - the change's downtimes added there;
+  - the downtime window from the change's own form.
+
+  Each is drawn from its scheduled start to its end. A form window with only a start is a point on its day.
+- **Left out:** release downtimes that name the change (kept on the release), downtimes kept on CIs alone, and those of changes in the trash.
+- **Which changes:** only those the person may see. The site filter goes by the change's site. The services filter matches the downtime's own services affected or the change's.
+- **The bars:**
+  - one colour, with a one-entry legend, since downtime types have no colour;
+  - each links to its change's Planning tab;
+  - the card shows "Planned downtime" and the change's reference, the description, the change's title, the scheduled start and end, the downtime type, and the services affected and CIs involved when there are any.
+- **The midnight rule:** a downtime ending at midnight does not spill into the next day's cell, as with the windows. Its bar ends a moment earlier while its card shows the real end (`barEnd` in `src/lib/calendar-period.ts`). One ending exactly where the period begins is not in it.
+- **"Release schedule"** is offered with the changes only, since it is drawn over them. It is no longer shown while windows or downtimes are.
+- **No migration and no new setting.**
+- **Not built:**
+  - release downtimes linked to changes;
+  - a change's UAT and Release stage schedules on the calendar (Phase 205);
+  - the release stages' windows on the release calendar.
+- **Tests:**
+  - **Unit tests:** a bar ends a moment before its end, so a midnight end stays on the day before, and an entry of no length (or the wrong way round) is a point.
+  - **An integration test on real changes:**
+    - the downtimes in the period, in time order: one spanning its start, one inside, and the form's window;
+    - not one ending exactly at its start, one after it, a trashed change's, or one on no change;
+    - the card's facts;
+    - the site filter, and the services filter on the downtime's or the change's services, any case;
+    - a person who may see only their own changes sees none of these, while their owner sees all.
+  - **A browser test:** a downtime added on a change's Planning tab shows on September 2031 under Planned downtimes, linked to the Planning tab, with its card and the legend, and without the change itself. Back on Changes, the change shows and its downtime does not.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

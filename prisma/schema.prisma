@@ -5440,6 +5440,18 @@ model CustomMenuItem {
   createdAt DateTime     @default(now())
 }
 
+/// Phase 246: Setup > Developer space > Global variables: named values (up to ten a group), such as
+/// API keys, that webhook actions use as {{global.<group>.<name>}}.
+model GlobalVariableGroup {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  /// [{ name, value }]; each value sealed ("v1:…") when SETTINGS_SECRET_KEY is set.
+  variables   Json     @default("[]")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
 /// Assets involved in a problem.
 model ProblemAsset {
   problemId String

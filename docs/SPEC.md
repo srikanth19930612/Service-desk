@@ -5296,6 +5296,51 @@ Ours had Hours, Minutes, Type, Description and Other charges, logged as the pers
     - "On behalf of E2E Tech" in History.
   - Phases 228 and 229's tests now find Hours exactly, as "Include non operational hours" holds the word too.
 
+## Phase 246 — Global variables
+
+Seen in the reference on 18 November 2026, under Setup > Developer Space > Global Variables (the demo has none):
+- **The list:** groups with their Group Name and Description, with New Group and Delete.
+- **Add Group:** a Name, a Description and its Variables (a Name and a Value each), with "Maximum limit on variable count: 10".
+- **Where they are used:** the page does not say. It sits in Developer Space beside Custom Menu, and the reference's scripting (custom functions) is out of scope here (SPEC: Out of scope).
+
+The form was opened and cancelled; nothing was saved. On the same visit:
+- Its Approval Settings turned out to be our approval settings already: the status while waiting, approved and rejected, notifying the other approvers, and approving automatically.
+- Its Privacy Settings is switched off in the demo behind an "Enable privacy settings" button. It was left alone, as switching it on may start anonymising data. Its PII/ePHI Log follows it.
+
+- **Setup > Automation > Global variables** (`/admin/global-variables`):
+  - Groups by name, each listing its variables' placeholders. Edit opens the group's form; Delete asks first.
+  - New group asks for a Name and Description, and up to ten Variables (Name and Value).
+  - Names start with a letter, then letters, digits or underscores, so they read as placeholders.
+  - Group names are unique across the desk, and variable names within their group, whatever their case.
+  - Every variable needs a value.
+  - Admins see the values as typed.
+- **Where ours are used:** webhook actions, in their URL, parameters and headers, as `{{global.<group>.<name>}}` (`src/lib/automation/global-variables.ts`, `-data.ts`). A key is kept in one place, not copied into each webhook.
+  - **Missing or unreadable:** a webhook naming a variable that does not exist, or one that cannot be read (the settings key changed), is refused, logged with the reason. It is never sent with an empty key.
+  - The webhook's Headers say so.
+- **Kept sealed:** the values are sealed in the database whenever `SETTINGS_SECRET_KEY` is set, as webhook header values are. The page says which.
+  - The audit log records groups and variable names, never values.
+  - A webhook's call log keeps header values sealed, but its URL and parameters as sent, so the page advises keys in headers.
+- **Different from the reference:** ours serve webhooks, as there are no scripts here, and they sit under Automation beside Custom menu.
+- **Not built:** Privacy Settings and the PII/ePHI Log (left switched off in the demo).
+- **Tests:**
+  - **Unit tests:**
+    - The form's rows read, blank ones dropped.
+    - Names that read as placeholders.
+    - Uniqueness whatever the case.
+    - A value for each name, one variable at least and ten at most.
+    - Placeholders written and found.
+    - Values opened for a webhook, unreadable ones named.
+  - **An integration test** with a settings key:
+    - Values stored sealed and opened for webhooks.
+    - A queued webhook filled from them, its header's key sealed in the call log.
+    - A missing variable refused.
+    - A variable sealed with another key refused.
+  - **A browser test:**
+    - A bad group name and a repeated variable refused.
+    - A group saved with its placeholders listed, and its value shown again to the admin.
+    - A webhook naming a missing variable refused on its test call; one naming a real variable going out.
+    - The group deleted.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

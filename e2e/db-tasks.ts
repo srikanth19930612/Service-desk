@@ -86,6 +86,8 @@ async function cleanup() {
   await db.businessRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.trigger.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.customMenuItem.deleteMany({ where: { label: { startsWith: "E2E " } } });
+  // Phase 246: global variable groups the specs made (their names cannot hold spaces).
+  await db.globalVariableGroup.deleteMany({ where: { name: { startsWith: "E2E" } } });
   await db.customAction.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.announcement.deleteMany({ where: { title: { startsWith: "E2E " } } });
   // Reminders stay listed until completed, so leftovers would pile up across runs.

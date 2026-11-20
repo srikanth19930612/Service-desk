@@ -167,6 +167,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/custom-actions", label: "Custom actions" },
       { href: "/admin/triggers", label: "Triggers" },
       { href: "/admin/custom-menu", label: "Custom menu" },
+      { href: "/admin/global-variables", label: "Global variables" },
       { href: "/admin/auto-assign", label: "Technician auto-assign" },
       { href: "/admin/closure-rules", label: "Closure rules" },
       { href: "/admin/notifications", label: "Notification templates" },

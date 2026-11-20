@@ -8,6 +8,8 @@ import { canSealSecrets, openSecret, sealSecret } from "@/lib/secret-box";
 import { NOTIFY_INCLUDE, placeholderValues } from "@/lib/requests/notify";
 import { getSetting } from "@/lib/settings";
 import { fillPlaceholders, parseAction, type WebhookConfig } from "./actions";
+import { globalKeysIn } from "./global-variables";
+import { loadGlobalValues } from "./global-variables-data";
 import { webhookUrlError } from "./webhook-url";
 import type * as z from "zod";
 
@@ -89,6 +91,18 @@ export function renderWebhook(config: Config, values: Record<string, string | nu
   return { url: url.toString(), method: config.method, headers, body };
 }
 
+/**
+ * Phase 246: the global variables a webhook uses must exist and be readable; a call is refused
+ * (and logged with the reason) rather than sent with an empty key.
+ */
+export function checkGlobals(config: Config, globals: { values: Record<string, string>; unreadable: string[] }) {
+  const texts = [config.url, ...config.params.map((p) => p.value), ...config.headers.map((h) => openHeaderValue(h.value))];
+  for (const key of new Set(texts.flatMap(globalKeysIn))) {
+    if (globals.unreadable.includes(key)) throw new Error(`The global variable ${key} cannot be read (SETTINGS_SECRET_KEY changed or missing). Enter it again in Global variables.`);
+    if (!(key in globals.values)) throw new Error(`There is no global variable ${key}.`);
+  }
+}
+
 export const SAMPLE_VALUES: Record<string, string> = {
   "request.ref": "INC-0",
   "request.subject": "Test call from the service desk",
@@ -114,9 +128,11 @@ async function valuesFor(requestId: string) {
 export async function queueWebhook(action: { id: string }, config: Config, requestId: string) {
   const values = await valuesFor(requestId);
   if (!values) return null;
+  const globals = await loadGlobalValues();
   let rendered: ReturnType<typeof renderWebhook>;
   try {
-    rendered = renderWebhook(config, values);
+    checkGlobals(config, globals);
+    rendered = renderWebhook(config, { ...values, ...globals.values });
   } catch (err) {
     // A header that can no longer be opened must not stop the request from saving.
     return refusedCall(action.id, requestId, config, err);
@@ -193,9 +209,11 @@ export async function testWebhook(actionId: string) {
   const action = await db.customAction.findUniqueOrThrow({ where: { id: actionId } });
   const parsed = parseAction(action);
   if (parsed?.kind !== "WEBHOOK") throw new Error("Not a webhook.");
+  const globals = await loadGlobalValues();
   let rendered: ReturnType<typeof renderWebhook>;
   try {
-    rendered = renderWebhook(parsed.config, SAMPLE_VALUES);
+    checkGlobals(parsed.config, globals);
+    rendered = renderWebhook(parsed.config, { ...SAMPLE_VALUES, ...globals.values });
   } catch (err) {
     return refusedCall(actionId, null, parsed.config, err);
   }

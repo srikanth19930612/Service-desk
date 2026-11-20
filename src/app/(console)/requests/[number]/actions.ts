@@ -9,6 +9,9 @@ import { acceptCancelFlag, rejectCancelFlag } from "@/lib/requests/cancel-flags"
 import { getSetting } from "@/lib/settings";
 
 import { fromLocalInput } from "@/lib/local-time";
+import { businessMinutesBetween } from "@/lib/requests/business-hours";
+import { loadCalendar } from "@/lib/requests/calendar";
+import { isSpanError, worklogSpan } from "@/lib/requests/worklog-entry";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
@@ -384,17 +387,43 @@ export async function logTime(id: string, _: FormState, formData: FormData): Pro
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };
   const raw = formToObject(formData);
-  const minutes = Number(raw.hours || 0) * 60 + Number(raw.minutes || 0);
+  // Phase 245: the reference's Add Worklog: the owner, the executed time (a start and an end, in
+  // the person's zone), the time taken (worked out from them in working hours when left blank), the
+  // cost per hour, and the first response.
+  const zone = zoneOf(user);
+  const day = (v: unknown) => (typeof v === "string" && v.trim() ? fromLocalInput(v.trim(), zone) : null);
+  const site = await db.request.findUnique({ where: { id }, select: { siteId: true } });
+  const calendar = await loadCalendar(site?.siteId ?? null);
+  const span = worklogSpan(
+    { hours: String(raw.hours ?? ""), minutes: String(raw.minutes ?? ""), start: day(raw.startedAt), end: day(raw.endedAt), includeNonOperational: raw.includeNonOperational === "on" },
+    new Date(),
+    (from, to) => businessMinutesBetween(from, to, calendar),
+  );
+  if (isSpanError(span)) return { fieldErrors: { [span.field === "minutes" ? "minutes" : span.field === "start" ? "startedAt" : "endedAt"]: [span.error] } };
+  const rate = String(raw.ratePerHour ?? "").trim();
   try {
     // Phase 230: time logged while the person's timer runs here is that timer's, and stops it.
     await addWorklog(
       id,
-      { minutes, description: String(raw.description ?? "") || null, worklogTypeId: String(raw.worklogTypeId ?? "") || null, otherCharges: String(raw.otherCharges ?? "").trim() || 0 },
+      {
+        minutes: span.minutes,
+        startedAt: span.startedAt,
+        endedAt: span.endedAt,
+        technicianId: String(raw.technicianId ?? "") || undefined,
+        ratePerHour: rate || undefined,
+        firstResponse: raw.firstResponse === "on",
+        description: String(raw.description ?? "") || null,
+        worklogTypeId: String(raw.worklogTypeId ?? "") || null,
+        otherCharges: String(raw.otherCharges ?? "").trim() || 0,
+      },
       actorOf(user),
       { useTimer: true },
     );
   } catch (err) {
-    if (err instanceof z.ZodError) return { fieldErrors: { minutes: ["Enter the time spent."] } };
+    if (err instanceof z.ZodError) {
+      const field = String(err.issues[0]?.path[0] ?? "minutes");
+      return { fieldErrors: { [field === "ratePerHour" || field === "otherCharges" ? field : "minutes"]: [field === "ratePerHour" ? "Enter a cost per hour of 0 or more." : field === "otherCharges" ? "Enter other charges of 0 or more." : "Enter the time spent."] } };
+    }
     return fail(err);
   }
   refresh(request.number);

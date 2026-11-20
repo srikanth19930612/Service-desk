@@ -24,7 +24,7 @@ test("the request list shows the reference's other columns chosen in the Columns
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   const url = await newRequest(page, subject);
   await page.goto(`${url}?tab=worklogs`);
-  await page.getByLabel("Hours").fill("1");
+  await page.getByLabel("Hours", { exact: true }).fill("1");
   await page.getByLabel("Other charges").fill("40");
   await page.getByRole("button", { name: "Log time" }).click();
   await expect(page.getByText("Time logged.")).toBeVisible({ timeout: 15_000 });

@@ -26,7 +26,7 @@ test("the request list sorts by the total cost of its worklogs, none last", asyn
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   const log = async (url: string, charges: string) => {
     await page.goto(`${url}?tab=worklogs`);
-    await page.getByLabel("Hours").fill("1");
+    await page.getByLabel("Hours", { exact: true }).fill("1");
     await page.getByLabel("Other charges").fill(charges);
     await page.getByRole("button", { name: "Log time" }).click();
     await expect(page.getByText("Time logged.")).toBeVisible({ timeout: 15_000 });

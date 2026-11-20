@@ -1,12 +1,14 @@
-import { totalCost } from "@/lib/costs";
 import { moneyFormatter } from "@/lib/money";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Card, Field, Input, Select, Table, Td } from "@/components/ui";
 import { db } from "@/lib/db";
 import type { RequestOptions } from "@/lib/requests/options";
 import { timerMinutesNow } from "@/lib/requests/service-extras";
-import { formatDateTime, formatDuration } from "@/lib/time";
+import { worklogSummary } from "@/lib/requests/worklog-entry";
+import { getSetting } from "@/lib/settings";
+import { formatDate, formatDateTime, formatDuration, formatTime } from "@/lib/time";
 import { logTime, removeWorklog, timer } from "../actions";
+import { WorklogFields } from "./worklog-fields";
 
 export async function WorklogsTab({
   requestId,
@@ -27,19 +29,42 @@ export async function WorklogsTab({
     include: { technician: { select: { name: true } }, worklogType: { select: { name: true } } },
   });
   const running = logs.find((l) => !l.endedAt && l.technicianId === userId);
-  const total = logs.reduce((s, l) => s + l.minutes, 0);
   const money = await moneyFormatter();
-  const cost = totalCost(logs);
+  // Phase 245: the reference's totals: the technicians' time and charges, the other charges, and the whole.
+  const sum = worklogSummary(logs.filter((l) => l.endedAt));
   // Phase 230: while the person's timer runs, Log time is "Add my worklog": filled from the timer
   // (the time it would log now, its comments), and logging stops it.
   const timed = running ? await timerMinutesNow(requestId, running.startedAt) : null;
+  // Phase 245: the owners on offer (active technicians, the person first) with their hourly costs.
+  const ownerIds = [userId, ...options.technician.map((t) => t.value).filter((id) => id !== userId)];
+  const [people, currency] = canEdit
+    ? await Promise.all([db.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, costPerHour: true } }), getSetting("operations").then((s) => s.currency)])
+    : [[], ""];
+  const owners = ownerIds.flatMap((id) => {
+    const p = people.find((x) => x.id === id);
+    return p ? [{ value: p.id, label: p.name, rate: p.costPerHour === null ? "" : String(Number(p.costPerHour)) }] : [];
+  });
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-600">
-          Total time logged: {formatDuration(total)} · total cost {money(cost)}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <Table head={["Worklog", "Time spent", "Charges"]}>
+          <tr>
+            <Td>Technicians</Td>
+            <Td className="tabular-nums">{formatDuration(sum.technicians.minutes)}</Td>
+            <Td className="tabular-nums">{money(sum.technicians.charges)}</Td>
+          </tr>
+          <tr>
+            <Td>Others</Td>
+            <Td>—</Td>
+            <Td className="tabular-nums">{money(sum.others.charges)}</Td>
+          </tr>
+          <tr className="font-semibold">
+            <Td>Total</Td>
+            <Td className="tabular-nums">{formatDuration(sum.total.minutes)}</Td>
+            <Td className="tabular-nums">{money(sum.total.charges)}</Td>
+          </tr>
+        </Table>
         {canEdit ? (
           <ConfirmButton
             action={timer.bind(null, requestId)}
@@ -51,7 +76,14 @@ export async function WorklogsTab({
       <Table head={["When", "Technician", "Type", "Time", "Cost", "Description", ""]} empty="No time logged.">
         {logs.map((l) => (
           <tr key={l.id}>
-            <Td className="whitespace-nowrap">{formatDateTime(l.startedAt, timeZone)}</Td>
+            <Td className="whitespace-nowrap">
+              {formatDateTime(l.startedAt, timeZone)}
+              {l.endedAt ? (
+                <span className="block text-xs text-slate-500">
+                  to {formatDate(l.endedAt, timeZone) === formatDate(l.startedAt, timeZone) ? formatTime(l.endedAt, timeZone) : formatDateTime(l.endedAt, timeZone)}
+                </span>
+              ) : null}
+            </Td>
             <Td>{l.technician.name}</Td>
             <Td>{l.worklogType?.name ?? "—"}</Td>
             <Td>{l.endedAt ? formatDuration(l.minutes) : <span className="text-amber-700">Running</span>}</Td>
@@ -68,22 +100,44 @@ export async function WorklogsTab({
           <h2 className="mb-3 text-sm font-semibold">Log time</h2>
           {running ? <p className="mb-3 text-[0.8125rem] text-amber-800">Adding the worklog stops your worklog timer, started {formatDateTime(running.startedAt, timeZone)}.</p> : null}
           <ActionForm action={logTime.bind(null, requestId)} submitLabel="Log time" className="grid gap-3 sm:grid-cols-4">
-            <Field label="Hours" name="hours">
-              <Input name="hours" type="number" min={0} defaultValue={timed === null ? 0 : Math.floor(timed / 60)} />
-            </Field>
-            <Field label="Minutes" name="minutes">
-              <Input name="minutes" type="number" min={0} max={59} defaultValue={timed === null ? 15 : timed % 60} />
-              <FieldError name="minutes" />
-            </Field>
-            <Field label="Type" name="worklogTypeId">
-              <Select name="worklogTypeId" options={options.worklogType} placeholder="— None —" />
-            </Field>
-            <Field label="Description" name="description">
-              <Input name="description" defaultValue={running?.description ?? ""} />
-            </Field>
-            <Field label="Other charges" name="otherCharges" hint="Travel, parts and the like.">
-              <Input name="otherCharges" inputMode="decimal" />
-            </Field>
+            <WorklogFields
+              owners={owners}
+              me={userId}
+              currency={currency}
+              hours={timed === null ? "" : String(Math.floor(timed / 60))}
+              minutes={timed === null ? "" : String(timed % 60)}
+              executed={
+                <>
+                  <Field label="Worklog type" name="worklogTypeId">
+                    <Select name="worklogTypeId" options={options.worklogType} placeholder="— None —" />
+                  </Field>
+                  <Field label="Start" name="startedAt" hint="When the work began (optional).">
+                    <Input name="startedAt" type="datetime-local" />
+                    <FieldError name="startedAt" />
+                  </Field>
+                  <Field label="End" name="endedAt" hint="Left blank: now, or the start plus the time taken.">
+                    <Input name="endedAt" type="datetime-local" />
+                    <FieldError name="endedAt" />
+                  </Field>
+                  <label className="flex items-center gap-2 self-end pb-2 text-[0.8125rem] text-sd-text sm:col-span-4">
+                    <input type="checkbox" name="includeNonOperational" />
+                    Include non operational hours
+                  </label>
+                </>
+              }
+            />
+            <div className="sm:col-span-3">
+              <Field label="Description" name="description">
+                <Input name="description" defaultValue={running?.description ?? ""} />
+              </Field>
+            </div>
+            <label className="flex items-center gap-2 text-[0.8125rem] text-sd-text sm:col-span-4">
+              <input type="checkbox" name="firstResponse" />
+              Consider this worklog addition as first response
+            </label>
+            <p className="text-xs text-sd-muted sm:col-span-4">
+              Tech charges = time taken × cost per hour; total charges = tech charges + other charges. Left blank, the time taken is worked out from the start and end, in the working hours of the request&apos;s site unless non operational hours are included.
+            </p>
           </ActionForm>
         </Card>
       ) : null}

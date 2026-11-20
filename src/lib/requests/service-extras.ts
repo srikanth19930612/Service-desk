@@ -127,6 +127,14 @@ export const WorklogSchema = z.object({
   minutes: z.coerce.number().int().min(1, { error: "Enter at least one minute." }).max(24 * 60 * 7),
   startedAt: z.coerce.date().optional(),
   otherCharges: z.coerce.number().min(0).max(100_000_000).default(0),
+  /** Phase 245: the reference's Add Worklog. The technician who did the work (the person logging by default). */
+  technicianId: z.string().min(1).optional(),
+  /** When the work ended (with startedAt, the executed time); else startedAt plus the minutes. */
+  endedAt: z.coerce.date().optional(),
+  /** The cost per hour for this entry; the owner's own rate when left out. */
+  ratePerHour: z.coerce.number().min(0).max(1_000_000).optional(),
+  /** "Consider this worklog addition as first response". */
+  firstResponse: z.boolean().optional(),
 });
 
 /**
@@ -142,9 +150,23 @@ export async function addWorklog(requestId: string, input: z.input<typeof Worklo
     if (r?.status.systemKey === "closed" || r?.status.systemKey === "canceled") throw new RequestError("Time cannot be logged on a closed request.");
   }
   const data = WorklogSchema.parse(input);
-  const startedAt = data.startedAt ?? new Date(Date.now() - data.minutes * 60_000);
+  const startedAt = data.startedAt ?? (data.endedAt ? new Date(data.endedAt.getTime() - data.minutes * 60_000) : new Date(Date.now() - data.minutes * 60_000));
+  const endedAt = data.endedAt ?? new Date(startedAt.getTime() + data.minutes * 60_000);
+  if (endedAt <= startedAt) throw new RequestError("The end must be after the start.");
+  // Phase 245: the work may be another technician's (an active one).
+  const owner = data.technicianId ?? actor.id;
+  const other = owner !== actor.id ? await db.user.findFirst({ where: { id: owner, userType: "TECHNICIAN", isActive: true }, select: { name: true } }) : null;
+  if (owner !== actor.id && !other) throw new RequestError("Choose an active technician as the owner.", { technicianId: ["Choose an active technician."] });
   return db.$transaction(async (tx) => {
-    const running = options.useTimer && !options.requestTaskId ? await tx.worklog.findFirst({ where: { requestId, technicianId: actor.id!, endedAt: null } }) : null;
+    const rate = data.ratePerHour ?? (await rateOf(tx, owner));
+    // The first response, when asked for and none was made yet (as a reply would make it).
+    const markResponded = async () => {
+      if (!data.firstResponse) return false;
+      const done = await tx.request.updateMany({ where: { id: requestId, firstRespondedAt: null }, data: { firstRespondedAt: new Date(), isResponseOverdue: false } });
+      return done.count > 0;
+    };
+    // The person's own timer only: logging for another technician leaves it running.
+    const running = options.useTimer && !options.requestTaskId && owner === actor.id ? await tx.worklog.findFirst({ where: { requestId, technicianId: actor.id!, endedAt: null } }) : null;
     if (running) {
       const minutes = data.minutes;
       const log = await tx.worklog.update({
@@ -153,12 +175,13 @@ export async function addWorklog(requestId: string, input: z.input<typeof Worklo
           description: data.description ?? null,
           worklogTypeId: data.worklogTypeId ?? null,
           minutes,
-          cost: labourCost(minutes, await rateOf(tx, actor.id!)).toFixed(2),
+          cost: labourCost(minutes, rate).toFixed(2),
           otherCharges: data.otherCharges.toFixed(2),
           endedAt: new Date(),
         },
       });
-      await recordHistory(tx, requestId, actor, "worklog.timer_stopped", { minutes });
+      const responded = await markResponded();
+      await recordHistory(tx, requestId, actor, "worklog.timer_stopped", responded ? { minutes, firstResponse: true } : { minutes });
       return log;
     }
     const task = options.requestTaskId ? await tx.requestTask.findFirst({ where: { id: options.requestTaskId, requestId } }) : null;
@@ -167,17 +190,18 @@ export async function addWorklog(requestId: string, input: z.input<typeof Worklo
       data: {
         requestId,
         requestTaskId: task?.id ?? null,
-        technicianId: actor.id!,
+        technicianId: owner,
         description: data.description ?? null,
         worklogTypeId: data.worklogTypeId ?? null,
         minutes: data.minutes,
-        cost: labourCost(data.minutes, await rateOf(tx, actor.id!)).toFixed(2),
+        cost: labourCost(data.minutes, rate).toFixed(2),
         otherCharges: data.otherCharges.toFixed(2),
         startedAt,
-        endedAt: new Date(startedAt.getTime() + data.minutes * 60_000),
+        endedAt,
       },
     });
-    await recordHistory(tx, requestId, actor, "worklog.added", { minutes: data.minutes });
+    const responded = await markResponded();
+    await recordHistory(tx, requestId, actor, "worklog.added", { minutes: data.minutes, ...(other ? { onBehalfOf: other.name } : {}), ...(responded ? { firstResponse: true } : {}) });
     if (task) {
       await taskAudit(tx, task.id, actor.id, "task.time_added", `${data.minutes} min`);
       await notifyTimeLogged(tx, "request", requestId, shapeOfTask(task), data.minutes, actor);

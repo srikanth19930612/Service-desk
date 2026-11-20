@@ -5240,6 +5240,62 @@ Ours had Phase 17's "Time in status": clock time by status alone.
     - After Pick up, E2E Admin "(now)" with Unassigned still listed.
     - Phase 17's test opens the tab by its new name.
 
+## Phase 245 — Adding a worklog as the reference does
+
+Seen in the reference on 18 November 2026, on the demo's request #36. The form was opened and cancelled; nothing was saved, as its API confirmed.
+- **The Worklog tab** opens with a totals table:
+  - Columns Worklog, Time Spent and Charges($).
+  - Rows Technicians, Others and TOTAL.
+- **Add Worklog** asks for:
+  - Owner (the person by default) and Worklog Type.
+  - Include non operational hours, and Executed Time (a start and an end).
+  - Time Taken To Resolve (hrs, mins).
+  - Currency and Exchange Rate.
+  - Technician's Cost per Hour, Tech Charges, Other Charges and Total Charges.
+  - Description, and "Consider this Worklog addition as first response".
+- **Its note:** Tech Charges = Time Taken To Resolve x Technician's Cost per Hour, and Total Charge = Tech Charges + Other Charges.
+
+Ours had Hours, Minutes, Type, Description and Other charges, logged as the person, and a line of totals.
+- **The totals table:** Technicians (time logged, labour charges), Others (other charges) and Total.
+- **Log time** (`src/lib/requests/worklog-entry.ts`, `addWorklog`):
+  - **Owner:** any active technician, the person first. Time logged for someone else names them in History ("on behalf of").
+  - **Worklog type**, renamed from Type.
+  - **Start and End** (the executed time), and Include non operational hours.
+  - **Hours and Minutes** (the time taken), now blank at first unless the person's timer is running (Phase 230).
+    - Left blank with a start and an end, the time taken is worked out from them: in the working hours of the request's site, or every minute with non-operational hours included.
+    - With a start alone, the time taken runs from it; with an end alone, it runs up to it; with neither, it ends now.
+  - **Cost per hour:** the owner's own (Setup > Technicians), changing with the owner, and editable for the entry.
+  - **Other charges.**
+  - **Tech charges and Total charges:** worked out as they are typed ("worked out on saving" while the time taken is blank).
+  - **Description**, and Consider this worklog addition as first response. That sets the request's first response, as a reply would, when none was made yet.
+- **Refused:**
+  - An end not after the start.
+  - Work ending in the future.
+  - A span with no working time and no time typed.
+  - No time at all.
+  - More than a week.
+  - An owner who is not an active technician.
+- **The person's running timer** is the entry's only when they log their own time (Phase 230). Logging for someone else leaves it running.
+- **Different from the reference:**
+  - No Currency and Exchange Rate: the desk keeps one currency (Setup > Operations).
+  - Our labels are "Cost per hour" and "Hours" / "Minutes".
+- **Not changed:** the time logged from a task, on problems and on projects.
+- **Tests:**
+  - **Unit tests:** reading the time taken; working it out from the start and end, in working hours and with non-operational hours; from a start alone, an end alone, or now; what is refused; the charges; the totals.
+  - **An integration test:**
+    - Time logged for a colleague over an executed time, at their rate, and named in History.
+    - A rate given for the entry.
+    - The first response set once.
+    - A requester or an inactive technician refused as owner.
+    - The person's running timer left alone for someone else's time, and stopped by their own.
+  - **A browser test:**
+    - The charges following what is typed.
+    - An end before the start refused.
+    - Ninety minutes for E2E Tech at 100 an hour plus 50 logged.
+    - The totals' rows.
+    - "On behalf of E2E Tech" in History.
+  - Phases 228 and 229's tests now find Hours exactly, as "Include non operational hours" holds the word too.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

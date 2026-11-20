@@ -42,6 +42,7 @@ import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/li
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 import { trailingRecordNumber } from "@/lib/record-number";
 import { getSetting } from "@/lib/settings";
+import { seenOptions } from "@/lib/edit-collisions";
 
 const actorOf = (u: CurrentUser): ChangeActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -122,7 +123,8 @@ export async function saveChange(id: string | null, fromRequestId: string | null
         "change",
         files,
         removals,
-        () => updateChange(id, patch, actorOf(user), { canChooseWorkflow: can(user, "changes", "approve"), custom: readRecordFieldInput(formData), roles }),
+        // Phase 274: a page opened before someone else's change asks before putting their values back.
+        () => updateChange(id, patch, actorOf(user), { canChooseWorkflow: can(user, "changes", "approve"), custom: readRecordFieldInput(formData), roles, ...seenOptions(formData, user) }),
         (r) => r.change.id,
       );
       number = saved.change.number;

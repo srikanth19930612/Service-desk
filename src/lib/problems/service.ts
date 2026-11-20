@@ -3,6 +3,7 @@ import { notifyProblemClosed, notifyProblemGroup, notifyProblemRequestLink } fro
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields, recordHistory } from "@/lib/requests/history";
@@ -179,7 +180,18 @@ export async function createProblem(input: ProblemInput, actor: ProblemActor, op
   });
 }
 
-export async function updateProblem(id: string, patch: ProblemPatch, actor: ProblemActor, options: { custom?: Record<string, unknown> } = {}) {
+export async function updateProblem(
+  id: string,
+  patch: ProblemPatch,
+  actor: ProblemActor,
+  options: {
+    custom?: Record<string, unknown>;
+    /** Phase 274: the newest history entry the edit page had seen; a save replacing changes made after it is refused. */
+    unseenSince?: Date;
+    /** The zone the refusal's times are written in. */
+    zone?: string;
+  } = {},
+) {
   const { assetIds, ciIds, ...data } = parse(ProblemSchema.partial().extend({ title: ProblemSchema.shape.title.optional() }), patch) as Partial<z.infer<typeof ProblemSchema>>;
   const settings = await getSetting("itsm");
   return db.$transaction(async (tx) => {
@@ -216,6 +228,12 @@ export async function updateProblem(id: string, patch: ProblemPatch, actor: Prob
     if (ciIds) {
       const c = await syncCis(tx, "problem", id, ciIds);
       if (c) changes.push(c);
+    }
+    // Phase 274: everything here came from the page, so any of it replacing a change made after
+    // the page was drawn is refused (the links synced above go back with the transaction).
+    if (options.unseenSince) {
+      const lines = await collidingLines(tx, "Problem", id, options.unseenSince, changes, options.zone);
+      if (lines) throw new ProblemError(collisionMessage("problem"), { overwrite: lines });
     }
     if (!changes.length) return current;
     const problem = await tx.problem.update({

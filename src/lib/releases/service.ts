@@ -3,6 +3,7 @@
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { applyRecordFields } from "@/lib/record-fields";
 import { syncAssets } from "@/lib/assets/links";
 import { syncCis } from "@/lib/cmdb/links";
@@ -279,7 +280,19 @@ export async function createRelease(input: ReleaseInput, actor: ReleaseActor, op
   });
 }
 
-export async function updateRelease(id: string, patch: Partial<ReleaseInput>, actor: ReleaseActor, options: { custom?: Record<string, unknown>; roles?: Record<string, string | null> } = {}) {
+export async function updateRelease(
+  id: string,
+  patch: Partial<ReleaseInput>,
+  actor: ReleaseActor,
+  options: {
+    custom?: Record<string, unknown>;
+    roles?: Record<string, string | null>;
+    /** Phase 274: the newest history entry the edit page had seen; a save replacing changes made after it is refused. */
+    unseenSince?: Date;
+    /** The zone the refusal's times are written in. */
+    zone?: string;
+  } = {},
+) {
   const { assetIds, ciIds, ...data } = parse(ReleaseSchema.partial(), patch) as Partial<ReleaseData>;
   return db.$transaction(async (tx) => {
     const current = await tx.release.findUnique({ where: { id } });
@@ -306,6 +319,12 @@ export async function updateRelease(id: string, patch: Partial<ReleaseInput>, ac
     }
     const roleSync = options.roles ? await syncRoleHolders(tx, "RELEASE", id, options.roles).catch(roleFail) : null;
     if (roleSync) changes.push(...roleSync.changes);
+    // Phase 274: what the page sent replacing a change made after the page was drawn is refused
+    // (the links and roles synced above go back with the transaction).
+    if (options.unseenSince) {
+      const lines = await collidingLines(tx, "Release", id, options.unseenSince, changes, options.zone);
+      if (lines) throw new ReleaseError(collisionMessage("release"), { overwrite: lines });
+    }
     if (!changes.length) return current;
     const release = await tx.release.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } as Prisma.ReleaseUncheckedUpdateInput });
     await recordWork(tx, owner(id), actor, "release.updated", { changes });

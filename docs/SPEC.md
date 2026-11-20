@@ -6087,7 +6087,7 @@ The Edit page sends every field it shows. A page opened before someone else's ch
   - **What was typed** stays in the form throughout.
 - **Not built:**
   - **A per-field merge** (keeping their change where the person left the field alone).
-  - **The edit pages of the other modules** (problems, changes, releases, assets and the others) and the requester's own edit form in the portal.
+  - **The edit pages of the other modules** (problems, changes, releases, assets and the others) and the requester's own edit form in the portal. Problems, changes and releases were built in Phase 274.
   - **The properties panel** when both change the same field: the later Update still wins (Phase 272).
 - **No migration and no new setting.**
 - **Tests:**
@@ -6106,6 +6106,40 @@ The Edit page sends every field it shows. A page opened before someone else's ch
     - **Save anyway:** ticking the box saves the new subject and the page's unassigned technician.
     - **Checked against the old code:** with the check switched off, the test fails at the refusal.
   - **Other browser tests:** those that save through the request's Edit page (and the portal's) still pass.
+
+## Phase 274 — Problem, change and release edit pages ask before replacing changes made since they were opened
+
+Their edit pages send every field they show, as the request's does, so the same stale page put another person's title, technician or additional field back with no word. The Phase 273 check now covers them.
+
+- **One check for all four** (`src/lib/edit-collisions.ts`, moved from `src/lib/requests/`):
+  - **The mark:** each edit page takes its mark from the record's history (`seenMark` with "Request", "Problem", "Change" or "Release") before reading the record.
+  - **The refusal:** `collidingLines` compares the save's field changes with those made after the mark.
+  - **Save anyway:** `seenOptions` reads the mark from the form, or nothing when the person ticked "Save anyway".
+  - **The message** names the kind of record: "This problem was changed after you opened this page."
+- **In each save** (`updateProblem`, `updateChange`, `updateRelease` take `unseenSince` and `zone`):
+  - **Where:** the check runs inside the save's transaction, after the field changes are worked out and before anything is written.
+  - **What counts:** the fields the page sent, the additional fields, the linked assets and CIs, and (changes and releases) the custom role holders. All of them come from the form.
+  - **Undone with the refusal:** links and roles already synced at that point.
+  - **Not counted:** the workflow a change type brings on its own during submission.
+- **On the page:** each edit page puts the mark and the box (the same `OverwriteBox` as the request's) with its additional fields. The box therefore sits there, not by Save. Typed values stay, and files chosen for upload are kept too, as any refused save keeps them.
+- **Not built:**
+  - **A stale page without the right to assign:** it is stopped by "You cannot change who …" before the check runs (requests, problems and changes), and Save anyway does not help it. Reloading does.
+  - **The other modules' edit pages:** assets, CMDB, contracts, purchases, projects and the others.
+  - **The requester's portal edit form**, and a per-field merge.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **Save anyway:** the mark is not read from a form whose person ticked it.
+    - **The message:** names the record.
+  - **An integration test, run for a problem, a change and a release:**
+    - **Refused:** a save that would undo another person's title is refused, naming Title, by whom and when. Nothing is saved, the description included.
+    - **Saved:** a save sending their title, an entry since then that changed no field, saving anyway (their title replaced), and a page opened after the change.
+  - **An additional field:** a problem's field set since the page opened is not emptied again; the save is refused, naming it.
+  - **A browser test, run for each of the three:**
+    - **Refused:** a title saved in another tab stops this tab's save, naming the new title, and this tab's typed title stays.
+    - **Save anyway:** saves this tab's title.
+    - **Checked against the old code:** with the check switched off, all three fail at the refusal.
+  - **Other browser tests:** those that save through these edit pages (problems, changes, releases and Phases 10, 11, 127, 128, 132, 139, 194 and 206) still pass.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

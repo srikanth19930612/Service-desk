@@ -20,7 +20,7 @@ import type { Answer } from "./catalog";
 import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest, pickedTechnicianEmails } from "./notify";
 import { plainMentions, resolveMentions } from "./mentions";
 import { applyCustomValues, CUSTOM_PREFIX, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
-import { collisionLines, collisions, unseenChanges } from "./edit-collisions";
+import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { missingRequired, parseDefaults, parseFieldConfig, type FieldConfig } from "./form-fields";
 import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, toFormRule, type FormValues } from "./form-rules";
 import { formatRef } from "./ref";
@@ -974,8 +974,8 @@ export async function updateRequest(
     if (options.unseenSince) {
       const sent = new Set([...Object.keys(changes), ...Object.entries(typed).filter(([, v]) => v !== undefined).map(([k]) => k)]);
       const own = fieldChanges.filter((c) => sent.has(c.field) || (customInput !== undefined && c.field.startsWith(CUSTOM_PREFIX)));
-      const clash = collisions(own, await unseenChanges(tx, id, options.unseenSince));
-      if (clash.length) throw new RequestError("This request was changed after you opened this page. Saving would replace those changes with the values here.", { overwrite: collisionLines(clash, options.zone) });
+      const lines = await collidingLines(tx, "Request", id, options.unseenSince, own, options.zone);
+      if (lines) throw new RequestError(collisionMessage("request"), { overwrite: lines });
     }
     // Answers edited on the portal: each changed one is a history entry of its own; new files too.
     if (options.answers) {

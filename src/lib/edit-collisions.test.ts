@@ -1,6 +1,6 @@
 // Phase 273: which changes made after an edit page was drawn a save would replace, and how they read.
 import { describe, expect, it } from "vitest";
-import { collisionLines, collisions, readSeenMark, type UnseenChange } from "./edit-collisions";
+import { collisionLines, collisionMessage, collisions, postedSeenMark, readSeenMark, type UnseenChange } from "./edit-collisions";
 
 const at = new Date("2032-03-10T10:42:00Z");
 const unseen: UnseenChange[] = [
@@ -38,5 +38,22 @@ describe("readSeenMark", () => {
     expect(readSeenMark("")).toBeNull();
     expect(readSeenMark("not a time")).toBeNull();
     expect(readSeenMark(null)).toBeNull();
+  });
+
+  it("is not read from a form whose person chose to save anyway (Phase 274)", () => {
+    const form = (overwrite: boolean) => {
+      const f = new FormData();
+      f.set("seenHistory", at.toISOString());
+      if (overwrite) f.set("overwrite", "on");
+      return f;
+    };
+    expect(postedSeenMark(form(false))?.getTime()).toBe(at.getTime());
+    expect(postedSeenMark(form(true))).toBeNull();
+  });
+});
+
+describe("collisionMessage", () => {
+  it("names the kind of record", () => {
+    expect(collisionMessage("problem")).toBe("This problem was changed after you opened this page. Saving would replace those changes with the values here.");
   });
 });

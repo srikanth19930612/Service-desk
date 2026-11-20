@@ -15,12 +15,18 @@ import { recordFieldDefs } from "@/lib/record-fields";
 import { ModuleFormRules } from "@/components/module-form-rules";
 import { recordNumber } from "@/lib/record-number";
 import { recordAttachments } from "@/lib/record-attachments";
+import { OverwriteBox } from "@/components/action-form";
+import { seenMark, SEEN_FIELD } from "@/lib/edit-collisions";
 
 export default async function EditProblemPage({ params }: PageProps<"/problems/[number]/edit">) {
   const user = await requireUser();
   const number = recordNumber((await params).number) ?? 0;
   const scope = problemWhereFor(user, "edit");
   if (!scope || !Number.isInteger(number)) notFound();
+  // Phase 274: what this page has seen, taken before the problem is read (a change in between only asks).
+  const found = await db.problem.findFirst({ where: { AND: [scope, { number }] }, select: { id: true } });
+  if (!found) notFound();
+  const seen = await seenMark("Problem", found.id);
   const problem = await db.problem.findFirst({ where: { AND: [scope, { number }] }, include: { reportedBy: { select: { id: true, name: true, email: true } } } });
   if (!problem) notFound();
   const [options, settings] = await Promise.all([loadProblemOptions(), getSetting("itsm")]);
@@ -34,7 +40,14 @@ export default async function EditProblemPage({ params }: PageProps<"/problems/[
       back={back}
     >
       <ProblemForm
-        additional={<><RecordFieldInputs defs={await recordFieldDefs("PROBLEM")} values={problem.customFields} /><ModuleFormRules module="PROBLEM" templateId={problem.templateId} isCreate={false} /></>}
+        additional={
+          <>
+            <RecordFieldInputs defs={await recordFieldDefs("PROBLEM")} values={problem.customFields} />
+            <ModuleFormRules module="PROBLEM" templateId={problem.templateId} isCreate={false} />
+            <input type="hidden" name={SEEN_FIELD} value={seen.toISOString()} />
+            <OverwriteBox href={back} />
+          </>
+        }
         involved={await (async () => {
           const ciIds = await linkedCiIds("problem", problem.id);
           return { options: await involvedOptions(user, ciIds), assetIds: await linkedAssetIds("problem", problem.id), ciIds };

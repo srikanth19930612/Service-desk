@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { ActionForm, FormMessages, OverwriteBox, SubmitButton } from "@/components/action-form";
-import { seenMark, SEEN_FIELD } from "@/lib/requests/edit-collisions";
+import { seenMark, SEEN_FIELD } from "@/lib/edit-collisions";
 import { formLayoutOf } from "@/lib/requests/form-layout";
 import { FormRulesRunner } from "@/components/form-rules-runner";
 import { FormFooter, FormScreen } from "@/components/screens";
@@ -31,7 +31,7 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
   const found = await db.request.findFirst({ where: { AND: [scope, { number }] }, select: { id: true } });
   if (!found) notFound();
   // Taken before the request is read: a change landing in between counts as not seen (it only asks).
-  const seen = await seenMark(found.id);
+  const seen = await seenMark("Request", found.id);
   const request = await db.request.findFirst({
     where: { AND: [scope, { number }] },
     include: { requester: { select: { id: true, name: true, email: true } }, template: true },

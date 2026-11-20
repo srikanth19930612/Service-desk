@@ -4,13 +4,14 @@
 // changed no field (a comment alone), and when the person saves anyway.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { seenMark } from "@/lib/requests/edit-collisions";
+import { seenMark as markOf } from "@/lib/edit-collisions";
 import { createRequest, SYSTEM_ACTOR, updateRequest } from "@/lib/requests/service";
 import { getSetting, saveSetting } from "@/lib/settings";
 
 const MARK = "@p273.int.test";
 const P = "INTP273 ";
 const by = (u: { id: string; name: string }) => ({ id: u.id, name: u.name, type: "user" as const });
+const seenMark = (id: string) => markOf("Request", id);
 let editor = { id: "", name: "", type: "user" as const };
 let other = { id: "", name: "", type: "user" as const };
 let requesterId = "";

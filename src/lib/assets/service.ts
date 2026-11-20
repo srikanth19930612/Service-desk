@@ -3,6 +3,7 @@
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { collidingLines, collisionMessage, type SeenOptions } from "@/lib/edit-collisions";
 import { applyRecordFields, assetFieldDefs } from "@/lib/record-fields";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
@@ -205,7 +206,7 @@ export type WriteOptions = {
    * the asset's product is of another type, only the fields for every asset are taken.
    */
   customType?: string | null;
-};
+} & SeenOptions;
 
 /**
  * The asset rules a save sets off: the person it went to (when no confirmation is asked, which
@@ -279,6 +280,13 @@ export async function updateAsset(id: string, patch: Partial<AssetInput>, actor:
     const cf = options.custom ? await applyRecordFields(t, "ASSET", options.custom, current.customFields, await fieldsShown(t, data.productId ?? current.productId, options.customType)) : null;
     if (cf?.errors) throw new AssetError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
+    // Phase 275: what the page sent (not a state the asset takes on its own) replacing a change
+    // made after the page was drawn is refused.
+    if (options.unseenSince) {
+      const sent = [...changes.filter((c) => c.field in data), ...(cf?.changes ?? [])];
+      const lines = await collidingLines(t, "Asset", id, options.unseenSince, sent, options.zone);
+      if (lines) throw new AssetError(collisionMessage("asset"), { overwrite: lines });
+    }
     if (!changes.length) return current;
     const asset = await t.asset.update({ where: { id }, data: { ...next, ...(cf?.changes.length ? { customFields: cf.values } : {}) } as Prisma.AssetUncheckedUpdateInput });
     await audit(t, id, actor, "asset.updated", { changes });

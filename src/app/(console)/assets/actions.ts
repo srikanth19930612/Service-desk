@@ -14,6 +14,7 @@ import { copyAsset } from "@/lib/copy-records";
 import { emailAssetUser, setAssetLoanable } from "@/lib/assets/record-actions";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
+import { seenOptions } from "@/lib/edit-collisions";
 
 const actorOf = (u: CurrentUser): AssetActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -61,7 +62,8 @@ export async function saveAsset(id: string | null, _: FormState, formData: FormD
   try {
     if (id) {
       if (!(await guard(user, id, "edit"))) return { error: "You cannot edit this asset." };
-      assetId = (await updateAsset(id, input as Partial<AssetInput>, actorOf(user), undefined, { custom: readRecordFieldInput(formData), customType: shownType(formData) })).id;
+      // Phase 275: a page opened before someone else's change asks before putting their values back.
+      assetId = (await updateAsset(id, input as Partial<AssetInput>, actorOf(user), undefined, { custom: readRecordFieldInput(formData), customType: shownType(formData), ...seenOptions(formData, user) })).id;
     } else {
       if (!can(user, "assets", "create")) return { error: "You cannot add assets." };
       assetId = (await createAsset({ ...(input as AssetInput), name: String((input as AssetInput).name ?? ""), productId: String((input as AssetInput).productId ?? "") }, actorOf(user), undefined, { custom: readRecordFieldInput(formData), customType: shownType(formData) })).id;

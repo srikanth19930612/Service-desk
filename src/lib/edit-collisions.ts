@@ -2,7 +2,8 @@
 // would put the old values back. The page notes the record's newest history entry when it is drawn;
 // a save that would change a field someone changed after that is refused, naming who changed it,
 // when and to what, until the person chooses to save anyway. Phase 274: requests, problems, changes
-// and releases alike (their edits all write field changes to the history the same way).
+// and releases alike (their edits all write field changes to the history the same way); Phase 275:
+// assets, CMDB items, contracts and projects too.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { formatDateTime, zoneOf } from "@/lib/time";
@@ -10,7 +11,15 @@ import { formatDateTime, zoneOf } from "@/lib/time";
 type Tx = Prisma.TransactionClient | typeof db;
 
 /** The records whose edit pages are checked, as their history names them. */
-export type EditedRecord = "Request" | "Problem" | "Change" | "Release";
+export type EditedRecord = "Request" | "Problem" | "Change" | "Release" | "Asset" | "Ci" | "Contract" | "Project";
+
+/** What a save may be told about the page it came from (see `seenOptions`). */
+export type SeenOptions = {
+  /** The newest history entry the edit page had seen; a save replacing changes made after it is refused. */
+  unseenSince?: Date;
+  /** The zone the refusal's times are written in. */
+  zone?: string;
+};
 
 /** The hidden field carrying the page's mark. */
 export const SEEN_FIELD = "seenHistory";
@@ -39,7 +48,7 @@ export function postedSeenMark(formData: FormData): Date | null {
 }
 
 /** The save's options for the check: the posted mark and the person's zone; none to save anyway. */
-export function seenOptions(formData: FormData, person: { timeZone?: string | null }): { unseenSince?: Date; zone?: string } {
+export function seenOptions(formData: FormData, person: { timeZone?: string | null }): SeenOptions {
   const seen = postedSeenMark(formData);
   return seen ? { unseenSince: seen, zone: zoneOf(person) } : {};
 }

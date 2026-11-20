@@ -7,11 +7,15 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { ciFieldDefs } from "@/lib/record-fields";
 import { saveCiAction } from "../../actions";
 import { CiForm } from "../../ci-form";
+import { OverwriteBox } from "@/components/action-form";
+import { seenMark, SEEN_FIELD } from "@/lib/edit-collisions";
 
 export default async function EditCiPage({ params }: PageProps<"/cmdb/[id]/edit">) {
   const user = await requireUser();
   const { id } = await params;
   const where = oneCiWhere(user, "edit", id);
+  // Phase 275: what this page has seen, taken before the CI is read (a change in between only asks).
+  const seen = await seenMark("Ci", id);
   const ci = where ? await db.ci.findFirst({ where, include: { owner: { select: { id: true, name: true, email: true } }, managedBy: { select: { id: true, name: true, email: true } } } }) : null;
   if (!ci) notFound();
   const [types, sites, defs, states] = await Promise.all([
@@ -36,7 +40,13 @@ export default async function EditCiPage({ params }: PageProps<"/cmdb/[id]/edit"
         managedBy={ci.managedBy}
         submitLabel="Save changes"
         cancelHref={back}
-        additional={<RecordFieldInputs defs={defs} values={ci.customFields} typeId={ci.ciTypeId} />}
+        additional={
+          <>
+            <RecordFieldInputs defs={defs} values={ci.customFields} typeId={ci.ciTypeId} />
+            <input type="hidden" name={SEEN_FIELD} value={seen.toISOString()} />
+            <OverwriteBox href={back} />
+          </>
+        }
       />
     </FormScreen>
   );

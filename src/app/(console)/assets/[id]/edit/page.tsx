@@ -9,11 +9,15 @@ import { AssetForm } from "../../asset-form";
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { assetFieldDefs } from "@/lib/record-fields";
 import { allowedAssetStates } from "@/lib/assets/life-cycle";
+import { OverwriteBox } from "@/components/action-form";
+import { seenMark, SEEN_FIELD } from "@/lib/edit-collisions";
 
 export default async function EditAssetPage({ params }: PageProps<"/assets/[id]/edit">) {
   const user = await requireUser();
   const { id } = await params;
   const where = oneAssetWhere(user, "edit", id);
+  // Phase 275: what this page has seen, taken before the asset is read (a change in between only asks).
+  const seen = await seenMark("Asset", id);
   const asset = where
     ? await db.asset.findFirst({ where, include: { user: { select: { id: true, name: true, email: true } }, parent: { select: { tag: true } } } })
     : null;
@@ -31,7 +35,13 @@ export default async function EditAssetPage({ params }: PageProps<"/assets/[id]/
       back={back}
     >
       <AssetForm
-        additional={<RecordFieldInputs defs={await assetFieldDefs(product?.productTypeId ?? null)} values={asset.customFields} typeId={product?.productTypeId} />}
+        additional={
+          <>
+            <RecordFieldInputs defs={await assetFieldDefs(product?.productTypeId ?? null)} values={asset.customFields} typeId={product?.productTypeId} />
+            <input type="hidden" name={SEEN_FIELD} value={seen.toISOString()} />
+            <OverwriteBox href={back} />
+          </>
+        }
         action={saveAsset.bind(null, id)}
         options={options}
         values={asset}

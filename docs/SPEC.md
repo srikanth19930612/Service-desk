@@ -6124,7 +6124,7 @@ Their edit pages send every field they show, as the request's does, so the same 
 - **On the page:** each edit page puts the mark and the box (the same `OverwriteBox` as the request's) with its additional fields. The box therefore sits there, not by Save. Typed values stay, and files chosen for upload are kept too, as any refused save keeps them.
 - **Not built:**
   - **A stale page without the right to assign:** it is stopped by "You cannot change who …" before the check runs (requests, problems and changes), and Save anyway does not help it. Reloading does.
-  - **The other modules' edit pages:** assets, CMDB, contracts, purchases, projects and the others.
+  - **The other modules' edit pages:** assets, CMDB, contracts, purchases, projects and the others (assets, CMDB, contracts and projects were built in Phase 275).
   - **The requester's portal edit form**, and a per-field merge.
 - **No migration and no new setting.**
 - **Tests:**
@@ -6140,6 +6140,31 @@ Their edit pages send every field they show, as the request's does, so the same 
     - **Save anyway:** saves this tab's title.
     - **Checked against the old code:** with the check switched off, all three fail at the refusal.
   - **Other browser tests:** those that save through these edit pages (problems, changes, releases and Phases 10, 11, 127, 128, 132, 139, 194 and 206) still pass.
+
+## Phase 275 — Asset, CMDB, contract and project edit pages ask before replacing changes made since they were opened
+
+These edit pages also send every field they show. Their history records field changes the same way, so the Phase 273-274 check covers them too.
+
+- **The records:** `EditedRecord` gains "Asset", "Ci", "Contract" and "Project". `SeenOptions` (the mark and the zone) is the one type the saves take.
+- **In each save:** `updateAsset`, `saveCi`, `saveContract` and `saveProject` take the options and refuse inside their transaction, before anything is written.
+  - **Asset:** only the fields the page sent (and its additional fields) count. The state an asset takes on its own when its user changes does not.
+  - **CI, contract and project:** everything they compare came from the page. A project's summed effort is kept as it is, so it never counts.
+  - **The message:** "This asset (CI, contract, project) was changed after you opened this page."
+- **On the page:** each edit page takes its mark before reading the record and puts the mark and the box with its additional fields, as in Phase 274. Only an edit is checked; adding a record is not.
+- **Not built:**
+  - **A stale page that may not hand the project to someone else:** it is stopped by "Only the project manager can hand the project to someone else." before the check runs, as in Phase 274.
+  - **The remaining edit forms:** purchase orders, solutions, milestones and tasks.
+  - **The requester's portal edit form**, and a per-field merge.
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test, run for an asset, a CI, a contract and a project:**
+    - **Refused:** a save that would undo another person's name (a project's title) is refused, naming it, by whom and when. Nothing is saved.
+    - **Saved:** a save sending their name, an entry since then that changed no field, saving anyway (their name replaced), and a page opened after the change.
+  - **A browser test, run for each of the four:**
+    - **Refused:** a name saved in another tab stops this tab's save, naming the new name, and this tab's typed name stays.
+    - **Save anyway:** saves this tab's name.
+    - **Checked against the old code:** with the check switched off, all four fail at the refusal.
+  - **Other browser tests:** those that save through these edit pages (assets, operations and Phases 11, 12, 38, 83, 112 and 147) still pass.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

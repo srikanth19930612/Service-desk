@@ -5,6 +5,7 @@ import { DateTime } from "luxon";
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { collidingLines, collisionMessage, type SeenOptions } from "@/lib/edit-collisions";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { scopeFor } from "@/lib/permissions";
@@ -158,7 +159,7 @@ export async function checkParent(id: string | null, parentId: string) {
  * Saves a contract. `draft` (the reference's Save Draft) keeps a new or draft contract as a
  * draft; saving a draft without it marks it active, as Mark as Active does.
  */
-export async function saveContract(id: string | null, input: ContractInput, actor: Actor, options: { custom?: Record<string, unknown>; siteIds?: string[]; draft?: boolean } = {}) {
+export async function saveContract(id: string | null, input: ContractInput, actor: Actor, options: { custom?: Record<string, unknown>; siteIds?: string[]; draft?: boolean } & SeenOptions = {}) {
   const data = parse(input);
   if (data.parentId) await checkParent(id, data.parentId);
   const siteIds = options.siteIds ? (await db.site.findMany({ where: { id: { in: options.siteIds } }, select: { id: true } })).map((s) => s.id) : null;
@@ -178,6 +179,12 @@ export async function saveContract(id: string | null, input: ContractInput, acto
     const cf = await applyRecordFields(tx, "CONTRACT", options.custom, current.customFields);
     if (cf?.errors) throw new ContractError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
+    // Phase 275: everything here came from the page; any of it replacing a change made after the
+    // page was drawn is refused, before anything is written.
+    if (options.unseenSince) {
+      const lines = await collidingLines(tx, "Contract", id, options.unseenSince, changes, options.zone);
+      if (lines) throw new ContractError(collisionMessage("contract"), { overwrite: lines });
+    }
     // A draft saved without Save Draft becomes active, on the same terms as Mark as Active.
     const activate = current.isDraft && !options.draft;
     if (activate) activationCheck(data.endDate ?? null);

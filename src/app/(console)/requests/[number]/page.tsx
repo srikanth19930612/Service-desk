@@ -23,6 +23,7 @@ import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
 import { timerMinutesNow } from "@/lib/requests/service-extras";
 import { assetWhereFor } from "@/lib/assets/scope";
+import { timerActionOf } from "@/lib/requests/request-timer";
 import { elapsedText, workingOf, workingText } from "@/lib/requests/worklog-timer";
 import { acceptCancelFlagAction, autoStartTimerAction, cancelStatusScheduleAction, changeEditorAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
 import { AutoStartTimer } from "./auto-start-timer";
@@ -299,6 +300,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           technicians={options.technician.map((t) => ({ value: t.value, label: t.label }))}
           technicianName={request.technician && request.technicianId !== user.id ? request.technician.name : null}
           menuItems={menuItems}
+          timer={timerActionOf(request.status)}
+          statuses={options.status.map((s) => ({ value: s.value, label: s.label }))}
         />
       }
       prevNext={<PrevNext prevHref={neighbours.newer ? `/requests/${neighbours.newer}` : undefined} nextHref={neighbours.older ? `/requests/${neighbours.older}` : undefined} noun="request" />}

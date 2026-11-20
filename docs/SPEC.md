@@ -4916,6 +4916,39 @@ The dialog was opened and closed; nothing was changed.
     - The dialog with the newest request first, the six views, Closed without and Open with the new request.
     - A row opening its request.
 
+## Phase 237 — Stop timer and Start timer in a request's Actions menu
+
+Seen in the reference on 17 November 2026: a request's Actions menu starts with Stop Timer while the request's clock runs:
+- **Stop Timer** opens a dialog with Comments and Schedule status change (To, On). Saving puts the request On Hold and shows "Timer stopped".
+- **Start Timer** takes its place while the request is On Hold. It has no dialog: it puts the request back to Open and shows "Timer started".
+- **The menu's other entries:** Add Note, Add Task, Add Task from Template, Add Reminder, Add Worklog, Share, Follow, Manage Followers, Merge Request, Duplicate Request, Delete, Submit for Approval and Make an announcement.
+
+- **Which one the menu offers** (`src/lib/requests/request-timer.ts`), to people who may edit the request:
+  - **Stop timer** while the request's status lets the clock run.
+  - **Start timer** while its status stops the clock (On Hold, or any status set to stop the timer).
+  - **Neither** once the request is completed (resolved, closed or canceled).
+- **Stop timer** holds Comments (up to 500 characters) and the same Schedule status change fields as the status dialog. Saving:
+  - Moves the request to On Hold. The comments become the status change's reason in the history.
+  - Pauses the SLA, as any status that stops the clock does.
+  - Schedules the later status change, if one was chosen; it is checked before anything changes.
+  - Reads "Timer stopped." (or "Timer stopped; the status change is scheduled.").
+- **Start timer** moves the request back to Open, and the SLA runs again. It reads "Timer started."
+- **The life cycle applies** to both, as to any status change: a move the life cycle forbids is refused with its message.
+- **The confirmation stays in the menu.** Saving swaps Stop timer for Start timer (and back), so the message is kept below whichever is showing (`requests/[number]/timer-control.tsx`). The Stop timer form exists only while it is open.
+- **Add task from template** opens the Tasks tab at its template form.
+- **Submit for approval** opens the Approvals tab, where approvers are chosen.
+  - Both are offered to people who may edit the request.
+- **Different from the reference:** the confirmation is a line in the menu, not a toast; the app has no toasts.
+- **Tests:**
+  - **Unit tests:** which action each kind of status offers, and the target statuses.
+  - **An integration test on real statuses and a request:**
+    - Open offers Stop, On Hold offers Start, Closed offers neither.
+    - Stopping pauses the SLA and keeps the comments in the history; starting resumes it.
+  - **A browser test:**
+    - The menu's links to the template form and the Approvals tab.
+    - Stop timer with comments: the confirmation, Start timer in its place, On Hold after a reload, the comments in the history.
+    - Start timer: the confirmation, Stop timer back, Open after a reload.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -47,12 +47,15 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
           {done} of {tasks.length} tasks finished.
         </p>
         {templates.length ? (
-          <ActionForm action={taskFromTemplateAction.bind(null, requestId)} submitLabel="Add from template" className="flex flex-wrap items-end gap-2">
-            <Field label="Task template" name="taskTemplateId" id="task-template">
-              <Select id="task-template" name="taskTemplateId" placeholder="— Choose —" options={templates.map((t) => ({ value: t.id, label: t.name }))} />
-              <FieldError name="taskTemplateId" />
-            </Field>
-          </ActionForm>
+          // Phase 237: the Actions menu's "Add task from template" lands here.
+          <div id="task-from-template" className="scroll-mt-20">
+            <ActionForm action={taskFromTemplateAction.bind(null, requestId)} submitLabel="Add from template" className="flex flex-wrap items-end gap-2">
+              <Field label="Task template" name="taskTemplateId" id="task-template">
+                <Select id="task-template" name="taskTemplateId" placeholder="— Choose —" options={templates.map((t) => ({ value: t.id, label: t.name }))} />
+                <FieldError name="taskTemplateId" />
+              </Field>
+            </ActionForm>
+          </div>
         ) : null}
       </div>
       <Table head={["Task", "Owner", "Due", "Status", ""]} empty="No tasks.">

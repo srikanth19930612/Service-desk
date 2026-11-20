@@ -26,6 +26,7 @@ import { contractWhereFor } from "@/lib/contracts/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { addComment, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
 import { cancelStatusSchedule, checkStatusSchedule, readStatusSchedule, scheduleStatusChange } from "@/lib/requests/status-schedule";
+import { TIMER_TARGET, timerActionOf } from "@/lib/requests/request-timer";
 import {
   addWorklog,
   decideApproval,
@@ -99,6 +100,47 @@ export async function quickUpdate(id: string, _: FormState, formData: FormData):
   }
   refresh(request.number);
   return { ok: true, message: schedule.value ? "Updated; the status change is scheduled." : "Updated." };
+}
+
+/**
+ * Phase 237: "Stop timer" (the request's own clock): the request goes On Hold, with the comments as
+ * the status change's reason and, if asked, a status change scheduled for later.
+ */
+export async function stopRequestTimerAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const current = await db.request.findUniqueOrThrow({ where: { id }, select: { status: { select: { statusType: true, stopTimer: true } } } });
+  if (timerActionOf(current.status) !== "stop") return { error: "The request's timer is not running." };
+  const onHold = await db.status.findFirst({ where: { systemKey: TIMER_TARGET.stop }, select: { id: true } });
+  if (!onHold) return { error: "There is no On Hold status." };
+  const schedule = readStatusSchedule({ on: formData.get("scheduleOn"), statusId: formData.get("scheduleStatusId"), at: formData.get("scheduleAt") }, zoneOf(user));
+  if (!schedule.ok) return { error: "Check the scheduled status change.", fieldErrors: schedule.fieldErrors };
+  try {
+    if (schedule.value) await checkStatusSchedule(user, id, schedule.value);
+    await updateRequest(id, { statusId: onHold.id }, actorOf(user), { reason: String(formData.get("comments") ?? "").trim() || undefined });
+    if (schedule.value) await scheduleStatusChange(user, id, schedule.value);
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: schedule.value ? "Timer stopped; the status change is scheduled." : "Timer stopped." };
+}
+
+/** Phase 237: "Start timer": the request goes back to Open and its clock runs again. */
+export async function startRequestTimerAction(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const current = await db.request.findUniqueOrThrow({ where: { id }, select: { status: { select: { statusType: true, stopTimer: true } } } });
+  if (timerActionOf(current.status) !== "start") return { error: "The request's timer is already running." };
+  const open = await db.status.findFirst({ where: { systemKey: TIMER_TARGET.start }, select: { id: true } });
+  if (!open) return { error: "There is no Open status." };
+  try {
+    await updateRequest(id, { statusId: open.id }, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Timer started." };
 }
 
 /** Cancels the request's scheduled status change. */

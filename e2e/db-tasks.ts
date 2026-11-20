@@ -654,6 +654,60 @@ async function templateFields(step: string | undefined) {
   console.log(`P287 ${JSON.stringify({ template: t.id })}`);
 }
 
+/**
+ * Phase 288: things picked before they were switched off. "make <email>": an announcement shared only
+ * with an inactive "E2E P288 group"; a contract with an inactive type, vendor and technician to remind
+ * (`email`); the "approval.missing" rule picking that technician (its row kept aside to put back).
+ * Prints ids as JSON after "P288 ". "read": what each holds. "off": puts the rule back, removes the rest.
+ */
+async function kept288(step: string | undefined, email: string | undefined) {
+  const SAVED = "e2e.p288.rule";
+  const EVENT = "approval.missing";
+  if (step === "read") {
+    const a = await db.announcement.findFirstOrThrow({ where: { title: "E2E P288 announcement" }, include: { shares: true } });
+    const c = await db.contract.findFirstOrThrow({ where: { name: "E2E P288 contract" } });
+    const rule = await db.notificationTemplate.findUnique({ where: { event: EVENT } });
+    console.log(`P288 ${JSON.stringify({ shares: a.shares.map((s) => s.technicianGroupId), typeId: c.contractTypeId, vendorId: c.vendorId, notifyUserIds: c.notifyUserIds, recipients: rule?.recipients ?? null })}`);
+    return;
+  }
+  const saved = await db.setting.findUnique({ where: { key: SAVED } });
+  if (saved) {
+    const row = (saved.value as { row?: Record<string, unknown> | null }).row;
+    await db.notificationTemplate.deleteMany({ where: { event: EVENT } });
+    if (row) await db.notificationTemplate.create({ data: row as never });
+    await db.setting.delete({ where: { key: SAVED } });
+  }
+  await db.announcement.deleteMany({ where: { title: "E2E P288 announcement" } });
+  await db.technicianGroup.deleteMany({ where: { name: "E2E P288 group" } });
+  await db.contract.deleteMany({ where: { name: "E2E P288 contract" } });
+  await db.contractType.deleteMany({ where: { name: "E2E P288 type" } });
+  await db.vendor.deleteMany({ where: { name: "E2E P288 vendor" } });
+  if (email) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const rule = await db.notificationTemplate.findUnique({ where: { event: EVENT } });
+  const kept = rule ? { event: rule.event, enabled: rule.enabled, subject: rule.subject, body: rule.body, recipients: rule.recipients, leadDays: rule.leadDays, leadAfter: rule.leadAfter, repeatDays: rule.repeatDays } : null;
+  await db.setting.create({ data: { key: SAVED, value: { row: kept } as never } });
+  const gone = await db.user.create({ data: { email, name: "E2E P288 Gone", userType: "TECHNICIAN", isActive: false } });
+  const group = await db.technicianGroup.create({ data: { name: "E2E P288 group", isActive: false } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const announcement = await db.announcement.create({
+    data: { title: "E2E P288 announcement", body: "E2E P288", access: "SHARED", startsAt: new Date(), createdById: admin.id, shares: { create: { technicianGroupId: group.id } } },
+  });
+  const type = await db.contractType.create({ data: { name: "E2E P288 type", isActive: false } });
+  const vendor = await db.vendor.create({ data: { name: "E2E P288 vendor", isActive: false } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('contract_number_seq')`;
+  const contract = await db.contract.create({
+    data: { number: Number(nextval), name: "E2E P288 contract", contractTypeId: type.id, vendorId: vendor.id, notifyUserIds: [gone.id], startDate: new Date("2026-01-01T00:00:00Z"), endDate: new Date("2027-12-31T00:00:00Z"), createdById: admin.id },
+  });
+  await db.notificationTemplate.upsert({
+    where: { event: EVENT },
+    create: { event: EVENT, enabled: true, subject: "E2E P288", body: "E2E P288", recipients: [gone.id] },
+    update: { recipients: [gone.id] },
+  });
+  console.log(`P288 ${JSON.stringify({ announcement: announcement.id, group: group.id, contract: contract.id, type: type.id, vendor: vendor.id, gone: gone.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -701,7 +755,9 @@ const task = process.argv[2];
                                             ? templateKept(process.argv[3], process.argv[4])
                                             : task === "template-fields"
                                               ? templateFields(process.argv[3])
-                                              : cleanup())
+                                              : task === "kept-288"
+                                                ? kept288(process.argv[3], process.argv[4])
+                                                : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

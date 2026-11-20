@@ -6426,6 +6426,20 @@ A request template's page lists only active additional fields: in the field sett
   - **Other browser tests** on templates and their layouts still pass (Phases 61, 101, 102, 105, 113, 114, 116, 117, 120, 122 and 286, and the gaps tests).
 - **The full browser run** for Phases 235–287 (production build, 555 tests): 549 passed and 2 skipped. The three dev-only tests failed there as they always do (Phase 159's two local mail server tests and Phase 166's backup row) and passed on the dev server. One real failure: Phase 23's report library test looked for the "Time spent" folder heading by a loose name, which since Phase 247 also matches "Request time spent". The test now matches it exactly, and passes.
 
+## Phase 288 — Announcements, contracts and notification rules keep choices switched off since
+
+Three more forms offered only active choices, and lost or refused those made before they were switched off.
+
+- **An announcement's "Share with" technician groups** listed active groups only. An announcement shared only with a group switched off since showed nothing ticked and could not be saved ("Pick who to share it with."); one shared with others as well lost that group. `shareOptions` now also lists the groups the announcement is shared with, marked "(inactive)".
+- **A contract's type, vendor and "Also remind"** listed active ones only, so a contract whose vendor or type was switched off had it cleared by its next save, and an inactive technician to remind was dropped. The edit page lists the contract's own, marked.
+- **A notification rule's technicians and roles** listed the first 500 active technicians and active change or release roles, and its save accepted only active ones. A technician picked earlier (switched off since, or past the first 500 as more were added) or a role switched off was dropped. The page lists the rule's own picks, marked, and the save accepts a pick the rule already holds; new picks must still be active. (Nobody picked still means nobody is told.)
+- **Seen while testing:** the announcement page loads its message editor slowly, and a Save pressed before the page's script has started does nothing; the browser test repeats it. Other pages with the editor behave the same.
+- **Not checked:** other record edit pages may offer active lookups only in the same way (categories, sites and the like); they were not reviewed here.
+- **No migration and no new setting.**
+- **Tests:**
+  - **A browser test:** an announcement shared only with an inactive group, a contract with an inactive type, vendor and person to remind, and the "Approvers missing from organisation roles" rule picking an inactive technician each show their choice, marked, and keep it when saved (the rule is put back afterwards). With the old code it fails at the first: the group is not listed.
+  - **Other browser tests** on announcements, contracts and notification rules still pass (Phases 32, 43, 46, 47, 48, 52, 53, 57, 63 and 275, and operations); Phase 53's purchase request test failed once there and passed on retry and alone.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -5,6 +5,7 @@ import { FormScreen } from "@/components/screens";
 import { requireUser } from "@/lib/auth/session";
 import { contractWhereFor } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { saveContractAction } from "../../actions";
 import { ContractForm } from "../../contract-form";
 import { OverwriteBox } from "@/components/action-form";
@@ -18,12 +19,15 @@ export default async function EditContractPage({ params }: PageProps<"/contracts
   const seen = await seenMark("Contract", id);
   const contract = scope ? await db.contract.findFirst({ where: { AND: [scope, { id }] }, include: { sites: { select: { siteId: true } }, owner: { select: { id: true, name: true, email: true } } } }) : null;
   if (!contract) notFound();
+  // Phase 288: the contract's own type, vendor and people to remind stay choices when switched off
+  // since (marked), so saving keeps them.
+  const pick = { id: true, name: true, isActive: true } as const;
   const [types, vendors, techs] = await Promise.all([
-    db.contractType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
-    db.vendor.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
-    db.user.findMany({ where: { userType: "TECHNICIAN", isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.contractType.findMany({ where: listedOrChosen({ isActive: true }, contract.contractTypeId ? [contract.contractTypeId] : []), orderBy: { name: "asc" }, select: pick }),
+    db.vendor.findMany({ where: listedOrChosen({ isActive: true }, contract.vendorId ? [contract.vendorId] : []), orderBy: { name: "asc" }, select: pick }),
+    db.user.findMany({ where: listedOrChosen({ userType: "TECHNICIAN" as const, isActive: true }, contract.notifyUserIds), orderBy: { name: "asc" }, select: pick }),
   ]);
-  const opt = (r: { id: string; name: string }[]) => r.map((x) => ({ value: x.id, label: x.name }));
+  const opt = (r: { id: string; name: string; isActive: boolean }[]) => r.map((x) => ({ value: x.id, label: choiceLabel(x.name, x.isActive) }));
   const back = `/contracts/${id}`;
   return (
     <FormScreen

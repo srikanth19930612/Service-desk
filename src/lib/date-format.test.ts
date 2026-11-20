@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { DATE_ONLY_FORMATS, DATE_TIME_FORMATS, setDateTimeFormat, setPersonalDateTimeFormat } from "./date-format";
+import { DATE_ONLY_FORMATS, DATE_TIME_FORMATS, setDateTimeFormat, setPersonalDateTimeFormat, TIME_ONLY_FORMATS } from "./date-format";
 import { toLuxonFormat } from "./reports/format";
-import { dateTimeFormatExample, formatDate, formatDateTime } from "./time";
+import { dateTimeFormatExample, formatDate, formatDateTime, formatTime } from "./time";
 
 // Sunday 25 October 2026, 11:38:01 in India.
 const D = new Date("2026-10-25T06:08:01Z");
@@ -57,6 +57,26 @@ describe("the organisation's date and time format", () => {
     // The organisation's format is the one used unless another is given.
     setDateTimeFormat("dd/MM/yyyy HH:mm");
     expect(formatDate(D, ZONE)).toBe("25/10/2026");
+  });
+
+  it("Phase 243: shows a time on its own in every format, without its day", () => {
+    expect(formatTime(D, ZONE)).toBe("11:38 am");
+    expect(formatTime(null)).toBe("—");
+    const times = Object.fromEntries(DATE_TIME_FORMATS.filter((f) => f !== "default").map((f) => [f, formatTime(D, ZONE, f)]));
+    expect(times).toEqual({
+      "MMM dd, yyyy hh:mm a": "11:38 AM",
+      "EEE, dd MMM yyyy HH:mm:ss": "11:38:01",
+      "yy-MM-dd HH:mm:ss": "11:38:01",
+      "HH:mm:ss, yyyy.MM.dd": "11:38:01",
+      "HH:mm:ss, yyyy.MMM.dd": "11:38:01",
+      "EEE, MMM dd HH:mm:ss z yyyy": expect.stringMatching(/^11:38:01 \S+$/),
+      "MM-dd-yyyy HH:mm:ss": "11:38:01",
+      "dd-MM-yyyy HH:mm:ss": "11:38:01",
+      "yyyy-MM-dd HH:mm:ss": "11:38:01",
+      "dd/MM/yyyy HH:mm": "11:38",
+      "MM/dd/yyyy hh:mm a": "11:38 AM",
+    });
+    for (const p of Object.values(TIME_ONLY_FORMATS)) expect(toLuxonFormat(p).ok, p).toBe(true);
   });
 
   it("keeps the organisation's format outside a page (the worker, mails): a person's own is per page", () => {

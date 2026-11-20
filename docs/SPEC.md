@@ -5130,6 +5130,64 @@ Ours had one "Views" list, in an order of our own, with Trash and Archived reque
     - The foot's links opening Trash and Archived requests.
     - No My groups for a person in no group.
 
+## Phase 243 — A request's History as the reference shows it
+
+Seen in the reference on 18 November 2026, on the demo's request #36:
+- **By day:** a block for each day ("2026 / NOV 18"), newest first, under the column heads Date Time, Operation and Description.
+- **Each entry:** its time ("08:54 AM"), the operation ("Note Deleted", "Timer Stopped", "Updated"), what changed ("Status updated from On Hold to Open", "Reason : …"), and "Performed by srikanth".
+- **A filter** (a multi-select) offers three groups:
+  - Operation: 25 kinds, from Announcements to Worklog Timer.
+  - Fields: the request's own, from Category to Urgency.
+  - Additional Fields: the desk's own fields.
+  - Choosing Notes left only the notes' entries. The choice did not survive a reload.
+- **A period:** All, Today, Last 7 days, Last 30 days, This month, Last month and Custom range.
+- **Paging:** the list loads ten at a time (its `_history` call).
+
+The filter was cleared after the look, as found.
+
+Ours was one list, newest first, each entry headed by who did it, what and when.
+- **By day, newest first** (`src/lib/requests/history-view.ts`):
+  - Each day under a pill with its date, in the reader's format and time zone (the date part of Phase 241's formats).
+  - Each entry shows its time (the time part of the format, `formatTime`), what was done, its details as before, and "Performed by …".
+  - Each day's list is named by its pill.
+- **Operations and fields:** a menu offering what this request's history holds, each group by name:
+  - Operation: the actions recorded, by our names ("Note added", "Updated", "Checklist item done"…).
+  - Fields: the request's own fields that changed.
+  - Additional fields: the desk's own fields (`cf.` keys) that changed.
+  - Ticking some and choosing Apply keeps the entries of a chosen operation, or changing a chosen field (either one).
+  - Each choice shows as a chip that takes it off. Clear filters takes everything off.
+  - The menu's choices exist only while it is open, so a closed menu adds nothing to the page.
+- **The period:** the reference's seven choices. They apply at once; Custom range asks for its From and To days first, then Apply period.
+  - The periods are the request list's own (Phase 238): whole days in the reader's zone; Last 7 days runs from six days ago to today.
+- **In the address:** `hop` and `hfield` for operations and fields, `hrange`, and `hfrom` / `hto` for a custom range. A link keeps the filter and a reload keeps it too; the reference's did not survive a reload.
+- **Different from the reference:**
+  - Its filter lists every operation and field; ours lists the ones this history holds, so no choice comes back empty.
+  - Our operation names stay our own.
+  - The page shows up to 1000 entries at once, where the reference loads ten at a time.
+- **Not changed:** the History tabs of problems, changes, releases, projects and the other records, and the portal's.
+- **Tests:**
+  - **Unit tests:**
+    - A time without its day in every format.
+    - The periods in the reference's order, and reading the address (unknown values dropped; days only with a custom range).
+    - Only well-formed stored changes read.
+    - The choices by name, additional fields apart.
+    - Filtering by operation, field, either, and each period against a fixed day.
+    - Days newest first, named by their dates.
+  - **An integration test** on a real request raised 45 days ago, renamed and given a note today:
+    - The choices holding the three operations and Subject.
+    - Subject keeping only the edit, and Note added only the note.
+    - Today and Last 30 days leaving out the request's creation, which All keeps.
+    - Today first and the creation's day last.
+  - **A browser test** on a request raised 45 days ago (moved back by a test-only task in `e2e/db-tasks.ts`), with a note and a new subject today:
+    - Two days, today's holding the note and the subject's change, the other the request's creation.
+    - "Performed by".
+    - The menu's choices absent until it opens.
+    - Note added alone, and its chip taking it off.
+    - Subject alone.
+    - Last 30 days keeping Subject, and Clear filters.
+    - Today leaving out the creation.
+    - A custom range around the creation keeping only it.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

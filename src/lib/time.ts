@@ -1,4 +1,4 @@
-import { currentDateTimeFormat, DATE_ONLY_FORMATS, type DateTimeFormat, isDateTimeFormat, isTimeZone, personalTimeZone } from "@/lib/date-format";
+import { currentDateTimeFormat, DATE_ONLY_FORMATS, type DateTimeFormat, isDateTimeFormat, isTimeZone, personalTimeZone, TIME_ONLY_FORMATS } from "@/lib/date-format";
 import { formatReportDate } from "@/lib/reports/format";
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
@@ -36,6 +36,13 @@ export function formatDate(date: Date | null | undefined, timeZone = viewerTimeZ
   if (!date) return "—";
   if (pattern !== "default") return formatReportDate(date, DATE_ONLY_FORMATS[pattern], timeZone);
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone }).format(date);
+}
+
+/** Phase 243: a time without its day, in the same format as formatDateTime ("9:12 am" on the default). */
+export function formatTime(date: Date | null | undefined, timeZone = viewerTimeZone(), pattern: DateTimeFormat = currentDateTimeFormat()) {
+  if (!date) return "—";
+  if (pattern !== "default") return formatReportDate(date, TIME_ONLY_FORMATS[pattern], timeZone);
+  return new Intl.DateTimeFormat("en-IN", { timeStyle: "short", timeZone }).format(date);
 }
 
 /**

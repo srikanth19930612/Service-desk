@@ -36,6 +36,7 @@ import { ChecklistsTab } from "./tabs/checklists";
 import { ConversationsTab } from "./tabs/conversations";
 import { DetailsTab } from "./tabs/details";
 import { HistoryTab } from "./tabs/history";
+import { parseHistoryFilter } from "@/lib/requests/history-view";
 import { StatusTimeTab } from "./tabs/status-time";
 import { TasksTab } from "./tabs/tasks";
 import { WorklogsTab } from "./tabs/worklogs";
@@ -522,7 +523,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
       ) : tab === "announcements" ? (
         <RecordAnnouncements kind="request" recordId={request.id} viewer={user} canEdit={canEdit} defaults={{ title: request.subject, body: request.description, bodyHtml: request.descriptionHtml }} />
       ) : tab === "history" ? (
-        <HistoryTab requestId={request.id} timeZone={tz} />
+        <HistoryTab requestId={request.id} number={request.number} timeZone={tz} filter={parseHistoryFilter(sp)} />
       ) : (
         <ConversationsTab
           request={request}

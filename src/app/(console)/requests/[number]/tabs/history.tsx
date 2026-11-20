@@ -1,6 +1,11 @@
+import Link from "next/link";
+import { LazyDetails } from "@/components/lazy-details";
+import { Button } from "@/components/ui";
 import { db } from "@/lib/db";
 import type { FieldChange } from "@/lib/requests/history";
-import { formatDateTime } from "@/lib/time";
+import { changesOf, filterHistory, historyChoices, historyDays, HISTORY_RANGES, isHistoryFiltered, type HistoryFilter } from "@/lib/requests/history-view";
+import { formatDateTime, formatTime, viewerTimeZone } from "@/lib/time";
+import { HistoryPeriod } from "./history-period";
 
 const ACTION_LABELS: Record<string, string> = {
   "request.created": "Request created",
@@ -70,65 +75,173 @@ const ACTION_LABELS: Record<string, string> = {
   "status.schedule_failed": "Scheduled status change not made",
 };
 
+const labelOf = (action: string) => ACTION_LABELS[action] ?? action;
 const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));
+const pill = "inline-block rounded-full bg-indigo-50 px-3 py-1 text-[0.75rem] font-bold text-indigo-700";
+const RANGE_CHOICES = Object.entries(HISTORY_RANGES).map(([value, label]) => ({ value, label }));
 
-export async function HistoryTab({ requestId, timeZone }: { requestId: string; timeZone?: string }) {
+/**
+ * A request's History. Phase 243: as the reference shows it, the entries by day (newest first), each
+ * with its time, what was done and who did it; filtered by operation or field (the ones this history
+ * holds) and by period, from the address (`hop`, `hfield`, `hrange`, `hfrom`, `hto`).
+ */
+export async function HistoryTab({ requestId, number, timeZone, filter }: { requestId: string; number: number; timeZone?: string; filter: HistoryFilter }) {
+  const zone = timeZone ?? viewerTimeZone();
   const entries = await db.auditLog.findMany({
     where: { entityType: "Request", entityId: requestId },
     orderBy: { createdAt: "desc" },
-    take: 300,
+    take: 1000,
     include: { actor: { select: { name: true } } },
   });
+  const items = entries.map((e) => ({ at: e.createdAt, action: e.action, changes: changesOf(e.changes), entry: e }));
+  const choices = historyChoices(items, labelOf);
+  const shown = filterHistory(items, filter, new Date(), zone);
+  const days = historyDays(shown, zone);
   const show = (v: string | null) => (v === null ? "empty" : isDateLike(v) ? formatDateTime(new Date(v), timeZone) : v);
 
+  // Addresses keep the tab and the other half of the filter.
+  const base = `/requests/${number}`;
+  const href = (f: HistoryFilter) => {
+    const q = new URLSearchParams({ tab: "history" });
+    for (const op of f.ops) q.append("hop", op);
+    for (const field of f.fields) q.append("hfield", field);
+    if (f.range !== "all") q.set("hrange", f.range);
+    if (f.range === "custom" && f.from) q.set("hfrom", f.from);
+    if (f.range === "custom" && f.to) q.set("hto", f.to);
+    return `${base}?${q}`;
+  };
+  const fieldLabels = new Map([...choices.fields, ...choices.additional].map((c) => [c.value, c.label]));
+  const chips = [
+    ...filter.ops.map((op) => ({ key: `op-${op}`, label: labelOf(op), href: href({ ...filter, ops: filter.ops.filter((o) => o !== op) }) })),
+    ...filter.fields.map((f) => ({ key: `field-${f}`, label: fieldLabels.get(f) ?? f, href: href({ ...filter, fields: filter.fields.filter((x) => x !== f) }) })),
+  ];
+  const picked = filter.ops.length + filter.fields.length;
+  const group = (legend: string, name: "hop" | "hfield", list: { value: string; label: string }[], on: string[]) =>
+    list.length ? (
+      <fieldset className="mb-2">
+        <legend className="px-1 pb-1 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">{legend}</legend>
+        {list.map((c) => (
+          <label key={c.value} className="flex items-center gap-2 rounded px-1 py-1 text-[0.8125rem] text-sd-text hover:bg-slate-50">
+            <input type="checkbox" name={name} value={c.value} defaultChecked={on.includes(c.value)} />
+            {c.label}
+          </label>
+        ))}
+      </fieldset>
+    ) : null;
+
   return (
-    <ol className="space-y-3">
-      {entries.map((e) => {
-        const data = (e.changes ?? {}) as { changes?: FieldChange[]; reason?: string; rulesApplied?: string[]; source?: string; sla?: string; minutes?: number; level?: number; kind?: string; title?: string; name?: string; item?: string; value?: string; from?: string; to?: string; onBehalfOf?: string };
-        return (
-          <li key={e.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
-            <div className="flex flex-wrap gap-2 text-xs text-slate-500">
-              <span className="font-medium text-slate-700">{e.actorType === "system" ? "System" : (e.actor?.name ?? "Someone")}</span>
-              <span>{ACTION_LABELS[e.action] ?? e.action}</span>
-              <span>· {formatDateTime(e.createdAt, timeZone)}</span>
-              {data.onBehalfOf ? <span>· on behalf of {data.onBehalfOf}</span> : null}
-              {data.reason ? <span>· {data.reason}</span> : null}
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3" data-history-filter>
+        {/* What was done or what changed: its own form, so a closed menu adds nothing to the page. */}
+        <LazyDetails
+          name="history-filter"
+          className="relative"
+          summary={<span className="inline-flex h-[2rem] items-center rounded border border-sd-input bg-white px-2.5 text-[0.8125rem] text-sd-text">{picked ? `Operations and fields (${picked})` : "Operations and fields"}</span>}
+        >
+          <form action={base} method="get" className="absolute left-0 z-30 mt-1 max-h-[24rem] w-72 overflow-y-auto rounded-xl border border-sd-border bg-white p-2 shadow-pop">
+            <input type="hidden" name="tab" value="history" />
+            {filter.range !== "all" ? <input type="hidden" name="hrange" value={filter.range} /> : null}
+            {filter.range === "custom" && filter.from ? <input type="hidden" name="hfrom" value={filter.from} /> : null}
+            {filter.range === "custom" && filter.to ? <input type="hidden" name="hto" value={filter.to} /> : null}
+            {group("Operation", "hop", choices.ops, filter.ops)}
+            {group("Fields", "hfield", choices.fields, filter.fields)}
+            {group("Additional fields", "hfield", choices.additional, filter.fields)}
+            <div className="sticky bottom-0 flex justify-end bg-white pt-1">
+              <Button type="submit" className="h-7! px-3!">
+                Apply
+              </Button>
             </div>
-            {data.changes?.length ? (
-              <ul className="mt-1 space-y-0.5">
-                {data.changes.map((c, i) => (
-                  <li key={i}>
-                    <span className="text-slate-500">{c.label}:</span> <span className="line-through decoration-slate-300">{show(c.from)}</span> → <span>{show(c.to)}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {e.action === "request.created" && (data.sla || data.source) ? (
-              <div className="mt-1 text-xs text-slate-500">
-                {data.source ? `Source: ${data.source}. ` : ""}
-                {data.sla ? `SLA: ${data.sla}.` : ""}
-              </div>
-            ) : null}
-            {data.rulesApplied?.length ? <div className="mt-1 text-xs text-slate-500">Business rules applied: {data.rulesApplied.join(", ")}</div> : null}
-            {e.action === "sla.escalated" ? (
-              <div className="mt-1 text-xs text-slate-500">
-                {data.kind === "RESPONSE" ? "Response" : "Resolution"} level {data.level}
-              </div>
-            ) : null}
-            {data.title ? <div className="mt-1 text-xs text-slate-500">{data.title}</div> : null}
-            {e.action.startsWith("checklist.") && data.name ? (
-              <div className="mt-1 text-xs text-slate-500">
-                {data.name}
-                {data.item ? `: ${data.item}` : ""}
-                {data.value ? ` (${data.value})` : ""}
-              </div>
-            ) : null}
-            {e.action === "request.converted" || e.action.startsWith("request.duplicated") ? (
-              <div className="mt-1 text-xs text-slate-500">{[data.from && `From ${data.from}`, data.to && `to ${data.to}`].filter(Boolean).join(" ")}</div>
-            ) : null}
-          </li>
-        );
-      })}
-    </ol>
+          </form>
+        </LazyDetails>
+        <form action={base} method="get" className="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="tab" value="history" />
+          {filter.ops.map((op) => (
+            <input key={op} type="hidden" name="hop" value={op} />
+          ))}
+          {filter.fields.map((f) => (
+            <input key={f} type="hidden" name="hfield" value={f} />
+          ))}
+          <HistoryPeriod range={filter.range} from={filter.from} to={filter.to} ranges={RANGE_CHOICES} />
+        </form>
+        {chips.map((c) => (
+          <Link key={c.key} href={c.href} aria-label={`Remove the ${c.label} filter`} className="inline-flex h-6 items-center rounded-full border border-indigo-300 bg-indigo-50 px-3 text-[0.8rem] text-indigo-800 hover:bg-indigo-100">
+            {c.label} ×
+          </Link>
+        ))}
+        {isHistoryFiltered(filter) ? (
+          <Link href={`${base}?tab=history`} className="text-[0.8125rem] text-indigo-700 hover:underline">
+            Clear filters
+          </Link>
+        ) : null}
+      </div>
+
+      {days.length === 0 ? (
+        <p className="text-sm text-sd-muted">{items.length ? "Nothing in the history matches the filter." : "No history yet."}</p>
+      ) : null}
+
+      {days.map((d) => (
+        <div key={d.key} data-history-day={d.key}>
+          <h3 id={`history-day-${d.key}`} className={pill}>
+            {d.label}
+          </h3>
+          <ol aria-labelledby={`history-day-${d.key}`} className="mt-3 space-y-3">
+            {d.items.map(({ entry: e, changes }) => {
+              const data = (e.changes ?? {}) as { reason?: string; rulesApplied?: string[]; source?: string; sla?: string; level?: number; kind?: string; title?: string; name?: string; item?: string; value?: string; from?: string; to?: string; onBehalfOf?: string };
+              return (
+                <li key={e.id} data-history-entry={e.action} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+                  <time dateTime={e.createdAt.toISOString()} className="pt-px text-xs tabular-nums text-slate-500">
+                    {formatTime(e.createdAt, zone)}
+                  </time>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap gap-x-2 text-sm">
+                      <span className="font-medium text-slate-800">{labelOf(e.action)}</span>
+                      {data.onBehalfOf ? <span className="text-xs text-slate-500">· on behalf of {data.onBehalfOf}</span> : null}
+                      {data.reason ? <span className="text-xs text-slate-500">· {data.reason}</span> : null}
+                    </div>
+                    {changes.length ? <Changes changes={changes} show={show} /> : null}
+                    {e.action === "request.created" && (data.sla || data.source) ? (
+                      <div className="mt-1 text-xs text-slate-500">
+                        {data.source ? `Source: ${data.source}. ` : ""}
+                        {data.sla ? `SLA: ${data.sla}.` : ""}
+                      </div>
+                    ) : null}
+                    {data.rulesApplied?.length ? <div className="mt-1 text-xs text-slate-500">Business rules applied: {data.rulesApplied.join(", ")}</div> : null}
+                    {e.action === "sla.escalated" ? (
+                      <div className="mt-1 text-xs text-slate-500">
+                        {data.kind === "RESPONSE" ? "Response" : "Resolution"} level {data.level}
+                      </div>
+                    ) : null}
+                    {data.title ? <div className="mt-1 text-xs text-slate-500">{data.title}</div> : null}
+                    {e.action.startsWith("checklist.") && data.name ? (
+                      <div className="mt-1 text-xs text-slate-500">
+                        {data.name}
+                        {data.item ? `: ${data.item}` : ""}
+                        {data.value ? ` (${data.value})` : ""}
+                      </div>
+                    ) : null}
+                    {e.action === "request.converted" || e.action.startsWith("request.duplicated") ? (
+                      <div className="mt-1 text-xs text-slate-500">{[data.from && `From ${data.from}`, data.to && `to ${data.to}`].filter(Boolean).join(" ")}</div>
+                    ) : null}
+                    <div className="mt-1 text-xs text-slate-500">Performed by {e.actorType === "system" ? "System" : (e.actor?.name ?? "Someone")}</div>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Changes({ changes, show }: { changes: FieldChange[]; show: (v: string | null) => string }) {
+  return (
+    <ul className="mt-1 space-y-0.5">
+      {changes.map((c, i) => (
+        <li key={i}>
+          <span className="text-slate-500">{c.label}:</span> <span className="line-through decoration-slate-300">{show(c.from)}</span> → <span>{show(c.to)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

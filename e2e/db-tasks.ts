@@ -355,6 +355,14 @@ async function daysAgo(number: string | undefined, days: string | undefined, tex
   if (count !== 1) throw new Error(`Expected one message starting "${text}", found ${count}.`);
 }
 
+/** Phase 243: an E2E request's one history entry of this action, moved this many days back. */
+async function historyDaysAgo(number: string | undefined, action: string | undefined, days: string | undefined) {
+  const request = await db.request.findUniqueOrThrow({ where: { number: Number(number) }, select: { id: true, subject: true } });
+  if (!request.subject.startsWith("E2E ")) throw new Error("Only E2E requests.");
+  const { count } = await db.auditLog.updateMany({ where: { entityType: "Request", entityId: request.id, action }, data: { createdAt: new Date(Date.now() - Number(days) * 86_400_000) } });
+  if (count !== 1) throw new Error(`Expected one "${action}" entry, found ${count}.`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -372,7 +380,9 @@ const task = process.argv[2];
               ? db.restoreDrill.deleteMany({ where: { backupName: { startsWith: "E2E-" } } }).then(() => undefined)
               : task === "days-ago"
                 ? daysAgo(process.argv[3], process.argv[4], process.argv[5])
-                : cleanup())
+                : task === "history-days-ago"
+                  ? historyDaysAgo(process.argv[3], process.argv[4], process.argv[5])
+                  : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

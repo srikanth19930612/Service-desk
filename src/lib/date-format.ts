@@ -43,6 +43,21 @@ export const DATE_ONLY_FORMATS: Record<Exclude<DateTimeFormat, "default">, strin
   "MM/dd/yyyy hh:mm a": "MM/dd/yyyy",
 };
 
+/** Phase 243: the time part of each format, for a time under its day (a request's History). */
+export const TIME_ONLY_FORMATS: Record<Exclude<DateTimeFormat, "default">, string> = {
+  "MMM dd, yyyy hh:mm a": "hh:mm a",
+  "EEE, dd MMM yyyy HH:mm:ss": "HH:mm:ss",
+  "yy-MM-dd HH:mm:ss": "HH:mm:ss",
+  "HH:mm:ss, yyyy.MM.dd": "HH:mm:ss",
+  "HH:mm:ss, yyyy.MMM.dd": "HH:mm:ss",
+  "EEE, MMM dd HH:mm:ss z yyyy": "HH:mm:ss z",
+  "MM-dd-yyyy HH:mm:ss": "HH:mm:ss",
+  "dd-MM-yyyy HH:mm:ss": "HH:mm:ss",
+  "yyyy-MM-dd HH:mm:ss": "HH:mm:ss",
+  "dd/MM/yyyy HH:mm": "HH:mm",
+  "MM/dd/yyyy hh:mm a": "hh:mm a",
+};
+
 let current: DateTimeFormat = "default";
 
 /**

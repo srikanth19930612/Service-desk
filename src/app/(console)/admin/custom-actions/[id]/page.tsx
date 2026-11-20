@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { parseCriteria } from "@/lib/requests/criteria";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { withChosenValues } from "@/lib/requests/criteria-chosen";
 import { formatDateTime } from "@/lib/time";
 import { deleteAction, saveAction, testWebhookAction } from "../actions";
 
@@ -78,7 +79,7 @@ export default async function CustomActionEdit({ params, searchParams }: PagePro
           <div>
             <h2 className="mb-2 font-medium">Abort the timer early when the request matches</h2>
             <p className="mb-2 text-sm text-slate-500">Leave empty to let the timer run to the end.</p>
-            <CriteriaEditor name="abortWhen" initial={abortWhen ?? { match: "all", conditions: [] }} options={fields} customFields={await criteriaCustomFields()} />
+            <CriteriaEditor name="abortWhen" initial={abortWhen ?? { match: "all", conditions: [] }} options={await withChosenValues(fields, abortWhen)} customFields={await criteriaCustomFields()} />
           </div>
         ) : null}
         <Checkbox name="isActive" label="Active" defaultChecked={row?.isActive ?? true} />

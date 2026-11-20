@@ -7,6 +7,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { criteriaForEditor } from "@/lib/requests/criteria";
 import { UnreadableConditions } from "@/components/unreadable-conditions";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { withChosenValues } from "@/lib/requests/criteria-chosen";
 import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { db } from "@/lib/db";
 import { deleteSla, saveSla } from "../actions";
@@ -89,7 +90,7 @@ export default async function SlaEdit({ params, searchParams }: PageProps<"/admi
         <div>
           <h2 className="mb-2 font-medium">Applies to requests matching</h2>
           <UnreadableConditions items={criteriaForEditor(sla?.criteria).unreadable} />
-          <CriteriaEditor name="criteria" initial={criteriaForEditor(sla?.criteria).criteria} options={options} customFields={await criteriaCustomFields()} />
+          <CriteriaEditor name="criteria" initial={criteriaForEditor(sla?.criteria).criteria} options={await withChosenValues(options, criteriaForEditor(sla?.criteria).criteria)} customFields={await criteriaCustomFields()} />
           <FieldError name="criteria" />
         </div>
 

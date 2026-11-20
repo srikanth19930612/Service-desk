@@ -183,6 +183,14 @@ export function CriteriaEditor({
                       {o.label}
                     </option>
                   ))}
+                  {/* Phase 291: a value picked before and no longer offered stays shown and picked. */}
+                  {values
+                    .filter((v) => v && !valueOptions(c.field).some((o) => o.value === v))
+                    .map((v) => (
+                      <option key={`gone-${v}`} value={v}>
+                        {isCustomField(c.field) ? `${v} (removed)` : "A removed value"}
+                      </option>
+                    ))}
                 </select>
               )
             ) : null}

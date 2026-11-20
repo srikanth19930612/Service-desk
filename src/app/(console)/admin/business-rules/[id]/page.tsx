@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { criteriaForEditor } from "@/lib/requests/criteria";
 import { UnreadableConditions } from "@/components/unreadable-conditions";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { withChosenValues } from "@/lib/requests/criteria-chosen";
 import { RuleActionsSchema } from "@/lib/requests/rules";
 import { deleteRule, saveRule } from "../actions";
 
@@ -81,7 +82,7 @@ export default async function RuleEdit({ params }: PageProps<"/admin/business-ru
         <div>
           <h2 className="mb-2 font-medium">When the request matches</h2>
           <UnreadableConditions items={criteriaForEditor(rule?.criteria).unreadable} />
-          <CriteriaEditor name="criteria" initial={criteriaForEditor(rule?.criteria).criteria} options={options} customFields={await criteriaCustomFields()} />
+          <CriteriaEditor name="criteria" initial={criteriaForEditor(rule?.criteria).criteria} options={await withChosenValues(options, criteriaForEditor(rule?.criteria).criteria)} customFields={await criteriaCustomFields()} />
           <FieldError name="criteria" />
         </div>
         <div>

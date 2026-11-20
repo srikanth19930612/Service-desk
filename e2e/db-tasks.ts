@@ -769,6 +769,34 @@ async function slaKept(step: string | undefined, email: string | undefined) {
   console.log(`P290 ${JSON.stringify({ sla: sla.id, site: site.id, gone: gone.id })}`);
 }
 
+/**
+ * Phase 291: an inactive "E2E P291 trigger" whose one condition picks an inactive category and a value
+ * since removed. "make" prints the ids after "P291 "; "read" prints its conditions; "off" removes them.
+ */
+async function chosenCriteria(step: string | undefined) {
+  if (step === "read") {
+    const t = await db.trigger.findFirstOrThrow({ where: { name: "E2E P291 trigger" } });
+    console.log(`P291 ${JSON.stringify({ criteria: t.criteria })}`);
+    return;
+  }
+  await db.trigger.deleteMany({ where: { name: "E2E P291 trigger" } });
+  await db.customAction.deleteMany({ where: { name: "E2E P291 action" } });
+  await db.category.deleteMany({ where: { name: "E2E P291 category" } });
+  if (step === "off") return;
+  const category = await db.category.create({ data: { name: "E2E P291 category", isActive: false } });
+  const action = await db.customAction.create({ data: { name: "E2E P291 action", kind: "WEBHOOK", isActive: false, config: { url: "https://example.invalid/hook", method: "POST" } } });
+  const t = await db.trigger.create({
+    data: {
+      name: "E2E P291 trigger",
+      isActive: false,
+      onCreate: true,
+      actionIds: [action.id],
+      criteria: { match: "all", conditions: [{ field: "categoryId", operator: "is", value: [category.id, "removed-p291"] }] },
+    },
+  });
+  console.log(`P291 ${JSON.stringify({ trigger: t.id, category: category.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -822,7 +850,9 @@ const task = process.argv[2];
                                                   ? unreadableTrigger(process.argv[3])
                                                   : task === "sla-kept"
                                                     ? slaKept(process.argv[3], process.argv[4])
-                                                    : cleanup())
+                                                    : task === "chosen-criteria"
+                                                      ? chosenCriteria(process.argv[3])
+                                                      : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

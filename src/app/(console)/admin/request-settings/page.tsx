@@ -8,6 +8,7 @@ import { saveNextRequestNumber, saveSettingsForm } from "./actions";
 import { CriteriaEditor } from "@/components/criteria-editor";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { withChosenValues } from "@/lib/requests/criteria-chosen";
 import { lowestNext, MAX_REQUEST_NUMBER } from "@/lib/requests/request-numbering";
 import { requestNumbering } from "@/lib/requests/request-numbering-data";
 import { REMINDER_MINUTES, REMINDER_WAIT_DAYS } from "@/lib/requests/approval-reminder-time";
@@ -253,7 +254,7 @@ export default async function RequestSettingsPage() {
           </fieldset>
           <fieldset className="rounded-md border border-slate-200 p-3">
             <legend className="px-1 text-sm font-medium text-slate-700">Exclude requests: those matching these conditions are never archived</legend>
-            <CriteriaEditor name="archiveExcludeCriteria" initial={closure.archiveExcludeCriteria} options={requestOptions} customFields={await criteriaCustomFields()} />
+            <CriteriaEditor name="archiveExcludeCriteria" initial={closure.archiveExcludeCriteria} options={await withChosenValues(requestOptions, closure.archiveExcludeCriteria)} customFields={await criteriaCustomFields()} />
             <FieldError name="archiveExcludeCriteria" />
           </fieldset>
         </ActionForm>

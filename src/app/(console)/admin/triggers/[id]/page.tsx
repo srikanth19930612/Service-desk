@@ -11,6 +11,7 @@ import { criteriaForEditor } from "@/lib/requests/criteria";
 import { UnreadableConditions } from "@/components/unreadable-conditions";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { withChosenValues } from "@/lib/requests/criteria-chosen";
 import { deleteTrigger, saveTrigger } from "../actions";
 
 export default async function TriggerEdit({ params }: PageProps<"/admin/triggers/[id]">) {
@@ -80,7 +81,7 @@ export default async function TriggerEdit({ params }: PageProps<"/admin/triggers
           <h2 className="mb-2 font-medium">When the request matches</h2>
           <p className="mb-2 text-sm text-slate-500">No conditions: every request.</p>
           <UnreadableConditions items={criteriaForEditor(trigger?.criteria).unreadable} />
-          <CriteriaEditor name="criteria" initial={criteriaForEditor(trigger?.criteria).criteria} options={options} customFields={await criteriaCustomFields()} />
+          <CriteriaEditor name="criteria" initial={criteriaForEditor(trigger?.criteria).criteria} options={await withChosenValues(options, criteriaForEditor(trigger?.criteria).criteria)} customFields={await criteriaCustomFields()} />
           <FieldError name="criteria" />
         </div>
         <div>

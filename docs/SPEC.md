@@ -6466,6 +6466,20 @@ The SLA page offered active sites and active technicians only, and its save stor
   - **A browser test:** an SLA for an inactive site whose first resolution escalation notifies and reassigns to an inactive technician shows all three, marked, and keeps them when saved. With the old page it fails: the site shows "— All sites —".
   - **Other browser tests** on SLAs still pass (Phases 14, 23, 47, 75, 91, 110 and 213).
 
+## Phase 291 — Conditions show values switched off or removed since
+
+The condition editor offered active values only (statuses, priorities, categories, groups, technicians, sites, templates and the other lists). A condition naming a value switched off since showed nothing picked in its box. The value was still saved as long as nobody touched that box, but picking anything there replaced the whole selection and dropped it without a word.
+
+- **Values switched off** are now added at the end of their list, marked "(inactive)", and shown picked. New picks can still be any value in the list.
+- **Values since removed** (a record deleted, or an additional field's choice taken out) are listed as "A removed value" (an additional field shows its old choice, marked "(removed)"), picked, so they can be seen and unpicked.
+- **Where:** every page with the condition editor that keeps conditions: business rules, form rules (requests and the other modules), SLAs, triggers, auto-assign exclusions, the junk notification filter, the archive exclusions in request settings and a timer action's "abort when". The request list's own search keeps active values only.
+- **Not changed:** a custom action's other settings (task and checklist templates, users, other actions) still offer active ones only; not reviewed here.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:** the values a condition names that its list does not offer are found per list (text and additional fields left alone); they are added, marked, at the end, and lists nobody needs are passed through.
+  - **A browser test:** a trigger whose condition picks an inactive category and a value since removed shows both picked; picking one more category keeps both, and the save stores all three. With the old editor it fails: neither is shown picked.
+  - **Other browser tests** on the pages above still pass.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

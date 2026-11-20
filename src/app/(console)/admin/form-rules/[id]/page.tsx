@@ -12,6 +12,7 @@ import { parseOptions } from "@/lib/requests/custom-fields";
 import { TEMPLATE_FIELDS } from "@/lib/requests/form-fields";
 import { toFormRule } from "@/lib/requests/form-rules";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { withChosenValues } from "@/lib/requests/criteria-chosen";
 import { deleteFormRule, saveFormRule } from "../actions";
 import type { FormRuleModule } from "@/generated/prisma/client";
 import { MODULE_CRITERIA_FIELDS, MODULE_LABEL, MODULE_RULE_FIELDS, type ModuleKey } from "@/lib/form-rule-modules";
@@ -84,7 +85,7 @@ export default async function FormRuleEdit({ params, searchParams }: PageProps<"
         <div>
           <h2 className="mb-2 text-sm font-semibold">When</h2>
           <UnreadableConditions items={criteriaForEditor(rule?.conditions).unreadable} />
-          <CriteriaEditor name="conditions" initial={criteriaForEditor(rule?.conditions).criteria} options={options} customFields={await criteriaCustomFields()} />
+          <CriteriaEditor name="conditions" initial={criteriaForEditor(rule?.conditions).criteria} options={await withChosenValues(options, criteriaForEditor(rule?.conditions).criteria)} customFields={await criteriaCustomFields()} />
           <FieldError name="conditions" />
         </div>
         <div>
@@ -159,7 +160,7 @@ async function ModuleRuleEdit({ id, rule, module: mod, options }: { id: string; 
         <div>
           <h2 className="mb-2 text-sm font-semibold">When</h2>
           <UnreadableConditions items={criteriaForEditor(rule?.conditions).unreadable} />
-          <CriteriaEditor name="conditions" initial={criteriaForEditor(rule?.conditions).criteria} options={options} fields={MODULE_CRITERIA_FIELDS[mod]} />
+          <CriteriaEditor name="conditions" initial={criteriaForEditor(rule?.conditions).criteria} options={await withChosenValues(options, criteriaForEditor(rule?.conditions).criteria)} fields={MODULE_CRITERIA_FIELDS[mod]} />
           <FieldError name="conditions" />
         </div>
         <div>

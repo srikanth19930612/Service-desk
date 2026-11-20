@@ -568,7 +568,7 @@ export async function createRequest(
       // Phase 258: a technician on leave at the date the Delegation settings name does not get it
       // (the group hears of it instead). The due date is known only now, after the SLA.
       const leave = await leaveMove(tx, (f.technicianId as string) ?? null, { createdAt: now, dueAt: slaState?.resolutionDueAt ?? null, at: now });
-      if (leave) f.technicianId = null;
+      if (leave) f.technicianId = leave.toId;
 
       const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
 
@@ -709,6 +709,8 @@ export async function updateRequest(
     quietStatus?: boolean;
     /** The rich-text editor's formatting (Phase 169); saved even when only the formatting changed. */
     html?: RequestHtml;
+    /** Phase 259: a hand-off to a backup already decided: the backup is not checked again (one hop). */
+    noLeaveMove?: boolean;
   } = {},
 ) {
   let ruleActions: RuleOutcome["custom"] = [];
@@ -793,12 +795,13 @@ export async function updateRequest(
     }
 
     // Phase 258: a technician newly given the request while on leave (Delegation settings) does
-    // not get it; it moves to unassigned and the history says why. Unassigning never checks.
+    // not get it; it moves to unassigned (Phase 259: or to their backup) and the history says why.
+    // Unassigning never checks, nor a hand-off already decided (one hop).
     const leave =
-      next.technicianId && next.technicianId !== before.technicianId
+      next.technicianId && next.technicianId !== before.technicianId && !options.noLeaveMove
         ? await leaveMove(tx, String(next.technicianId), { createdAt: before.createdAt, dueAt: before.resolutionDueAt, at: now })
         : null;
-    if (leave) next.technicianId = null;
+    if (leave) next.technicianId = leave.toId;
 
     // Status transition rules.
     const newStatus = next.statusId !== before.statusId ? await tx.status.findUniqueOrThrow({ where: { id: String(next.statusId) } }) : before.status;

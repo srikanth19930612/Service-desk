@@ -140,6 +140,8 @@ enum UserType {
 model User {
   systemLogs                 SystemLog[]                @relation("SystemLogActor")
   piiLogs                    PiiLog[]                   @relation("PiiLogActor")
+  requestBackupsSet          RequestDelegation[]        @relation("RequestDelegator")
+  requestBackupsTaken        RequestDelegation[]        @relation("RequestBackup")
   dataExports                DataExport[]               @relation("DataExportCreator")
   /// Availability the technician set themself ("Mark me available / unavailable"); whether it
   /// counts depends on the request settings' availability mode. Null: not set.
@@ -5109,6 +5111,24 @@ model SystemLog {
 
   @@index([createdAt])
   @@index([type])
+}
+
+/// Phase 259: a backup technician who takes a technician's requests for a period (the reference's
+/// user-specific delegation for requests). Set by the technician or by an administrator.
+model RequestDelegation {
+  id           String   @id @default(cuid())
+  technicianId String
+  technician   User     @relation("RequestDelegator", fields: [technicianId], references: [id], onDelete: Cascade)
+  backupId     String
+  backup       User     @relation("RequestBackup", fields: [backupId], references: [id], onDelete: Cascade)
+  startsAt     DateTime
+  endsAt       DateTime
+  reason       String?
+  createdById  String?
+  createdAt    DateTime @default(now())
+
+  @@index([technicianId, startsAt, endsAt])
+  @@index([backupId])
 }
 
 /// Phase 253: the PII log (Setup > Data administration), as the reference's PII/ePHI Log: who did

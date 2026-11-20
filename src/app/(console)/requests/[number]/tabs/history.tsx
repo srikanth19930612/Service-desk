@@ -19,7 +19,7 @@ const ACTION_LABELS: Record<string, string> = {
   "request.editor_changed": "Editor changed",
   "request.resources_updated": "Resources updated",
   "privacy.erased": "Personal information erased",
-  "request.delegated": "Moved to unassigned: technician on leave",
+  "request.delegated": "Technician away: request handed on",
   "approval.restarted": "Approval restarted",
   "request.cancel_flag_rejected": "Request to cancel rejected",
   "comment.reply": "Reply sent",

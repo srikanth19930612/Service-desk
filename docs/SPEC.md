@@ -5608,7 +5608,7 @@ The reference's Delegation page has "Delegate Request Ownership": Take No Action
 
 - **Setup > Automation > Delegation > Requests of a technician on leave** (`src/lib/requests/leave-delegation.ts`): "Take no action" (the default) or "Move to unassigned", based on "Created date" (the default), "Due date" or "Assignment time". Only while "Enable delegation" is on.
 - **Leave** means an unavailability whose type counts as leave, or one with no type. A meeting or being away does not count. (Availability for auto-assign counts every type; this does not.) On leave at a moment means the moment falls inside it.
-- **When a request is created or given to someone** (by a person, a rule, auto-assign or a category default): if that technician is on leave at the request's created date, its due date, or the moment it is given to them, as set, it moves to unassigned instead. The group is told of a new request as for any unassigned one; the technician on leave gets no "assigned to you" notice. The history has an entry, "Moved to unassigned: technician on leave", naming the technician, the basis and the date. Unassigning never checks.
+- **When a request is created or given to someone** (by a person, a rule, auto-assign or a category default): if that technician is on leave at the request's created date, its due date, or the moment it is given to them, as set, it moves to unassigned instead. The group is told of a new request as for any unassigned one; the technician on leave gets no "assigned to you" notice. The history has an entry, "Technician away: request handed on" (Phase 259's wording), naming the technician, the basis and the date. Unassigning never checks.
   - With the due date, a request without one never moves; the due date is the one the request has when it is given (on creation, the one its SLA sets).
   - Auto-assign is not asked again for someone else: a request auto-assigned to a technician who is on leave on its due date stays unassigned for the group to pick up.
   - "Assignment time" is our reading of the reference's third choice, which its help does not describe: on leave when it is given to them.
@@ -5618,6 +5618,25 @@ The reference's Delegation page has "Delegate Request Ownership": Take No Action
   - **Unit tests:** the date each basis looks at (none without a due date); the history entry.
   - **An integration test:** nothing moves by default or with delegation off; created while on leave moves, with history, and a meeting does not count; given while on leave moves, unassigning does not check, and an unassigned request given to someone on leave records it; due inside leave moves, due after or undated does not; leave entered later moves open requests due inside it but not completed ones or those due outside, a meeting moves nothing; leave entered for the past moves requests created inside it, by the system.
   - **A browser test:** the new choices saved and shown again, and put back afterwards.
+
+## Phase 259 — Backup technicians
+
+The reference's user-specific delegation: a backup technician (or approver) for an unavailable user, with a stand-in period, set by an administrator under Home >> Delegation or by the person themself when allowed; it always overrides the global choice. Ours had no backups for requests.
+
+- **A backup technician** (`src/lib/requests/request-backup.ts`, `RequestDelegation`) takes a technician's requests over a period:
+  - Set by the technician in **My account > Backup for my requests** (when Delegation lets technicians set up delegation), or by an administrator for anyone in **Setup > Automation > Delegation > Backup technicians**. Removing or ending one always works; requests already handed over stay with the backup.
+  - The backup must be an active technician who can sign in. One backup at a time per technician (periods may not overlap), for a year at most.
+- **When it applies** (only while delegation is enabled): a request created for, or given to, the technician while a backup covers the date the Delegation settings name (created date, due date or assignment time) goes to the backup instead. This comes first and applies whatever the global choice, even "Take no action". If the backup can no longer act (inactive, locked out, anonymized), the global choice applies instead.
+  - **One hop:** the backup gets it even if they are away themselves or have a backup of their own.
+  - The backup gets it even if they are not in the request's group.
+  - The history entry, "Technician away: request handed on", says the technician is away at that date and names the backup.
+- **Setting a backup** hands over the technician's open requests created or due inside its period (as set). Leave entered later inside a backup's period hands over to the backup too, instead of unassigning. With "Assignment time" nothing is handed over then. Ending a backup hands nothing back.
+- **Data:** RequestDelegation (technician, backup, period, reason, who set it). One migration.
+- **Not yet built:** a backup approver that is an organization role, and absent approvers' approvals to an organization role (the reference offers both); our approval delegation (Phase 18) remains the backup approver, set by date.
+- **Tests:**
+  - **Unit tests:** the history entry of a hand-off (away, the backup named).
+  - **An integration test:** a backup takes a request at creation and at assignment, even with "Take no action", with history, one hop only; it wins over "Move to unassigned", and a backup who cannot sign in falls back to it; setting one hands over open requests due inside its period and not those outside; leave entered later inside the period hands over to the backup; technicians not allowed are refused while an administrator can set one; with delegation off nothing applies and none can be set; ending works.
+  - **A browser test:** an administrator sets a backup for next year on the Delegation page, sees it listed, and removes it.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

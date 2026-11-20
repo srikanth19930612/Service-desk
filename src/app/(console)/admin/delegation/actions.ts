@@ -5,7 +5,10 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { parseForm, zCheckbox, type FormState } from "@/lib/form";
+import { fromLocalInput } from "@/lib/local-time";
+import { addRequestBackup, BackupError, endRequestBackup } from "@/lib/requests/request-backup";
 import { saveSetting } from "@/lib/settings";
+import { zoneOf } from "@/lib/time";
 
 const DelegationSchema = z.object({
   enabled: zCheckbox,
@@ -16,6 +19,42 @@ const DelegationSchema = z.object({
   requestOwnership: z.enum(["none", "unassign"]).default("none"),
   requestBasedOn: z.enum(["created", "due", "assignment"]).default("created"),
 });
+
+/** Phase 259: an administrator sets a backup technician for anyone. */
+export async function addBackupAction(_: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.automation");
+  const zone = zoneOf(admin);
+  const startsAt = fromLocalInput(String(formData.get("startsAt") ?? ""), zone);
+  const endsAt = fromLocalInput(String(formData.get("endsAt") ?? ""), zone);
+  const technicianId = String(formData.get("technicianId") ?? "");
+  const backupId = String(formData.get("backupId") ?? "");
+  const errors: Record<string, string[]> = {};
+  if (!technicianId) errors.technicianId = ["Choose a technician."];
+  if (!backupId) errors.backupId = ["Choose a technician."];
+  if (Number.isNaN(startsAt.getTime())) errors.startsAt = ["Pick a date and time."];
+  if (Number.isNaN(endsAt.getTime())) errors.endsAt = ["Pick a date and time."];
+  if (Object.keys(errors).length) return { fieldErrors: errors };
+  try {
+    const { moved } = await addRequestBackup(technicianId, { backupId, startsAt, endsAt, reason: String(formData.get("reason") ?? "").trim().slice(0, 200) || null }, admin.id, true);
+    revalidatePath("/admin/delegation");
+    return { ok: true, message: moved ? `Backup set. ${moved} open ${moved === 1 ? "request was" : "requests were"} handed over.` : "Backup set." };
+  } catch (err) {
+    if (err instanceof BackupError) return { error: err.message, fieldErrors: err.fieldErrors };
+    throw err;
+  }
+}
+
+export async function endBackupAction(id: string): Promise<FormState> {
+  const admin = await requireAdmin("admin.automation");
+  try {
+    await endRequestBackup(id, admin.id);
+  } catch (err) {
+    if (err instanceof BackupError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/admin/delegation");
+  return { ok: true };
+}
 
 /** Phase 257: Setup > Automation > Delegation. */
 export async function saveDelegationSettings(_: FormState, formData: FormData): Promise<FormState> {

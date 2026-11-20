@@ -4,10 +4,7 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { fromLocalInput } from "@/lib/local-time";
-import { recordHistory } from "@/lib/requests/history";
-import { movedHistory } from "@/lib/requests/leave-delegation";
-import { SYSTEM_ACTOR, updateRequest } from "@/lib/requests/service";
-import { getSetting } from "@/lib/settings";
+import { moveOpenRequests } from "@/lib/requests/leave-sweep";
 
 const localDateIn = (zone?: string) => z
   .string()
@@ -80,45 +77,13 @@ export async function addLeaveFor(userId: string, input: LeaveInput, actorId: st
 
 /**
  * Phase 258: leave entered moves the technician's open requests whose created or due date (as the
- * Delegation settings say) falls inside it to unassigned, one by one through the request service so
- * history, SLA and notices follow. Assignment time moves nothing here: it applies when assigning.
- * Removing leave hands nothing back.
+ * Delegation settings say) falls inside it: to unassigned, or (Phase 259) to a backup covering that
+ * date. Only leave counts: a meeting entered later moves nothing. Removing leave hands nothing back.
  */
 async function moveRequestsForLeave(leave: { userId: string; startsAt: Date; endsAt: Date; typeId: string | null }) {
-  const rules = await getSetting("delegation");
-  if (!rules.enabled || rules.requestOwnership !== "unassign" || rules.requestBasedOn === "assignment") return 0;
   if (leave.typeId && !(await db.unavailabilityType.findFirst({ where: { id: leave.typeId, isLeave: true }, select: { id: true } }))) return 0;
-  const name = (await db.user.findUnique({ where: { id: leave.userId }, select: { name: true } }))?.name ?? "The technician";
-  const inside = { gte: leave.startsAt, lt: leave.endsAt };
-  let moved = 0;
-  for (let after = ""; ; ) {
-    const page = await db.request.findMany({
-      where: {
-        id: { gt: after },
-        technicianId: leave.userId,
-        isDeleted: false,
-        archivedAt: null,
-        status: { statusType: { not: "COMPLETED" } },
-        ...(rules.requestBasedOn === "created" ? { createdAt: inside } : { resolutionDueAt: inside }),
-      },
-      select: { id: true, createdAt: true, resolutionDueAt: true },
-      orderBy: { id: "asc" },
-      take: 100,
-    });
-    for (const r of page) {
-      const date = rules.requestBasedOn === "created" ? r.createdAt : r.resolutionDueAt!;
-      await db.$transaction(async (tx) => {
-        await updateRequest(r.id, { technicianId: null }, SYSTEM_ACTOR, { tx, freeMove: true });
-        await recordHistory(tx, r.id, SYSTEM_ACTOR, "request.delegated", movedHistory({ technicianId: leave.userId, name, basis: rules.requestBasedOn, date }));
-      });
-      moved++;
-    }
-    if (page.length < 100) break;
-    after = page[page.length - 1].id;
-  }
-  return moved;
+  return moveOpenRequests(leave.userId, leave);
 }
-
 /** Removes an entry. With `ownerId`, only that technician's own entries can be removed. */
 export async function removeLeave(id: string, actorId: string, ownerId?: string) {
   const done = await db.technicianUnavailability.deleteMany({ where: { id, ...(ownerId ? { userId: ownerId } : {}) } });

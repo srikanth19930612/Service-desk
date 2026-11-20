@@ -31,10 +31,12 @@ test("the list filters by conditions and by when requests were updated", async (
   await expect(page.getByRole("link", { name: "E2E P77 e2e-p77 scanner" })).toHaveCount(0);
   await expect(page.locator('details[data-menu="advanced"] > summary')).toHaveText("Advanced filter (1)");
 
-  // Updated during: today keeps them; a range in the past leaves them out.
-  await openDetails(page.locator('details[data-menu="range"]'));
-  await page.locator('details[data-menu="range"]').getByRole("link", { name: "Today" }).click();
-  await expect(page).toHaveURL(/range=today/);
+  // Updated during (Phase 238: the Time Filter, whose menu no longer lists Today): an older link's
+  // "today" still keeps them; a range in the past leaves them out.
+  const today = new URL(page.url());
+  today.searchParams.set("range", "today");
+  await page.goto(today.toString());
+  await expect(page.locator('details[data-menu="range"] > summary')).toHaveAttribute("aria-label", "Time filter: Today");
   await expect(page.getByRole("link", { name: "E2E P77 e2e-p77 printer" })).toBeVisible();
   await openDetails(page.locator('details[data-menu="range"]'));
   const range = page.locator('details[data-menu="range"]');

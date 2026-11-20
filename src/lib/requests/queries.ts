@@ -11,6 +11,7 @@ import { orderFor, type SortDir } from "@/lib/list-table";
 import { isRequestComputedSort, isRequestFieldSort, REQUEST_SORTS, requestSortOf, type RequestFieldSortKey, type RequestSortKey } from "./sort";
 import { fieldColumnKey, fieldSearchFilters, type ListFieldDef } from "@/lib/list-fields";
 import { KEY_PATTERN } from "./custom-fields";
+import { isTimeFilterKey, timeFilterSpan, type TimeFilterKey } from "./time-filter";
 
 /**
  * The request list's views. Phase 221 adds the reference's "My" views, Canceled requests, Pending
@@ -127,8 +128,11 @@ export type ListParams = {
   cs: Partial<Record<ColumnSearchKey, string>>;
   /** Phase 222: search in additional field columns, by field key; all of them must match too. */
   csf: Record<string, string>;
-  /** Updated during: a preset, or custom with `from` / `to` (yyyy-mm-dd, both days included). */
-  range: RangeKey | "";
+  /**
+   * Updated during (Phase 238: the Time Filter): a preset, or custom with `from` / `to` (yyyy-mm-dd,
+   * both days included). "" when the address names none: the list then applies the person's choice.
+   */
+  range: TimeFilterKey | "";
   from: string;
   to: string;
   /** The advanced filter's conditions (match all or any), or null. */
@@ -158,6 +162,7 @@ export type ListParams = {
 };
 
 const LAYOUTS = ["list", "board", "templates", "card", "split"] as const;
+const timeFilterParam = (v: string): TimeFilterKey | "" => (isTimeFilterKey(v) ? v : "");
 
 export function parseListParams(sp: Record<string, string | string[] | undefined>): ListParams {
   const s = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
@@ -180,7 +185,7 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     view,
     cs,
     csf,
-    range: (s("range") in RANGES ? s("range") : "") as RangeKey | "",
+    range: timeFilterParam(s("range")),
     from: day(s("from")),
     to: day(s("to")),
     adv: parseAdvanced(s("adv")),
@@ -252,31 +257,9 @@ function parseAdvanced(raw: string): Criteria | null {
 }
 
 /** The span a time range covers, in the app's time zone: [from, to). Null: no limit. */
-export function rangeSpan(p: Pick<ListParams, "range" | "from" | "to">, now = new Date()): { gte?: Date; lt?: Date } | null {
-  const today = DateTime.fromJSDate(now, { zone: ZONE }).startOf("day");
-  const span = (a: DateTime, b: DateTime) => ({ gte: a.toJSDate(), lt: b.toJSDate() });
-  switch (p.range) {
-    case "today":
-      return span(today, today.plus({ days: 1 }));
-    case "yesterday":
-      return span(today.minus({ days: 1 }), today);
-    case "last7":
-      return span(today.minus({ days: 6 }), today.plus({ days: 1 }));
-    case "last30":
-      return span(today.minus({ days: 29 }), today.plus({ days: 1 }));
-    case "this_month":
-      return span(today.startOf("month"), today.startOf("month").plus({ months: 1 }));
-    case "last_month":
-      return span(today.startOf("month").minus({ months: 1 }), today.startOf("month"));
-    case "custom": {
-      const out: { gte?: Date; lt?: Date } = {};
-      if (p.from) out.gte = DateTime.fromISO(p.from, { zone: ZONE }).startOf("day").toJSDate();
-      if (p.to) out.lt = DateTime.fromISO(p.to, { zone: ZONE }).startOf("day").plus({ days: 1 }).toJSDate();
-      return out.gte || out.lt ? out : null;
-    }
-    default:
-      return null;
-  }
+export function rangeSpan(p: Pick<ListParams, "range" | "from" | "to">, now = new Date(), firstWeekday = 1): { gte?: Date; lt?: Date } | null {
+  // Phase 238: one set of spans for these ranges and the request list's Time Filter.
+  return timeFilterSpan(p, now, ZONE, firstWeekday);
 }
 
 /** Requests the person changed (anything but creating them), newest first; for "Updated by me". */
@@ -295,7 +278,15 @@ export async function maintenanceRequestIds() {
 }
 
 /** What some views and searches need read first: ids from history, and (Phase 222) the active additional fields. */
-export type ListExtra = { updatedIds?: string[]; maintenanceIds?: string[]; fieldDefs?: ListFieldDef[]; /** Phase 234 */ searchIds?: SearchIds };
+export type ListExtra = {
+  updatedIds?: string[];
+  maintenanceIds?: string[];
+  fieldDefs?: ListFieldDef[];
+  /** Phase 234 */
+  searchIds?: SearchIds;
+  /** Phase 238: the day weeks start on (luxon numbering), for This week and Last week; Monday when not given. */
+  firstWeekday?: number;
+};
 
 /**
  * Phase 222: one condition per filled field search box. A field that is gone or switched off is
@@ -390,8 +381,8 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   if (p.kind === "INCIDENT" || p.kind === "SERVICE_REQUEST") filters.push({ kind: p.kind });
   if (p.templateId) filters.push({ templateId: p.templateId === "none" ? null : p.templateId });
   if (p.serviceCategoryId) filters.push({ template: { serviceCategoryId: p.serviceCategoryId } });
-  // "Updated during": the request's last activity falls in the span.
-  const span = rangeSpan(p, now);
+  // "Updated during" (Phase 238: the Time Filter): the request's last activity falls in the span.
+  const span = rangeSpan(p, now, extra.firstWeekday);
   if (span) filters.push({ lastActivityAt: span });
   if (p.adv) filters.push(criteriaWhere(p.adv));
   filters.push(...columnSearchWhere(p.cs, extra.searchIds));

@@ -6,6 +6,9 @@ import type { CurrentUser } from "@/lib/auth/user-context";
 import { exportRequestOf } from "./export-scope";
 import { buildListWhere, maintenanceRequestIds, parseListParams, updatedByMeIds } from "./queries";
 import { columnSearchIds, requestFieldDefs } from "./sort-ids";
+import { effectiveTimeFilter } from "./time-filter";
+import { requestTimeFilterFor } from "./time-filter-store";
+import { firstWeekday } from "@/lib/instance";
 
 /** What the export reads, or null when the person may not see that list. */
 export async function requestExportWhere(user: CurrentUser, sp: URLSearchParams) {
@@ -19,7 +22,10 @@ export async function requestExportWhere(user: CurrentUser, sp: URLSearchParams)
     searchIds: await columnSearchIds(params.cs),
     ...(params.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : params.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {}),
   };
-  const viewWhere = buildListWhere(user, params, new Date(), extra);
+  // Phase 238: the current view (and its ticked rows) follows the list's Time Filter, the person's
+  // choice unless the address names a range; all data takes every request, whatever the view.
+  const time = effectiveTimeFilter(params, params.range || asked.scope === "all" ? "all" : await requestTimeFilterFor(user.id));
+  const viewWhere = buildListWhere(user, { ...params, ...time }, new Date(), { ...extra, firstWeekday: await firstWeekday() });
   if (!viewWhere) return null;
   const where: Prisma.RequestWhereInput = asked.scope === "selected" ? { AND: [viewWhere, { id: { in: asked.ids } }] } : viewWhere;
   return { scope: asked.scope, params, where, fieldDefs };

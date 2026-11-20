@@ -68,13 +68,17 @@ export function listQuery(p: ListParams, patch: Partial<ListParams> = {}, cols: 
  * so a stored view can only ever hold filters the list understands. Page is dropped.
  */
 export function normaliseViewQuery(query: string) {
+  const { p, cols } = listOfQuery(query);
+  return { params: listQuery({ ...p, page: 1 }).replace(/^\?/, ""), columns: sameAsDefault(cols) ? [] : cols };
+}
+
+/** A list's query string read back by the list's own parsers: its params and columns. */
+export function listOfQuery(query: string): { p: ListParams; cols: ColumnKey[] } {
   const sp = new URLSearchParams(query.replace(/^\?/, ""));
   const obj: Record<string, string | string[]> = {};
   for (const key of new Set(sp.keys())) {
     const all = sp.getAll(key);
     obj[key] = all.length > 1 ? all : all[0];
   }
-  const p = parseListParams(obj);
-  const cols = parseColumns(obj.col);
-  return { params: listQuery({ ...p, page: 1 }).replace(/^\?/, ""), columns: sameAsDefault(cols) ? [] : cols };
+  return { p: parseListParams(obj), cols: parseColumns(obj.col) };
 }

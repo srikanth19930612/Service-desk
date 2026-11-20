@@ -4949,6 +4949,57 @@ Seen in the reference on 17 November 2026: a request's Actions menu starts with 
     - Stop timer with comments: the confirmation, Start timer in its place, On Hold after a reload, the comments in the history.
     - Start timer: the confirmation, Stop timer back, Open after a reload.
 
+## Phase 238 — The request list's Time Filter
+
+Seen in the reference on 17 November 2026: the request list's toolbar has a Time Filter.
+- **Choices:** Last 30 days, Last 24 hours, This week, Last week, Last 90 days, This month, This quarter, This year, Last quarter, Last year and All.
+- **What it filters:** each request's last updated time. The list's own call asks for `last_updated_time` in the chosen period.
+- **Kept for the person:** the choice is saved to their personalisation. It survives a reload and holds on every view: set to All on All Requests, Open Requests showed All too.
+- **The button** shows the chosen period's name, and only its icon on All.
+
+The filter was set to Last 30 days and back to All, as found.
+
+This is Phase 77's "Updated during", whose choices the reference has since changed and which here lived only in the address.
+- **The menu** (`src/lib/requests/time-filter.ts`) offers the reference's eleven choices, in its order, under a "Time filter" heading. The custom range of days stays below them.
+- **The choice is kept** on the person's user record (`listTimeFilter`, migration 141), for every view of the list, until they change it:
+  - Choosing one saves it and reopens the list on the same view, filters and columns.
+  - Neither the address nor the links on the page carry the choice. So paging, views, saved views and export addresses keep only what the address itself says.
+- **A range in the address wins for that page:** an older link, a saved view that holds one, or the custom range. The person's choice is left as it was.
+- **Phase 77's other choices** (Today, Yesterday, Last 7 days, Last month) are no longer in the menu. They are still read from older links and saved views, and show their names on the button.
+- **The periods:**
+  - Last N days run from the start of the day N - 1 days ago to the end of today, as Phase 77's did.
+  - Last 24 hours is to the minute.
+  - Weeks start on the desk's first weekday (Setup).
+  - Months, quarters and years are whole ones, in the desk's time zone.
+- **The trash** has no Time Filter (as before) and is never filtered by the choice.
+- **The export:**
+  - All data from the current view, and the selected requests, follow the Time Filter.
+  - All data takes every request, whatever the view.
+- **The button** shows the chosen period's name, and only its icon on All. Its accessible name is always "Time filter: <choice>".
+- **Different from the reference:**
+  - Ours starts at All, so nobody's list changes until they choose (as display density did in Phase 214). The reference starts at Last 30 days.
+  - The custom range is ours, and is not kept.
+- **Tests:**
+  - **Unit tests:**
+    - The choices in the reference's order.
+    - Every period against a fixed Wednesday, with weeks from Monday and from Sunday; the older choices and the custom range.
+    - Keys (own ones only, and which may be saved).
+    - The stored choice: All until chosen, unknown values ignored.
+    - The address winning, and the trash.
+  - **An integration test on real requests** (last activity an hour, 45 days and 200 days ago):
+    - The new choices narrowing the list.
+    - The choice stored and cleared on the user record.
+    - The choice applied unless the address names a range.
+    - The current view's export following it, and all data not.
+    - The trash unfiltered.
+  - **A browser test:**
+    - All at first (the icon alone) and the eleven choices in order.
+    - A choice kept with no range in the address, after a reload and on another view.
+    - A range in the address winning for that page only.
+    - A period that hides a new request on every view.
+    - The trash showing it with no Time Filter.
+    - Phase 77's test now opens an older "today" link.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

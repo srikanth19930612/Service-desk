@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { FavouriteStar, favouriteMenu } from "@/components/favourite-star";
-import { Columns2, Columns3, LayoutGrid, List, PanelRight, SquareKanban } from "lucide-react";
+import { CalendarClock, Columns2, Columns3, LayoutGrid, List, PanelRight, SquareKanban } from "lucide-react";
 import { FilterPanel, ListScreen, listToolButton, menuItem, NewSplitButton, Paging, ViewSelector } from "@/components/screens";
 import { ToolbarSearch } from "@/components/screens-client";
 import { cx, Input } from "@/components/ui";
@@ -20,7 +20,10 @@ import { colourColumnsOf, requestColourValue, ROW_COLOUR_LISTS, rowColour } from
 import { rowColoursFor } from "@/lib/row-colours-store";
 import { colourValuesFor } from "@/lib/row-colours-values";
 import { fieldColumnKey, fieldColumns, fieldOf, fieldSorts, fieldText } from "@/lib/list-fields";
-import { buildListWhere, COLUMN_SEARCH, columnSearchParam, fieldSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, requestOrderBy, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
+import { buildListWhere, COLUMN_SEARCH, columnSearchParam, fieldSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, requestOrderBy, updatedByMeIds, VIEWS } from "@/lib/requests/queries";
+import { effectiveTimeFilter, TIME_FILTERS, timeFilterLabel, type SavedTimeFilter } from "@/lib/requests/time-filter";
+import { requestTimeFilterFor } from "@/lib/requests/time-filter-store";
+import { firstWeekday } from "@/lib/instance";
 import { isRequestComputedSort, REQUEST_SORTS } from "@/lib/requests/sort";
 import { columnSearchIds, requestFieldDefs, requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
 import { TableSettings } from "@/components/table-settings";
@@ -38,7 +41,7 @@ import { RequestCards } from "./request-cards";
 import { RequestPreview } from "./request-preview";
 import { RequestTemplateView } from "./request-template-view";
 import { RequestTable, type RequestRow } from "./request-table";
-import { deleteViewAction, saveViewAction } from "./view-actions";
+import { deleteViewAction, saveViewAction, setTimeFilterAction } from "./view-actions";
 
 /** Phase 221: a group's view under My groups, as a favourite's key. */
 const groupViewKey = (id: string) => `grp_${id}`;
@@ -61,8 +64,12 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     // Phase 234: the column searches matched in other tables (Last updated by, Maintenance).
     searchIds: await columnSearchIds(p.cs),
     ...(p.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : p.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {}),
+    firstWeekday: await firstWeekday(),
   };
-  const where = buildListWhere(user, p, new Date(), extra);
+  // Phase 238: the person's Time Filter, unless the address names a range. It applies to the
+  // query only: `p` (and so every link, saved view and export address) keeps the address's own.
+  const time = effectiveTimeFilter(p, p.range ? "all" : await requestTimeFilterFor(user.id));
+  const where = buildListWhere(user, { ...p, ...time }, new Date(), extra);
   if (!where) redirect("/forbidden");
   // The trash has no board: moving deleted requests between statuses means nothing.
   const board = p.layout === "board" && p.view !== "trash";
@@ -312,24 +319,27 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     </>
   );
 
-  // The reference's "Requests updated during" picker: presets, or a custom range of days.
-  const rangeLabel = p.range ? (p.range === "custom" ? `${p.from || "…"} – ${p.to || "…"}` : RANGES[p.range]) : "All time";
+  // Phase 238: the reference's Time Filter, on each request's last activity (Phase 77's "Updated
+  // during"). A choice is kept for the person on every view; a range in the address (an older link,
+  // a saved view, the custom range below) wins for that page. Shown as the icon alone on All.
+  const timeLabel = time.range ? timeFilterLabel(time.range, time.from, time.to) : TIME_FILTERS.all;
+  const timeAll = !time.range || time.range === "all";
   const timeRange = (
     <details data-menu="range" className="relative">
-      <summary title="Requests updated during" aria-label={`Updated: ${rangeLabel}`} className={cx("flex h-[2rem] cursor-pointer list-none items-center rounded border border-sd-input bg-white px-2.5 text-[0.8667rem]", p.range ? "text-indigo-700" : "text-slate-600")}>
-        {rangeLabel}
+      <summary title="Time filter" aria-label={`Time filter: ${timeLabel}`} className={cx("flex h-[2rem] cursor-pointer list-none items-center gap-1.5 rounded border border-sd-input bg-white px-2.5 text-[0.8667rem]", timeAll ? "text-slate-600" : "text-indigo-700")}>
+        <CalendarClock className="h-4 w-4" aria-hidden />
+        {timeAll ? null : <span>{timeLabel}</span>}
       </summary>
       <div className="absolute right-0 z-30 mt-1 w-60 rounded-md border border-sd-border bg-white py-1 shadow-lg">
-        <Link href={`/requests${qs({ range: "", from: "", to: "", page: 1 })}`} aria-current={!p.range ? "true" : undefined} className={cx(menuItem, !p.range && "font-semibold")}>
-          All time
-        </Link>
-        {(Object.keys(RANGES) as RangeKey[])
-          .filter((k) => k !== "custom")
-          .map((k) => (
-            <Link key={k} href={`/requests${qs({ range: k, from: "", to: "", page: 1 })}`} aria-current={p.range === k ? "true" : undefined} className={cx(menuItem, p.range === k && "font-semibold")}>
-              {RANGES[k]}
-            </Link>
+        <div className="px-3 pb-1 pt-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400">Time filter</div>
+        <form action={setTimeFilterAction}>
+          <input type="hidden" name="query" value={currentQuery} />
+          {(Object.keys(TIME_FILTERS) as SavedTimeFilter[]).map((k) => (
+            <button key={k} name="range" value={k} aria-current={time.range === k ? "true" : undefined} className={cx(menuItem, time.range === k && "font-semibold")}>
+              {TIME_FILTERS[k]}
+            </button>
           ))}
+        </form>
         <form className="space-y-2 border-t border-sd-border px-3 py-2 text-[0.8667rem]">
           {hiddenFor(currentQuery, ["range", "from", "to"])}
           <input type="hidden" name="range" value="custom" />

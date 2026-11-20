@@ -34,7 +34,8 @@ test("total time elapsed under each technician and status", async ({ page }) => 
   await expect(totals.getByRole("cell", { name: "E2E Admin", exact: true })).toBeVisible();
 
   // Under each status instead, and the request's link to its own analysis.
-  await page.getByLabel("Time under each").selectOption({ label: "Status" });
+  // Phase 271: the box was "Time under each" before the report gained its changes one by one.
+  await page.getByLabel("Status, group or technician").selectOption({ label: "Status" });
   await page.getByRole("button", { name: "Show" }).click();
   await expect(page).toHaveURL(/by=status/);
   await expect(page.getByRole("heading", { level: 1, name: "Total time elapsed under each status" })).toBeVisible();

@@ -2,9 +2,13 @@
 // technician, with its totals, all in working time of the request's calendar (the reference's figures
 // for its demo request matched its 09:00-18:00 working days, not the clock). Pure.
 
-export type FieldMove = { at: Date; from: string | null; to: string | null };
-/** One stay of a field at one value; null is a value too (no group, unassigned). */
-export type Stay = { value: string | null; from: Date; to: Date };
+/** `by`: who made the change, when the history it came from was read with its people (Phase 271). */
+export type FieldMove = { at: Date; from: string | null; to: string | null; by?: string | null };
+/**
+ * One stay of a field at one value; null is a value too (no group, unassigned). `by`: who made the
+ * change that began it, when known (never on the first stay, which began with the request).
+ */
+export type Stay = { value: string | null; from: Date; to: Date; by?: string | null };
 /** Working minutes between two moments. */
 export type Measure = (from: Date, to: Date) => number;
 
@@ -13,13 +17,13 @@ export const ELAPSED_FIELDS = { statusId: "Status", groupId: "Group", technician
 export type ElapsedField = keyof typeof ELAPSED_FIELDS;
 
 /** A field's changes as stored in request history entries (`changes.changes[]`). */
-export function movesOf(entries: readonly { createdAt: Date; changes: unknown }[], field: ElapsedField): FieldMove[] {
+export function movesOf(entries: readonly { createdAt: Date; changes: unknown; by?: string | null }[], field: ElapsedField): FieldMove[] {
   return entries.flatMap((e) => {
     const list = (e.changes as { changes?: unknown } | null)?.changes;
     if (!Array.isArray(list)) return [];
     return list
       .filter((f): f is { field: string; from: string | null; to: string | null } => Boolean(f) && typeof f === "object" && (f as { field?: unknown }).field === field)
-      .map((f) => ({ at: e.createdAt, from: f.from ?? null, to: f.to ?? null }));
+      .map((f) => ({ at: e.createdAt, from: f.from ?? null, to: f.to ?? null, ...(e.by !== undefined ? { by: e.by } : {}) }));
   });
 }
 
@@ -37,12 +41,15 @@ export function staysOf(createdAt: Date, end: Date, moves: readonly FieldMove[],
   const stays: Stay[] = [];
   let value = sorted.length ? sorted[0].from : current;
   let since = createdAt;
+  // Who began the stay, carried only when the move knew it.
+  let by: { by?: string | null } = {};
   for (const m of sorted) {
-    stays.push({ value, from: since, to: m.at });
+    stays.push({ value, from: since, to: m.at, ...by });
     value = m.to;
     since = m.at;
+    by = m.by !== undefined ? { by: m.by } : {};
   }
-  stays.push({ value, from: since, to: end < since ? since : end });
+  stays.push({ value, from: since, to: end < since ? since : end, ...by });
   return stays;
 }
 

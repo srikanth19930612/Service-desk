@@ -514,8 +514,11 @@ export function SidePanel({
   const propertyRows = spot ? (
     <ActionForm action={quickUpdate.bind(null, request.id)} hideSubmit className="space-y-0">
       <input type="hidden" name="spotEdit" value="1" />
-      {/* The selects read as values; Update (and the reason) appear once one is changed. */}
-      <RevealOnChange>
+      {/* The selects read as values; Update (and the reason) appear once one is changed. Phase 271: a
+          select keeps the value it was first drawn with, so after a change made on this page (Pick up,
+          Assign) the fields start again from the request's new values, or the next Update would put
+          the old ones back. Keyed inside the form, so its own message stays. */}
+      <RevealOnChange key={request.updatedAt.getTime()}>
         {rows}
         <FieldError name="resolution" />
         <div data-reveal>

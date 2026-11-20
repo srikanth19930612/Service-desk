@@ -5375,7 +5375,7 @@ Our report library had the reference's Request Metrics, but nothing worked out f
   - Its current stay read "-"; ours counts it until now, as the request's own tab does.
   - Times read as hours and minutes.
 - **Not built:**
-  - The changes one by one (Time Elapsed by Changes in …).
+  - The changes one by one (Time Elapsed by Changes in …) (built in Phase 271).
   - Running, idle and on-hold hours.
   - Assigned against not assigned.
   - The on-hold breakdowns, and Detailed On-hold Time Periods (both built in Phase 265).
@@ -5811,7 +5811,7 @@ Phase 247 built three of the reference's Request Timespent Reports. Two more of 
   - Groups and technicians are told apart by name.
 - **Not built:**
   - "Total Running, Idle and On-Hold Hours" and "Time Elapsed When Groups / Technicians Assigned and not Assigned". The reference's reports did not open, and what it counts as running and idle is not clear; building them would mean guessing.
-  - The changes one by one (Time Elapsed by Changes in …).
+  - The changes one by one (Time Elapsed by Changes in …) (built in Phase 271).
   - Export, scheduling and saving as custom reports.
 - **Tests:**
   - **Unit tests**, on the cutting of holds:
@@ -5992,6 +5992,46 @@ Phase 205 gave the Review stage of changes and releases a "Next review on" date 
   - **A browser test:**
     - **Change rule:** it lists the change roles, the hours box's meaning and `{{change.reviewAt}}`; the picks and hours stay after a save and reload, and it is put back after.
     - **Release rule:** it lists the release roles, the hours box and `{{release.reviewAt}}`.
+
+## Phase 271 — Time elapsed by changes in status, group and technician
+
+The reference's Request Timespent Reports list "Time Elapsed by Changes in Status, Group and Technician" (Phase 247). That report did not open in its demo, so its columns here are ours, built from its name: the changes one by one, where Phase 247 built the totals.
+
+- **The report** (`/reports/time-elapsed?view=changes&by=status|group|technician`, `timeChangesReport` in `src/lib/reports/time-elapsed-report.ts`):
+  - **Where:** the report library's "Request time spent" lists the three, after the totals. The page's Report box switches between the totals and the changes, keeping the status, group or technician and the period.
+  - **Rows:** for the requests raised in the period, each stay one by one, in time order: the value, From, To, the working time, and Changed by.
+  - **First row:** the value the request was raised with; Changed by is who raised it, marked "(raised)".
+  - **Other rows:** each begins with the change that set it, by the person who made it ("System" for the system's own).
+  - **Last row:**
+    - while the request is open, it reads "Still now";
+    - on a completed request its closing status has no time ("—"), since the request's life ends there.
+- **Same reading as the totals:**
+  - the working hours of each request's site, with the life ending at completion;
+  - group and technician times leave out time on hold;
+  - the same periods, access rules and 500-request cap.
+
+  Each value's rows therefore add up to its line in the totals report, time and number of times.
+- **Who raised it:** read from the request's history. Where the history does not say, it is who created the request, else "—". The names come in one extra query, only for this report; the totals and on-hold reports read the history as before.
+- **Fixed on the way:** the request's properties panel kept the values it was first drawn with. After Pick up or Assign on the page, its next Update put the old technician back and unassigned the request. After a change made on the page, the panel now starts again from the request's current values. Its own "Updated." message stays.
+- **Not built:** a page someone else changed meanwhile still holds their old values. Its next Update can put them back, because the panel sends every field. Sending only the fields changed is a change of its own.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** who made each change is carried from the history to the stays it began, never to the first stay; read without people, the stays are as before.
+  - **An integration test on real requests with their history moved back in time:**
+    - **A worked request,** its statuses in order:
+      - Open, raised by Tech;
+      - On Hold, by Second;
+      - In Progress, by the system, still running;
+      - each row's From and To.
+    - **Its technicians and group** read the same way.
+    - **A closed request:** its Closed row has no time, and its technician stops at the closing.
+    - **Who raised it,** from who created it when the history does not say.
+    - **The totals check:** for each of status, group and technician, each value's rows add up to the totals report's time and number of times.
+  - **A browser test:**
+    - **Setup:** a request picked up and moved to In Progress keeps its technician, and "Updated." stays shown.
+    - **Status:** the library's "Time elapsed by changes in status" shows Open (raised by E2E Admin) and In Progress (still now).
+    - **Technician:** switched to technician, it stays on the changes, with Unassigned then E2E Admin.
+    - **Back:** the totals, and the request's link to its analysis.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

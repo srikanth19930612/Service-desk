@@ -119,6 +119,21 @@ export default async function ReportsPage() {
                     <span className="text-slate-500"> · {about}</span>
                   </li>
                 ))}
+                {/* Phase 271: each change one by one. */}
+                {(
+                  [
+                    ["status", "Time elapsed by changes in status", "Each status a request was in, from when to when, and who changed it."],
+                    ["group", "Time elapsed by changes in group", "Each group a request was with, from when to when, and who changed it."],
+                    ["technician", "Time elapsed by changes in technician", "Each technician a request was with, from when to when, and who changed it."],
+                  ] as const
+                ).map(([by, title, about]) => (
+                  <li key={`changes-${by}`}>
+                    <Link href={`/reports/time-elapsed?view=changes&by=${by}`} className="text-indigo-700 hover:underline">
+                      {title}
+                    </Link>
+                    <span className="text-slate-500"> · {about}</span>
+                  </li>
+                ))}
                 {/* Phase 265: the reference's on-hold reports. */}
                 {(
                   [

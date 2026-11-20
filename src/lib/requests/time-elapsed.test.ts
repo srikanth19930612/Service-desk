@@ -174,3 +174,32 @@ describe("hold segments", () => {
     expect(valueAt([], ist("2026-11-16T12:00"))).toBeNull();
   });
 });
+describe("Phase 271: who made each change", () => {
+  const created = ist("2026-11-16T11:20");
+  const end = ist("2026-11-18T10:43");
+
+  it("carries the person from the history to the stays they began, never to the first", () => {
+    const entries = [
+      { createdAt: ist("2026-11-16T12:00"), changes: { changes: [{ field: "statusId", from: "Open", to: "On Hold" }] }, by: "Ann" },
+      { createdAt: ist("2026-11-17T09:30"), changes: { changes: [{ field: "statusId", from: "On Hold", to: "Open" }, { field: "groupId", from: null, to: "Network" }] }, by: null },
+    ];
+    const moves = movesOf(entries, "statusId");
+    expect(moves.map((m) => m.by)).toEqual(["Ann", null]);
+    const stays = staysOf(created, end, moves, "Open");
+    expect(stays.map((s) => [s.value, s.by])).toEqual([
+      ["Open", undefined],
+      ["On Hold", "Ann"],
+      ["Open", null],
+    ]);
+    // The first stay began with the request: no person of its own.
+    expect("by" in stays[0]).toBe(false);
+    expect(staysOf(created, end, movesOf(entries, "groupId"), "Network").map((s) => s.by)).toEqual([undefined, null]);
+  });
+
+  it("adds no person when the history was read without them, as before", () => {
+    const moves = movesOf([{ createdAt: ist("2026-11-16T12:00"), changes: { changes: [{ field: "groupId", from: null, to: "Network" }] } }], "groupId");
+    expect(moves).toEqual([{ at: ist("2026-11-16T12:00"), from: null, to: "Network" }]);
+    expect("by" in moves[0]).toBe(false);
+    expect(staysOf(created, end, moves, "Network").some((s) => "by" in s)).toBe(false);
+  });
+});

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { mayEditOwn, peopleInScope } from "@/lib/portal";
+import type { PeopleScope } from "@/lib/portal-scope";
 import { addReminder, sendDueReminders } from "@/lib/reminders";
 import { createRequest } from "@/lib/requests/service";
 import { SETTINGS } from "@/lib/settings";
@@ -42,7 +43,7 @@ describe("portal settings", () => {
     const me = await db.user.create({ data: { email: `me${MARK}`, name: "P28 Me", departmentId: dept.id, siteId: site.id } });
     const colleague = await db.user.create({ data: { email: `col${MARK}`, name: "P28 Colleague", departmentId: dept.id } });
     const sameSite = await db.user.create({ data: { email: `site${MARK}`, name: "P28 Same site", siteId: site.id } });
-    const ids = async (scope: "department" | "site" | "all") => {
+    const ids = async (scope: PeopleScope) => {
       const where = peopleInScope(me, scope);
       return where ? (await db.user.findMany({ where: { AND: [where, { email: { endsWith: MARK } }] }, select: { id: true } })).map((u) => u.id).sort() : null;
     };

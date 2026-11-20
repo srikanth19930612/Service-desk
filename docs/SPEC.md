@@ -5540,6 +5540,20 @@ The reference's PII/ePHI Log (Data Administration): a record of what was done wi
   - **An integration test:** privacy settings changes logged line by line, and a save without changes logs nothing. Anonymizing logged by the new name, with no old name, address or value in any entry; an erase run again logged. The PII fields an export or report carries found (lists, groupings, other datasets, time series). Export data and a scheduled report carrying a PII field logged, the scheduled one by the system. Mail with only copied recipients left.
   - **A browser test:** anonymizing turned on and off, both in the log; a save without changes adds no entry; the filter and the CSV export.
 
+## Phase 254 — Requester portal scopes: requesters or users
+
+The reference's Requester Portal Settings offer six choices for "List recipients from" and "Requester can create requests on behalf of": Requesters in same department, Requesters in same site, All Requesters, Users in same department, Users in same site, All users (the demo has "Requesters in same department" for both). Ours offered three, which always included technicians.
+
+- **Setup > Portal settings** (`src/lib/portal-scope.ts`): "Raise requests on behalf of" and "People they can add" offer the reference's six choices, in its order.
+  - The "Requesters in …" choices cover requesters only; the "Users in …" choices cover technicians too, as ours did before. Inactive people (anonymized ones included) and the requester themself are never offered.
+  - A scope by department or site offers nobody to a requester without one, as before.
+- **The same scope on the server:** a request raised for someone, or people added when replying, outside the chosen scope are refused, as before. People named as a request's editor stay requesters, whatever the scope.
+- **Unchanged by default:** stored settings keep their meaning (the earlier three are the "Users in …" choices), and the default stays "Users in same department". The reference's default is "Requesters in same department".
+- **Tests:**
+  - **Unit tests:** the six choices in the reference's order; each scope's people; nobody when a department or site is missing; editors never technicians.
+  - **An integration test:** on the real database, each scope's people among requesters, a technician and an inactive person; editors; earlier stored settings read the same and unknown ones refused.
+  - **A browser test:** the six choices offered; with "All requesters" a requester's Request for lists their colleague but not a technician, with "All users" both (settings put back afterwards).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

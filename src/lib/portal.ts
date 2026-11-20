@@ -136,22 +136,8 @@ export function portalStatus(status: { name: string; systemKey: string | null; s
   return status.name;
 }
 
-/** Active people in a requester's department, site or the whole organisation (not themself). */
-export function peopleInScope(profile: { id: string; departmentId: string | null; siteId: string | null }, scope: "department" | "site" | "all"): Prisma.UserWhereInput | null {
-  if (scope === "department" && !profile.departmentId) return null;
-  if (scope === "site" && !profile.siteId) return null;
-  return {
-    isActive: true,
-    NOT: { id: profile.id },
-    ...(scope === "department" ? { departmentId: profile.departmentId } : scope === "site" ? { siteId: profile.siteId } : {}),
-  };
-}
-
-/** People a requester may name as a request's editor: those they may involve, not technicians. */
-export function editorCandidatesWhere(profile: { id: string; departmentId: string | null; siteId: string | null }, scope: "department" | "site" | "all"): Prisma.UserWhereInput | null {
-  const people = peopleInScope(profile, scope);
-  return people ? { AND: [people, { userType: { not: "TECHNICIAN" } }] } : null;
-}
+/** Who a requester may involve: requesters or users, in their department, site or everywhere (Phase 254). */
+export { editorCandidatesWhere, peopleInScope } from "./portal-scope";
 
 /** Whether requesters may edit the subject and description of this kind of request. Pure. */
 export const mayEditOwn = (setting: "none" | "incident" | "service" | "both", kind: "INCIDENT" | "SERVICE_REQUEST") =>

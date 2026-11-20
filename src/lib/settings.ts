@@ -5,6 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { CriteriaSchema } from "@/lib/requests/criteria";
 import { DATE_TIME_FORMATS } from "@/lib/date-format";
+import { PEOPLE_SCOPE_KEYS } from "@/lib/portal-scope";
 
 const statusKey = z.enum(["open", "in_progress", "on_hold", "resolved", "closed", "canceled"]);
 
@@ -183,8 +184,12 @@ export const SETTINGS = {
      */
     showDepartmentRequests: z.boolean().default(false),
     welcomeText: z.string().max(500).default("How can we help you?"),
-    /** Who a requester may raise requests for (when allowOnBehalf is on). */
-    onBehalfScope: z.enum(["department", "site", "all"]).default("department"),
+    /**
+     * Who a requester may raise requests for (when allowOnBehalf is on). Phase 254: the reference's
+     * six choices, requesters or users (technicians too) in the same department, site or anywhere;
+     * the plain values mean users, as before.
+     */
+    onBehalfScope: z.enum(PEOPLE_SCOPE_KEYS).default("department"),
     /** "direct": the requester cancels; "request": the requester asks the technician to. */
     cancelMode: z.enum(["direct", "request"]).default("direct"),
     /** Requesters editing the subject and description of their own open requests. */
@@ -197,7 +202,7 @@ export const SETTINGS = {
     requesterReminders: z.boolean().default(false),
     /** Requesters can add people to keep informed when they reply, chosen from this scope. */
     allowRecipients: z.boolean().default(false),
-    recipientScope: z.enum(["department", "site", "all"]).default("department"),
+    recipientScope: z.enum(PEOPLE_SCOPE_KEYS).default("department"),
     /** Show the service cost to approvers on their approvals page. */
     showCostsToApprovers: z.boolean().default(false),
     /** What portal search looks in. */

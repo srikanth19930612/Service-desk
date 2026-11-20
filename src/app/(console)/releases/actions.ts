@@ -11,7 +11,7 @@ import { changeWhereFor, oneChangeWhere } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
 import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { formToObject, type FormState } from "@/lib/form";
-import { readInvolved } from "@/lib/involved";
+import { involvedWithin, readInvolved } from "@/lib/involved";
 import { oneReleaseWhere, releaseWhereFor } from "@/lib/releases/scope";
 import {
   advanceRelease,
@@ -117,7 +117,8 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
         }
       }
       // Phase 274: a page opened before someone else's change asks before putting their values back.
-      const options = { custom: readRecordFieldInput(formData), roles, ...seenOptions(formData, user) };
+      // Phase 278: links the form could not show the person stay linked.
+      const options = { custom: readRecordFieldInput(formData), roles, ...seenOptions(formData, user), involvedWithin: involvedWithin(user) };
       number = (await saveWithFormFiles(user, "release", files, removals, () => updateRelease(id, patch, actorOf(user), options), (r) => r.id)).number;
     } else {
       if (!can(user, "releases", "create")) return { error: "You cannot create releases." };

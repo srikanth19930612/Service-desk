@@ -9,7 +9,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { changeWhereFor, oneChangeWhere } from "@/lib/changes/scope";
-import { readInvolved } from "@/lib/involved";
+import { involvedWithin, readInvolved } from "@/lib/involved";
 import {
   advanceStage,
   approveChangeStage,
@@ -124,7 +124,7 @@ export async function saveChange(id: string | null, fromRequestId: string | null
         files,
         removals,
         // Phase 274: a page opened before someone else's change asks before putting their values back.
-        () => updateChange(id, patch, actorOf(user), { canChooseWorkflow: can(user, "changes", "approve"), custom: readRecordFieldInput(formData), roles, ...seenOptions(formData, user) }),
+        () => updateChange(id, patch, actorOf(user), { canChooseWorkflow: can(user, "changes", "approve"), custom: readRecordFieldInput(formData), roles, ...seenOptions(formData, user), involvedWithin: involvedWithin(user) }),
         (r) => r.change.id,
       );
       number = saved.change.number;

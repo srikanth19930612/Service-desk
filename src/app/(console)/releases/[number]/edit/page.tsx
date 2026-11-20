@@ -50,8 +50,8 @@ export default async function EditReleasePage({ params }: PageProps<"/releases/[
           </>
         }
         involved={await (async () => {
-          const ciIds = await linkedCiIds("release", release.id);
-          return { options: await involvedOptions(user, ciIds), assetIds: await linkedAssetIds("release", release.id), ciIds };
+          const [ciIds, assetIds] = await Promise.all([linkedCiIds("release", release.id), linkedAssetIds("release", release.id)]);
+          return { options: await involvedOptions(user, ciIds, assetIds), assetIds, ciIds };
         })()}
         action={saveRelease.bind(null, release.id, null)}
         options={options}

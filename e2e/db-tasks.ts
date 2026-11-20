@@ -380,6 +380,43 @@ async function purchaseLines(id: string | undefined, count: string | undefined, 
   ]);
 }
 
+/**
+ * Phase 278: a technician (`email`, password in E2E_TMP_PASSWORD) who may edit problems but sees only
+ * their own assets and CIs, and an "E2E P278 problem" linked to one asset and one CI of theirs and one
+ * of each they cannot see. Prints the problem's number. The run's cleanup removes all of it.
+ */
+async function involvedSetup(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await db.user.deleteMany({ where: { email } });
+  await db.role.deleteMany({ where: { name: "E2E P278 Viewer" } });
+  const role = await db.role.create({
+    data: {
+      name: "E2E P278 Viewer",
+      permissions: { create: [{ module: "problems", action: "view" }, { module: "problems", action: "edit" }, { module: "assets", action: "view", scope: "OWN" }] },
+    },
+  });
+  const tech = await db.user.create({ data: { email, name: "E2E P278 Tech", userType: "TECHNICIAN", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+  const product = await db.product.findFirstOrThrow();
+  const state = await db.assetState.findUniqueOrThrow({ where: { systemKey: "in_store" } });
+  const tag = Date.now().toString(36);
+  const asset = (name: string, userId: string | null) => db.asset.create({ data: { name: `E2E P278 ${name}`, tag: `E2E-P278-${name}-${tag}`, productId: product.id, stateId: state.id, userId } });
+  const type = await db.ciType.findFirstOrThrow({ where: { isActive: true } });
+  const ciState = await db.ciState.findFirstOrThrow({ where: { type: "ACTIVE", isActive: true } });
+  const ci = (name: string, ownerId: string | null) => db.ci.create({ data: { name: `E2E P278 ${name} ${tag}`, ciTypeId: type.id, stateId: ciState.id, ownerId } });
+  const links = [await asset("mine", tech.id), await asset("theirs", null)];
+  const cis = [await ci("mine", tech.id), await ci("theirs", null)];
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+  const problem = await db.problem.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P278 problem ${tag}`,
+      assetLinks: { create: links.map((a) => ({ assetId: a.id })) },
+      ciLinks: { create: cis.map((c) => ({ ciId: c.id })) },
+    },
+  });
+  console.log(`P278 ${problem.number}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -401,7 +438,9 @@ const task = process.argv[2];
                   ? historyDaysAgo(process.argv[3], process.argv[4], process.argv[5])
                   : task === "po-lines"
                     ? purchaseLines(process.argv[3], process.argv[4], process.argv.slice(5).join(" ") || undefined)
-                    : cleanup())
+                    : task === "involved"
+                      ? involvedSetup(process.argv[3])
+                      : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

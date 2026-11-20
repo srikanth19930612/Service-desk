@@ -11,7 +11,7 @@ import { copyProblem } from "@/lib/copy-records";
 import { sendProblemNotification } from "@/lib/problems/notify";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
-import { readInvolved } from "@/lib/involved";
+import { involvedWithin, readInvolved } from "@/lib/involved";
 import { PROBLEM_STATUSES } from "@/lib/problems/labels";
 import { oneProblemWhere, problemWhereFor } from "@/lib/problems/scope";
 import { ProblemError, createProblem, linkRequest, restoreProblem, revokeProblemLifeCycle, trashProblem, type ProblemActor, type ProblemPatch, unlinkRequest, updateProblem } from "@/lib/problems/service";
@@ -96,7 +96,8 @@ export async function saveProblem(id: string | null, fromRequestId: string | nul
         }
       }
       // Phase 274: a page opened before someone else's change asks before putting their values back.
-      const options = { custom: readRecordFieldInput(formData), ...seenOptions(formData, user) };
+      // Phase 278: links the form could not show the person stay linked.
+      const options = { custom: readRecordFieldInput(formData), ...seenOptions(formData, user), involvedWithin: involvedWithin(user) };
       number = (await saveWithFormFiles(user, "problem", files, removals, () => updateProblem(id, patch, actorOf(user), options), (p) => p.id)).number;
     } else {
       if (!can(user, "problems", "create")) return { error: "You cannot create problems." };

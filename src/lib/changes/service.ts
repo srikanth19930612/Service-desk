@@ -8,6 +8,7 @@ import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { applyRecordFields } from "@/lib/record-fields";
 import { syncAssets } from "@/lib/assets/links";
 import { syncCis } from "@/lib/cmdb/links";
+import type { InvolvedWithin } from "@/lib/involved";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields, recordHistory } from "@/lib/requests/history";
@@ -426,6 +427,8 @@ export async function updateChange(
       unseenSince?: Date;
       /** The zone the refusal's times are written in. */
       zone?: string;
+      /** Phase 278: what the edit form's involved assets and CIs could show; links outside it stay. */
+      involvedWithin?: InvolvedWithin;
     } = {},
 ) {
   const { assetIds, ciIds, ...data } = parse(ChangeSchema.partial(), patch) as Partial<ChangeData>;
@@ -460,12 +463,12 @@ export async function updateChange(
     if (cf?.errors) throw new ChangeError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
     if (assetIds) {
-      const c = await syncAssets(tx, "change", id, assetIds);
+      const c = await syncAssets(tx, "change", id, assetIds, options.involvedWithin?.assets);
       if (c) changes.push(c);
     }
     const ciBefore = ciIds ? (await tx.changeCi.findMany({ where: { changeId: id }, select: { ciId: true } })).map((x) => x.ciId) : [];
     if (ciIds) {
-      const c = await syncCis(tx, "change", id, ciIds);
+      const c = await syncCis(tx, "change", id, ciIds, options.involvedWithin?.cis);
       if (c) changes.push(c);
     }
     // Someone newly given a built-in role must meet its criteria.

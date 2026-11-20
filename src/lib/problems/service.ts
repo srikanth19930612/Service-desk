@@ -11,6 +11,7 @@ import { getSetting } from "@/lib/settings";
 import { applyRecordFields } from "@/lib/record-fields";
 import { syncAssets } from "@/lib/assets/links";
 import { syncCis } from "@/lib/cmdb/links";
+import type { InvolvedWithin } from "@/lib/involved";
 import { taskRowsFor } from "./templates";
 import { recordWork, type WorkActor } from "@/lib/work/items";
 
@@ -190,6 +191,8 @@ export async function updateProblem(
     unseenSince?: Date;
     /** The zone the refusal's times are written in. */
     zone?: string;
+    /** Phase 278: what the edit form's involved assets and CIs could show; links outside it stay. */
+    involvedWithin?: InvolvedWithin;
   } = {},
 ) {
   const { assetIds, ciIds, ...data } = parse(ProblemSchema.partial().extend({ title: ProblemSchema.shape.title.optional() }), patch) as Partial<z.infer<typeof ProblemSchema>>;
@@ -222,11 +225,11 @@ export async function updateProblem(
     if (cf?.errors) throw new ProblemError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
     if (assetIds) {
-      const c = await syncAssets(tx, "problem", id, assetIds);
+      const c = await syncAssets(tx, "problem", id, assetIds, options.involvedWithin?.assets);
       if (c) changes.push(c);
     }
     if (ciIds) {
-      const c = await syncCis(tx, "problem", id, ciIds);
+      const c = await syncCis(tx, "problem", id, ciIds, options.involvedWithin?.cis);
       if (c) changes.push(c);
     }
     // Phase 274: everything here came from the page, so any of it replacing a change made after

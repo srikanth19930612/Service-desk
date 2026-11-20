@@ -44,17 +44,24 @@ async function tagList(tx: Tx, ids: string[]) {
 /**
  * Replaces the record's assets with the given set (the form's "assets involved"); ids that are
  * not live assets are dropped. Returns the change for the record's history, or null.
+ *
+ * Phase 278: `within` is what the edit form could show the person (their view scope). A linked asset
+ * outside it was never on the form, so leaving it unchosen does not unlink it; `null` (the person
+ * sees no assets) unlinks nothing. Left out, every linked asset may be unlinked, as before.
  */
-export async function syncAssets(tx: Tx, kind: AssetOwnerKind, ownerId: string, assetIds: string[]): Promise<FieldChange | null> {
+export async function syncAssets(tx: Tx, kind: AssetOwnerKind, ownerId: string, assetIds: string[], within?: Prisma.AssetWhereInput | null): Promise<FieldChange | null> {
   const wanted = [...new Set(assetIds)];
   const valid = wanted.length ? (await tx.asset.findMany({ where: { id: { in: wanted }, isDeleted: false }, select: { id: true } })).map((a) => a.id) : [];
   const before = (await linkRows(tx, kind, ownerId)).map((r) => r.assetId);
+  const unchosen = before.filter((id) => !valid.includes(id));
+  const removable = within === undefined || !unchosen.length ? unchosen : within === null ? [] : (await tx.asset.findMany({ where: { AND: [within, { id: { in: unchosen } }] }, select: { id: true } })).map((a) => a.id);
   const add = valid.filter((id) => !before.includes(id));
-  const remove = before.filter((id) => !valid.includes(id));
+  const remove = unchosen.filter((id) => removable.includes(id));
   if (!add.length && !remove.length) return null;
   for (const id of add) await setLink(tx, kind, ownerId, id, true);
   for (const id of remove) await setLink(tx, kind, ownerId, id, false);
-  return { field: "assets", label: "Assets involved", from: await tagList(tx, before), to: await tagList(tx, valid) };
+  const after = [...before.filter((id) => !remove.includes(id)), ...add];
+  return { field: "assets", label: "Assets involved", from: await tagList(tx, before), to: await tagList(tx, after) };
 }
 
 /** Links or unlinks one asset from the record's page. */

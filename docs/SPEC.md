@@ -6260,7 +6260,7 @@ Saving a purchase order replaces all its lines with the rows the form sent. The 
   - **Removing a row** is done by clearing it; there is no remove button, and the rows cannot be reordered.
   - **The lines are still one field** for the Phase 276 check: a change to any line by one person stops a stale save from another.
 - **Found in the same sweep, not changed here:** a read-only search for other forms that draw only part of a list and then save the whole list from it found five that a skeptic could not refute. Each can delete stored rows when someone opens the form and saves without touching them:
-  - **"Assets involved" and "CIs involved"** on problem, change and release edit forms: the pickers offer only what the editing person may see (at most 1000 each), so links someone else made outside that scope are removed on save (`src/lib/involved.ts`).
+  - **"Assets involved" and "CIs involved"** on problem, change and release edit forms: the pickers offer only what the editing person may see (at most 1000 each), so links someone else made outside that scope are removed on save (`src/lib/involved.ts`). (Fixed in Phase 278.)
   - **Technician group members** (Setup > Technician groups): only active technicians are drawn, so an inactive technician's membership is removed on save.
   - **A technician's groups** (Setup > Users): only active groups are drawn, so membership of an inactive group is removed on save.
   - **The priority matrix:** only active impacts and urgencies are drawn and the save deletes every cell first, so cells of an inactive impact or urgency are lost.
@@ -6280,6 +6280,23 @@ Saving a purchase order replaces all its lines with the rows the form sent. The 
     - **Kept on refusal:** an added row keeps what was typed when the save is refused for a missing title.
     - **The most lines:** Add line stops at 100 rows with the note.
   - **Other browser tests** that use the order form still pass (Phases 12, 24, 53, 58, 69, 82, 92, 180, 192, 195, 196, 225, 226, 266 and 276, and operations).
+
+## Phase 278 — Involved assets and CIs the editor cannot see stay linked
+
+The edit pages of problems, changes and releases offer "Assets involved" and "CIs involved" as lists to pick from, holding only what the editing person may see, and at most a thousand of each. Saving replaced the record's links with what was picked. So a link someone else made (from the record's Assets or CIs tab, or before the person's access narrowed) to an asset or CI outside the editor's view was never on the form, and the editor's next save, even one that only changed the title, removed it without a word. The same happened to a link beyond the first thousand choices. This was the first of the five forms named in Phase 277.
+
+- **The save** (`syncAssets` in `src/lib/assets/links.ts`, `syncCis` in `src/lib/cmdb/links.ts`): the edit actions pass what the form could show the person (`involvedWithin` in `src/lib/involved.ts`: their view scope of assets and of CIs). A linked asset or CI outside it stays linked whatever the form sent; one inside it is unlinked when unticked, as before. A person who sees no assets or CIs unlinks none. The history's "Assets involved" and "CIs involved" entries now show what the record keeps, the unseen links included.
+- **The choices** (`involvedOptions`): besides the first thousand of each, the edit page always offers every asset and CI the record already links that the person may see, sorted in with the rest. Copying a release does the same for the copied links.
+- **Unchanged:** new records only add links; the record pages' Assets and CIs tabs link and unlink one at a time; an end-of-life CI stays only if it was linked already.
+- **Not built:**
+  - **The other four forms** named in Phase 277 (technician group members, a technician's groups, the priority matrix, service request answers).
+  - **The record's Assets and CIs tabs** still list only what the person may see, with no note that others are linked.
+  - **Downtimes:** a change's or release's downtime has its own "CIs involved" among the change's CIs, not changed here.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests,** for problems, changes and releases alike: a person who sees only their own asset and CI saves what they were shown and the record keeps all four links, recording nothing; unticking their own unlinks only those and records what remains; a person who sees none unlinks nothing; one who sees everything unlinks what they untick; and, without the limit, the old behaviour unlinks the unseen ones. The edit page's choices hold the record's own links, sorted and once each.
+  - **A browser test:** a technician who sees only their own asset and CI renames a problem linked to two of each; an administrator then still finds all four, and the technician's unticking of their own asset leaves the other. With the limit switched off it fails: the administrator finds one asset.
+  - **Other browser tests** on these edit pages still pass (Phases 32, 194, 199 and 274, problems and changes).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

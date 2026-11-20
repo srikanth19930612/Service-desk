@@ -7,6 +7,7 @@ import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { applyRecordFields } from "@/lib/record-fields";
 import { syncAssets } from "@/lib/assets/links";
 import { syncCis } from "@/lib/cmdb/links";
+import type { InvolvedWithin } from "@/lib/involved";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields } from "@/lib/requests/history";
@@ -291,6 +292,8 @@ export async function updateRelease(
     unseenSince?: Date;
     /** The zone the refusal's times are written in. */
     zone?: string;
+    /** Phase 278: what the edit form's involved assets and CIs could show; links outside it stay. */
+    involvedWithin?: InvolvedWithin;
   } = {},
 ) {
   const { assetIds, ciIds, ...data } = parse(ReleaseSchema.partial(), patch) as Partial<ReleaseData>;
@@ -310,11 +313,11 @@ export async function updateRelease(
     if (cf?.errors) throw new ReleaseError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
     if (assetIds) {
-      const c = await syncAssets(tx, "release", id, assetIds);
+      const c = await syncAssets(tx, "release", id, assetIds, options.involvedWithin?.assets);
       if (c) changes.push(c);
     }
     if (ciIds) {
-      const c = await syncCis(tx, "release", id, ciIds);
+      const c = await syncCis(tx, "release", id, ciIds, options.involvedWithin?.cis);
       if (c) changes.push(c);
     }
     const roleSync = options.roles ? await syncRoleHolders(tx, "RELEASE", id, options.roles).catch(roleFail) : null;

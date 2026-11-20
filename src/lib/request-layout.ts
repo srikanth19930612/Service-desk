@@ -14,7 +14,8 @@ export const REQUEST_TABS = [
   ["checklists", "Checklists"],
   ["reminders", "Reminders"],
   ["worklogs", "Worklogs"],
-  ["status-time", "Time in status"],
+  // Phase 244: the reference's name (the key stays, so saved layouts keep it).
+  ["status-time", "Time elapsed analysis"],
   ["announcements", "Announcements"],
 ] as const;
 export type RequestTabKey = (typeof REQUEST_TABS)[number][0];

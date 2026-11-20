@@ -5188,6 +5188,58 @@ Ours was one list, newest first, each entry headed by who did it, what and when.
     - Today leaving out the creation.
     - A custom range around the creation keeping only it.
 
+## Phase 244 — A request's Time elapsed analysis
+
+Seen in the reference on 18 November 2026, on the demo's request #36 (raised Monday 16 November at 11:20, looked at Wednesday 18 November about 10:43), in its "Time Elapsed Analysis" tab:
+- **Totals:**
+  - Life Of Request: 17Hrs 23Mins. Total Time Elapsed: 17Hrs 22Mins. OnHold Time: less than a minute.
+  - Assigned Time: 17Hrs 22Mins in Groups, "-" by Technicians.
+  - SLA - N/A, with Response Time and Resolution Time "-".
+- **Three breakdowns:**
+  - Status: Open 17Hrs 22Mins, On Hold less than a minute.
+  - Group: Maintenance 17Hrs 22Mins.
+  - Technician: Unassigned 17Hrs 22Mins.
+- **Working time, not the clock:** about 47 hours had passed. 17 hours 23 minutes is exactly Monday 11:20 to 18:00, Tuesday 09:00 to 18:00 and Wednesday 09:00 to 10:43, so the reference counts working hours.
+
+Ours had Phase 17's "Time in status": clock time by status alone.
+- **The tab is renamed "Time elapsed analysis".** Its key stays `status-time`, so saved layouts keep it.
+- **Totals** (`src/lib/requests/time-elapsed.ts`, `time-elapsed-data.ts`):
+  - Life of request: from when it was raised to now, or to its completion (closed, else resolved) once it is completed.
+  - Total time elapsed: the life less the time on hold.
+  - On hold time: the stays in a status that stops the clock (Setup > Statuses).
+  - Assigned time in groups and by technicians: the stays with a group, and with a technician.
+  - Response time: to the first response. Resolution time: to resolution. Each is shown with the request's SLA, or N/A.
+- **By status, by group and by technician:** each value's time, share and stays, the current one marked "(now)".
+  - "No group" and "Unassigned" count as values.
+  - The stays come from the history's recorded changes (`statusId`, `groupId`, `technicianId`). Every status, group and technician change goes through the request service, which records them.
+- **Working time:** all of it is counted in the working hours of the request's site (Setup > Operational hours and holidays), as the SLA clock counts. A site working around the clock counts every hour.
+- **Shown as hours and minutes** ("17h 22m"), never days. Under a minute reads "Less than a minute"; no such time reads "—".
+- **Our readings:**
+  - Group and technician time, and the breakdowns by group and technician, leave out the time on hold. The reference's 17Hrs 22Mins in Groups is its life less its time on hold, though one minute is within rounding.
+  - Response and resolution time leave out the time on hold, as the SLA clock does. The reference's were "-" and could not be checked.
+- **Different from before:** Phase 17's tab counted clock time and kept counting after a request closed. Everyone's figures now read in working hours and stop at completion.
+- **Not built:** the reference's round charts beside each breakdown (ours keep the bars).
+- **Tests:**
+  - **Unit tests** on a fixed Monday-to-Friday, 09:00-18:00 calendar in India:
+    - The reference's own example coming out at 17 hours 23 minutes, a weekend and a day off.
+    - Reading a field's changes.
+    - Stays, unassigned counting.
+    - Each value's time and stays.
+    - The totals (the reference's figures again), response and resolution with the hold left out.
+    - A measure without the hold.
+    - Where the life ends.
+    - The hours-and-minutes wording.
+  - **An integration test** on a real request given a group and a technician, put on hold and back to work through the request service:
+    - Its status, group and technician stays rebuilt from the history, the unassigned ones included.
+    - The totals' shape.
+    - A closed request's life not growing a month later.
+    - Minutes depend on the time of day, so they are left to the unit tests.
+  - **A browser test:**
+    - The totals' labels.
+    - Open and Unassigned marked "(now)".
+    - After Pick up, E2E Admin "(now)" with Unassigned still listed.
+    - Phase 17's test opens the tab by its new name.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -33,7 +33,7 @@ test("a life cycle limits a request's next statuses; time in status and follower
   // Only the current status and the one allowed move are offered.
   await expect(page.locator('aside select[name="statusId"] option')).toHaveText(["Open", "In Progress"]);
 
-  await page.getByRole("link", { name: "Time in status" }).click();
+  await page.getByRole("link", { name: "Time elapsed analysis" }).click();
   await expect(page.getByRole("cell", { name: /Open\s*\(now\)/ })).toBeVisible();
 
   await openMenuItem(page, "followers");

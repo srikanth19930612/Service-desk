@@ -1,0 +1,132 @@
+// Phase 244: the reference's Time Elapsed Analysis: a request's life by status, by group and by
+// technician, with its totals, all in working time of the request's calendar (the reference's figures
+// for its demo request matched its 09:00-18:00 working days, not the clock). Pure.
+
+export type FieldMove = { at: Date; from: string | null; to: string | null };
+/** One stay of a field at one value; null is a value too (no group, unassigned). */
+export type Stay = { value: string | null; from: Date; to: Date };
+/** Working minutes between two moments. */
+export type Measure = (from: Date, to: Date) => number;
+
+/** The request fields the analysis follows, as their history records them. */
+export const ELAPSED_FIELDS = { statusId: "Status", groupId: "Group", technicianId: "Technician" } as const;
+export type ElapsedField = keyof typeof ELAPSED_FIELDS;
+
+/** A field's changes as stored in request history entries (`changes.changes[]`). */
+export function movesOf(entries: readonly { createdAt: Date; changes: unknown }[], field: ElapsedField): FieldMove[] {
+  return entries.flatMap((e) => {
+    const list = (e.changes as { changes?: unknown } | null)?.changes;
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((f): f is { field: string; from: string | null; to: string | null } => Boolean(f) && typeof f === "object" && (f as { field?: unknown }).field === field)
+      .map((f) => ({ at: e.createdAt, from: f.from ?? null, to: f.to ?? null }));
+  });
+}
+
+/**
+ * A field's stays from the request's creation to `end`: its first value (the first change's "from",
+ * else the value it has now) until the first change, each change starting the next stay, the last
+ * running to `end`. Changes outside that span are left out; changes at one moment keep their order.
+ */
+export function staysOf(createdAt: Date, end: Date, moves: readonly FieldMove[], current: string | null): Stay[] {
+  const sorted = moves
+    .map((m, i) => ({ m, i }))
+    .filter(({ m }) => m.at >= createdAt && m.at <= end)
+    .sort((a, b) => a.m.at.getTime() - b.m.at.getTime() || a.i - b.i)
+    .map(({ m }) => m);
+  const stays: Stay[] = [];
+  let value = sorted.length ? sorted[0].from : current;
+  let since = createdAt;
+  for (const m of sorted) {
+    stays.push({ value, from: since, to: m.at });
+    value = m.to;
+    since = m.at;
+  }
+  stays.push({ value, from: since, to: end < since ? since : end });
+  return stays;
+}
+
+/** The working minutes of the given stays that overlap a stay. */
+function overlap(s: Stay, others: readonly Stay[], measure: Measure) {
+  let total = 0;
+  for (const o of others) {
+    const from = o.from > s.from ? o.from : s.from;
+    const to = o.to < s.to ? o.to : s.to;
+    if (to > from) total += measure(from, to);
+  }
+  return total;
+}
+
+/** A measure that leaves out the time spent on hold. */
+export const outsideHold = (measure: Measure, hold: readonly Stay[]): Measure => (from, to) => Math.max(0, measure(from, to) - overlap({ value: null, from, to }, hold, measure));
+
+export type ValueTime = { value: string | null; minutes: number; visits: number; current: boolean };
+
+/** The time at each value, most first; a value the request went back to counts each stay. The last stay's value is the current one. */
+export function timeByValue(stays: readonly Stay[], measure: Measure): ValueTime[] {
+  const totals = new Map<string | null, ValueTime>();
+  for (const s of stays) {
+    const t = totals.get(s.value) ?? { value: s.value, minutes: 0, visits: 0, current: false };
+    t.minutes += Math.max(0, measure(s.from, s.to));
+    t.visits += 1;
+    totals.set(s.value, t);
+  }
+  const last = stays.at(-1);
+  if (last) totals.get(last.value)!.current = true;
+  return [...totals.values()].sort((a, b) => b.minutes - a.minutes || Number(b.current) - Number(a.current));
+}
+
+/** Null where there is no such time (never on hold, never in a group, no response yet). */
+export type ElapsedSummary = { life: number; total: number; onHold: number | null; inGroups: number | null; byTechnicians: number | null; response: number | null; resolution: number | null };
+
+/**
+ * The totals: the life of the request (creation to `end`), the time on hold (stays in a status that
+ * stops the clock), the total less that hold, the time with a group and with a technician (hold left
+ * out, as the reference's group and technician times read), and the time to the first response and to
+ * resolution (hold left out, as the SLA clock leaves it out).
+ */
+export function elapsedSummary(input: {
+  createdAt: Date;
+  end: Date;
+  status: readonly Stay[];
+  group: readonly Stay[];
+  technician: readonly Stay[];
+  onHold: (status: string | null) => boolean;
+  firstRespondedAt: Date | null;
+  resolvedAt: Date | null;
+  measure: Measure;
+}): ElapsedSummary {
+  const { createdAt, end, measure } = input;
+  const hold = input.status.filter((s) => input.onHold(s.value));
+  const working = outsideHold(measure, hold);
+  const sum = (stays: readonly Stay[], m: Measure) => stays.reduce((n, s) => n + m(s.from, s.to), 0);
+  const life = measure(createdAt, end);
+  const onHold = sum(hold, measure);
+  const assigned = (stays: readonly Stay[]) => {
+    const held = stays.filter((s) => s.value !== null);
+    return held.length ? sum(held, working) : null;
+  };
+  return {
+    life,
+    total: Math.max(0, life - onHold),
+    onHold: hold.length ? onHold : null,
+    inGroups: assigned(input.group),
+    byTechnicians: assigned(input.technician),
+    response: input.firstRespondedAt && input.firstRespondedAt >= createdAt ? working(createdAt, input.firstRespondedAt) : null,
+    resolution: input.resolvedAt && input.resolvedAt >= createdAt ? working(createdAt, input.resolvedAt) : null,
+  };
+}
+
+/** Where the request's life ends: at completion for a completed request, else now. */
+export function lifeEnd(r: { completed: boolean; closedAt: Date | null; resolvedAt: Date | null }, now: Date): Date {
+  return r.completed ? (r.closedAt ?? r.resolvedAt ?? now) : now;
+}
+
+/** Working minutes as hours and minutes ("17h 22m", "45m"); under a minute, and none, as words. */
+export function formatWorking(minutes: number | null): string {
+  if (minutes === null) return "—";
+  if (minutes < 1) return "Less than a minute";
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return h ? `${h}h ${m}m` : `${m}m`;
+}

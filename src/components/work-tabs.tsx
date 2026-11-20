@@ -19,6 +19,7 @@ import { formatEffort } from "@/lib/tasks/fields";
 import { db } from "@/lib/db";
 import type { FieldChange } from "@/lib/requests/history";
 import { formatDateTime, formatDuration } from "@/lib/time";
+import { historyDate } from "@/lib/history-values";
 import { OWNERS, ownerWhere, type Owner } from "@/lib/work/items";
 
 type Opt = { value: string; label: string };
@@ -335,8 +336,6 @@ const ACTION_LABELS: Record<string, string> = {
   "attachment.removed": "Attachment removed",
 };
 
-const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));
-
 export async function HistoryTab({ owner, entity, labels = {} }: { owner?: Owner; entity?: { type: string; id: string }; labels?: Record<string, string> }) {
   const target = entity ?? (owner ? { type: OWNERS[owner.kind].entity, id: owner.id } : null);
   if (!target) return null;
@@ -346,7 +345,12 @@ export async function HistoryTab({ owner, entity, labels = {} }: { owner?: Owner
     take: 300,
     include: { actor: { select: { name: true } } },
   });
-  const show = (v: string | null) => (v === null ? "empty" : isDateLike(v) ? formatDateTime(new Date(v)) : v);
+  // Phase 276: only a whole date and time is shown as one (a title can begin like a date).
+  const show = (v: string | null) => {
+    if (v === null) return "empty";
+    const at = historyDate(v);
+    return at ? formatDateTime(at) : v;
+  };
   const all = { ...ACTION_LABELS, ...labels };
   return (
     <ol className="space-y-3">

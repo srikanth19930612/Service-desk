@@ -55,5 +55,8 @@ describe("readSeenMark", () => {
 describe("collisionMessage", () => {
   it("names the kind of record", () => {
     expect(collisionMessage("problem")).toBe("This problem was changed after you opened this page. Saving would replace those changes with the values here.");
+    // Phase 276: the milestone's and the order's own words.
+    expect(collisionMessage("milestone")).toMatch(/^This milestone was changed /);
+    expect(collisionMessage("purchase order")).toMatch(/^This purchase order was changed /);
   });
 });

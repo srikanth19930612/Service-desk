@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import type { FieldChange } from "@/lib/requests/history";
 import { changesOf, filterHistory, historyChoices, historyDays, HISTORY_RANGES, isHistoryFiltered, type HistoryFilter } from "@/lib/requests/history-view";
 import { formatDateTime, formatTime, viewerTimeZone } from "@/lib/time";
+import { historyDate } from "@/lib/history-values";
 import { HistoryPeriod } from "./history-period";
 
 const ACTION_LABELS: Record<string, string> = {
@@ -81,7 +82,6 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 const labelOf = (action: string) => ACTION_LABELS[action] ?? action;
-const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));
 const pill = "inline-block rounded-full bg-indigo-50 px-3 py-1 text-[0.75rem] font-bold text-indigo-700";
 const RANGE_CHOICES = Object.entries(HISTORY_RANGES).map(([value, label]) => ({ value, label }));
 
@@ -102,7 +102,12 @@ export async function HistoryTab({ requestId, number, timeZone, filter }: { requ
   const choices = historyChoices(items, labelOf);
   const shown = filterHistory(items, filter, new Date(), zone);
   const days = historyDays(shown, zone);
-  const show = (v: string | null) => (v === null ? "empty" : isDateLike(v) ? formatDateTime(new Date(v), timeZone) : v);
+  // Phase 276: only a whole date and time is shown as one (a subject can begin like a date).
+  const show = (v: string | null) => {
+    if (v === null) return "empty";
+    const at = historyDate(v);
+    return at ? formatDateTime(at, timeZone) : v;
+  };
 
   // Addresses keep the tab and the other half of the filter.
   const base = `/requests/${number}`;

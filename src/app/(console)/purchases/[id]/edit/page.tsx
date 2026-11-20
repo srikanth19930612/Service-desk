@@ -8,11 +8,15 @@ import { loadPurchaseOptions, purchaseKeep } from "@/lib/purchases/options";
 import { purchaseWhereFor } from "@/lib/purchases/service";
 import { savePurchaseAction } from "../../actions";
 import { PurchaseForm } from "../../purchase-form";
+import { OverwriteBox } from "@/components/action-form";
+import { seenMark, SEEN_FIELD } from "@/lib/edit-collisions";
 
 export default async function EditPurchasePage({ params }: PageProps<"/purchases/[id]/edit">) {
   const user = await requireUser();
   const { id } = await params;
   const scope = purchaseWhereFor(user, "view");
+  // Phase 276: what this page has seen, taken before the order is read (a change in between only asks).
+  const seen = await seenMark("PurchaseOrder", id);
   const po = scope ? await db.purchaseOrder.findFirst({ where: { AND: [scope, { id }] }, include: { lines: { orderBy: { sortOrder: "asc" } } } }) : null;
   if (!po || (po.status !== "DRAFT" && po.status !== "REJECTED")) notFound();
   // Same rule as saving: the requester with create rights, or someone who may edit this order.
@@ -34,7 +38,13 @@ export default async function EditPurchasePage({ params }: PageProps<"/purchases
         lines={po.lines}
         submitLabel="Save draft"
         cancelHref={back}
-        additional={<RecordFieldInputs defs={await recordFieldDefs("PURCHASE")} values={po.customFields} />}
+        additional={
+          <>
+            <RecordFieldInputs defs={await recordFieldDefs("PURCHASE")} values={po.customFields} />
+            <input type="hidden" name={SEEN_FIELD} value={seen.toISOString()} />
+            <OverwriteBox href={back} />
+          </>
+        }
       />
     </FormScreen>
   );

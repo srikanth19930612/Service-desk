@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { duplicatePurchase } from "@/lib/copy-records";
+import { seenOptions } from "@/lib/edit-collisions";
 import { PurchaseLinkError, setPurchaseRequest } from "@/lib/purchases/notices";
 import { db } from "@/lib/db";
 import { addPurchaseNote, remindApprovers, sendPurchaseEmail, type ComposeKind } from "@/lib/purchases/mails";
@@ -96,7 +97,8 @@ export async function savePurchaseAction(id: string | null, _: FormState, formDa
           signingAuthority: s("signingAuthority"),
         },
         actorOf(user),
-        { custom: readRecordFieldInput(formData) },
+        // Phase 276: the edit page's mark (a new order, from the same action, is not checked).
+        { custom: readRecordFieldInput(formData), ...(id ? seenOptions(formData, user) : {}) },
       )
     ).id;
   } catch (err) {

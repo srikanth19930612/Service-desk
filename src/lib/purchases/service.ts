@@ -17,6 +17,9 @@ import { scopeFor } from "@/lib/permissions";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { isUsableCurrency, toBase } from "@/lib/currencies";
+import { collidingLines, collisionMessage, type SeenOptions } from "@/lib/edit-collisions";
+import { diffFields } from "@/lib/requests/history";
+import { linesChange, sameDay } from "./line-history";
 
 type Tx = Prisma.TransactionClient;
 export type Actor = { id: string; name: string; type: "user" };
@@ -126,12 +129,42 @@ export async function purchaseRef(number: number) {
 /** Rows offered by the order form. */
 export const PURCHASE_LINE_ROWS = 8;
 
+/** Phase 276: the order's fields its history records, with the form's labels (the lines are one more, "Lines"). */
+const TRACKED: Record<string, { label: string; ref?: string }> = {
+  title: { label: "Title" },
+  vendorId: { label: "Vendor", ref: "vendor" },
+  ownerId: { label: "Owner", ref: "user" },
+  currency: { label: "Currency" },
+  siteId: { label: "Deliver to site", ref: "site" },
+  costCenterId: { label: "Cost centre", ref: "costCenter" },
+  glCodeId: { label: "GL code", ref: "glCode" },
+  requiredBy: { label: "Required by" },
+  expectedAt: { label: "Expected by" },
+  discountPercent: { label: "Discount %" },
+  shippingCost: { label: "Shipping cost" },
+  salesTaxPercent: { label: "Sales tax %" },
+  additionalTaxPercent: { label: "Additional tax %" },
+  costAdjustment: { label: "Cost adjustment" },
+  shippingAddress: { label: "Shipping address" },
+  billingAddress: { label: "Billing address" },
+  terms: { label: "Terms" },
+  place: { label: "Place" },
+  signingAuthority: { label: "Signing authority" },
+  notes: { label: "Notes" },
+};
+
+/** The order's amounts, kept to two places. */
+const AMOUNT_FIELDS = ["discountPercent", "shippingCost", "salesTaxPercent", "additionalTaxPercent", "costAdjustment"] as const;
+
 /** The order's total cost (lines with their tax, discount, taxes, shipping, adjustment). */
 export const orderTotal = (lines: LineAmounts[], order: OrderAmounts = {}) => orderTotals(lines, order).total;
 
 /** Creates a draft, or replaces a draft's (or rejected order's) details and lines. */
-export async function savePurchase(id: string | null, input: PurchaseInput, actor: Actor, options: { custom?: Record<string, unknown> } = {}) {
+export async function savePurchase(id: string | null, input: PurchaseInput, actor: Actor, options: { custom?: Record<string, unknown> } & SeenOptions = {}) {
   const { lines, ...data } = parse(input);
+  // Phase 276: the amounts at the two places the database keeps, rounded half up as it rounds them, so
+  // what is written and what the history compares are the same (7.125 is 7.13 in both).
+  for (const k of AMOUNT_FIELDS) if (typeof data[k] === "number") data[k] = new Prisma.Decimal(data[k]).toDecimalPlaces(2).toNumber();
   return db.$transaction(async (tx) => {
     if (data.currency && !(await isUsableCurrency(data.currency, tx))) {
       const own = id ? (await tx.purchaseOrder.findUnique({ where: { id }, select: { currency: true } }))?.currency : null;
@@ -148,17 +181,33 @@ export async function savePurchase(id: string | null, input: PurchaseInput, acto
       await audit(tx, po.id, actor, "purchase.created");
       return po;
     }
-    const current = await tx.purchaseOrder.findUnique({ where: { id } });
+    const current = await tx.purchaseOrder.findUnique({ where: { id }, include: { lines: { orderBy: { sortOrder: "asc" } } } });
     if (!current || current.deletedAt) throw new PurchaseError("That order no longer exists.");
     if (current.status !== "DRAFT" && current.status !== "REJECTED") throw new PurchaseError("Only draft or rejected orders can be changed.");
     const cf = await applyRecordFields(tx, "PURCHASE", options.custom, current.customFields);
     if (cf?.errors) throw new PurchaseError("Check the highlighted fields.", cf.errors);
+    // Phase 276: what this save changes, for the history and the check below: the fields sent (one left
+    // out is not written), the dates by the day the form shows (Duplicate and older orders can carry a
+    // time of day the form drops), the lines as one field, and the additional fields.
+    const compared: Record<string, unknown> = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
+    for (const k of ["requiredBy", "expectedAt"] as const) if (data[k] !== undefined && sameDay(current[k], data[k])) compared[k] = current[k];
+    const changes = await diffFields(tx, TRACKED, current, compared);
+    const lineChange = linesChange(current.lines, lineData);
+    if (lineChange) changes.push(lineChange);
+    if (cf) changes.push(...cf.changes);
+    // Phase 276: everything here came from the page; any of it replacing a change made after the page
+    // was drawn is refused, before anything is written.
+    if (options.unseenSince) {
+      const clash = await collidingLines(tx, "PurchaseOrder", id, options.unseenSince, changes, options.zone);
+      if (clash) throw new PurchaseError(collisionMessage("purchase order"), { overwrite: clash });
+    }
     await tx.purchaseLine.deleteMany({ where: { orderId: id } });
+    // Always written, unchanged or not: saving a rejected order returns it to draft.
     const po = await tx.purchaseOrder.update({
       where: { id },
       data: { ...data, ...(cf ? { customFields: cf.values } : {}), status: "DRAFT", decidedAt: null, decisionComment: null, approvedById: null, lines: { create: lineData } },
     });
-    await audit(tx, id, actor, "purchase.updated");
+    await audit(tx, id, actor, "purchase.updated", changes.length ? { changes } : undefined);
     return po;
   });
 }

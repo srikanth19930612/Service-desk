@@ -3,7 +3,8 @@
 // only show; the request's dates show too, never to be set here.
 import { notFound, redirect } from "next/navigation";
 import { RequestFields } from "@/app/(console)/requests/request-fields";
-import { ActionForm, FormMessages, SubmitButton } from "@/components/action-form";
+import { ActionForm, FormMessages, OverwriteBox, SubmitButton } from "@/components/action-form";
+import { seenMark, SEEN_FIELD } from "@/lib/edit-collisions";
 import { FormRulesRunner } from "@/components/form-rules-runner";
 import { FormFooter, FormScreen } from "@/components/screens";
 import { ButtonLink } from "@/components/ui";
@@ -32,6 +33,11 @@ export default async function PortalEditRequestPage({ params }: PageProps<"/port
   const user = await requireUser();
   const number = recordNumber((await params).number);
   if (!number) notFound();
+  const found = await db.request.findFirst({ where: { AND: [portalRequestWhere(user.id), { number }] }, select: { id: true } });
+  if (!found) notFound();
+  // Phase 276: what this page has seen, taken before the request is read (a change landing in
+  // between counts as not seen, so it only asks), as the console's edit page does.
+  const seen = await seenMark("Request", found.id);
   const request = await db.request.findFirst({
     where: { AND: [portalRequestWhere(user.id), { number }] },
     include: { status: true, template: { select: { requesterLayout: true, fieldConfig: true, questions: true } }, attachments: { where: { commentId: null }, select: { fileName: true } } },
@@ -84,6 +90,10 @@ export default async function PortalEditRequestPage({ params }: PageProps<"/port
           additional={request.attachments.length ? <p className="text-[0.8667rem] text-sd-muted">Already attached: {request.attachments.map((a) => a.fileName).join(", ")}. Files added here join them.</p> : undefined}
         />
         <FormRulesRunner rules={formRules.rules} base={formRules.base} />
+        {/* Phase 276: so a save does not put back changes made after this page was drawn. The box's
+            link is the portal's own request page: a requester cannot open the console. */}
+        <input type="hidden" name={SEEN_FIELD} value={seen.toISOString()} />
+        <OverwriteBox href={back} />
         <FormMessages />
         <FormFooter>
           <SubmitButton label="Save changes" />

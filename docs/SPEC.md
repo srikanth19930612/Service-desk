@@ -6153,8 +6153,8 @@ These edit pages also send every field they show. Their history records field ch
 - **On the page:** each edit page takes its mark before reading the record and puts the mark and the box with its additional fields, as in Phase 274. Only an edit is checked; adding a record is not.
 - **Not built:**
   - **A stale page that may not hand the project to someone else:** it is stopped by "Only the project manager can hand the project to someone else." before the check runs, as in Phase 274.
-  - **The remaining edit forms:** purchase orders, solutions, milestones and tasks.
-  - **The requester's portal edit form**, and a per-field merge.
+  - **The remaining edit forms:** purchase orders, solutions, milestones and tasks (purchase orders and milestones were built in Phase 276).
+  - **The requester's portal edit form** (built in Phase 276), and a per-field merge.
 - **No migration and no new setting.**
 - **Tests:**
   - **An integration test, run for an asset, a CI, a contract and a project:**
@@ -6165,6 +6165,78 @@ These edit pages also send every field they show. Their history records field ch
     - **Save anyway:** saves this tab's name.
     - **Checked against the old code:** with the check switched off, all four fail at the refusal.
   - **Other browser tests:** those that save through these edit pages (assets, operations and Phases 11, 12, 38, 83, 112 and 147) still pass.
+
+## Phase 276 — Milestone, purchase order and portal request edit forms ask before replacing changes made since they were opened
+
+Three more forms send every field they show: a project milestone's edit form, a purchase order's, and the requester's own edit form in the portal. Milestones already recorded their field changes, so they take the check as it is. Purchase orders recorded only "Updated" with no fields, so they first learn to record their field changes. The portal form saves through the request's save, which has had the check since Phase 273, so only its page and its action change.
+
+- **The records:** `EditedRecord` gains "ProjectMilestone" and "PurchaseOrder".
+- **Milestones** (`write` and `saveMilestone` in `src/lib/projects/milestones.ts`):
+  - **Where:** the check runs on what the page sent, before the project's rules fill in actual dates and hours, before Restrict changes to completed milestones, and before anything is written (moving or closing the milestone's tasks).
+  - **Same fields as the history:** it compares the same fields the history records, so changes since the page opened match field for field.
+  - **The form:** gains a slot for the mark and the box. Adding a milestone is not checked.
+- **Purchase orders now record their field changes** (`savePurchase` in `src/lib/purchases/service.ts`, `src/lib/purchases/line-history.ts`):
+  - **"Updated" lists the fields changed:** the order's header fields with the form's labels, its additional fields, and its lines as one field, "Lines", summed up as "2 × 27-inch monitor at 280.00; 1 × Cable at 5.00" (with the tax rate when there is one). When only details the summary leaves out changed, it says which: "… (changed: line 1 part number and cost centre)".
+  - **Unchanged values record nothing:**
+    - **Dates** compare by the day the form shows: Duplicate and older orders can carry a time of day the form drops.
+    - **Amounts** are rounded once, half up as the database rounds, to the two places it keeps (1.005 becomes 1.01). What is written and what is compared are then the same.
+    - **Line prices and tax rates** compare as stored.
+    - **A save that changes nothing** writes "Updated" with no fields.
+  - **Still as before:** saving a rejected order returns it to draft (the save always writes).
+  - **The check** then runs as on the other records, before the lines are replaced. Adding an order is not checked.
+- **The portal** (`src/app/portal/requests/[number]/edit/page.tsx`, `portalEdit`):
+  - **The mark and the save:** the page takes its mark before reading the request, through the portal's own scope. The save passes it to the request's save.
+  - **Only the requester's own fields:** the refusal can only name fields the requester view lets them change, because only those are sent. A technician's change to the technician, the priority or another field outside that view never stops the requester's save.
+  - **Not the form rules' fill-ins:** the request's save now counts only the fields the page posted, taken before the form rules fill any in. On the portal, it counts only the additional fields the page posted. A rule that fills a field outside the requester view (one a technician emptied meanwhile) is the rule's doing, not the requester's, and no longer names that field to them.
+- **Found in review, fixed:** the History tabs (records, requests and the portal) read any value starting like "2026-11-20T…" as a date. A title, note or subject such as "2026-11-20T10:00 call with the vendor" became an invalid date, and formatting it broke the whole tab. Purchase orders now write such text to their history. Only a whole, valid date and time is read as one now (`historyDate` in `src/lib/history-values.ts`); anything else stays text.
+  - **The link** "See it as it is now" opens the request in the portal, not the console.
+- **Not built:**
+  - **Solutions:** their history records no field changes, and five saves write them: the edit (a revision or the published text), revision approval, Move and Share. Which text a page is compared with (the pending revision or the published one) is still to decide.
+  - **Tasks** (request, problem, change, release and project tasks): no task save records field changes. Several task forms share one page, so one mark per page would not be reliable there.
+  - **Portal answers:**
+    - **Service answers:** a stale portal page still puts back a service answer a technician changed in the request's resources, because answers are compared after the check.
+    - **Wording:** the refusal names people and statuses as the console does ("by Meera"), not "You" or "Service desk".
+  - **Milestones:** changes the project's rules make (auto-schedule moving its dates, auto-close closing it, hours added up from tasks) are not in the milestone's history, so a stale page can put those back without a word, as for projects.
+  - **Purchase orders:**
+    - **One field for the lines:** any change to any line by one person stops a stale save from another, even on a different line.
+    - **Order steps** (sent, approved, rejected, ordered) change no form field and do not stop a save. A page opened before the order moved past rejected is stopped by "Only draft or rejected orders can be changed."
+    - **Older "Updated" entries** have no field list and never count.
+    - **The base currency:** an order whose stored currency has since become the base currency cannot be shown by the form as such. Its next save records "Currency: EUR → empty" though it stays the same currency.
+    - **Day-only dates in the History:** Required by and Expected by are recorded as UTC midnight and shown as a date and time in the viewer's zone, which reads as the day before west of UTC.
+  - **Milestone dates:** dates are compared to the moment, not by day. An actual end stamped with a time of day (by closing) is saved back as that day's midnight by any later form save, and recorded as a change. This was so before.
+  - **The portal's mark:** it is the time of the request's latest history entry, so a requester could read in the page source when the request last changed, even by a step they do not see.
+  - **A per-field merge.**
+- **Known problem, not changed here:** the purchase order form offers 8 line rows. Saving an order with more lines (from replenishment or a duplicate) from its edit page drops lines 9 and after. The new "Lines" entry in the history now shows it.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **The messages:** name the milestone and the purchase order.
+    - **The lines:**
+      - **Unchanged:** a stored 10.00 equals a posted 10, and an empty tax rate and empty ids equal stored zeros and nones.
+      - **Changed:** swapped lines, and a changed quantity, price, part number, cost centre, GL code, tax rate, description or product.
+      - **The summary** reads as above; identical lines give no change.
+    - **Dates by day:** two times on the same UTC day are the same (the form draws and posts dates as UTC days).
+    - **History values:** a whole date and time is read as a date; text that only begins like one, an invalid date and an empty value are not.
+  - **Integration tests:**
+    - **Milestones and purchase orders:** the five cases of Phase 275 (refused, other fields, an entry that changed no field, saving anyway, opened after the change).
+    - **Milestones:**
+      - **Closed elsewhere:** a milestone closed by someone else stops the stale page with this check, not with the completed-milestone rule, so the check runs first.
+    - **Purchase orders:**
+      - **Lines and additional fields:** another person's line change refuses a stale save, naming Lines; so does their change to an additional field.
+      - **The history:** a save records only the field it changed; a stored time of day, a posted "10" price and an empty tax rate count as unchanged; a second identical save records no fields.
+      - **Rejected:** a rejected order saved with the mark goes back to draft.
+      - **Duplicated:** a duplicated order whose dates carry a time of day records nothing on its first unchanged save.
+      - **Amounts:** 1.005 is written and recorded as 1.01, and typed again it records nothing.
+    - **The portal:**
+      - **Refused:** a technician's new subject stops the requester's stale save, naming Subject.
+      - **Saved:** changes outside the requester view; a form rule filling in a field outside that view that a technician emptied meanwhile (this fails with the fill-in counted as sent); and saving anyway.
+  - **A browser test:**
+    - **Milestone and purchase order:** each refused after another tab saved a new title, keeping the typed title, then saved anyway.
+    - **The portal:** a requester's portal edit refused after the technician saved a new subject, with the link staying in the portal, then saved anyway.
+    - **The History:** an order whose notes begin like a date and time ("2026-11-20T10:00 call with the vendor") lists both changes as text. With the old date check the tab breaks and this fails.
+    - **Checked against the old code:** with the check switched off, all three refusal tests fail at the refusal.
+  - **A read-only review** of the whole change (three lenses, each serious finding put to two skeptics) found the History crash and the portal fill-in. Both are fixed above, with the smaller amount and Lines findings.
+  - **Other browser tests:** those that save through these forms still pass (Phases 24, 28, 49, 82, 122, 126, 145, 147, 180, 194 and 266, operations and the portal, and Phases 273-275).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

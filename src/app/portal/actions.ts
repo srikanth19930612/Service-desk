@@ -8,6 +8,7 @@ import { answerInfo } from "@/lib/requests/need-info";
 import { editorUpdate } from "@/lib/requests/editors";
 import { linkRequestAsset } from "@/lib/cmdb/links";
 import { db } from "@/lib/db";
+import { seenOptions } from "@/lib/edit-collisions";
 import { formToObject, parseForm, type FormState } from "@/lib/form";
 import { editorCandidatesWhere, loadPortalProfile, mayEditOwn, peopleInScope, portalRequestWhere, requesterMaySeeSolution, visibleTemplates } from "@/lib/portal";
 import { addReminder, ReminderError, reminderSchemas } from "@/lib/reminders";
@@ -229,6 +230,9 @@ export async function portalEdit(id: string, _: FormState, formData: FormData): 
         answers,
         files: stored,
         ...("description" in fields && descriptionHtml !== undefined ? { html: { description: descriptionHtml } } : {}),
+        // Phase 276: a page opened before someone else's change to a field it sends is refused
+        // (fieldErrors.overwrite names the change) unless the requester ticks "Save anyway".
+        ...seenOptions(formData, user),
       },
     );
   } catch (err) {

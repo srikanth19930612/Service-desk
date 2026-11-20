@@ -3,7 +3,8 @@
 // a save that would change a field someone changed after that is refused, naming who changed it,
 // when and to what, until the person chooses to save anyway. Phase 274: requests, problems, changes
 // and releases alike (their edits all write field changes to the history the same way); Phase 275:
-// assets, CMDB items, contracts and projects too.
+// assets, CMDB items, contracts and projects too; Phase 276: project milestones, purchase orders
+// (which now record their field changes) and the requester's edit form in the portal.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { formatDateTime, zoneOf } from "@/lib/time";
@@ -11,7 +12,7 @@ import { formatDateTime, zoneOf } from "@/lib/time";
 type Tx = Prisma.TransactionClient | typeof db;
 
 /** The records whose edit pages are checked, as their history names them. */
-export type EditedRecord = "Request" | "Problem" | "Change" | "Release" | "Asset" | "Ci" | "Contract" | "Project";
+export type EditedRecord = "Request" | "Problem" | "Change" | "Release" | "Asset" | "Ci" | "Contract" | "Project" | "ProjectMilestone" | "PurchaseOrder";
 
 /** What a save may be told about the page it came from (see `seenOptions`). */
 export type SeenOptions = {
@@ -87,7 +88,7 @@ export function collisionLines(list: UnseenChange[], timeZone?: string): string[
   return list.map((u) => `${u.label}: changed ${u.to ? `to ${short(u.to)}` : "to none"} by ${u.by}, ${formatDateTime(u.at, timeZone)}.`);
 }
 
-/** The refusal's message, for a request, problem, change or release. */
+/** The refusal's message, naming the kind of record ("problem", "purchase order"). */
 export function collisionMessage(noun: string): string {
   return `This ${noun} was changed after you opened this page. Saving would replace those changes with the values here.`;
 }

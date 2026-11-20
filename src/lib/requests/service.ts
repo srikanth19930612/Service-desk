@@ -745,6 +745,9 @@ export async function updateRequest(
     const { dates: typed, rest: parsedRest } = splitDates(parsed.data);
     const { customFields: customInput, ...rest } = parsedRest;
     const changes: Snapshot = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+    // Phase 276: the fields the page posted, before the form rules fill any in (the check below counts
+    // only these: a fill-in of a field the requester view does not show is not the requester's).
+    const posted = new Set(Object.keys(changes));
 
     const next: Snapshot = { ...(before as unknown as Snapshot), ...changes };
 
@@ -970,10 +973,14 @@ export async function updateRequest(
       ...diffCustomValues(defs, beforeCustom, afterCustom),
     ];
     // Phase 273: the fields this save changes because they were sent (not the SLA's dates or a
-    // business rule's settings) that someone changed after the edit page was drawn.
+    // business rule's settings) that someone changed after the edit page was drawn. Phase 276: only
+    // the fields the page posted (not the form rules' fill-ins); on the portal, only the additional
+    // fields it posted (the console's edit form posts them all).
     if (options.unseenSince) {
-      const sent = new Set([...Object.keys(changes), ...Object.entries(typed).filter(([, v]) => v !== undefined).map(([k]) => k)]);
-      const own = fieldChanges.filter((c) => sent.has(c.field) || (customInput !== undefined && c.field.startsWith(CUSTOM_PREFIX)));
+      const sent = new Set([...posted, ...Object.entries(typed).filter(([, v]) => v !== undefined).map(([k]) => k)]);
+      const customSent = (field: string) =>
+        customInput !== undefined && field.startsWith(CUSTOM_PREFIX) && (audience !== "portal" || field.slice(CUSTOM_PREFIX.length) in customInput);
+      const own = fieldChanges.filter((c) => sent.has(c.field) || customSent(c.field));
       const lines = await collidingLines(tx, "Request", id, options.unseenSince, own, options.zone);
       if (lines) throw new RequestError(collisionMessage("request"), { overwrite: lines });
     }

@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { seenOptions } from "@/lib/edit-collisions";
 import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { parseForm, type FormState } from "@/lib/form";
 import { addProjectComment, deleteProjectComment, editProjectComment, ProjectCommentError, ProjectCommentSchema } from "@/lib/projects/comments";
@@ -56,6 +57,8 @@ export async function saveMilestoneAction(id: string, milestoneId: string | null
           projectedEnd: day(formData, "projectedEnd"),
         },
         { id: user.id, name: user.name, type: "user" },
+        // Phase 276: an edit page opened before someone else's change asks before putting their values back.
+        milestoneId ? seenOptions(formData, user) : {},
       ), (m) => m.id)
     ).id;
   } catch (err) {

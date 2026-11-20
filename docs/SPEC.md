@@ -6344,6 +6344,18 @@ A service request's answers are edited on two forms: the console's Resources (te
   - **A browser test:** a request answered "Cost centre" before that question was taken off its service keeps the answer after a technician changes the model in Resources. With the old save it fails: the answer is gone from the details.
   - **Other browser tests** on answers and the portal still pass (Phases 62, 126 and 276, and the portal).
 
+## Phase 282 — Downtime changes and schedule assets the form does not list stay
+
+Two more forms from the Phase 277 search (among those it had not yet confirmed) drew only part of a list and saved the whole of it.
+
+- **A release downtime's "Associated changes"** (Planning > Downtime): the form lists the release's changes the person may see that are not in the trash, and saving replaced the associations with those ticked. A change outside the person's view, or one moved to the trash, was dropped by their next save, even one that only moved the time. The save (`saveReleaseDowntime` in `src/lib/releases/downtimes.ts`) now takes what the form could show (`changesWithin`, the person's change view scope) and keeps every associated change outside it; the ones it lists follow the ticks, as before.
+- **A maintenance schedule's assets:** the form lists at most 500 assets, and the schedule's own were among them only when they fell within those 500 by tag; past them, an asset had no choice and the next save dropped it. The choices (`loadMaintenanceOptions`) now hold the first 500 the person may see and every one of the schedule's own (in the trash excepted), sorted together.
+- **Not built:** the downtime form does not say that associated changes outside the person's view exist. A trashed asset still leaves a schedule on its next save, as before (the save refuses assets that no longer exist).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:** a person who sees only their own change saves a downtime associated with two and both stay; unticking theirs removes only it; a change in the trash stays; someone who sees every change removes what they untick; without the limit, the change not listed is dropped (the old behaviour). A schedule's own asset whose tag sorts after 500 others is offered only when it is the schedule's.
+  - **No new browser test:** the pages are unchanged; the existing browser tests on release downtimes and maintenance pass (Phases 70, 71, 132, 152, 154, 155, 158, 207, 255, 267 and 268, and operations).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

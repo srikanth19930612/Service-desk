@@ -220,6 +220,8 @@ export async function saveReleaseDowntimeAction(id: string, downtimeId: string |
           changeIds: formData.getAll("changeIds").map(String).filter(Boolean),
         },
         actorOf(u),
+        // Phase 282: associated changes the form did not show the person stay.
+        { changesWithin: changeWhereFor(u, "view") },
       );
     },
     downtimeId ? "Downtime saved." : "Downtime added.",

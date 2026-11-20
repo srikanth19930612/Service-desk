@@ -143,9 +143,14 @@ export const WorklogSchema = z.object({
  * entry becomes the logged one (from the timer's start), so the timer stops, as the reference's
  * "Adding worklog will stop the worklog timer".
  */
-export async function addWorklog(requestId: string, input: z.input<typeof WorklogSchema>, actor: Actor, options: { requestTaskId?: string; useTimer?: boolean } = {}) {
+export async function addWorklog(
+  requestId: string,
+  input: z.input<typeof WorklogSchema>,
+  actor: Actor,
+  options: { requestTaskId?: string; useTimer?: boolean; /** Phase 248: logged with the resolution that closes the request, so the closed-request block does not apply. */ withResolution?: boolean } = {},
+) {
   if (!actor.id) throw new RequestError("Only people can log time.");
-  if ((await getSetting("requests")).blockWorklogOnClosed) {
+  if (!options.withResolution && (await getSetting("requests")).blockWorklogOnClosed) {
     const r = await db.request.findUnique({ where: { id: requestId }, select: { status: { select: { systemKey: true } } } });
     if (r?.status.systemKey === "closed" || r?.status.systemKey === "canceled") throw new RequestError("Time cannot be logged on a closed request.");
   }

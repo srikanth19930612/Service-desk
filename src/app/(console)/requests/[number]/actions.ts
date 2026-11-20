@@ -12,6 +12,8 @@ import { fromLocalInput } from "@/lib/local-time";
 import { businessMinutesBetween } from "@/lib/requests/business-hours";
 import { loadCalendar } from "@/lib/requests/calendar";
 import { isSpanError, worklogSpan } from "@/lib/requests/worklog-entry";
+import { readResolutionWorklog } from "@/lib/requests/resolution-extras";
+import { recordHistory } from "@/lib/requests/history";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
@@ -168,8 +170,56 @@ export async function pickUp(id: string): Promise<FormState> {
   refresh(request.number);
 }
 
+/**
+ * The Resolution form. Phase 248: the reference's form also attaches files to the request, logs a
+ * worklog with the resolution, and "Save and Add To Solutions" opens a new solution from it. The
+ * files and the worklog's time are checked before anything is saved; they are kept once the
+ * resolution (and any status change) is.
+ */
 export async function resolveRequest(id: string, _: FormState, formData: FormData): Promise<FormState> {
-  if (String(formData.get("target")) === "save") return saveResolution(id, undefined, formData);
+  const files = formData.getAll("resolutionFiles").filter((f): f is File => f instanceof File && f.size > 0);
+  const fileError = validateFiles(files);
+  if (fileError) return { fieldErrors: { resolutionFiles: [fileError] } };
+  const wl = readResolutionWorklog({
+    add: formData.get("addWorklog") === "on",
+    hours: String(formData.get("wlHours") ?? ""),
+    minutes: String(formData.get("wlMinutes") ?? ""),
+    typeId: String(formData.get("wlTypeId") ?? ""),
+    description: String(formData.get("wlDescription") ?? ""),
+  });
+  if ("error" in wl) return { fieldErrors: { wlMinutes: [wl.error] } };
+  const state = String(formData.get("target")) === "save" ? await saveResolution(id, undefined, formData) : await closeWithResolution(id, formData);
+  if (!state?.ok) return state;
+  const { user, request } = await guard(id, "edit");
+  if (!request) return state;
+  const actor = actorOf(user);
+  const notes: string[] = [];
+  try {
+    if (wl.worklog) {
+      await addWorklog(id, wl.worklog, actor, { useTimer: true, withResolution: true });
+      notes.push("time logged");
+    }
+    if (files.length) {
+      const stored = await saveFiles(files);
+      await db.$transaction(async (tx) => {
+        await tx.attachment.createMany({ data: stored.map((f) => ({ ...f, requestId: id, uploadedById: user.id })) });
+        await recordHistory(tx, id, actor, "resolution.files_added", { files: stored.map((f) => f.fileName) });
+      });
+      notes.push(`${files.length} ${files.length === 1 ? "file" : "files"} attached`);
+    }
+  } catch (err) {
+    refresh(request.number);
+    const failed = fail(err);
+    return { error: `${state.message ?? "Saved."} ${failed?.error ?? "The time or files could not be added."}` };
+  }
+  refresh(request.number);
+  // "Save and add to solutions": a new solution filled from this request's resolution.
+  if (formData.get("then") === "solution" && can(user, "solutions", "create")) redirect(`/solutions/new?fromRequest=${request.number}`);
+  return { ok: true, message: notes.length ? `${state.message} (${notes.join(", ")}.)` : state.message };
+}
+
+/** Resolves or closes the request with its resolution (the Action "Mark resolved" or "Close"). */
+async function closeWithResolution(id: string, formData: FormData): Promise<FormState> {
   const resolutionHtml = takeRichText(formData, "resolution");
   const raw = formToObject(formData);
   const { user, request } = await guard(id, "close");

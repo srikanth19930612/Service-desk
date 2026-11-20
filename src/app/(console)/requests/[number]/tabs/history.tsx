@@ -73,6 +73,7 @@ const ACTION_LABELS: Record<string, string> = {
   "status.scheduled": "Status change scheduled",
   "status.schedule_cancelled": "Scheduled status change cancelled",
   "status.schedule_failed": "Scheduled status change not made",
+  "resolution.files_added": "Files attached with the resolution",
 };
 
 const labelOf = (action: string) => ACTION_LABELS[action] ?? action;
@@ -186,7 +187,7 @@ export async function HistoryTab({ requestId, number, timeZone, filter }: { requ
           </h3>
           <ol aria-labelledby={`history-day-${d.key}`} className="mt-3 space-y-3">
             {d.items.map(({ entry: e, changes }) => {
-              const data = (e.changes ?? {}) as { reason?: string; rulesApplied?: string[]; source?: string; sla?: string; level?: number; kind?: string; title?: string; name?: string; item?: string; value?: string; from?: string; to?: string; onBehalfOf?: string };
+              const data = (e.changes ?? {}) as { files?: string[]; reason?: string; rulesApplied?: string[]; source?: string; sla?: string; level?: number; kind?: string; title?: string; name?: string; item?: string; value?: string; from?: string; to?: string; onBehalfOf?: string };
               return (
                 <li key={e.id} data-history-entry={e.action} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
                   <time dateTime={e.createdAt.toISOString()} className="pt-px text-xs tabular-nums text-slate-500">
@@ -212,6 +213,7 @@ export async function HistoryTab({ requestId, number, timeZone, filter }: { requ
                       </div>
                     ) : null}
                     {data.title ? <div className="mt-1 text-xs text-slate-500">{data.title}</div> : null}
+                    {Array.isArray(data.files) && data.files.length ? <div className="mt-1 text-xs text-slate-500">{data.files.join(", ")}</div> : null}
                     {e.action.startsWith("checklist.") && data.name ? (
                       <div className="mt-1 text-xs text-slate-500">
                         {data.name}

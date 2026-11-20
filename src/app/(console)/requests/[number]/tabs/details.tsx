@@ -23,6 +23,7 @@ import { HIDE_EMPTY_COOKIE } from "@/lib/hide-empty";
 import { RichText } from "@/components/rich-text";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { editorHtml } from "@/lib/rich-text/text";
+import { ResolutionExtras } from "./resolution-extras";
 
 /** A row that takes both columns of a DetailSection (long text). */
 function WideRow({ label, children }: { label: string; children: ReactNode }) {
@@ -214,6 +215,8 @@ export async function DetailsTab({
             <FieldError name="statusId" />
             <FieldError name="categoryId" />
             <FieldError name="closureComments" />
+            {/* Phase 248: the reference's attachments, worklog and "Save and Add To Solutions". */}
+            <ResolutionExtras worklogTypes={options.worklogType} canWriteSolution={canWriteSolution} />
           </ActionForm>
         ) : (
           request.resolution ? <RichText html={request.resolutionHtml} text={request.resolution} className="text-sm" /> : <p className="text-sm">No resolution yet.</p>

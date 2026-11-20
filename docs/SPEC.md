@@ -5391,6 +5391,35 @@ Our report library had the reference's Request Metrics, but nothing worked out f
     - Switched to status: its Open row.
     - Its link opening the request's analysis.
 
+## Phase 248 — The resolution's attachments, worklog and "Save and Add To Solutions"
+
+Seen in the reference on 18 November 2026, in request #36's Resolution tab, opened and left unsaved:
+- Use Resolution Template, the resolution's editor, and a Request Status choice (the request's status, saved with the resolution).
+- Attachments (drag and drop files here), and an Add Worklog box.
+- Save, Save and Add To Solutions, and Cancel.
+- Ticking Add Worklog showed nothing more before saving (the demo was left unsaved).
+
+Ours keeps the resolution in the Details tab: forty older specs work that form, and its Action already saves, resolves or closes.
+- **The form gains Attachments** (`resolution-extras.tsx`). The files join the request's attachments (the Attachments count in Properties), and History records "Files attached with the resolution" with their names.
+- **Add worklog:** ticking it shows Hours, Minutes, Worklog type and Worklog description, logged with the resolution as the person.
+  - The boxes appear only once ticked, so the unticked form adds nothing hidden.
+  - The time is needed, from a minute to a week, and is checked before anything is saved.
+  - Time logged with the resolution that closes the request is kept, even where Request settings block time on closed requests. The block still holds for time logged afterwards.
+  - The person's own running timer is the entry, as on the Worklogs tab (Phase 230).
+- **Save and add to solutions:** for people who may write solutions. It saves as Apply would (the Action chosen), then opens a new solution filled from this request's resolution (the existing "Save this resolution as a solution").
+- **Order:** files and the worklog's time are checked first; the resolution (and any status change) is saved; then the worklog and files are added. If those fail, the resolution stays saved and the page says what was not added.
+- **Different from the reference:**
+  - The form stays in the Details tab, not a Resolution tab of its own.
+  - Its Request Status choice remains our Action: save only, mark resolved or close.
+- **Tests:**
+  - **Unit tests:** the worklog's boxes read only when ticked; its time, type and description; a missing, unreadable, empty or over-long time refused.
+  - **An integration test** with time blocked on closed requests: time logged with the closing resolution kept, time logged afterwards refused.
+  - **A browser test:**
+    - The worklog's boxes absent until ticked.
+    - Nothing saved without its time.
+    - A request resolved with an hour and a file, through Save and add to solutions to a new solution holding the resolution.
+    - Then the request: resolved, the hour on the Worklogs tab, the file among its attachments and in History.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

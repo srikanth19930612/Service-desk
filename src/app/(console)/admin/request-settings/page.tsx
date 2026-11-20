@@ -3,10 +3,12 @@ import { Card, Checkbox, Field, Input, PageHeader, Select } from "@/components/u
 import { requireAdmin } from "@/lib/auth/session";
 import { getSetting } from "@/lib/settings";
 import { db } from "@/lib/db";
-import { saveSettingsForm } from "./actions";
+import { saveNextRequestNumber, saveSettingsForm } from "./actions";
 import { CriteriaEditor } from "@/components/criteria-editor";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { lowestNext, MAX_REQUEST_NUMBER } from "@/lib/requests/request-numbering";
+import { requestNumbering } from "@/lib/requests/request-numbering-data";
 
 const STATUS_OPTIONS = [
   { value: "open", label: "Open" },
@@ -20,7 +22,7 @@ const STATUS_OPTIONS = [
 export default async function RequestSettingsPage() {
   await requireAdmin("admin.helpdesk");
   const requestOptions = await loadRequestOptions();
-  const [requests, closure, approvals, completedStatuses, templates, onHoldStatuses] = await Promise.all([
+  const [requests, closure, approvals, completedStatuses, templates, onHoldStatuses, numbering] = await Promise.all([
     getSetting("requests"),
     getSetting("closure"),
     getSetting("approvals"),
@@ -28,6 +30,7 @@ export default async function RequestSettingsPage() {
     db.requestTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     // On-hold statuses: those that stop the timer and do not complete the request.
     db.status.findMany({ where: { stopTimer: true, statusType: { not: "COMPLETED" }, isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    requestNumbering(),
   ]);
 
   return (
@@ -183,9 +186,28 @@ export default async function RequestSettingsPage() {
             </Field>
             <Checkbox name="statusReasonRequired" label="The reason is mandatory" defaultChecked={requests.statusReasonRequired} />
             <Checkbox name="blockWorklogOnClosed" label="Prevent adding worklogs to closed requests, problems, changes, releases and projects" defaultChecked={requests.blockWorklogOnClosed} />
-            <Checkbox name="worklogIncludeNonOperational" label="Count non-operational hours in the time a worklog timer logs" defaultChecked={requests.worklogIncludeNonOperational} />
+            <Checkbox
+              name="worklogIncludeNonOperational"
+              label="Include non-operational hours in the time spent on new worklogs (Log time starts ticked) and in the time a worklog timer logs"
+              defaultChecked={requests.worklogIncludeNonOperational}
+            />
             <Checkbox name="worklogAutoStart" label="Start the worklog timer when the technician opens their request" defaultChecked={requests.worklogAutoStart} />
           </div>
+        </ActionForm>
+      </Card>
+
+      <Card className="p-5">
+        <h2 className="mb-1 font-semibold">Request numbers</h2>
+        <p className="mb-4 text-xs text-slate-500">
+          Incidents and service requests share one sequence. The next request will be number {numbering.next}
+          {numbering.highestUsed ? `; the highest number used so far is ${numbering.highestUsed}` : ""}. Numbers only move forward, so none is used twice.
+        </p>
+        <ActionForm action={saveNextRequestNumber} submitLabel="Set next number" className="flex flex-wrap items-end gap-3">
+          <Field label="Next request number" name="nextNumber" hint={`${lowestNext(numbering.next, numbering.highestUsed)} or higher.`}>
+            {/* No min: a lower number reaches the server, which says why it is refused. */}
+            <Input name="nextNumber" type="number" max={MAX_REQUEST_NUMBER} step={1} required defaultValue={numbering.next} className="w-40" />
+            <FieldError name="nextNumber" />
+          </Field>
         </ActionForm>
       </Card>
 

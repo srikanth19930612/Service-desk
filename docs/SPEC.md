@@ -5442,6 +5442,27 @@ Ours had an Action: save only, mark resolved or close.
     - In Progress moving the request.
     - Closed closing it with its resolution.
 
+## Phase 250 — Request numbers, and Log time's non-operational hours
+
+The reference's Advanced Portal Settings hold two settings ours lacked: "Request ID Starts With" (the next number, shown as 37 in the demo) and "Include non-operational hours while calculating 'Time Spent' on the newly added worklog" (ticked).
+
+- **Request numbers** (Setup > Request settings, its own card; `src/lib/requests/request-numbering.ts` and `request-numbering-data.ts`).
+  - The card shows the number the next request gets and the highest number used so far. Incidents and service requests share one sequence.
+  - "Next request number" sets it, **only forward**: not below the number that comes next, and never at or below a number a request holds (trashed ones too). Numbers are never used twice. A lower number is refused with the lowest one allowed.
+  - A whole number up to the column's limit (2,147,483,647).
+  - The number that already comes next is accepted and leaves the sequence alone, so a request being raised at that moment keeps its number.
+  - Two admins setting it at once take turns.
+  - A limit: a request raised in the very instant the sequence moves further ahead can meet a number taken in between. Its save fails, and raising it again takes the next number.
+  - The change is audited ("Setting.requestNumbers").
+- **Log time's "Include non operational hours"** (Phase 245) starts as the request setting says. It used to start unticked.
+  - The setting, ticked by default as in the reference, already counted non-operational hours in the worklog timer. Its label now names both uses.
+  - **A change in behaviour:** with the setting on (the default), a worklog entered with a start and an end counts every hour between them unless the box is unticked. Before, it counted working hours unless ticked.
+- **Different from the reference:** the number may not move backwards (the reference's field only asks for a number of at least 1). The reference's ID prefix was already ours (the incident and service request prefixes in the same settings).
+- **Tests:**
+  - **Unit tests:** the sequence's next value; the lowest number allowed; whole numbers and the limit.
+  - **An integration test** on the real sequence: moved forward, a new request takes the number; behind the sequence, at a used number and non-numbers are refused, and nothing moves.
+  - **A browser test:** a number set forward, a lower one refused with its reason, the next request numbered from it, and Log time's box ticked and unticked as the setting is turned on and off (put back afterwards).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

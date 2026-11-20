@@ -37,9 +37,15 @@ export async function WorklogsTab({
   const timed = running ? await timerMinutesNow(requestId, running.startedAt) : null;
   // Phase 245: the owners on offer (active technicians, the person first) with their hourly costs.
   const ownerIds = [userId, ...options.technician.map((t) => t.value).filter((id) => id !== userId)];
-  const [people, currency] = canEdit
-    ? await Promise.all([db.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, costPerHour: true } }), getSetting("operations").then((s) => s.currency)])
-    : [[], ""];
+  // Phase 250: Include non operational hours starts as the request setting says (the reference's
+  // "Include non-operational hours while calculating 'Time Spent' on the newly added worklog").
+  const [people, currency, nonOperational] = canEdit
+    ? await Promise.all([
+        db.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, costPerHour: true } }),
+        getSetting("operations").then((s) => s.currency),
+        getSetting("requests").then((s) => s.worklogIncludeNonOperational),
+      ])
+    : [[], "", false];
   const owners = ownerIds.flatMap((id) => {
     const p = people.find((x) => x.id === id);
     return p ? [{ value: p.id, label: p.name, rate: p.costPerHour === null ? "" : String(Number(p.costPerHour)) }] : [];
@@ -120,7 +126,7 @@ export async function WorklogsTab({
                     <FieldError name="endedAt" />
                   </Field>
                   <label className="flex items-center gap-2 self-end pb-2 text-[0.8125rem] text-sd-text sm:col-span-4">
-                    <input type="checkbox" name="includeNonOperational" />
+                    <input type="checkbox" name="includeNonOperational" defaultChecked={nonOperational} />
                     Include non operational hours
                   </label>
                 </>

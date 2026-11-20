@@ -12,6 +12,7 @@ import { EMPTY, runReport, type ReportResult } from "./run";
 import { getSetting } from "@/lib/settings";
 import { nextRunAfter, type ScheduleTiming } from "./schedule-time";
 import { nameSpan } from "@/lib/instance";
+import { listOf, logPii, reportPiiFields } from "@/lib/privacy/pii-log";
 
 export class ScheduleError extends Error {}
 
@@ -82,6 +83,9 @@ export async function runDueSchedules(now = new Date(), batch = 20) {
     const config = ReportConfigSchema.safeParse(s.report.config);
     if (!config.success) continue;
     const url = `${appUrl()}/reports/${s.reportId}`;
+    // Phase 253: the mail shows the report's first rows, so a report showing PII fields is logged.
+    const pii = await reportPiiFields(config.data);
+    let mailed = 0;
     for (const id of s.recipientIds) {
       const user = await loadUserContext(id);
       // Recipients who lost access since the schedule was made are skipped.
@@ -100,6 +104,10 @@ export async function runDueSchedules(now = new Date(), batch = 20) {
         entityId: s.reportId,
       });
       sent++;
+      mailed++;
+    }
+    if (pii.length && mailed) {
+      await logPii({ message: `Scheduled report "${s.report.name}" mailed to ${mailed} ${mailed === 1 ? "person" : "people"} with PII fields: ${listOf(pii)}.`, module: "Reports", subModule: "Schedules", action: "Send", actorId: null });
     }
   }
   return { schedules: due.length, emails: sent };

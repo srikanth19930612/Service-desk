@@ -7,6 +7,7 @@ import type { RecordFieldModule } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { logPii } from "@/lib/privacy/pii-log";
 import { dbErrorToState, parseForm, zCheckbox, zOptionalText, zText, type FormState } from "@/lib/form";
 import { RECORD_MODULES } from "@/lib/record-fields";
 import { KEY_PATTERN, parseOptions, type CustomOption } from "@/lib/requests/custom-fields";
@@ -72,7 +73,16 @@ export async function saveRecordField(id: string | null, module: RecordFieldModu
   const fields = { ...data, holdsPii, ...(holdsPii ? {} : { eraseOnAnonymize: false }) };
   let rowId: string;
   try {
-    rowId = (current ? await db.recordField.update({ where: { id: current.id }, data: { ...fields, options } }) : await db.recordField.create({ data: { ...fields, module: mod, key, options, ciTypeId: mod === "CI" ? ciTypeId : null, productTypeId: mod === "ASSET" ? productTypeId : null } })).id;
+    rowId = await db.$transaction(async (tx) => {
+      const row = current
+        ? await tx.recordField.update({ where: { id: current.id }, data: { ...fields, options } })
+        : await tx.recordField.create({ data: { ...fields, module: mod, key, options, ciTypeId: mod === "CI" ? ciTypeId : null, productTypeId: mod === "ASSET" ? productTypeId : null } });
+      // Phase 253: the PII log, with the change.
+      if ((current?.holdsPii ?? false) !== holdsPii) {
+        await logPii({ message: `User field "${data.label}" ${holdsPii ? "marked as holding PII" : "no longer marked as holding PII"}.`, module: "Users", subModule: "Additional fields", action: "Update", actorId: admin.id }, tx);
+      }
+      return row.id;
+    });
   } catch (err) {
     return dbErrorToState(err, "key");
   }

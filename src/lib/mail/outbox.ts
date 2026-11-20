@@ -89,7 +89,11 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
   // Addresses under the reserved name "invalid" (RFC 2606) can never be delivered: anonymized
   // people's (Phase 252) and unknown senders'. They are left out rather than failing and retrying.
   const deliverable = (a: string) => !/[.@]invalid$/.test(a);
-  const to = [...new Set(email.to.map((a) => a.trim().toLowerCase()).filter(Boolean))].filter(deliverable);
+  const named = [...new Set(email.to.map((a) => a.trim().toLowerCase()).filter(Boolean))].filter(deliverable);
+  const copied = (email.cc ?? []).filter((a) => deliverable(a.trim().toLowerCase()));
+  // Phase 253: when every To address was left out, those copied still get the mail, as its To.
+  const to = named.length ? named : [...new Set(copied.map((a) => a.trim().toLowerCase()).filter(Boolean))];
+  const cc = named.length ? copied : [];
   if (to.length === 0) return null;
   // Files go along while they fit the mail limit; the rest are named so nobody misses them.
   const attachments: StoredFile[] = [];
@@ -110,7 +114,7 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
       status: "QUEUED",
       fromAddress: defaultFrom(),
       toAddresses: to,
-      ccAddresses: (email.cc ?? []).filter((a) => deliverable(a.trim().toLowerCase())),
+      ccAddresses: cc,
       bccAddresses: [...new Set((email.bcc ?? []).map((a) => a.trim().toLowerCase()).filter(Boolean))].filter(deliverable),
       attachments: attachments as unknown as Prisma.InputJsonValue,
       subject: email.subject.slice(0, 500),

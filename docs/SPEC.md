@@ -5518,6 +5518,28 @@ The reference's Privacy Settings (Users & Permissions) let fields be marked as h
   - **An integration test:** the PII list and erase choices saved (the instance's other choices kept). Refused while off and for yourself. A person anonymized: details, sign-in, sessions and password links gone; their audit entries scrubbed; marked fields and answers erased and the others kept, on a trashed and archived request too; history scrubbed with one "Personal information erased" entry; their address replaced in mail, a requester message, the request's Cc and notify lists; mail to the new address left out. Someone else's requests, mail and fields untouched. A second run safe, keeping the name. (The last-administrator refusal is not tested: the shared test database always has other administrators.)
   - **A browser test:** the PII mark on request and user fields; anonymizing turned on; a throwaway requester anonymized from their page, after the confirmation is asked for; the setting put back afterwards.
 
+## Phase 253 — PII log
+
+The reference's PII/ePHI Log (Data Administration): a record of what was done with personal information, with a period choice and "Export as". Its columns are PII/ePHI Log Message, Module, Sub Module, Action, Type, Time of Occurrence and Performed by. The demo's log is empty, so what each column holds there could not be seen; ours is our reading of it.
+
+- **Setup > Data > PII log** (`/admin/pii-log`, Data administration rights; `src/lib/privacy/pii-log.ts`):
+  - The columns above. Type is always "PII": ours does not tell ePHI apart.
+  - Filters: message text, module, time range (or from and to dates). "Export CSV" exports what the filters show.
+  - No delete, and entries are kept (no clean-up).
+- **What is logged** (each entry names fields, people by their new name, and counts; never a personal value):
+  - A request field or user field marked, or no longer marked, as holding PII. A service template question too, or one removed while marked.
+  - Privacy settings: anonymizing turned on or off, and each field or question that will, or will no longer, be erased. Only changes are logged: saving without a change adds nothing.
+  - A person anonymized ("Requester anonymized as "…"; user fields erased: …"), or an erase run again. Then the PII erased from their requests: how many requests, and which fields.
+  - Exports carrying PII request fields: the request list export (it carries every active additional field), Export data with requests, and a report's CSV whose groupings or list columns are PII fields. Scheduled report mail shows a report's first rows, so it is logged too, by the system, with how many people it went to.
+- **Written with the action:** a field, template or settings save and its entry are one transaction. An export's entry is written before the file is handed over or kept, so an export whose entry cannot be written fails. The erase from a person's requests is logged once all of them are done.
+- **Not logged:** viewing personal information on screen (requests, people, reports); additional user fields appear in no export.
+- **Also fixed** (Phase 252's left-out addresses): mail whose every To address is left out still goes to those copied, with them as its To.
+- **Data:** PiiLog (message, module, sub module, action, type, who, when). One migration.
+- **Tests:**
+  - **Unit tests:** field names listed; only the questions whose PII mark changed, or removed while marked, named.
+  - **An integration test:** privacy settings changes logged line by line, and a save without changes logs nothing. Anonymizing logged by the new name, with no old name, address or value in any entry; an erase run again logged. The PII fields an export or report carries found (lists, groupings, other datasets, time series). Export data and a scheduled report carrying a PII field logged, the scheduled one by the system. Mail with only copied recipients left.
+  - **A browser test:** anonymizing turned on and off, both in the log; a save without changes adds no entry; the filter and the CSV export.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

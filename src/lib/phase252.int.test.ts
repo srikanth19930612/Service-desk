@@ -24,6 +24,8 @@ async function cleanup() {
   const reqs = await db.request.findMany({ where: { subject: { startsWith: P } }, select: { id: true } });
   const rids = reqs.map((r) => r.id);
   await db.auditLog.deleteMany({ where: { entityId: { in: [...rids, ...uids] } } });
+  // Phase 253: the PII log entries this test causes.
+  await db.piiLog.deleteMany({ where: { OR: [{ actorId: { in: uids } }, { message: { contains: "P252 " } }] } });
   await db.emailMessage.deleteMany({ where: { OR: [{ entityId: { in: rids } }, { subject: { startsWith: P } }] } });
   await db.notification.deleteMany({ where: { userId: { in: uids } } });
   await db.request.deleteMany({ where: { id: { in: rids } } });

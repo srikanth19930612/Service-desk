@@ -10,6 +10,7 @@ import { isRequestComputedSort } from "@/lib/requests/sort";
 import { requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
 import { fieldOf } from "@/lib/list-fields";
 import { getSetting } from "@/lib/settings";
+import { listOf, logPii } from "@/lib/privacy/pii-log";
 
 const MAX_ROWS = 10_000;
 
@@ -67,6 +68,11 @@ export async function GET(request: Request) {
         .map(csvCell)
         .join(","),
     );
+  }
+  // Phase 253: an export carrying PII fields goes into the PII log first (no log, no file).
+  const pii = customDefs.filter((d) => d.holdsPii).map((d) => d.label);
+  if (pii.length && rows.length) {
+    await logPii({ message: `${rows.length} ${rows.length === 1 ? "request" : "requests"} exported from the request list with PII fields: ${listOf(pii)}.`, module: "Requests", subModule: "Export", action: "Export", actorId: user.id });
   }
   return new Response("﻿" + lines.join("\r\n"), {
     headers: {

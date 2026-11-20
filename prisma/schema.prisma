@@ -139,6 +139,7 @@ enum UserType {
 
 model User {
   systemLogs                 SystemLog[]                @relation("SystemLogActor")
+  piiLogs                    PiiLog[]                   @relation("PiiLogActor")
   dataExports                DataExport[]               @relation("DataExportCreator")
   /// Availability the technician set themself ("Mark me available / unavailable"); whether it
   /// counts depends on the request settings' availability mode. Null: not set.
@@ -5108,6 +5109,27 @@ model SystemLog {
 
   @@index([createdAt])
   @@index([type])
+}
+
+/// Phase 253: the PII log (Setup > Data administration), as the reference's PII/ePHI Log: who did
+/// what with personal information. Written with the action it records; never holds personal
+/// values; not deleted from the app.
+model PiiLog {
+  id        String   @id @default(cuid())
+  message   String
+  module    String
+  subModule String?
+  /// What was done: Update, Anonymize, Erase, Export, Send.
+  action    String
+  /// The reference's Type column; ours has no ePHI distinction, so "PII".
+  type      String   @default("PII")
+  /// A person, when one did it; null: the system (scheduled reports).
+  actorId   String?
+  actor     User?    @relation("PiiLogActor", fields: [actorId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([module])
 }
 
 /// Phase 166: the last run of each scheduled job. The newest start is the worker's heartbeat.

@@ -8,7 +8,8 @@ import { db } from "@/lib/db";
 import { parseQuestions } from "@/lib/requests/catalog";
 import { CUSTOM_PREFIX } from "@/lib/requests/custom-fields";
 import { recordHistory } from "@/lib/requests/history";
-import { getSetting } from "@/lib/settings";
+import { getSetting, saveSetting } from "@/lib/settings";
+import { logPii, listOf } from "./pii-log";
 import { anonymizedEmail, CLEARED_DETAILS, eraseAnswers, randomName, scrubFieldChanges, scrubUserChanges, withoutKeys } from "./anonymize";
 
 export class PrivacyError extends Error {}
@@ -29,20 +30,65 @@ export async function piiFields() {
   return { requestFields, userFields, questions };
 }
 
-/** Saves which PII fields are erased; fields not marked as holding PII are left alone. */
-export async function saveErasure(pick: { requestFieldIds: string[]; userFieldIds: string[]; questionRefs: string[] }) {
+type ErasurePick = { requestFieldIds: string[]; userFieldIds: string[]; questionRefs: string[] };
+
+/**
+ * Sets which PII fields are erased (fields not marked as holding PII are left alone) and returns
+ * what changed, as PII log lines. Only the flags that change are written.
+ */
+async function applyErasure(tx: Prisma.TransactionClient, pick: ErasurePick) {
+  const lines: string[] = [];
+  const say = (what: string, on: boolean) => lines.push(`${what} ${on ? "will be erased" : "will no longer be erased"} when a person is anonymized.`);
+  const requestIds = new Set(pick.requestFieldIds);
+  for (const f of await tx.customField.findMany({ where: { holdsPii: true }, orderBy: { label: "asc" }, select: { id: true, label: true, eraseOnAnonymize: true } })) {
+    const next = requestIds.has(f.id);
+    if (next === f.eraseOnAnonymize) continue;
+    await tx.customField.update({ where: { id: f.id }, data: { eraseOnAnonymize: next } });
+    say(`Request field "${f.label}"`, next);
+  }
+  const userIds = new Set(pick.userFieldIds);
+  for (const f of await tx.recordField.findMany({ where: { module: "USER", holdsPii: true }, orderBy: { label: "asc" }, select: { id: true, label: true, eraseOnAnonymize: true } })) {
+    const next = userIds.has(f.id);
+    if (next === f.eraseOnAnonymize) continue;
+    await tx.recordField.update({ where: { id: f.id }, data: { eraseOnAnonymize: next } });
+    say(`User field "${f.label}"`, next);
+  }
   const refs = new Set(pick.questionRefs);
-  await db.$transaction(async (tx) => {
-    await tx.customField.updateMany({ where: { holdsPii: true }, data: { eraseOnAnonymize: false } });
-    await tx.customField.updateMany({ where: { holdsPii: true, id: { in: pick.requestFieldIds } }, data: { eraseOnAnonymize: true } });
-    await tx.recordField.updateMany({ where: { module: "USER", holdsPii: true }, data: { eraseOnAnonymize: false } });
-    await tx.recordField.updateMany({ where: { module: "USER", holdsPii: true, id: { in: pick.userFieldIds } }, data: { eraseOnAnonymize: true } });
-    for (const t of await tx.requestTemplate.findMany({ select: { id: true, questions: true } })) {
-      const questions = parseQuestions(t.questions);
-      if (!questions.some((q) => q.pii)) continue;
-      const next = questions.map((q) => (q.pii ? { ...q, erase: refs.has(`${t.id}:${q.id}`) } : q));
-      if (next.some((q, i) => Boolean(q.erase) !== Boolean(questions[i].erase))) await tx.requestTemplate.update({ where: { id: t.id }, data: { questions: next } });
+  for (const t of await tx.requestTemplate.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, questions: true } })) {
+    const questions = parseQuestions(t.questions);
+    if (!questions.some((q) => q.pii)) continue;
+    const next = questions.map((q) => (q.pii ? { ...q, erase: refs.has(`${t.id}:${q.id}`) } : q));
+    const changed = next.filter((q, i) => Boolean(q.erase) !== Boolean(questions[i].erase));
+    if (!changed.length) continue;
+    await tx.requestTemplate.update({ where: { id: t.id }, data: { questions: next } });
+    for (const q of changed) say(`Question "${q.label}" in "${t.name}"`, Boolean(q.erase));
+  }
+  return lines;
+}
+
+const privacyLog = (message: string, actorId: string | null) => ({ message, module: "Admin", subModule: "Privacy settings", action: "Update", actorId });
+
+/** Saves which PII fields are erased, logging each change in the PII log. */
+export async function saveErasure(pick: ErasurePick, actorId: string | null = null) {
+  return db.$transaction(async (tx) => {
+    const lines = await applyErasure(tx, pick);
+    for (const line of lines) await logPii(privacyLog(line, actorId), tx);
+    return lines.length;
+  });
+}
+
+/** Phase 253: Privacy settings saved as one: the switch and the erase choices, with their PII log entries. */
+export async function savePrivacySettings(input: ErasurePick & { anonymize: boolean }, actorId: string) {
+  return db.$transaction(async (tx) => {
+    const was = await getSetting("privacy", tx);
+    const lines: string[] = [];
+    if (was.anonymize !== input.anonymize) {
+      await saveSetting("privacy", { anonymize: input.anonymize }, tx);
+      lines.push(`Anonymizing people turned ${input.anonymize ? "on" : "off"}.`);
     }
+    lines.push(...(await applyErasure(tx, input)));
+    for (const line of lines) await logPii(privacyLog(line, actorId), tx);
+    return lines.length;
   });
 }
 
@@ -120,9 +166,11 @@ async function replaceAddress(tx: Prisma.TransactionClient, from: string, to: st
 export async function anonymizeUser(userId: string, actor: { id: string }, name?: string) {
   if (!(await getSetting("privacy")).anonymize) throw new PrivacyError("Turn on anonymizing in Privacy settings first.");
   if (userId === actor.id) throw new PrivacyError("You cannot anonymize yourself.");
-  const user = await db.user.findUnique({ where: { id: userId }, select: { email: true, anonymizedAt: true } });
+  const user = await db.user.findUnique({ where: { id: userId }, select: { email: true, anonymizedAt: true, userType: true } });
   if (!user) throw new PrivacyError("This person no longer exists.");
-  if (!user.anonymizedAt && (await lastAdministrator(userId))) throw new PrivacyError("This is the last active administrator: give someone else the Administrator role first.");
+  if (!user.anonymizedAt && (await lastAdministrator(userId))) throw new PrivacyError("This is the last active person with Setup rights: give someone else those rights first.");
+  const subModule = user.userType === "TECHNICIAN" ? "Technicians" : "Requesters";
+  let shownAs = "";
   const { requestFields, userFields, questions } = await erasure();
   const userKeys = userFields.map((f) => f.key);
   const newEmail = anonymizedEmail(userId);
@@ -130,17 +178,26 @@ export async function anonymizeUser(userId: string, actor: { id: string }, name?
 
   // 1. The person, their sign-in, their own audit entries and their address in stored mail.
   await db.$transaction(async (tx) => {
-    const current = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { customFields: true, anonymizedAt: true } });
+    const current = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, customFields: true, anonymizedAt: true } });
     const fields = withoutKeys(current.customFields, userKeys);
+    shownAs = current.anonymizedAt ? current.name : (name?.trim() || randomName()).slice(0, 120);
     await tx.user.update({
       where: { id: userId },
       data: {
         ...CLEARED_DETAILS,
-        ...(current.anonymizedAt ? {} : { name: (name?.trim() || randomName()).slice(0, 120), anonymizedAt: new Date() }),
+        ...(current.anonymizedAt ? {} : { name: shownAs, anonymizedAt: new Date() }),
         email: newEmail,
         customFields: fields.values as Prisma.InputJsonValue,
       },
     });
+    // Phase 253: the PII log, by the new name only.
+    const erasedLabels = userFields.filter((f) => fields.erased.includes(f.key)).map((f) => f.label);
+    await logPii(
+      current.anonymizedAt
+        ? { message: `Erase run again for "${shownAs}".`, module: "Users", subModule, action: "Erase", actorId: actor.id }
+        : { message: `${user.userType === "TECHNICIAN" ? "Technician" : "Requester"} anonymized as "${shownAs}"${erasedLabels.length ? `; user fields erased: ${listOf(erasedLabels)}` : ""}.`, module: "Users", subModule, action: "Anonymize", actorId: actor.id },
+      tx,
+    );
     await tx.session.deleteMany({ where: { userId } });
     await tx.passwordResetToken.deleteMany({ where: { userId } });
     for (const e of await tx.auditLog.findMany({ where: { entityType: "User", entityId: userId }, select: { id: true, changes: true } })) {
@@ -155,6 +212,7 @@ export async function anonymizeUser(userId: string, actor: { id: string }, name?
   // 2. Their requests, a page at a time so one with thousands of requests is no single transaction.
   const keys = requestFields.map((f) => f.key);
   const labelOf = new Map(requestFields.map((f) => [f.key, f.label]));
+  const erasedEverywhere = new Set<string>();
   let requests = 0;
   for (let after = ""; ; ) {
     const page = await db.request.findMany({ where: { requesterId: userId, id: { gt: after } }, select: { id: true, templateId: true, customFields: true, answers: true }, orderBy: { id: "asc" }, take: 200 });
@@ -178,6 +236,7 @@ export async function anonymizeUser(userId: string, actor: { id: string }, name?
         const labels = [...cf.erased.map((k) => labelOf.get(k) ?? k), ...ans.erased];
         if (labels.length || scrubbed) {
           requests++;
+          for (const l of labels) erasedEverywhere.add(l);
           await recordHistory(tx, r.id, actorRef, "privacy.erased", {
             changes: [{ field: "privacy.erased", label: "Personal information erased", from: null, to: labels.length ? labels.join(", ") : "Earlier values in this history" }],
           });
@@ -186,6 +245,10 @@ export async function anonymizeUser(userId: string, actor: { id: string }, name?
     }
     if (page.length < 200) break;
     after = page[page.length - 1].id;
+  }
+  if (requests) {
+    const what = erasedEverywhere.size ? listOf([...erasedEverywhere]) : "earlier values in their history";
+    await logPii({ message: `Personal information erased from ${requests} ${requests === 1 ? "request" : "requests"} of "${shownAs}": ${what}.`, module: "Requests", subModule: "Privacy", action: "Erase", actorId: actor.id });
   }
   return { requests };
 }

@@ -6,6 +6,7 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { logPii } from "@/lib/privacy/pii-log";
 import { dbErrorToState, parseForm, zCheckbox, zOptionalText, zText, type FormState } from "@/lib/form";
 import { KEY_PATTERN, parseOptions, type CustomOption } from "@/lib/requests/custom-fields";
 import { fieldSlug as slug, readOptions } from "@/lib/requests/field-options";
@@ -50,7 +51,14 @@ export async function saveCustomField(id: string | null, _: FormState, formData:
   try {
     // A field no longer holding PII is no longer erased either (Privacy settings).
     const privacy = data.holdsPii ? {} : { eraseOnAnonymize: false };
-    rowId = (current ? await db.customField.update({ where: { id: current.id }, data: { ...data, ...privacy, options } }) : await db.customField.create({ data: { ...data, ...privacy, key, options } })).id;
+    rowId = await db.$transaction(async (tx) => {
+      const row = current ? await tx.customField.update({ where: { id: current.id }, data: { ...data, ...privacy, options } }) : await tx.customField.create({ data: { ...data, ...privacy, key, options } });
+      // Phase 253: the PII log, with the change.
+      if ((current?.holdsPii ?? false) !== data.holdsPii) {
+        await logPii({ message: `Request field "${data.label}" ${data.holdsPii ? "marked as holding PII" : "no longer marked as holding PII"}.`, module: "Requests", subModule: "Additional fields", action: "Update", actorId: admin.id }, tx);
+      }
+      return row.id;
+    });
   } catch (err) {
     return dbErrorToState(err, "key");
   }

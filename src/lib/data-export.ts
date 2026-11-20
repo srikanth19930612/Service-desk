@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { csvLine } from "@/lib/csv-out";
 import { db } from "@/lib/db";
 import { DATASETS, resolveDataset, type RunContext } from "@/lib/reports/datasets";
+import { listOf, logPii, piiRequestFieldsIn } from "@/lib/privacy/pii-log";
 import { getSetting } from "@/lib/settings";
 import { removeFiles, saveBuffer } from "@/lib/storage";
 import { appTimeZone } from "@/lib/time";
@@ -37,7 +38,7 @@ export class ExportError extends Error {
 const cellText = (v: string | number | Date | null) => (v instanceof Date ? v.toISOString() : v);
 
 /** One module's table: headers and up to EXPORT_ROW_LIMIT rows, newest first. */
-async function table(user: CurrentUser, key: string, span: { gte?: Date; lt?: Date } | null, ctx: RunContext): Promise<Sheet & { key: string }> {
+async function table(user: CurrentUser, key: string, span: { gte?: Date; lt?: Date } | null, ctx: RunContext): Promise<Sheet & { key: string; columnKeys: string[] }> {
   const ds = await resolveDataset(key);
   const scope = ds?.scope(user);
   if (!ds || !scope) throw new ExportError("You cannot export that module.", { modules: ["Not available to you."] });
@@ -45,7 +46,7 @@ async function table(user: CurrentUser, key: string, span: { gte?: Date; lt?: Da
   const where = { AND: [scope, span ? { [date]: span } : {}] };
   const select = Object.assign({ [date]: true }, ds.hrefSelect, ...ds.columns.map((c) => c.select));
   const rows = await ds.delegate().findMany({ where, select, orderBy: { [date]: "desc" }, take: EXPORT_ROW_LIMIT });
-  return { key, name: ds.label, headers: ds.columns.map((c) => c.label), rows: rows.map((r) => ds.columns.map((c) => c.read(r, ctx))) };
+  return { key, name: ds.label, headers: ds.columns.map((c) => c.label), columnKeys: ds.columns.map((c) => c.key), rows: rows.map((r) => ds.columns.map((c) => c.read(r, ctx))) };
 }
 
 /**
@@ -82,8 +83,14 @@ export async function runExport(user: CurrentUser, input: ExportInput) {
     } else {
       file = { name: `export-${stamp}.zip`, type: "application/zip", data: zip(tables.map((t) => ({ name: `${t.key}.csv`, data: csv(t) }))) };
     }
-    const stored = await saveBuffer(file.name, file.type, Buffer.from(file.data));
     const counts = Object.fromEntries(tables.map((t) => [t.key, t.rows.length]));
+    // Phase 253: requests carry every active additional field; those holding PII go into the PII
+    // log before the file is kept (no log, no file).
+    if (counts.requests) {
+      const pii = await piiRequestFieldsIn(tables.find((t) => t.key === "requests")!.columnKeys);
+      if (pii.length) await logPii({ message: `${counts.requests} ${counts.requests === 1 ? "request" : "requests"} exported in Export data with PII fields: ${listOf(pii)}.`, module: "Admin", subModule: "Export data", action: "Export", actorId: user.id });
+    }
+    const stored = await saveBuffer(file.name, file.type, Buffer.from(file.data));
     const done = await db.dataExport.update({
       where: { id: job.id },
       data: { status: "DONE", storageKey: stored.storageKey, fileName: file.name, counts, finishedAt: new Date() },

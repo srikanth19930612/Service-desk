@@ -5,8 +5,7 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { parseForm, zCheckbox, zIdList, type FormState } from "@/lib/form";
-import { anonymizeUser, PrivacyError, saveErasure } from "@/lib/privacy/anonymize-data";
-import { saveSetting } from "@/lib/settings";
+import { anonymizeUser, PrivacyError, savePrivacySettings } from "@/lib/privacy/anonymize-data";
 
 const PrivacySchema = z.object({
   anonymize: zCheckbox,
@@ -20,10 +19,8 @@ export async function savePrivacy(_: FormState, formData: FormData): Promise<For
   const admin = await requireAdmin("admin.users");
   const parsed = parseForm(PrivacySchema, formData);
   if (!parsed.ok) return parsed.state;
-  const { anonymize, ...pick } = parsed.data;
-  await saveSetting("privacy", { anonymize });
-  await saveErasure(pick);
-  await audit({ actorId: admin.id, action: "update", entityType: "Setting.privacy", changes: { anonymize, ...pick } });
+  await savePrivacySettings(parsed.data, admin.id);
+  await audit({ actorId: admin.id, action: "update", entityType: "Setting.privacy", changes: parsed.data });
   revalidatePath("/admin/privacy");
   return { ok: true, message: "Privacy settings saved." };
 }

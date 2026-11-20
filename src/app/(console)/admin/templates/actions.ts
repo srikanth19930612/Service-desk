@@ -7,7 +7,8 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, formToObject, type FormState } from "@/lib/form";
-import { ApprovalConfigSchema, QuestionsSchema, TaskTemplatesSchema } from "@/lib/requests/catalog";
+import { ApprovalConfigSchema, parseQuestions, QuestionsSchema, TaskTemplatesSchema } from "@/lib/requests/catalog";
+import { logPii, questionPiiChanges } from "@/lib/privacy/pii-log";
 import { TEMPLATE_FIELDS, type FieldConfig } from "@/lib/requests/form-fields";
 import { Prisma } from "@/generated/prisma/client";
 import { formLayoutToSave, requesterLayoutToSave } from "@/lib/requests/form-layout";
@@ -119,7 +120,13 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
     const t = await db.$transaction(async (tx) => {
       if (parsed.data.isDefault) await tx.requestTemplate.updateMany({ where: { kind: parsed.data.kind }, data: { isDefault: false } });
       const data = { ...parsed.data, defaults, fieldConfig, ...catalog, lifeCycleId, ...formLayout, ...requesterLayout };
-      return id ? tx.requestTemplate.update({ where: { id }, data }) : tx.requestTemplate.create({ data });
+      const before = id ? parseQuestions((await tx.requestTemplate.findUnique({ where: { id }, select: { questions: true } }))?.questions) : [];
+      const saved = id ? await tx.requestTemplate.update({ where: { id }, data }) : await tx.requestTemplate.create({ data });
+      // Phase 253: the PII log, for questions marked or no longer marked as holding PII (or removed while marked).
+      for (const line of questionPiiChanges(before, catalog.questions)) {
+        await logPii({ message: `${line} in "${saved.name}".`, module: "Requests", subModule: "Service templates", action: "Update", actorId: admin.id }, tx);
+      }
+      return saved;
     });
     await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "RequestTemplate", entityId: t.id, changes: { ...parsed.data, defaults, fieldConfig } });
   } catch (err) {

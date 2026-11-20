@@ -31,6 +31,44 @@ export async function saveGroupMembers(tx: Tx, groupId: string, ticked: string[]
   return { members, unseen };
 }
 
+/** Phase 283: who a user group's form lists to pick: active people. */
+export const userGroupFormMember: Prisma.UserWhereInput = { isActive: true };
+
+/**
+ * Phase 283: a user group's members after its form is saved: the active people picked, and members
+ * the form did not list (people switched off since) kept.
+ */
+export async function saveUserGroupMembers(tx: Tx, groupId: string, picked: string[]): Promise<string[]> {
+  const stored = await tx.userGroupMember.findMany({ where: { groupId }, select: { userId: true, user: { select: { isActive: true } } } });
+  const unseen = stored.filter((m) => !m.user.isActive).map((m) => m.userId);
+  const members = keepUndrawn(stored.map((m) => m.userId), picked, (id) => !unseen.includes(id));
+  await tx.userGroupMember.deleteMany({ where: { groupId, userId: { notIn: members } } });
+  await tx.userGroupMember.createMany({ data: members.map((userId) => ({ groupId, userId })), skipDuplicates: true });
+  return members;
+}
+
+/** Phase 283: who a purchase approval level's form lists to tick: active technicians whose role may approve purchases. */
+export const levelFormApprover: Prisma.UserWhereInput = {
+  isActive: true,
+  userType: "TECHNICIAN",
+  roles: { some: { role: { permissions: { some: { module: "purchases", action: "approve" } } } } },
+};
+
+/**
+ * Phase 283: a purchase approval level's approvers after its form is saved: the listed approvers
+ * ticked (active technicians only), and stored approvers the form did not list (switched off, or
+ * whose role no longer approves purchases) kept. Dropping them could leave the level with nobody
+ * named, which means anyone who may approve purchases decides it.
+ */
+export async function levelApproversAfterSave(tx: Pick<Tx, "user">, stored: string[], ticked: string[]): Promise<string[]> {
+  const [valid, listed] = await Promise.all([
+    ticked.length ? tx.user.findMany({ where: { id: { in: ticked }, isActive: true, userType: "TECHNICIAN" }, select: { id: true } }) : [],
+    stored.length ? tx.user.findMany({ where: { AND: [levelFormApprover, { id: { in: stored } }] }, select: { id: true } }) : [],
+  ]);
+  const shown = new Set(listed.map((u) => u.id));
+  return keepUndrawn(stored, valid.map((u) => u.id), (id) => shown.has(id));
+}
+
 /**
  * A technician's groups after their form is saved: the active groups ticked, and memberships of
  * groups the form did not list (inactive ones).

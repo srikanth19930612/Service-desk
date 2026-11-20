@@ -3,6 +3,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Field, Input, PageHeader, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { userGroupFormMember } from "@/lib/group-members";
 import { deleteUserGroup, saveUserGroup } from "../actions";
 
 export default async function UserGroupEdit({ params }: PageProps<"/admin/user-groups/[id]">) {
@@ -11,7 +12,8 @@ export default async function UserGroupEdit({ params }: PageProps<"/admin/user-g
   const isNew = id === "new";
   const [group, users] = await Promise.all([
     isNew ? null : db.userGroup.findUnique({ where: { id }, include: { members: true } }),
-    db.user.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
+    // The people to pick (Phase 283: the save keeps the other members, see group-members.ts).
+    db.user.findMany({ where: userGroupFormMember, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
   ]);
   if (!isNew && !group) notFound();
   const members = group?.members.map((m) => m.userId) ?? [];

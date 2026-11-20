@@ -150,6 +150,8 @@ async function cleanup() {
   await db.technicianGroup.deleteMany({ where: { name: { startsWith: "E2E " } } });
   // Phase 280: the priority matrix test's impact and priority (their cells go with them).
   await matrixClear();
+  // Phase 283: user groups the specs made (their members go with them).
+  await db.userGroup.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.site.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.department.deleteMany({ where: { name: { startsWith: "E2E " } } });
   // Export jobs the test users made, with their files (a failed run can leave one behind).
@@ -507,6 +509,32 @@ async function answersSetup() {
   console.log(`P281 ${request.number}`);
 }
 
+/**
+ * Phase 283: an inactive technician (`email`) who may approve purchases, named the only approver of
+ * "E2E P283 level", and an "E2E P283 group" user group with them and E2E Requester as members.
+ * Prints the ids as JSON after "P283 ".
+ */
+async function inactiveSetup(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await db.user.deleteMany({ where: { email } });
+  await db.purchaseApprovalLevel.deleteMany({ where: { name: "E2E P283 level" } });
+  await db.userGroup.deleteMany({ where: { name: "E2E P283 group" } });
+  await db.role.deleteMany({ where: { name: "E2E P283 Buyer" } });
+  const role = await db.role.create({ data: { name: "E2E P283 Buyer", permissions: { create: [{ module: "purchases", action: "approve" }] } } });
+  const gone = await db.user.create({ data: { email, name: "E2E P283 Gone", userType: "TECHNICIAN", isActive: false, roles: { create: { roleId: role.id } } } });
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const level = await db.purchaseApprovalLevel.create({ data: { name: "E2E P283 level", minTotal: "1000000.00", sortOrder: 9999, approverIds: [gone.id] } });
+  const group = await db.userGroup.create({ data: { name: "E2E P283 group", members: { create: [{ userId: gone.id }, { userId: requester.id }] } } });
+  console.log(`P283 ${JSON.stringify({ level: level.id, group: group.id, gone: gone.id, requester: requester.id })}`);
+}
+
+/** Phase 283: the level's approvers and the group's members, as JSON after "P283 ". */
+async function inactiveRead() {
+  const level = await db.purchaseApprovalLevel.findFirstOrThrow({ where: { name: "E2E P283 level" } });
+  const group = await db.userGroup.findFirstOrThrow({ where: { name: "E2E P283 group" }, include: { members: true } });
+  console.log(`P283 ${JSON.stringify({ approverIds: level.approverIds, members: group.members.map((m) => m.userId).sort() })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -542,7 +570,11 @@ const task = process.argv[2];
                                 ? matrixClear()
                                 : task === "answers"
                                   ? answersSetup()
-                                  : cleanup())
+                                  : task === "inactive"
+                                    ? inactiveSetup(process.argv[3])
+                                    : task === "inactive-read"
+                                      ? inactiveRead()
+                                      : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

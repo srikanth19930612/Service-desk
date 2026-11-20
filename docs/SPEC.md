@@ -6356,6 +6356,20 @@ Two more forms from the Phase 277 search (among those it had not yet confirmed) 
   - **Integration tests:** a person who sees only their own change saves a downtime associated with two and both stay; unticking theirs removes only it; a change in the trash stays; someone who sees every change removes what they untick; without the limit, the change not listed is dropped (the old behaviour). A schedule's own asset whose tag sorts after 500 others is offered only when it is the schedule's.
   - **No new browser test:** the pages are unchanged; the existing browser tests on release downtimes and maintenance pass (Phases 70, 71, 132, 152, 154, 155, 158, 207, 255, 267 and 268, and operations).
 
+## Phase 283 — User group members and approval level approvers the form does not list stay
+
+Two more forms from the Phase 277 search dropped people who had been switched off.
+
+- **A user group's members** (Setup > User groups): the form lists active people only, and saving replaced the members with those picked, so a member switched off since was dropped by the next save. The save (`saveUserGroupMembers` in `src/lib/group-members.ts`) now keeps members the form does not list.
+- **A purchase approval level's approvers** (Setup > Purchase approval levels): the form lists active technicians whose role may approve purchases, and saving replaced the approvers with those ticked. An approver switched off since, or whose role no longer approves purchases, was dropped. When that was the level's only approver, the level was left with nobody named, which means anyone who may approve purchases decides it: a save that only renamed the level widened who may approve. The save (`levelApproversAfterSave`) now keeps approvers the form does not list. An order needing such a level is then refused on sending (nobody can approve it), as before for a named approver who cannot. The form names the approvers it does not list: "Also named, but switched off or no longer able to approve purchases (kept when you save): …".
+- **The forms** take their lists from the same rules the saves use (`userGroupFormMember`, `levelFormApprover`).
+- **Not built:** removing an approver or member the form does not list means switching them back on first (or editing their role).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:** a user group keeps an inactive member while taking those picked, and unpicking everyone leaves only them; a level keeps an approver switched off and one whose role no longer approves, never becomes empty because its only approver was switched off, and takes only active technicians from what was ticked.
+  - **A browser test:** a level whose only approver is switched off names them on its form and keeps them when renamed; a user group keeps its inactive member when saved. With the old saves it fails at the level: its approvers are emptied.
+  - **Other browser tests** on these pages still pass (admin, Phases 53, 69 and 279).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

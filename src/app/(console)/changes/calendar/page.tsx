@@ -9,6 +9,8 @@ import { can, requireUser } from "@/lib/auth/session";
 import { APPROVED_PERIODS, approvedPeriodRange, barEnd, calendarPeriod, isApprovedPeriod } from "@/lib/calendar-period";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { changeDowntimesInPeriod, type CalendarDowntime } from "@/lib/changes/calendar-downtimes";
+import { CHANGE_SCHEDULE_FIELDS } from "@/lib/changes/stage-schedule";
+import { changeStageBars, STAGE_CAP, STAGE_COLORS, stageEntry } from "@/lib/stage-calendar";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
 import { occurrences } from "@/lib/changes/windows";
 import { db } from "@/lib/db";
@@ -21,12 +23,12 @@ import { formatDateTime, viewerTimeZone } from "@/lib/time";
 // Phase 142: the reference's change calendar, by month or by week. It shows either the
 // scheduled changes (with the release schedule drawn over them when asked) or the freeze and
 // maintenance windows, and an Approved changes panel lists the approved changes of a period.
-// Phase 267: or the changes' planned downtimes.
+// Phase 267: or the changes' planned downtimes; Phase 268: or their UAT and Release stages' schedules.
 const WINDOW = { FREEZE: { label: "Freeze window", color: "#dc2626" }, MAINTENANCE: { label: "Maintenance window", color: "#16a34a" } } as const;
 /** Downtime types have no colour of their own: every planned downtime is drawn in one. */
 const DOWNTIME_COLOR = "#d97706";
 /** What the calendar shows: the changes (the default), the windows, or (Phase 267) the planned downtimes. */
-const SHOWING = { "": "Changes", windows: "Freeze and maintenance windows", downtimes: "Planned downtimes" } as const;
+const SHOWING = { "": "Changes", windows: "Freeze and maintenance windows", downtimes: "Planned downtimes", stages: "Stage schedules" } as const;
 type Showing = keyof typeof SHOWING;
 
 /** Scheduled changes that overlap [from, to); a change with one of its two dates counts on that day. */
@@ -68,9 +70,10 @@ export default async function ChangeCalendarPage({ searchParams }: PageProps<"/c
   const zone = viewerTimeZone();
   const first = await firstWeekday();
   const period = calendarPeriod(sp, zone, first);
-  const show: Showing = sp.show === "windows" || sp.show === "downtimes" ? sp.show : "";
+  const show: Showing = sp.show === "windows" || sp.show === "downtimes" || sp.show === "stages" ? sp.show : "";
   const showWindows = show === "windows";
   const showDowntimes = show === "downtimes";
+  const showStages = show === "stages";
   const siteId = typeof sp.site === "string" ? sp.site : "";
   const service = typeof sp.service === "string" ? sp.service.trim().slice(0, 100) : "";
   const relScope = releaseWhereFor(user, "view");
@@ -89,8 +92,8 @@ export default async function ChangeCalendarPage({ searchParams }: PageProps<"/c
   if (siteId) changeFilters.push({ siteId });
   if (service) changeFilters.push({ servicesAffected: { contains: service, mode: "insensitive" } });
   const approvedRange = approvedPeriodRange(approvedKey, DateTime.now().setZone(zone), first);
-  const [changes, releases, windows, approved, types, sites, itsm, downtimes] = await Promise.all([
-    showWindows || showDowntimes
+  const [changes, releases, windows, approved, types, sites, itsm, downtimes, stages] = await Promise.all([
+    show
       ? []
       : db.change.findMany({ where: { AND: [...changeFilters, scheduledChangesWhere(from, to)] }, orderBy: [{ scheduledStart: "asc" }, { number: "asc" }], take: 500, include: changeInclude }),
     withReleases && relScope && !show
@@ -112,6 +115,7 @@ export default async function ChangeCalendarPage({ searchParams }: PageProps<"/c
     db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     getSetting("itsm"),
     showDowntimes ? changeDowntimesInPeriod(scope, from, to, { siteId, service }) : ([] as CalendarDowntime[]),
+    showStages ? changeStageBars(user, from, to, { siteId, service }) : { bars: [], capped: false },
   ]);
 
   const changeEntry = (c: ChangeRow): CalendarEntry => {
@@ -197,7 +201,13 @@ export default async function ChangeCalendarPage({ searchParams }: PageProps<"/c
       ),
     };
   };
-  const entries = showWindows ? windowEntries : showDowntimes ? downtimes.map(downtimeEntry) : [...changes.map(changeEntry), ...releases.map((r) => releaseEntry(r, itsm.releasePrefix, { dashed: true }))];
+  const entries = showWindows
+    ? windowEntries
+    : showDowntimes
+      ? downtimes.map(downtimeEntry)
+      : showStages
+        ? stages.bars.map((b) => stageEntry(b, itsm.changePrefix))
+        : [...changes.map(changeEntry), ...releases.map((r) => releaseEntry(r, itsm.releasePrefix, { dashed: true }))];
   const base = "/changes/calendar";
 
   return (
@@ -205,7 +215,7 @@ export default async function ChangeCalendarPage({ searchParams }: PageProps<"/c
       <PageHeader
         back={{ href: "/changes", label: "Changes" }}
         title="Change calendar"
-        description={`Scheduled changes, the freeze and maintenance windows, or the changes' planned downtimes, shown in ${zone}.`}
+        description={`Scheduled changes, the freeze and maintenance windows, or the changes' planned downtimes or stage schedules, shown in ${zone}.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {can(user, "changes", "create") ? (
@@ -264,18 +274,26 @@ export default async function ChangeCalendarPage({ searchParams }: PageProps<"/c
       </form>
       {showWindows && (siteId || service) ? <p className="text-xs text-slate-500">Windows apply to every site and service, so the filters leave them as they are.</p> : null}
 
+      {stages.capped ? <p className="text-sm text-amber-800">Only the first {STAGE_CAP} stage schedules are drawn. Narrow the filters to see the rest.</p> : null}
       <ScheduleCalendar
         period={period}
         zone={zone}
         first={first}
         entries={entries}
         label={SHOWING[show]}
-        empty={showWindows ? "No freeze or maintenance windows in this period." : showDowntimes ? "No downtimes planned in this period." : "No changes scheduled in this period."}
+        empty={
+          showWindows ? "No freeze or maintenance windows in this period." : showDowntimes ? "No downtimes planned in this period." : showStages ? "No stage schedules in this period." : "No changes scheduled in this period."
+        }
       />
       {showWindows ? (
         <CalendarLegend title="Window" label="Window kinds" items={[{ name: "Freeze", color: WINDOW.FREEZE.color }, { name: "Maintenance", color: WINDOW.MAINTENANCE.color }]} />
       ) : showDowntimes ? (
         <CalendarLegend title="Downtime" label="Downtimes" items={[{ name: "Planned downtime", color: DOWNTIME_COLOR }]} />
+      ) : showStages ? (
+        <>
+          <CalendarLegend title="Stage" label="Stages" items={Object.keys(CHANGE_SCHEDULE_FIELDS).map((s) => ({ name: CHANGE_STAGE_LABEL[s] ?? s, color: STAGE_COLORS[s] }))} />
+          <p className="text-xs text-slate-500">A dashed bar is a stage with no schedule set, drawn from its actual dates (the Release stage has only those).</p>
+        </>
       ) : (
         <CalendarLegend title="Change type" label="Change types" items={[...types, { name: "N/A", color: null }]} />
       )}

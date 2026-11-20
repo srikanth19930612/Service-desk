@@ -3862,7 +3862,7 @@ Seen in the reference while checking this phase (nothing was changed there): a r
 - **On the stage's card** (the Stage notes tab; `src/components/release-stage-schedule.tsx`): Development, Testing, UAT, Deployment, Training and Review (`SCHEDULED_STAGES`, `src/lib/releases/stage-schedule.ts`, pure) show a Schedule block above their notes. People who may edit that stage (as their release roles in Setup decide) get, unlike its notes, the stage's dates before the release reaches it too, so a stage can be planned ahead and its actual dates filled in afterwards: the four dates as inputs in their own time zone and Save schedule; others read them, "Not configured" until set. A date can be cleared.
 - **Checked on save** (`saveReleaseStageSchedule`, `src/lib/releases/service.ts`): only those six stages, readable dates, each end after its start, and a release neither in the trash nor closed; a refused save keeps what was typed and changes nothing. The history says "Stage schedule changed" with each date that changed ("Testing scheduled start", from and to); a save changing nothing writes nothing.
 - **Copy release** (Phase 199): each of those stages offers "Scheduled start and end", unticked to start with as in the reference; ticked, the copy takes that stage's scheduled dates, never its actual ones.
-- Not built: the reference's in-place editing of each date (ours is a small form), the stages' windows on the release calendar, and actual dates filled in on their own when a stage starts or ends (they are set by hand, as the reference's appear to be).
+- Not built: the reference's in-place editing of each date (ours is a small form), the stages' windows on the release calendar (built in Phase 268), and actual dates filled in on their own when a stage starts or ends (they are set by hand, as the reference's appear to be).
 - **Tests:** unit tests for the six stages and the four dates, the checks (none, any, an end before its start for both pairs, an unreadable date), the history's lines, and the copy choices (the Phase 199 test now lists each stage's scheduled dates, the only ones unticked); an integration test for saving two stages with the history's lines, the actual dates added later, the same dates again writing nothing, a date cleared, the refusals (an end before its start, Submission, Planning, Closure or an unknown stage, an unreadable date, a release in the trash) saving nothing, and a copy taking a ticked stage's scheduled dates without its actual one and nothing for another stage; a browser test for the six blocks, an end before its start refused with the typed dates kept, three dates saved and kept after a reload, the history, and Copy release with the Testing dates unticked, then ticked and found on the copy without the actual date. The Phase 199 browser test waits longer for a release template to be listed on a cold server.
 
 ## Phase 203 — A release's stage and Planning file boxes
@@ -3895,7 +3895,7 @@ Seen in the reference while checking Phase 204 (CH-3, every stage; nothing was c
 - **Storage** (migration `20261216190000_phase205_change_stage_schedule`: a new table and two empty columns; no rows change): a change's stage schedules (one row per change and stage once set), and the Next review on of changes and releases.
 - **A change's schedules** (`CHANGE_SCHEDULE_FIELDS`, `src/lib/changes/stage-schedule.ts`, pure; `saveChangeStageSchedule`, `src/lib/changes/service.ts`): on the UAT card of the Stage notes tab, the four dates; on the Release card, the actual start and end only (any scheduled date sent for it is left empty). As a release's (Phase 202, whose block and checks they share, `src/components/release-stage-schedule.tsx`): set by people who may edit that stage, ahead of time too, in their own time zone; read by others ("Not configured"); readable dates, each end after its start; only on a stage of the change's workflow (a Standard change has neither), never on a closed change or one in the trash; the history says "Stage schedule changed" with each date ("UAT scheduled start", "Release actual end"), and a save changing nothing writes nothing.
 - **Next review on** on the Review card of a change and of a release, first on the card as in the reference: a date and time for people who may edit the Review stage (the record's own save, so its history says "Next review on" from and to), read by others. Copy change does not copy it (nor the stage schedules); Copy release's form never had it.
-- Not built: reminders or notices when a Next review on comes, the change's schedules on the change calendar, and the reference's in-place editing (ours is a small form).
+- Not built: reminders or notices when a Next review on comes, the change's schedules on the change calendar (built in Phase 268), and the reference's in-place editing (ours is a small form).
 - **Tests:** unit tests for a change's stages with a schedule and their dates, the Release stage keeping only its actual dates, and the history's lines in the change's stage names; an integration test for UAT's four dates and the Release stage's actual ones with the history (scheduled dates sent for Release dropped, the same dates again writing nothing), the refusals (Planning, Review, Close or an unknown stage, UAT on a Standard change, an end before its start, a closed change) saving nothing, and Next review on saved on a change and a release with their history and not copied with a change; a browser test for a Normal change's UAT and Release blocks (only Release's actual dates, an end before its start refused, both kept after a reload), its Next review on kept, the history, and a release's Review card's Next review on.
 
 ## Phase 206 — Who last updated a stage, and Refresh schedule conflicts
@@ -5881,8 +5881,8 @@ Phase 207 gave a change its own Downtime schedule on its Planning tab, and noted
 - **No migration and no new setting.**
 - **Not built:**
   - release downtimes linked to changes;
-  - a change's UAT and Release stage schedules on the calendar (Phase 205);
-  - the release stages' windows on the release calendar.
+  - a change's UAT and Release stage schedules on the calendar (Phase 205; built in Phase 268);
+  - the release stages' windows on the release calendar (built in Phase 268).
 - **Tests:**
   - **Unit tests:** a bar ends a moment before its end, so a midnight end stays on the day before, and an entry of no length (or the wrong way round) is a point.
   - **An integration test on real changes:**
@@ -5892,6 +5892,43 @@ Phase 207 gave a change its own Downtime schedule on its Planning tab, and noted
     - the site filter, and the services filter on the downtime's or the change's services, any case;
     - a person who may see only their own changes sees none of these, while their owner sees all.
   - **A browser test:** a downtime added on a change's Planning tab shows on September 2031 under Planned downtimes, linked to the Planning tab, with its card and the legend, and without the change itself. Back on Changes, the change shows and its downtime does not.
+
+## Phase 268 — Stage schedules on the release and change calendars
+
+Phases 202 and 205 gave release stages (Development to Review) and a change's UAT and Release stages their own schedules. Their notes said the calendars did not show them. The evidence is those notes; the reference's calendars were not opened for this phase (its demo session had expired).
+
+- **"Showing: Stage schedules"** on both calendars:
+  - **Release calendar** (`/releases/calendar?show=stages`): it gains a Showing control, with Releases and Stage schedules.
+  - **Change calendar** (`/changes/calendar?show=stages`): a fourth choice, after Planned downtimes.
+- **What a stage draws** (`stageWindow` in `src/lib/releases/stage-schedule.ts`):
+  - its scheduled dates when either is set;
+  - else its actual dates, as a dashed bar (a change's Release stage has only those);
+  - nothing when none is set.
+
+  A start or an end alone is a point on its day. When both scheduled and actual dates are set, the scheduled ones are drawn and the card shows both.
+- **Which records:** only those the person may see, not in the trash, with the site and services filters going by the record (`src/lib/stage-calendar.tsx`). The database reads the rows that may fall in the period, and the bars are checked again against it, so the two agree (`windowInPeriod`). At most 500 stage rows are read, the earliest first, and the page says so when more matched.
+- **Which stages:** only those the person's release or change roles show them (Setup > Release / Change roles: View), as the record's Stages tab does. A stage that tab hides for them is not drawn either.
+- **The bars:**
+  - a colour per stage, with a legend of the stages and a note on dashed bars;
+  - labelled with the record's reference and the stage ("RL-12 Testing");
+  - each links to the stage on the record's Stages tab;
+  - the card shows the stage, the record's title and status, and the scheduled and actual dates ("—" when not set).
+
+  As with downtimes, a window ending at midnight stays on its day, and one ending exactly where the period begins is not in it.
+- **No migration and no new setting.**
+- **Not built:** reminders or notices when a Next review on comes.
+- **Tests:**
+  - **Unit tests:**
+    - a stage's window: scheduled only, actual only (drawn as actual), both (the schedule wins), one-sided scheduled and actual, and nothing;
+    - a window in a period: overlapping, ending where it begins (out), starting where it ends (out), and points.
+  - **An integration test on real releases and changes:**
+    - stages in the period in time order: one spanning its start, one inside, and an actual-only one drawn as actual;
+    - not one ending exactly at its start, one with nothing set, or a trashed record's;
+    - the site filter, and only the person's own records for someone who may see only theirs;
+    - a person holding a release role that shows Development and Review but not Testing sees that release's Testing left out, and others' releases in full;
+    - the card's dates;
+    - a change's UAT from its schedule and its Release from its actual dates.
+  - **A browser test:** a release's Testing schedule set on its Stages tab shows on December 2032 under Stage schedules on the release calendar, linked to the stage, with its card and the stages' legend, and without the release itself. The change calendar lists the same choice.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

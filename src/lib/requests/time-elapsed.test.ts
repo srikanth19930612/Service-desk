@@ -1,7 +1,7 @@
 // Phase 244: a request's Time Elapsed Analysis, in working time.
 import { describe, expect, it } from "vitest";
 import { businessMinutesBetween, type BusinessCalendar } from "./business-hours";
-import { elapsedSummary, formatWorking, lifeEnd, movesOf, outsideHold, staysOf, sumByValue, timeByValue, type Stay } from "./time-elapsed";
+import { elapsedSummary, formatWorking, holdSegments, lifeEnd, movesOf, outsideHold, staysOf, sumByValue, timeByValue, valueAt, type Stay } from "./time-elapsed";
 
 // The reference's demo desk: Monday to Friday, 09:00 to 18:00, in India.
 const CAL: BusinessCalendar = {
@@ -124,5 +124,53 @@ describe("a request's time elapsed", () => {
     expect(formatWorking(45)).toBe("45m");
     expect(formatWorking(1043)).toBe("17h 23m");
     expect(formatWorking(3 * 540)).toBe("27h 0m");
+  });
+});
+
+// Phase 265: holds cut wherever the group or the technician changed.
+describe("hold segments", () => {
+  const cut = (holds: Stay[], group: Stay[], technician: Stay[]) =>
+    holdSegments(holds, group, technician).map((s) => [s.status, s.group, s.technician, s.from.toISOString().slice(11, 16), s.to.toISOString().slice(11, 16)]);
+  const allDay = (value: string | null) => [stay(value, "2026-11-16T09:00", "2026-11-16T18:00")];
+  // In UTC: 09:00 IST is 03:30, so the times read 3:30 earlier.
+
+  it("splits a hold where the technician changed, and where the group changed", () => {
+    const hold = [stay("On Hold", "2026-11-16T10:00", "2026-11-16T14:00")];
+    const techs = [stay("Ann", "2026-11-16T09:00", "2026-11-16T12:00"), stay("Bob", "2026-11-16T12:00", "2026-11-16T18:00")];
+    expect(cut(hold, allDay("Desk"), techs)).toEqual([
+      ["On Hold", "Desk", "Ann", "04:30", "06:30"],
+      ["On Hold", "Desk", "Bob", "06:30", "08:30"],
+    ]);
+    const groups = [stay("Desk", "2026-11-16T09:00", "2026-11-16T11:00"), stay("Network", "2026-11-16T11:00", "2026-11-16T18:00")];
+    expect(cut(hold, groups, allDay("Ann")).map((s) => s[1])).toEqual(["Desk", "Network"]);
+  });
+
+  it("cuts once when both change together, and not at all at the hold's own start or end", () => {
+    const hold = [stay("On Hold", "2026-11-16T10:00", "2026-11-16T14:00")];
+    const groups = [stay("Desk", "2026-11-16T09:00", "2026-11-16T12:00"), stay("Network", "2026-11-16T12:00", "2026-11-16T18:00")];
+    const techs = [stay("Ann", "2026-11-16T09:00", "2026-11-16T12:00"), stay(null, "2026-11-16T12:00", "2026-11-16T18:00")];
+    expect(cut(hold, groups, techs)).toEqual([
+      ["On Hold", "Desk", "Ann", "04:30", "06:30"],
+      ["On Hold", "Network", null, "06:30", "08:30"],
+    ]);
+    // Put on hold and given to Bob in one update; back from hold and given to Cy in another.
+    const atEdges = [stay("Ann", "2026-11-16T09:00", "2026-11-16T10:00"), stay("Bob", "2026-11-16T10:00", "2026-11-16T14:00"), stay("Cy", "2026-11-16T14:00", "2026-11-16T18:00")];
+    expect(cut(hold, allDay("Desk"), atEdges)).toEqual([["On Hold", "Desk", "Bob", "04:30", "08:30"]]);
+  });
+
+  it("keeps separate holds apart, a hold from the start, and one running to the end; drops a hold of no length", () => {
+    const holds = [stay("On Hold", "2026-11-16T09:00", "2026-11-16T10:00"), stay("Awaiting vendor", "2026-11-16T15:00", "2026-11-16T18:00"), stay("On Hold", "2026-11-16T12:00", "2026-11-16T12:00")];
+    expect(cut(holds, allDay(null), allDay(null))).toEqual([
+      ["On Hold", null, null, "03:30", "04:30"],
+      ["Awaiting vendor", null, null, "09:30", "12:30"],
+    ]);
+  });
+
+  it("reads a field's value at a moment, past a stay of no length", () => {
+    const techs = [stay("Ann", "2026-11-16T09:00", "2026-11-16T12:00"), stay("Bob", "2026-11-16T12:00", "2026-11-16T12:00"), stay("Cy", "2026-11-16T12:00", "2026-11-16T18:00")];
+    expect(valueAt(techs, ist("2026-11-16T12:00"))).toBe("Cy");
+    expect(valueAt(techs, ist("2026-11-16T11:59"))).toBe("Ann");
+    expect(valueAt(techs, ist("2026-11-16T18:00"))).toBe("Cy");
+    expect(valueAt([], ist("2026-11-16T12:00"))).toBeNull();
   });
 });

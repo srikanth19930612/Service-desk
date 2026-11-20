@@ -5378,7 +5378,7 @@ Our report library had the reference's Request Metrics, but nothing worked out f
   - The changes one by one (Time Elapsed by Changes in …).
   - Running, idle and on-hold hours.
   - Assigned against not assigned.
-  - The on-hold breakdowns, and Detailed On-hold Time Periods.
+  - The on-hold breakdowns, and Detailed On-hold Time Periods (both built in Phase 265).
   - Export, scheduling and saving these three as custom reports (the report builder works on stored fields).
 - **Tests:**
   - **Unit tests:** many requests' times added up, counting the requests at each value.
@@ -5788,6 +5788,45 @@ Phase 224 left date additional fields with the text operators: a condition could
     - a range of a period and a day either way round; is not, not between and is empty;
     - an old "contains" condition still filtering, and a comparison naming no day dropped.
   - **A browser test:** a date field made in Setup, with the operators' words in the Advanced filter. "After 1 May" keeps May and July, not March. "Between 30 June and 1 April" keeps May. "On or before 5 March" keeps March.
+
+## Phase 265 — On-hold time reports
+
+Phase 247 built three of the reference's Request Timespent Reports. Two more of its list have a clear meaning: "Time elapsed under On-Hold Status", with the group and the technician assigned while on hold, and "Detailed On-hold Time Periods". The reference's versions did not open in the demo (Phase 247), so their layout follows ours.
+
+- **The library's "Request time spent" gains two reports** (`/reports/on-hold?view=time|periods`, `src/lib/reports/on-hold-report.ts`), with the same periods, permission check and 500-request cap as Phase 247. A hold is a stay in a status that stops the clock.
+- **Time elapsed under on-hold status:**
+  - For each request that was on hold: its time in each on-hold status, with the group and the technician it had meanwhile.
+  - A hold during which the group or the technician changed is cut there, so each part counts under its own group and technician (`holdSegments` in `src/lib/requests/time-elapsed.ts`).
+  - Each row's "No. of times" counts those parts; the page says so.
+  - Above them, the totals by on-hold status. There "Holds" counts whole holds, and "Requests" counts the requests that had that status.
+- **Detailed on-hold time periods:**
+  - Each hold of each request, in time order: its status, when it began and ended, and its working time.
+  - The group and the technician it began with.
+  - A hold that is the request's current status reads "Still on hold" and counts until now.
+- **Times are working time** of each request's site, as Phase 244's tab and Phase 247's reports measure them. Dates show in the reader's time zone.
+- **Requests never on hold are left out.** The cap applies to the requests raised in the period before that, so the notice says only the newest 500 raised are looked at.
+- **Shared loading:** the time-spent reports now share one loader (`loadElapsedRequests`). The Phase 247 reports read as before.
+- **As in Phase 247:**
+  - Hold is judged by each status's name and today's "stop the clock" flag.
+  - Groups and technicians are told apart by name.
+- **Not built:**
+  - "Total Running, Idle and On-Hold Hours" and "Time Elapsed When Groups / Technicians Assigned and not Assigned". The reference's reports did not open, and what it counts as running and idle is not clear; building them would mean guessing.
+  - The changes one by one (Time Elapsed by Changes in …).
+  - Export, scheduling and saving as custom reports.
+- **Tests:**
+  - **Unit tests**, on the cutting of holds:
+    - a hold cut where the technician, or the group, changed;
+    - one cut when both change together;
+    - none for a change at the hold's own start or end;
+    - separate holds kept apart, a hold from the start, and one of no length dropped;
+    - a field's value at a moment, past a change of no length.
+  - **An integration test on real requests:**
+    - a request given to another technician while on hold, then put on hold again, shows the time under each technician, the second technician counted twice;
+    - its holds in time order, the last still on hold, each with the technician it began with;
+    - its two holds in the totals;
+    - a request never on hold is left out, and so is a request the reader may not see;
+    - the Phase 247 report reads as before.
+  - **A browser test:** a request put on hold with Stop timer shows in "Time elapsed under on-hold status", reached from the report library, with its status. In "Detailed on-hold time periods" it is one period, still on hold.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

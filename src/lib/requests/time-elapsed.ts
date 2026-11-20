@@ -91,6 +91,35 @@ export function sumByValue(lists: readonly (readonly ValueTime[])[]) {
   return [...totals.values()].sort((a, b) => b.minutes - a.minutes || b.requests - a.requests);
 }
 
+// Phase 265: the reference's on-hold reports -----------------------------------------------------
+
+/** The value a field had at moment `t`: the stay holding it (a stay of no length holds nothing). */
+export function valueAt(stays: readonly Stay[], t: Date): string | null {
+  const s = stays.find((x) => x.from <= t && t < x.to) ?? stays.filter((x) => x.from <= t).at(-1);
+  return s?.value ?? null;
+}
+
+/** A part of a hold with one group and one technician throughout. */
+export type HoldSegment = { status: string | null; group: string | null; technician: string | null; from: Date; to: Date };
+
+/**
+ * The holds (stays in a status that stops the clock), each cut wherever the group or the technician
+ * changed during it. A hold or part of no length is left out: a change made at the very moment a hold
+ * began or ended starts or ends it, and adds nothing.
+ */
+export function holdSegments(holds: readonly Stay[], group: readonly Stay[], technician: readonly Stay[]): HoldSegment[] {
+  const out: HoldSegment[] = [];
+  for (const h of holds) {
+    const inside = [...group, ...technician].map((s) => s.from).filter((t) => t > h.from && t < h.to);
+    const cuts = [...new Set([h.from, ...inside, h.to].map((t) => t.getTime()))].sort((a, b) => a - b).map((t) => new Date(t));
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const from = cuts[i];
+      out.push({ status: h.value, group: valueAt(group, from), technician: valueAt(technician, from), from, to: cuts[i + 1] });
+    }
+  }
+  return out;
+}
+
 /** Null where there is no such time (never on hold, never in a group, no response yet). */
 export type ElapsedSummary = { life: number; total: number; onHold: number | null; inGroups: number | null; byTechnicians: number | null; response: number | null; resolution: number | null };
 

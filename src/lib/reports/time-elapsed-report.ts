@@ -8,7 +8,7 @@ import { businessMinutesBetween, type BusinessCalendar } from "@/lib/requests/bu
 import { loadCalendar } from "@/lib/requests/calendar";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
-import { lifeEnd, movesOf, outsideHold, staysOf, sumByValue, timeByValue, type ElapsedField, type Measure, type ValueTime } from "@/lib/requests/time-elapsed";
+import { lifeEnd, movesOf, outsideHold, staysOf, sumByValue, timeByValue, type ElapsedField, type Measure, type Stay, type ValueTime } from "@/lib/requests/time-elapsed";
 import { timeFilterSpan } from "@/lib/requests/time-filter";
 import { getSetting } from "@/lib/settings";
 import { viewerTimeZone } from "@/lib/time";
@@ -25,16 +25,37 @@ export const isElapsedPeriod = (v: unknown): v is ElapsedPeriod => typeof v === 
 /** What an empty value reads as for each choice. */
 export const ELAPSED_NONE: Record<ElapsedBy, string> = { status: "—", group: "No group", technician: "Unassigned" };
 
-const FIELD: Record<ElapsedBy, ElapsedField> = { status: "statusId", group: "groupId", technician: "technicianId" };
-
 /** At most this many requests (the newest raised) are worked out in one report. */
 export const ELAPSED_CAP = 500;
 
 export type ElapsedRow = { id: string; number: number; ref: string; subject: string; values: ValueTime[] };
 
-export async function timeElapsedReport(user: ScopedUser, by: ElapsedBy, period: ElapsedPeriod, now = new Date(), zone?: string) {
+/**
+ * Phase 265: a request of a time-spent report with its history worked out: its stays at each status,
+ * group and technician from creation to the end of its life, and the working-time measure of its
+ * site's calendar.
+ */
+export type ElapsedRequest = {
+  id: string;
+  number: number;
+  ref: string;
+  subject: string;
+  completed: boolean;
+  end: Date;
+  measure: Measure;
+  status: Stay[];
+  group: Stay[];
+  technician: Stay[];
+};
+
+/**
+ * The requests raised in the period that `user` may see (archived ones left out), the newest
+ * ELAPSED_CAP at most, with their stays. Loaded in bulk: one query for the requests, one for their
+ * history, one calendar per site. `onHold` tells a status that stops the clock, by name.
+ */
+export async function loadElapsedRequests(user: ScopedUser, period: ElapsedPeriod, now = new Date(), zone?: string) {
   const scope = requestWhereFor(user, "view");
-  if (!scope) return { rows: [] as ElapsedRow[], summary: [], capped: false };
+  if (!scope) return { requests: [] as ElapsedRequest[], capped: false, onHold: () => false };
   const settings = await getSetting("requests");
   // The period's days are the reader's (as the request list's Time Filter).
   const span = timeFilterSpan({ range: period, from: "", to: "" }, now, zone ?? viewerTimeZone());
@@ -76,17 +97,36 @@ export async function timeElapsedReport(user: ScopedUser, by: ElapsedBy, period:
   const held = new Set(holdStatuses.map((s) => s.name));
   const onHold = (name: string | null) => name !== null && held.has(name);
 
-  const rows: ElapsedRow[] = shown.map((r) => {
+  const loaded: ElapsedRequest[] = shown.map((r) => {
     const calendar = calendars.get(r.siteId)!;
     const measure: Measure = (from, to) => businessMinutesBetween(from, to, calendar);
-    const end = lifeEnd({ completed: r.status.statusType === "COMPLETED", closedAt: r.closedAt, resolvedAt: r.resolvedAt }, now);
+    const completed = r.status.statusType === "COMPLETED";
+    const end = lifeEnd({ completed, closedAt: r.closedAt, resolvedAt: r.resolvedAt }, now);
     const history = historyOf.get(r.id) ?? [];
     const stays = (field: ElapsedField, current: string | null) => staysOf(r.createdAt, end, movesOf(history, field), current);
-    const status = stays("statusId", r.status.name);
-    const current = by === "status" ? r.status.name : by === "group" ? (r.group?.name ?? null) : (r.technician?.name ?? null);
+    return {
+      id: r.id,
+      number: r.number,
+      ref: formatRef(r, settings),
+      subject: r.subject,
+      completed,
+      end,
+      measure,
+      status: stays("statusId", r.status.name),
+      group: stays("groupId", r.group?.name ?? null),
+      technician: stays("technicianId", r.technician?.name ?? null),
+    };
+  });
+  return { requests: loaded, capped, onHold };
+}
+
+export async function timeElapsedReport(user: ScopedUser, by: ElapsedBy, period: ElapsedPeriod, now = new Date(), zone?: string) {
+  const { requests, capped, onHold } = await loadElapsedRequests(user, period, now, zone);
+  const rows: ElapsedRow[] = requests.map((r) => {
+    const stays = by === "status" ? r.status : by === "group" ? r.group : r.technician;
     // Group and technician times leave out the time on hold, as on the request's own tab (Phase 244).
-    const values = by === "status" ? timeByValue(status, measure) : timeByValue(stays(FIELD[by], current), outsideHold(measure, status.filter((s) => onHold(s.value))));
-    return { id: r.id, number: r.number, ref: formatRef(r, settings), subject: r.subject, values };
+    const values = by === "status" ? timeByValue(stays, r.measure) : timeByValue(stays, outsideHold(r.measure, r.status.filter((s) => onHold(s.value))));
+    return { id: r.id, number: r.number, ref: r.ref, subject: r.subject, values };
   });
   return { rows, summary: sumByValue(rows.map((r) => r.values)), capped };
 }

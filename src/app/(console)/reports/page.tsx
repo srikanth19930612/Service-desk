@@ -119,6 +119,20 @@ export default async function ReportsPage() {
                     <span className="text-slate-500"> · {about}</span>
                   </li>
                 ))}
+                {/* Phase 265: the reference's on-hold reports. */}
+                {(
+                  [
+                    ["time", "Time elapsed under on-hold status", "How long requests were on hold, with the group and technician meanwhile."],
+                    ["periods", "Detailed on-hold time periods", "Each time a request was on hold, from when to when."],
+                  ] as const
+                ).map(([view, title, about]) => (
+                  <li key={view}>
+                    <Link href={`/reports/on-hold?view=${view}`} className="text-indigo-700 hover:underline">
+                      {title}
+                    </Link>
+                    <span className="text-slate-500"> · {about}</span>
+                  </li>
+                ))}
               </ul>
             </Card>
           ) : null}

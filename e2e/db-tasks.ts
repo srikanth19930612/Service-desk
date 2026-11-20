@@ -580,6 +580,23 @@ async function keptChoices(step: string | undefined, email: string | undefined) 
   console.log(`P284 ${JSON.stringify({ trigger: trigger.id, action: action.id, done: done.id, role: role.id, gone: gone.id })}`);
 }
 
+/**
+ * Phase 285: an "E2E P285 Tier" additional field on problems offering only "Silver", and an
+ * "E2E P285 problem" holding "gold", an option since removed. "read" prints the problem's tier.
+ */
+async function removedChoice(step: string | undefined) {
+  if (step === "read") {
+    const p = await db.problem.findFirstOrThrow({ where: { title: { startsWith: "E2E P285 problem" } } });
+    console.log(`P285 ${JSON.stringify({ tier: (p.customFields as Record<string, unknown>).e2ep285tier ?? null, title: p.title })}`);
+    return;
+  }
+  await db.recordField.deleteMany({ where: { key: "e2ep285tier" } });
+  await db.recordField.create({ data: { module: "PROBLEM", key: "e2ep285tier", label: "E2E P285 Tier", type: "SELECT", options: [{ key: "silver", label: "Silver" }], sortOrder: 9285 } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+  const problem = await db.problem.create({ data: { number: Number(nextval), title: `E2E P285 problem ${Date.now().toString(36)}`, customFields: { e2ep285tier: "gold" } } });
+  console.log(`P285 ${JSON.stringify({ number: problem.number })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -621,7 +638,9 @@ const task = process.argv[2];
                                       ? inactiveRead()
                                       : task === "kept-choices"
                                         ? keptChoices(process.argv[3], process.argv[4])
-                                        : cleanup())
+                                        : task === "removed-choice"
+                                          ? removedChoice(process.argv[3])
+                                          : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

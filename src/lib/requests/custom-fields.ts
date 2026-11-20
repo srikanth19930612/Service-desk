@@ -94,7 +94,25 @@ export function fieldsFor(defs: CustomFieldDef[], audience: Audience, overrides:
   return formFieldsFor(defs, audience, overrides).filter((d) => !d.hidden);
 }
 
-function parseOne(def: CustomFieldDef, input: unknown): { value?: CustomValue; error?: string } {
+/**
+ * Phase 285: the option keys a choice field accepts for one record: its options now, and the keys
+ * the record already holds (an option removed from the field since stays acceptable there, so its
+ * form can post it back). Nothing new outside the options can be chosen.
+ */
+export function acceptedKeys(def: Pick<CustomFieldDef, "options">, existing: CustomValue | undefined): Set<string> {
+  const held = Array.isArray(existing) ? existing.map(String) : typeof existing === "string" && existing ? [existing] : [];
+  return new Set([...parseOptions(def.options).map((o) => o.key), ...held]);
+}
+
+/** Phase 285: the record's values a choice field no longer offers, for its form to show (marked removed). */
+export function removedChoices(def: Pick<CustomFieldDef, "type" | "options">, existing: CustomValue | undefined): string[] {
+  if (def.type !== "SELECT" && def.type !== "MULTI_SELECT") return [];
+  const offered = new Set(parseOptions(def.options).map((o) => o.key));
+  const held = Array.isArray(existing) ? existing.map(String) : typeof existing === "string" && existing ? [existing] : [];
+  return held.filter((k) => !offered.has(k));
+}
+
+function parseOne(def: CustomFieldDef, input: unknown, existing?: CustomValue): { value?: CustomValue; error?: string } {
   const first = Array.isArray(input) ? input[0] : input;
   const text = typeof first === "string" ? first.trim() : first === undefined || first === null ? "" : String(first).trim();
   switch (def.type) {
@@ -115,11 +133,11 @@ function parseOne(def: CustomFieldDef, input: unknown): { value?: CustomValue; e
     }
     case "SELECT": {
       if (!text) return {};
-      return parseOptions(def.options).some((o) => o.key === text) ? { value: text } : { error: "Choose from the list." };
+      return acceptedKeys(def, existing).has(text) ? { value: text } : { error: "Choose from the list." };
     }
     case "MULTI_SELECT": {
       const list = (Array.isArray(input) ? input : input === undefined || input === null || input === "" ? [] : [input]).map((v) => String(v).trim()).filter(Boolean);
-      const allowed = new Set(parseOptions(def.options).map((o) => o.key));
+      const allowed = acceptedKeys(def, existing);
       if (list.some((v) => !allowed.has(v))) return { error: "Choose from the list." };
       const unique = [...new Set(list)];
       return unique.length ? { value: unique } : {};
@@ -144,7 +162,7 @@ export function applyCustomValues(
   for (const def of fieldsFor(defs, options.audience, options.overrides)) {
     // Automation sets only what it names; forms show every field, so a missing key is empty.
     if (options.audience === "system" && !(def.key in input)) continue;
-    const { value, error } = parseOne(def, input[def.key]);
+    const { value, error } = parseOne(def, input[def.key], options.existing?.[def.key]);
     if (error) {
       errors[`${CUSTOM_PREFIX}${def.key}`] = [error];
       continue;

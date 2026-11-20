@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCustomValues, diffCustomValues, formatCustomValue, readCustomInput, type CustomFieldDef } from "./custom-fields";
+import { applyCustomValues, diffCustomValues, formatCustomValue, readCustomInput, removedChoices, type CustomFieldDef } from "./custom-fields";
 
 const def = (d: Partial<CustomFieldDef> & Pick<CustomFieldDef, "key" | "type">): CustomFieldDef => ({
   label: d.key,
@@ -56,6 +56,29 @@ describe("applyCustomValues", () => {
     expect(required.errors).toEqual({ "cf.vip": ["Tick this box."] });
     const optional = applyCustomValues(DEFS, {}, { audience: "console", overrides: { optional: new Set(["asset_tag"]) } });
     expect(optional.errors).toEqual({});
+  });
+
+  // Phase 285: an option removed from a field after a record chose it.
+  it("keeps a value whose option was removed when the form posts it back, and accepts nothing else outside the options", () => {
+    const existing = { asset_tag: "A", os: "linux", apps: ["office", "fax"] };
+    const kept = applyCustomValues(DEFS, { asset_tag: "A", os: "linux", apps: ["office", "fax"] }, { audience: "console", existing });
+    expect([kept.values.os, kept.values.apps, kept.errors]).toEqual(["linux", ["office", "fax"], {}]);
+    // Another value outside the options is still refused, as is a removed one the record does not hold.
+    const other = applyCustomValues(DEFS, { asset_tag: "A", os: "bsd", apps: ["office", "telex"] }, { audience: "console", existing });
+    expect(other.errors).toEqual({ "cf.os": ["Choose from the list."], "cf.apps": ["Choose from the list."] });
+    expect(applyCustomValues(DEFS, { asset_tag: "A", os: "linux" }, { audience: "console" }).errors).toEqual({ "cf.os": ["Choose from the list."] });
+    // Picking an option now offered replaces it; leaving it unpicked clears it.
+    expect(applyCustomValues(DEFS, { asset_tag: "A", os: "mac", apps: ["vpn"] }, { audience: "console", existing }).values).toMatchObject({ os: "mac", apps: ["vpn"] });
+  });
+
+  it("names the record's values a choice field no longer offers", () => {
+    const os = DEFS.find((d) => d.key === "os")!;
+    const apps = DEFS.find((d) => d.key === "apps")!;
+    expect(removedChoices(os, "linux")).toEqual(["linux"]);
+    expect(removedChoices(os, "mac")).toEqual([]);
+    expect(removedChoices(apps, ["office", "fax", "telex"])).toEqual(["fax", "telex"]);
+    expect(removedChoices(DEFS[0], "anything")).toEqual([]);
+    expect(removedChoices(os, undefined)).toEqual([]);
   });
 
   it("never touches inactive fields", () => {

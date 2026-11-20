@@ -6385,6 +6385,20 @@ Four settings lists offered only active choices, and saving them replaced the st
   - **A browser test:** a trigger lists its inactive action ticked and keeps it on save; the archive settings list the inactive status archived, ticked, and keep it (the closure setting is put back afterwards); a role's inactive holder is offered, marked, and kept. With the old forms it fails at the first: the inactive action is not listed.
   - **Other browser tests** on these pages still pass (Phases 21, 29, 34, 68, 75, 76, 80, 89, 90, 250 and 251).
 
+## Phase 285 — Additional field values whose option was removed stay
+
+A single or multiple choice additional field (on requests and on every record that has them) offers its options now. An option removed from the field after a record chose it had no choice on the record's form, so the form showed "Choose…" and the next save (even one that changed only the title) cleared the value; a value posted back was refused as "Choose from the list."
+
+- **The forms** (`CustomFieldInput`, `removedChoices` in `src/lib/requests/custom-fields.ts`): the record's values the field no longer offers are listed after the options, marked "(removed)", and selected.
+- **The saves** (`applyCustomValues`, `acceptedKeys`): a choice field accepts its options and the values the record already holds, so a removed value posted back stays. Nothing new outside the options can be chosen: a removed value the record does not hold is still refused. Choosing another option, or none, replaces it as before.
+- **Not built:** fields edited in the request list's spot edit and the side panel's properties use the same inputs and saves, but were not checked separately.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** a removed value posted back is kept (single and multiple choice); another value outside the options, or a removed one the record does not hold, is refused; picking an offered option replaces it; the removed values a record holds are named.
+  - **Integration tests:** a problem keeps its removed values when its form posts them back with a new title; choosing others replaces them, after which the removed value can no longer be chosen.
+  - **A browser test:** a problem's edit form shows its removed value, selected and marked, and keeps it when only the title changes. With the old code it fails: the field shows "Choose…".
+  - **Other browser tests** on additional fields still pass (Phases 8, 12, 33, 84, 94, 107, 114, 117, 124, 215, 216, 222, 224 and 264, and the gaps tests).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

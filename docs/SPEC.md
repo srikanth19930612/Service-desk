@@ -1395,7 +1395,7 @@ grid of View, Edit and Approve per stage.
 - Solution topics have an owner (Solutions > Topics: on the Add topic form, defaulting to the
   person adding it, and on each topic's row). The reference names a topic owner but shows no
   field for it. Existing topics have no owner until one is set.
-- Not built: forwarding a solution by email (the reference's "Solution Forward" template).
+- Forwarding a solution by email (the reference's "Solution Forward" template) came in Phase 73.
 
 ## Phase 51 — Asset notification rules
 - The Assets tab of Setup > Notification rules gains the reference's rules. The new ones are
@@ -5046,9 +5046,7 @@ Seen in the reference on 17 November 2026, on the demo's request #36 with a note
   - Auto notifications (Phase 239) take their places by date either way.
   - Messages of the same moment keep their order (`src/lib/requests/conversation-order.ts`).
 - **Different from the reference:** ours starts at oldest first, as the conversation always read here, so nobody's conversations change until they choose. The demo's user was on newest first.
-- **Not built:**
-  - Day headings ("Today").
-  - Collapsing all but the top message: every message stays shown in full.
+- **Not built:** day headings ("Today") and folding messages, both added in Phase 241.
 - **Tests:**
   - **Unit tests:** reading a stored order, the toggle, and the order of messages either way (ties kept, the input untouched).
   - **An integration test:**
@@ -5060,6 +5058,44 @@ Seen in the reference on 17 November 2026, on the demo's request #36 with a note
     - A request with a note: description then note at first.
     - Show newest first: note then description, after a reload too, and the toggle the same on another request.
     - Back to oldest first.
+
+## Phase 241 — Day pills and folding in a request's conversation
+
+Seen in the reference on 18 November 2026, on the demo's request #36 with a note added for the purpose (and deleted after; the demo's user was left on newest first, as found):
+- **Day pills:** the note sat under a "Today" pill, in either order. The description kept its own "Description" pill and had no day pill.
+- **Folding:** only the top message was open: the note newest first, the description oldest first. The others showed their header alone. Clicking a header opened or shut its message.
+- **Not seen:** the pill for yesterday or an earlier day, and a later message on the description's own day. Today's note was the only message in the whole demo.
+
+- **Messages are grouped by day** (`src/lib/requests/conversation-days.ts`). The replies, notes and Auto notifications (Phase 239) of one day sit under a pill:
+  - "Today", "Yesterday", then the date in the reader's date format (My account, else Instance settings), without the time: "16 Nov 2026" on the standard one.
+  - Days are the reader's: their own time zone (My account), else the desk's.
+  - Each day's list is named by its pill.
+  - In either order (Phase 240) the days follow the messages: newest first, today comes first and the description last.
+  - The description keeps its "Description" pill, as in the reference, even when a message shares its day.
+- **Each message's header folds it,** the description's too. Clicking the header shuts the message, leaving the header alone; clicking again opens it.
+  - The links under a message (Reply to this message, Add a note) fold with it and never sit in the header.
+  - A message is folded only on the page in front of the reader; a reload opens it again.
+- **Different from the reference:**
+  - Every message starts open; the reference opens only the top one. So nobody's conversation hides text it used to show.
+  - "Yesterday" and the date for earlier days are ours, as the reference's were not seen.
+- **Not changed:** the portal's conversation, which has no day pills and no folding (the reference's portal was not looked at).
+- **Tests:**
+  - **Unit tests:**
+    - A day without its time in every date format.
+    - A message's day in the reader's zone (a note at 00:15 in India is the day before in UTC).
+    - Today, Yesterday and earlier dates, in a chosen format too.
+    - A 23-hour day (summer time) counted as one.
+    - Runs of one day each, in either order.
+  - **An integration test** on a request with three notes stored around midnight in India, read back as the tab reads them:
+    - The moments kept as written.
+    - The days for a reader in India and one in New York, from the zone on each user record.
+    - Newest first keeping today on top.
+  - **A browser test** on a request raised four days ago, with notes three days ago, yesterday (moved back by a test-only task in `e2e/db-tasks.ts`) and now:
+    - Oldest first: the date, Yesterday and Today, each list holding its note and Today not holding the description.
+    - Every message open at first.
+    - A note's header folding it (its text and links hidden, the header and other notes still shown) and opening it again.
+    - The description folding the same way.
+    - Newest first: Today, Yesterday, then the date, and the description last.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

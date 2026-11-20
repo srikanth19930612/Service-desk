@@ -3,12 +3,13 @@ import { requestAutoNotifications } from "@/lib/requests/auto-notifications-data
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ActionForm, FieldError } from "@/components/action-form";
-import { ConversationTimeline, TimelineEntry } from "@/components/screens";
+import { ConversationDay, ConversationTimeline, TimelineEntry } from "@/components/screens";
 import { TemplatePicker } from "@/components/template-picker";
 import { Card, Field, Input, rowIconLink } from "@/components/ui";
 import type { FilledTemplate } from "@/lib/requests/response-templates";
 import { db } from "@/lib/db";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, viewerTimeZone } from "@/lib/time";
+import { byDay } from "@/lib/requests/conversation-days";
 import { CONVERSATION_ORDERS, inConversationOrder, otherConversationOrder, type ConversationOrder } from "@/lib/requests/conversation-order";
 import { postComment, setConversationOrderAction } from "../actions";
 import type { RequestDetail } from "../detail-data";
@@ -98,6 +99,7 @@ export async function ConversationsTab({
     <TimelineEntry
       icon={<Mail className="h-3.5 w-3.5" aria-hidden />}
       label="Description"
+      foldable
       header={
         <>
           <span className="font-semibold text-sd-title">{request.requester.name}</span>
@@ -112,13 +114,14 @@ export async function ConversationsTab({
     </TimelineEntry>
   );
 
-  const messages = timeline.map(({ comment: c, auto }) =>
+  const entry = ({ comment: c, auto }: (typeof timeline)[number]) =>
     auto ? (
       <TimelineEntry
         key={`auto-${auto.id}`}
         icon={<BellRing className="h-3.5 w-3.5" aria-hidden />}
         label="Auto notification"
         mine
+        foldable
         header={
           <>
             <span className="font-semibold text-sd-title">{auto.label}</span>
@@ -139,6 +142,7 @@ export async function ConversationsTab({
         note={c.kind === "NOTE"}
         // The desk's replies and notes sit on the right; the requester's messages on the left.
         mine={c.kind !== "REQUESTER_MESSAGE"}
+        foldable
         header={
           <>
             <span className="font-semibold text-sd-title">{c.author?.name ?? c.authorEmail ?? "Unknown"}</span>
@@ -174,8 +178,14 @@ export async function ConversationsTab({
           c.body
         )}
       </TimelineEntry>
-    ) : null,
-  );
+    ) : null;
+
+  // Phase 241: the messages under a pill for their day, in the reader's zone; the description keeps its own pill.
+  const days = byDay(timeline, timeZone ?? viewerTimeZone(), new Date()).map((d) => (
+    <ConversationDay key={d.key} day={d.key} label={d.label}>
+      {d.items.map(entry)}
+    </ConversationDay>
+  ));
 
   return (
     <div className="space-y-4">
@@ -216,9 +226,8 @@ export async function ConversationsTab({
         </Card>
       ) : null}
 
-      <ConversationTimeline later={newest && messages.length ? messages : undefined}>
+      <ConversationTimeline before={newest && days.length ? days : undefined} after={!newest && days.length ? days : undefined}>
         {description}
-        {newest ? null : messages}
       </ConversationTimeline>
     </div>
   );

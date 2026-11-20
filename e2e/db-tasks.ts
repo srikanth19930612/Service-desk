@@ -339,6 +339,22 @@ async function restoreDrill(name: string | undefined, ok: string | undefined, se
   });
 }
 
+/**
+ * Phase 241: an E2E request raised this many days ago, or (with a text) its message that starts with
+ * that text, so a conversation spans several days. Only requests whose subject starts with "E2E ".
+ */
+async function daysAgo(number: string | undefined, days: string | undefined, text: string | undefined) {
+  const request = await db.request.findUniqueOrThrow({ where: { number: Number(number) }, select: { id: true, subject: true } });
+  if (!request.subject.startsWith("E2E ")) throw new Error("Only E2E requests.");
+  const at = new Date(Date.now() - Number(days) * 86_400_000);
+  if (!text) {
+    await db.request.update({ where: { id: request.id }, data: { createdAt: at } });
+    return;
+  }
+  const { count } = await db.requestComment.updateMany({ where: { requestId: request.id, body: { startsWith: text } }, data: { createdAt: at } });
+  if (count !== 1) throw new Error(`Expected one message starting "${text}", found ${count}.`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -354,7 +370,9 @@ const task = process.argv[2];
             ? restoreDrill(process.argv[3], process.argv[4], process.argv[5])
             : task === "drills-clear"
               ? db.restoreDrill.deleteMany({ where: { backupName: { startsWith: "E2E-" } } }).then(() => undefined)
-              : cleanup())
+              : task === "days-ago"
+                ? daysAgo(process.argv[3], process.argv[4], process.argv[5])
+                : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

@@ -889,33 +889,52 @@ export function DetailRow({ label, children }: { label: ReactNode; children?: Re
   );
 }
 
+const conversationPill = "inline-block rounded-full bg-indigo-50 px-3 py-1 text-[0.75rem] font-bold text-indigo-700";
+
 /**
- * A conversation: the pill at the top of the line, then the entries down the line. The
- * caller loads the messages, so each side shows only what its reader may see.
+ * A conversation: the pill over its first message (the description) and what follows. The caller
+ * loads the messages, so each side shows only what its reader may see. Phase 241: the request's
+ * later messages come as day groups (ConversationDay), `after` the description oldest first, or
+ * `before` its pill newest first (Phase 240), the description then last.
  */
-/**
- * A conversation: the pill over its first message (the description) and what follows. Phase 240:
- * newest first, the later messages (`later`, newest first) come above the pill, the description last.
- */
-export function ConversationTimeline({ children, pill = "Description", later }: { children: ReactNode; pill?: string; later?: ReactNode }) {
+export function ConversationTimeline({ children, pill = "Description", before, after }: { children: ReactNode; pill?: string; before?: ReactNode; after?: ReactNode }) {
   return (
     <div>
-      {later ? <ol className="mb-4 space-y-4">{later}</ol> : null}
-      <span className="inline-block rounded-full bg-indigo-50 px-3 py-1 text-[0.75rem] font-bold text-indigo-700">{pill}</span>
+      {before ? <div className="mb-4 space-y-4">{before}</div> : null}
+      <span className={conversationPill}>{pill}</span>
       <ol className="mt-4 space-y-4">{children}</ol>
+      {after ? <div className="mt-4 space-y-4">{after}</div> : null}
+    </div>
+  );
+}
+
+/** Phase 241: one day of a conversation, under its pill ("Today", "Yesterday", a date); the list is named by it. */
+export function ConversationDay({ day, label, children }: { day: string; label: string; children: ReactNode }) {
+  const id = `conversation-day-${day}`;
+  return (
+    <div data-day={day}>
+      <h3 id={id} className={conversationPill}>
+        {label}
+      </h3>
+      <ol aria-labelledby={id} className="mt-4 space-y-4">
+        {children}
+      </ol>
     </div>
   );
 }
 
 /**
  * One entry of the conversation: a round icon and a bubble. `mine` puts an entry by the desk on
- * the right, so the requester's side and the team's side read apart; notes are yellow.
+ * the right, so the requester's side and the team's side read apart; notes are yellow. Phase 241:
+ * `foldable` makes the header open and shut the bubble, as the reference's headers do. It starts
+ * open; a shut entry keeps its text in the page, out of sight.
  */
 export function TimelineEntry({
   icon,
   label,
   note = false,
   mine = false,
+  foldable = false,
   header,
   children,
   footer,
@@ -924,30 +943,47 @@ export function TimelineEntry({
   label: string;
   note?: boolean;
   mine?: boolean;
+  foldable?: boolean;
   header: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  const headClass = cx("mb-1 flex flex-wrap items-center gap-x-1.5 px-1 text-[0.75rem] text-sd-muted", mine && "justify-end");
+  const bubble = (
+    <div
+      className={cx(
+        "px-4 py-3",
+        note ? "rounded-[1.125rem] border border-amber-200 bg-amber-50" : mine ? "rounded-[1.125rem] rounded-tr-[0.375rem] bg-indigo-50" : "rounded-[1.125rem] rounded-tl-[0.375rem] bg-sd-bubble",
+      )}
+    >
+      <div className="text-[0.875rem] leading-relaxed whitespace-pre-wrap text-sd-text">{children}</div>
+      {footer}
+    </div>
+  );
   return (
     <li className={cx("flex items-start gap-3", mine && "flex-row-reverse")}>
       <span title={label} className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", note ? "bg-amber-100 text-amber-700" : mine ? "bg-indigo-100 text-indigo-700" : "bg-orange-100 text-orange-700")}>
         {icon}
       </span>
-      <div className={cx("min-w-0 max-w-[85%]", mine && "flex flex-col items-end")}>
-        <div className={cx("mb-1 flex flex-wrap items-center gap-x-1.5 px-1 text-[0.75rem] text-sd-muted", mine && "justify-end")}>
-          <span className="sr-only">{label}: </span>
-          {header}
+      {foldable ? (
+        // The header is the summary; the footer's links stay in the body, never inside it.
+        <details open data-fold className="group min-w-0 max-w-[85%]">
+          <summary className={cx(headClass, "cursor-pointer list-none rounded hover:text-sd-text focus-visible:outline-2 focus-visible:outline-indigo-500 [&::-webkit-details-marker]:hidden")}>
+            <ChevronDown className="h-3 w-3 shrink-0 -rotate-90 transition-transform group-open:rotate-0" aria-hidden />
+            <span className="sr-only">{label}: </span>
+            {header}
+          </summary>
+          <div className={cx(mine && "flex flex-col items-end")}>{bubble}</div>
+        </details>
+      ) : (
+        <div className={cx("min-w-0 max-w-[85%]", mine && "flex flex-col items-end")}>
+          <div className={headClass}>
+            <span className="sr-only">{label}: </span>
+            {header}
+          </div>
+          {bubble}
         </div>
-        <div
-          className={cx(
-            "px-4 py-3",
-            note ? "rounded-[1.125rem] border border-amber-200 bg-amber-50" : mine ? "rounded-[1.125rem] rounded-tr-[0.375rem] bg-indigo-50" : "rounded-[1.125rem] rounded-tl-[0.375rem] bg-sd-bubble",
-          )}
-        >
-          <div className="text-[0.875rem] leading-relaxed whitespace-pre-wrap text-sd-text">{children}</div>
-          {footer}
-        </div>
-      </div>
+      )}
     </li>
   );
 }

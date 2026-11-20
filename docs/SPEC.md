@@ -5638,6 +5638,20 @@ The reference's user-specific delegation: a backup technician (or approver) for 
   - **An integration test:** a backup takes a request at creation and at assignment, even with "Take no action", with history, one hop only; it wins over "Move to unassigned", and a backup who cannot sign in falls back to it; setting one hands over open requests due inside its period and not those outside; leave entered later inside the period hands over to the backup; technicians not allowed are refused while an administrator can set one; with delegation off nothing applies and none can be set; ending works.
   - **A browser test:** an administrator sets a backup for next year on the Delegation page, sees it listed, and removes it.
 
+## Phase 260 — Approvals of an approver on leave
+
+The reference's Delegation page has "Delegate Approvals": Take No Action, or To Organization Role (a role chosen from a list); user-specific delegation always overrides it. Ours left an absent approver's approvals waiting unless they had delegated them themself.
+
+- **Setup > Automation > Delegation > Approvals of an approver on leave:** "Take no action" (the default) or "To organization role" with a role, which must be an active one, at the organisation, region, site or department level (a technician-group role has no holder for a person, so it is not offered). Only while delegation is enabled.
+- **Who covers:** while an approver is on leave (an unavailability type that counts as leave, or none; not a meeting) and has no approval delegation of their own running, the holder of that role for the approver's own site or department (organisation and region roles too, by the approver's site) covers them, if they can act (active, can sign in, not anonymized) and are not the approver. Nobody holding the role there: nothing changes.
+  - The holder can decide the approver's request, problem, change and release approvals and CAB votes, and answer Need more info, on their behalf (the history says so, as for any delegate); sees them among their approvals; and is told of approvals sent while the approver is on leave, as a delegate is. Covering is worked out on each view, from the leave and holders at that moment.
+  - The approver's own delegation always comes first, as in the reference. One hop: the holder's own leave or delegation is not followed.
+  - With "Allow the original approver to act" off, the approver waits while the holder covers, as with a delegate.
+- **Not covered:** purchase order approvals do not take part in delegation (ours or the reference's backup approvers), and approvers who are requesters have no leave to go by. Ad-hoc delegation of a single approval is not built.
+- **Tests:**
+  - **An integration test:** the role holder for the approver's department decides, lists and is notified while the approver is on leave, and someone else is not; the approver may still decide when allowed; not after the leave, not for a meeting, not where nobody holds the role, not with the setting off or delegation off; the approver's own delegation wins; the approver waits when they may not act. The earlier delegation tests (Phases 18, 37, 44, 60, 134, 257) still pass.
+  - **A browser test:** "To organization role" without a role is refused; with one it is saved and shown again; put back afterwards.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

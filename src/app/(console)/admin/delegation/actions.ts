@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
+import { db } from "@/lib/db";
 import { parseForm, zCheckbox, type FormState } from "@/lib/form";
 import { fromLocalInput } from "@/lib/local-time";
 import { addRequestBackup, BackupError, endRequestBackup } from "@/lib/requests/request-backup";
@@ -18,6 +19,12 @@ const DelegationSchema = z.object({
   /** Phase 258: Delegate Request Ownership. */
   requestOwnership: z.enum(["none", "unassign"]).default("none"),
   requestBasedOn: z.enum(["created", "due", "assignment"]).default("created"),
+  /** Phase 260: Delegate Approvals. */
+  approvals: z.enum(["none", "orgRole"]).default("none"),
+  approvalsRoleId: z
+    .string()
+    .optional()
+    .transform((v) => v || null),
 });
 
 /** Phase 259: an administrator sets a backup technician for anyone. */
@@ -61,6 +68,12 @@ export async function saveDelegationSettings(_: FormState, formData: FormData): 
   const admin = await requireAdmin("admin.automation");
   const parsed = parseForm(DelegationSchema, formData);
   if (!parsed.ok) return parsed.state;
+  // Phase 260: approvals go to a role only when one is chosen, and only an active one.
+  if (parsed.data.approvals === "orgRole") {
+    // A technician-group role has no holder for a person, so it could never cover anyone.
+    const role = parsed.data.approvalsRoleId ? await db.orgRole.findFirst({ where: { id: parsed.data.approvalsRoleId, isActive: true, level: { not: "GROUP" } }, select: { id: true } }) : null;
+    if (!role) return { fieldErrors: { approvalsRoleId: ["Choose an active organization role."] } };
+  }
   await saveSetting("delegation", parsed.data);
   await audit({ actorId: admin.id, action: "update", entityType: "Setting.delegation", changes: parsed.data });
   revalidatePath("/admin/delegation");

@@ -2,6 +2,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Card, Checkbox, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { ORG_LEVEL_LABEL } from "@/lib/org-roles";
 import { backupChoices, currentBackups } from "@/lib/requests/request-backup";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -11,11 +12,13 @@ import { addBackupAction, endBackupAction, saveDelegationSettings } from "./acti
 export default async function DelegationSettingsPage() {
   await requireAdmin("admin.automation");
   const now = new Date();
-  const [rules, running, backups, technicians] = await Promise.all([
+  const [rules, running, backups, technicians, roles] = await Promise.all([
     getSetting("delegation"),
     db.approvalDelegation.count({ where: { startsAt: { lte: now }, endsAt: { gt: now } } }),
     currentBackups(undefined, now),
     backupChoices(),
+    // A technician-group role has no holder for a person (only for a request's group), so it is not offered.
+    db.orgRole.findMany({ where: { isActive: true, level: { not: "GROUP" } }, orderBy: { name: "asc" }, select: { id: true, name: true, level: true } }),
   ]);
   const people = technicians.map((t) => ({ value: t.id, label: t.name }));
   return (
@@ -52,6 +55,23 @@ export default async function DelegationSettingsPage() {
           </div>
           <p className="text-xs text-slate-500">
             A request moves when its technician is on leave at that moment: when it was created, when it is due, or when it is given to them. Leave entered later moves their open requests created or due inside it. Only leave counts (an unavailability type that counts as leave, or none), not meetings or being away.
+          </p>
+        </fieldset>
+        {/* Phase 260: the reference's Delegate Approvals. */}
+        <fieldset className="space-y-2 rounded-md border border-slate-200 p-3 text-[0.8667rem] text-slate-700">
+          <legend className="px-1 text-sm font-medium text-slate-700">Approvals of an approver on leave</legend>
+          <label className="flex items-center gap-2">
+            <input type="radio" name="approvals" value="none" defaultChecked={rules.approvals === "none"} /> Take no action
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2">
+              <input type="radio" name="approvals" value="orgRole" defaultChecked={rules.approvals === "orgRole"} /> To organization role
+            </label>
+            <Select name="approvalsRoleId" aria-label="Organization role" defaultValue={rules.approvalsRoleId ?? ""} options={roles.map((r) => ({ value: r.id, label: `${r.name} (${ORG_LEVEL_LABEL[r.level]})` }))} placeholder="— Choose a role —" className="w-72" />
+          </div>
+          <FieldError name="approvalsRoleId" />
+          <p className="text-xs text-slate-500">
+            While an approver is on leave and has not delegated their approvals themself, the holder of this role for the approver&apos;s own site or department decides them for them, sees them among their approvals and is told of new ones. An approver&apos;s own delegation always comes first.
           </p>
         </fieldset>
         <Checkbox name="technicians" label="Technicians can set up delegation" defaultChecked={rules.technicians} />

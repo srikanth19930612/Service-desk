@@ -9,7 +9,9 @@ test("the Delegation page saves what happens to requests of a technician on leav
   test.setTimeout(120_000);
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   await page.goto("/admin/delegation");
-  const action = (label: string) => page.getByRole("radio", { name: label, exact: true });
+  // The approvals section (Phase 260) has its own "Take no action": stay inside the requests one.
+  const requests = () => page.getByRole("group", { name: "Requests of a technician on leave" });
+  const action = (label: string) => requests().getByRole("radio", { name: label, exact: true });
   const basis = (label: string) => page.getByRole("radiogroup", { name: "Based on" }).getByRole("radio", { name: label, exact: true });
   await expect(page.getByRole("group", { name: "Requests of a technician on leave" })).toBeVisible();
   const before = {

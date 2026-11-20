@@ -388,6 +388,13 @@ export const SETTINGS = {
      */
     requestOwnership: z.enum(["none", "unassign"]).default("none"),
     requestBasedOn: z.enum(["created", "due", "assignment"]).default("created"),
+    /**
+     * Phase 260, the reference's Delegate Approvals: "orgRole" lets the holder of this organization
+     * role (for the approver's own site or department) act for an approver on leave who has no
+     * delegation of their own. "none" (the default) leaves their approvals waiting.
+     */
+    approvals: z.enum(["none", "orgRole"]).default("none"),
+    approvalsRoleId: z.string().nullable().default(null),
   }),
   /**
    * Phase 255, the reference's Maintenance Management > Configuration > Maintenance ID Settings:

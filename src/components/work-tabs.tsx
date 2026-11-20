@@ -328,6 +328,9 @@ const ACTION_LABELS: Record<string, string> = {
   "approval.sent": "Sent for approval",
   "approval.approved": "Approved",
   "approval.rejected": "Rejected",
+  // Phase 262: ad-hoc delegation of one problem approval.
+  "approval.delegated": "Approval delegated",
+  "approval.delegation_taken_back": "Approval taken back",
   "attachment.added": "File attached",
   "attachment.removed": "Attachment removed",
 };

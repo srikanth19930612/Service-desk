@@ -137,13 +137,13 @@ export async function actingFor(tx: Tx, approverId: string, actorId: string | nu
   return { onBehalfOf: approver?.name ?? null };
 }
 
-// Phase 261: ad-hoc delegation of one request approval -------------------------------------------
+// Phase 261: ad-hoc delegation of one approval (request; Phase 262 problem, change and release levels)
 
 /** Ad-hoc delegations count only while delegation and ad-hoc delegation are both on. */
 const adHocOn = (rules: Rules) => rules.enabled && rules.adHoc;
 
 /**
- * Whether `actorId` may decide (or ask about) this request approval, and on whose behalf: its
+ * Whether `actorId` may decide (or ask about) this approval (of any kind), and on whose behalf: its
  * ad-hoc delegate (able to act) first, for the approver; the approver themself unless they may not
  * act while it is delegated; then everyone `actingFor` allows (their own delegates, a role holder).
  */
@@ -161,15 +161,34 @@ export async function actingForApproval(tx: Tx, approval: { approverId: string; 
 }
 
 /**
- * The request approvals `userId` may decide now, as a filter that says the same as
+ * Phase 262: a filter of the fields every approval model shares (request approvals and problem,
+ * change and release approval levels: approverId, delegatedToId, delegatedTo), so one scope serves
+ * them all.
+ */
+type ScopePart =
+  | { approverId: string | { in: string[] } }
+  | { approverId: string; NOT: { delegatedToId: { not: null }; delegatedTo: Prisma.UserWhereInput } }
+  | { delegatedToId: string; delegatedTo: Prisma.UserWhereInput }
+  | { approverId: string; delegatedToId: { not: null } };
+export type ApprovalScope = { OR: ScopePart[] } | { id: string };
+
+/**
+ * Phase 262: the approver's own approvals they delegated ad hoc, of any kind. My approvals lists the
+ * waiting ones to take back (not to decide): with "original approver may act" off they are out of
+ * the approver's scope, and taking back must stay possible whatever the settings.
+ */
+export const delegatedByScope = (userId: string): ApprovalScope => ({ OR: [{ approverId: userId, delegatedToId: { not: null } }] });
+
+/**
+ * The approvals `userId` may decide now (of any kind), as a filter that says the same as
  * `actingForApproval`: their own (unless delegated away to an able delegate while the original
  * approver may not act), those of the people they cover, and those delegated to them ad hoc.
  */
-export async function approvalScopeFor(tx: Tx, userId: string, now = new Date()): Promise<Prisma.ApprovalWhereInput> {
+export async function approvalScopeFor(tx: Tx, userId: string, now = new Date()): Promise<ApprovalScope> {
   const rules = await getSetting("delegation", tx);
   const ids = await approverIdsFor(tx, userId, now);
   const others = ids.filter((id) => id !== userId);
-  const parts: Prisma.ApprovalWhereInput[] = [];
+  const parts: ScopePart[] = [];
   if (ids.includes(userId)) {
     const awayFromMe = adHocOn(rules) && !rules.originalApproverActs;
     parts.push(awayFromMe ? { approverId: userId, NOT: { delegatedToId: { not: null }, delegatedTo: ABLE_DELEGATE } } : { approverId: userId });
@@ -177,6 +196,11 @@ export async function approvalScopeFor(tx: Tx, userId: string, now = new Date())
   if (others.length) parts.push({ approverId: { in: others } });
   if (adHocOn(rules)) parts.push({ delegatedToId: userId, delegatedTo: ABLE_DELEGATE });
   return parts.length ? { OR: parts } : { id: "" };
+}
+
+/** Phase 262: whether ad-hoc delegation of single approvals is allowed now (Delegation settings). */
+export async function adHocDelegationOn(tx: Tx = db) {
+  return adHocOn(await getSetting("delegation", tx));
 }
 
 /** The ad-hoc delegate of an approval who should hear about it (reminders): active and able, while it counts. */

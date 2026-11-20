@@ -9,7 +9,7 @@ import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { levelOutcome, RULE_LABEL } from "@/lib/approval-rule";
 import { db } from "@/lib/db";
-import { actingFor, delegatesOf } from "@/lib/delegation";
+import { actingForApproval, delegatesOf, type ApprovalScope } from "@/lib/delegation";
 import { appUrl, enqueueEmail } from "@/lib/mail/outbox";
 import { getSetting } from "@/lib/settings";
 import { recordWork } from "@/lib/work/items";
@@ -33,7 +33,7 @@ export const ChangeLevelSchema = z.object({
 
 const owner = (changeId: string) => ({ kind: "change" as const, id: changeId });
 
-async function changeLink(tx: Tx, changeId: string) {
+export async function changeLink(tx: Tx, changeId: string) {
   const [c, itsm] = await Promise.all([tx.change.findUniqueOrThrow({ where: { id: changeId }, select: { number: true, title: true } }), getSetting("itsm", tx)]);
   return { ref: `${itsm.changePrefix}${c.number}`, title: c.title, url: `${appUrl()}/changes/${c.number}?tab=stages` };
 }
@@ -122,7 +122,8 @@ export async function decideChangeApproval(approvalId: string, decision: "APPROV
   await db.$transaction(async (tx) => {
     const approval = await tx.changeApproval.findUnique({ where: { id: approvalId }, include: { level: { include: { change: { select: { id: true, stage: true, isDeleted: true, completedAt: true } } } } } });
     if (!approval) throw new ChangeError("That approval no longer exists.");
-    const acting = await actingFor(tx, approval.approverId, actor.id);
+    // Phase 262: its ad-hoc delegate decides it too, on the approver's behalf.
+    const acting = await actingForApproval(tx, approval, actor.id);
     if (!acting) throw new ChangeError("This approval is assigned to someone else.");
     const level = approval.level;
     if (approval.status !== "PENDING" || level.status !== "PENDING" || !level.isActive) throw new ChangeError("This approval is no longer waiting for you.");
@@ -150,10 +151,13 @@ export const changeApprovalLevels = (changeId: string) =>
   db.changeApprovalLevel.findMany({
     where: { changeId },
     orderBy: [{ stage: "asc" }, { position: "asc" }],
-    include: { createdBy: { select: { name: true } }, approvals: { orderBy: { createdAt: "asc" }, include: { approver: { select: { id: true, name: true } } } } },
+    include: {
+      createdBy: { select: { name: true } },
+      approvals: { orderBy: { createdAt: "asc" }, include: { approver: { select: { id: true, name: true } }, delegatedTo: { select: { name: true } } } },
+    },
   });
 
-/** Change approvals waiting on these approvers (themselves and the people who delegated to them). */
-export function pendingChangeApprovalWhere(ids: string[]): Prisma.ChangeApprovalWhereInput {
-  return { approverId: { in: ids }, status: "PENDING", level: { isActive: true, status: "PENDING", change: DECIDABLE_CHANGE } };
+/** Phase 262: change approvals waiting, within a person's scope (approvalScopeFor: theirs, those they cover, those delegated to them). */
+export function pendingChangeApprovalWhereIn(scope: ApprovalScope): Prisma.ChangeApprovalWhereInput {
+  return { AND: [scope, { status: "PENDING", level: { isActive: true, status: "PENDING", change: DECIDABLE_CHANGE } }] };
 }

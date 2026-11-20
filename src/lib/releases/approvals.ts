@@ -8,7 +8,7 @@ import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { levelOutcome, RULE_LABEL } from "@/lib/approval-rule";
 import { db } from "@/lib/db";
-import { actingFor, delegatesOf } from "@/lib/delegation";
+import { actingForApproval, delegatesOf, type ApprovalScope } from "@/lib/delegation";
 import { appUrl, enqueueEmail } from "@/lib/mail/outbox";
 import { getSetting } from "@/lib/settings";
 import { recordWork } from "@/lib/work/items";
@@ -32,7 +32,7 @@ export const ReleaseLevelSchema = z.object({
 
 const owner = (releaseId: string) => ({ kind: "release" as const, id: releaseId });
 
-async function releaseLink(tx: Tx, releaseId: string) {
+export async function releaseLink(tx: Tx, releaseId: string) {
   const [r, itsm] = await Promise.all([tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { number: true, title: true } }), getSetting("itsm", tx)]);
   return { ref: `${itsm.releasePrefix}${r.number}`, title: r.title, url: `${appUrl()}/releases/${r.number}?tab=stages` };
 }
@@ -123,7 +123,8 @@ export async function decideReleaseApproval(approvalId: string, decision: "APPRO
   await db.$transaction(async (tx) => {
     const approval = await tx.releaseApproval.findUnique({ where: { id: approvalId }, include: { level: { include: { release: { select: { id: true, stage: true, isDeleted: true, completedAt: true } } } } } });
     if (!approval) throw new ReleaseError("That approval no longer exists.");
-    const acting = await actingFor(tx, approval.approverId, actor.id);
+    // Phase 262: its ad-hoc delegate decides it too, on the approver's behalf.
+    const acting = await actingForApproval(tx, approval, actor.id);
     if (!acting) throw new ReleaseError("This approval is assigned to someone else.");
     const level = approval.level;
     if (approval.status !== "PENDING" || level.status !== "PENDING" || !level.isActive) throw new ReleaseError("This approval is no longer waiting for you.");
@@ -152,10 +153,13 @@ export const releaseApprovalLevels = (releaseId: string) =>
   db.releaseApprovalLevel.findMany({
     where: { releaseId },
     orderBy: [{ stage: "asc" }, { position: "asc" }],
-    include: { createdBy: { select: { name: true } }, approvals: { orderBy: { createdAt: "asc" }, include: { approver: { select: { id: true, name: true } } } } },
+    include: {
+      createdBy: { select: { name: true } },
+      approvals: { orderBy: { createdAt: "asc" }, include: { approver: { select: { id: true, name: true } }, delegatedTo: { select: { name: true } } } },
+    },
   });
 
-/** Release approvals waiting on these approvers (themselves and the people who delegated to them). */
-export function pendingReleaseApprovalWhere(ids: string[]): Prisma.ReleaseApprovalWhereInput {
-  return { approverId: { in: ids }, status: "PENDING", level: { isActive: true, status: "PENDING", release: DECIDABLE_RELEASE } };
+/** Phase 262: release approvals waiting, within a person's scope (approvalScopeFor: theirs, those they cover, those delegated to them). */
+export function pendingReleaseApprovalWhereIn(scope: ApprovalScope): Prisma.ReleaseApprovalWhereInput {
+  return { AND: [scope, { status: "PENDING", level: { isActive: true, status: "PENDING", release: DECIDABLE_RELEASE } }] };
 }

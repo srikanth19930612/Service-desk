@@ -5659,13 +5659,60 @@ The reference's Delegation page has "Enable ad-hoc delegations for approvals": a
 - **Setup > Automation > Delegation > "Enable ad-hoc delegations for approvals"** (off by default; only while delegation is enabled).
 - **My approvals:** on each of their own pending request approvals, the approver can "Delegate this approval to (email)" someone active who can sign in (not themself). The card then says "Delegated to …" and offers "Take back". The delegate is told, as an approver is, and the request's history says who it was delegated to (`src/lib/requests/approval-delegation.ts`).
 - **The delegate** sees it among their approvals ("On behalf of" the approver) and can decide it or ask Need more info, on the approver's behalf; the history says so. One hop: only the approver delegates, so the delegate cannot pass it on. Reminders (Phase 251) go to the delegate as well as the approver. The request's Approvals tab shows "Delegated to …".
-- **The approver** may still decide it while "Allow the original approver to act" is on; off, they wait while the delegate can act. A delegate who can no longer act (inactive, locked out, anonymized) hands it back, as does turning ad-hoc delegation (or delegation) off: such delegations then count for nothing. The approver can take it back at any time, whatever the settings; the history says so.
+- **The approver** may still decide it while "Allow the original approver to act" is on; off, they wait while the delegate can act. A delegate who can no longer act (inactive, locked out, anonymized) hands it back, as does turning ad-hoc delegation (or delegation) off: such delegations then count for nothing. The approver can take it back at any time until it is decided, whatever the settings; the history says so. While they wait, My approvals lists it under "Delegated by you" (Phase 262), so Take back stays in reach.
 - **One rule for lists and decisions** (`approvalScopeFor` and `actingForApproval` in `src/lib/delegation.ts`): My approvals, its count, the portal summary and the Approvals tab show exactly the approvals the person may decide.
 - **Data:** Approval.delegatedToId and delegatedAt. One migration.
-- **Not built:** ad-hoc delegation of problem, change and release approvals and CAB votes, and change or release managers delegating within their modules.
+- **Not built:** ad-hoc delegation of problem, change and release approvals (built in Phase 262) and CAB votes, and change or release managers delegating within their modules.
 - **Tests:**
   - **An integration test:** refused while off, to anyone but the approver and to the approver themself; the delegate is told, decides and asks on the approver's behalf with history, and cannot pass it on, while someone else cannot act; the approver acts while allowed and waits when not; a delegate who cannot sign in, or ad-hoc delegation turned off, hands it back; taking back works with it off; reminders reach the delegate; for each case the lists and the decisions agree. The earlier approval and delegation tests still pass.
   - **A browser test:** with it on, an approver delegates a request approval from My approvals, sees "Delegated to", takes it back and decides it; the setting is put back afterwards.
+
+## Phase 262 — Ad-hoc delegation of problem, change and release approvals
+
+The reference lets approvers delegate their approvals in every module. Phase 261 did this for request approvals only. This phase extends it to the approval levels of problems (Phase 44), releases (Phase 134) and changes (Phase 137).
+
+- **The same setting:** "Enable ad-hoc delegations for approvals" (with delegation enabled) now covers every approval kind. There is no new setting.
+- **My approvals:** on their own pending problem, change or release approval, the approver can use "Delegate this approval to (email)".
+  - The delegate must be an active technician who can sign in, not the approver: only technicians approve these levels.
+  - The card then shows "Delegated to …" and a "Take back" button.
+  - The delegate gets an email saying whose approval it is and pointing to My approvals.
+  - The record's history records the delegation in the module's own style: "approval.delegated" on a problem, "change.approval_delegated" and "release.approval_delegated" on changes and releases. A take-back is recorded the same way.
+  - The shared code is in `src/lib/approval-level-delegation.ts`; the actions are in `src/app/approvals/delegation-actions.ts`.
+- **The delegate** sees the approval in My approvals, marked "On behalf of" the approver, and decides it there or on the record's tab. The decision's history names the approver.
+  - One hop: only the approver delegates.
+  - The rules match request approvals:
+    - the approver may still act while "Allow the original approver to act" is on;
+    - a delegate who can no longer act hands the approval back, and so does turning ad-hoc delegation off;
+    - taking it back works whatever the settings, until the approval is decided. After that the delegation stays on record, for requests too.
+- **"Delegated by you" on My approvals:** with "Allow the original approver to act" off, a delegated approval is no longer the approver's to decide, so it leaves their list.
+  - It then shows in this section, for all four kinds, with "Delegated to …" and only a Take back button.
+  - These approvals wait on the delegate, so they are not counted as waiting for the approver.
+  - Before this, nothing on screen offered Take back in that case.
+  - The filter is `delegatedByScope` in `src/lib/delegation.ts`.
+- **One rule for lists and decisions:** `approvalScopeFor` now returns a filter shape shared by all four approval models (`ApprovalScope`). `actingForApproval` decides problem, change and release approvals too. My approvals, its count and the record tabs all show exactly the approvals the person may decide.
+  - The record tabs are the problem's Approvals tab and the change and release Stages tabs. They show "Delegated to …" beside the approver.
+  - This also fixes an older mismatch. The page used to list a covered approver's own problem, change and release approvals and CAB votes, even while "original approver may act" was off and a delegate covered them. The count already left those out, and deciding them was refused. The page now follows the count.
+- **Change history** now has labels for the change approval-level events (added, deleted, sent, approved, rejected), which it lacked.
+- **Data:** delegatedToId and delegatedAt on ProblemApproval, ChangeApproval and ReleaseApproval. One migration.
+- **Not built:**
+  - **CAB votes:** a vote is a board seat, not an approval to hand on.
+  - **Change and release managers delegating other people's approvals within their modules:** this is a different action (delegating without the approver), and its own phase.
+- **Tests:**
+  - **An integration test**, run for each of the three kinds:
+    - refused while off, to anyone but the approver, to a requester and to the approver themself;
+    - the delegate is emailed and decides on the approver's behalf, with history, and cannot pass it on;
+    - a decided approval cannot be delegated or taken back;
+    - the approver waits when not allowed to act, and finds the approval under "Delegated by you" until they take it back (the request test checks this too);
+    - a delegate who cannot sign in, or ad-hoc delegation turned off, hands it back;
+    - only the approver takes it back, and taking back works with the setting off;
+    - in every case the lists and the decisions agree.
+
+    A further case: an approver covered by a dated delegation, with the original approver kept out, finds their approvals with their delegate. The earlier approval and delegation tests still pass.
+  - **Two browser tests:**
+    - With the setting on, an approver delegates a problem approval from My approvals, takes it back and delegates it again. The technician then sees it "On behalf of" the approver and decides it, and the problem's history shows the delegation and the take-back.
+    - With the original approver kept out, the delegated approval moves to "Delegated by you" with only Take back. Taken back, it returns to the approver, who decides it.
+
+    The settings are put back afterwards.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

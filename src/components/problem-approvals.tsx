@@ -4,7 +4,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Badge, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { addApprovalLevelAction, decideProblemApprovalAction, deleteApprovalLevelAction } from "@/app/(console)/problems/approval-actions";
 import { db } from "@/lib/db";
-import { approverIdsFor } from "@/lib/delegation";
+import { approvalScopeFor } from "@/lib/delegation";
 import { isProblemDecidable, problemApprovalLevels, RULE_LABEL } from "@/lib/problems/approvals";
 import { formatDateTime } from "@/lib/time";
 
@@ -19,7 +19,11 @@ export async function ProblemApprovalsTab({ problem, userId, canEdit }: { proble
   const [levels, technicians, actFor] = await Promise.all([
     problemApprovalLevels(problem.id),
     canEdit ? db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 500 }) : [],
-    approverIdsFor(db, userId),
+    // The viewer decides the approvals in their scope (Phase 262): their own, those delegated to them,
+    // ad hoc or by date, and those of approvers they cover; the same rule the server enforces.
+    approvalScopeFor(db, userId).then((scope) =>
+      db.problemApproval.findMany({ where: { AND: [scope, { level: { problemId: problem.id } }] }, select: { id: true } }).then((rows) => rows.map((r) => r.id)),
+    ),
   ]);
   const rejected = levels.some((l) => l.status === "REJECTED");
   return (
@@ -54,9 +58,10 @@ export async function ProblemApprovalsTab({ problem, userId, canEdit }: { proble
                   <span className="font-medium">{a.approver.name}</span>
                   <Badge color={DECISION[a.status].color}>{DECISION[a.status].label}</Badge>
                   {a.actedAt ? <span className="text-[0.8rem] text-sd-muted">{formatDateTime(a.actedAt)}</span> : null}
+                  {a.delegatedTo && a.status === "PENDING" ? <span className="text-[0.8rem] text-sd-muted">Delegated to {a.delegatedTo.name}</span> : null}
                 </div>
                 {a.comment ? <p className="mt-1 whitespace-pre-wrap text-slate-600">{a.comment}</p> : null}
-                {decidable && l.isActive && l.status === "PENDING" && a.status === "PENDING" && actFor.includes(a.approver.id) ? (
+                {decidable && l.isActive && l.status === "PENDING" && a.status === "PENDING" && actFor.includes(a.id) ? (
                   <ActionForm action={decideProblemApprovalAction.bind(null, a.id)} submitLabel="Submit decision" className="mt-2 max-w-lg space-y-2">
                     <Field label="Decision" name="decision" id={`decision-${a.id}`}>
                       <Select

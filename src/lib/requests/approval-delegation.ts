@@ -37,6 +37,8 @@ export async function takeBackApproval(approvalId: string, actor: Actor & { id: 
     const approval = await tx.approval.findUnique({ where: { id: approvalId }, include: { stage: { select: { stage: true, requestId: true } }, delegatedTo: { select: { name: true } } } });
     if (!approval || approval.approverId !== actor.id) throw new RequestError("Only the approver can take this approval back.");
     if (!approval.delegatedToId) throw new RequestError("This approval is not delegated.");
+    // Phase 262: once decided, the delegation is part of the record and stays.
+    if (approval.status !== "PENDING") throw new RequestError("This approval has been decided.");
     await tx.approval.update({ where: { id: approvalId }, data: { delegatedToId: null, delegatedAt: null } });
     await recordHistory(tx, approval.stage.requestId, actor, "approval.delegation_taken_back", { stage: approval.stage.stage, reason: `Taken back from ${approval.delegatedTo?.name ?? "the delegate"}` });
   });

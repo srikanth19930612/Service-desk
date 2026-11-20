@@ -297,9 +297,12 @@ model User {
   announcements              Announcement[]             @relation("AnnouncementAuthor")
   announcementComments       AnnouncementComment[]
   announcementFollows        AnnouncementFollower[]
-  problemApprovals           ProblemApproval[]
-  releaseApprovals           ReleaseApproval[]
-  changeApprovals            ChangeApproval[]
+  problemApprovals           ProblemApproval[]          @relation("ProblemApprover")
+  releaseApprovals           ReleaseApproval[]          @relation("ReleaseApprover")
+  changeApprovals            ChangeApproval[]           @relation("ChangeApprover")
+  problemApprovalsDelegated  ProblemApproval[]          @relation("ProblemApprovalAdHocDelegate")
+  releaseApprovalsDelegated  ReleaseApproval[]          @relation("ReleaseApprovalAdHocDelegate")
+  changeApprovalsDelegated   ChangeApproval[]           @relation("ChangeApprovalAdHocDelegate")
   solutionComments           SolutionComment[]
   solutionTopicsOwned        SolutionTopic[]            @relation("SolutionTopicOwner")
   taskComments               TaskComment[]
@@ -1757,15 +1760,19 @@ model ReleaseApprovalLevel {
 }
 
 model ReleaseApproval {
-  id         String               @id @default(cuid())
-  levelId    String
-  level      ReleaseApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
-  approverId String
-  approver   User                 @relation(fields: [approverId], references: [id], onDelete: Cascade)
-  status     ApprovalDecision     @default(PENDING)
-  comment    String?
-  actedAt    DateTime?
-  createdAt  DateTime             @default(now())
+  id            String               @id @default(cuid())
+  levelId       String
+  level         ReleaseApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  approverId    String
+  approver      User                 @relation("ReleaseApprover", fields: [approverId], references: [id], onDelete: Cascade)
+  status        ApprovalDecision     @default(PENDING)
+  comment       String?
+  actedAt       DateTime?
+  /// Phase 262: ad-hoc delegation of this one approval by its approver (Delegation settings).
+  delegatedToId String?
+  delegatedTo   User?                @relation("ReleaseApprovalAdHocDelegate", fields: [delegatedToId], references: [id], onDelete: SetNull)
+  delegatedAt   DateTime?
+  createdAt     DateTime             @default(now())
 
   @@unique([levelId, approverId])
   @@index([approverId, status])
@@ -1793,30 +1800,38 @@ model ChangeApprovalLevel {
 }
 
 model ChangeApproval {
-  id         String              @id @default(cuid())
-  levelId    String
-  level      ChangeApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
-  approverId String
-  approver   User                @relation(fields: [approverId], references: [id], onDelete: Cascade)
-  status     ApprovalDecision    @default(PENDING)
-  comment    String?
-  actedAt    DateTime?
-  createdAt  DateTime            @default(now())
+  id            String              @id @default(cuid())
+  levelId       String
+  level         ChangeApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  approverId    String
+  approver      User                @relation("ChangeApprover", fields: [approverId], references: [id], onDelete: Cascade)
+  status        ApprovalDecision    @default(PENDING)
+  comment       String?
+  actedAt       DateTime?
+  /// Phase 262: ad-hoc delegation of this one approval by its approver (Delegation settings).
+  delegatedToId String?
+  delegatedTo   User?               @relation("ChangeApprovalAdHocDelegate", fields: [delegatedToId], references: [id], onDelete: SetNull)
+  delegatedAt   DateTime?
+  createdAt     DateTime            @default(now())
 
   @@unique([levelId, approverId])
   @@index([approverId, status])
 }
 
 model ProblemApproval {
-  id         String               @id @default(cuid())
-  levelId    String
-  level      ProblemApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
-  approverId String
-  approver   User                 @relation(fields: [approverId], references: [id], onDelete: Cascade)
-  status     ApprovalDecision     @default(PENDING)
-  comment    String?
-  actedAt    DateTime?
-  createdAt  DateTime             @default(now())
+  id            String               @id @default(cuid())
+  levelId       String
+  level         ProblemApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  approverId    String
+  approver      User                 @relation("ProblemApprover", fields: [approverId], references: [id], onDelete: Cascade)
+  status        ApprovalDecision     @default(PENDING)
+  comment       String?
+  actedAt       DateTime?
+  /// Phase 262: ad-hoc delegation of this one approval by its approver (Delegation settings).
+  delegatedToId String?
+  delegatedTo   User?                @relation("ProblemApprovalAdHocDelegate", fields: [delegatedToId], references: [id], onDelete: SetNull)
+  delegatedAt   DateTime?
+  createdAt     DateTime             @default(now())
 
   @@unique([levelId, approverId])
   @@index([approverId, status])

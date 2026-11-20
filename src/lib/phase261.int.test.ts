@@ -6,7 +6,7 @@
 import { DateTime } from "luxon";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { actingForApproval, approvalScopeFor } from "@/lib/delegation";
+import { actingForApproval, approvalScopeFor, delegatedByScope } from "@/lib/delegation";
 import { pendingApprovalCount, pendingApprovalWhereIn } from "@/lib/my-approvals";
 import { delegateApproval, takeBackApproval } from "@/lib/requests/approval-delegation";
 import { onOperationalDay } from "@/lib/requests/approval-reminder-time";
@@ -107,6 +107,8 @@ describe("ad-hoc delegation of one approval", () => {
     expect(history.map((h) => h.action)).toEqual(["approval.delegated", "approval.info_requested", "approval.approved"]);
     expect(JSON.stringify(history[0].changes)).toContain("Delegated to P261 delegate");
     expect(JSON.stringify(history[2].changes)).toContain('"onBehalfOf":"P261 approver"');
+    // Phase 262: decided, it cannot be taken back; the delegation stays on record.
+    await expect(takeBackApproval(a.id, people.approver)).rejects.toThrow("This approval has been decided.");
   });
 
   it("keeps the approver out while they may not act, hands it back when the delegate cannot, and is always taken back", async () => {
@@ -115,6 +117,9 @@ describe("ad-hoc delegation of one approval", () => {
     await delegateApproval(a.id, people.delegate.id, people.approver);
     expect(await canAct(a.id, people.approver)).toBe(false);
     await expect(decideApproval(a.id, "APPROVED", null, people.approver)).rejects.toThrow("This approval is assigned to someone else.");
+    // Phase 262: out of their own list, it is in "Delegated by you" on My approvals, to take back.
+    const handed = () => db.approval.count({ where: { AND: [pendingApprovalWhereIn(delegatedByScope(people.approver.id)), { id: a.id }] } });
+    expect(await handed()).toBe(1);
     // A delegate who can no longer sign in hands it back.
     await db.user.update({ where: { id: people.delegate.id }, data: { loginEnabled: false } });
     try {
@@ -129,6 +134,7 @@ describe("ad-hoc delegation of one approval", () => {
     expect(await canAct(a.id, people.approver)).toBe(true);
     await takeBackApproval(a.id, people.approver);
     expect((await db.approval.findUniqueOrThrow({ where: { id: a.id } })).delegatedToId).toBeNull();
+    expect(await handed()).toBe(0);
     await expect(takeBackApproval(a.id, people.approver)).rejects.toThrow("This approval is not delegated.");
   });
 

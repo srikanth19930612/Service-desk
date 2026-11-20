@@ -52,7 +52,7 @@ import { saveChangeStageScheduleAction, saveNextReviewAction } from "../actions"
 import { can, requireUser } from "@/lib/auth/session";
 import { loadChangeOptions } from "@/lib/changes/options";
 import { CHANGE_APPROVAL_STAGES, changeApprovalLevels } from "@/lib/changes/approvals";
-import { approverIdsFor } from "@/lib/delegation";
+import { approvalScopeFor } from "@/lib/delegation";
 import { StageApprovals } from "@/components/stage-approvals";
 import { addChangeApprovalLevelAction, decideChangeApprovalAction, deleteChangeApprovalLevelAction } from "../approval-actions";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -153,6 +153,14 @@ const HISTORY_LABELS: Record<string, string> = {
   "cab.rejected_vote": "CAB member rejected",
   "cab.approved": "CAB approved the change",
   "cab.rejected": "CAB rejected the change",
+  "change.approval_level_added": "Approval level added",
+  "change.approval_level_deleted": "Approval level deleted",
+  "change.approval_sent": "Sent for approval",
+  "change.approval_approved": "Approved",
+  "change.approval_rejected": "Rejected",
+  // Phase 262: ad-hoc delegation of one approval.
+  "change.approval_delegated": "Approval delegated",
+  "change.approval_delegation_taken_back": "Approval taken back",
 };
 
 const CAB_BADGE = {
@@ -257,12 +265,15 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
   const open = !change.completedAt && !change.isDeleted;
   // The person's change roles decide which stages they may edit, see and sign off (Setup > Change roles).
   const [rights, signOff, customRoles] = await Promise.all([stageRights(user, "CHANGE", change.id), stageSignOff("CHANGE", change.id), customRoleHolders("CHANGE", change.id)]);
-  // Each stage's approval levels (Phase 137), the people the viewer decides for, and approvers to pick.
+  // Each stage's approval levels (Phase 137), the approvals the viewer decides (Phase 262: those in
+  // their scope, ad-hoc delegations included), and approvers to pick.
   const [approvalLevels, actFor, approverChoices] =
     tab === "stages"
       ? await Promise.all([
           changeApprovalLevels(change.id),
-          approverIdsFor(db, user.id),
+          approvalScopeFor(db, user.id).then((scope) =>
+            db.changeApproval.findMany({ where: { AND: [scope, { level: { changeId: change.id } }] }, select: { id: true } }).then((rows) => rows.map((r) => r.id)),
+          ),
           db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 500 }),
         ])
       : [[], [], []];

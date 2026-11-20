@@ -8,9 +8,10 @@ import { Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { impactAnalysis } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
-import { approvalScopeFor, delegatorsOf } from "@/lib/delegation";
+import type { LevelKind } from "@/lib/approval-level-delegation";
+import { approvalScopeFor, approverIdsFor, delegatedByScope, delegatorsOf } from "@/lib/delegation";
 import { pendingApprovalWhereIn, pendingCabVoteWhere } from "@/lib/my-approvals";
-import { pendingProblemApprovalWhere, RULE_LABEL } from "@/lib/problems/approvals";
+import { pendingProblemApprovalWhereIn, RULE_LABEL } from "@/lib/problems/approvals";
 import { pendingSignOffs } from "@/lib/stage-roles";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
@@ -20,11 +21,12 @@ import { approveReleaseStageAction } from "../(console)/releases/actions";
 import { decideProblemApprovalAction } from "../(console)/problems/approval-actions";
 import { decideReleaseApprovalAction } from "../(console)/releases/approval-actions";
 import { decideChangeApprovalAction } from "../(console)/changes/approval-actions";
-import { pendingChangeApprovalWhere } from "@/lib/changes/approvals";
+import { pendingChangeApprovalWhereIn } from "@/lib/changes/approvals";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
-import { pendingReleaseApprovalWhere } from "@/lib/releases/approvals";
+import { pendingReleaseApprovalWhereIn } from "@/lib/releases/approvals";
 import { RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
 import { decide, delegateApprovalAction, takeBackApprovalAction } from "../(console)/requests/[number]/actions";
+import { delegateLevelApprovalAction, takeBackLevelApprovalAction } from "./delegation-actions";
 
 // Open to every signed-in user: approvers are often managers without console access. The
 // layout puts it in the console for technicians and in the portal for everyone else.
@@ -33,10 +35,15 @@ export default async function MyApprovalsPage() {
   const isTechnician = user.userType === "TECHNICIAN";
   // Approvals of people who delegated theirs to this person are shown too, marked as such.
   const delegators = await delegatorsOf(db, user.id);
-  const approverIds = [user.id, ...delegators.map((d) => d.id)];
   const onBehalf = (approverId: string) => (approverId === user.id ? null : delegators.find((d) => d.id === approverId)?.name);
-  // Phase 261: request approvals in the person's scope (theirs, those they cover, those delegated to them).
+  // Phase 261-262: approvals in the person's scope (theirs, those they cover, those delegated to them
+  // ad hoc). CAB votes go by the same people as the count (approverIdsFor), so the person's own wait
+  // while someone covers them and "original approver may act" is off.
   const scope = await approvalScopeFor(db, user.id);
+  const approverIds = await approverIdsFor(db, user.id);
+  /** On whose behalf this person decides it: ad hoc for the approver, or for someone they cover. */
+  const behalfOf = (a: { approverId: string; delegatedToId: string | null; approver: { name: string } }) =>
+    a.delegatedToId === user.id && a.approverId !== user.id ? a.approver.name : onBehalf(a.approverId);
   const [settings, itsm, cabVotes, pending, portal, money, delegation] = await Promise.all([
     getSetting("requests"),
     getSetting("itsm"),
@@ -77,24 +84,38 @@ export default async function MyApprovalsPage() {
   const [signOffs, problemApprovals, releaseApprovals, changeApprovals] = await Promise.all([
     pendingSignOffs(user.id),
     db.problemApproval.findMany({
-      where: pendingProblemApprovalWhere(approverIds),
+      where: pendingProblemApprovalWhereIn(scope),
       orderBy: { createdAt: "asc" },
-      include: { level: { include: { problem: { select: { number: true, title: true, description: true, priority: { select: { name: true } } } }, createdBy: { select: { name: true } } } } },
+      include: {
+        ...whoInclude,
+        level: { include: { problem: { select: { number: true, title: true, description: true, priority: { select: { name: true } } } }, createdBy: { select: { name: true } } } },
+      },
     }),
     // Release stage approval levels sent to them (Phase 134).
     db.releaseApproval.findMany({
-      where: pendingReleaseApprovalWhere(approverIds),
+      where: pendingReleaseApprovalWhereIn(scope),
       orderBy: { createdAt: "asc" },
-      include: { level: { include: { release: { select: { number: true, title: true, description: true, priority: { select: { name: true } } } }, createdBy: { select: { name: true } } } } },
+      include: {
+        ...whoInclude,
+        level: { include: { release: { select: { number: true, title: true, description: true, priority: { select: { name: true } } } }, createdBy: { select: { name: true } } } },
+      },
     }),
     // Change stage approval levels sent to them (Phase 137).
     db.changeApproval.findMany({
-      where: pendingChangeApprovalWhere(approverIds),
+      where: pendingChangeApprovalWhereIn(scope),
       orderBy: { createdAt: "asc" },
-      include: { level: { include: { change: { select: { number: true, title: true, description: true, priority: { select: { name: true } } } }, createdBy: { select: { name: true } } } } },
+      include: {
+        ...whoInclude,
+        level: { include: { change: { select: { number: true, title: true, description: true, priority: { select: { name: true } } } }, createdBy: { select: { name: true } } } },
+      },
     }),
   ]);
+  /** Phase 262: who has a delegated problem, change or release approval, for its approver. */
+  const delegatedTo = (a: { approverId: string; delegatedTo: { name: string } | null }) =>
+    a.approverId === user.id && a.delegatedTo ? <Fact key="delegated" label="Delegated to" value={a.delegatedTo.name} /> : null;
   const waiting = pending.length + cabVotes.length + signOffs.length + problemApprovals.length + releaseApprovals.length + changeApprovals.length;
+  const shown = new Set([...pending, ...problemApprovals, ...releaseApprovals, ...changeApprovals].map((a) => a.id));
+  const handed = (await handedOn(user.id, { ...settings, ...itsm }, isTechnician)).filter((h) => !shown.has(h.id));
 
   return (
     <ListScreen selector={<ViewSelector title="My pending approvals" label="Approval views" count={`${waiting} waiting for your decision`} />}>
@@ -184,13 +205,14 @@ export default async function MyApprovalsPage() {
         ))}
         {changeApprovals.map((a) => {
           const c = a.level.change;
-          const behalf = onBehalf(a.approverId);
+          const behalf = behalfOf(a);
           return (
             <Card key={a.id} className="p-4">
               <CardHead module="change" reference={`${itsm.changePrefix}${c.number}`} title={c.title} href={isTechnician ? `/changes/${c.number}?tab=stages` : null} />
               <Facts
                 items={[
                   behalf ? <Fact key="behalf" label="On behalf of" value={behalf} /> : null,
+                  delegatedTo(a),
                   <Fact key="stage" label="Stage" value={CHANGE_STAGE_LABEL[a.level.stage] ?? a.level.stage} />,
                   <Fact key="level" label="Level" value={`${a.level.position}: ${a.level.name}`} />,
                   <Fact key="rule" label="Rule" value={RULE_LABEL[a.level.rule]} />,
@@ -217,18 +239,20 @@ export default async function MyApprovalsPage() {
                   <FieldError name="comment" />
                 </Field>
               </ActionForm>
+              <LevelDelegation kind="change" approval={a} userId={user.id} adHoc={adHoc} />
             </Card>
           );
         })}
         {releaseApprovals.map((a) => {
           const r = a.level.release;
-          const behalf = onBehalf(a.approverId);
+          const behalf = behalfOf(a);
           return (
             <Card key={a.id} className="p-4">
               <CardHead module="release" reference={`${itsm.releasePrefix}${r.number}`} title={r.title} href={isTechnician ? `/releases/${r.number}?tab=stages` : null} />
               <Facts
                 items={[
                   behalf ? <Fact key="behalf" label="On behalf of" value={behalf} /> : null,
+                  delegatedTo(a),
                   <Fact key="stage" label="Stage" value={RELEASE_STAGE_LABEL[a.level.stage] ?? a.level.stage} />,
                   <Fact key="level" label="Level" value={`${a.level.position}: ${a.level.name}`} />,
                   <Fact key="rule" label="Rule" value={RULE_LABEL[a.level.rule]} />,
@@ -255,18 +279,20 @@ export default async function MyApprovalsPage() {
                   <FieldError name="comment" />
                 </Field>
               </ActionForm>
+              <LevelDelegation kind="release" approval={a} userId={user.id} adHoc={adHoc} />
             </Card>
           );
         })}
         {problemApprovals.map((a) => {
           const p = a.level.problem;
-          const behalf = onBehalf(a.approverId);
+          const behalf = behalfOf(a);
           return (
             <Card key={a.id} className="p-4">
               <CardHead module="problem" reference={`${itsm.problemPrefix}${p.number}`} title={p.title} href={isTechnician ? `/problems/${p.number}?tab=approvals` : null} />
               <Facts
                 items={[
                   behalf ? <Fact key="behalf" label="On behalf of" value={behalf} /> : null,
+                  delegatedTo(a),
                   <Fact key="level" label="Level" value={`${a.level.position}: ${a.level.name}`} />,
                   <Fact key="rule" label="Rule" value={RULE_LABEL[a.level.rule]} />,
                   <Fact key="sent" label="Sent" value={a.level.sentAt ? formatDateTime(a.level.sentAt) : "-"} />,
@@ -292,6 +318,7 @@ export default async function MyApprovalsPage() {
                   <FieldError name="comment" />
                 </Field>
               </ActionForm>
+              <LevelDelegation kind="problem" approval={a} userId={user.id} adHoc={adHoc} />
             </Card>
           );
         })}
@@ -361,8 +388,88 @@ export default async function MyApprovalsPage() {
             </Card>
           );
         })}
+        {handed.length ? (
+          <section aria-label="Delegated by you" className="space-y-3.5">
+            <h2 className="pt-2 text-[0.8667rem] font-semibold text-sd-title">Delegated by you</h2>
+            {handed.map((h) => (
+              <Card key={h.id} className="p-4">
+                <CardHead module={h.module} reference={h.reference} title={h.title} href={h.href} />
+                <Facts items={[<Fact key="to" label="Delegated to" value={h.to} />]} />
+                <div className="mt-2">
+                  <ConfirmButton action={h.takeBack} label="Take back" variant="ghost" />
+                </div>
+              </Card>
+            ))}
+          </section>
+        ) : null}
       </div>
     </ListScreen>
+  );
+}
+
+/** The approver's and the ad-hoc delegate's names, for the problem, change and release cards. */
+const whoInclude = { approver: { select: { name: true } }, delegatedTo: { select: { name: true } } } as const;
+
+type Handed = { id: string; module: "change" | "release" | "problem" | "incident" | "service"; reference: string; title: string; href: string | null; to: string; takeBack: Parameters<typeof ConfirmButton>[0]["action"] };
+
+/**
+ * Phase 262: the waiting approvals, of any kind, that the person delegated ad hoc. The page shows the
+ * ones its lists above leave out (while "original approver may act" is off they are not the person's
+ * to decide), only to take back: taking back works whatever the settings, so it must be reachable.
+ * They wait on the delegate, so they are not counted as waiting for the person.
+ */
+async function handedOn(userId: string, prefixes: { incidentPrefix: string; servicePrefix: string; problemPrefix: string; changePrefix: string; releasePrefix: string }, isTechnician: boolean): Promise<Handed[]> {
+  const byMe = delegatedByScope(userId);
+  const to = { delegatedTo: { select: { name: true } } } as const;
+  const [requests, problems, changes, releases] = await Promise.all([
+    db.approval.findMany({ where: pendingApprovalWhereIn(byMe), orderBy: { createdAt: "asc" }, include: { ...to, stage: { select: { request: { select: { id: true, number: true, kind: true, subject: true } } } } } }),
+    db.problemApproval.findMany({ where: pendingProblemApprovalWhereIn(byMe), orderBy: { createdAt: "asc" }, include: { ...to, level: { select: { problem: { select: { number: true, title: true } } } } } }),
+    db.changeApproval.findMany({ where: pendingChangeApprovalWhereIn(byMe), orderBy: { createdAt: "asc" }, include: { ...to, level: { select: { change: { select: { number: true, title: true } } } } } }),
+    db.releaseApproval.findMany({ where: pendingReleaseApprovalWhereIn(byMe), orderBy: { createdAt: "asc" }, include: { ...to, level: { select: { release: { select: { number: true, title: true } } } } } }),
+  ]);
+  const link = (path: string) => (isTechnician ? path : null);
+  return [
+    ...requests.map((a): Handed => {
+      const r = a.stage.request;
+      return { id: a.id, module: r.kind === "INCIDENT" ? "incident" : "service", reference: formatRef(r, prefixes), title: r.subject, href: link(`/requests/${r.number}?tab=approvals`), to: a.delegatedTo?.name ?? "-", takeBack: takeBackApprovalAction.bind(null, r.id, a.id) };
+    }),
+    ...problems.map((a): Handed => {
+      const p = a.level.problem;
+      return { id: a.id, module: "problem", reference: `${prefixes.problemPrefix}${p.number}`, title: p.title, href: link(`/problems/${p.number}?tab=approvals`), to: a.delegatedTo?.name ?? "-", takeBack: takeBackLevelApprovalAction.bind(null, "problem", a.id) };
+    }),
+    ...changes.map((a): Handed => {
+      const c = a.level.change;
+      return { id: a.id, module: "change", reference: `${prefixes.changePrefix}${c.number}`, title: c.title, href: link(`/changes/${c.number}?tab=stages`), to: a.delegatedTo?.name ?? "-", takeBack: takeBackLevelApprovalAction.bind(null, "change", a.id) };
+    }),
+    ...releases.map((a): Handed => {
+      const r = a.level.release;
+      return { id: a.id, module: "release", reference: `${prefixes.releasePrefix}${r.number}`, title: r.title, href: link(`/releases/${r.number}?tab=stages`), to: a.delegatedTo?.name ?? "-", takeBack: takeBackLevelApprovalAction.bind(null, "release", a.id) };
+    }),
+  ];
+}
+
+/**
+ * Phase 262: the approver hands one problem, change or release approval to someone (while ad-hoc
+ * delegation is on), or takes it back (always), as for request approvals.
+ */
+function LevelDelegation({ kind, approval, userId, adHoc }: { kind: LevelKind; approval: { id: string; approverId: string; delegatedToId: string | null }; userId: string; adHoc: boolean }) {
+  if (approval.approverId !== userId) return null;
+  if (approval.delegatedToId) {
+    return (
+      <div className="mt-2">
+        <ConfirmButton action={takeBackLevelApprovalAction.bind(null, kind, approval.id)} label="Take back" variant="ghost" />
+      </div>
+    );
+  }
+  if (!adHoc) return null;
+  const id = `${kind}-delegate-${approval.id}`;
+  return (
+    <ActionForm action={delegateLevelApprovalAction.bind(null, kind, approval.id)} submitLabel="Delegate" className="mt-2 grid max-w-lg gap-2">
+      <Field label="Delegate this approval to (email)" name="delegateEmail" id={id}>
+        <Input name="delegateEmail" id={id} type="email" autoComplete="off" />
+        <FieldError name="delegateEmail" />
+      </Field>
+    </ActionForm>
   );
 }
 

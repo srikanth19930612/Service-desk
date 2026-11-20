@@ -61,7 +61,7 @@ import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { RELEASE_PROBLEM_KINDS } from "@/lib/record-links";
 import { APPROVAL_STAGES, releaseApprovalLevels } from "@/lib/releases/approvals";
-import { approverIdsFor } from "@/lib/delegation";
+import { approvalScopeFor } from "@/lib/delegation";
 import { StageApprovals } from "@/components/stage-approvals";
 import { addReleaseApprovalLevelAction, decideReleaseApprovalAction, deleteReleaseApprovalLevelAction } from "../approval-actions";
 import { toLocalInput } from "@/lib/local-time";
@@ -126,6 +126,9 @@ const HISTORY_LABELS: Record<string, string> = {
   "release.approval_sent": "Sent for approval",
   "release.approval_approved": "Approved",
   "release.approval_rejected": "Rejected",
+  // Phase 262: ad-hoc delegation of one approval.
+  "release.approval_delegated": "Approval delegated",
+  "release.approval_delegation_taken_back": "Approval taken back",
   "release.problem_linked": "Problem linked",
   "release.problem_unlinked": "Problem unlinked",
   "release.project_linked": "Project linked",
@@ -206,12 +209,15 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
   const open = !release.completedAt && !release.isDeleted;
   // The person's release roles decide which stages they may edit, see and sign off (Setup > Release roles).
   const [rights, signOff, customRoles] = await Promise.all([stageRights(user, "RELEASE", release.id), stageSignOff("RELEASE", release.id), customRoleHolders("RELEASE", release.id)]);
-  // Each stage's approval levels (Phase 134), the people the viewer decides for, and approvers to pick.
+  // Each stage's approval levels (Phase 134), the approvals the viewer decides (Phase 262: those in
+  // their scope, ad-hoc delegations included), and approvers to pick.
   const [approvalLevels, actFor, approverChoices] =
     tab === "stages"
       ? await Promise.all([
           releaseApprovalLevels(release.id),
-          approverIdsFor(db, user.id),
+          approvalScopeFor(db, user.id).then((scope) =>
+            db.releaseApproval.findMany({ where: { AND: [scope, { level: { releaseId: release.id } }] }, select: { id: true } }).then((rows) => rows.map((r) => r.id)),
+          ),
           db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 500 }),
         ])
       : [[], [], []];

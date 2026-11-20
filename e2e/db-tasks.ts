@@ -733,6 +733,42 @@ async function unreadableTrigger(step: string | undefined) {
   console.log(`P289 ${JSON.stringify({ trigger: t.id })}`);
 }
 
+/**
+ * Phase 290: an inactive "E2E P290 SLA" for an inactive site whose first resolution escalation notifies
+ * and reassigns to an inactive technician (the run's own address). "make" prints the ids after "P290 ";
+ * "read" prints what is stored; "off" removes them.
+ */
+async function slaKept(step: string | undefined, email: string | undefined) {
+  if (step === "read") {
+    const s = await db.sla.findFirstOrThrow({ where: { name: "E2E P290 SLA" }, include: { escalations: true } });
+    const e = s.escalations.find((x) => x.kind === "RESOLUTION" && x.level === 1);
+    console.log(`P290 ${JSON.stringify({ siteId: s.siteId, notifyUserIds: e?.notifyUserIds ?? null, reassignToId: e?.reassignToId ?? null })}`);
+    return;
+  }
+  await db.sla.deleteMany({ where: { name: "E2E P290 SLA" } });
+  await db.site.deleteMany({ where: { name: "E2E P290 site" } });
+  if (step === "off") {
+    if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+    return;
+  }
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await db.user.deleteMany({ where: { email } });
+  const gone = await db.user.create({ data: { email, name: "E2E P290 Gone", userType: "TECHNICIAN", isActive: false } });
+  const site = await db.site.create({ data: { name: "E2E P290 site", isActive: false } });
+  const sla = await db.sla.create({
+    data: {
+      name: "E2E P290 SLA",
+      kind: "INCIDENT",
+      isActive: false,
+      siteId: site.id,
+      resolutionMinutes: 480,
+      sortOrder: 9999,
+      escalations: { create: [{ kind: "RESOLUTION", level: 1, offsetMinutes: 30, notifyUserIds: [gone.id], reassignToId: gone.id }] },
+    },
+  });
+  console.log(`P290 ${JSON.stringify({ sla: sla.id, site: site.id, gone: gone.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -784,7 +820,9 @@ const task = process.argv[2];
                                                 ? kept288(process.argv[3], process.argv[4])
                                                 : task === "unreadable-trigger"
                                                   ? unreadableTrigger(process.argv[3])
-                                                  : cleanup())
+                                                  : task === "sla-kept"
+                                                    ? slaKept(process.argv[3], process.argv[4])
+                                                    : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

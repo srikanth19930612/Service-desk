@@ -6454,6 +6454,18 @@ A rule's conditions are stored as one list and read back as a whole. When one co
   - **A browser test:** a trigger with one readable and one unreadable condition shows the warning naming "subject gt abc" and the readable condition, and saving keeps only the readable one. With the old page it fails: there is no warning.
   - **Other browser tests** on the rule editors still pass (Phases 8, 20, 29, 34, 74, 95 and 284, gaps and requests).
 
+## Phase 290 — An SLA keeps its site and escalation technicians switched off since
+
+The SLA page offered active sites and active technicians only, and its save stores what the form sends.
+
+- **The site** of an SLA switched off after it was chosen showed "— All sites —", so the next save, even only to change a target, cleared it and the SLA applied to requests from every site. The page now lists the SLA's own site, marked "(inactive)".
+- **"Also notify" and "Reassign to"** on each escalation listed active technicians only, so a technician switched off since was dropped from "Also notify" and "Reassign to" fell back to "Do not reassign". The page now lists the technicians the escalations already name, marked; new picks still come from active technicians.
+- **Not changed:** what an escalation does with a technician switched off (it still notifies and reassigns as stored). The condition editor still hides values switched off since (they are kept unless that condition's values are changed); that is a later phase.
+- **No migration and no new setting.**
+- **Tests:**
+  - **A browser test:** an SLA for an inactive site whose first resolution escalation notifies and reassigns to an inactive technician shows all three, marked, and keeps them when saved. With the old page it fails: the site shows "— All sites —".
+  - **Other browser tests** on SLAs still pass (Phases 14, 23, 47, 75, 91, 110 and 213).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

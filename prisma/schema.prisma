@@ -186,6 +186,8 @@ model User {
   navTabs                    Json?
   /// Personal request details page layout (tabs, More, blocks); null follows the organisation.
   requestLayout              Json?
+  /// Phase 240: the order of request conversations, "newest" first; null: oldest first.
+  conversationOrder          String?
   /// Columns chosen per list ({ list: column keys }); a list not named shows its defaults.
   listColumns                Json?
   /// Row colours per list (the maintenance lists' Row Color Settings), each person's own.

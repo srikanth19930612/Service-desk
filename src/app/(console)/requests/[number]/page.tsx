@@ -24,6 +24,7 @@ import { formatDateTime, formatDuration } from "@/lib/time";
 import { timerMinutesNow } from "@/lib/requests/service-extras";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { timerActionOf } from "@/lib/requests/request-timer";
+import { conversationOrderFor } from "@/lib/requests/conversation-order-store";
 import { elapsedText, workingOf, workingText } from "@/lib/requests/worklog-timer";
 import { acceptCancelFlagAction, autoStartTimerAction, cancelStatusScheduleAction, changeEditorAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
 import { AutoStartTimer } from "./auto-start-timer";
@@ -533,6 +534,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           compose={compose}
           hide={hide}
           show={show}
+          order={await conversationOrderFor(user.id)}
           viewerId={user.id}
         />
       )}

@@ -27,6 +27,8 @@ import { releaseWhereFor } from "@/lib/releases/scope";
 import { addComment, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
 import { cancelStatusSchedule, checkStatusSchedule, readStatusSchedule, scheduleStatusChange } from "@/lib/requests/status-schedule";
 import { TIMER_TARGET, timerActionOf } from "@/lib/requests/request-timer";
+import { conversationOrderOf } from "@/lib/requests/conversation-order";
+import { saveConversationOrder } from "@/lib/requests/conversation-order-store";
 import {
   addWorklog,
   decideApproval,
@@ -203,6 +205,13 @@ export async function saveResolution(id: string, _: FormState, formData: FormDat
   }
   refresh(request.number);
   return { ok: true, message: "Resolution saved." };
+}
+
+/** Phase 240: the conversation's order, kept for the person on every request. */
+export async function setConversationOrderAction(number: number, order: string) {
+  const user = await requireUser();
+  await saveConversationOrder(user.id, conversationOrderOf(order));
+  revalidatePath(`/requests/${number}`);
 }
 
 export async function postComment(id: string, _: FormState, formData: FormData): Promise<FormState> {

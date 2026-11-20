@@ -5030,6 +5030,37 @@ Seen in the reference on 17 November 2026: a request's Conversations filter read
     - Ticking it shows Request received to the requester; unticking hides it.
     - An open note composer stays open when it is ticked.
 
+## Phase 240 — A request conversation's order
+
+Seen in the reference on 17 November 2026, on the demo's request #36 with a note added for the purpose (and deleted after):
+- **The toggle:** an icon beside the conversation filter switches between newest first and oldest first. Its title names the order it switches to ("Ascending Order", "Descending").
+- **Newest first:** the note came first under a "Today" heading and the description last.
+- **Oldest first:** the description came first.
+- **Remembered:** the choice held after a reload, kept on the server (nothing in the browser's storage). The demo's user was on newest first, and was put back to it.
+- **Collapsing:** the message at the top was shown in full and the others only by their header.
+
+- **The conversation gains the toggle,** after its filter. It is named "Show newest first" or "Show oldest first", for the order it switches to.
+- **The choice is kept on the person's user record** (`conversationOrder`, migration 143), for every request, until they change it. It is saved by a server action, so the address (filters, an open composer) stays as it was.
+- **Newest first:**
+  - The latest message comes first, and the description, which opens every conversation, comes last under its pill.
+  - Auto notifications (Phase 239) take their places by date either way.
+  - Messages of the same moment keep their order (`src/lib/requests/conversation-order.ts`).
+- **Different from the reference:** ours starts at oldest first, as the conversation always read here, so nobody's conversations change until they choose. The demo's user was on newest first.
+- **Not built:**
+  - Day headings ("Today").
+  - Collapsing all but the top message: every message stays shown in full.
+- **Tests:**
+  - **Unit tests:** reading a stored order, the toggle, and the order of messages either way (ties kept, the input untouched).
+  - **An integration test:**
+    - Oldest first until chosen.
+    - Newest first kept for that person only.
+    - Oldest first stored as nothing.
+    - Anything unknown read as oldest first.
+  - **A browser test:**
+    - A request with a note: description then note at first.
+    - Show newest first: note then description, after a reload too, and the toggle the same on another request.
+    - Back to oldest first.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

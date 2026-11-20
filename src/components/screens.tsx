@@ -893,9 +893,14 @@ export function DetailRow({ label, children }: { label: ReactNode; children?: Re
  * A conversation: the pill at the top of the line, then the entries down the line. The
  * caller loads the messages, so each side shows only what its reader may see.
  */
-export function ConversationTimeline({ children, pill = "Description" }: { children: ReactNode; pill?: string }) {
+/**
+ * A conversation: the pill over its first message (the description) and what follows. Phase 240:
+ * newest first, the later messages (`later`, newest first) come above the pill, the description last.
+ */
+export function ConversationTimeline({ children, pill = "Description", later }: { children: ReactNode; pill?: string; later?: ReactNode }) {
   return (
     <div>
+      {later ? <ol className="mb-4 space-y-4">{later}</ol> : null}
       <span className="inline-block rounded-full bg-indigo-50 px-3 py-1 text-[0.75rem] font-bold text-indigo-700">{pill}</span>
       <ol className="mt-4 space-y-4">{children}</ol>
     </div>

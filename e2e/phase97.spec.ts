@@ -18,7 +18,7 @@ test("the request page follows the organisation's layout and a technician's own"
   try {
     await page.goto("/admin/request-layout");
     await page.getByLabel("Worklogs under More").check();
-    await page.getByLabel("Order of Previous requests from the requester").fill("1");
+    await page.getByLabel("Order of Requester details").fill("1");
     await page.getByLabel("Order of Properties").fill("2");
     await page.getByLabel("Order of Associations").fill("3");
     await page.getByRole("button", { name: "Save layout" }).click();

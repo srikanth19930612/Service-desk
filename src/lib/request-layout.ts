@@ -34,7 +34,8 @@ export type DetailBlockKey = (typeof DETAIL_BLOCKS)[number][0];
 export const PANE_BLOCKS = [
   ["properties", "Properties"],
   ["associations", "Associations"],
-  ["previous", "Previous requests from the requester"],
+  // Phase 236: the reference's Requester Details, with the requester's previous requests.
+  ["previous", "Requester details"],
 ] as const;
 export type PaneBlockKey = (typeof PANE_BLOCKS)[number][0];
 

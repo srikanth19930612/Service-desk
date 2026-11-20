@@ -4879,6 +4879,43 @@ Phase 182 left out the reference's WorkLog Timer column and sort on a project's 
     - The column ticked in the Columns menu, showing "I am working on this task" for the timed one only.
     - The sort putting it first.
 
+## Phase 236 — Requester details on a request's page
+
+Seen in the reference on 17 November 2026: a request's page ends its side panel with Requester Details. It shows the requester's name and email, then:
+- **View Full Details:** expands in place to Employee ID, Phone, Mobile, Job Title, Site, Department and Reporting Manager, and reads "Hide Full details" while open.
+- **Previous Requests:** opens "View Requests by <requester>", a dialog with the views All, Pending, On Hold, Completed, Open and Closed Requests, paging, and the columns ID, Subject, Requester Name, Technician, Due by date, Status and Created Date. The current request is included.
+- **Assets Owned:** was seen earlier for a requester with assets.
+- **Remote Connection.**
+
+The dialog was opened and closed; nothing was changed.
+
+- **The side panel's previous-requests card is now Requester details,** with the same parts:
+  - **View full details / Hide full details:** the seven fields, a dash when empty.
+  - **Assets owned (N):** the requester's assets the viewer may see, up to twenty, each linking to its page. Shown only when there are some.
+  - **Previous requests:** opens the dialog.
+  - **The latest few,** listed under it as before ("Previous requests from …").
+  - The request layout's block is now called Requester details.
+- **The dialog** "View requests by <requester>":
+  - **Views:** All requests, Pending (not completed), On hold (a status that stops the clock), Completed, Open (the Open status itself) and Closed (the Closed status).
+  - **Rows:** ten to a page, newest first, with the reference's columns. The current request is highlighted.
+  - **Scope:** only requests the viewer may see; never the trash or the archive.
+  - **How it reads them:** from `/requests/<number>/requester-requests` when opened (`src/lib/requests/requester-requests.ts` and `-data.ts`). Its contents exist only while open.
+- **Not built:** Remote Connection (no remote control here).
+- **Tests:**
+  - **Unit tests:**
+    - The six views and their filters.
+    - Paging bounds and the range.
+    - The layout block's name.
+  - **An integration test on real requests:**
+    - Twelve of a requester's, one trashed and one of someone else's.
+    - All views, newest first, ten to a page.
+    - Closed, completed, on hold, pending and open, each with only its own.
+    - The row's fields.
+  - **A browser test:**
+    - The card and the full details on demand.
+    - The dialog with the newest request first, the six views, Closed without and Open with the new request.
+    - A row opening its request.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

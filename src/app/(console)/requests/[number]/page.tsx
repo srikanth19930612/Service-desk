@@ -22,6 +22,7 @@ import { filledTemplates } from "@/lib/requests/response-templates";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
 import { timerMinutesNow } from "@/lib/requests/service-extras";
+import { assetWhereFor } from "@/lib/assets/scope";
 import { elapsedText, workingOf, workingText } from "@/lib/requests/worklog-timer";
 import { acceptCancelFlagAction, autoStartTimerAction, cancelStatusScheduleAction, changeEditorAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
 import { AutoStartTimer } from "./auto-start-timer";
@@ -95,6 +96,11 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   ]);
   // The status pickers offer only the moves the template's life cycle allows this person.
   const options = { ...allOptions, status: await limitStatusChoices(db, allOptions.status, request, user.id) };
+  // Phase 236: the requester's assets this person may see (the side panel's Assets owned).
+  const assetScope = assetWhereFor(user, "view");
+  const ownedAssets = assetScope
+    ? await db.asset.findMany({ where: { AND: [assetScope, { userId: request.requesterId }] }, orderBy: { name: "asc" }, take: 20, select: { id: true, name: true } })
+    : null;
   // Prefixes of the records the side panel links to, and the links this person may see
   // (records in the trash or outside their release / contract scope stay hidden).
   const releaseScope = releaseWhereFor(user, "view");
@@ -458,6 +464,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             canEdit={canEdit}
             settings={settings}
             previous={previous}
+            ownedAssets={ownedAssets}
             summary={summary}
             prefixes={prefixes}
             canCreateRelease={can(user, "releases", "create")}

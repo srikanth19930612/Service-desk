@@ -17,6 +17,8 @@ import type { SettingValue } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { link, linkContractAction, linkReleaseAction, quickUpdate, startMyTimer, stopMyTimer, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
 import { WorklogTimerMenu, type RunningTimer } from "./worklog-timer-menu";
+import { RequesterRequestsDialog } from "./requester-requests-dialog";
+import { LazyDetails } from "@/components/lazy-details";
 import type { RequestAssociations, RequestDetail } from "./detail-data";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
 import { FcrBox, StatusSchedulerFields, suggestedFcr } from "@/components/status-scheduler-fields";
@@ -88,7 +90,10 @@ export function SidePanel({
   properties = DEFAULT_REQUEST_LAYOUT.properties,
   customDefs = [],
   timer = { text: "No one is working on this request", timers: [] },
+  ownedAssets = null,
 }: {
+  /** Phase 236: the requester's assets this person may see; null when they may see no assets. */
+  ownedAssets?: { id: string; name: string }[] | null;
   /** Phase 230: who is working on the request (worded for the viewer) and the running timers. */
   timer?: { text: string; timers: RunningTimer[] };
   /** The properties in the panel, in order (request details page layout). */
@@ -541,9 +546,53 @@ export function SidePanel({
   ) : (
     <>{rows}</>
   );
+  // Phase 236: the reference's Requester Details: who it is, the full details on demand, the assets
+  // they own, and all their requests in a dialog; then the latest few, as before.
+  const requester = request.requester;
+  const fullDetails: [string, string | null | undefined][] = [
+    ["Employee ID", requester.employeeId],
+    ["Phone", requester.phone],
+    ["Mobile", requester.mobile],
+    ["Job title", requester.jobTitle],
+    ["Site", requester.site?.name],
+    ["Department", requester.department?.name],
+    ["Reporting manager", requester.reportingTo?.name],
+  ];
+  const linkText = "text-[0.8667rem] text-indigo-700 hover:underline";
   const previousCard = (
-      <Card className="p-4 shadow-none">
-        <h2 className="mb-1 text-sm font-semibold">Previous requests from {request.requester.name}</h2>
+      <Card className="p-4 shadow-none" data-requester-details>
+        <h2 className="mb-1 text-sm font-semibold">Requester details</h2>
+        <p className="text-[0.8667rem] font-medium text-sd-title">{requester.name}</p>
+        <a href={`mailto:${requester.email}`} className="break-all text-[0.8125rem] text-indigo-700 hover:underline">
+          {requester.email}
+        </a>
+        <div className="mt-2 flex flex-col items-start gap-1">
+          <LazyDetails name="requester-full" summary="View full details" openSummary="Hide full details" summaryClassName={linkText} className="w-full">
+            <dl className="my-1 grid grid-cols-[7.5rem_1fr] gap-x-2 gap-y-1 text-[0.8125rem]">
+              {fullDetails.map(([label, value]) => (
+                <Fragment key={label}>
+                  <dt className="text-sd-muted">{label}</dt>
+                  <dd>{value || "—"}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          </LazyDetails>
+          {ownedAssets?.length ? (
+            <LazyDetails name="requester-assets" summary={`Assets owned (${ownedAssets.length})`} summaryClassName={linkText} className="w-full">
+              <ul className="my-1 space-y-0.5 text-[0.8125rem]" aria-label="Assets owned">
+                {ownedAssets.map((a) => (
+                  <li key={a.id}>
+                    <Link href={`/assets/${a.id}`} className="text-indigo-700 hover:underline">
+                      {a.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </LazyDetails>
+          ) : null}
+          <RequesterRequestsDialog number={request.number} requester={requester.name} />
+        </div>
+        <h3 className="mb-1 mt-3 text-sm font-semibold">Previous requests from {request.requester.name}</h3>
         {previous.length === 0 ? <p className="text-sm text-slate-500">None.</p> : null}
         <ul className="space-y-1 text-sm" aria-label="Previous requests">
           {previous.map((p) => (

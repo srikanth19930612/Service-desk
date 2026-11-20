@@ -6370,6 +6370,21 @@ Two more forms from the Phase 277 search dropped people who had been switched of
   - **A browser test:** a level whose only approver is switched off names them on its form and keeps them when renamed; a user group keeps its inactive member when saved. With the old saves it fails at the level: its approvers are emptied.
   - **Other browser tests** on these pages still pass (admin, Phases 53, 69 and 279).
 
+## Phase 284 — Settings keep choices switched off after they were made
+
+Four settings lists offered only active choices, and saving them replaced the stored list with the boxes ticked. A choice switched off after it was made had no box, so the next save of the page dropped it, even one that changed something else.
+
+- **Request settings > Closure:** "Archive requests in these statuses" (active completed statuses) and "Never archive requests from these templates" (active templates). With no status ticked every completed status is archived, so dropping the only status ticked widened archiving to all of them.
+- **Request settings:** the on-hold statuses a requester's reply moves a request on from (none ticked: any of them), the same way.
+- **Triggers:** "Run these actions" listed active custom actions only.
+- **Organization roles:** "Who holds it" offered the first 2000 active people; a holder switched off, or past them, showed as "— Nobody —" and was removed when the holders were saved.
+- **The fix** (`listedOrChosen` and `choiceLabel` in `src/lib/kept-choices.ts`): each list also holds the choices already made, ticked, and marked "(inactive)" when switched off, so they stay until someone unticks them. A role's holder is offered for their scope and kept when posted back; a new holder must still be active. A trigger still runs only its active actions, as before.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the choices already made are added to what is listed (nothing added when none is chosen); a switched-off choice is labelled so.
+  - **A browser test:** a trigger lists its inactive action ticked and keeps it on save; the archive settings list the inactive status archived, ticked, and keep it (the closure setting is put back afterwards); a role's inactive holder is offered, marked, and kept. With the old forms it fails at the first: the inactive action is not listed.
+  - **Other browser tests** on these pages still pass (Phases 21, 29, 34, 68, 75, 76, 80, 89, 90, 250 and 251).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

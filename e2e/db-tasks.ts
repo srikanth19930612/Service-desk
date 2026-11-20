@@ -535,6 +535,51 @@ async function inactiveRead() {
   console.log(`P283 ${JSON.stringify({ approverIds: level.approverIds, members: group.members.map((m) => m.userId).sort() })}`);
 }
 
+/**
+ * Phase 284: choices switched off after they were made. "on": an inactive custom action run by an
+ * "E2E P284 trigger"; an inactive completed status as the only status archived (the closure setting is
+ * kept aside to put back); an "E2E P284 role" held by an inactive person (`email`). Prints ids as JSON
+ * after "P284 ". "read": what the trigger, the setting and the role hold now. "off": puts the setting back
+ * and removes the rest.
+ */
+async function keptChoices(step: string | undefined, email: string | undefined) {
+  const SAVED = "e2e.p284.closure";
+  if (step === "off") {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (saved) {
+      const value = (saved.value as { value?: unknown }).value;
+      if (value === undefined) await db.setting.deleteMany({ where: { key: "closure" } });
+      else await db.setting.upsert({ where: { key: "closure" }, create: { key: "closure", value: value as never }, update: { value: value as never } });
+      await db.setting.delete({ where: { key: SAVED } });
+    }
+    await db.trigger.deleteMany({ where: { name: "E2E P284 trigger" } });
+    await db.customAction.deleteMany({ where: { name: "E2E P284 action" } });
+    await db.status.deleteMany({ where: { name: "E2E P284 done" } });
+    await db.orgRole.deleteMany({ where: { name: "E2E P284 role" } });
+    if (email) await db.user.deleteMany({ where: { email } });
+    return;
+  }
+  if (step === "read") {
+    const trigger = await db.trigger.findFirstOrThrow({ where: { name: "E2E P284 trigger" } });
+    const closure = await db.setting.findUnique({ where: { key: "closure" } });
+    const role = await db.orgRole.findFirstOrThrow({ where: { name: "E2E P284 role" }, include: { holders: true } });
+    console.log(`P284 ${JSON.stringify({ actionIds: trigger.actionIds, archiveStatusIds: (closure?.value as { archiveStatusIds?: string[] } | null)?.archiveStatusIds ?? [], holders: role.holders.map((h) => h.userId) })}`);
+    return;
+  }
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await keptChoices("off", email);
+  const closure = await db.setting.findUnique({ where: { key: "closure" } });
+  await db.setting.create({ data: { key: SAVED, value: { value: (closure?.value ?? undefined) as never } } });
+  const action = await db.customAction.create({ data: { name: "E2E P284 action", kind: "WEBHOOK", isActive: false, config: { url: "https://example.invalid/hook", method: "POST" } } });
+  const trigger = await db.trigger.create({ data: { name: "E2E P284 trigger", isActive: false, onCreate: true, actionIds: [action.id] } });
+  const done = await db.status.create({ data: { name: "E2E P284 done", statusType: "COMPLETED", isActive: false, sortOrder: 9999 } });
+  const value = { ...((closure?.value as object | null) ?? {}), archiveStatusIds: [done.id] };
+  await db.setting.upsert({ where: { key: "closure" }, create: { key: "closure", value }, update: { value } });
+  const gone = await db.user.create({ data: { email, name: "E2E P284 Gone", userType: "TECHNICIAN", isActive: false } });
+  const role = await db.orgRole.create({ data: { name: "E2E P284 role", level: "ORGANIZATION", holders: { create: { scopeId: "ORG", userId: gone.id } } } });
+  console.log(`P284 ${JSON.stringify({ trigger: trigger.id, action: action.id, done: done.id, role: role.id, gone: gone.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -574,7 +619,9 @@ const task = process.argv[2];
                                     ? inactiveSetup(process.argv[3])
                                     : task === "inactive-read"
                                       ? inactiveRead()
-                                      : cleanup())
+                                      : task === "kept-choices"
+                                        ? keptChoices(process.argv[3], process.argv[4])
+                                        : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

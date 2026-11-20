@@ -6,6 +6,7 @@ import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/componen
 import { requireAdmin } from "@/lib/auth/session";
 import { ACTION_KINDS, type ActionKind } from "@/lib/automation/actions";
 import { db } from "@/lib/db";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { parseCriteria } from "@/lib/requests/criteria";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
@@ -15,12 +16,10 @@ export default async function TriggerEdit({ params }: PageProps<"/admin/triggers
   await requireAdmin("admin.automation");
   const { id } = await params;
   const isNew = id === "new";
-  const [trigger, options, actions] = await Promise.all([
-    isNew ? null : db.trigger.findUnique({ where: { id } }),
-    loadRequestOptions(),
-    db.customAction.findMany({ where: { isActive: true }, orderBy: [{ kind: "asc" }, { name: "asc" }] }),
-  ]);
+  const [trigger, options] = await Promise.all([isNew ? null : db.trigger.findUnique({ where: { id } }), loadRequestOptions()]);
   if (!isNew && !trigger) notFound();
+  // Phase 284: the active actions, and those the trigger already runs (marked when switched off).
+  const actions = await db.customAction.findMany({ where: listedOrChosen({ isActive: true }, trigger?.actionIds ?? []), orderBy: [{ kind: "asc" }, { name: "asc" }] });
   const chosen = new Set(trigger?.actionIds ?? []);
 
   return (
@@ -96,7 +95,7 @@ export default async function TriggerEdit({ params }: PageProps<"/admin/triggers
               {actions.map((a) => (
                 <label key={a.id} className="flex items-center gap-2 text-sm">
                   <input type="checkbox" name="actionIds" value={a.id} defaultChecked={chosen.has(a.id)} />
-                  {a.name} <span className="text-xs text-slate-500">{ACTION_KINDS[a.kind as ActionKind] ?? a.kind}</span>
+                  {choiceLabel(a.name, a.isActive)} <span className="text-xs text-slate-500">{ACTION_KINDS[a.kind as ActionKind] ?? a.kind}</span>
                 </label>
               ))}
             </div>

@@ -3,6 +3,7 @@ import { Card, Checkbox, Field, Input, PageHeader, Select } from "@/components/u
 import { requireAdmin } from "@/lib/auth/session";
 import { getSetting } from "@/lib/settings";
 import { db } from "@/lib/db";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { saveNextRequestNumber, saveSettingsForm } from "./actions";
 import { CriteriaEditor } from "@/components/criteria-editor";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
@@ -23,14 +24,14 @@ const STATUS_OPTIONS = [
 export default async function RequestSettingsPage() {
   await requireAdmin("admin.helpdesk");
   const requestOptions = await loadRequestOptions();
-  const [requests, closure, approvals, completedStatuses, templates, onHoldStatuses, numbering] = await Promise.all([
-    getSetting("requests"),
-    getSetting("closure"),
-    getSetting("approvals"),
-    db.status.findMany({ where: { statusType: "COMPLETED", isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
-    db.requestTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  const [requests, closure, approvals] = await Promise.all([getSetting("requests"), getSetting("closure"), getSetting("approvals")]);
+  // Phase 284: choices already made stay listed (marked when switched off), so a save keeps them.
+  const pick = { id: true, name: true, isActive: true } as const;
+  const [completedStatuses, templates, onHoldStatuses, numbering] = await Promise.all([
+    db.status.findMany({ where: { AND: [{ statusType: "COMPLETED" }, listedOrChosen({ isActive: true }, closure.archiveStatusIds)] }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: pick }),
+    db.requestTemplate.findMany({ where: listedOrChosen({ isActive: true }, closure.archiveExcludeTemplateIds), orderBy: { name: "asc" }, select: pick }),
     // On-hold statuses: those that stop the timer and do not complete the request.
-    db.status.findMany({ where: { stopTimer: true, statusType: { not: "COMPLETED" }, isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    db.status.findMany({ where: listedOrChosen({ stopTimer: true, statusType: { not: "COMPLETED" as const }, isActive: true }, requests.onHoldReplyStatusIds), orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: pick }),
     requestNumbering(),
   ]);
 
@@ -107,7 +108,7 @@ export default async function RequestSettingsPage() {
               <p className="text-xs text-slate-500">From these on-hold statuses (none ticked: any of them):</p>
               <div className="flex flex-wrap gap-x-5 gap-y-1">
                 {onHoldStatuses.map((st) => (
-                  <Checkbox key={st.id} name="onHoldReplyStatusIds" value={st.id} label={st.name} defaultChecked={requests.onHoldReplyStatusIds.includes(st.id)} />
+                  <Checkbox key={st.id} name="onHoldReplyStatusIds" value={st.id} label={choiceLabel(st.name, st.isActive)} defaultChecked={requests.onHoldReplyStatusIds.includes(st.id)} />
                 ))}
               </div>
               <Checkbox name="onHoldTechnicianReply" label="Technicians' email replies move the request too" defaultChecked={requests.onHoldTechnicianReply} />
@@ -238,7 +239,7 @@ export default async function RequestSettingsPage() {
             <p className="mb-2 text-xs text-slate-500">None ticked: every completed status.</p>
             <div className="flex flex-wrap gap-x-5 gap-y-1">
               {completedStatuses.map((st) => (
-                <Checkbox key={st.id} name="archiveStatusIds" value={st.id} label={st.name} defaultChecked={closure.archiveStatusIds.includes(st.id)} />
+                <Checkbox key={st.id} name="archiveStatusIds" value={st.id} label={choiceLabel(st.name, st.isActive)} defaultChecked={closure.archiveStatusIds.includes(st.id)} />
               ))}
             </div>
           </fieldset>
@@ -246,7 +247,7 @@ export default async function RequestSettingsPage() {
             <legend className="px-1 text-sm font-medium text-slate-700">Never archive requests from these templates</legend>
             <div className="flex flex-wrap gap-x-5 gap-y-1">
               {templates.map((t) => (
-                <Checkbox key={t.id} name="archiveExcludeTemplateIds" value={t.id} label={t.name} defaultChecked={closure.archiveExcludeTemplateIds.includes(t.id)} />
+                <Checkbox key={t.id} name="archiveExcludeTemplateIds" value={t.id} label={choiceLabel(t.name, t.isActive)} defaultChecked={closure.archiveExcludeTemplateIds.includes(t.id)} />
               ))}
             </div>
           </fieldset>

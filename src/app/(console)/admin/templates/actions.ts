@@ -9,9 +9,10 @@ import { db } from "@/lib/db";
 import { dbErrorToState, formToObject, type FormState } from "@/lib/form";
 import { ApprovalConfigSchema, parseQuestions, QuestionsSchema, TaskTemplatesSchema } from "@/lib/requests/catalog";
 import { logPii, questionPiiChanges } from "@/lib/privacy/pii-log";
-import { TEMPLATE_FIELDS, type FieldConfig } from "@/lib/requests/form-fields";
+import { parseFieldConfig, TEMPLATE_FIELDS, type FieldConfig } from "@/lib/requests/form-fields";
 import { Prisma } from "@/generated/prisma/client";
-import { formLayoutToSave, requesterLayoutToSave } from "@/lib/requests/form-layout";
+import { DEFAULT_FORM_LAYOUT, DEFAULT_REQUESTER_LAYOUT, formLayoutToSave, parseFormLayout, parseRequesterLayout, requesterLayoutToSave } from "@/lib/requests/form-layout";
+import { withUnlistedFieldConfig, withUnlistedPlacements } from "@/lib/requests/template-kept";
 import { createDesignerField, DesignerFieldError } from "@/lib/designer-field";
 
 const TemplateSchema = z.object({
@@ -106,10 +107,17 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
   const posted = (name: string) => (typeof raw[name] === "string" ? (raw[name] as string) : null);
   // The additional fields the designers listed, each placeable on its own.
   const customKeys = (await db.customField.findMany({ where: { isActive: true }, select: { key: true } })).map((f) => f.key);
-  const layout = formLayoutToSave(posted, customKeys);
+  // Phase 287: what the page did not list (additional fields switched off) is carried over from the
+  // stored template: their settings, and their places in the layouts unless a layout is reset.
+  const stored = id ? await db.requestTemplate.findUnique({ where: { id }, select: { fieldConfig: true, formLayout: true, requesterLayout: true } }) : null;
+  Object.assign(fieldConfig, withUnlistedFieldConfig({ ...fieldConfig }, parseFieldConfig(stored?.fieldConfig), customKeys));
+  const asked = formLayoutToSave(posted, customKeys);
+  const layout = asked === undefined || posted("resetLayout") === "on" ? asked : withUnlistedPlacements(asked, DEFAULT_FORM_LAYOUT, parseFormLayout(stored?.formLayout), customKeys);
   const formLayout = layout === undefined ? {} : { formLayout: layout ? (layout as unknown as Prisma.InputJsonValue) : Prisma.DbNull };
   // The requester view (the portal's form), the same way.
-  const requesterView = requesterLayoutToSave(posted, customKeys);
+  const askedView = requesterLayoutToSave(posted, customKeys);
+  const requesterView =
+    askedView === undefined || posted("resetRequesterLayout") === "on" ? askedView : withUnlistedPlacements(askedView, DEFAULT_REQUESTER_LAYOUT, parseRequesterLayout(stored?.requesterLayout), customKeys);
   const requesterLayout = requesterView === undefined ? {} : { requesterLayout: requesterView ? (requesterView as unknown as Prisma.InputJsonValue) : Prisma.DbNull };
 
   // Life cycle: only an existing one; anything else posted is dropped.

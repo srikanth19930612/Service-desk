@@ -6408,11 +6408,23 @@ A request template's form offered its service category, its portal visibility si
   - **Portal sites:** a site switched off after it was chosen was dropped. With no portal choice left, everyone may use the template, so the save widened who could request the service.
   - **Approvers:** a stage's person (switched off, or past the first thousand) or organization role (switched off) was not shown. It stayed only while nobody touched that stage; editing the stage dropped it.
 - **The fix** (`listedOrChosen`, `choiceLabel` from Phase 284): the page lists the choices the template already holds besides the active ones, marked "(inactive)" when switched off, and selected, so the save keeps them until someone changes them.
-- **Not built:** the template's lists of user groups and departments already offered every one; its additional fields' per-template settings still list only active fields (switching a field off keeps its stored settings, but saving the template drops them).
+- **Not built:** the template's lists of user groups and departments already offered every one; its additional fields' per-template settings still list only active fields (switching a field off keeps its stored settings, but saving the template drops them). (Fixed in Phase 287.)
 - **No migration and no new setting.**
 - **Tests:**
   - **A browser test:** a service template whose category, portal site and stage approver were switched off shows each, marked and selected, and keeps all three when saved. With the old page it fails at the category ("— None —").
   - **Other browser tests** on templates and the portal still pass (Phases 17, 21, 61, 101, 102, 105, 113, 114, 116, 117, 120 and 122, and the portal).
+
+## Phase 287 — A template keeps the settings and places of additional fields switched off
+
+A request template's page lists only active additional fields: in the field settings (hidden, mandatory) and in the form layout and requester view designers. Saving rebuilt the settings and both layouts from what the page listed, so a field switched off lost its per-template setting and its own place in the layouts. Switched back on, it came back optional and in the block of additional fields.
+
+- **The save** (`withUnlistedFieldConfig` and `withUnlistedPlacements` in `src/lib/requests/template-kept.ts`): the stored settings of additional fields the page did not list are kept beside those posted, and their places in each layout are put back in the same section and column, at the same position where it can be (sections the posted layout lacks are added, untitled). A layout saved as the standard form keeps them on top of the standard form. "Reset" on a layout still resets it entirely.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** stored settings of unlisted fields are kept and listed ones follow what was posted; unlisted placements go back to their section and column, sections are added where missing, the standard form is built on when the page asked for it, nothing changes when every field is listed, and no field is placed twice.
+  - **A browser test:** a template that made a field (switched off since) mandatory and placed it on its own keeps both when saved. With the old save it fails: the setting is gone.
+  - **Other browser tests** on templates and their layouts still pass (Phases 61, 101, 102, 105, 113, 114, 116, 117, 120, 122 and 286, and the gaps tests).
+- **The full browser run** for Phases 235–287 (production build, 555 tests): 549 passed and 2 skipped. The three dev-only tests failed there as they always do (Phase 159's two local mail server tests and Phase 166's backup row) and passed on the dev server. One real failure: Phase 23's report library test looked for the "Time spent" folder heading by a loose name, which since Phase 247 also matches "Request time spent". The test now matches it exactly, and passes.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

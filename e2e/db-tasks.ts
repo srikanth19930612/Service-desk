@@ -629,6 +629,31 @@ async function templateKept(step: string | undefined, email: string | undefined)
   console.log(`P286 ${JSON.stringify({ template: t.id, category: category.id, site: site.id, gone: gone.id })}`);
 }
 
+/**
+ * Phase 287: an "E2E P287 template" that makes the additional field "E2E P287 old" mandatory and places
+ * it on its own, after which the field is switched off. "make" prints its id after "P287 "; "read"
+ * prints its field settings and layout.
+ */
+async function templateFields(step: string | undefined) {
+  if (step === "read") {
+    const t = await db.requestTemplate.findFirstOrThrow({ where: { name: "E2E P287 template" } });
+    console.log(`P287 ${JSON.stringify({ fieldConfig: t.fieldConfig, formLayout: t.formLayout })}`);
+    return;
+  }
+  await db.requestTemplate.deleteMany({ where: { name: "E2E P287 template" } });
+  await db.customField.deleteMany({ where: { key: "e2ep287old" } });
+  await db.customField.create({ data: { key: "e2ep287old", label: "E2E P287 old", type: "TEXT", isActive: false } });
+  const t = await db.requestTemplate.create({
+    data: {
+      name: "E2E P287 template",
+      kind: "INCIDENT",
+      fieldConfig: { "cf.e2ep287old": { hidden: false, required: true } },
+      formLayout: { sections: [{ title: "", left: ["subject", "description"], right: ["cf.e2ep287old"] }] },
+    },
+  });
+  console.log(`P287 ${JSON.stringify({ template: t.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -674,7 +699,9 @@ const task = process.argv[2];
                                           ? removedChoice(process.argv[3])
                                           : task === "template-kept"
                                             ? templateKept(process.argv[3], process.argv[4])
-                                            : cleanup())
+                                            : task === "template-fields"
+                                              ? templateFields(process.argv[3])
+                                              : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

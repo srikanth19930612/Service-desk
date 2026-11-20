@@ -36,6 +36,7 @@ export function StageApprovals({
   canDelete,
   actFor,
   technicians,
+  delegation,
 }: {
   /** The record's server actions: add a level to this stage, delete a level, decide an approval. */
   actions: { add: FormAction; remove: (levelId: string) => ButtonAction; decide: (approvalId: string) => FormAction; noun: string };
@@ -50,6 +51,11 @@ export function StageApprovals({
   /** The approvals the viewer decides (Phase 262: those in their scope, approvalScopeFor). */
   actFor: string[];
   technicians: { id: string; name: string; email: string }[];
+  /**
+   * Phase 263: ad-hoc delegation from the stage. The approver, or the record's manager, hands a
+   * waiting approval to someone (while ad-hoc delegation is on) or takes it back (always).
+   */
+  delegation?: { delegate: (approvalId: string) => FormAction; takeBack: (approvalId: string) => ButtonAction; viewerId: string; isManager: boolean; adHoc: boolean };
 }) {
   const rejected = levels.some((l) => l.status === "REJECTED");
   return (
@@ -103,6 +109,20 @@ export function StageApprovals({
                       <FieldError name="comment" />
                     </Field>
                   </ActionForm>
+                ) : null}
+                {delegation && isCurrent && l.isActive && l.status === "PENDING" && a.status === "PENDING" && (a.approver.id === delegation.viewerId || delegation.isManager) ? (
+                  a.delegatedTo ? (
+                    <div className="mt-2">
+                      <ConfirmButton action={delegation.takeBack(a.id)} label="Take back" variant="ghost" ariaLabel={`Take back ${a.approver.name}'s approval`} />
+                    </div>
+                  ) : delegation.adHoc ? (
+                    <ActionForm action={delegation.delegate(a.id)} submitLabel="Delegate" className="mt-2 grid max-w-lg gap-2">
+                      <Field label="Delegate this approval to (email)" name="delegateEmail" id={`stage-delegate-${a.id}`}>
+                        <Input id={`stage-delegate-${a.id}`} name="delegateEmail" type="email" autoComplete="off" />
+                        <FieldError name="delegateEmail" />
+                      </Field>
+                    </ActionForm>
+                  ) : null
                 ) : null}
               </li>
             ))}

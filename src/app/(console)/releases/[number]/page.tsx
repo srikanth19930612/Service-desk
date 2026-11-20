@@ -61,7 +61,8 @@ import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { RELEASE_PROBLEM_KINDS } from "@/lib/record-links";
 import { APPROVAL_STAGES, releaseApprovalLevels } from "@/lib/releases/approvals";
-import { approvalScopeFor } from "@/lib/delegation";
+import { adHocDelegationOn, approvalScopeFor } from "@/lib/delegation";
+import { delegateLevelApprovalAction, takeBackLevelApprovalAction } from "@/app/approvals/delegation-actions";
 import { StageApprovals } from "@/components/stage-approvals";
 import { addReleaseApprovalLevelAction, decideReleaseApprovalAction, deleteReleaseApprovalLevelAction } from "../approval-actions";
 import { toLocalInput } from "@/lib/local-time";
@@ -210,7 +211,9 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
   // The person's release roles decide which stages they may edit, see and sign off (Setup > Release roles).
   const [rights, signOff, customRoles] = await Promise.all([stageRights(user, "RELEASE", release.id), stageSignOff("RELEASE", release.id), customRoleHolders("RELEASE", release.id)]);
   // Each stage's approval levels (Phase 134), the approvals the viewer decides (Phase 262: those in
-  // their scope, ad-hoc delegations included), and approvers to pick.
+  // their scope, ad-hoc delegations included), and approvers to pick; and (Phase 263) whether
+  // approvals may be delegated from the stage.
+  const adHoc = tab === "stages" && (await adHocDelegationOn());
   const [approvalLevels, actFor, approverChoices] =
     tab === "stages"
       ? await Promise.all([
@@ -575,6 +578,13 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
                     canDelete={mayEditStage(s) && i >= current && Boolean(rights?.canDeleteApprovals(s) ?? true)}
                     actFor={actFor}
                     technicians={approverChoices}
+                    delegation={{
+                      delegate: (approvalId) => delegateLevelApprovalAction.bind(null, "release", approvalId),
+                      takeBack: (approvalId) => takeBackLevelApprovalAction.bind(null, "release", approvalId),
+                      viewerId: user.id,
+                      isManager: release.managerId === user.id,
+                      adHoc,
+                    }}
                   />
                 ) : null}
                 {/* Phase 206: who last updated the stage, as the reference says under its details. */}

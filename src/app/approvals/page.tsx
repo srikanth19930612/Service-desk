@@ -389,8 +389,8 @@ export default async function MyApprovalsPage() {
           );
         })}
         {handed.length ? (
-          <section aria-label="Delegated by you" className="space-y-3.5">
-            <h2 className="pt-2 text-[0.8667rem] font-semibold text-sd-title">Delegated by you</h2>
+          <section aria-label="Your delegated approvals" className="space-y-3.5">
+            <h2 className="pt-2 text-[0.8667rem] font-semibold text-sd-title">Your delegated approvals</h2>
             {handed.map((h) => (
               <Card key={h.id} className="p-4">
                 <CardHead module={h.module} reference={h.reference} title={h.title} href={h.href} />

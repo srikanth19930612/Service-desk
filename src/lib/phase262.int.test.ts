@@ -27,6 +27,8 @@ const people: Record<"approver" | "delegate" | "other" | "owner" | "requester", 
   requester: { id: "", name: "P262 requester", email: `requester${MARK}`, type: "user" },
 };
 const KINDS: LevelKind[] = ["problem", "change", "release"];
+/** Who may act besides the approver: the record's manager on changes and releases (Phase 263). */
+const only = (kind: LevelKind, what: string) => `Only the approver${kind === "problem" ? "" : ` or the ${kind} manager`} can ${what}.`;
 /** Each module's own history keys. */
 const KEY = { problem: "approval.", change: "change.approval_", release: "release.approval_" } as const;
 let delegation: Awaited<ReturnType<typeof getSetting<"delegation">>>;
@@ -116,7 +118,7 @@ describe.each(KINDS)("ad-hoc delegation of a %s approval", (kind) => {
     const { approvalId } = await waiting(kind, `${kind} off`);
     await expect(delegateLevelApproval(kind, approvalId, people.delegate.id, people.approver)).rejects.toThrow("Ad-hoc delegation of approvals is turned off.");
     await set({});
-    await expect(delegateLevelApproval(kind, approvalId, people.delegate.id, people.other)).rejects.toThrow("Only the approver can delegate this approval.");
+    await expect(delegateLevelApproval(kind, approvalId, people.delegate.id, people.other)).rejects.toThrow(only(kind, "delegate this approval"));
     await expect(delegateLevelApproval(kind, approvalId, people.approver.id, people.approver)).rejects.toThrow("Choose someone else.");
     await expect(delegateLevelApproval(kind, approvalId, people.requester.id, people.approver)).rejects.toThrow("Choose an active technician who can sign in.");
   });
@@ -131,7 +133,7 @@ describe.each(KINDS)("ad-hoc delegation of a %s approval", (kind) => {
     expect(await canAct(kind, approvalId, people.approver)).toBe(true);
     expect(await pendingApprovalCount(people.delegate.id)).toBeGreaterThanOrEqual(1);
     // The delegate cannot pass it on.
-    await expect(delegateLevelApproval(kind, approvalId, people.other.id, people.delegate)).rejects.toThrow("Only the approver can delegate this approval.");
+    await expect(delegateLevelApproval(kind, approvalId, people.other.id, people.delegate)).rejects.toThrow(only(kind, "delegate this approval"));
     await decide(kind, approvalId, people.delegate);
     const history = await db.auditLog.findMany({ where: { entityId: recordId, action: { in: [`${KEY[kind]}delegated`, `${KEY[kind]}approved`] } }, orderBy: { createdAt: "asc" } });
     expect(history.map((h) => h.action)).toEqual([`${KEY[kind]}delegated`, `${KEY[kind]}approved`]);
@@ -151,7 +153,7 @@ describe.each(KINDS)("ad-hoc delegation of a %s approval", (kind) => {
     await delegateLevelApproval(kind, approvalId, people.delegate.id, people.approver);
     expect(await canAct(kind, approvalId, people.approver)).toBe(false);
     await expect(decide(kind, approvalId, people.approver)).rejects.toThrow("This approval is assigned to someone else.");
-    // Out of their own list, it is still in "Delegated by you" on My approvals, to take back.
+    // Out of their own list, it is still in "Your delegated approvals" on My approvals, to take back.
     expect(await inList(kind, approvalId, delegatedByScope(people.approver.id))).toBe(true);
     // A delegate who can no longer sign in hands it back.
     await db.user.update({ where: { id: people.delegate.id }, data: { loginEnabled: false } });
@@ -165,7 +167,7 @@ describe.each(KINDS)("ad-hoc delegation of a %s approval", (kind) => {
     await set({ adHoc: false, originalApproverActs: false });
     expect(await canAct(kind, approvalId, people.delegate)).toBe(false);
     expect(await canAct(kind, approvalId, people.approver)).toBe(true);
-    await expect(takeBackLevelApproval(kind, approvalId, people.delegate)).rejects.toThrow("Only the approver can take this approval back.");
+    await expect(takeBackLevelApproval(kind, approvalId, people.delegate)).rejects.toThrow(only(kind, "take this approval back"));
     await takeBackLevelApproval(kind, approvalId, people.approver);
     expect((await load(kind, approvalId)).delegatedToId).toBeNull();
     expect(await inList(kind, approvalId, delegatedByScope(people.approver.id))).toBe(false);

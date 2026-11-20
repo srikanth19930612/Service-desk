@@ -117,7 +117,7 @@ describe("ad-hoc delegation of one approval", () => {
     await delegateApproval(a.id, people.delegate.id, people.approver);
     expect(await canAct(a.id, people.approver)).toBe(false);
     await expect(decideApproval(a.id, "APPROVED", null, people.approver)).rejects.toThrow("This approval is assigned to someone else.");
-    // Phase 262: out of their own list, it is in "Delegated by you" on My approvals, to take back.
+    // Phase 262: out of their own list, it is in "Your delegated approvals" on My approvals, to take back.
     const handed = () => db.approval.count({ where: { AND: [pendingApprovalWhereIn(delegatedByScope(people.approver.id)), { id: a.id }] } });
     expect(await handed()).toBe(1);
     // A delegate who can no longer sign in hands it back.

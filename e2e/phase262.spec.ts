@@ -5,7 +5,7 @@ import { signIn } from "./helpers";
 // Phase 262: ad-hoc delegation of one problem approval (Phase 261's, for problem, change and
 // release approval levels): the approver hands it to a technician from My approvals, takes it back,
 // hands it over again, and the technician decides it on their behalf; with the original approver
-// kept out, the approver takes it back from "Delegated by you". The settings are put back afterwards.
+// kept out, the approver takes it back from "Your delegated approvals". The settings are put back afterwards.
 
 const AD_HOC = "Enable ad-hoc delegations for approvals";
 const ORIGINAL = "Allow the original approver to act on delegated approvals";
@@ -97,7 +97,7 @@ test("a problem approver delegates one approval, takes it back, and the delegate
   }
 });
 
-test("with the original approver kept out, a delegated approval waits under Delegated by you, to take back", async ({ page }) => {
+test("with the original approver kept out, a delegated approval waits under Your delegated approvals, to take back", async ({ page }) => {
   test.setTimeout(180_000);
   await asAdmin(page);
   const before = await setDelegation(page, { [AD_HOC]: true, [ORIGINAL]: false });
@@ -107,8 +107,8 @@ test("with the original approver kept out, a delegated approval waits under Dele
     await page.goto("/approvals");
     await cardOf(page, title).getByLabel("Delegate this approval to (email)").fill(E2E_TECH_EMAIL);
     await cardOf(page, title).getByRole("button", { name: "Delegate" }).click();
-    // No longer theirs to decide, it moves to "Delegated by you" with only Take back.
-    const handed = page.getByRole("region", { name: "Delegated by you" });
+    // No longer theirs to decide, it moves to "Your delegated approvals" with only Take back.
+    const handed = page.getByRole("region", { name: "Your delegated approvals" });
     const card = handed.locator("div").filter({ has: page.getByRole("link", { name: title }) }).filter({ has: page.getByRole("button", { name: "Take back" }) }).last();
     await expect(card.getByText(/Delegated to/)).toBeVisible();
     await expect(card.getByRole("button", { name: "Submit decision" })).toHaveCount(0);
